@@ -13,6 +13,17 @@ from test_questionnaire_progress_gallery import compile_usage
 from test_touch_components import Audit
 
 
+def wait_semantic(audit, target, field):
+    audit.page.wait_for_function("""([id, field]) => {
+        const e = cuiGallery.exports;
+        for (let i = 0; i < e.gallery_semantic_count(); i++) {
+            if (String(e.gallery_semantic_id(i)) === id)
+                return e.gallery_semantic(i, field) > 0;
+        }
+        return false;
+    }""", arg=[target['id'], field])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -74,12 +85,23 @@ def main():
                 a.assert_shows_text('Calendar closed after date confirmation')
                 click('03/01/2026')
                 click('Choose month')
+                a.target('February', 1)
+                frame = a.page.evaluate("""() => {
+                    const frame = cuiGallery.frame;
+                    for (const flags of [{repeat: true}, {isComposing: true}])
+                        document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keydown', {
+                            key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, ...flags
+                        }));
+                    return frame;
+                }""")
+                a.page.wait_for_function("frame => cuiGallery.frame > frame", arg=frame)
+                a.target('February', 1)
+                month_toggle = a.target('Choose month', 1)
                 a.page.keyboard.press('Escape')
-                a.page.wait_for_timeout(80)
+                wait_semantic(a, month_toggle, 7)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
                 a.page.keyboard.press('Escape')
-                a.page.wait_for_timeout(80)
-                assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+                a.page.wait_for_function('cuiGallery.exports.gallery_modal() === 0')
                 a.assert_shows_text('Calendar dismissed with Escape')
                 a.page.locator('#disabled').check()
                 click('03/01/2026')
@@ -164,7 +186,8 @@ def main():
                 a.page.wait_for_function('document.querySelector("canvas").clientHeight < 260')
                 click('28.02.1980')
                 viewport = a.target('Scrollable content', predicate=lambda s: s['f'][21] > 40)
-                assert viewport['f'][19] > 0  # Initial focus reveals the selected date.
+                # Wait for the reveal that follows the first layout of the popup.
+                wait_semantic(a, viewport, 19)
                 if mobile:
                     for _ in range(6):
                         body = a.target('Scrollable content')

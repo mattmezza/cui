@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- DatePicker restores the month or year control when Escape returns to days.
+  Consumed and repeated Escape leave the chooser open, and an ignored Escape
+  preserves queued preset or date-time edits.
+
 - Combobox suggestions now own Escape inside a modal while the query keeps
   focus. Single and multiple selection preserve the query and committed
   choices, and the gallery includes both modes inside a dialog.

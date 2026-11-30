@@ -196,7 +196,9 @@ TimeField actually changed storage; `action_activated` means accepted clear/pres
 Phase order: configuration/external sync; Escape/overlay/trigger pass; Calendar;
 TimeField if still open and admitted; first eligible action in queued order.
 There is no global chronological interleaving of Calendar/time/action events.
-Escape/trigger transitions invalidate old popup action/time admission. Scope
+Popup dismissal, trigger toggles and an accepted Escape from the month or
+year chooser retire earlier popup action and time targets. A held, consumed
+or otherwise ignored Escape leaves the same popup targets eligible. Scope
 Delete accepts only actual previous submitted enabled targets still eligible in
 the current view/list/precision. Popup root or generated namespace IDs alone do
 not qualify. Core may redirect invalid programmatic focus before key dispatch;

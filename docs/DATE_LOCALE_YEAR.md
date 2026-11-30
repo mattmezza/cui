@@ -432,8 +432,11 @@ activation. Focus follows the selected year, month and first enabled day.
 Rapidly queued keys use the updated cursor across year pages within the same
 frame. Switching from years to months requires an activation targeted at the
 month grid for the next step.
-Escape returns from a year/month view to days; in DatePicker, a second Escape
-closes the popup and restores trigger focus.
+In DatePicker, Escape returns the month or year chooser to days and restores
+focus to the associated calendar control. A later Escape closes the popup
+and restores trigger focus. Repeated, already-consumed or IME-owned Escape
+leaves the chooser in place. Multiple Escape keydowns routed from the same
+open chooser snapshot stay at that stage.
 
 Disabled controls cannot change view or selection. A year/month is enabled only
 if it contains at least one date passing disabled/minimum/maximum/filter rules.

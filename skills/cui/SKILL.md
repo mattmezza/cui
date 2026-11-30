@@ -957,7 +957,9 @@ For immediate C DatePicker popup open/close reasons and callback order, use
 `cui_date_picker_present_events` or `cui_base_date_picker_present_events` with
 `docs/PICKER_EVENTS.md#datepicker-popup-events`. Use the corresponding
 `_present_events` facade for presets, clear and civil date/time. The shared
-popup handler delivers after the typed value handler. Retained C enables
+popup handler delivers after the typed value handler. Escape returns the
+month or year chooser to days before a later press can close the popup.
+Consumed, repeated or IME-owned Escape leaves the current chooser in place. Retained C enables
 popup capture with `cui_bridge_date_picker_set_popup_events_v1` and polls with
 `CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1`. Use
 `cui_bridge_date_picker_set_range_v1` and `cui_bridge_date_picker_get_range_v1`

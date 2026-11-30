@@ -609,6 +609,22 @@ static void external(bool styled) {
     cui_destroy(f.ui);
 }
 
+static void declined_escape_keeps_preset(bool styled) {
+    fixture f;
+    create(&f, styled);
+    f.popup_events = true;
+    open_picker(&f);
+    f.state.picker.overlay.dismiss_on_escape = false;
+    CHECK(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE}));
+    activate(&f, 34, 0);
+    frame(&f);
+    CHECK(f.result.action_activated && f.result.changed && !f.state.picker.overlay.open);
+    CHECK(!cui_date_compare(f.value.dates.start, f.presets[0].value.dates.start));
+    CHECK(!cui_event_consumed(f.ui, 0) && f.change_count == 1 && f.popup.event_count == 1);
+    CHECK(f.last_popup.reason == CUI_DATE_PICKER_POPUP_PRESET);
+    cui_destroy(f.ui);
+}
+
 static void identity(bool styled) {
     fixture f;
     create(&f, styled);
@@ -853,6 +869,7 @@ int main(void) {
         ordered(styled);
         external(styled);
         identity(styled);
+        declined_escape_keeps_preset(styled);
     }
     guide_example();
     details_values();

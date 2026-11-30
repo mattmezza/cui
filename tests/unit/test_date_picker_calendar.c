@@ -24,7 +24,7 @@ typedef struct {
     cui_date_picker_calendar_options extension;
     cui_calendar_result result;
     cui_draw_list draw;
-    bool base, omit, inert, layout, changed;
+    bool base, omit, inert, layout, changed, consume_first;
     int blocked_day, blocked_month;
 } fixture;
 static bool disabled(void *user, cui_date d) {
@@ -57,6 +57,8 @@ static const cui_semantic *semantic(fixture *f, cui_id id) {
 }
 static void frame(fixture *f, bool legacy) {
     CHECK(cui_begin_frame(f->ui, W, H, .016f));
+    if (f->consume_first)
+        CHECK(cui_consume_event(f->ui, 0));
     cui_begin_box(f->ui, 1000, (cui_box){.inert = f->inert, .layout_only = f->layout});
     f->result = (cui_calendar_result){0};
     f->changed = false;
@@ -506,6 +508,55 @@ static void combinations(void) {
           cui_focused(f.ui) == 31);
     cui_destroy(f.ui);
 }
+static void selector_escape_ownership(void) {
+    for (unsigned base = 0; base < 2; base++) {
+        fixture f = create(base != 0, false);
+        f.extension.presentation.month_toggle = true;
+        open_picker(&f, 2);
+        const cui_id toggle = cui_calendar_month_toggle_id(root(&f));
+        activate(&f, toggle, 2);
+        frame(&f, false);
+        CHECK(f.state.calendar.view == CUI_CALENDAR_MONTHS);
+
+        key(&f, CUI_KEY_ESCAPE);
+        f.consume_first = true;
+        frame(&f, false);
+        CHECK(f.state.overlay.open && f.state.calendar.view == CUI_CALENDAR_MONTHS);
+        f.consume_first = false;
+        CHECK(cui_queue_event(
+            f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .repeat = true}));
+        frame(&f, false);
+        CHECK(f.state.overlay.open && f.state.calendar.view == CUI_CALENDAR_MONTHS);
+        CHECK(!cui_event_consumed(f.ui, 0));
+
+        const unsigned month_cursor = f.state.calendar.month_cursor;
+        const cui_id other_month = cui_calendar_month_id(root(&f), month_cursor == 1 ? 2 : 1);
+        cui_focus(f.ui, other_month);
+        CHECK(cui_queue_event(
+            f.ui,
+            (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .ime_composing = true}));
+        CHECK(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                                .key = CUI_KEY_ESCAPE,
+                                                .prefer_character_input = true}));
+        frame(&f, false);
+        CHECK(f.state.overlay.open && f.state.calendar.view == CUI_CALENDAR_MONTHS);
+        CHECK(cui_event_target(f.ui, 0) == other_month);
+        CHECK(!cui_event_consumed(f.ui, 0) && !cui_event_consumed(f.ui, 1));
+        CHECK(f.state.calendar.month_cursor == month_cursor);
+
+        key(&f, CUI_KEY_ESCAPE);
+        key(&f, CUI_KEY_ESCAPE);
+        frame(&f, false);
+        CHECK(f.state.overlay.open && f.state.calendar.view == CUI_CALENDAR_DAYS);
+        CHECK(cui_event_consumed(f.ui, 0) && cui_event_consumed(f.ui, 1));
+        CHECK(cui_focused(f.ui) == toggle && !f.changed);
+        key(&f, CUI_KEY_ESCAPE);
+        frame(&f, false);
+        CHECK(!f.state.overlay.open && cui_focused(f.ui) == 31 && !f.changed);
+        cui_destroy(f.ui);
+    }
+}
+
 static void lifecycle_and_errors(void) {
     for (unsigned base = 0; base < 2; base++) {
         fixture f = create(base != 0, false);
@@ -518,6 +569,7 @@ static void lifecycle_and_errors(void) {
         key(&f, CUI_KEY_ESCAPE);
         frame(&f, false);
         CHECK(f.state.overlay.open && f.state.calendar.view == CUI_CALENDAR_DAYS);
+        CHECK(cui_focused(f.ui) == cui_calendar_navigation_id(root(&f), 5));
         key(&f, CUI_KEY_ESCAPE);
         frame(&f, false);
         CHECK(!f.state.overlay.open && cui_focused(f.ui) == 31);
@@ -617,6 +669,7 @@ int main(void) {
     fputs("combinations\n", stderr);
     combinations();
     fputs("lifecycle/errors\n", stderr);
+    selector_escape_ownership();
     lifecycle_and_errors();
     puts("DatePicker Calendar extension checks passed");
     return 0;

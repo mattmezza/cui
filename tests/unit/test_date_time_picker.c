@@ -284,6 +284,38 @@ static void ordered_days(void) {
     CHECK(!f.s.actions.picker.overlay.open);
     cui_destroy(f.ui);
 }
+static void ignored_escape_keeps_time_input(void) {
+    fixture f;
+    create(&f);
+    f.popup_events = true;
+    open_picker(&f);
+    unsigned minute = f.v.time.minute;
+    cui_focus(f.ui, cui_time_segment_id(51, 1));
+    CHECK(cui_queue_event(
+        f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .repeat = true}));
+    CHECK(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP}));
+    frame(&f);
+    CHECK(f.s.actions.picker.overlay.open && f.r.time_edited && f.v.time.minute == minute + 1);
+    CHECK(!cui_event_consumed(f.ui, 0) && f.change_count == 1 && !f.popup.event_count);
+
+    f.o.calendar.presentation.month_toggle = true;
+    frame(&f);
+    activate(&f, cui_calendar_month_toggle_id(10));
+    CHECK(f.s.actions.picker.calendar.view == CUI_CALENDAR_MONTHS);
+    cui_focus(f.ui, cui_time_segment_id(51, 1));
+    CHECK(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE}));
+    CHECK(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP}));
+    frame(&f);
+    CHECK(f.s.actions.picker.calendar.view == CUI_CALENDAR_DAYS);
+    CHECK(f.s.actions.picker.overlay.open && !f.r.time_edited && f.v.time.minute == minute + 1);
+    CHECK(cui_event_consumed(f.ui, 0) && !f.change_count && !f.popup.event_count);
+
+    key(&f, cui_time_segment_id(51, 1), CUI_KEY_ESCAPE);
+    CHECK(!f.s.actions.picker.overlay.open && !f.change_count && f.popup.event_count == 1);
+    CHECK(f.last_popup.reason == CUI_DATE_PICKER_POPUP_ESCAPE);
+    cui_destroy(f.ui);
+}
+
 static void drafts_sync(void) {
     fixture f;
     create(&f);
@@ -664,6 +696,7 @@ int main(void) {
     days_and_time();
     ordered_days();
     drafts_sync();
+    ignored_escape_keeps_time_input();
     presets_clear();
     repeated_and_phase_order();
     applied_observer();

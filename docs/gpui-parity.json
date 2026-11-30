@@ -5638,6 +5638,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "DatePicker Escape ownership and composed input lifetime",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_date_picker_calendar.c",
+            "tests/unit/test_date_picker_actions.c",
+            "tests/unit/test_date_time_picker.c",
+            "tests/web/test_date_picker_presentation_gallery.py"
+          ],
+          "scope": "Base and Styled selectors respect consumed, repeated and IME-owned Escape and restore the appropriate Calendar heading. Headless tests exercise declined Escape with presets, repeated Escape with queued time edits, and lifecycle evidence. The WASM gallery tests keyboard dismissal and restoration for desktop and touch entry."
+        },
+        {
           "name": "retained C DatePicker popup notifications",
           "status": "tested",
           "evidence": [

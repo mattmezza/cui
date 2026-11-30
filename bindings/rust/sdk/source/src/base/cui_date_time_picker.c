@@ -271,16 +271,12 @@ cui_datetime_reduce(cui_context *ui, cui_id trigger, cui_id calendar, cui_id tim
         *before_input = *v;
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
-    for (size_t e = 0; e < count; e++)
-        if (cui_event_activation(ui, e) == trigger ||
-            (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE))
-            prior_popup = false;
-    bool open_after = false;
+    bool keep_submitted_popup = false;
     cui_datetime_acceptance acceptance = {.date = v->date};
-    r.calendar = cui_picker_datetime_reduce(ui, trigger, calendar, &s->actions.picker,
-                                            &s->actions.calendar_value.dates, o.picker, o.calendar,
-                                            &open_after, cui_datetime_accept, &acceptance, popup);
-    if (!open_after)
+    r.calendar = cui_picker_datetime_reduce(
+        ui, trigger, calendar, &s->actions.picker, &s->actions.calendar_value.dates, o.picker,
+        o.calendar, &keep_submitted_popup, cui_datetime_accept, &acceptance, popup);
+    if (!keep_submitted_popup)
         prior_popup = false;
     if (r.calendar.activated) {
         v->date = acceptance.date;

@@ -386,12 +386,11 @@ cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id
                                                    cui_picker_trigger_format *,
                                                    cui_picker_popup_trace *);
 /* Private value composition; legacy public factories still reduce+submit/close. */
-cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
-                                               cui_date_picker_state *, cui_date_selection *,
-                                               cui_date_picker_options,
-                                               cui_date_picker_calendar_options,
-                                               bool *open_after_trigger, cui_picker_accept_visitor,
-                                               void *, cui_picker_popup_trace *);
+cui_calendar_result
+cui_picker_datetime_reduce(cui_context *, cui_id, cui_id, cui_date_picker_state *,
+                           cui_date_selection *, cui_date_picker_options,
+                           cui_date_picker_calendar_options, bool *keep_submitted_popup,
+                           cui_picker_accept_visitor, void *, cui_picker_popup_trace *);
 bool cui_picker_time_reduce(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
                             cui_time_options);
 void cui_picker_time_submit(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
@@ -722,16 +721,12 @@ cui_datetime_reduce(cui_context *ui, cui_id trigger, cui_id calendar, cui_id tim
         *before_input = *v;
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
-    for (size_t e = 0; e < count; e++)
-        if (cui_event_activation(ui, e) == trigger ||
-            (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE))
-            prior_popup = false;
-    bool open_after = false;
+    bool keep_submitted_popup = false;
     cui_datetime_acceptance acceptance = {.date = v->date};
-    r.calendar = cui_picker_datetime_reduce(ui, trigger, calendar, &s->actions.picker,
-                                            &s->actions.calendar_value.dates, o.picker, o.calendar,
-                                            &open_after, cui_datetime_accept, &acceptance, popup);
-    if (!open_after)
+    r.calendar = cui_picker_datetime_reduce(
+        ui, trigger, calendar, &s->actions.picker, &s->actions.calendar_value.dates, o.picker,
+        o.calendar, &keep_submitted_popup, cui_datetime_accept, &acceptance, popup);
+    if (!keep_submitted_popup)
         prior_popup = false;
     if (r.calendar.activated) {
         v->date = acceptance.date;
@@ -956,12 +951,11 @@ cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id
                                                    cui_picker_trigger_format *,
                                                    cui_picker_popup_trace *);
 /* Private value composition; legacy public factories still reduce+submit/close. */
-cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
-                                               cui_date_picker_state *, cui_date_selection *,
-                                               cui_date_picker_options,
-                                               cui_date_picker_calendar_options,
-                                               bool *open_after_trigger, cui_picker_accept_visitor,
-                                               void *, cui_picker_popup_trace *);
+cui_calendar_result
+cui_picker_datetime_reduce(cui_context *, cui_id, cui_id, cui_date_picker_state *,
+                           cui_date_selection *, cui_date_picker_options,
+                           cui_date_picker_calendar_options, bool *keep_submitted_popup,
+                           cui_picker_accept_visitor, void *, cui_picker_popup_trace *);
 bool cui_picker_time_reduce(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
                             cui_time_options);
 void cui_picker_time_submit(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,

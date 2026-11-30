@@ -318,11 +318,11 @@ cui_date_actions_reduce(cui_context *ui, cui_id trigger, cui_id root, cui_str na
     s->clear_frame = 0;
     cui_date_picker_options child = o.picker;
     child.calendar.range = s->calendar_value.shape == CUI_DATE_PICKER_RANGE;
-    bool open_after_trigger = false;
+    bool keep_submitted_popup = false;
     result.calendar =
         cui_picker_actions_reduce(ui, trigger, root, &s->picker, &s->calendar_value.dates, child,
-                                  o.calendar, &open_after_trigger, popup);
-    if (!open_after_trigger)
+                                  o.calendar, &keep_submitted_popup, popup);
+    if (!keep_submitted_popup)
         prior_popup = false;
     bool complete = s->calendar_value.shape == CUI_DATE_PICKER_SINGLE ||
                     cui_date_valid(s->calendar_value.dates.end);
@@ -330,10 +330,6 @@ cui_date_actions_reduce(cui_context *ui, cui_id trigger, cui_id root, cui_str na
         *v = s->calendar_value;
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
-    for (size_t e = 0; e < count; e++)
-        if (cui_event_activation(ui, e) == trigger ||
-            (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE))
-            prior_popup = false;
     if (!o.picker.disabled)
         for (size_t e = 0; e < count; e++) {
             if (cui_event_consumed(ui, e))

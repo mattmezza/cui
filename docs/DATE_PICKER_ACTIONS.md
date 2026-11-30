@@ -188,8 +188,9 @@ Only the first eligible accepted action wins. Rejected presets do not consume.
 Calendar and action phases are not global chronological interleaving: a queued
 preset can run after a later queued day edit. Calendar auto-close in that one
 reduction does not erase original submitted action eligibility; prior overlay
-dismissal does erase it; trigger toggles and Escape
-invalidate popup action eligibility for the call. Prior records expire after an
+dismissal does erase it. A trigger toggle or an accepted Escape from the
+month or year chooser also retires those targets. An Escape that causes no
+transition leaves the submitted action targets eligible. Prior records expire after an
 omitted frame, omitted/failed popup submission, or a close/reopen transition.
 They contain only copied IDs/grid/week-start/month-count/frame sequence and at
 most 144 target IDs for submitted enabled Calendar/preset targets,

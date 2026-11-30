@@ -160,8 +160,9 @@ and `event->reason` to distinguish trigger activation, Escape, outside
 press, Calendar confirmation, picker disable and invalid Styled viewport.
 Confirming the selected date closes the popup with reason SELECTION.
 Completing a range closes it too; choosing the first endpoint keeps it open.
-Escape inside the month or year chooser returns to the days view. A full
-open/close cycle within a call produces no popup event. If several edges
+A routed Escape returns the month or year chooser to days without changing
+the open state. A later Escape from days can close the popup. A full open/close
+cycle within a call produces no popup event. If several edges
 leave a net change, its final edge determines the reason.
 
 The payload targets the trigger and carries the source and frame-local index

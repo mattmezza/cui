@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.19
+
+- Immediate and retained C Tree support lazy branches, filtering, keyed
+  multi-selection and reveal by key. Context requests carry the row identity
+  and available input evidence. The WASM workspace demonstrates these APIs.
+
+- Retained C Message and MessageScroller support rich message rows and
+  ordinary child actions. Viewport anchoring preserves the reading position
+  when history changes, and typed notifications report scroll and follow state.
+
+- Retained C HoverCard supports fitted interactive cards, tap toggling and
+  configurable outside dismissal. Keyboard focus can leave the card and
+  returns to its eligible trigger when the card closes with focus inside.
+
+- Tree and choice typeahead use Unicode matching. SDL routes printable
+  navigation input to the focused control, and the nested Menu scrollbar
+  reaches the last row. Settings search matches localized item text and
+  keywords. Settings panes resolve their available width during resize.
+
+- Focused editable carets wake the gallery and opt-in SDL event loops at
+  their blink deadlines. The multiline no-wrap Textarea also reuses line
+  measurements across widths during live resize.
+
+- Standalone Plot can share categorical scales and axes, label bar values
+  and project stacked series. The gallery includes copyable weekly and
+  stacked deployment charts with accessible data summaries.
+
+- Immediate C Settings can compose a TextView description beside a standard
+  field. The gallery demonstrates Markdown while plain descriptions still
+  supply search text.
+
 - Retained C Dock can show Close icons and queue typed close requests. The
   workspace example guards panel removal with a confirmation dialog.
 
@@ -142,8 +173,6 @@
 - Immediate C Resizable reports copied changes and commits for each divider.
   The gallery demonstrates mouse, touch and keyboard observations in nested
   splits. The legacy completion callback keeps its timing.
-
-## 0.1.0-alpha.19
 
 - Immediate C ColorPicker can open a palette and edit its hex value in
   a scoped popup. The WASM gallery shows optional selection, preview,

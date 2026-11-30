@@ -94,7 +94,8 @@ typedef struct {
     bool disabled, custom_hover, radio_item_content, radio_custom_tab_index;
     bool notification_auto_hide, notification_close_activation, dock_panel_closable;
     uint8_t scroll_axes;
-    uint8_t notification_slot_role, sidebar_slot_role, table_cell_span, table_part;
+    uint8_t notification_slot_role, sidebar_slot_role, table_cell_span, table_part,
+        message_slot_role;
     cui_bridge_notification_card_style_v1 *notification_card_style;
     cui_bridge_notification_close_style_v1 *notification_close_style;
     cui_color hover;
@@ -184,6 +185,7 @@ typedef struct {
     cui_otp_state otp_state;
     char *otp_buffer;
     cui_input_group_state input_group_state;
+    cui_bridge_message_style_v1 *message_style;
     cui_message_scroller_state *message_scroller;
     uint32_t message_count;
     cui_carousel_state *carousel_state;

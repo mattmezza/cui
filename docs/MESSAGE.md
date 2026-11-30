@@ -63,11 +63,59 @@ Styled code additionally needs theme, content/Bubble and styled scrollbar code.
 Core must include LISTITEM/LOG roles, dominant-axis scroll routing, retained bounds
 and opt-in semantic container focus.
 
-Known differences remain: built-in Image, TextView and Attachment dependencies are
-absent and require application callbacks; font weight and true rounded image
-clipping are unavailable in the current primitives; avatar background uses the
-available surface token. Existing Bubble spacing is reused. Arbitrary source
-style refinements are represented by slots and geometry rather than a complete
-GPUI style builder. Jump tooltips and a configurable button variant are not yet
-provided. The accessible jump name deliberately improves on the source's empty
-icon-only default. No full rendering or native dependency parity is claimed.
+Compose Image, TextView and Attachment through a slot callback in immediate C.
+Font weight inheritance and rounded image clipping remain limited. Avatar
+background uses the available surface token, and the body uses Bubble spacing.
+Jump tooltips and configurable jump-button variants remain open.
+
+## Compose a conversation in retained C
+
+Create a `CUI_BRIDGE_MESSAGE` on its own or directly under a
+`CUI_BRIDGE_MESSAGE_SCROLLER`. `cui_bridge_message_slot_create_v1` returns an
+ordinary Column owned by the Message. Mount one Column per role and build its
+children with `cui_bridge_node_create`. The Avatar and Footer are optional.
+An empty or removed Header falls back to `cui_bridge_set_detail_text`. An empty
+or removed Body falls back to `cui_bridge_set_text`.
+
+```c
+cui_bridge_node footer, approve;
+check(cui_bridge_message_slot_create_v1(
+    app, message, CUI_BRIDGE_MESSAGE_FOOTER_V1, "actions", &footer));
+check(cui_bridge_node_create(app, footer, CUI_BRIDGE_BUTTON, "approve", &approve));
+check(cui_bridge_set_text(app, approve, "Approve"));
+```
+
+Poll for `CUI_BRIDGE_EVENT_CLICK` using `approve`'s slot and generation, just as
+for any retained Button. The Message is passive. Disabling the Message disables
+interaction within its slots and preserves the scroller's navigation. For a
+passive ListItem semantic node, opt into `CUI_BRIDGE_MESSAGE_LIST_ITEM_V1` and
+set the Message text to a short accessible summary. With empty text, the key is
+the semantic name.
+
+`cui_bridge_message_set_style_v1` copies the alignment, Bubble variant or plain
+body, optional logical-pixel body width cap and avatar reserve, and metadata
+inset choices. Pass size `0` and `NULL` to restore defaults. A standalone Message
+uses `cui_bridge_set_visual_size` for its total width. A scroller supplies its
+inner row width to every Message.
+
+The scroller accepts legacy text Item rows and rich Message rows in the same
+64-row tree. It retains its existing scroll Change event and tail-following
+behavior on append. Exact anchor preservation for arbitrary retained row edits
+is open. Use the immediate C scroller's range operations when that guarantee is
+required. The Python, JavaScript, TypeScript, Go and Rust builders expose their
+existing text-based Message and MessageScroller APIs.
+
+The [conversation example](../bindings/bridge/examples/message_conversation.c)
+combines a legacy history row, an incoming message with an avatar and attachment,
+and an outgoing reply that updates after approval. Run its deterministic
+headless interaction from your checkout:
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_message_conversation_example
+./build/bridge_message_conversation_example
+```
+
+For a native window, configure with `-DCUI_REQUIRE_NATIVE=ON` and run
+`./build/bridge_message_conversation_example --native /path/to/font.ttf`.
+[Native prerequisites](NATIVE_APP_STARTER.md#prerequisites)

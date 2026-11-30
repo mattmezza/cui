@@ -358,7 +358,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Named Avatar, Header, Body and Footer slots and the versioned Message style are available in retained C. The language builders expose text-based Message content."
+      ]
     },
     {
       "name": "MessageScroller",
@@ -368,7 +371,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The language builders expose text Item rows. Retained C accepts rich Message rows alongside Item rows within its fixed capacity. Immediate C provides splice, anchor and exact aggregate scroll observer APIs."
+      ]
     },
     {
       "name": "Notification",

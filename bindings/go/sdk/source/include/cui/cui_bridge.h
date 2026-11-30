@@ -2945,6 +2945,56 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status
 cui_bridge_hover_card_configure_v1(cui_bridge_app *, cui_bridge_node, uint32_t config_size,
                                    const cui_bridge_hover_card_config_v1 *);
+enum {
+    CUI_BRIDGE_MESSAGE_AVATAR_V1 = 1,
+    CUI_BRIDGE_MESSAGE_HEADER_V1,
+    CUI_BRIDGE_MESSAGE_BODY_V1,
+    CUI_BRIDGE_MESSAGE_FOOTER_V1
+};
+enum { CUI_BRIDGE_MESSAGE_START_V1, CUI_BRIDGE_MESSAGE_END_V1 };
+enum {
+    CUI_BRIDGE_MESSAGE_FILLED_V1,
+    CUI_BRIDGE_MESSAGE_SECONDARY_V1,
+    CUI_BRIDGE_MESSAGE_MUTED_V1,
+    CUI_BRIDGE_MESSAGE_TINTED_V1,
+    CUI_BRIDGE_MESSAGE_OUTLINE_V1,
+    CUI_BRIDGE_MESSAGE_GHOST_V1,
+    CUI_BRIDGE_MESSAGE_DESTRUCTIVE_V1,
+    CUI_BRIDGE_MESSAGE_INFO_V1,
+    CUI_BRIDGE_MESSAGE_SUCCESS_V1,
+    CUI_BRIDGE_MESSAGE_WARNING_V1,
+    CUI_BRIDGE_MESSAGE_ERROR_V1,
+    CUI_BRIDGE_MESSAGE_PLAIN_V1
+};
+enum {
+    CUI_BRIDGE_MESSAGE_INSET_DEFAULT_V1,
+    CUI_BRIDGE_MESSAGE_INSET_ON_V1,
+    CUI_BRIDGE_MESSAGE_INSET_OFF_V1
+};
+enum { CUI_BRIDGE_MESSAGE_LIST_ITEM_V1 = 1u << 0 };
+typedef struct {
+    uint32_t flags, alignment, body, header_inset, footer_inset;
+    float max_body_width, avatar_width;
+} cui_bridge_message_style_v1;
+/* Copies a style for Message. NULL with size 0 resets to the default style.
+ * Widths are in logical pixels. Body cap [0,4096], avatar reserve [0,512].
+ * Zero uses the available body width or a 40px avatar reserve respectively.
+ * LIST_ITEM exposes a passive semantic item with the Message text or key.
+ * Standalone width uses set_visual_size. MessageScroller supplies its row width.
+ * Calls are silent and invalid updates leave existing styles and slots intact. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_set_style_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t style_size, const cui_bridge_message_style_v1 *);
+/* Mount a normal Column in one named Message slot. One live slot per role.
+ * Its children retain their ordinary events and focus. Disabling the Message
+ * disables interaction in its slots. Empty or removed
+ * Header and Body restore the Message detail and text. Avatar and Footer
+ * are optional. Removing a slot removes its subtree. MessageScroller accepts
+ * either Message or legacy Item rows within its existing 64-row bound. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_slot_create_v1(cui_bridge_app *,
+                                                                   cui_bridge_node, uint32_t role,
+                                                                   const char *key_utf8,
+                                                                   cui_bridge_node *out_slot);
+
 /* A Command width of -1 fills its parent. Zero retains component defaults. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);

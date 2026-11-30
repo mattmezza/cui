@@ -424,9 +424,9 @@ API: `cui_marker`. [Public header](../include/cui/cui_status.h); [guide](STATUS_
 
 **Interaction:** cui_message_render_fn composes slots; action controls inside slots supply events.
 
-**Usage:** Submit body and slot options each frame; compose application actions in designated slots.
+**Usage:** Submit body and slot options each frame. In retained C, create named slots with cui_bridge_message_slot_create_v1 and mount ordinary children for rich content and actions.
 
-API: `cui_message`. [Public header](../include/cui/cui_message.h); [guide](MESSAGE.md).
+API: `cui_message`, `cui_bridge_message_slot_create_v1`, `cui_bridge_message_set_style_v1`. [Immediate header](../include/cui/cui_message.h), [retained header](../include/cui/cui_bridge.h), [guide](MESSAGE.md).
 
 ## MessageScroller
 
@@ -436,7 +436,7 @@ API: `cui_message`. [Public header](../include/cui/cui_message.h); [guide](MESSA
 
 **Interaction:** Row render callbacks compose visible messages; optional cui_message_scroller_handler observes final double offsets and following-tail policy, offset before tail, after legacy composition.
 
-**Usage:** Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications; explicit mutators stay result-only and returned change flags do not replay callbacks.
+**Usage:** Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, add legacy Item or rich Message rows directly, up to 64 combined.
 
 API: `cui_message_scroller_create`, `cui_message_scroller_destroy`, `cui_message_scroller`, `cui_base_message_scroller_events`, `cui_message_scroller_events`. [Public header](../include/cui/cui_message.h); [guide](MESSAGE.md).
 

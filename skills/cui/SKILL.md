@@ -1060,6 +1060,14 @@ auto-hide before opening. Expiry delivers the existing queued Close. See
 `docs/BINDING_BUILDERS.md#notification-cards`.
 Scroller row IDs follow retained keys, not stable indices. Language-builder
 MAIN/ROOT/subpart shadow targets remain pending.
+
+For rich retained C messages, use `cui_bridge_message_slot_create_v1` to mount
+Avatar, Header, Body and Footer Columns and `cui_bridge_message_set_style_v1`
+to set alignment, Bubble appearance and body width. Children keep their own
+events. MessageScroller accepts Message and legacy Item rows up to 64 combined.
+Language builders expose text content. See the runnable conversation in
+`docs/MESSAGE.md#compose-a-conversation-in-retained-c`.
+
 For grapheme-safe one-line Attachment labels, use `cui_attachment_with_metadata`
 or `cui_attachment_events_with_metadata` in immediate C. Zero typography options
 give medium titles and regular descriptions. The semantic tree keeps the full

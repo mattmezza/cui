@@ -3,6 +3,7 @@
 #include "cui/cui_bridge_draw_v2.h"
 #include "cui/cui_software.h"
 #include <assert.h>
+#include <math.h>
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
 #include <SDL3/SDL.h>
 #endif
@@ -57,8 +58,10 @@ static void click(cui_bridge_app *app, cui_bridge_node button) {
 }
 
 static void expect_empty(cui_bridge_app *app) {
-    cui_bridge_event event;
-    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_event_ex event;
+    uint32_t required;
+    char text[1];
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
 }
 
 static uint64_t expect_click(cui_bridge_app *app, cui_bridge_node button) {
@@ -135,6 +138,251 @@ static void test_software(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_node add_node(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                                const char *key) {
+    cui_bridge_node node;
+    assert(cui_bridge_node_create(app, parent, kind, key, &node) == CUI_BRIDGE_OK);
+    return node;
+}
+
+static cui_background gradient(void) {
+    cui_background gradient;
+    assert(cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+                                      (cui_background_stop){{1, 0, 0, 1}, 0},
+                                      (cui_background_stop){{0, 0, 1, 1}, 1}, &gradient));
+    return gradient;
+}
+
+static const cui_background_draw_v2 *fill_at(cui_bridge_app *app, cui_bridge_node button,
+                                             const cui_draw_list_v2 *list) {
+    cui_bridge_rect box = button_bounds(app, button);
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command_v2 *command = &list->commands[i];
+        if (command->kind != CUI_DRAW_V2_BACKGROUND)
+            continue;
+        const cui_background_draw_v2 *fill = &command->payload.background;
+        if (fabsf(fill->bounds.x - box.x) < .02f && fabsf(fill->bounds.y - box.y) < .02f &&
+            fabsf(fill->bounds.w - box.width) < .02f && fabsf(fill->bounds.h - box.height) < .02f)
+            return fill;
+    }
+    return NULL;
+}
+
+static void test_button_backgrounds(void) {
+    const uint32_t normal = CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1;
+    const uint32_t selected = CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1;
+    cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_NONE, NULL);
+    cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node standalone = add_node(app, root, CUI_BRIDGE_BUTTON, "standalone");
+    cui_bridge_node group = add_node(app, root, CUI_BRIDGE_BUTTON_GROUP, "group");
+    cui_bridge_node left = add_node(app, group, CUI_BRIDGE_BUTTON, "left");
+    cui_bridge_node right = add_node(app, group, CUI_BRIDGE_BUTTON, "right");
+    cui_background brush = gradient();
+    cui_background red, green, transparent;
+    assert(cui_background_make_solid((cui_background_color){1, 0, 0, 1}, &red));
+    assert(cui_background_make_solid((cui_background_color){0, 1, 0, 1}, &green));
+    assert(cui_background_make_solid((cui_background_color){0}, &transparent));
+    assert(cui_bridge_button_set_background_v1(app, standalone, normal, &brush) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_background_v1(app, group, normal, &brush) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_background_v1(app, group, selected, &green) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_button_set_background_v1(app, left, normal, &transparent) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_set_background_v1(app, right, selected, &red) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1,
+                                                    NULL, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_button_paint_v1 corners = {.struct_size = sizeof corners,
+                                                .schema_version = 1,
+                                                .fields = CUI_BRIDGE_BUTTON_PAINT_RADIUS_V1,
+                                                .radius = 8};
+    assert(cui_bridge_button_group_set_paint_v1(app, group, normal, &corners) == CUI_BRIDGE_OK);
+    brush.angle_degrees = -1;
+    assert(cui_bridge_button_set_background_v1(app, standalone, normal, &brush) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_button_group_set_background_v1(app, group, 63, &red) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_button_set_background_v1(app, group, normal, &red) ==
+           CUI_BRIDGE_INVALID_STATE);
+
+    cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options options = {.size = sizeof options,
+                                          .support = support.draw,
+                                          .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    const cui_background_draw_v2 *fill = fill_at(app, standalone, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_LINEAR && fill->brush.angle_degrees == 90);
+    fill = fill_at(app, left, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_SOLID && fill->brush.solid.a == 0);
+    assert(fill->radii.top_left == 8 && fill->radii.top_right == 0);
+    fill = fill_at(app, right, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_LINEAR && fill->radii.top_left == 0 &&
+           fill->radii.top_right == 8);
+    assert(cui_software_render_v2(renderer, &list, (cui_color){255, 255, 255, 255}, NULL) ==
+           CUI_OK);
+    const unsigned char *pixels = cui_software_pixels(renderer, NULL, NULL);
+    const cui_rect box = fill->bounds;
+    const unsigned char *first =
+        pixels + ((unsigned)(box.y + box.h / 2) * WIDTH + (unsigned)(box.x + box.w / 4)) * 4;
+    const unsigned char *last =
+        pixels + ((unsigned)(box.y + box.h / 2) * WIDTH + (unsigned)(box.x + box.w * .75f)) * 4;
+    assert(first[0] > first[2] && last[2] > last[0]);
+
+    click(app, right);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    fill = fill_at(app, right, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_SOLID && fill->brush.solid.r == 1);
+    cui_bridge_event activation;
+    assert(cui_bridge_poll_event(app, &activation) == CUI_BRIDGE_OK);
+    assert(activation.type == CUI_BRIDGE_EVENT_CLICK && activation.node.slot == right.slot);
+    cui_bridge_button_group_notification_v1 change;
+    uint32_t text_required, selected_required;
+    char text[1];
+    cui_bridge_node picked;
+    assert(cui_bridge_poll_button_group_notification_v1(
+               app, sizeof change, CUI_BRIDGE_VALUE_SELECTION_V1, &change, text, sizeof text,
+               &text_required, &picked, 1, &selected_required) == CUI_BRIDGE_OK);
+    assert(change.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           change.notification.node.slot == group.slot);
+    assert(activation.frame_sequence == change.notification.frame_sequence &&
+           selected_required == 1 && picked.slot == right.slot);
+    expect_empty(app);
+    assert(cui_bridge_button_set_background_v1(app, right, selected, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    fill = fill_at(app, right, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_SOLID && fill->brush.solid.g == 1);
+    assert(cui_bridge_button_set_background_v1(app, left, normal, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    fill = fill_at(app, left, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_LINEAR);
+    expect_empty(app);
+
+    assert(cui_bridge_button_set_background_v1(app, standalone, CUI_BRIDGE_BUTTON_PAINT_HOVER_V1,
+                                               &green) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_set_background_v1(app, standalone, CUI_BRIDGE_BUTTON_PAINT_ACTIVE_V1,
+                                               &red) == CUI_BRIDGE_OK);
+    cui_bridge_rect bounds = button_bounds(app, standalone);
+    float x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    fill = fill_at(app, standalone, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_SOLID && fill->brush.solid.g == 1);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    fill = fill_at(app, standalone, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_SOLID && fill->brush.solid.r == 1);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    expect_click(app, standalone);
+    assert(cui_bridge_button_set_background_v1(app, standalone, CUI_BRIDGE_BUTTON_PAINT_DISABLED_V1,
+                                               &transparent) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, standalone, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    click(app, standalone);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    fill = fill_at(app, standalone, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_SOLID && fill->brush.solid.a == 0);
+    expect_empty(app);
+    cui_frame_v2_options without_brushes = options;
+    without_brushes.required_features = 0;
+    assert(cui_bridge_step_draw_v2(app, 0, &without_brushes, &list) == CUI_BRIDGE_OK);
+    assert(!fill_at(app, standalone, &list) && !fill_at(app, left, &list));
+    cui_software_destroy(renderer);
+    cui_bridge_destroy(app);
+}
+
+static void test_action_backgrounds(void) {
+    cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_NONE, NULL);
+    cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node dialog = add_node(app, root, CUI_BRIDGE_DIALOG, "dialog");
+    const cui_bridge_dialog_config_v1 config = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    cui_bridge_node footer;
+    assert(cui_bridge_dialog_slot_create_v1(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer",
+                                            &footer) == CUI_BRIDGE_OK);
+    cui_bridge_node confirm = add_node(app, footer, CUI_BRIDGE_BUTTON, "confirm");
+    assert(cui_bridge_dialog_set_action_v1(app, confirm, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1) ==
+           CUI_BRIDGE_OK);
+    cui_background brush = gradient();
+    assert(cui_bridge_button_set_background_v1(app, confirm, CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1,
+                                               &brush) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
+    cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options options = {.size = sizeof options,
+                                          .support = support.draw,
+                                          .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, .25f, &options, &list) == CUI_BRIDGE_OK);
+    const cui_background_draw_v2 *fill = fill_at(app, confirm, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_LINEAR);
+    click(app, confirm);
+    assert(cui_bridge_step_draw_v2(app, .25f, &options, &list) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 action, close;
+    uint32_t required;
+    char text[1];
+    const uint32_t mask = CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof action, mask, &action, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof close, mask, &close, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(action.legacy.type == CUI_BRIDGE_EVENT_CLICK && action.node.slot == confirm.slot &&
+           action.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION &&
+           action.payload.dialog_action.role == CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1);
+    assert(close.legacy.type == CUI_BRIDGE_EVENT_CLOSE && close.node.slot == dialog.slot &&
+           close.legacy.value == CUI_BRIDGE_SURFACE_ACCEPTED);
+    assert(action.frame_sequence == close.frame_sequence);
+    expect_empty(app);
+
+    const cui_bridge_dialog_config_v1 guarded = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1 |
+                                                          CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof guarded, &guarded) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .25f, &options, &list) == CUI_BRIDGE_OK);
+    click(app, confirm);
+    assert(cui_bridge_step_draw_v2(app, .25f, &options, &list) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof action, mask, &action, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(action.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION);
+    cui_bridge_collection_notification_v1 request;
+    uint32_t selected_count, open;
+    assert(cui_bridge_poll_collection_notification_v2(
+               app, sizeof request, CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2, &request, text,
+               sizeof text, &required, NULL, 0, &selected_count, NULL) == CUI_BRIDGE_OK);
+    assert(request.notification.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS &&
+           request.notification.frame_sequence == action.frame_sequence &&
+           request.notification.payload.dialog_dismiss.event_index ==
+               action.payload.dialog_action.event_index);
+    assert(cui_bridge_get_open(app, dialog, &open) == CUI_BRIDGE_OK && open);
+    assert(cui_bridge_dialog_close_v1(app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .25f, &options, &list) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof close, mask, &close, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(close.legacy.type == CUI_BRIDGE_EVENT_CLOSE && close.node.slot == dialog.slot &&
+           close.legacy.value == CUI_BRIDGE_SURFACE_ACCEPTED);
+    expect_empty(app);
+
+    cui_bridge_node card = add_node(app, root, CUI_BRIDGE_NOTIFICATION, "card");
+    cui_bridge_node review;
+    assert(cui_bridge_notification_action_create_v1(app, card, "review", &review) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_set_background_v1(app, review, CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1,
+                                               &brush) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .25f, &options, &list) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .25f, &options, &list) == CUI_BRIDGE_OK);
+    fill = fill_at(app, review, &list);
+    assert(fill && fill->brush.kind == CUI_BACKGROUND_LINEAR);
+    click(app, review);
+    assert(cui_bridge_step_draw_v2(app, .016f, &options, &list) == CUI_BRIDGE_OK);
+    expect_click(app, review);
+    assert(cui_bridge_get_open(app, card, &open) == CUI_BRIDGE_OK && open);
+    cui_software_destroy(renderer);
+    cui_bridge_destroy(app);
+}
+
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
 static void test_sdl(const char *font) {
     cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_SDL, font);
@@ -145,6 +393,9 @@ static void test_sdl(const char *font) {
     assert(cui_bridge_step_draw_v2(app, 0, &external, &list) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
     assert(!list.commands);
     assert(cui_bridge_set_sdl_draw_v2(app, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_background brush = gradient();
+    assert(cui_bridge_button_set_background_v1(app, button, CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1,
+                                               &brush) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_sdl_draw_v2(app, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     uint32_t visible = 1;
@@ -175,8 +426,11 @@ static void test_sdl(const char *font) {
 #endif
 
 int main(int argc, char **argv) {
-    if (argc == 1)
+    if (argc == 1) {
         test_software();
+        test_button_backgrounds();
+        test_action_backgrounds();
+    }
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
     else
         test_sdl(argv[1]);

@@ -286,8 +286,9 @@ subsets keep their compatibility checks and documented limitations.
    fills in Draw V2 frames. Software and the interactive Button gallery have
    headless pixel checks. Retained C can compose and present Draw V2 through
    SDL_Renderer or submit a frame to an application-owned software target.
-   Retained per-state fill authoring and general Canvas Draw V2 support remain
-   open. [Retained Draw V2](docs/BRIDGE_DRAW_V2.md)
+   Retained Buttons, joined segments and named Dialog and Notification actions
+   support the same fill phases. General Canvas Draw V2 support and language
+   bindings for these fills remain open. [Retained Draw V2](docs/BRIDGE_DRAW_V2.md)
    [Button backgrounds](docs/BUTTON_STYLES.md#set-backgrounds-for-button-states)
    Retained C can set a cursor on Button, Checkbox, Switch, Toggle and Radio,
    including joined Buttons, keyed DataTable controls and RadioGroup items.

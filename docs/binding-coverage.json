@@ -120,7 +120,13 @@
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "types": ["cui_button_backgrounds", "cui_button_surface_v2_options", "cui_button_group_surface_v2_options", "cui_button_group_surface_v2_workspace"],
           "symbols": ["cui_button_surface_ex_v2", "cui_button_group_surface_ex_v2"],
-          "note": "Opt-in Draw V2 state backgrounds are immediate C on standalone and joined Buttons. The retained providers expose existing solid phase paint."
+          "note": "These Draw V2 state background entry points submit standalone and joined Buttons in immediate C."
+        },
+        {
+          "header": "include/cui/cui_bridge_draw_v2.h",
+          "languages": ["python", "javascript", "typescript", "go", "rust"],
+          "symbols": ["cui_bridge_button_set_background_v1", "cui_bridge_button_group_set_background_v1"],
+          "note": "Retained C copies per-phase fills for Buttons, joined segments and named Dialog and Notification actions. The five language builders expose solid phase paint."
         },
         {
           "header": "include/cui/cui_button_styles.h",

@@ -511,8 +511,11 @@ replaces only the root fill, using the final box and its resolved corners.
 Activation uses the existing synchronous callback and boolean result.
 
 Use `cui_button_group_surface_ex_v2` for joined immediate C segments.
-Retained builders use their existing solid paint APIs. The Canvas gallery
+Use `cui_bridge_button_set_background_v1` and
+`cui_bridge_button_group_set_background_v1` for copied phase fills in retained C.
+The Canvas gallery
 offers a **Gradient fills** control with copyable immediate C usage. The
 headless Button test checks state precedence, legacy fallbacks, callback
 lifetimes and actual software gradient pixels.
-[Joined background example](BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons)
+[Joined background example](BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons) ·
+[Retained C example](BRIDGE_DRAW_V2.md#use-draw-v2-in-an-sdl-window)

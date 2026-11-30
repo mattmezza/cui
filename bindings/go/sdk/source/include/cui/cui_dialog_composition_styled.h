@@ -19,6 +19,11 @@ bool cui_dialog_action_surface_v1(cui_context *, const cui_dialog_frame *, const
                                   cui_id, cui_str, cui_dialog_action_kind, cui_button_options,
                                   cui_button_surface_styles, cui_button_focus_mode,
                                   cui_button_surface_status *);
+/* Same action and close ordering, using the copied Button V2 background
+ * phases and ordinary surface paint in frames without V2 backgrounds. */
+bool cui_dialog_action_surface_v2(cui_context *, const cui_dialog_frame *, const cui_theme *,
+                                  cui_id, cui_str, cui_dialog_action_kind, cui_button_options,
+                                  cui_button_surface_v2_options, cui_button_surface_status *);
 #ifdef __cplusplus
 }
 #endif

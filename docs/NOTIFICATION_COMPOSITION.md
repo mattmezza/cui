@@ -31,6 +31,9 @@ card layout, including the independent Close lane.
 
 The columns accept normal gap, text-default and box-shadow settings. Set
 Button variants and other child styles through the corresponding control API.
+On Draw V2, retained C can set per-phase solid and gradient backgrounds on
+the named action Button and any Buttons in the Actions column.
+[Retained Button backgrounds](BRIDGE_DRAW_V2.md#style-button-states-and-joined-segments)
 A Row is useful when its controls fit together. A row that exceeds the
 available width is clipped. The stacked layout is the default for actions
 that need to fit narrow cards.

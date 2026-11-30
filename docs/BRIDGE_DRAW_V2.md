@@ -14,11 +14,24 @@ each frame. Passing `0` restores V1. A failed switch preserves the previous
 mode. If the renderer cannot support a selected V2 frame, the bridge returns
 the error and leaves the selection in place for a later retry.
 
-Save this as `retained_v2.c` to try a native window with a Button.
+Save this as `retained_v2.c` to try a native window with a gradient Button.
 
 ```c
 #include <cui/cui_bridge_draw_v2.h>
 #include <stdio.h>
+
+static cui_bridge_status style_save(cui_bridge_app *app, cui_bridge_node save) {
+    const cui_background_stop start = {
+        cui_background_color_from_srgba8((cui_color){31, 73, 155, 255}), 0};
+    const cui_background_stop end = {
+        cui_background_color_from_srgba8((cui_color){104, 49, 164, 255}), 1};
+    cui_background paint;
+    if (!cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+                                    start, end, &paint))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return cui_bridge_button_set_background_v1(app, save, CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1,
+                                                &paint);
+}
 
 static cui_bridge_status on_frame(void *user) {
     cui_bridge_app *app = user;
@@ -54,6 +67,10 @@ int main(int argc, char **argv) {
     if (status == CUI_BRIDGE_OK)
         status = cui_bridge_set_text(app, save, "Save changes");
     if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_button_variant(app, save, CUI_BRIDGE_BUTTON_PRIMARY);
+    if (status == CUI_BRIDGE_OK)
+        status = style_save(app, save);
+    if (status == CUI_BRIDGE_OK)
         status = cui_bridge_run(app, on_frame, app);
     cui_bridge_destroy(app);
     if (status == CUI_BRIDGE_CLOSED)
@@ -76,6 +93,26 @@ cc -std=c11 -Iinclude retained_v2.c -Lbuild -Wl,-rpath,"$PWD/build" -lcui_bridge
 The SDL route uses a bounded CPU frame and uploads it to the SDL_Renderer
 window backbuffer. Its availability and limits follow the actual renderer,
 output size and display density. [SDL adapter contract](SDL_V2.md)
+
+## Style Button states and joined segments
+
+Use the existing `CUI_BRIDGE_BUTTON_PAINT_*_V1` phases. `INSTANCE` sets the
+normal fill. `cui_bridge_button_set_background_v1` copies the brush before
+returning, so stack storage is sufficient. The same setter works on a named
+Dialog or AlertDialog Footer Button and a Notification action.
+
+`cui_bridge_button_group_set_background_v1` supplies a shared phase for
+the group's segments. A Button can override an individual phase. Clearing it
+with `NULL` exposes the shared value again. An explicit transparent brush
+makes that phase's fill transparent. Gradients follow each segment's bounds and keep
+joined edges square. State precedence follows the immediate Button surface.
+[Button backgrounds](BUTTON_STYLES.md#set-backgrounds-for-button-states)
+
+The bridge allocates a six-phase palette when a node first receives a brush
+and releases it when the last phase is cleared or the node is removed. Joined
+groups share one lazily allocated scratch buffer per app. Draw V1 and Draw V2
+with backgrounds disabled use the ordinary scalar fill. Paint changes leave
+selection, layout and event dispatch on the existing path.
 
 ## Present to a software target you own
 
@@ -113,6 +150,5 @@ error can leave events and UI state changes from the admitted frame. Poll the
 ordinary bridge event queue as usual. Drawing or reading the returned list
 does not dispatch events.
 
-Retained per-state gradient authoring and foreign language access to these
-entry points are pending. Immediate C still provides
-the Button gradient APIs. [Immediate Button backgrounds](BUTTON_STYLES.md#set-backgrounds-for-button-states)
+The language builders expose their existing solid paint APIs. Draw V2 mode
+selection and background authoring are currently exposed in C.

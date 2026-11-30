@@ -41,6 +41,7 @@ typedef struct bridge_questionnaire_owned bridge_questionnaire_owned;
 typedef struct bridge_part_shadows bridge_part_shadows;
 typedef struct bridge_radio_paints bridge_radio_paints;
 typedef struct bridge_button_paints bridge_button_paints;
+typedef struct bridge_button_group_draw_v2 bridge_button_group_draw_v2;
 typedef struct bridge_dock_owned bridge_dock_owned;
 typedef struct bridge_settings_owned bridge_settings_owned;
 typedef struct bridge_data_table_owned bridge_data_table_owned;
@@ -114,6 +115,7 @@ typedef struct {
     bridge_part_shadows *part_shadows;
     bridge_radio_paints *radio_paints;
     bridge_button_paints *button_paints;
+    cui_button_background_snapshot *button_backgrounds;
     cui_bridge_disclosure_config_v1 *disclosure_config;
     cui_disclosure_trigger_style *disclosure_style;
     bridge_disclosure_headings *disclosure_headings;
@@ -357,6 +359,7 @@ struct cui_bridge_app {
     double presentation_wake_seconds;
     bool popover_anchor_requested, data_table_select_open;
     cui_button_group_surface_workspace *button_group_workspace;
+    bridge_button_group_draw_v2 *button_group_draw_v2;
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);
     size_t data_table_selection_bytes;        /* Mutable sets plus undrained snapshots. */

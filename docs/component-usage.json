@@ -54,6 +54,8 @@
         "cui_dialog_action_v1",
         "cui_dialog_action_focus_v1",
         "cui_dialog_action_surface_v1",
+        "cui_dialog_action_surface_v2",
+        "cui_bridge_button_set_background_v1",
         "cui_root_dialog_open_composed_v1",
         "cui_bridge_dialog_configure_v1",
         "cui_bridge_dialog_set_style_v1",
@@ -74,7 +76,7 @@
       ],
       "state_ownership": "Immediate C retains surface, layout and child data through end_frame and borrows the frame token during the active callback. The retained bridge owns copied options and child handles.",
       "interaction": "In immediate C, cui_surface_decision_fn can veto close and cui_surface_closed_fn observes closure. Retained Footer actions queue a Button click followed by the owner close result.",
-      "usage": "Retain surface and layout, then use cui_dialog_compose_v1 or its Base counterpart for six independent slots and current-frame sizing. Alternatively register the styled composition with cui_root_dialog_open_composed_v1 and let Root submit it. Keep storage through end_frame and through mounted ownership. For retained C, configure the owner with cui_bridge_dialog_configure_v1, create containers with cui_bridge_dialog_slot_create_v1, and assign typed Footer actions with cui_bridge_dialog_set_action_v1. Use cui_bridge_dialog_set_style_v1 for copied panel and slot refinements. The conditional POPUP shadow target uses the shared retained shadow API. Named slots and typed Footer actions are available in the five retained language builders. Retained C can observe copied named action activations with cui_bridge_poll_value_notification_v1. Python uses poll_dialog_action_notifications_v1. JavaScript, TypeScript and Rust use poll_dialog_action_notification_v1. Go uses PollDialogActionNotificationV1. Retained C can also request known built-in dismissal causes through CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1. Python uses poll_dialog_notifications_v1 for built-in causes. JavaScript, TypeScript and Rust use poll_dialog_notification_v1. Go uses PollDialogNotificationV1. Python, JavaScript, TypeScript and Rust offer on_dialog_action on named Footer Buttons and on_close_notification on the owner for typed post-step dispatch. Go offers OnDialogAction and OnCloseNotification for equivalent dispatch. In retained C, guard dismissal with CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1, poll requests with cui_bridge_poll_collection_notification_v2 and schedule an explicit result with cui_bridge_dialog_close_v1. The five language builders omit that policy. Native window modal services remain open.",
+      "usage": "Retain surface and layout, then use cui_dialog_compose_v1 or its Base counterpart for six independent slots and current-frame sizing. Alternatively register the styled composition with cui_root_dialog_open_composed_v1 and let Root submit it. Keep storage through end_frame and through mounted ownership. For retained C, configure the owner with cui_bridge_dialog_configure_v1, create containers with cui_bridge_dialog_slot_create_v1, and assign typed Footer actions with cui_bridge_dialog_set_action_v1. Use cui_bridge_dialog_set_style_v1 for copied panel and slot refinements. The conditional POPUP shadow target uses the shared retained shadow API. Named slots and typed Footer actions are available in the five retained language builders. Retained C can observe copied named action activations with cui_bridge_poll_value_notification_v1. Python uses poll_dialog_action_notifications_v1. JavaScript, TypeScript and Rust use poll_dialog_action_notification_v1. Go uses PollDialogActionNotificationV1. Retained C can also request known built-in dismissal causes through CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1. Python uses poll_dialog_notifications_v1 for built-in causes. JavaScript, TypeScript and Rust use poll_dialog_notification_v1. Go uses PollDialogNotificationV1. Python, JavaScript, TypeScript and Rust offer on_dialog_action on named Footer Buttons and on_close_notification on the owner for typed post-step dispatch. Go offers OnDialogAction and OnCloseNotification for equivalent dispatch. In retained C, guard dismissal with CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1, poll requests with cui_bridge_poll_collection_notification_v2 and schedule an explicit result with cui_bridge_dialog_close_v1. The five language builders omit that policy. Set a Draw V2 palette on a named Button with cui_dialog_action_surface_v2 in immediate C or cui_bridge_button_set_background_v1 in retained C. Native window modal services remain open.",
       "docs": [
         "docs/SURFACES.md",
         "docs/SURFACE_EVENTS.md",
@@ -95,7 +97,8 @@
         "include/cui/cui_dialog_composition.h",
         "include/cui/cui_dialog_composition_styled.h",
         "include/cui/cui_root.h",
-        "include/cui/cui_bridge.h"
+        "include/cui/cui_bridge.h",
+        "include/cui/cui_bridge_draw_v2.h"
       ]
     },
     {
@@ -307,6 +310,8 @@
         "cui_bridge_button_group_configure_v1",
         "cui_bridge_button_group_set_style_v1",
         "cui_bridge_button_group_set_paint_v1",
+        "cui_bridge_button_set_background_v1",
+        "cui_bridge_button_group_set_background_v1",
         "cui_bridge_button_group_set_selection_v1",
         "cui_bridge_button_group_get_selection_v1",
         "cui_bridge_poll_button_group_notification_v1",
@@ -329,13 +334,14 @@
       ],
       "state_ownership": "Caller owns immediate Button options. Style callbacks are borrowed through submission. Shadow lists contain up to eight copied layers. V2 state backgrounds are copied before activation callbacks. Retained C and all five language builders optionally copy per-phase paint until replacement, clear or removal.",
       "interaction": "Returns true on activation; invoke the application action in that branch.",
-      "usage": "For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_button_surface_ex_v2 for standalone Buttons and cui_button_group_surface_ex_v2 for joined segments with solid or gradient state fills in Draw V2 frames. V1 frames use the ordinary resolved fill. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change. Retained C can apply group-wide segment sizing, variant and phase paint with per-child paint refinements. Retained C can override the pointer cursor between frames.",
+      "usage": "For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_button_surface_ex_v2 for standalone Buttons and cui_button_group_surface_ex_v2 for joined segments with solid or gradient state fills in Draw V2 frames. V1 frames use the ordinary resolved fill. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change. Retained C can apply group-wide segment sizing, variant and phase paint with per-child paint refinements. Retained C can override the pointer cursor between frames. On Draw V2, retained C can copy solid or gradient fills for each Button phase or share phases across joined segments.",
       "docs": [
         "docs/BUTTON.md",
         "docs/BUTTON_GROUP.md",
         "docs/CONTROL_EVENTS.md",
         "docs/ELEMENT_SHADOWS.md",
         "docs/BUTTON_STYLES.md",
+        "docs/BRIDGE_DRAW_V2.md",
         "docs/BINDING_BUILDERS.md",
         "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
         "docs/INTERACTION.md"
@@ -352,6 +358,7 @@
       "additional_public_headers": [
         "include/cui/cui_button_styles.h",
         "include/cui/cui_bridge.h",
+        "include/cui/cui_bridge_draw_v2.h",
         "include/cui/cui.h"
       ]
     },
@@ -833,6 +840,7 @@
         "cui_bridge_notification_card_style_v1_size",
         "cui_bridge_notification_set_card_style_v1",
         "cui_bridge_notification_close_style_v1_size",
+        "cui_bridge_button_set_background_v1",
         "cui_bridge_notification_set_close_style_v1",
         "cui_bridge_shadow_target_query_v1",
         "cui_bridge_set_target_box_shadows_v1"
@@ -843,7 +851,7 @@
       ],
       "state_ownership": "Caller retains cui_notification_state, entry storage, notification content/user pointers and host binding.",
       "interaction": "cui_notification_callback handles legacy click, close and action. cui_notification_activation_fn receives copied built-in or host response activations. cui_notification_close_fn receives copied completed in-app close records with the exact logical ID and cause. cui_notification_send_fn delegates system delivery to the host.",
-      "usage": "Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Use cui_notifications_with_events to observe accepted controls and completed closes, cui_notification_update_observe for a drawing-free manager, and cui_notification_system_click_observe for recognized host responses. Retained C composes Body and Actions with cui_bridge_notification_slot_create_v1. Probe and call cui_bridge_notification_slot_supports_kind_v1 for eligible descendants such as Alert, GroupBox, Collapsible and Rating. Python, JavaScript and TypeScript use notification_slot and supports_notification_slot_kind with a compatible provider. Go uses NotificationSlot and SupportsNotificationSlotChild. Rust uses create_notification_slot and supports_notification_slot_kind with an ordinary Kind. Slot controls keep their ordinary events and styling. The single Button action and optional timer remain available. In retained C, poll the wide collection queue for card activation and explicit or timeout completion. Enable an independent Close-control activation with cui_bridge_notification_set_close_activation_v1. Retained C and all five language builders can query Notification MAIN and set a copied CARD shadow without changing the slot styles. Retained C can set the card fill, border and corners with cui_bridge_notification_set_card_style_v1. Python, JavaScript, TypeScript, Go and Rust expose typed card style options. Retained C and all five language builders also style the Close button independently.",
+      "usage": "Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Use cui_notifications_with_events to observe accepted controls and completed closes, cui_notification_update_observe for a drawing-free manager, and cui_notification_system_click_observe for recognized host responses. Retained C composes Body and Actions with cui_bridge_notification_slot_create_v1. Probe and call cui_bridge_notification_slot_supports_kind_v1 for eligible descendants such as Alert, GroupBox, Collapsible and Rating. Python, JavaScript and TypeScript use notification_slot and supports_notification_slot_kind with a compatible provider. Go uses NotificationSlot and SupportsNotificationSlotChild. Rust uses create_notification_slot and supports_notification_slot_kind with an ordinary Kind. Slot controls keep their ordinary events and styling. The single Button action and optional timer remain available. In retained C, poll the wide collection queue for card activation and explicit or timeout completion. Enable an independent Close-control activation with cui_bridge_notification_set_close_activation_v1. Retained C and all five language builders can query Notification MAIN and set a copied CARD shadow without changing the slot styles. Retained C can set the card fill, border and corners with cui_bridge_notification_set_card_style_v1. Python, JavaScript, TypeScript, Go and Rust expose typed card style options. Retained C and all five language builders also style the Close button independently. Retained C can apply Draw V2 solid or gradient phase fills to a named action Button.",
       "docs": [
         "docs/STATUS_COMPONENTS.md",
         "docs/COMPOUND_SHADOW_PARTS.md",
@@ -860,7 +868,8 @@
       "public_header": "include/cui/cui_status.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_bridge.h"
+        "include/cui/cui_bridge.h",
+        "include/cui/cui_bridge_draw_v2.h"
       ]
     },
     {
@@ -2302,6 +2311,8 @@
         "cui_dialog_action_v1",
         "cui_dialog_action_focus_v1",
         "cui_dialog_action_surface_v1",
+        "cui_dialog_action_surface_v2",
+        "cui_bridge_button_set_background_v1",
         "cui_root_dialog_open_composed_v1",
         "cui_bridge_dialog_configure_v1",
         "cui_bridge_dialog_set_style_v1",
@@ -2322,7 +2333,7 @@
       ],
       "state_ownership": "Immediate C retains surface, layout and child data through end_frame and borrows the frame token during the active callback. The retained bridge owns copied options and child handles.",
       "interaction": "In immediate C, cui_surface_decision_fn can veto close and cui_surface_closed_fn observes closure. Retained Footer actions queue a Button click followed by the owner close result.",
-      "usage": "Retain surface and layout, then use cui_dialog_compose_v1 or its Base counterpart for six independent slots and current-frame sizing. Alternatively register the styled composition with cui_root_dialog_open_composed_v1 and let Root submit it. Keep storage through end_frame and through mounted ownership. For retained C, configure the owner with cui_bridge_dialog_configure_v1, create containers with cui_bridge_dialog_slot_create_v1, and assign typed Footer actions with cui_bridge_dialog_set_action_v1. Use cui_bridge_dialog_set_style_v1 for copied panel and slot refinements. The conditional POPUP shadow target uses the shared retained shadow API. Named slots and typed Footer actions are available in the five retained language builders. Retained C can observe copied named action activations with cui_bridge_poll_value_notification_v1. Python uses poll_dialog_action_notifications_v1. JavaScript, TypeScript and Rust use poll_dialog_action_notification_v1. Go uses PollDialogActionNotificationV1. Retained C can also request known built-in dismissal causes through CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1. Python uses poll_dialog_notifications_v1 for built-in causes. JavaScript, TypeScript and Rust use poll_dialog_notification_v1. Go uses PollDialogNotificationV1. Python, JavaScript, TypeScript and Rust offer on_dialog_action on named Footer Buttons and on_close_notification on the owner for typed post-step dispatch. Go offers OnDialogAction and OnCloseNotification for equivalent dispatch. In retained C, guard dismissal with CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1, poll requests with cui_bridge_poll_collection_notification_v2 and schedule an explicit result with cui_bridge_dialog_close_v1. The five language builders omit that policy. Native window modal services remain open.",
+      "usage": "Retain surface and layout, then use cui_dialog_compose_v1 or its Base counterpart for six independent slots and current-frame sizing. Alternatively register the styled composition with cui_root_dialog_open_composed_v1 and let Root submit it. Keep storage through end_frame and through mounted ownership. For retained C, configure the owner with cui_bridge_dialog_configure_v1, create containers with cui_bridge_dialog_slot_create_v1, and assign typed Footer actions with cui_bridge_dialog_set_action_v1. Use cui_bridge_dialog_set_style_v1 for copied panel and slot refinements. The conditional POPUP shadow target uses the shared retained shadow API. Named slots and typed Footer actions are available in the five retained language builders. Retained C can observe copied named action activations with cui_bridge_poll_value_notification_v1. Python uses poll_dialog_action_notifications_v1. JavaScript, TypeScript and Rust use poll_dialog_action_notification_v1. Go uses PollDialogActionNotificationV1. Retained C can also request known built-in dismissal causes through CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1. Python uses poll_dialog_notifications_v1 for built-in causes. JavaScript, TypeScript and Rust use poll_dialog_notification_v1. Go uses PollDialogNotificationV1. Python, JavaScript, TypeScript and Rust offer on_dialog_action on named Footer Buttons and on_close_notification on the owner for typed post-step dispatch. Go offers OnDialogAction and OnCloseNotification for equivalent dispatch. In retained C, guard dismissal with CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1, poll requests with cui_bridge_poll_collection_notification_v2 and schedule an explicit result with cui_bridge_dialog_close_v1. The five language builders omit that policy. Set a Draw V2 palette on a named Button with cui_dialog_action_surface_v2 in immediate C or cui_bridge_button_set_background_v1 in retained C. Native window modal services remain open.",
       "docs": [
         "docs/SURFACES.md",
         "docs/SURFACE_EVENTS.md",
@@ -2344,7 +2355,8 @@
         "include/cui/cui_dialog_composition.h",
         "include/cui/cui_dialog_composition_styled.h",
         "include/cui/cui_root.h",
-        "include/cui/cui_bridge.h"
+        "include/cui/cui_bridge.h",
+        "include/cui/cui_bridge_draw_v2.h"
       ]
     },
     {
@@ -2824,7 +2836,7 @@
       ],
       "state_ownership": "Caller retains cui_theme value and any icon-loader user/backing storage.",
       "interaction": "cui_theme_icon_loader_fn resolves icon SVG; theme selection is an application event.",
-      "usage": "Choose or copy a preset and pass its address to styled controls. Invalidate after changing it. Use the initialized software or SDL_Renderer query and matching V2 submission for background values. Retained C can enable SDL Draw V2 or compose a borrowed list for a caller-owned renderer with a fresh support query. Retained per-state background authoring, general Canvas, SDL_GPU, Sokol and foreign Draw V2 access remain open.",
+      "usage": "Choose or copy a preset and pass its address to styled controls. Invalidate after changing it. Use the initialized software or SDL_Renderer query and matching V2 submission for background values. Retained C can enable SDL Draw V2 or compose a borrowed list for a caller-owned renderer with a fresh support query. Retained C can copy Draw V2 Button backgrounds. General Canvas, SDL_GPU, Sokol and foreign Draw V2 access remain open.",
       "docs": [
         "docs/THEME_GUIDE.md",
         "docs/THEME_REGISTRY_GUIDE.md",

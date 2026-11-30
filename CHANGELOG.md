@@ -12,6 +12,8 @@
   Button fill. The gallery can preview these gradients alongside shadows.
 - Retained C apps can opt into Draw V2 on SDL_Renderer or compose Draw V2
   frames for a caller-owned software target.
+- Retained C supports copied per-state gradient and solid fills on Buttons,
+  joined ButtonGroup segments and named Dialog and Notification actions.
 
 ## 0.1.0-alpha.20
 

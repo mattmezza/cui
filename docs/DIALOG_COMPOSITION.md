@@ -140,6 +140,11 @@ phase paint on the Button handle.
 [Immediate focus modes](BUTTON_STYLES.md#choose-how-keyboard-focus-appears) ·
 [Retained Button paint](BUTTON_STYLES.md#configure-copied-paint-in-retained-c)
 
+Use `cui_dialog_action_surface_v2` to submit a named Styled Footer action
+with a Button background palette. In retained C, set the brush on the
+Button handle with `cui_bridge_button_set_background_v1`. Both routes use the
+same action, guard and close ordering. [Draw V2 guide](BRIDGE_DRAW_V2.md)
+
 Slot/action/decide/on_close callbacks may close the owner through supported
 helpers. Stop emitting application children after that close. They must not free
 or reinitialize the active layout/surface/context, or invalidate borrowed strings

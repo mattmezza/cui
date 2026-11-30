@@ -458,9 +458,12 @@ For solid or gradient state fills on a standalone C Button, use
 `cui_button_surface_ex_v2` in a Draw V2 frame with backgrounds enabled.
 Use `cui_button_group_surface_ex_v2` for joined segments with parallel
 per-item palettes. Other frames use the ordinary resolved fill. The Button
-gallery has a Gradient fills option. Retained Button brushes remain open.
+gallery has a Gradient fills option. Retained C copies fills through
+`cui_bridge_button_set_background_v1` for Buttons and named actions or
+`cui_bridge_button_group_set_background_v1` for shared segment phases.
+Enable Draw V2 first. The five language builders still use solid phase paint.
 See `docs/BUTTON_STYLES.md#set-backgrounds-for-button-states`
-and `docs/BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons`.
+and `docs/BRIDGE_DRAW_V2.md`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

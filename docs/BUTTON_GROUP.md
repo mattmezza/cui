@@ -232,6 +232,11 @@ is explicit, and Compact and Outline are the same options as on the
 immediate Styled group. Passing NULL restores each child's own size and
 variant. The group's axis and focus treatment have separate settings.
 
+Use `cui_bridge_button_group_set_background_v1` for a shared gradient or
+solid fill in Draw V2. A segment can override that fill in the same phase
+using `cui_bridge_button_set_background_v1`.
+[Retained Draw V2 guide](BRIDGE_DRAW_V2.md#style-button-states-and-joined-segments)
+
 ```c
 const cui_bridge_button_group_style_v1 style = {
     .struct_size = sizeof style,

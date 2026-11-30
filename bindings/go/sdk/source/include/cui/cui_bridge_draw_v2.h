@@ -24,6 +24,23 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_sdl_draw_v2(cui_bridge_app *, ui
 CUI_BRIDGE_API cui_bridge_status cui_bridge_step_draw_v2(cui_bridge_app *, float dt,
                                                          const cui_frame_v2_options *,
                                                          cui_draw_list_v2 *out);
+
+/* Copy a solid or two-stop gradient for one CUI_BRIDGE_BUTTON_PAINT_*_V1
+ * phase. Owner thread, between steps. NULL clears; an explicit transparent
+ * brush overrides the fill. Errors preserve the prior value. The brush
+ * replaces only the resolved fill in frames with V2 backgrounds enabled.
+ * Works on standalone and joined Buttons and named Dialog/Notification actions. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_button_set_background_v1(cui_bridge_app *,
+                                                                     cui_bridge_node button,
+                                                                     uint32_t phase,
+                                                                     const cui_background *);
+/* Set the shared fill of each joined segment for a phase. A child fill for
+ * the same phase takes precedence; clearing it restores the shared value.
+ * Each gradient is anchored to its own segment. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_set_background_v1(cui_bridge_app *,
+                                                                           cui_bridge_node group,
+                                                                           uint32_t phase,
+                                                                           const cui_background *);
 #ifdef __cplusplus
 }
 #endif

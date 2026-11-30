@@ -102,9 +102,9 @@ typedef struct {
     cui_tab_scroll_state *scroll; /* optional application-owned bounded viewport */
     float bar_extent;             /* scroll viewport width, or height for vertical tabs */
     cui_tab_overflow *overflow;   /* optional all-tabs menu when scroll maximum > 0 */
-    cui_tab_drag_state *drag;   /* optional stable-ID reorder request; caller applies after frame */
-    bool reveal_selected;       /* opt in to reveal selection changes in a bounded strip */
-    const cui_tab_parts *parts; /* optional borrowed per-item slots */
+    cui_tab_drag_state *drag;     /* optional reorder; bounded Styled strips autoscroll at edges */
+    bool reveal_selected;         /* opt in to reveal selection changes in a bounded strip */
+    const cui_tab_parts *parts;   /* optional borrowed per-item slots */
     size_t parts_count;
     bool scrollbar;               /* optional pointer/keyboard scrollbar over the viewport edge */
     cui_tab_animation *animation; /* optional retained shared indicator; horizontal strips */

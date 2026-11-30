@@ -379,8 +379,10 @@ subsets keep their compatibility checks and documented limitations.
    pointer evidence and a move operation that preserves Item identity. The Tabs
    gallery demonstrates pointer and keyboard reordering in the standard and
    both bounded modes and provides copyable immediate C. The keyboard path
-   carries its own evidence in Base, Styled and retained C. Cross-strip moves
-   and drag autoscroll remain open.
+   carries its own evidence in Base, Styled and retained C. Bounded Styled
+   and retained strips autoscroll toward either edge during a captured drag.
+   Headless Chromium verifies both axes and dropping beyond the initial viewport.
+   Cross-strip moves remain open.
    [Tabs events](docs/TABS_EVENTS.md) · [Immediate gallery example](docs/CHOICE.md#tab-drag-reorder-requests) · [Retained workspace example](docs/CHOICE.md#reorder-retained-tabs-from-a-workspace)
    The opt-in Linux SDL shared provider now exposes retained apps to AT-SPI.
    A private X11 client verifies Checkbox notifications, controlled Slider

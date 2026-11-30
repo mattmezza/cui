@@ -3922,8 +3922,9 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *, cui_bridge_node,
                                                                const cui_bridge_tabs_layout_v1 *);
 /* Independently enable pointer-driven reorder requests on a retained Tabs
- * node, including unbounded strips. Set enabled to 0 or 1. Disabling cancels
- * an in-progress gesture. Owner thread, between steps. */
+ * node, including unbounded strips. Bounded strips autoscroll at their edges
+ * during a captured drag. Set enabled to 0 or 1. Disabling cancels the gesture. Owner thread,
+ * between steps. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_drag_reorder_v1(cui_bridge_app *,
                                                                      cui_bridge_node tabs,
                                                                      uint32_t enabled);

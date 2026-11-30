@@ -323,6 +323,53 @@ def tabs_reordering(audit):
     page.wait_for_function('!document.querySelector("#snippet").textContent.includes("apply_workspace_tab_move")')
 
 
+
+def tabs_edge_autoscroll(audit):
+    page = audit.page
+    page.set_viewport_size({'width': 960, 'height': 840})
+    audit.route('Tabs')
+    audit.configure('tabs-mode', 0)
+    audit.configure('tabs-reorder', True)
+    for mode in (1, 2):
+        audit.configure('tabs-mode', mode)
+        axis = 2 if mode == 2 else 1
+        tabs = sorted((row for row in audit.snapshot() if row['f'][0] == 8),
+                      key=lambda row: row['f'][axis])
+        source, last = tabs[0], tabs[-1]
+        viewport = audit.target('Tab viewport', 9)
+        assert last['f'][axis] >= viewport['f'][axis] + viewport['f'][axis + 2]
+        start = audit.point(source)
+        edge = audit.point(viewport, rx=.98 if mode == 1 else .5,
+                           ry=.98 if mode == 2 else .5)
+        page.mouse.move(start['x'], start['y'])
+        page.mouse.down()
+        page.mouse.move(edge['x'], edge['y'])
+        page.wait_for_function("""() => {
+            const e = cuiGallery.exports;
+            return e.gallery_tabs_scroll(1) > 0 &&
+                   e.gallery_tabs_scroll(0) === e.gallery_tabs_scroll(1);
+        }""", timeout=6000)
+        assert audit.value(source, axis) + audit.value(source, axis + 2) < viewport['f'][axis]
+        assert page.evaluate("""([x,y,w,h,axis]) => {
+            const e = cuiGallery.exports;
+            return Array.from({length:e.gallery_count()}, (_,i) => i).some(i => {
+                if(e.gallery_command(i,0) !== 0) return false;
+                const [a,b,u,v] = [1,2,3,4].map(j => e.gallery_command(i,j));
+                return (axis === 1 ? u === 2 && v > 8 : v === 2 && u > 8) &&
+                       a >= x && a+u <= x+w && b >= y && b+v <= y+h;
+            });
+        }""", [*viewport['f'][1:5], axis])
+        page.mouse.up()
+        page.wait_for_function(f"""([source,last,axis]) => {{
+            const tabs = ({SNAPSHOT})().filter(row => row.f[0] === 8);
+            const moved = tabs.find(row => row.id === source);
+            const previous = tabs.find(row => row.id === last);
+            return moved?.f[axis] > previous?.f[axis] && moved.f[11] === 1;
+        }}""", arg=[source['id'], last['id'], axis])
+        assert audit.target(source['name'], 11)
+    audit.configure('tabs-reorder', False)
+    page.set_viewport_size({'width': 1280, 'height': 900})
+
 def tree_accessibility(audit, touch):
     audit.route('Tree')
     page = audit.page
@@ -748,22 +795,25 @@ def tree_reordering(audit, touch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--chromium')
+    parser.add_argument('--tabs-only', action='store_true')
     args = parser.parse_args()
     handler = partial(Handler, directory=str(args.directory.resolve()))
     with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True)
-                for touch in (False, True):
+                browser = p.chromium.launch(headless=True, executable_path=args.chromium)
+                for touch in ((False,) if args.tabs_only else (False, True)):
                     audit = Audit(browser, f'http://127.0.0.1:{server.server_port}')
                     if touch:
                         audit.page.set_viewport_size({'width': 390, 'height': 844})
-                    for check in (select, combobox, combobox_in_dialog, command):
-                        check(audit, touch)
-                        assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                        assert not audit.errors, audit.errors
-                        print(f'PASS {check.__name__} interaction touch={touch}', flush=True)
+                    if not args.tabs_only:
+                        for check in (select, combobox, combobox_in_dialog, command):
+                            check(audit, touch)
+                            assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                            assert not audit.errors, audit.errors
+                            print(f'PASS {check.__name__} interaction touch={touch}', flush=True)
                     tabs_accessibility(audit)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
@@ -771,6 +821,13 @@ def main():
                     if not touch:
                         tabs_reordering(audit)
                         print('PASS Tabs pointer and keyboard reorder, stable selection and copyable C', flush=True)
+                        tabs_edge_autoscroll(audit)
+                        assert not audit.errors, audit.errors
+                        assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                        print('PASS bounded Tabs reorder to an offscreen destination on both axes', flush=True)
+                    if args.tabs_only:
+                        audit.page.context.close()
+                        continue
                     tree_accessibility(audit, touch)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0

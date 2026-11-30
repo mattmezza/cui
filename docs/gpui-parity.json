@@ -10090,7 +10090,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Stable-ID selection, keyboard navigation, five variants, custom body slots/close composition, measured UTF-8 ellipsis, wheel scrolling, overflow menu, application-applied drag requests, explicit/selected reveal and interactive scrollbars tested. Retained C supports optional bounded horizontal and vertical strips. Custom body width caps preserve short content and clip oversized bodies from the first frame. Structured retained per-item slots, text shaping and language layout APIs remain incomplete. Cross-strip drag/autoscroll are not APIs in the frozen source."
+        "Stable-ID selection, keyboard navigation, five variants, custom body slots/close composition, measured UTF-8 ellipsis, wheel scrolling, overflow menu, application-applied drag requests, explicit/selected reveal and interactive scrollbars tested. Retained C supports optional bounded horizontal and vertical strips. Custom body width caps preserve short content and clip oversized bodies from the first frame. Structured retained per-item slots, text shaping and language layout APIs remain incomplete. Styled and retained C support drag edge scrolling for bounded strips. Cross-strip transfers remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10176,7 +10176,17 @@
             "web/gallery.c",
             "docs/CHOICE.md"
           ],
-          "scope": "Headless Chromium reorders tabs by drag and keyboard in the standard and both bounded modes, checks the focused tab, selection and panel content, and compiles the copied C11 usage. Cross-strip moves and drag autoscroll remain open."
+          "scope": "Headless Chromium reorders tabs by drag and keyboard in the standard and both bounded modes, checks the focused tab, selection and panel content, and compiles the copied C11 usage."
+        },
+        {
+          "name": "bounded Tabs drag autoscroll",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_tabs_reorder.c",
+            "tests/web/test_choice_panel_width.py",
+            "docs/CHOICE.md#tab-drag-reorder-requests"
+          ],
+          "scope": "Retained C verifies both axes and directions, stationary capture, clipped sources, cancellation, one release proposal and idle quiescence. Headless Chromium verifies the horizontal and vertical gallery, insertion paint and preserved selection."
         },
         {
           "name": "Stable-ID reveal requests and accessible pointer/keyboard scrollbars",

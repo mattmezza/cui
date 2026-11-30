@@ -100,6 +100,9 @@ discard it to reject. Zero `before` appends. Read the combined result once
 even when pointer drag state is supplied. Legacy entry points still report
 pointer requests in their drag state. Retained C enables keyboard and drag
 independently and copies requests into the existing FIFO after any selection.
+A bounded Styled or retained strip updates its offset and insertion preview
+while an active pointer drag rests near an edge. Only the observed pointer
+release can propose a move. [Set up a bounded drag](CHOICE.md#tab-drag-reorder-requests)
 [Retained and gallery examples](CHOICE.md#reorder-retained-tabs-from-a-workspace)
 
 Legacy `test_choice.c` remains required. Native tests run through the private

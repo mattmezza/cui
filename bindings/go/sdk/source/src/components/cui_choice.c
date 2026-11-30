@@ -3,6 +3,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_design_metrics.h"
 #include "../base/cui_tabs_reorder_internal.h"
+#include "../core/cui_virtual_capture_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_choice.h"
 #include "cui/cui_components.h"
@@ -448,6 +449,47 @@ static void cui_tab_overflow_artwork(cui_context *ui, const cui_choice_item *ite
                                             .custom_color = true,
                                             .color = color});
 }
+static cui_rect cui_tabs_drag_scroll(cui_context *ui, cui_id rail, const cui_choice_item *items,
+                                     size_t count, cui_tabs_options options,
+                                     float previous_offset) {
+    cui_tab_drag_state *drag = options.drag;
+    cui_tab_scroll_state *scroll = options.scroll;
+    if (!drag || !drag->active)
+        return (cui_rect){0};
+    drag->drop_valid = false;
+    float x, y;
+    cui_rect rail_clip;
+    if (!cui_frame_paint_enabled(ui) || !cui_core_capture_position(ui, drag->candidate, &x, &y) ||
+        !cui_core_pointer_over(ui, rail, x, y, &rail_clip))
+        return (cui_rect){0};
+
+    const cui_rect viewport = scroll->viewport;
+    const float left = fmaxf(rail_clip.x, viewport.x), top = fmaxf(rail_clip.y, viewport.y);
+    const float right = fminf(rail_clip.x + rail_clip.w, viewport.x + viewport.w);
+    const float bottom = fminf(rail_clip.y + rail_clip.h, viewport.y + viewport.h);
+    if (x < left || x >= right || y < top || y >= bottom)
+        return (cui_rect){0};
+
+    const float start = options.vertical ? top : left, end = options.vertical ? bottom : right;
+    const float position = options.vertical ? y : x;
+    const float zone = fminf(32, (end - start) / 3);
+    const float dt = cui_frame_delta(ui);
+    if (scroll->maximum > 0 && !scroll->changed && zone > 0 && dt > 0 && isfinite(dt)) {
+        const float pressure =
+            (fmaxf(0, position - (end - zone)) - fmaxf(0, start + zone - position)) / zone;
+        const float offset =
+            fminf(scroll->maximum, fmaxf(0, scroll->offset + pressure * 640 * fminf(dt, .05f)));
+        if (offset != scroll->offset) {
+            scroll->offset = offset;
+            scroll->changed = true;
+            cui_invalidate(ui);
+        }
+    }
+    drag->drop_valid = cui_tab_drag_destination(ui, items, count, options, x, y,
+                                                scroll->offset - previous_offset, &drag->before);
+    return (cui_rect){left, top, right - left, bottom - top};
+}
+
 static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *theme,
                             const cui_choice_item *items, size_t count, cui_id *selected,
                             cui_tabs_options options, cui_tab_panel_fn panel, void *user,
@@ -458,6 +500,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
         !cui_tabs_shadow_policy_valid(options))
         return false;
     cui_id viewport_id = container ^ UINT64_C(0x739b1b53a6cef421);
+    cui_id list_id = container ^ UINT64_C(0xcda0312561f50cab);
     const cui_theme *supplied_theme = theme;
     float density =
         isfinite(options.density) && options.density > 0 ? options.density : theme->font_size / 16;
@@ -528,15 +571,19 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
 
     } else
         options.scroll = NULL;
+    const cui_id drag_scope = scrollable ? list_id : 0;
+    const float previous_offset =
+        scrollable && isfinite(options.scroll->offset) ? options.scroll->offset : 0;
     bool changed;
     if (events) {
         *events = cui_base_tabs_observe(ui, container, items, count, selected, options, handler,
-                                        keyboard_reorder, drop);
+                                        keyboard_reorder, drop, drag_scope);
         changed = events->changed;
     } else {
-        changed =
-            cui_base_tabs_reorder(ui, items, count, selected, options, keyboard_reorder, drop);
+        changed = cui_base_tabs_reorder(ui, items, count, selected, options, keyboard_reorder, drop,
+                                        drag_scope);
     }
+    cui_rect drag_viewport = {0};
     if (scrollable) {
         cui_tab_scroll_state *scroll = options.scroll;
         if (last_focus) {
@@ -572,10 +619,10 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
             if (!found)
                 scroll->reveal_id = 0;
         }
+        drag_viewport = cui_tabs_drag_scroll(ui, list_id, items, count, options, previous_offset);
     }
 
     cui_begin_box(ui, container, (cui_box){.gap = supplied_theme->gap});
-    cui_id list_id = container ^ UINT64_C(0xcda0312561f50cab);
     cui_interact(ui, list_id, CUI_ROLE_TABLIST, cui_string(""), options.disabled, false, 0);
     cui_set_semantic_details(
         ui, list_id,
@@ -755,15 +802,27 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
             else
                 bounds.x += bounds.w;
         }
-        bool visible = bounds.w > 0 && bounds.h > 0;
+        bool measured = bounds.w > 0 && bounds.h > 0;
+        cui_rect marker = options.vertical ? (cui_rect){bounds.x, bounds.y, bounds.w, 2}
+                                           : (cui_rect){bounds.x, bounds.y, 2, bounds.h};
         if (scrollable) {
-            cui_rect viewport = options.scroll->viewport;
-            visible &= bounds.x >= viewport.x && bounds.x <= viewport.x + viewport.w &&
-                       bounds.y >= viewport.y && bounds.y <= viewport.y + viewport.h;
+            const cui_rect viewport = drag_viewport;
+            const float shift = options.scroll->offset - previous_offset;
+            if (options.vertical) {
+                marker.h = fminf(marker.h, viewport.h);
+                marker.y =
+                    fminf(viewport.y + viewport.h - marker.h, fmaxf(viewport.y, marker.y - shift));
+                marker.x = fmaxf(marker.x, viewport.x);
+                marker.w = fminf(bounds.x + bounds.w, viewport.x + viewport.w) - marker.x;
+            } else {
+                marker.w = fminf(marker.w, viewport.w);
+                marker.x =
+                    fminf(viewport.x + viewport.w - marker.w, fmaxf(viewport.x, marker.x - shift));
+                marker.y = fmaxf(marker.y, viewport.y);
+                marker.h = fminf(bounds.y + bounds.h, viewport.y + viewport.h) - marker.y;
+            }
         }
-        if (visible) {
-            cui_rect marker = options.vertical ? (cui_rect){bounds.x, bounds.y, bounds.w, 2}
-                                               : (cui_rect){bounds.x, bounds.y, 2, bounds.h};
+        if (measured && marker.w > 0 && marker.h > 0) {
             cui_begin_portal(ui, container ^ UINT64_C(0x5df27b10b325643e),
                              (cui_box){.background = theme->primary}, marker, 90);
             cui_end_box(ui);

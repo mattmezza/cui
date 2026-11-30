@@ -103,9 +103,9 @@ typedef struct {
     cui_tab_scroll_state *scroll; /* optional application-owned bounded viewport */
     float bar_extent;             /* scroll viewport width, or height for vertical tabs */
     cui_tab_overflow *overflow;   /* optional all-tabs menu when scroll maximum > 0 */
-    cui_tab_drag_state *drag;   /* optional stable-ID reorder request; caller applies after frame */
-    bool reveal_selected;       /* opt in to reveal selection changes in a bounded strip */
-    const cui_tab_parts *parts; /* optional borrowed per-item slots */
+    cui_tab_drag_state *drag;     /* optional reorder; bounded Styled strips autoscroll at edges */
+    bool reveal_selected;         /* opt in to reveal selection changes in a bounded strip */
+    const cui_tab_parts *parts;   /* optional borrowed per-item slots */
     size_t parts_count;
     bool scrollbar;               /* optional pointer/keyboard scrollbar over the viewport edge */
     cui_tab_animation *animation; /* optional retained shared indicator; horizontal strips */
@@ -561,6 +561,24 @@ bool cui_core_has_paint_box(const cui_context *, cui_id);
 void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_clips);
 /* A live, enabled, clipped pointer region in the preceding input snapshot. */
 bool cui_core_previous_pointer_region(const cui_context *, cui_id);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_VIRTUAL_CAPTURE_INTERNAL_H
+#define CUI_VIRTUAL_CAPTURE_INTERNAL_H
+
+/* Renew the original row capture while its owning viewport remains submitted. */
+bool cui_core_keep_virtual_capture(cui_context *, cui_id row, cui_id viewport,
+                                   const cui_pointer_activation_sample *, cui_cursor);
+bool cui_core_virtual_capture_position(cui_context *, cui_id row, float *x, float *y);
+/* Coordinates of the same contact that owns this live pointer capture. */
+bool cui_core_capture_position(cui_context *, cui_id, float *x, float *y);
+bool cui_core_captured_pointer(cui_context *, cui_id row, const cui_pointer_activation_sample *,
+                               float *x, float *y);
+bool cui_core_pointer_over(cui_context *, cui_id, float x, float y, cui_rect *clip);
+cui_id cui_core_previous_child_at(cui_context *, cui_id owner, cui_role, float x, float y);
+bool cui_core_completed_hit(cui_context *, cui_id, cui_role);
+size_t cui_core_dispatch_capacity(void);
 #endif
 
 
@@ -1738,12 +1756,17 @@ typedef struct {
     cui_component_event_source source;
 } cui_tab_drop;
 
+/* Test the previous layout, projecting by the current submission's scroll delta. */
+bool cui_tab_drag_destination(cui_context *, const cui_choice_item *, size_t count,
+                              cui_tabs_options, float x, float y, float scroll_delta,
+                              cui_id *before);
 bool cui_base_tabs_reorder(cui_context *, const cui_choice_item *, size_t count, cui_id *selected,
-                           cui_tabs_options, bool keyboard_reorder, cui_tab_drop *);
+                           cui_tabs_options, bool keyboard_reorder, cui_tab_drop *,
+                           cui_id drag_scope);
 cui_tabs_event_result cui_base_tabs_observe(cui_context *, cui_id target, const cui_choice_item *,
                                             size_t count, cui_id *selected, cui_tabs_options,
-                                            cui_tabs_handler, bool keyboard_reorder,
-                                            cui_tab_drop *);
+                                            cui_tabs_handler, bool keyboard_reorder, cui_tab_drop *,
+                                            cui_id drag_scope);
 cui_tabs_reorder_request_v1 cui_tabs_copy_move(cui_context *, cui_id target, cui_tab_drop);
 
 #endif
@@ -1975,9 +1998,44 @@ static void cui_tab_scrollbar_reduce(cui_context *ui, cui_tabs_options options) 
     }
     cui_update_semantic(ui, scroll->scrollbar_id, false, scroll->offset);
 }
+static bool cui_tab_contains(cui_rect bounds, float x, float y) {
+    return x >= bounds.x && x < bounds.x + bounds.w && y >= bounds.y && y < bounds.y + bounds.h;
+}
+
+bool cui_tab_drag_destination(cui_context *ui, const cui_choice_item *items, size_t count,
+                              cui_tabs_options options, float x, float y, float scroll_delta,
+                              cui_id *before) {
+    if (options.scroll && !cui_tab_contains(options.scroll->viewport, x, y))
+        return false;
+    float position = (options.vertical ? y : x) + scroll_delta;
+    size_t insertion = count;
+    bool found = false;
+    for (size_t i = 0; i < count; ++i) {
+        cui_rect bounds = cui_bounds(ui, items[i].id);
+        if (bounds.w <= 0 || bounds.h <= 0)
+            continue;
+        float midpoint = options.vertical ? bounds.y + bounds.h * .5f : bounds.x + bounds.w * .5f;
+        if (options.scroll) {
+            found = true;
+            if (position < midpoint) {
+                insertion = i;
+                break;
+            }
+        } else if (cui_tab_contains(bounds, x, y)) {
+            found = true;
+            insertion = i + (position >= midpoint);
+            break;
+        }
+    }
+    if (insertion < count && items[insertion].id == options.drag->candidate)
+        ++insertion;
+    *before = insertion < count ? items[insertion].id : 0;
+    return found;
+}
+
 static bool cui_tab_drag_event(cui_context *ui, const cui_choice_item *items, size_t count,
                                cui_tabs_options options, cui_event event, cui_id target,
-                               size_t event_index, cui_tab_drop *drop) {
+                               size_t event_index, cui_tab_drop *drop, cui_id drag_scope) {
     cui_tab_drag_state *drag = options.drag;
     if (!drag ||
         (event.type == CUI_EVENT_POINTER_UP && event.pointer_button != CUI_POINTER_PRIMARY))
@@ -2015,28 +2073,11 @@ static bool cui_tab_drag_event(cui_context *ui, const cui_choice_item *items, si
             drag->candidate = 0;
         return false;
     }
-    bool inside = true;
-    if (options.scroll) {
-        cui_rect bounds = options.scroll->viewport;
-        inside = event.x >= bounds.x && event.x < bounds.x + bounds.w && event.y >= bounds.y &&
-                 event.y < bounds.y + bounds.h;
-    }
-    bool found = false;
     drag->before = 0;
-    for (size_t i = 0; i < count && inside; i++) {
-        cui_rect bounds = cui_bounds(ui, items[i].id);
-        if (event.x < bounds.x || event.x >= bounds.x + bounds.w || event.y < bounds.y ||
-            event.y >= bounds.y + bounds.h)
-            continue;
-        found = true;
-        bool after = options.vertical ? event.y >= bounds.y + bounds.h * .5f
-                                      : event.x >= bounds.x + bounds.w * .5f;
-        size_t insertion = i + (after ? 1 : 0);
-        if (insertion < count && items[insertion].id == drag->candidate)
-            insertion++;
-        drag->before = insertion < count ? items[insertion].id : 0;
-        break;
-    }
+    bool found =
+        (!drag_scope || event.type != CUI_EVENT_POINTER_UP ||
+         cui_core_pointer_over(ui, drag_scope, event.x, event.y, NULL)) &&
+        cui_tab_drag_destination(ui, items, count, options, event.x, event.y, 0, &drag->before);
     drag->drop_valid = found;
     if (event.type == CUI_EVENT_POINTER_UP) {
         size_t source = count;
@@ -2088,7 +2129,7 @@ bool cui_tabs_shadow_policy_valid(cui_tabs_options options) {
 }
 bool cui_base_tabs_reorder(cui_context *ui, const cui_choice_item *items, size_t count,
                            cui_id *selected, cui_tabs_options options, bool keyboard_reorder,
-                           cui_tab_drop *drop) {
+                           cui_tab_drop *drop, cui_id drag_scope) {
     if (drop)
         *drop = (cui_tab_drop){0};
     if (!cui_tabs_shadow_policy_valid(options))
@@ -2210,7 +2251,7 @@ bool cui_base_tabs_reorder(cui_context *ui, const cui_choice_item *items, size_t
             continue;
         }
         if (cui_tab_drag_event(ui, items, count, options, events[e], cui_event_target(ui, e), e,
-                               drop))
+                               drop, drag_scope))
             continue;
         if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_TAB)
             cursor = count;
@@ -2283,7 +2324,7 @@ bool cui_base_tabs_reorder(cui_context *ui, const cui_choice_item *items, size_t
 }
 bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, cui_id *selected,
                    cui_tabs_options options) {
-    return cui_base_tabs_reorder(ui, items, count, selected, options, false, NULL);
+    return cui_base_tabs_reorder(ui, items, count, selected, options, false, NULL, 0);
 }
 static cui_component_event_metadata cui_choice_toggle_metadata(cui_context *ui, cui_id control,
                                                                size_t index, cui_event event) {
@@ -3970,14 +4011,37 @@ typedef struct {
     cui_component_event_source source;
 } cui_tab_drop;
 
+/* Test the previous layout, projecting by the current submission's scroll delta. */
+bool cui_tab_drag_destination(cui_context *, const cui_choice_item *, size_t count,
+                              cui_tabs_options, float x, float y, float scroll_delta,
+                              cui_id *before);
 bool cui_base_tabs_reorder(cui_context *, const cui_choice_item *, size_t count, cui_id *selected,
-                           cui_tabs_options, bool keyboard_reorder, cui_tab_drop *);
+                           cui_tabs_options, bool keyboard_reorder, cui_tab_drop *,
+                           cui_id drag_scope);
 cui_tabs_event_result cui_base_tabs_observe(cui_context *, cui_id target, const cui_choice_item *,
                                             size_t count, cui_id *selected, cui_tabs_options,
-                                            cui_tabs_handler, bool keyboard_reorder,
-                                            cui_tab_drop *);
+                                            cui_tabs_handler, bool keyboard_reorder, cui_tab_drop *,
+                                            cui_id drag_scope);
 cui_tabs_reorder_request_v1 cui_tabs_copy_move(cui_context *, cui_id target, cui_tab_drop);
 
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_VIRTUAL_CAPTURE_INTERNAL_H
+#define CUI_VIRTUAL_CAPTURE_INTERNAL_H
+
+/* Renew the original row capture while its owning viewport remains submitted. */
+bool cui_core_keep_virtual_capture(cui_context *, cui_id row, cui_id viewport,
+                                   const cui_pointer_activation_sample *, cui_cursor);
+bool cui_core_virtual_capture_position(cui_context *, cui_id row, float *x, float *y);
+/* Coordinates of the same contact that owns this live pointer capture. */
+bool cui_core_capture_position(cui_context *, cui_id, float *x, float *y);
+bool cui_core_captured_pointer(cui_context *, cui_id row, const cui_pointer_activation_sample *,
+                               float *x, float *y);
+bool cui_core_pointer_over(cui_context *, cui_id, float x, float y, cui_rect *clip);
+cui_id cui_core_previous_child_at(cui_context *, cui_id owner, cui_role, float x, float y);
+bool cui_core_completed_hit(cui_context *, cui_id, cui_role);
+size_t cui_core_dispatch_capacity(void);
 #endif
 
 
@@ -4425,6 +4489,47 @@ static void cui_tab_overflow_artwork(cui_context *ui, const cui_choice_item *ite
                                             .custom_color = true,
                                             .color = color});
 }
+static cui_rect cui_tabs_drag_scroll(cui_context *ui, cui_id rail, const cui_choice_item *items,
+                                     size_t count, cui_tabs_options options,
+                                     float previous_offset) {
+    cui_tab_drag_state *drag = options.drag;
+    cui_tab_scroll_state *scroll = options.scroll;
+    if (!drag || !drag->active)
+        return (cui_rect){0};
+    drag->drop_valid = false;
+    float x, y;
+    cui_rect rail_clip;
+    if (!cui_frame_paint_enabled(ui) || !cui_core_capture_position(ui, drag->candidate, &x, &y) ||
+        !cui_core_pointer_over(ui, rail, x, y, &rail_clip))
+        return (cui_rect){0};
+
+    const cui_rect viewport = scroll->viewport;
+    const float left = fmaxf(rail_clip.x, viewport.x), top = fmaxf(rail_clip.y, viewport.y);
+    const float right = fminf(rail_clip.x + rail_clip.w, viewport.x + viewport.w);
+    const float bottom = fminf(rail_clip.y + rail_clip.h, viewport.y + viewport.h);
+    if (x < left || x >= right || y < top || y >= bottom)
+        return (cui_rect){0};
+
+    const float start = options.vertical ? top : left, end = options.vertical ? bottom : right;
+    const float position = options.vertical ? y : x;
+    const float zone = fminf(32, (end - start) / 3);
+    const float dt = cui_frame_delta(ui);
+    if (scroll->maximum > 0 && !scroll->changed && zone > 0 && dt > 0 && isfinite(dt)) {
+        const float pressure =
+            (fmaxf(0, position - (end - zone)) - fmaxf(0, start + zone - position)) / zone;
+        const float offset =
+            fminf(scroll->maximum, fmaxf(0, scroll->offset + pressure * 640 * fminf(dt, .05f)));
+        if (offset != scroll->offset) {
+            scroll->offset = offset;
+            scroll->changed = true;
+            cui_invalidate(ui);
+        }
+    }
+    drag->drop_valid = cui_tab_drag_destination(ui, items, count, options, x, y,
+                                                scroll->offset - previous_offset, &drag->before);
+    return (cui_rect){left, top, right - left, bottom - top};
+}
+
 static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *theme,
                             const cui_choice_item *items, size_t count, cui_id *selected,
                             cui_tabs_options options, cui_tab_panel_fn panel, void *user,
@@ -4435,6 +4540,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
         !cui_tabs_shadow_policy_valid(options))
         return false;
     cui_id viewport_id = container ^ UINT64_C(0x739b1b53a6cef421);
+    cui_id list_id = container ^ UINT64_C(0xcda0312561f50cab);
     const cui_theme *supplied_theme = theme;
     float density =
         isfinite(options.density) && options.density > 0 ? options.density : theme->font_size / 16;
@@ -4505,15 +4611,19 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
 
     } else
         options.scroll = NULL;
+    const cui_id drag_scope = scrollable ? list_id : 0;
+    const float previous_offset =
+        scrollable && isfinite(options.scroll->offset) ? options.scroll->offset : 0;
     bool changed;
     if (events) {
         *events = cui_base_tabs_observe(ui, container, items, count, selected, options, handler,
-                                        keyboard_reorder, drop);
+                                        keyboard_reorder, drop, drag_scope);
         changed = events->changed;
     } else {
-        changed =
-            cui_base_tabs_reorder(ui, items, count, selected, options, keyboard_reorder, drop);
+        changed = cui_base_tabs_reorder(ui, items, count, selected, options, keyboard_reorder, drop,
+                                        drag_scope);
     }
+    cui_rect drag_viewport = {0};
     if (scrollable) {
         cui_tab_scroll_state *scroll = options.scroll;
         if (last_focus) {
@@ -4549,10 +4659,10 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
             if (!found)
                 scroll->reveal_id = 0;
         }
+        drag_viewport = cui_tabs_drag_scroll(ui, list_id, items, count, options, previous_offset);
     }
 
     cui_begin_box(ui, container, (cui_box){.gap = supplied_theme->gap});
-    cui_id list_id = container ^ UINT64_C(0xcda0312561f50cab);
     cui_interact(ui, list_id, CUI_ROLE_TABLIST, cui_string(""), options.disabled, false, 0);
     cui_set_semantic_details(
         ui, list_id,
@@ -4732,15 +4842,27 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
             else
                 bounds.x += bounds.w;
         }
-        bool visible = bounds.w > 0 && bounds.h > 0;
+        bool measured = bounds.w > 0 && bounds.h > 0;
+        cui_rect marker = options.vertical ? (cui_rect){bounds.x, bounds.y, bounds.w, 2}
+                                           : (cui_rect){bounds.x, bounds.y, 2, bounds.h};
         if (scrollable) {
-            cui_rect viewport = options.scroll->viewport;
-            visible &= bounds.x >= viewport.x && bounds.x <= viewport.x + viewport.w &&
-                       bounds.y >= viewport.y && bounds.y <= viewport.y + viewport.h;
+            const cui_rect viewport = drag_viewport;
+            const float shift = options.scroll->offset - previous_offset;
+            if (options.vertical) {
+                marker.h = fminf(marker.h, viewport.h);
+                marker.y =
+                    fminf(viewport.y + viewport.h - marker.h, fmaxf(viewport.y, marker.y - shift));
+                marker.x = fmaxf(marker.x, viewport.x);
+                marker.w = fminf(bounds.x + bounds.w, viewport.x + viewport.w) - marker.x;
+            } else {
+                marker.w = fminf(marker.w, viewport.w);
+                marker.x =
+                    fminf(viewport.x + viewport.w - marker.w, fmaxf(viewport.x, marker.x - shift));
+                marker.y = fmaxf(marker.y, viewport.y);
+                marker.h = fminf(bounds.y + bounds.h, viewport.y + viewport.h) - marker.y;
+            }
         }
-        if (visible) {
-            cui_rect marker = options.vertical ? (cui_rect){bounds.x, bounds.y, bounds.w, 2}
-                                               : (cui_rect){bounds.x, bounds.y, 2, bounds.h};
+        if (measured && marker.w > 0 && marker.h > 0) {
             cui_begin_portal(ui, container ^ UINT64_C(0x5df27b10b325643e),
                              (cui_box){.background = theme->primary}, marker, 90);
             cui_end_box(ui);

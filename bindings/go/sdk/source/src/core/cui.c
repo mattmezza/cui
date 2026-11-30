@@ -6450,6 +6450,10 @@ bool cui_core_captured_pointer(cui_context *ui, cui_id row,
     return true;
 }
 
+bool cui_core_capture_position(cui_context *ui, cui_id id, float *x, float *y) {
+    return ui && !cui_core_inert(ui) && cui_core_captured_pointer(ui, id, &ui->capture_start, x, y);
+}
+
 bool cui_core_virtual_capture_position(cui_context *ui, cui_id row, float *x, float *y) {
     return ui && ui->virtual_capture.renewed &&
            cui_core_captured_pointer(ui, row, &ui->capture_start, x, y);

@@ -289,6 +289,8 @@ cui_tabs_reorder_request_v1 draw_workspace_tabs(
     cui_context *ui, cui_id id, const cui_theme *theme, workspace_tabs *tabs,
     const cui_choice_item *items, size_t count, cui_tabs_options options,
     cui_tab_panel_fn draw_panel, void *user) {
+    /* Set options.scroll and a positive bar_extent for a bounded strip.
+       Dragging to its edge then continues scrolling while held. */
     options.drag = &tabs->drag;
     return cui_tabs_reorder_events_v1(ui, id, theme, items, count, &tabs->selected,
                                       options, draw_panel, user,
@@ -2045,8 +2047,10 @@ function render(){
  const clipboard=wasm.gallery_clipboard_request();if(clipboard)void clipboardAction(clipboard);
  if(wasm.gallery_redraw())requestFrame();
  const wake=wasm.gallery_next_wake();if(wake>0)wakeTimer=setTimeout(requestFrame,Math.max(1,Math.ceil(wake*1000-performance.now())));
+ const tabsLayout=Number($('tabs-mode').value);
  const reorderHelp=selected.name==='Tabs'&&$('tabs-reorder').checked
-  ? ' · Reorder by dragging or with Alt+Shift+'+(Number($('tabs-mode').value)===2?'Up or Down':'Left or Right') : '';
+  ? ' · Reorder by dragging or with Alt+Shift+'+(tabsLayout===2?'Up or Down':'Left or Right')+
+    (tabsLayout?' · Hold a dragged tab near an edge to scroll':'') : '';
  const inputHelp=selected.name==='Plot'&&!plotViewportActive()?'':' · Mouse, Tab, Enter / Space and arrow keys';
  $('preview-note').textContent=`${modelStories.has(selected.name)?'Partial base model · ':''}${wasm.gallery_count()} draw commands · ${wasm.gallery_semantic_count()} semantic nodes${inputHelp}${reorderHelp}`;
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Bounded Tabs in Styled C, retained C and the WASM gallery scroll when a
+  dragged tab is held near an edge. The insertion marker tracks the drop
+  destination, and the move preserves the selected panel.
+
 - Retained C Settings descriptions can mount a Combobox with independent
   query and selection events. The preferences example searches and loads
   named samples into the editor.

@@ -267,6 +267,102 @@ static void compatible_and_cancelled(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void pen(fixture f, cui_event_type type, cui_bridge_rect rect, float fraction) {
+    assert(cui_queue_event(f.app->ui, (cui_event){
+                                          .type = type,
+                                          .pointer_type = CUI_POINTER_PEN,
+                                          .pointer_device = 7,
+                                          .x = rect.x + (f.vertical ? .5f : fraction) * rect.width,
+                                          .y = rect.y + (f.vertical ? fraction : .5f) * rect.height,
+                                      }));
+}
+
+static void autoscroll_reorder(bool vertical) {
+    fixture f = setup(vertical, true);
+    const cui_bridge_tabs_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_TABS_OVERFLOW_MENU_V1 | (vertical ? CUI_BRIDGE_TABS_VERTICAL_V1 : 0),
+        .extent = 112,
+    };
+    assert(cui_bridge_tabs_set_layout_v1(f.app, f.tabs, &layout) == CUI_BRIDGE_OK);
+    const char *const additional[] = {"Deployments", "Repositories", "Team members"};
+    cui_bridge_node last = {0};
+    for (size_t i = 0; i < sizeof additional / sizeof *additional; ++i)
+        last = child(f, f.tabs, CUI_BRIDGE_ITEM, additional[i], additional[i]);
+    step(f);
+    step(f);
+    bridge_tabs_owned *tabs = bridge_node(f.app, f.tabs)->tabs;
+    cui_rect measured = tabs->scroll.viewport;
+    const cui_bridge_rect viewport = {measured.x, measured.y, measured.w, measured.h};
+    const cui_id source = bridge_node(f.app, f.tab[0])->id;
+    assert(tabs->scroll.maximum > 30 && tabs->scroll.offset == 0);
+    assert(!cui_core_previous_pointer_region(f.app->ui, bridge_node(f.app, last)->id));
+
+    pointer(f, CUI_BRIDGE_POINTER_DOWN, bounds(f, f.tab[0]), .5f);
+    pointer(f, CUI_BRIDGE_POINTER_MOVE, viewport, .98f);
+    step(f);
+    const float first_offset = tabs->scroll.offset;
+    assert(tabs->drag.active && tabs->drag.drop_valid && first_offset > 0);
+    assert(cui_needs_redraw(f.app->ui));
+    for (int frame = 0; frame < 4; ++frame)
+        step(f);
+    assert(tabs->scroll.offset > first_offset && tabs->drag.candidate == source);
+    empty(f);
+
+    const float paused = tabs->scroll.offset;
+    assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_MOVE, viewport.x + viewport.width + 5,
+                                    viewport.y + viewport.height + 5) == CUI_BRIDGE_OK);
+    step(f);
+    step(f);
+    assert(tabs->drag.active && !tabs->drag.drop_valid && tabs->scroll.offset == paused);
+
+    pointer(f, CUI_BRIDGE_POINTER_MOVE, viewport, .98f);
+    for (unsigned frame = 0; frame < 180 && tabs->scroll.offset < tabs->scroll.maximum; ++frame)
+        step(f);
+    assert(tabs->scroll.offset == tabs->scroll.maximum && tabs->drag.active);
+    step(f);
+    assert(!cui_needs_redraw(f.app->ui) && tabs->drag.drop_valid && !tabs->drag.before);
+    assert(!cui_core_previous_pointer_region(f.app->ui, source));
+    assert(cui_core_previous_pointer_region(f.app->ui, bridge_node(f.app, last)->id));
+    selection(f, 0);
+    empty(f);
+
+    pointer(f, CUI_BRIDGE_POINTER_UP, viewport, .98f);
+    step(f);
+    cui_bridge_tabs_reorder_notice_v1 request = take(f, 0);
+    assert(same(request.moved, f.tab[0]) && same(request.before, (cui_bridge_node){0}));
+    assert(cui_bridge_tabs_move_before_v1(f.app, f.tabs, request.moved, request.before) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    step(f);
+    const cui_bridge_rect moved = bounds(f, f.tab[0]), previous = bounds(f, last);
+    assert(vertical ? moved.y > previous.y : moved.x > previous.x);
+    selection(f, 0);
+    empty(f);
+
+    pen(f, CUI_EVENT_POINTER_DOWN, moved, .5f);
+    pen(f, CUI_EVENT_POINTER_MOVE, viewport, .02f);
+    step(f);
+    const float reverse = tabs->scroll.offset;
+    assert(tabs->drag.active);
+    for (int frame = 0; frame < 4; ++frame)
+        step(f);
+    assert(tabs->scroll.offset < reverse);
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(!tabs->drag.active);
+    const float cancelled = tabs->scroll.offset;
+    step(f);
+    assert(tabs->scroll.offset == cancelled && !cui_needs_redraw(f.app->ui));
+    pen(f, CUI_EVENT_POINTER_UP, viewport, .02f);
+    step(f);
+    selection(f, 0);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 static void layout_changes_and_capacity(void) {
     fixture f = setup(true, true);
     drag(f, 0, 2, true, false);
@@ -400,6 +496,8 @@ int main(void) {
     accept_horizontal();
     keep_final_drop();
     compatible_and_cancelled();
+    autoscroll_reorder(false);
+    autoscroll_reorder(true);
     layout_changes_and_capacity();
     keyboard_request(false);
     keyboard_request(true);

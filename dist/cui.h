@@ -3569,6 +3569,8 @@ static size_t cui_core_grapheme_next_valid(cui_str text, size_t offset) {
 bool cui_core_keep_virtual_capture(cui_context *, cui_id row, cui_id viewport,
                                    const cui_pointer_activation_sample *, cui_cursor);
 bool cui_core_virtual_capture_position(cui_context *, cui_id row, float *x, float *y);
+/* Coordinates of the same contact that owns this live pointer capture. */
+bool cui_core_capture_position(cui_context *, cui_id, float *x, float *y);
 bool cui_core_captured_pointer(cui_context *, cui_id row, const cui_pointer_activation_sample *,
                                float *x, float *y);
 bool cui_core_pointer_over(cui_context *, cui_id, float x, float y, cui_rect *clip);
@@ -16481,6 +16483,10 @@ bool cui_core_captured_pointer(cui_context *ui, cui_id row,
     *x = ui->pointer_x;
     *y = ui->pointer_y;
     return true;
+}
+
+bool cui_core_capture_position(cui_context *ui, cui_id id, float *x, float *y) {
+    return ui && !cui_core_inert(ui) && cui_core_captured_pointer(ui, id, &ui->capture_start, x, y);
 }
 
 bool cui_core_virtual_capture_position(cui_context *ui, cui_id row, float *x, float *y) {

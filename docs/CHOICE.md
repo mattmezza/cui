@@ -132,7 +132,8 @@ The strip shows an insertion marker once an enabled tab moves four logical
 pixels. Call `cui_bridge_tabs_set_keyboard_reorder_v1(app, tabs, 1)` to
 enable Alt+Shift+Left or Right on the focused tab. For a vertical strip,
 use Alt+Shift+Up or Down. Use either setting independently in an unbounded
-strip or a bounded viewport.
+strip or a bounded viewport. Hold a dragged tab near a bounded strip edge
+to reach an offscreen destination.
 
 Poll the ordinary notification FIFO between steps with
 `CUI_BRIDGE_VALUE_TABS_REORDER_V1`. A request carries the Tabs handle in
@@ -656,17 +657,25 @@ CUI never mutates the application's item storage. Selection remains the same ID
 and panel routing follows that ID after reordering. `requested` clears on the
 next submission. Ordinary clicks below the threshold retain selection behavior.
 
-Escape, removing/disabling the source, disabling the strip, lost capture and
-scrolling cancel the candidate. Drops outside the tab bounds or scroll viewport
-and no-op insertions emit no request. Nested controls do not start a tab drag.
-Tests cover both axes, insertion painting, append requests, application-applied
-reorder/panel stability, Escape, disabled tabs and ordinary pointer activation.
-Cross-strip drag/drop and autoscroll remain open.
+For a bounded styled strip, keep `scroll` and `drag` state and set a positive
+`bar_extent`. Hold the captured pointer near either visible edge to scroll
+toward it. The insertion marker follows the new destination as tabs move under
+the pointer. Gaps and the trailing tail are valid drop positions. The strip
+requests redraws while the offset advances and settles at the scroll limit.
+Retained C enables the same behavior with drag reordering and a bounded layout.
+
+Escape, source removal or disablement, lost capture, wheel scrolling and
+scrollbar input cancel the candidate. Leaving the viewport pauses edge
+scrolling. A drop outside the strip or a no-op insertion emits no request.
+Nested controls keep their own pointer targets. Tests cover both axes, offscreen
+releases, insertion paint, stable selection and ordinary activation. Cross-strip
+transfers remain open.
 [Keyboard and combined reorder request API](TABS_EVENTS.md#keyboard-and-pointer-reorder-requests)
 
 Select **Enable reordering** in the Tabs gallery. Drag a tab past the
-midpoint of an adjacent tab, or focus it and use the shortcut below the
-preview. All three layouts preserve the selected panel as the tab moves.
+midpoint of an adjacent tab. In the bounded layouts, hold near an edge to
+continue scrolling. Or focus a tab and use the shortcut below the preview.
+All three layouts preserve the selected panel as the tab moves.
 Copy **Usage** for the immediate C example. It keeps drag state across frames
 and moves the application-owned descriptors using the requested IDs.
 

@@ -3329,7 +3329,11 @@
         "cui_plot_viewport_defaults",
         "cui_plot_viewport_reduce",
         "cui_plot_viewport_reduce_with_touch_policy",
-        "cui_plot_viewport_bind"
+        "cui_plot_viewport_bind",
+        "cui_bridge_plot_configure_viewport_v1",
+        "cui_bridge_plot_get_scales_v1",
+        "cui_bridge_plot_transform_viewport_v1",
+        "cui_bridge_plot_reset_viewport_v1"
       ],
       "state_types": [
         "cui_plot_scale",
@@ -3340,11 +3344,13 @@
         "cui_plot_stack_point",
         "cui_plot_view_options",
         "cui_plot_viewport",
-        "cui_plot_viewport_options"
+        "cui_plot_viewport_options",
+        "cui_bridge_plot_viewport_v1",
+        "cui_bridge_plot_scales_v1"
       ],
-      "state_ownership": "Caller retains scales, samples, path commands, RGBA pixels, tick labels and callback state; no retained widget tree.",
+      "state_ownership": "Immediate C callers retain scales, samples, paths, pixels, labels and callback state. An opted-in retained C Plot owns a copied numeric viewport and samples.",
       "interaction": "cui_plot_activate_fn receives validated pointer positions. The optional viewport handles Shift-drag, Ctrl-wheel, touch pan and pinch. CUI_PLOT_TOUCH_YIELD_VERTICAL offers unconsumed vertical touch pan to the host when the Y domain cannot move.",
-      "usage": "For named categories, project explicit strings with the Band or Point axis helpers. The Weekly deployments recipe shares a Band scale with the bars. For a bitmap plot, reduce the optional viewport before projection, render into owner storage and bind after submission. Keep label text and pixels alive through rendering.",
+      "usage": "For named categories, project explicit strings with the Band or Point axis helpers. The Weekly deployments recipe shares a Band scale with the bars. For a bitmap plot, reduce the optional viewport before projection, render into owner storage and bind after submission. Keep label text and pixels alive through rendering. In retained C, use cui_bridge_plot_configure_viewport_v1 to project dots from data values and enable pan and zoom. Read or reset the numeric domains between steps.",
       "docs": [
         "docs/PLOT.md",
         "docs/PLOT_MODEL.md",
@@ -3359,7 +3365,8 @@
       "public_header": "include/cui/cui_plot_view.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_plot.h"
+        "include/cui/cui_plot.h",
+        "include/cui/cui_bridge_plot.h"
       ]
     },
     {

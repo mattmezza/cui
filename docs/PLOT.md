@@ -14,6 +14,9 @@ The axis behavior was audited against frozen GPUI
 The rasterizer below is a bounded software implementation rather than a claim
 that GPUI's renderer/path cache was ported.
 
+For a retained C dot plot with app-owned pan, zoom and reset controls, see
+[Configure a retained Plot viewport](PLOT_INTERACTIONS.md#add-a-viewport-to-a-retained-plot).
+
 ## Axes and numeric ticks
 
 `cui_plot_axis_defaults(width,height)` starts with the X line enabled, Y line

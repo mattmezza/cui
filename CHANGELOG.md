@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Plot can project copied dots through a numeric viewport, with
+  Shift-drag, Ctrl-wheel and touch pinch on SDL_Renderer. The request activity
+  example adds ordinary pan, zoom and reset Buttons.
+
 - SDL_Renderer forwards ordered pointer modifiers to the C Plot reducer.
   Shift-drag pans and Ctrl-wheel zooms around the pointer in native windows.
 

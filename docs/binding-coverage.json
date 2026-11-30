@@ -1256,7 +1256,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The five retained builders expose Plot presentation. Band and Point axis labels, stacked Bar projection, direct marks with value-label collectors, viewport gesture policies and physical contact evidence use the direct C APIs."
+        "Python, JavaScript, TypeScript, Go and Rust expose pixel-coordinate Plot presentation. The retained numeric viewport, scale readback and pan, zoom and reset commands are C-only. Band and Point labels, stacked Bar projection and custom marks use immediate C APIs."
       ]
     },
     {

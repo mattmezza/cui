@@ -99,6 +99,61 @@ panel. The five retained language builders currently expose the Plot
 presentation subset. See the [browser host contract](TOUCH_PAGE_NAVIGATION.md)
 for cancellation and ownership rules.
 
+## Add a viewport to a retained Plot
+
+A retained C Plot normally draws each copied point at its logical pixel
+coordinates. Include [cui_bridge_plot.h](../include/cui/cui_bridge_plot.h)
+and configure a viewport to interpret those coordinates as data values.
+
+```c
+const cui_bridge_plot_viewport_v1 viewport = {
+    .struct_size = sizeof viewport,
+    .schema_version = 1,
+    .x = {CUI_PLOT_LINEAR, 0, 60, false},
+    .y = {CUI_PLOT_LINEAR, 0, 400, true},
+    .navigation = {.enabled = true, .pan_x = true, .pan_y = true,
+                   .zoom_x = true, .zoom_y = true},
+};
+cui_bridge_status status =
+    cui_bridge_plot_configure_viewport_v1(app, plot, &viewport);
+```
+
+Use a linear or log10 scale on each axis. Reversed Y puts the low values at the
+bottom. Plot owns the copied settings and data, and draws only points inside
+both domains. Logarithmic axes require positive domains. Optional bounds and
+span limits use the same transformed units as the immediate C viewport. Failed
+configuration preserves the current viewport. Replacing points preserves the
+domains and the point getter continues to return the original values.
+
+Call `cui_bridge_plot_get_scales_v1` to read both domains and their current
+local pixel ranges. Buttons and other app actions can call
+`cui_bridge_plot_transform_viewport_v1` between steps with a logical pixel
+delta, a zoom factor and an anchor expressed as fractions from the top left.
+Use `cui_bridge_plot_reset_viewport_v1` to return to the initial constrained
+domains. Pass NULL to the configure call to resume drawing pixel coordinates.
+Plot navigation and owner commands create no queue records. Ordinary Button
+events still use the bridge queue.
+
+The SDL_Renderer host delivers Shift-drag, Ctrl-wheel and touch pinch. An
+embedded caller can drive the viewport with owner commands. Disabled or inert
+Plot nodes decline user interaction. The owner can still reset the viewport.
+A configured Plot draws dots. Use immediate C for custom axes, paths, tooltips,
+or point activation. Python, JavaScript, TypeScript, Go and Rust continue to
+expose their pixel-coordinate Plot.
+
+Build and run the [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c).
+
+```sh
+cmake --build build --target bridge_plot_viewport_example
+./build/bridge_plot_viewport_example
+./build/bridge_plot_viewport_example --native /path/to/font.ttf
+```
+
+The first run checks the pan, zoom and reset buttons headlessly. The optional
+native run opens a window. The focused headless test covers the legacy route,
+logarithmic projection, anchored zoom, drag capture, pinch, inert and disabled
+states, and retirement after a failed frame.
+
 ## Gallery interaction
 
 The browser gallery enables navigation and uses the resulting X/Y scales for
@@ -119,8 +174,7 @@ use the same reducer with adapter input. The SDL_Renderer host forwards the
 last modifier snapshot in key-event order, so Shift-drag and Ctrl-wheel reach
 the same reducer in a native window. Ctrl keeps wheel axes even when Shift is
 held. Focus loss clears the snapshot. If a modifier is already held at focus
-gain, the adapter waits for a key event reporting it. The retained Plot builder
-continues to offer the dot presentation subset. Physical touch-device
+gain, the adapter waits for a key event reporting it. Physical touch-device
 coverage remains open.
 
 `tests/unit/test_plot.c` checks exact two-axis anchors, pan/pinch composition,

@@ -1,5 +1,11 @@
 # Retained Plot viewport checkpoint
 
+The numeric dot viewport is implemented in
+[`cui_bridge_plot.h`](../../include/cui/cui_bridge_plot.h). The
+[consumer guide](../PLOT_INTERACTIONS.md#add-a-viewport-to-a-retained-plot)
+describes the supported calls and provides a runnable example. The table below
+records the design baseline.
+
 | Route | State, callbacks and lifetime | Input and result |
 | --- | --- | --- |
 | Immediate C Plot | The app owns viewport, scale ranges and projected data. Its view can synchronously activate using the previous presented geometry and borrowed userdata. | The viewport reducer consumes Shift-drag, Ctrl-wheel and touch gestures before projection. Its current domains are readable independently of activation. |

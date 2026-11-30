@@ -36,6 +36,7 @@ typedef struct bridge_radio_hint bridge_radio_hint;
 typedef struct bridge_text_view_owned bridge_text_view_owned;
 typedef struct bridge_chart_owned bridge_chart_owned;
 typedef struct bridge_chart_tooltip_owned bridge_chart_tooltip_owned;
+typedef struct bridge_plot_viewport_owned bridge_plot_viewport_owned;
 typedef struct bridge_sidebar_owned bridge_sidebar_owned;
 typedef struct bridge_speech_owned bridge_speech_owned;
 typedef struct bridge_questionnaire_owned bridge_questionnaire_owned;
@@ -232,6 +233,7 @@ typedef struct {
     bridge_table_columns *table_columns;
     uint32_t table_selection_mode;
     cui_plot_sample *plot_samples;
+    bridge_plot_viewport_owned *plot_viewport;
     uint32_t plot_count;
     cui_command_state command_state;
     cui_command_row *command_rows;
@@ -336,8 +338,8 @@ struct cui_bridge_app {
     cui_bridge_node_record *nodes;
     uint32_t max_nodes, root;
     uint64_t next_id;
-    uint64_t last_core_frame;        /* Actual Core sequence captured inside bridge begin. */
-    uint64_t last_chart_paint_frame; /* Cleared on a failed step. */
+    uint64_t last_core_frame;  /* Actual Core sequence captured inside bridge begin. */
+    uint64_t last_paint_frame; /* Cleared on a failed step. */
     cui_bridge_event *events;
     cui_bridge_event_payload *event_payloads;
     uint32_t max_events, event_head, event_count;

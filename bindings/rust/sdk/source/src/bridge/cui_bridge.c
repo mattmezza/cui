@@ -26,6 +26,7 @@
 #include "../core/cui_virtual_capture_internal.h"
 #include "cui/cui_bridge_chart.h"
 #include "cui/cui_bridge_draw_v2.h"
+#include "cui/cui_bridge_plot.h"
 #include "cui/cui_command_events.h"
 #include "cui/cui_date_time_picker.h"
 #include "cui/cui_dialog_composition_styled.h"
@@ -168,6 +169,16 @@ typedef struct {
     double values[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][CUI_BRIDGE_CHART_MAX_DATA_V1];
     char names[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][BRIDGE_CHART_LABEL_BYTES + 1];
 } bridge_chart_series_owned;
+enum { BRIDGE_PLOT_POINT_LIMIT = 256 };
+
+struct bridge_plot_viewport_owned {
+    cui_plot_viewport viewport;
+    cui_plot_viewport_options navigation;
+    cui_plot_touch_policy touch_policy;
+    cui_size painted_extent;
+    uint64_t input_frame;
+};
+
 struct bridge_chart_tooltip_owned {
     cui_chart_tooltip_build_fn build;
     void *user;
@@ -1869,6 +1880,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->chart_tooltip);
     bridge_data_table_free(node->owner, node->data_table);
     free(node->plot_samples);
+    free(node->plot_viewport);
     free(node->command_rows);
     free(node->command_entries);
     free(node->command_keywords);
@@ -1948,6 +1960,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->chart_tooltip = NULL;
     node->data_table = NULL;
     node->plot_samples = NULL;
+    node->plot_viewport = NULL;
     node->plot_count = 0;
     node->command_rows = NULL;
     node->command_entries = NULL;
@@ -5887,7 +5900,7 @@ cui_bridge_status cui_bridge_plot_set_points(cui_bridge_app *app, cui_bridge_nod
         return status;
     if (node->kind != CUI_BRIDGE_PLOT)
         return CUI_BRIDGE_INVALID_STATE;
-    if (count > 256 || (count && !points))
+    if (count > BRIDGE_PLOT_POINT_LIMIT || (count && !points))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     cui_plot_sample *samples = count ? calloc(count, sizeof *samples) : NULL;
     if (count && !samples)
@@ -5903,6 +5916,8 @@ cui_bridge_status cui_bridge_plot_set_points(cui_bridge_app *app, cui_bridge_nod
     free(node->plot_samples);
     node->plot_samples = samples;
     node->plot_count = count;
+    if (node->plot_viewport)
+        cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_plot_get_point(cui_bridge_app *app, cui_bridge_node handle,
@@ -5918,6 +5933,135 @@ cui_bridge_status cui_bridge_plot_get_point(cui_bridge_app *app, cui_bridge_node
     *out_point = (cui_bridge_plot_point){node->plot_samples[index].x, node->plot_samples[index].y1};
     return CUI_BRIDGE_OK;
 }
+static cui_size bridge_plot_extent(const cui_bridge_node_record *node) {
+    return (cui_size){node->visual_width > 0 ? node->visual_width : 320,
+                      node->visual_height > 0 ? node->visual_height : 200};
+}
+
+static void bridge_plot_scale_range(cui_plot_scale *scale, double extent) {
+    bool reversed = scale->range_start > scale->range_end;
+    scale->range_start = reversed ? extent : 0;
+    scale->range_end = reversed ? 0 : extent;
+}
+
+static void bridge_plot_ranges(cui_plot_viewport *viewport, cui_size extent) {
+    bridge_plot_scale_range(&viewport->x, extent.width);
+    bridge_plot_scale_range(&viewport->y, extent.height);
+}
+
+static cui_plot_scale bridge_plot_axis(cui_bridge_plot_axis_v1 axis) {
+    return (cui_plot_scale){.kind = axis.kind,
+                            .domain_min = axis.minimum,
+                            .domain_max = axis.maximum,
+                            .range_start = axis.reversed ? 1 : 0,
+                            .range_end = axis.reversed ? 0 : 1};
+}
+
+static cui_bridge_status bridge_plot_configured_node(cui_bridge_app *app, cui_bridge_node handle,
+                                                     cui_bridge_node_record **node) {
+    cui_bridge_status status = bridge_valid_node(app, handle, node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return (*node)->kind == CUI_BRIDGE_PLOT && (*node)->plot_viewport ? CUI_BRIDGE_OK
+                                                                      : CUI_BRIDGE_INVALID_STATE;
+}
+
+cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        const cui_bridge_plot_viewport_v1 *config) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_PLOT)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!config) {
+        if (node->plot_viewport) {
+            free(node->plot_viewport);
+            node->plot_viewport = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    if (config->struct_size != sizeof *config || config->schema_version != 1 ||
+        (config->touch_policy != CUI_PLOT_TOUCH_CAPTURE &&
+         config->touch_policy != CUI_PLOT_TOUCH_YIELD_VERTICAL))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    bridge_plot_viewport_owned next = {.navigation = config->navigation,
+                                       .touch_policy = config->touch_policy};
+    if (cui_plot_viewport_init(&next.viewport, bridge_plot_axis(config->x),
+                               bridge_plot_axis(config->y)) != CUI_PLOT_OK)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_plot_viewport_options limits = config->navigation;
+    limits.enabled = true;
+    limits.disabled = false;
+    if (cui_plot_viewport_transform(&next.viewport, limits, 0, 0, 1, (cui_plot_point){.5, .5}) !=
+        CUI_PLOT_OK)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    next.viewport.initial_x = next.viewport.x;
+    next.viewport.initial_y = next.viewport.y;
+    bridge_plot_ranges(&next.viewport, bridge_plot_extent(node));
+    if (!node->plot_viewport) {
+        node->plot_viewport = malloc(sizeof *node->plot_viewport);
+        if (!node->plot_viewport)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->plot_viewport = next;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_get_scales_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                cui_bridge_plot_scales_v1 *out) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_plot_viewport viewport = node->plot_viewport->viewport;
+    bridge_plot_ranges(&viewport, bridge_plot_extent(node));
+    *out = (cui_bridge_plot_scales_v1){viewport.x, viewport.y};
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_transform_viewport_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        double dx, double dy, double factor,
+                                                        cui_plot_point anchor) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!isfinite(anchor.x) || !isfinite(anchor.y) || anchor.x < 0 || anchor.x > 1 ||
+        anchor.y < 0 || anchor.y > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_plot_viewport_owned *owned = node->plot_viewport;
+    cui_size size = bridge_plot_extent(node);
+    cui_plot_viewport next = owned->viewport;
+    bridge_plot_ranges(&next, size);
+    anchor.x *= size.width;
+    anchor.y *= size.height;
+    if (cui_plot_viewport_transform(&next, owned->navigation, dx, dy, factor, anchor) !=
+        CUI_PLOT_OK)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    owned->viewport = next;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_reset_viewport_v1(cui_bridge_app *app, cui_bridge_node handle) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    bridge_plot_viewport_owned *owned = node->plot_viewport;
+    if (cui_plot_viewport_reset(&owned->viewport) != CUI_PLOT_OK)
+        return CUI_BRIDGE_INVALID_STATE;
+    owned->input_frame = 0;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_text_view_format(cui_bridge_app *app, cui_bridge_node handle,
                                                   uint32_t format) {
     cui_bridge_node_record *node;
@@ -6021,7 +6165,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     if (node->kind == CUI_BRIDGE_ICON && bridge_icon_node(app, handle.slot))
         return CUI_BRIDGE_INVALID_STATE;
     if ((node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-         node->kind == CUI_BRIDGE_COMBOBOX || node->in_passive_item_content ||
+         node->kind == CUI_BRIDGE_COMBOBOX || node->plot_viewport ||
+         node->in_passive_item_content ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node)) &&
         (node->visual_width != width || node->visual_height != height))
@@ -7781,7 +7926,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
             app->nodes[ancestor].questionnaire->state.initialized)
             return CUI_BRIDGE_INVALID_STATE;
     if (!node->attachment_role && !node->dialog_slot_role && !node->notification_slot_role &&
-        !node->sidebar_slot_role && !node->dialog &&
+        !node->sidebar_slot_role && !node->dialog && !node->plot_viewport &&
         (node->kind < CUI_BRIDGE_BUTTON ||
          (node->kind > CUI_BRIDGE_SLIDER && node->kind != CUI_BRIDGE_INPUT &&
           node->kind != CUI_BRIDGE_TEXTAREA && node->kind != CUI_BRIDGE_NUMBER_INPUT &&
@@ -7808,6 +7953,11 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
         return CUI_BRIDGE_INVALID_STATE;
     if (disabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->plot_viewport && node->disabled != (disabled != 0)) {
+        node->plot_viewport->input_frame = 0;
+        node->plot_viewport->viewport.dragging = false;
+        cui_invalidate(app->ui);
+    }
     node->disabled = disabled != 0;
     bridge_command_invalidate_model(app, node);
     if (node->kind == CUI_BRIDGE_ATTACHMENT || node->attachment_role || node->dialog_slot_role ||
@@ -13666,10 +13816,9 @@ static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_reco
     bridge_chart_owned *chart = node->chart;
     cui_rect bounds = chart->state.bounds;
     pointer = pointer && chart->activation_frame &&
-              chart->activation_frame == app->last_chart_paint_frame && bounds.w > 0 &&
-              bounds.h > 0;
+              chart->activation_frame == app->last_paint_frame && bounds.w > 0 && bounds.h > 0;
     navigation = navigation && chart->navigation_frame &&
-                 chart->navigation_frame == app->last_chart_paint_frame &&
+                 chart->navigation_frame == app->last_paint_frame &&
                  cui_core_previous_pointer_region(app->ui, node->id);
     if (!pointer && !navigation)
         return;
@@ -15383,18 +15532,75 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
             bridge_data_table_change(app, slot, "sort");
     }
 }
+static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
+                                                   cui_bridge_node_record *node, cui_size size,
+                                                   cui_plot_dot_options dots) {
+    bridge_plot_viewport_owned *owned = node->plot_viewport;
+    cui_plot_viewport viewport = owned->viewport;
+    cui_plot_viewport_options navigation = owned->navigation;
+    const uint64_t frame = cui_frame_sequence(app->ui);
+    navigation.disabled |= node->disabled || !frame;
+    navigation.enabled &=
+        navigation.pan_x || navigation.pan_y || navigation.zoom_x || navigation.zoom_y;
+    bool active = navigation.enabled && !navigation.disabled;
+    uint64_t previous = frame == 1 ? UINT64_MAX : frame - 1;
+    if (active && owned->input_frame == previous && previous == app->last_paint_frame) {
+        /* Events target the last presentation, even if this step changes size. */
+        bridge_plot_ranges(&viewport, owned->painted_extent);
+        (void)cui_plot_viewport_reduce_with_touch_policy(app->ui, node->id, &viewport, navigation,
+                                                         owned->touch_policy);
+    } else
+        viewport.dragging = false;
+
+    bridge_plot_ranges(&viewport, size);
+    cui_begin_box(app->ui, node->id,
+                  (cui_box){.width = size.width,
+                            .height = size.height,
+                            .fixed_width = true,
+                            .fixed_height = true,
+                            .clip = true,
+                            .background = app->theme.surface});
+    cui_str name = cui_string(node->text[0] ? node->text : node->key);
+    (void)cui_interact(app->ui, node->id, CUI_ROLE_IMAGE, name, node->disabled, false, 0);
+    cui_set_semantic_details(app->ui, node->id, (cui_semantic_details){.no_focus = true});
+
+    cui_plot_sample projected[BRIDGE_PLOT_POINT_LIMIT];
+    for (uint32_t i = 0; i < node->plot_count; ++i) {
+        const cui_plot_sample *point = &node->plot_samples[i];
+        double x, y;
+        projected[i] = (cui_plot_sample){0};
+        if (point->x >= viewport.x.domain_min && point->x <= viewport.x.domain_max &&
+            point->y1 >= viewport.y.domain_min && point->y1 <= viewport.y.domain_max &&
+            cui_plot_map(&viewport.x, point->x, &x) == CUI_PLOT_OK &&
+            cui_plot_map(&viewport.y, point->y1, &y) == CUI_PLOT_OK)
+            projected[i] = (cui_plot_sample){.x = x, .y1 = y, .defined = true};
+    }
+    cui_plot_result result = cui_plot_dots(app->ui, node->id ^ UINT64_C(0xff298dc6dc89f977),
+                                           &app->theme, size, projected, node->plot_count, dots);
+    cui_end_box(app->ui);
+    if (frame) {
+        owned->viewport = viewport;
+        owned->painted_extent = size;
+        owned->input_frame = 0;
+        if (active && result == CUI_PLOT_OK &&
+            cui_plot_viewport_bind(app->ui, node->id, &viewport, navigation))
+            owned->input_frame = frame;
+    }
+    return result;
+}
+
 static void bridge_render_plot(cui_bridge_app *app, cui_bridge_node_record *node) {
-    if (!node->plot_count) {
+    if (!node->plot_count && !node->plot_viewport) {
         cui_text(app->ui, cui_string("No points"), app->theme.font_size, app->theme.muted);
         return;
     }
-    float width = node->visual_width > 0 ? node->visual_width : 320;
-    float height = node->visual_height > 0 ? node->visual_height : 200;
+    cui_size size = bridge_plot_extent(node);
     cui_plot_dot_options options = cui_plot_dot_defaults();
     options.size = 6;
-    cui_plot_result result =
-        cui_plot_dots(app->ui, node->id, &app->theme, (cui_size){width, height}, node->plot_samples,
-                      node->plot_count, options);
+    cui_plot_result result = node->plot_viewport
+                                 ? bridge_render_plot_viewport(app, node, size, options)
+                                 : cui_plot_dots(app->ui, node->id, &app->theme, size,
+                                                 node->plot_samples, node->plot_count, options);
     if (result != CUI_PLOT_OK)
         app->frame_error =
             result == CUI_PLOT_CAPACITY ? CUI_BRIDGE_CAPACITY : CUI_BRIDGE_CORE_ERROR;
@@ -18587,7 +18793,7 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
     if (status == CUI_BRIDGE_OK && popover_secondary_pressed)
         bridge_apply_popover_secondary_presses(app);
 done:
-    app->last_chart_paint_frame = status == CUI_BRIDGE_OK ? app->last_core_frame : 0;
+    app->last_paint_frame = status == CUI_BRIDGE_OK ? app->last_core_frame : 0;
     bridge_data_table_finish_load_more(app, status);
     bridge_slider_finish(app, status);
     bridge_time_finish(app, status);

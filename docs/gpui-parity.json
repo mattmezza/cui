@@ -12161,7 +12161,8 @@
         "tests/unit/test_plot.c",
         "tests/unit/test_plot_styled.c",
         "tests/web/test_plot_interactions.py",
-        "tests/integration/test_sdl_plot_gestures.c"
+        "tests/integration/test_sdl_plot_gestures.c",
+        "tests/unit/test_bridge_plot_viewport.c"
       ],
       "status": "tested",
       "platforms": {
@@ -12241,12 +12242,24 @@
             "tests/integration/test_sdl_tabs_wheel.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "Linux private-display SDL software host with injected key, mouse, wheel and finger records. Verifies event order, Plot wheel anchor and pan, no activation from the gesture, focus-loss reset and ordinary or Shift-only wheel compatibility. Physical devices and retained Plot viewport authoring remain open."
+          "scope": "Linux private-display SDL software host with injected key, mouse, wheel and finger records. Verifies event order, Plot wheel anchor and pan, no activation from the gesture, focus-loss reset and ordinary or Shift-only wheel compatibility. Physical device verification remains open."
+        },
+        {
+          "name": "retained C numeric viewport and owner commands for dot plots",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Picking, custom axes and languages remain outside this slice."
         },
         {
           "name": "complete zoom/hover/selection composition",
           "status": "not_started",
-          "evidence": []
+          "evidence": [],
+          "scope": "The retained dot viewport has separate focused evidence. Point identity, picking, hover and custom axes remain open."
         },
         {
           "name": "headless geometry and themed output",

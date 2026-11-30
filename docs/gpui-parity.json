@@ -8873,6 +8873,21 @@
             "tests/web/test_surface_shadow_gallery.py"
           ],
           "scope": "Checked appearance refinement and copied source-derived layers validated in headless and actual native/Canvas consumers. Full arbitrary upstream style refinement, native shader identity and remaining anchor/focus contracts are not claimed."
+        },
+        {
+          "name": "nested Escape routing when the trigger retains focus",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_overlay.c",
+            "tests/unit/test_surface.c",
+            "tests/unit/test_bridge_popover.c",
+            "tests/web/test_popover_anchor_gallery.py",
+            "docs/POPOVER_ANCHORS.md"
+          ],
+          "scope": "Base, Styled and retained C choose one Escape target under a Dialog or Sheet. Declined requests do not reach the parent. The gallery verifies sequential close and focus return.",
+          "limitations": [
+            "Physical screen-reader acceptance and arbitrary cross-family dismissal combinations remain open."
+          ]
         }
       ],
       "upstream_doc": {

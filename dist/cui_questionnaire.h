@@ -1785,7 +1785,7 @@ bool cui_questionnaire_begin_ex(cui_context *ui, cui_id id, const cui_theme *the
         route->focus_pending = true;
     if (s->pending_confirm)
         cui_invalidate(ui);
-    if (!cui_begin_focus_scope(ui, id, false))
+    if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return false;
     route->parent = stack->active;
     route->current = NULL;

@@ -1089,7 +1089,7 @@ bool cui_carousel_with_layout_observe(cui_context *ui, cui_id id, const cui_them
     s->frame_height = o.height;
     if (cui_focused(ui) != id)
         s->focus_ring_suppressed = false;
-    if (!cui_begin_focus_scope(ui, id, false))
+    if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return false;
     cui_interact(ui, id, CUI_ROLE_REGION, o.label.length ? o.label : cui_string("Carousel"),
                  o.disabled, false, (float)s->selected);

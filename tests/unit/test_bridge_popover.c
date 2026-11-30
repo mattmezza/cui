@@ -1117,6 +1117,57 @@ static void test_retained_hover_card_tap_acceptance(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_nested_escape_request(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .width = 640,
+                                        .height = 480};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node modal = make_node(app, root, CUI_BRIDGE_DIALOG, "Workspace");
+    const cui_bridge_dialog_config_v1 dialog = {
+        .flags = CUI_BRIDGE_DIALOG_CENTERED_V1, .width = 350, .height = 270, .margin = 12};
+    assert(cui_bridge_dialog_configure_v1(app, modal, sizeof dialog, &dialog) == CUI_BRIDGE_OK);
+    cui_bridge_node body;
+    assert(cui_bridge_dialog_slot_create_v1(app, modal, CUI_BRIDGE_DIALOG_BODY_V1, "body", &body) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_node trigger = make_node(app, body, CUI_BRIDGE_BUTTON, "Account");
+    const cui_bridge_node popup = make_node(app, body, CUI_BRIDGE_POPOVER, "Account details");
+    make_node(app, popup, CUI_BRIDGE_LABEL, "Signed in");
+    const cui_bridge_popover_config_v1 config = {.anchor = CUI_BRIDGE_POPOVER_TOP_LEFT_V1,
+                                                 .flags = CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1,
+                                                 .width = 180,
+                                                 .height = 120};
+    assert(cui_bridge_set_anchor(app, popup, trigger) == CUI_BRIDGE_OK);
+    assert(cui_bridge_popover_configure_v1(app, popup, sizeof config, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, modal, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_id trigger_id = app->nodes[trigger.slot].id;
+    cui_focus(app->ui, trigger_id);
+    assert(cui_bridge_set_open(app, popup, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(is_open(app, modal) && is_open(app, popup) && cui_focused(app->ui) == trigger_id);
+    const cui_event escape = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE};
+    assert(cui_queue_event(app->ui, escape));
+    step(app);
+    assert(is_open(app, modal) && is_open(app, popup));
+    const cui_bridge_notification_v1 request =
+        expect_dismissal(app, popup, CUI_BRIDGE_POPOVER_DISMISS_ESCAPE_V1,
+                         CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, CUI_BRIDGE_SURFACE_CANCELLED);
+    assert(request.payload.popover_dismiss.event_index == 0 && !cui_event_consumed(app->ui, 0));
+    assert(cui_bridge_set_open(app, popup, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(take_event(app, popup, CUI_BRIDGE_EVENT_CLOSE, CUI_BRIDGE_SURFACE_CLOSED));
+    assert(is_open(app, modal) && !is_open(app, popup) && cui_focused(app->ui) == trigger_id);
+    assert(cui_queue_event(app->ui, escape));
+    step(app);
+    assert(!is_open(app, modal) &&
+           take_event(app, modal, CUI_BRIDGE_EVENT_CLOSE, CUI_BRIDGE_SURFACE_CANCELLED));
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_options();
     test_panel_style();
@@ -1125,6 +1176,7 @@ int main(void) {
     test_retained_hover_card_tap_acceptance();
     test_secondary_trigger();
     test_dismissal_requests();
+    test_nested_escape_request();
     test_hidden_anchor();
     test_remove_open_popover();
     return 0;

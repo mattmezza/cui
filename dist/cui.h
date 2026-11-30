@@ -1168,6 +1168,19 @@ void cui_focus(cui_context *ui, cui_id id);
  * owned_scope allows reanchoring the opener's own popup. Call before opening it. */
 bool cui_pointer_scope_allowed(cui_context *, cui_id owned_scope);
 bool cui_begin_focus_scope(cui_context *ui, cui_id id, bool modal);
+typedef struct {
+    bool modal;
+    bool pass_escape;      /* Keep all other focus and modal ownership. */
+    cui_id escape_trigger; /* Optional opener outside this scope. */
+} cui_focus_scope_options_v1;
+/* Set at most one of pass_escape and escape_trigger. The trigger and scope IDs
+ * must differ. A passing scope routes Escape to its nearest eligible owning
+ * ancestor, or keeps the focused target. A scope can claim Escape while its
+ * trigger has focus and the scope belongs to the same owning branch and active
+ * modal. Latest eligible declaration wins. Uses the last completed frame.
+ * An event stays with its original target even if that owner declines. On a
+ * false return do not end the scope. The zero options keep legacy behavior. */
+bool cui_begin_focus_scope_v1(cui_context *, cui_id, cui_focus_scope_options_v1);
 void cui_end_focus_scope(cui_context *ui);
 /* Use at the start of a fresh lifetime, inside the active scope before
  * submitting its children. Discard undelivered events routed through the
@@ -8708,9 +8721,9 @@ typedef struct {
     cui_corner_radii underlay_radii;
 } cui_core_box_node;
 typedef struct {
-    cui_id id;
+    cui_id id, escape_trigger;
     size_t parent;
-    bool modal, active;
+    bool modal, active, pass_escape;
 } cui_core_focus_scope;
 typedef struct {
     size_t node, offset, count, budget;
@@ -9548,6 +9561,40 @@ static bool cui_core_scope_contains(const cui_core_focus_scope *scopes, size_t c
     }
     return false;
 }
+static bool cui_core_escape_owner(const cui_context *ui, size_t scope) {
+    const cui_core_focus_scope *scopes = ui->previous_focus_scopes;
+    return scopes[scope].active && !scopes[scope].pass_escape &&
+           cui_core_scope_contains(scopes, scope, ui->previous_top_modal);
+}
+static cui_id cui_core_escape_target(const cui_context *ui) {
+    const cui_core_focus_scope *scopes = ui->previous_focus_scopes;
+    size_t focused_scope = SIZE_MAX;
+    if (ui->focus)
+        for (size_t i = 0; i < ui->previous_count; i++)
+            if (ui->previous[i].id == ui->focus) {
+                focused_scope = ui->previous_semantic_scopes[i];
+                break;
+            }
+    size_t owner = focused_scope;
+    while (owner != SIZE_MAX && scopes[owner].pass_escape)
+        owner = scopes[owner].parent;
+
+    if (ui->focus)
+        for (size_t i = ui->previous_focus_scope_count; i > 0; i--) {
+            size_t scope = i - 1;
+            if (scopes[scope].escape_trigger == ui->focus && cui_core_escape_owner(ui, scope) &&
+                cui_core_scope_contains(scopes, scope, owner))
+                return scopes[scope].id;
+        }
+    if (owner != SIZE_MAX && cui_core_escape_owner(ui, owner))
+        return scopes[owner].id;
+    if (focused_scope == SIZE_MAX)
+        for (size_t i = ui->previous_focus_scope_count; i > 0; i--)
+            if (cui_core_escape_owner(ui, i - 1))
+                return scopes[i - 1].id;
+    return ui->focus;
+}
+
 static bool cui_core_ordered_retired(const cui_context *ui, cui_id id) {
     for (size_t i = 0; i < ui->retired_ordered_count; i++)
         if (ui->retired_ordered_roots[i] == id)
@@ -10991,21 +11038,8 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
             !cui_core_release_policy(ui, ui->focus))
             ui->release_pending = false;
         if (e.type == CUI_EVENT_KEY_DOWN && e.key == CUI_KEY_ESCAPE &&
-            ui->previous_focus_scope_count) {
-            size_t scope = ui->previous_focus_scope_count;
-            while (scope && !ui->previous_focus_scopes[scope - 1].active)
-                scope--;
-            if (scope)
-                scope--;
-            for (size_t j = 0; j < ui->previous_count; j++)
-                if (ui->previous[j].id == ui->focus &&
-                    ui->previous_semantic_scopes[j] != SIZE_MAX) {
-                    scope = ui->previous_semantic_scopes[j];
-                    break;
-                }
-            if (scope < ui->previous_focus_scope_count && ui->previous_focus_scopes[scope].active)
-                ui->event_targets[i] = ui->previous_focus_scopes[scope].id;
-        }
+            ui->previous_focus_scope_count)
+            ui->event_targets[i] = cui_core_escape_target(ui);
         if (e.type == CUI_EVENT_POINTER_MOVE || e.type == CUI_EVENT_POINTER_DOWN ||
             e.type == CUI_EVENT_POINTER_UP) {
             ui->pointer_x = e.x;
@@ -15901,7 +15935,11 @@ bool cui_pointer_scope_allowed(cui_context *ui, cui_id owned_scope) {
     return false;
 }
 bool cui_begin_focus_scope(cui_context *ui, cui_id id, bool modal) {
-    if (!cui_core_active(ui))
+    return cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.modal = modal});
+}
+bool cui_begin_focus_scope_v1(cui_context *ui, cui_id id, cui_focus_scope_options_v1 options) {
+    if (!cui_core_active(ui) ||
+        (options.escape_trigger && (options.pass_escape || options.escape_trigger == id)))
         return false;
     if (!id) {
         cui_core_fail(ui, CUI_ERROR_LIFECYCLE);
@@ -15919,9 +15957,14 @@ bool cui_begin_focus_scope(cui_context *ui, cui_id id, bool modal) {
     bool active = !cui_core_inert(ui);
     size_t n = ui->focus_scope_count++;
     ui->focus_scopes[n] = (cui_core_focus_scope){
-        id, ui->focus_depth ? ui->focus_stack[ui->focus_depth - 1] : SIZE_MAX, modal, active};
+        .id = id,
+        .escape_trigger = options.escape_trigger,
+        .parent = ui->focus_depth ? ui->focus_stack[ui->focus_depth - 1] : SIZE_MAX,
+        .modal = options.modal,
+        .active = active,
+        .pass_escape = options.pass_escape};
     ui->focus_stack[ui->focus_depth++] = n;
-    if (modal && active)
+    if (options.modal && active)
         ui->top_modal = n;
     return true;
 }

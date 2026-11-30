@@ -1167,6 +1167,19 @@ void cui_focus(cui_context *ui, cui_id id);
  * owned_scope allows reanchoring the opener's own popup. Call before opening it. */
 bool cui_pointer_scope_allowed(cui_context *, cui_id owned_scope);
 bool cui_begin_focus_scope(cui_context *ui, cui_id id, bool modal);
+typedef struct {
+    bool modal;
+    bool pass_escape;      /* Keep all other focus and modal ownership. */
+    cui_id escape_trigger; /* Optional opener outside this scope. */
+} cui_focus_scope_options_v1;
+/* Set at most one of pass_escape and escape_trigger. The trigger and scope IDs
+ * must differ. A passing scope routes Escape to its nearest eligible owning
+ * ancestor, or keeps the focused target. A scope can claim Escape while its
+ * trigger has focus and the scope belongs to the same owning branch and active
+ * modal. Latest eligible declaration wins. Uses the last completed frame.
+ * An event stays with its original target even if that owner declines. On a
+ * false return do not end the scope. The zero options keep legacy behavior. */
+bool cui_begin_focus_scope_v1(cui_context *, cui_id, cui_focus_scope_options_v1);
 void cui_end_focus_scope(cui_context *ui);
 /* Use at the start of a fresh lifetime, inside the active scope before
  * submitting its children. Discard undelivered events routed through the

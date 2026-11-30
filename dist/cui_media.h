@@ -1215,7 +1215,7 @@ cui_attachment_common(cui_context *ui, cui_id id, const cui_theme *t, cui_attach
     o.model.hovered = cui_hover_within(ui, id);
     if (!cui_base_attachment(o.model, &r.plan))
         return r;
-    if (!cui_begin_focus_scope(ui, id, false))
+    if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return r;
     r.valid = true;
     cui_attachment_plan p = r.plan;

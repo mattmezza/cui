@@ -32,6 +32,35 @@ def expected(trigger, popup, viewport, anchor, rem=16, offset=None, arrow=True):
     return [max(12, min(viewport[0]-12-pw, x)), max(12, min(viewport[1]-12-ph, y)), pw, ph]
 
 
+def check_nested_escape(audit):
+    audit.route('Popover')
+    audit.configure('popover-mode', 2)
+    page = audit.page
+
+    def click(name):
+        point = audit.point(audit.target(name, 1))
+        page.mouse.click(point['x'], point['y'])
+
+    def wait_open(dialog, popup):
+        page.wait_for_function("""([dialog, popup]) => {
+            const e = cuiGallery.exports;
+            return !!e.gallery_surface_open(0) === dialog && !!e.gallery_surface_open(3) === popup;
+        }""", arg=[dialog, popup])
+
+    click('Open workspace dialog')
+    wait_open(True, False)
+    click('Open account settings')
+    wait_open(True, True)
+    assert audit.target('Open account settings', 1)['f'][7]
+    page.keyboard.press('Escape')
+    wait_open(True, False)
+    assert audit.target('Open account settings', 1)['f'][7]
+    page.keyboard.press('Escape')
+    wait_open(False, False)
+    assert audit.target('Open workspace dialog', 1)['f'][7]
+    compile_usage(page.locator('#snippet').inner_text())
+    assert not audit.errors, audit.errors
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -354,6 +383,8 @@ def main():
                 assert not a.errors, a.errors
                 print(f'PASS actual anchors, trigger relationship, outside focus, trigger modes and teardown mobile={mobile} DPR={dpr}',flush=True)
                 context.close()
+            desktop = Audit(browser, f'http://127.0.0.1:{server.server_port}')
+            check_nested_escape(desktop)
             browser.close()
     finally:
         server.shutdown()

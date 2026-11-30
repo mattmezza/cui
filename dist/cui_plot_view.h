@@ -460,7 +460,7 @@ cui_plot_result cui_plot_viewport_reduce_with_touch_policy(cui_context *ui, uint
     }
     /* A transient nonmodal scope activates Core's original-hit query. The
      * surface ID itself is sufficient; no extra retained semantic is created. */
-    if (!cui_begin_focus_scope(ui, id, false))
+    if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return CUI_PLOT_INVALID;
     if (!cui_pointer_scope_allowed(ui, id))
         v->dragging = false;

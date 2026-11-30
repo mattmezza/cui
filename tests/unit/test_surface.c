@@ -1811,6 +1811,88 @@ static void alert_fits_measured_content(void) {
     cui_destroy(ui);
 }
 #endif
+typedef struct {
+    bool accept;
+    unsigned requests;
+} nested_escape_owner;
+
+static bool nested_escape_decide(void *user, cui_surface_result result) {
+    nested_escape_owner *owner = user;
+    assert(result == CUI_SURFACE_CANCELLED);
+    owner->requests++;
+    return owner->accept;
+}
+
+static void nested_escape_scene(cui_context *ui, const cui_theme *theme, cui_surface_state *parent,
+                                cui_surface_state *child, nested_escape_owner *owner) {
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    button(ui, 1, theme, cui_string("Open parent"), false);
+    const cui_surface_options parent_options = {
+        .viewport = {0, 0, 600, 400}, .width = 400, .height = 260, .hide_close = true};
+    if (begin(ui, theme, parent, parent_options)) {
+        assert(
+            cui_begin_focus_scope_v1(ui, 400, (cui_focus_scope_options_v1){.pass_escape = true}));
+        button(ui, 2, theme, cui_string("Open child"), false);
+        cui_end_focus_scope(ui);
+        const cui_surface_options child_options = {.viewport = {0, 0, 600, 400},
+                                                   .anchor = cui_bounds(ui, 2),
+                                                   .width = 180,
+                                                   .height = 120,
+                                                   .hide_close = true,
+                                                   .no_outside_dismiss = true,
+                                                   .layer = 120,
+                                                   .decide = nested_escape_decide,
+                                                   .decision_user = owner};
+        if (begin(ui, theme, child, child_options)) {
+            button(ui, 3, theme, cui_string("Child action"), false);
+            end(ui);
+        }
+        end(ui);
+    }
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static void nested_escape_routing(void) {
+    const cui_surface_kind parents[] = {CUI_SURFACE_DIALOG, CUI_SURFACE_SHEET};
+    for (size_t i = 0; i < sizeof parents / sizeof *parents; i++) {
+        cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+        assert(ui);
+        cui_theme theme = {0};
+#ifndef CUI_SURFACE_BASE_ONLY
+        theme = cui_theme_light();
+#endif
+        nested_escape_owner owner = {0};
+        cui_surface_state parent, child;
+        cui_surface_init(&parent, 100, parents[i]);
+        cui_surface_init(&child, 200, CUI_SURFACE_POPOVER);
+        nested_escape_scene(ui, &theme, &parent, &child, &owner);
+        cui_surface_open(ui, &parent, 1);
+        nested_escape_scene(ui, &theme, &parent, &child, &owner);
+        cui_focus(ui, 2);
+        cui_surface_open(ui, &child, 2);
+        nested_escape_scene(ui, &theme, &parent, &child, &owner);
+        assert(child.overlay.open && cui_focused(ui) == 2);
+        key(ui, CUI_KEY_ESCAPE);
+        nested_escape_scene(ui, &theme, &parent, &child, &owner);
+        assert(parent.overlay.open && child.overlay.open && owner.requests == 1);
+        assert(cui_event_target(ui, 0) == 200 && !cui_event_consumed(ui, 0));
+
+        owner.accept = true;
+        key(ui, CUI_KEY_ESCAPE);
+        key(ui, CUI_KEY_ESCAPE);
+        nested_escape_scene(ui, &theme, &parent, &child, &owner);
+        assert(parent.overlay.open && !child.overlay.open && owner.requests == 2);
+        assert(cui_event_target(ui, 0) == 200 && cui_event_target(ui, 1) == 200);
+        assert(cui_focused(ui) == 2 && cui_surface_take_result(&child) == CUI_SURFACE_CANCELLED);
+        key(ui, CUI_KEY_ESCAPE);
+        nested_escape_scene(ui, &theme, &parent, &child, &owner);
+        assert(!parent.overlay.open && cui_focused(ui) == 1);
+        assert(cui_surface_take_result(&parent) == CUI_SURFACE_CANCELLED);
+        cui_destroy(ui);
+    }
+}
+
 int main(void) {
 #ifndef CUI_SURFACE_BASE_ONLY
     style_sheet();
@@ -1834,6 +1916,7 @@ int main(void) {
     sheet_events();
     resize_sheets();
     nested_surfaces();
+    nested_escape_routing();
     requested_close();
     sheet_motion();
 #ifndef CUI_SURFACE_BASE_ONLY

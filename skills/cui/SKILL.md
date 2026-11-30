@@ -736,6 +736,12 @@ Opt into retained Command cancel requests with
 Dialog, set `CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1` and decide after the
 request. See `docs/COMMAND.md#handle-escape-in-a-retained-command-dialog`.
 
+Inside a Dialog or Sheet, a nonmodal Popover claims Escape when its own
+trigger has focus. Rejection keeps the event with that Popover. For a
+custom layout scope with no Escape handler, use
+`cui_begin_focus_scope_v1` with `.pass_escape = true` and pair the successful
+begin with `cui_end_focus_scope`. See `docs/CORE.md` and `docs/POPOVER_ANCHORS.md`.
+
 Use `cui_bridge_tree_item_content_create_v1` to attach a passive Row to a
 retained C Tree Item. Use the Item title for the accessible name, filter
 and typeahead. Events still report the Item. See

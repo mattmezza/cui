@@ -30,6 +30,10 @@
   footer in immediate and retained C. The WASM gallery shows the summary
   below the scrollable rows.
 
+- A Popover inside a Dialog or Sheet gets Escape while focus remains on its
+  trigger. Custom C layout scopes can pass Escape to an enclosing owner.
+  The Popover gallery demonstrates closing the two surfaces separately.
+
 ## 0.1.0-alpha.21
 
 - Immediate C Settings can mount a variable-height window of matching groups.

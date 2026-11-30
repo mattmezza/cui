@@ -1052,7 +1052,7 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
         cui_track_bounds(ui, stack, &s->stack_bounds[anchor]);
         cui_interact(ui, stack, CUI_ROLE_GROUP, cui_string("Notifications"), false, false, 0);
         cui_set_tab_stop(ui, stack, false);
-        cui_begin_focus_scope(ui, stack, false);
+        cui_begin_focus_scope_v1(ui, stack, (cui_focus_scope_options_v1){.pass_escape = true});
         for (size_t position = 0; position < count; position++) {
             cui_notification_entry *e = &s->entries[indices[position]];
             cui_notification n = e->notification;

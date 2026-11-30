@@ -61,6 +61,61 @@ static void click(cui_rect r) {
         cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = r.x + 5, .y = r.y + 5}));
     frame();
 }
+static void focus_scope_policy(void) {
+    ui = cui_create((cui_config){.width = 400, .height = 400});
+    assert(ui);
+    const cui_focus_scope_options_v1 passing = {.pass_escape = true};
+    const cui_focus_scope_options_v1 anchored = {.escape_trigger = 201};
+    assert(cui_begin_frame(ui, 400, 400, .016f));
+    assert(!cui_begin_focus_scope_v1(ui, 201, anchored));
+    assert(!cui_begin_focus_scope_v1(
+        ui, 911, (cui_focus_scope_options_v1){.pass_escape = true, .escape_trigger = 201}));
+    assert(cui_begin_focus_scope(ui, 200, true));
+    assert(cui_begin_focus_scope_v1(ui, 210, passing));
+    button(201, false);
+    cui_end_focus_scope(ui);
+    assert(cui_begin_focus_scope_v1(ui, 220, anchored));
+    cui_end_focus_scope(ui);
+    assert(cui_begin_focus_scope_v1(ui, 230, anchored));
+    cui_end_focus_scope(ui);
+    cui_begin_box(ui, 0, (cui_box){.inert = true});
+    assert(cui_begin_focus_scope_v1(ui, 240, anchored));
+    cui_end_focus_scope(ui);
+    cui_end_box(ui);
+    cui_end_focus_scope(ui);
+    /* A later declaration outside the modal cannot outrank its child. */
+    assert(cui_begin_focus_scope_v1(ui, 920, anchored));
+    cui_end_focus_scope(ui);
+    cui_focus(ui, 201);
+    cui_end_frame(ui);
+    const cui_event escape = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE};
+    assert(cui_queue_event(ui, escape));
+    assert(cui_begin_frame(ui, 400, 400, .016f));
+    assert(cui_event_target(ui, 0) == 230 && !cui_event_consumed(ui, 0));
+    assert(cui_begin_focus_scope(ui, 200, true));
+    assert(cui_begin_focus_scope_v1(ui, 210, passing));
+    button(201, false);
+    cui_end_focus_scope(ui);
+    cui_end_focus_scope(ui);
+    cui_end_frame(ui);
+    assert(cui_queue_event(ui, escape));
+    assert(cui_begin_frame(ui, 400, 400, .016f));
+    assert(cui_event_target(ui, 0) == 200);
+    assert(cui_begin_focus_scope(ui, 200, true));
+    assert(cui_begin_focus_scope_v1(
+        ui, 210, (cui_focus_scope_options_v1){.modal = true, .pass_escape = true}));
+    button(201, false);
+    cui_end_focus_scope(ui);
+    cui_end_focus_scope(ui);
+    cui_end_frame(ui);
+    assert(cui_queue_event(ui, escape));
+    assert(cui_begin_frame(ui, 400, 400, .016f));
+    assert(cui_event_target(ui, 0) == 201);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    cui_destroy(ui);
+}
+
 int main(void) {
     ui = cui_create((cui_config){.width = 400, .height = 400});
     assert(ui);
@@ -130,5 +185,6 @@ int main(void) {
     key(CUI_KEY_ESCAPE, 0);
     assert(!outer.open);
     cui_destroy(ui);
+    focus_scope_policy();
     return 0;
 }

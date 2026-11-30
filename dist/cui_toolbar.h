@@ -113,7 +113,7 @@ static bool cui_toolbar_label_valid(cui_str label) {
 bool cui_base_toolbar_begin(cui_context *ui, cui_id id, cui_str label, cui_box box) {
     if (!ui || !id || !cui_toolbar_label_valid(label))
         return false;
-    if (!cui_begin_focus_scope(ui, id, false))
+    if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return false;
     cui_interact(ui, id, CUI_ROLE_TOOLBAR, label, false, false, 0);
     cui_set_tab_stop(ui, id, false);

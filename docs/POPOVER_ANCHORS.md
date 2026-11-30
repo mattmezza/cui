@@ -339,6 +339,20 @@ moving an anchor can require a follow-up frame. A hidden anchor can temporarily
 leave the panel logically open with no rendered bounds. The application can
 still close it explicitly. Transitions remain open.
 
+### Dismiss a nested Popover before its parent
+
+Submit the Popover inside its Dialog or modal Sheet and open it with its
+own trigger ID. Escape targets the open Popover while focus is inside it
+or still on the trigger. If it closes, focus returns to the trigger.
+Another Escape on a subsequent frame can close the enclosing surface.
+
+This works for automatic dismissal and for synchronous or retained
+dismissal guards. Declining a request or disabling Escape keeps the
+keypress addressed to the Popover. Multiple events originally addressed
+to it cannot dismiss its parent during that frame. Pointer dismissal,
+input consumption and platform-default prevention keep their own
+policies. See **Inside a dialog** in the Popover gallery for copyable C.
+
 ### Guard dismissal in retained C
 
 Add `CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1` to the copied placement flags.

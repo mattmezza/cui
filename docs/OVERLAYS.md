@@ -21,7 +21,7 @@ scopes trap to the innermost scope and restore focus to their remembered trigger
 when dismissed. Pointer input outside a modal is blocked from underlying
 controls and routed to the modal scope, allowing outside-click dismissal.
 Nonmodal popups permit the underlying outside click to activate while dismissing.
-Escape dismisses the top open scope. Dismissal policies are independently
+Escape is addressed to one owning scope from the last completed frame. Dismissal policies are independently
 configurable. Focus restoration validates that the trigger was enabled in the
 previous completed frame; final submission validation also clears focus if the
 trigger has since become disabled or disappeared.

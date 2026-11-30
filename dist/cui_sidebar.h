@@ -794,7 +794,8 @@ static bool cui_sidebar_section(cui_context *ui, cui_id id, const cui_theme *t,
                                 cui_sidebar_section_options o, bool footer,
                                 cui_component_activation_handler handler,
                                 cui_component_action_result *observed) {
-    if (!ui || !id || !t || !o.content || !cui_begin_focus_scope(ui, id, false))
+    if (!ui || !id || !t || !o.content ||
+        !cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return false;
     if (observed)
         observed->valid = observed->submitted = true;

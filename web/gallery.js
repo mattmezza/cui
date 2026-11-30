@@ -225,7 +225,7 @@ function popoverControl(id,label,options,value){
  if(options)input.value=value;else input.checked=!!value;
  input.addEventListener('change',requestFrame);wrapper.append(input);popoverControls.append(wrapper,' ');return input;
 }
-popoverControl('mode','Positioning',[[0,'Legacy placement'],[1,'Source anchors (opt in)']],0);
+popoverControl('mode','Example',[[0,'Legacy placement'],[1,'Source anchors (opt in)'],[2,'Inside a dialog']],0);
 popoverControl('trigger','Trigger',[[0,'Click, tap, or keyboard'],[1,'Right-click, tap, or keyboard']],0);
 popoverControl('appearance','Panel style',[[0,'Themed panel'],[1,'Bare panel'],[2,'Custom panel']],0);
 popoverControl('dismissal','Dismissal',[[0,'Automatic'],[1,'Owner allows'],[2,'Owner keeps open']],0);
@@ -323,6 +323,37 @@ void apply_workspace_tab_move(cui_tabs_reorder_request_v1 move,
 
 function popoverUsage(){
  const [mode,anchor,custom,offset,arrow,rem,edge,opacity,inert,modal,secondary,appearance,dismissal]=popoverValues();
+ if(mode===2)return `#include <cui/cui_components.h>
+
+/* Initialize dialog and popup with distinct IDs before the first frame. */
+void draw_account_settings(cui_context *ui, const cui_theme *theme,
+    cui_surface_state *dialog, cui_surface_state *popup, cui_rect viewport) {
+    cui_id open = cui_id_from(ui, "open-workspace");
+    if (cui_button(ui, open, theme, cui_string("Open workspace"), false))
+        cui_surface_open(ui, dialog, open);
+    if (!cui_surface_begin(ui, theme, dialog, cui_string("Workspace"), (cui_str){0},
+        (cui_surface_options){.viewport = viewport, .width = 360, .height = 260})) {
+        if (popup->overlay.open) {
+            cui_id focus = cui_focused(ui);
+            cui_surface_close(ui, popup, CUI_SURFACE_CANCELLED);
+            cui_focus(ui, focus);
+        }
+        return;
+    }
+    cui_id trigger = cui_id_from(ui, "open-account");
+    if (cui_button(ui, trigger, theme, cui_string("Account settings"), false))
+        cui_surface_open(ui, popup, trigger);
+    bool shown = cui_popover_begin(ui, theme, popup, cui_string("Account settings"),
+        (cui_str){0}, (cui_surface_options){.viewport = viewport,
+          .anchor = cui_bounds(ui, trigger), .width = 240, .height = 120, .layer = 120},
+        (cui_popover_position){.mode = CUI_POPOVER_POSITION_ANCHOR});
+    if (shown) {
+        cui_label(ui, theme, cui_string("Signed in as Alex Morgan"));
+        cui_surface_end(ui);
+    }
+    (void)cui_popover_link_trigger(ui, popup, trigger, shown);
+    cui_surface_end(ui);
+}`;
  const trigger=secondary?`    bool activated = false;
     cui_button_ex(ui, trigger, theme, cui_string("Open account card"),
         (cui_button_options){.open = card->overlay.open,
@@ -1616,7 +1647,7 @@ function render(){
  const wideDisclosure=largeDisclosureHeadings&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  const wideField=fieldWidth>0&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure||wideField?'pan-x':'none';
- const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?(plotViewportActive()?440:$('plot-mode').value==='8'?332:288):selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?(width<300?504:464):selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
+ const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value!=='0'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?(plotViewportActive()?440:$('plot-mode').value==='8'?332:288):selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?(width<300?504:464):selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
  if(sizedField)height=Math.max(height,designHeights[designScale]+(selected.name==='OtpInput'?180:100));
  if(selected.name==='DatePicker'&&designScale>=8)
   height=Math.max(height,2*designHeights[designScale]+440);
@@ -1670,7 +1701,7 @@ function render(){
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
-  if(!['popover-mode','popover-trigger','popover-appearance','popover-dismissal'].includes(input.id))input.disabled=$('popover-mode').value==='0';
+  if(input.id!=='popover-mode')input.disabled=$('popover-mode').value==='2'||($('popover-mode').value==='0'&&!['popover-trigger','popover-appearance','popover-dismissal'].includes(input.id));
  wasm.gallery_button_collection(Number($('button-collection').value));
  wasm.gallery_button_focus(Number(buttonFocusControl.value));
  wasm.gallery_input_mode(Number($('input-mode').value));

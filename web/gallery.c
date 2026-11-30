@@ -3169,13 +3169,51 @@ static void gallery_sheet_header(cui_context *ui, const cui_theme *theme, void *
 static bool popover_previews;
 static bool dialog_long_body;
 static cui_popover_position gallery_popover_position;
-static bool popover_edge, popover_inert, popover_modal;
+static bool popover_edge, popover_inert, popover_modal, popover_nested;
 static bool popover_secondary_trigger;
 static float popover_opacity = 1;
 static int popover_appearance;
 static int popover_dismissal;
 static bool popover_open;
 static cui_rect popover_anchor_used;
+static void gallery_nested_popover(cui_context *ui, const cui_theme *theme, float width,
+                                   float height, bool disabled) {
+    cui_id open = cui_id_from(ui, "nested-popover-dialog-trigger");
+    if (cui_button(ui, open, theme, cui_string("Open workspace dialog"), disabled))
+        cui_surface_open(ui, &dialog_surface, open);
+    const cui_rect viewport = {0, 0, width, height};
+    const cui_surface_options dialog = {
+        .viewport = viewport, .width = fminf(width - 40, 370), .height = 250};
+    if (!cui_surface_begin(ui, theme, &dialog_surface, cui_string("Workspace dialog"),
+                           cui_string("Escape closes the account popover first."), dialog)) {
+        if (popover_surface.overlay.open) {
+            cui_id focus = cui_focused(ui);
+            cui_surface_close(ui, &popover_surface, CUI_SURFACE_CANCELLED);
+            cui_focus(ui, focus);
+        }
+        return;
+    }
+    cui_id trigger = cui_id_from(ui, "nested-popover-trigger");
+    if (cui_button(ui, trigger, theme, cui_string("Open account settings"), disabled))
+        cui_surface_open(ui, &popover_surface, trigger);
+    const cui_surface_options panel = {.viewport = viewport,
+                                       .anchor = cui_bounds(ui, trigger),
+                                       .width = fminf(width - 48, 250),
+                                       .height = 120,
+                                       .layer = 120,
+                                       .hide_close = true};
+    const bool shown = cui_popover_begin(ui, theme, &popover_surface,
+                                         cui_string("Account settings"), (cui_str){0}, panel,
+                                         (cui_popover_position){.mode = CUI_POPOVER_POSITION_ANCHOR,
+                                                                .anchor = CUI_POPOVER_TOP_LEFT});
+    if (shown) {
+        cui_label(ui, theme, cui_string("Signed in as Alex Morgan"));
+        cui_surface_end(ui);
+    }
+    (void)cui_popover_link_trigger(ui, &popover_surface, trigger, shown);
+    cui_surface_end(ui);
+}
+
 static bool popover_dismiss(void *user, const cui_popover_dismiss_request_v1 *request) {
     if (popover_dismissal == 2)
         return false;
@@ -8070,6 +8108,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 51: {
+        if (popover_nested) {
+            gallery_nested_popover(ui, &t, width, height, disabled);
+            break;
+        }
         bool positioned = gallery_popover_position.mode == CUI_POPOVER_POSITION_ANCHOR;
         if (positioned)
             cui_begin_box(ui, cui_id_from(ui, "popover-position-stage"),
@@ -9824,6 +9866,14 @@ double gallery_sheet_motion(unsigned field) {
 void gallery_popover_options(int mode, int anchor, int custom_offset, float offset, int arrow,
                              float reference_rem, int edge, float opacity, int inert, int modal,
                              int secondary_trigger, int appearance, int dismissal) {
+    const bool next_nested = mode == 2;
+    if (next_nested != popover_nested) {
+        if (popover_nested)
+            cui_surface_close(ui, &dialog_surface, CUI_SURFACE_CANCELLED);
+        cui_surface_close(ui, &popover_surface, CUI_SURFACE_CANCELLED);
+        popover_open = false;
+        popover_nested = next_nested;
+    }
     gallery_popover_position = (cui_popover_position){
         .mode = mode == 1 ? CUI_POPOVER_POSITION_ANCHOR : CUI_POPOVER_POSITION_LEGACY,
         .anchor = anchor >= 0 && anchor <= 7 ? (cui_popover_anchor)anchor : CUI_POPOVER_TOP_LEFT,

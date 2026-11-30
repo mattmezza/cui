@@ -1093,7 +1093,10 @@ bool cui_base_surface_begin_routed(cui_context *ui, cui_surface_state *s, cui_st
         return false;
     cui_surface_update_route(ui, s, o, false, outside_focus, observer ? observer->completed : NULL,
                              control, observer, nonmodal_sheet);
-    if (!s->overlay.open || !cui_overlay_begin(ui, &s->overlay))
+    cui_focus_scope_options_v1 scope = {.modal = s->overlay.modal};
+    if (s->kind == CUI_SURFACE_POPOVER && !scope.modal && s->overlay.trigger != s->overlay.id)
+        scope.escape_trigger = s->overlay.trigger;
+    if (!s->overlay.open || !cui_begin_focus_scope_v1(ui, s->overlay.id, scope))
         return false;
     if (nonmodal_sheet && s->sheet_closing)
         (void)cui_discard_previous_scope_input(ui, s->overlay.id);

@@ -306,6 +306,72 @@ static void shape_geometry(void) {
     assert(cui_plot_stack(NULL, 4096, 4096, stack, 6, &needed) == CUI_PLOT_INVALID);
     assert(cui_plot_stack(NULL, 0, 0, NULL, 0, &needed) == CUI_PLOT_OK && needed == 0);
 }
+static void project_stack_series(void) {
+    const uint64_t keys[] = {3, 1, 2, 3};
+    uint64_t domain[3];
+    cui_plot_band_scale band;
+    size_t required;
+    cui_plot_band_options layout = {.range_start = 140,
+                                    .range_end = 20,
+                                    .band_count = 4,
+                                    .padding_inner = .2,
+                                    .has_max_band_width = true,
+                                    .max_band_width = 14};
+    assert(cui_plot_band_init(&band, domain, 3, keys, 4, layout, &required) == CUI_PLOT_OK);
+    assert(required == 3);
+    const cui_plot_value values[] = {{2, true},  {-3, true}, {NAN, false},
+                                     {-1, true}, {6, true},  {7, true}};
+    cui_plot_stack_point cells[6];
+    assert(cui_plot_stack(values, 2, 3, cells, 6, &required) == CUI_PLOT_OK && required == 6);
+
+    const cui_plot_scale up = {CUI_PLOT_LINEAR, -4, 8, 120, 0, false};
+    cui_plot_bar_sample bars[3], saved[3];
+    memset(bars, 0xaa, sizeof bars);
+    memcpy(saved, bars, sizeof saved);
+    assert(cui_plot_project_stack_series(&band, &up, cells, 3, NULL, 0, &required) ==
+               CUI_PLOT_CAPACITY &&
+           required == 3);
+    assert(cui_plot_project_stack_series(&band, &up, cells, 3, bars, 2, &required) ==
+               CUI_PLOT_CAPACITY &&
+           required == 3);
+    assert(!memcmp(saved, bars, sizeof bars));
+    assert(cui_plot_project_stack_series(&band, &up, cells, 3, bars, 3, &required) == CUI_PLOT_OK &&
+           required == 3);
+    const double first_values[] = {60, 110, 80};
+    const double second_values[] = {70, 50, 10};
+    for (size_t i = 0; i < required; ++i) {
+        double left;
+        assert(cui_plot_band_at(&band, i, &left) == CUI_PLOT_OK);
+        assert(bars[i].has_cross && bars[i].has_value && close(bars[i].cross, left));
+        assert(close(bars[i].baseline, 80) && close(bars[i].value, first_values[i]));
+    }
+    assert(bars[2].baseline == bars[2].value);
+    assert(cui_plot_project_stack_series(&band, &up, cells + 3, 3, bars, 3, &required) ==
+           CUI_PLOT_OK);
+    for (size_t i = 0; i < required; ++i)
+        assert(close(bars[i].baseline, first_values[i]) && close(bars[i].value, second_values[i]));
+    const cui_plot_scale right = {CUI_PLOT_LINEAR, 0, 5, 20, 70, true};
+    assert(cui_plot_project_stack_series(&band, &right, cells + 3, 3, bars, 3, &required) ==
+           CUI_PLOT_OK);
+    assert(close(bars[0].baseline, 40) && close(bars[0].value, 30));
+    assert(close(bars[1].baseline, 20) && close(bars[1].value, 50));
+    assert(close(bars[2].baseline, 20) && close(bars[2].value, 70));
+    memcpy(saved, bars, sizeof saved);
+    required = 99;
+    cells[5].y1 = NAN;
+    assert(cui_plot_project_stack_series(&band, &up, cells + 3, 3, bars, 3, &required) ==
+           CUI_PLOT_INVALID);
+    assert(cui_plot_project_stack_series(&band, &up, cells, 2, bars, 3, &required) ==
+           CUI_PLOT_INVALID);
+    const cui_plot_scale huge = {CUI_PLOT_LINEAR, 0, 1, -DBL_MAX, DBL_MAX, false};
+    assert(cui_plot_project_stack_series(&band, &huge, cells, 3, bars, 3, &required) ==
+           CUI_PLOT_OVERFLOW);
+    assert(required == 99 && !memcmp(saved, bars, sizeof bars));
+    assert(cui_plot_band_init(&band, NULL, 0, NULL, 0, layout, &required) == CUI_PLOT_OK);
+    assert(cui_plot_project_stack_series(&band, &up, NULL, 0, NULL, 0, &required) == CUI_PLOT_OK &&
+           required == 0);
+}
+
 static void pie_geometry(void) {
     const double pi = acos(-1.);
     cui_plot_value values[] = {{0, true}, {1, true}, {NAN, false}, {-1, true}, {3, true}};
@@ -2318,6 +2384,7 @@ int main(void) {
     test_appear_registry();
     test_lifecycle();
     shape_geometry();
+    project_stack_series();
     pie_geometry();
     arc_and_radial_paths();
     bar_and_grid_geometry();

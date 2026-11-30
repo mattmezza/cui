@@ -313,6 +313,79 @@ def run(a):
     a.case('Plot', 'weekday and value labels follow bars across resize and touch yields page scroll',
            weekly_deployments)
 
+    def stacked_deployments():
+        a.route('Plot')
+        a.page.locator('#plot-mode').select_option(label='Stacked deployments')
+        name = 'Deployments by environment'
+        graphic = a.page.get_by_role('img', name=name)
+        graphic.wait_for(state='attached')
+        assert graphic.get_attribute('aria-description') == (
+            'Staging then Production. Mon 8 and 4. Tue 11 and 7. Wed 5 and 3. '
+            'Thu 9 and 6. Fri 12 and 8.')
+        assert not a.page.locator('#plot-pan-axes').is_visible()
+        assert 'cui_plot_project_stack_series' in a.page.locator('#snippet').text_content()
+
+        def inspect_stacks():
+            target = a.target(name, 20)
+            top, bottom = target['f'][2], target['f'][2] + target['f'][4]
+            drawn = a.page.evaluate('''()=>{const e=cuiGallery.exports,d=new TextDecoder(),rects=[],text=[];
+              for(let i=0;i<e.gallery_count();++i){
+                const f=n=>e.gallery_command(i,n), bounds=[f(1),f(2),f(3),f(4)];
+                if(f(0)===0)rects.push({bounds, color:[f(5),f(6),f(7),f(8)]});
+                if(f(0)===2){
+                  const value=d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i)));
+                  text.push({value,bounds});
+                }
+              }
+              return {rects,text};}''')
+            swatches = [item for item in drawn['rects']
+                        if item['bounds'][1] >= bottom and item['bounds'][2:] == [10, 10]]
+            assert len(swatches) == 2 and swatches[0]['color'] != swatches[1]['color']
+            for swatch, label in zip(swatches, ['Staging', 'Production']):
+                [caption] = [item['bounds'] for item in drawn['text'] if item['value'] == label]
+                swatch_x, swatch_y, _, _ = swatch['bounds']
+                assert caption[0] >= swatch_x + 10 and abs(caption[1] - swatch_y) < 5
+            by_color = [
+                [item['bounds'] for item in drawn['rects']
+                 if top <= item['bounds'][1] < bottom and item['color'] == swatch['color']]
+                for swatch in swatches]
+            staging, production = by_color
+            assert len(staging) == len(production) == 5
+            for lower, upper, first, second in zip(staging, production, [8, 11, 5, 9, 12],
+                                                  [4, 7, 3, 6, 8]):
+                near(lower[0], upper[0])
+                near(lower[2], upper[2])
+                near(lower[1], upper[1] + upper[3])
+                near(lower[1] + lower[3], top + 148)
+                near(lower[3], 134 * first / 20)
+                near(upper[3], 134 * second / 20)
+                center = upper[0] + upper[2] / 2
+                [total] = [item['bounds'] for item in drawn['text'] if item['value'] == str(first + second)
+                           and abs(item['bounds'][0] + item['bounds'][2] / 2 - center) < 1]
+                near(total[1], upper[1] - 12)
+            pixels = a.page.evaluate('''(marks)=>{const canvas=document.querySelector('canvas');
+                const ctx=canvas.getContext('2d'),scale=canvas.width/canvas.clientWidth;
+                return marks.map(([x,y,w,h])=>Array.from(ctx.getImageData(
+                    Math.round((x+w/2)*scale),Math.round((y+h/2)*scale),1,1).data));}''',
+                                     [staging[0], production[0]])
+            assert pixels == [swatch['color'] for swatch in swatches], (pixels, swatches)
+            return staging[0][2]
+
+        desktop_width = inspect_stacks()
+        a.page.set_viewport_size({'width': 390, 'height': 900})
+        try:
+            a.page.wait_for_function('document.querySelector("canvas").clientWidth<380 && '
+                                     'Array.from({length:cuiGallery.exports.gallery_semantic_count()},'
+                                     '(_,i)=>i).some(i=>cuiGallery.exports.gallery_semantic(i,0)===20 &&'
+                                     'cuiGallery.exports.gallery_semantic(i,3)<380)')
+            assert inspect_stacks() < desktop_width
+        finally:
+            a.page.set_viewport_size({'width': 1280, 'height': 900})
+        a.page.locator('#plot-mode').select_option('0')
+        a.page.get_by_role('img', name='Projected sine wave').wait_for(state='attached')
+    a.case('Plot', 'stacked bars, totals and legend colors agree at desktop and mobile widths',
+           stacked_deployments)
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

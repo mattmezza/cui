@@ -173,6 +173,22 @@ typedef struct {
 cui_plot_result cui_plot_stack(const cui_plot_value *, size_t series_count, size_t point_count,
                                cui_plot_stack_point *, size_t capacity, size_t *required);
 typedef struct {
+    double cross, baseline, value;
+    bool has_cross, has_value;
+} cui_plot_bar_sample;
+/* Project one row from cui_plot_stack into caller-owned bar samples. Supply
+ * one cell per distinct Band key in domain order, with no cells for reserved
+ * bands. Both endpoints map through value_scale (including its clamp policy).
+ * Equal endpoints produce degenerate samples. Get the bar width separately
+ * with cui_plot_band_layout. All buffers must be stable and disjoint.
+ * NULL/0 queries capacity. Error leaves output intact; only OK and CAPACITY
+ * update required. */
+cui_plot_result cui_plot_project_stack_series(const cui_plot_band_scale *,
+                                              const cui_plot_scale *value_scale,
+                                              const cui_plot_stack_point *, size_t count,
+                                              cui_plot_bar_sample *, size_t capacity,
+                                              size_t *required);
+typedef struct {
     size_t index;
     double value, start_angle, end_angle, pad_angle;
 } cui_plot_arc;

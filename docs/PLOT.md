@@ -85,7 +85,7 @@ from an existing CUI frame:
 #include "weekly_deployments.h"
 
 /* In your frame, pass the current available content width. */
-plot_weekly_deployments(ui, cui_id_from(ui, "weekly-deployments"), &theme, content_width);
+plot_weekly_deployments(ui, cui_id_from(ui, "weekly-deployments"), &theme, content_width, false);
 ```
 
 The recipe builds bars and weekday labels from the same Band scale, with a
@@ -93,6 +93,31 @@ linear Y axis. It paints a count at each bar's value end and supplies the
 counts in the image's accessible description. The chart is passive. Use the other gallery
 presets to try viewport pan and zoom. The categorical helpers and the recipe
 use immediate C. The retained builders expose their existing Plot presentation.
+
+## Stack multiple bar series
+
+Pass `true` as the last argument to `plot_weekly_deployments` to display the
+Staging and Production series in one stack. The gallery shows this as
+**Stacked deployments**. The recipe demonstrates the full composition:
+
+1. Organize counts in a series-major matrix and call `cui_plot_stack` to
+   calculate signed baselines and value ends.
+2. Initialize one Band scale for the categories and one numeric scale for
+   values. Use `cui_plot_project_stack_series` on each row of stacked cells.
+   The helper maps both endpoints and preserves the column positions,
+   including zero-length segments.
+3. Get the shared width with `cui_plot_band_layout`. Draw each series in
+   the same plot extent with its color. Use `cui_plot_bars_with_labels` on
+   the final series to label totals.
+4. Add axes, a legend, and a descriptive breakdown for the accessible plot
+   image. Use the same palette colors for the marks and legend swatches.
+   The recipe supplies a blue and teal pair if the chart tokens have the same
+   RGB values or either token is transparent.
+
+The sample wraps its legend into a column on narrow surfaces and adjusts
+the bar positions as the available width changes. The application owns
+series names, styling and visibility. The helper also works with signed
+data and horizontal or reversed value ranges.
 
 ## Caller-owned software output
 

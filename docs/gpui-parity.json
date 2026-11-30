@@ -11575,9 +11575,16 @@
           "scope": "Immediate C supports multiple formatted labels per eligible bar at the source value-end anchors. Headless tests check ordering, owned frame text, rejected geometry and bounded output. Chromium verifies the weekly counts in the example at desktop and mobile widths."
         },
         {
-          "name": "integrated multi-series and legend composition",
-          "status": "not_started",
-          "evidence": []
+          "name": "custom stacked bars with multiple series and a legend",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_plot.c",
+            "tests/unit/test_plot_styled.c",
+            "tests/web/test_plot_interactions.py",
+            "examples/plot_recipes/weekly_deployments.h",
+            "docs/PLOT.md"
+          ],
+          "scope": "Direct C projects Stack output through a shared Band and numeric scale. The copyable example draws two series at a common origin, uses a matching palette for the responsive legend, and exposes counts in an accessible description. Interactive legends and retained series ownership remain open."
         },
         {
           "name": "ordered mouse and touch viewport navigation and mobile page ownership",

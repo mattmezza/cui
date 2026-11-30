@@ -97,7 +97,7 @@ static void category_recipe(cui_context *ui) {
     const float counts[] = {12, 18, 8, 15, 20};
     for (size_t frame = 0; frame < 2; ++frame) {
         assert(cui_begin_frame(ui, widths[frame], 200, .016f));
-        assert(plot_weekly_deployments(ui, 36, &theme, widths[frame]) == CUI_PLOT_OK);
+        assert(plot_weekly_deployments(ui, 36, &theme, widths[frame], false) == CUI_PLOT_OK);
         cui_draw_list draw = cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
         size_t count;
@@ -134,6 +134,57 @@ static void category_recipe(cui_context *ui) {
     }
 }
 
+static void stacked_category_recipe(cui_context *ui) {
+    cui_theme theme = cui_theme_light();
+    theme.chart_1 = red;
+    theme.chart_2 = blue;
+    assert(cui_begin_frame(ui, 196, 260, .016f));
+    assert(plot_weekly_deployments(ui, 36, &theme, 196, true) == CUI_PLOT_OK);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    size_t semantic_count;
+    const cui_semantic *graph = cui_semantics(ui, &semantic_count);
+    assert(semantic_count == 1 && graph->id == 36 && graph->role == CUI_ROLE_IMAGE);
+    assert(graph->details.description.length > 60);
+    const float staged_counts[] = {8, 11, 5, 9, 12};
+    const float production_counts[] = {4, 7, 3, 6, 8};
+    cui_rect staged[5], production[5];
+    size_t staged_count = 0, production_count = 0;
+    float staging_label_y = 0, production_label_y = 0;
+    bool staging_swatch = false, production_swatch = false;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *command = draw.commands + i;
+        if (command->type == CUI_DRAW_RECT) {
+            bool staging = !memcmp(&command->color, &red, sizeof red);
+            bool prod = !memcmp(&command->color, &blue, sizeof blue);
+            if (command->bounds.y >= 180) {
+                staging_swatch |= staging && command->bounds.w == 10 && command->bounds.h == 10;
+                production_swatch |= prod && command->bounds.w == 10 && command->bounds.h == 10;
+            } else if (staging) {
+                assert(staged_count < 5);
+                staged[staged_count++] = command->bounds;
+            } else if (prod) {
+                assert(production_count < 5);
+                production[production_count++] = command->bounds;
+            }
+        }
+        if (command->type == CUI_DRAW_TEXT) {
+            if (command->text.length == 7 && !memcmp(command->text.data, "Staging", 7))
+                staging_label_y = command->bounds.y;
+            if (command->text.length == 10 && !memcmp(command->text.data, "Production", 10))
+                production_label_y = command->bounds.y;
+        }
+    }
+    assert(staged_count == 5 && production_count == 5 && staging_swatch && production_swatch);
+    assert(staging_label_y >= 180 && production_label_y > staging_label_y);
+    for (size_t i = 0; i < 5; ++i) {
+        assert(closef(staged[i].x, production[i].x) && closef(staged[i].w, production[i].w));
+        assert(closef(staged[i].y + staged[i].h, 148));
+        assert(closef(staged[i].y, production[i].y + production[i].h));
+        assert(closef(staged[i].h, staged_counts[i] * 134 / 20));
+        assert(closef(production[i].h, production_counts[i] * 134 / 20));
+    }
+}
 static void axes(cui_context *ui) {
     cui_plot_axis_text x[] = {
         {.text = {"ten", 3}, .tick = 20, .align = CUI_ALIGN_CENTER},
@@ -1666,6 +1717,7 @@ int main(void) {
     assert(ui);
     category_axes();
     category_recipe(ui);
+    stacked_category_recipe(ui);
     general_labels(ui);
     source_axis_grid(ui);
     axes(ui);

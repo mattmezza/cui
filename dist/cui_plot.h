@@ -174,6 +174,22 @@ typedef struct {
 cui_plot_result cui_plot_stack(const cui_plot_value *, size_t series_count, size_t point_count,
                                cui_plot_stack_point *, size_t capacity, size_t *required);
 typedef struct {
+    double cross, baseline, value;
+    bool has_cross, has_value;
+} cui_plot_bar_sample;
+/* Project one row from cui_plot_stack into caller-owned bar samples. Supply
+ * one cell per distinct Band key in domain order, with no cells for reserved
+ * bands. Both endpoints map through value_scale (including its clamp policy).
+ * Equal endpoints produce degenerate samples. Get the bar width separately
+ * with cui_plot_band_layout. All buffers must be stable and disjoint.
+ * NULL/0 queries capacity. Error leaves output intact; only OK and CAPACITY
+ * update required. */
+cui_plot_result cui_plot_project_stack_series(const cui_plot_band_scale *,
+                                              const cui_plot_scale *value_scale,
+                                              const cui_plot_stack_point *, size_t count,
+                                              cui_plot_bar_sample *, size_t capacity,
+                                              size_t *required);
+typedef struct {
     size_t index;
     double value, start_angle, end_angle, pad_angle;
 } cui_plot_arc;
@@ -1458,6 +1474,49 @@ cui_plot_result cui_plot_stack(const cui_plot_value *values, size_t series_count
         }
     }
     return CUI_PLOT_OK;
+}
+
+static cui_plot_result cui_plot_stack_series_pass(const cui_plot_band_geometry *bands,
+                                                  const cui_plot_scale *scale,
+                                                  const cui_plot_stack_point *cells, size_t count,
+                                                  cui_plot_bar_sample *out) {
+    for (size_t i = 0; i < count; ++i) {
+        cui_plot_bar_sample mark = {.has_cross = true, .has_value = true};
+        cui_plot_result status =
+            cui_plot_number((long double)bands->start + i * (long double)bands->step, &mark.cross);
+        if (status == CUI_PLOT_OK)
+            status = cui_plot_map(scale, cells[i].y0, &mark.baseline);
+        if (status == CUI_PLOT_OK)
+            status = cui_plot_map(scale, cells[i].y1, &mark.value);
+        if (status != CUI_PLOT_OK)
+            return status;
+        if (out)
+            out[i] = mark;
+    }
+    return CUI_PLOT_OK;
+}
+
+cui_plot_result cui_plot_project_stack_series(const cui_plot_band_scale *band,
+                                              const cui_plot_scale *value_scale,
+                                              const cui_plot_stack_point *cells, size_t count,
+                                              cui_plot_bar_sample *out, size_t capacity,
+                                              size_t *required) {
+    if (!band || !required || count != band->count || (count && !cells) || (!out && capacity))
+        return CUI_PLOT_INVALID;
+    cui_plot_band_geometry geometry;
+    cui_plot_result status = cui_plot_band_layout(band, &geometry);
+    if (status != CUI_PLOT_OK)
+        return status == CUI_PLOT_CAPACITY ? CUI_PLOT_INVALID : status;
+    status = cui_plot_validate(value_scale);
+    if (status != CUI_PLOT_OK)
+        return status;
+    status = cui_plot_stack_series_pass(&geometry, value_scale, cells, count, NULL);
+    if (status != CUI_PLOT_OK)
+        return status;
+    *required = count;
+    if (capacity < count)
+        return CUI_PLOT_CAPACITY;
+    return cui_plot_stack_series_pass(&geometry, value_scale, cells, count, out);
 }
 
 cui_plot_result cui_plot_pie(const cui_plot_value *values, size_t count, double start_angle,

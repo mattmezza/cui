@@ -274,10 +274,6 @@ cui_plot_result cui_plot_dots(cui_context *, cui_id, const cui_theme *, cui_size
 cui_plot_result cui_plot_radial_dots(cui_context *, cui_id, const cui_theme *, cui_size extent,
                                      const cui_plot_radial_sample *, size_t count,
                                      cui_plot_dot_options);
-typedef struct {
-    double cross, baseline, value;
-    bool has_cross, has_value;
-} cui_plot_bar_sample;
 typedef cui_color (*cui_plot_bar_fill_fn)(const cui_plot_bar_sample *, size_t index,
                                           cui_plot_rect frame, cui_plot_bar_alignment, void *user);
 typedef struct {

@@ -287,6 +287,13 @@ stacks, normalization, key sorting and alternate offsets are not implemented.
 Finite cumulative overflow fails transactionally. Original datum identity
 remains the caller's series/point index rather than a cloned payload.
 
+To render a stacked Bar, pass a row of stack cells to
+`cui_plot_project_stack_series` with a matching Band scale and a value
+scale. Each sample carries the Band start and the two mapped endpoints.
+Use the Band layout width to draw that row, then overlay the next. The
+projection is allocation-free and preserves caller outputs on error.
+See the [stacked deployments recipe](PLOT.md#stack-multiple-bar-series).
+
 This complete example stacks two series, projects their boundaries through
 an inverted vertical scale, then produces closed area commands:
 

@@ -4,6 +4,7 @@
 #define CUI_COMMAND_EVENTS_H
 #include "cui_command.h"
 #include "cui_component_events.h"
+#include "cui_kbd.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -68,6 +69,37 @@ cui_command_event_result cui_command_confirm_events(cui_command_state *, cui_id 
 cui_command_event_result cui_command_events(cui_context *, cui_id, const cui_theme *,
                                             cui_command_state *, const cui_command_entry *, size_t,
                                             cui_command_options, cui_command_event_handler);
+typedef struct {
+    cui_command_activation activation;
+    cui_id action;
+} cui_command_host_activation_v1;
+typedef struct {
+    /* Read-only identity lookup. Zero leaves the item without a hosted action. */
+    cui_id (*identify)(void *, cui_command_index, const cui_command_item *);
+    void (*dispatch)(void *, const cui_command_host_activation_v1 *);
+    void *user;
+    cui_kbd_binding_source bindings;
+    bool mac_symbols;
+} cui_command_action_host_v1;
+/* Both host hooks must be present. An explicit item.action takes precedence.
+ * Hosted dispatch replaces the item action at its synchronous action boundary.
+ * The captured old confirm and event observer still run afterward. Result counts
+ * count observers only. The pointer-free dispatch record can be copied by value.
+ * The host and userdata are borrowed during the call. Hooks may inspect current
+ * state and copy work to the owner. Defer active model edits and teardown. */
+cui_command_event_result cui_command_confirm_with_actions_v1(cui_command_state *, cui_id target,
+                                                             cui_command_options,
+                                                             cui_command_event_handler,
+                                                             const cui_command_action_host_v1 *);
+/* Styled default rows resolve a binding in FOCUS (input ID when searchable,
+ * palette ID otherwise), then GLOBAL. Custom rows own their hint presentation.
+ * Identify and lookup may run during composition independently of dispatch.
+ * The host owns action registration, shortcut dispatch and deferred work. */
+cui_command_event_result cui_command_with_actions_v1(cui_context *, cui_id, const cui_theme *,
+                                                     cui_command_state *, const cui_command_entry *,
+                                                     size_t, cui_command_options,
+                                                     cui_command_event_handler,
+                                                     const cui_command_action_host_v1 *);
 #ifdef __cplusplus
 }
 #endif

@@ -742,6 +742,12 @@ A confirmation originates on its Item. Restore the corresponding legacy
 callback with Python `None`, JS/TS `null`, Go's handler setters with `nil`,
 or Rust's `clear_command_change_handler` and `clear_command_activate_handler`. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
+In immediate C, use `cui_command_with_actions_v1` for a host action ID shared
+with the keymap. Default rows can look up a focus-scoped binding before the
+global fallback. Copy `cui_command_host_activation_v1` during dispatch to process
+it after the frame. Use one observation path for the effect. Retained and
+language builders keep their Item queue. See
+`docs/COMMAND.md#connect-a-palette-to-your-apps-actions`.
 In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with
 `cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.

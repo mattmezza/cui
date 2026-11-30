@@ -98,6 +98,61 @@ keybinding presentation, and checked custom items still receive the source's
 trailing check. Application scope/keymap registration and platform-specific
 Action dispatch remain host responsibilities.
 
+## Connect a palette to your app's actions
+
+Use `cui_command_with_actions_v1` with `cui/cui_command_events.h` if the
+same action is available from several places, such as a toolbar, a keyboard
+shortcut and a Command row. Define a stable `cui_id` for that action. The
+original section and row still identify the item for confirmation observers.
+
+```c
+enum { OPEN_FILE = 1 };
+
+static cui_id identify(void *user, cui_command_index path,
+                       const cui_command_item *item) {
+    (void)user;
+    (void)item;
+    return path.section == 0 && path.row == 0 ? OPEN_FILE : 0;
+}
+
+static void enqueue(void *user, const cui_command_host_activation_v1 *event) {
+    if (event->action == OPEN_FILE)
+        ++*(unsigned *)user;
+}
+
+/* In the frame function, using app-owned rows and a retained query editor:
+const cui_command_action_host_v1 actions = {
+    .identify = identify, .dispatch = enqueue, .user = &pending_open,
+    .bindings = {lookup_keymap, &app_keymap},
+};
+cui_command_with_actions_v1(ui, id, &theme, &state, entries, count,
+    options, (cui_command_event_handler){0}, &actions);
+*/
+```
+
+The example maps the first row of a fixed model. If an item can move, map its
+descriptor to an app-owned ID that moves with it. Give the palette the same
+[lookup used by the app's keymap](KBD.md#display-a-configurable-binding).
+Default rows ask for a binding in the palette's focus scope first, then the
+global scope. The search field ID is the focus target in searchable mode. The
+palette ID is the target with search disabled. A custom row supplies its own
+hint. Set `mac_symbols` for the app's chosen symbol convention.
+
+Process `pending_open` after frame completion. Copy the entire activation by
+value if work needs the input evidence or confirmed path. The dispatcher
+runs synchronously before confirmation observers, so use one route to enqueue
+each effect. Keep caller-owned keymap storage live through each lookup and
+submission. For work that can outlive a window or workspace, associate a
+generation with the queued record and discard it if the owner has changed.
+The application owns keymap registration, the work queue and any resources
+the action uses. Base-only owners can call `cui_command_confirm_with_actions_v1`
+to get the same dispatch order with programmatic metadata.
+
+The WASM preview uses a scoped shortcut in the Dialog and the global fallback
+inline. Activating **Open file** queues the same demo operation as the app's
+shortcut. It displays the completed action after the current frame.
+[Hosted dispatch contract](COMMAND_EVENTS.md#hosted-action-dispatch)
+
 Default list maximum is 300 logical pixels. Frame uses popover colors, a
 one-pixel border and radius_lg; bordered=false removes that frame. List inset is
 4, default rows use horizontal8/vertical6 padding and font14/line20; headings

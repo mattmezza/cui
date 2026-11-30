@@ -274,6 +274,14 @@ bool cui_command_events_private_confirm(cui_command_state *s, cui_command_option
     }
     if (row.item->action)
         row.item->action(row.item->action_user);
+    else if (observer && !observer->suppress) {
+        const cui_command_action_host_v1 *host = observer->host;
+        cui_id action = cui_command_host_action(host, row.index, row.item);
+        if (action) {
+            const cui_command_host_activation_v1 request = {activation, action};
+            host->dispatch(host->user, &request);
+        }
+    }
     if (confirm)
         confirm(row.index, user);
     if (observer && !observer->suppress && observer->handler.on_activate) {
@@ -330,7 +338,14 @@ cui_command_event_result cui_command_move_events(cui_command_state *s, cui_id ta
 cui_command_event_result cui_command_confirm_events(cui_command_state *s, cui_id target,
                                                     cui_command_options options,
                                                     cui_command_event_handler handler) {
-    cui_command_events_private_observer observer = {.target = target, .handler = handler};
+    return cui_command_confirm_with_actions_v1(s, target, options, handler, NULL);
+}
+cui_command_event_result
+cui_command_confirm_with_actions_v1(cui_command_state *s, cui_id target,
+                                    cui_command_options options, cui_command_event_handler handler,
+                                    const cui_command_action_host_v1 *host) {
+    cui_command_events_private_observer observer = {
+        .target = target, .handler = handler, .host = host};
     if (target)
         observer.result.control = cui_command_events_private_confirm(s, options, &observer);
     return observer.result;

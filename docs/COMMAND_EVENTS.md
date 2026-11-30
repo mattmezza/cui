@@ -114,3 +114,25 @@ collection poll. The application decides how to dismiss the host after
 draining that request. Existing Command value polls keep their known reasons.
 [Retained Command notifications](BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 · [Retained Dialog example](COMMAND.md#handle-escape-in-a-retained-command-dialog)
+
+## Hosted action dispatch
+
+`cui_command_with_actions_v1` and `cui_command_confirm_with_actions_v1` accept
+a `cui_command_action_host_v1` borrowed for that call. Both `identify` and
+`dispatch` are required to enable it. An item's existing `action` and `binding`
+keep priority. For other items `identify` returns a nonzero application action
+ID or zero to leave the item without a hosted action. It can run independently
+for painting and confirmation. Keep the mapping stable throughout the call
+and keep identification and keymap lookup read-only.
+
+Dispatch receives the actual confirmed path, stable action ID and the same
+metadata as the typed activation observer. It fires at the action boundary,
+then legacy `on_confirm` and the typed activation observer run in their usual
+order. Each record is pointer-free and may be copied by value. The callback
+and its userdata are borrowed, and `activation_count` counts only the typed
+observer calls. Dispatch changes neither event consumption nor application
+acceptance. Repeated confirmations, pointer coalescence and loading follow the
+ordinary Command rules. A disabled item or palette, inert interaction or an
+omitted palette dispatches no work. The app can enqueue a copy and run it after
+frame completion. Foreign and retained builders continue to use Item handles
+on their existing post-step queue.

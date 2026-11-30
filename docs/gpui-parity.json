@@ -11333,7 +11333,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Unresolved allocations still take a follow-up. The default filter supports Unicode lowercase substring matching. Native Action/window lifecycle and deferred callbacks remain open or host responsibilities; see docs/COMMAND.md."
+        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Unresolved allocations still take a follow-up. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Native window lifecycle, retained host adapter authoring and source layout remain open; see docs/COMMAND.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -11425,6 +11425,12 @@
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#handle-escape-in-a-retained-command-dialog"],
           "scope": "Empty-query Escape can enqueue an application-owned request in the wide collection poll. Headless checks cover real keyboard evidence, frame order, multiple requests, legacy projection, capacity, disabled and omitted palettes, authored focus scopes and acceptance or rejection in a composed Dialog. Existing language builders omit the retained cancel request."
+        },
+        {
+          "name": "host action identity, typed dispatch and focus-scoped shortcut hints",
+          "status": "tested",
+          "evidence": ["tests/unit/test_command_events.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#connect-a-palette-to-your-apps-actions"],
+          "scope": "Immediate C default rows resolve the same app action ID for shortcut hints and confirmation. The dispatcher runs before legacy confirmation and typed observation, with value-copy input evidence. The WASM demo shows live scope fallback and shares post-frame application work between the row and the host shortcut. Existing retained Item events are unchanged."
         },
         {
           "name": "complete source layout and host Action lifecycle parity",

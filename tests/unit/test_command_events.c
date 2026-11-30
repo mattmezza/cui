@@ -593,11 +593,194 @@ static void styled_cases(void) {
     assert(b.result.query_count == 1);
     styled_finish(&b);
 }
+
+typedef struct {
+    cui_command_host_activation_v1 activations[8];
+    size_t count, scoped, global, confirms, observations;
+    unsigned binding;
+    cui_id expected_focus;
+} host_actions;
+
+static cui_id identify_host_action(void *user, cui_command_index index,
+                                   const cui_command_item *item) {
+    (void)user;
+    return index.section == 0 && index.row == 1 && item->label.length == 3 ? 42 : 0;
+}
+
+static void dispatch_host_action(void *user, const cui_command_host_activation_v1 *event) {
+    host_actions *actions = user;
+    assert(actions->count < sizeof actions->activations / sizeof *actions->activations);
+    assert(event->action == 42 && event->activation.value.row == 1);
+    assert(event->activation.event.target == 90 &&
+           event->activation.event.kind == CUI_COMPONENT_EVENT_ACTIVATE);
+    assert(actions->confirms == actions->count && actions->observations == actions->count);
+    actions->activations[actions->count++] = *event;
+}
+
+static void hosted_confirm(cui_command_index value, void *user) {
+    host_actions *actions = user;
+    assert(value.section == 0 && value.row == 1 && actions->count == actions->confirms + 1);
+    assert(actions->observations == actions->confirms);
+    actions->confirms++;
+}
+
+static void hosted_observe(void *user, const cui_command_activation *event) {
+    host_actions *actions = user;
+    assert(actions->count == actions->confirms && actions->confirms == actions->observations + 1);
+    const cui_command_activation *copied = &actions->activations[actions->observations].activation;
+    assert(cui_command_index_equal(event->value, copied->value));
+    assert(event->event.source == copied->event.source &&
+           event->event.flags == copied->event.flags);
+    actions->observations++;
+}
+
+static size_t lookup_host_action(void *user, const cui_kbd_binding_query *query,
+                                 const cui_kbd_stroke **strokes) {
+    static const cui_kbd_stroke keys[] = {{CUI_MOD_CTRL, CUI_STR("e")},
+                                          {CUI_MOD_SHIFT, CUI_STR("k")},
+                                          {CUI_MOD_ALT, CUI_STR("g")},
+                                          {0, CUI_STR("")}};
+    host_actions *actions = user;
+    assert(query->action == 42);
+    if (query->scope == CUI_KBD_BINDING_FOCUS) {
+        assert(query->target == actions->expected_focus);
+        actions->scoped++;
+        *strokes = &keys[actions->binding];
+        return actions->binding == 0 ? 2 : 1;
+    }
+    assert(query->scope == CUI_KBD_BINDING_GLOBAL && query->target == 0);
+    actions->global++;
+    *strokes = &keys[2];
+    return 1;
+}
+
+static cui_command_event_result hosted_frame(styled_fixture *f, bool inert, bool submit,
+                                             const cui_command_action_host_v1 *host,
+                                             cui_command_event_handler observer) {
+    assert(cui_begin_frame(f->ui, 500, 400, .016f));
+    cui_begin_box(f->ui, 800, (cui_box){.inert = inert});
+    cui_theme theme = cui_theme_light();
+    cui_command_event_result result = {0};
+    if (submit) {
+        result = cui_command_with_actions_v1(f->ui, 90, &theme, &f->base.state, f->base.entries, 3,
+                                             f->base.options, observer, host);
+        assert(result.control);
+    }
+    cui_end_box(f->ui);
+    f->draw = cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK);
+    return result;
+}
+
+static bool hosted_has_hint(const styled_fixture *f, const char *label) {
+    size_t count = 0;
+    const cui_semantic *items = cui_semantics(f->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (items[i].name.length == strlen(label) &&
+            !memcmp(items[i].name.data, label, items[i].name.length))
+            return true;
+    return false;
+}
+
+static void host_action_cases(void) {
+    styled_fixture f;
+    styled_init(&f, false);
+    host_actions actions = {.expected_focus = cui_command_input_id(90)};
+    cui_command_action_host_v1 host = {identify_host_action,
+                                       dispatch_host_action,
+                                       &actions,
+                                       {lookup_host_action, &actions},
+                                       false};
+    cui_command_event_handler observer = {.on_activate = hosted_observe, .user = &actions};
+    f.base.options.on_select = NULL;
+    f.base.options.on_confirm = hosted_confirm;
+    f.base.options.user = &actions;
+    f.base.entries[1].item.checked = true;
+
+    hosted_frame(&f, false, true, &host, observer);
+    assert(actions.scoped == 1 && !actions.global && !actions.count);
+    assert(hosted_has_hint(&f, "Ctrl+E") && !hosted_has_hint(&f, "Shift+K"));
+    actions.binding = 1;
+    hosted_frame(&f, false, true, &host, observer);
+    assert(actions.scoped == 2 && !actions.global);
+    assert(hosted_has_hint(&f, "Shift+K") && !hosted_has_hint(&f, "Ctrl+E"));
+    actions.binding = 3;
+    f.base.options.searchable = false;
+    actions.expected_focus = 90;
+    hosted_frame(&f, false, true, &host, observer);
+    assert(actions.scoped == 3 && actions.global == 1 && hosted_has_hint(&f, "Alt+G"));
+
+    const cui_command_index path = {0, 1};
+    assert(cui_command_select(&f.base.state, path, false, f.base.options));
+    assert(!cui_command_confirm_with_actions_v1(&f.base.state, 0, f.base.options, observer, &host)
+                .control);
+    assert(cui_command_confirm_with_actions_v1(&f.base.state, 90, f.base.options, observer, &host)
+               .activation_count == 1);
+    metadata(&actions.activations[0].activation.event, CUI_COMPONENT_EVENT_ACTIVATE);
+
+    f.base.state.loading = true;
+    cui_command_focus(f.ui, 90, f.base.options);
+    styled_key(&f, CUI_KEY_ENTER);
+    styled_key(&f, CUI_KEY_ENTER);
+    assert(hosted_frame(&f, false, true, &host, observer).activation_count == 2);
+    for (size_t i = 1; i < 3; ++i) {
+        const cui_component_event_metadata *e = &actions.activations[i].activation.event;
+        assert(e->source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+        assert((e->flags & CUI_COMPONENT_EVENT_HAS_INDEX) && e->event_index == i - 1);
+    }
+    cui_id row = cui_command_row_id(90, path);
+    cui_rect bounds = cui_bounds(f.ui, row);
+    for (size_t i = 0; i < 2; ++i) {
+        assert(cui_queue_event(
+            f.ui, (cui_event){.type = i ? CUI_EVENT_POINTER_UP : CUI_EVENT_POINTER_DOWN,
+                              .x = bounds.x + 10,
+                              .y = bounds.y + 10,
+                              .pointer_button = CUI_POINTER_PRIMARY}));
+        hosted_frame(&f, false, true, &host, observer);
+    }
+    assert(actions.count == 4);
+    assert(actions.activations[3].activation.event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    assert(cui_queue_accessibility_action(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(hosted_frame(&f, false, true, &host, observer).activation_count == 1);
+    assert(actions.activations[4].activation.event.source ==
+           CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+
+    f.base.entries[1].item.content = styled_content;
+    f.base.entries[1].item.content_user = &f;
+    size_t lookups = actions.scoped;
+    hosted_frame(&f, false, true, &host, observer);
+    assert(actions.scoped == lookups && !hosted_has_hint(&f, "Alt+G"));
+    f.base.options.disabled = true;
+    styled_key(&f, CUI_KEY_ENTER);
+    assert(!hosted_frame(&f, false, true, &host, observer).activation_count);
+    f.base.options.disabled = false;
+    cui_command_focus(f.ui, 90, f.base.options);
+    styled_key(&f, CUI_KEY_ENTER);
+    assert(!hosted_frame(&f, true, true, &host, observer).activation_count);
+    styled_key(&f, CUI_KEY_ENTER);
+    assert(!hosted_frame(&f, false, false, &host, observer).activation_count);
+    assert(actions.count == 5 && actions.confirms == 5 && actions.observations == 5);
+
+    f.base.options.on_confirm = NULL;
+    f.base.entries[1].item.action = action;
+    f.base.entries[1].item.action_user = &f.base;
+    assert(
+        cui_command_rebuild(&f.base.state, f.base.entries, 3, (cui_str){0}, false, f.base.options));
+    cui_command_clear_selection(&f.base.state);
+    assert(cui_command_select(&f.base.state, path, false, f.base.options));
+    assert(cui_command_confirm_with_actions_v1(&f.base.state, 90, f.base.options,
+                                               (cui_command_event_handler){0}, &host)
+               .control);
+    assert(actions.count == 5 && f.base.n == 1 && f.base.trace[0] == 'A');
+    styled_finish(&f);
+    assert(actions.activations[4].action == 42 && actions.activations[4].activation.value.row == 1);
+}
 int main(void) {
     styled_cases();
     predicates();
     legacy_pairs();
     ordering_and_realloc();
     failures_and_copy();
+    host_action_cases();
     return 0;
 }

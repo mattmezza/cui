@@ -19,7 +19,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_chrome.h"
 #include "cui/cui_color_entry.h"
 #include "cui/cui_color_picker_popup.h"
-#include "cui/cui_command.h"
+#include "cui/cui_command_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_dropdown_button_metadata.h"
 #include "cui/cui_dropdown_button_styles.h"
@@ -496,6 +496,7 @@ static cui_command_state command_state;
 static cui_surface_state command_surface;
 static int command_modal, command_loading, command_filterable = 1;
 static unsigned command_actions, command_confirms, command_cancels;
+static unsigned command_open_pending;
 static cui_command_index command_last;
 static bool command_focus_pending;
 static cui_text_view_state text_view_state;
@@ -976,14 +977,57 @@ float gallery_root_stats(int field) {
            : field == 12 ? root_dialog_layout.completed[0].w
                          : 0;
 }
-static void gallery_command_action(void *user) {
+enum { GALLERY_COMMAND_OPEN = 1 };
+
+static cui_id gallery_command_action_id(void *user, cui_command_index path,
+                                        const cui_command_item *item) {
     (void)user;
-    command_actions++;
-    redraw = true;
+    (void)item;
+    return path.section == 0 && path.row == 0 ? GALLERY_COMMAND_OPEN : 0;
 }
-static cui_str gallery_command_binding(void *user) {
+static void gallery_command_dispatch(void *user, const cui_command_host_activation_v1 *event) {
     (void)user;
-    return cui_string("Ctrl + O");
+    if (event->action == GALLERY_COMMAND_OPEN)
+        command_open_pending++;
+}
+static size_t gallery_command_binding(void *user, const cui_kbd_binding_query *query,
+                                      const cui_kbd_stroke **strokes) {
+    const cui_id *palette = user;
+    static const cui_kbd_stroke dialog = {CUI_MOD_ALT | CUI_MOD_SHIFT, CUI_STR("o")};
+    static const cui_kbd_stroke global = {CUI_MOD_ALT, CUI_STR("o")};
+    if (query->action != GALLERY_COMMAND_OPEN)
+        return 0;
+    if (query->scope == CUI_KBD_BINDING_FOCUS && command_modal &&
+        query->target == cui_command_input_id(*palette)) {
+        *strokes = &dialog;
+        return 1;
+    }
+    if (query->scope != CUI_KBD_BINDING_GLOBAL)
+        return 0;
+    *strokes = &global;
+    return 1;
+}
+static void gallery_command_shortcut(cui_id palette, cui_kbd_binding_source bindings) {
+    if (!cui_focus_within(ui, palette))
+        return;
+    cui_kbd_stroke stroke;
+    if (!cui_kbd_binding_stroke(bindings,
+                                (cui_kbd_binding_query){GALLERY_COMMAND_OPEN, CUI_KBD_BINDING_FOCUS,
+                                                        cui_command_input_id(palette)},
+                                &stroke) &&
+        !cui_kbd_binding_stroke(
+            bindings, (cui_kbd_binding_query){GALLERY_COMMAND_OPEN, CUI_KBD_BINDING_GLOBAL, 0},
+            &stroke))
+        return;
+    size_t count;
+    const cui_event *events = cui_frame_events(ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        const cui_event *event = &events[i];
+        if (event->type == CUI_EVENT_KEY_DOWN && !event->repeat && !event->ime_composing &&
+            event->key == CUI_KEY_O && event->modifiers == stroke.modifiers &&
+            !cui_event_consumed(ui, i) && cui_consume_event(ui, i))
+            command_open_pending++;
+    }
 }
 static void gallery_command_confirm(cui_command_index index, void *user) {
     (void)user;
@@ -5361,10 +5405,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
              .keyword_count = 1}};
         cui_command_entry entries[] = {
             {.kind = CUI_COMMAND_ITEM,
-             .item = {.label = cui_string("Open file"),
-                      .icon = cui_string("folder-open"),
-                      .action = gallery_command_action,
-                      .binding = gallery_command_binding}},
+             .item = {.label = cui_string("Open file"), .icon = cui_string("folder-open")}},
             {.kind = CUI_COMMAND_ITEM,
              .item = {.label = cui_string("Save file"),
                       .icon = cui_string("save"),
@@ -5385,6 +5426,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.filterable = command_filterable != 0;
         options.clipboard = &gallery_edit_clipboard;
         options.disabled = disabled != 0;
+        cui_id palette = cui_id_from(ui, "command-preview");
+        const cui_command_action_host_v1 host = {.identify = gallery_command_action_id,
+                                                 .dispatch = gallery_command_dispatch,
+                                                 .bindings = {gallery_command_binding, &palette}};
+        const size_t count = sizeof entries / sizeof *entries;
         command_state.loading = command_loading != 0;
         if (command_modal) {
             cui_id trigger = cui_id_from(ui, "command-trigger");
@@ -5401,18 +5447,24 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                         .no_escape_dismiss = true,
                                                         .hide_close = true})) {
                 options.width = -1;
-                cui_command(ui, cui_id_from(ui, "command-preview"), &t, &command_state, entries,
-                            sizeof(entries) / sizeof(entries[0]), options);
+                cui_command_with_actions_v1(ui, palette, &t, &command_state, entries, count,
+                                            options, (cui_command_event_handler){0}, &host);
                 if (command_focus_pending) {
-                    cui_command_focus(ui, cui_id_from(ui, "command-preview"), options);
+                    cui_command_focus(ui, palette, options);
                     command_focus_pending = false;
                 }
+                if (!disabled)
+                    gallery_command_shortcut(palette, host.bindings);
                 cui_surface_end(ui);
             }
         } else {
-            cui_command(ui, cui_id_from(ui, "command-preview"), &t, &command_state, entries,
-                        sizeof(entries) / sizeof(entries[0]), options);
+            cui_command_with_actions_v1(ui, palette, &t, &command_state, entries, count, options,
+                                        (cui_command_event_handler){0}, &host);
+            if (!disabled)
+                gallery_command_shortcut(palette, host.bindings);
         }
+        if (command_actions)
+            cui_label(ui, &t, cui_string("Demo file opened"));
         break;
     }
     case 75: {
@@ -9184,6 +9236,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             return 0;
     } else
         draw = cui_end_frame(ui);
+    if (command_open_pending) {
+        if (cui_last_error(ui) == CUI_OK) {
+            command_actions += command_open_pending;
+            redraw = true;
+        }
+        command_open_pending = 0;
+    }
     if (tree_drop.source && cui_last_error(ui) == CUI_OK) {
         tree_order_pending = tree_drop;
         redraw = true;

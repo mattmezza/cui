@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Immediate C Command can share stable action IDs with an app keymap. Default
+  rows show the first palette-scoped shortcut or its global fallback. A typed
+  dispatcher can copy work for the app to run after the frame.
+
 - Bounded Tabs in Styled C, retained C and the WASM gallery scroll when a
   dragged tab is held near an edge. The insertion marker tracks the drop
   destination, and the move preserves the selected panel.

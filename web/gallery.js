@@ -1277,7 +1277,45 @@ if (cui_kbd_binding_stroke(binding_source,
  Textarea:'cui_textarea(ui, id, &theme, cui_string("Notes"), edit,\n    &state, (cui_textarea_options){.width = 320, .rows = 4});',
  Settings:'cui_settings_state_init(&state, page_workspace, 2, search);\ncui_settings(ui, id, &theme, pages, 2, &state,\n    (cui_settings_options){.width = 800, .height = 500});',
  Carousel:carouselBasisUsage(1),
- Command:'cui_command_init(&state, rows, 32, query);\ncui_command(ui, id, &theme, &state, entries, count, options);',
+ Command:`#include <cui/cui_command_events.h>
+
+enum { OPEN_FILE = 1 };
+
+static cui_id action_id(void *user, cui_command_index path,
+                        const cui_command_item *item) {
+    (void)user;
+    (void)item;
+    return path.section == 0 && path.row == 0 ? OPEN_FILE : 0;
+}
+
+static size_t lookup_action(void *user, const cui_kbd_binding_query *query,
+                            const cui_kbd_stroke **strokes) {
+    (void)user;
+    static const cui_kbd_stroke open = {CUI_MOD_ALT, CUI_STR("o")};
+    if (query->action != OPEN_FILE || query->scope != CUI_KBD_BINDING_GLOBAL)
+        return 0;
+    *strokes = &open;
+    return 1;
+}
+
+static void save_action(void *user, const cui_command_host_activation_v1 *event) {
+    if (event->action == OPEN_FILE)
+        ++*(unsigned *)user;
+}
+
+/* Retain state, rows and query. Run owned requests after frame completion. */
+bool draw_palette(cui_context *ui, cui_id id, const cui_theme *theme,
+                  cui_command_state *state, unsigned *pending_open) {
+    static const cui_command_entry entries[] = {
+        {.kind = CUI_COMMAND_ITEM, .item = {.label = CUI_STR("Open file")}},
+    };
+    const cui_command_action_host_v1 host = {
+        .identify = action_id, .dispatch = save_action, .user = pending_open,
+        .bindings = {.lookup = lookup_action},
+    };
+    return cui_command_with_actions_v1(ui, id, theme, state, entries, 1,
+        cui_command_default(), (cui_command_event_handler){0}, &host).control;
+}`,
  Questionnaire:`/* Application owns state, choices and render callbacks.
  * draw_choice_content has cui_questionnaire_choice_render_fn signature. */
 options.render_content = draw_choice_content;

@@ -189,6 +189,9 @@ def combobox_in_dialog(audit, touch):
 
 def command(audit, touch):
     audit.route('Command')
+    drawn_label(audit, 'Alt+O')
+    if not touch:
+        compile_usage(audit.page.locator('#snippet').inner_text())
     audit.configure('command-modal', True)
     # Capture the first accessible frame. Typing into the palette would otherwise
     # trigger another layout and conceal a stale opening width.
@@ -209,6 +212,7 @@ def command(audit, touch):
     opening = audit.page.evaluate('window.commandOpening')
     assert opening['dialog'] > 0 and abs(opening['dialog'] - opening['list'] - 22) < 1, opening
     assert opening['row'] > 0 and abs(opening['list'] - opening['row'] - 18) < 1, opening
+    drawn_label(audit, 'Alt+Shift+O')
     dialog = audit.target('Command palette', 17)
     field = audit.target('Command palette', 6)
     audit.page.keyboard.insert_text('\u00a0ACCÈS\u3000')
@@ -232,8 +236,25 @@ def command(audit, touch):
     audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(2)===1')
     audit.page.keyboard.press('Escape')  # Clear the query first.
     audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(5)===0')
+    if touch:
+        audit.page.keyboard.type('open')
+        audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(1)===1')
+        drawn_label(audit, 'Alt+Shift+O')
+        press(audit, audit.target('Open file', 14), touch)
+    else:
+        audit.page.keyboard.press('Enter')
+    audit.page.wait_for_function('''cuiGallery.exports.gallery_command_palette_stats(2)===2 &&
+        cuiGallery.exports.gallery_command_palette_stats(3)===1''')
+    if not touch:
+        audit.page.keyboard.press('Alt+Shift+O')
+        audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(3)===2')
+        assert audit.page.evaluate('cuiGallery.exports.gallery_command_palette_stats(2)') == 2
+    else:
+        audit.page.keyboard.press('Escape')
+        audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(5)===0')
     audit.page.keyboard.press('Escape')
     audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(8)===0')
+    drawn_label(audit, 'Demo file opened')
 
 
 def tabs_accessibility(audit):
@@ -796,7 +817,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
     parser.add_argument('--chromium')
-    parser.add_argument('--tabs-only', action='store_true')
+    focus = parser.add_mutually_exclusive_group()
+    focus.add_argument('--tabs-only', action='store_true')
+    focus.add_argument('--command-only', action='store_true')
     args = parser.parse_args()
     handler = partial(Handler, directory=str(args.directory.resolve()))
     with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
@@ -808,6 +831,13 @@ def main():
                     audit = Audit(browser, f'http://127.0.0.1:{server.server_port}')
                     if touch:
                         audit.page.set_viewport_size({'width': 390, 'height': 844})
+                    if args.command_only:
+                        command(audit, touch)
+                        assert not audit.errors, audit.errors
+                        assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                        print(f'PASS scoped Command hints and hosted actions touch={touch}', flush=True)
+                        audit.page.context.close()
+                        continue
                     if not args.tabs_only:
                         for check in (select, combobox, combobox_in_dialog, command):
                             check(audit, touch)

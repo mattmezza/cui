@@ -8,7 +8,15 @@ typedef struct {
     cui_command_event_result result;
     cui_component_event_metadata cause;
     bool has_cause, suppress;
+    const cui_command_action_host_v1 *host;
 } cui_command_events_private_observer;
+static inline cui_id cui_command_host_action(const cui_command_action_host_v1 *host,
+                                             cui_command_index index,
+                                             const cui_command_item *item) {
+    return host && host->identify && host->dispatch && !item->action
+               ? host->identify(host->user, index, item)
+               : 0;
+}
 bool cui_command_events_private_rebuild(cui_command_state *, const cui_command_entry *, size_t,
                                         cui_str, bool, cui_command_options,
                                         cui_command_events_private_observer *);

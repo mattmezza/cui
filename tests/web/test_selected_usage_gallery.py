@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Real clipboard code follows selected joined Button and password modes."""
+"""Real clipboard code matches gallery modes, including choices inside a dialog."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -12,8 +12,60 @@ import subprocess
 import tempfile
 import threading
 from playwright.sync_api import sync_playwright
+from test_questionnaire_progress_gallery import compile_usage
+from test_touch_components import Audit, SNAPSHOT
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def nested_choices(page, url):
+    audit = Audit.__new__(Audit)
+    audit.page = page
+
+    def wait_for(name, *, focused=False, present=True):
+        page.wait_for_function(
+            f'args=>({SNAPSHOT})().some(s=>s.name===args.name&&(!args.focused||s.f[7]===1))===args.present',
+            arg={'name': name, 'focused': focused, 'present': present})
+
+    def activate(name, role=None):
+        wait_for(name)
+        point = audit.point(audit.target(name, role))
+        if page.viewport_size['width'] < 500:
+            page.touchscreen.tap(point['x'], point['y'])
+        else:
+            page.mouse.click(point['x'], point['y'])
+
+    for family in ('Select', 'Combobox'):
+        page.goto(f'{url}/#{family}')
+        page.wait_for_function('name=>window.cuiGallery?.renderedComponent===name', arg=family)
+        page.locator('#combobox-dialog').check()
+        select = family == 'Select'
+        opener = 'Choose a service in a dialog' if select else 'Choose fruit in a dialog'
+        dialog = 'Service selection' if select else 'Fruit selection'
+        for multiple in (False, True):
+            field = 'Delivery' if select else 'Find fruits' if multiple else 'Find a fruit'
+            item = 'Standard' if select else 'Apple'
+            call = f'cui_{family.lower()}{"_multi" if multiple else ""}('
+            page.locator('#selection-mode').select_option(str(int(multiple)))
+            page.wait_for_function('call=>document.querySelector("#snippet").textContent.includes(call)', arg=call)
+            compile_usage(page.locator('#snippet').text_content())
+            activate(opener, 1)
+            wait_for(dialog)
+            activate(field, 1 if select else None)
+            if select:
+                wait_for(item, focused=True)
+                page.keyboard.press('Shift+Tab')
+            else:
+                wait_for(item)
+            wait_for(field, focused=True)
+            wait_for(item)
+            page.keyboard.press('Escape')
+            wait_for(item, present=False)
+            wait_for(dialog)
+            wait_for(field, focused=True)
+            page.keyboard.press('Escape')
+            wait_for(dialog, present=False)
+            wait_for(opener, focused=True)
 
 
 def main():
@@ -33,7 +85,7 @@ def main():
                 **({'executable_path': args.chromium} if args.chromium else {}))
             for width in [1280, 390]:
                 page = browser.new_page(viewport={'width': width, 'height': 900},
-                    permissions=['clipboard-read', 'clipboard-write'])
+                    has_touch=width < 500, permissions=['clipboard-read', 'clipboard-write'])
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 for name, modes in [('Button', [1, 2, 3]), ('Input', [4, 5, 6, 7, 8, 9])]:
@@ -93,12 +145,13 @@ def main():
                             page.locator('#control-shadows').uncheck()
                     page.locator(control).select_option('0')
                     page.wait_for_function('()=>!document.querySelector("#snippet").textContent.includes("#include")')
+                nested_choices(page, f'http://127.0.0.1:{server.server_port}')
                 assert not errors, errors
                 page.close()
             browser.close()
     finally:
         server.shutdown()
-    print('PASS: desktop/mobile actual clipboard examples (including regex when linked) match selected modes, size and disabled state; copied C11 units compile')
+    print('PASS: desktop/mobile usage examples, C11 snippets and Escape in nested choice popups')
 
 
 if __name__ == '__main__':

@@ -867,7 +867,7 @@
       "omissions": [
         "Retained C mounts Select fields in Settings with ordinary applied selection and reset. The language builders expose ordinary Select and their existing Settings field subsets.",
         "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
-        "Option accessibility input is a C host action. The language builders do not expose action injection.",
+        "Option accessibility input is a C host action. The language builders do not expose action injection. Nonmodal popup composition remains immediate C.",
         "The bounded rows option and per-node scrollbar styling are retained C APIs. The language builders submit an unbounded List.",
         "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
       ]

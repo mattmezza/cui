@@ -480,7 +480,7 @@
       ],
       "state_ownership": "Caller retains menu tree state and menu entries; style descriptors copy at entry, while pure style callbacks and userdata are synchronously borrowed. Metadata descriptors copy at entry; custom name bytes remain borrowed and immutable through submission, then Core retains frame copies.",
       "interaction": "cui_dropdown_button_result separates main activation from menu interaction; styled entries preserve the same Base/events reduction and legacy callback mutations. Metadata names/order apply before existing callbacks; skip-tab does not suppress pointer/AT eligibility. Retained C and all five language builders can poll for typed Item activation beside the primary click. All five language builders can dispatch typed Item commands with a legacy Change fallback.",
-      "usage": "Use independent optional metadata for UTF-8 accessible names, signed tab ordering and skip-tab. NULL/zero preserves legacy behavior. Checked/value matches the existing Button convention; optional toggled presence and language-builder facades remain gaps.",
+      "usage": "Use independent optional metadata for UTF-8 accessible names, signed tab ordering and skip-tab. NULL/zero preserves legacy behavior. Checked/value matches the existing Button convention; optional toggled presence and language-builder facades remain gaps. Repeated Escape preserves the menu. Root dismissal honors the overlay setting.",
       "docs": [
         "docs/CHOICE.md",
         "docs/DROPDOWN_EVENTS.md",
@@ -2010,7 +2010,7 @@
       ],
       "state_ownership": "Caller retains cui_choice_popup, selected cui_id and item array.",
       "interaction": "Returns selection change; choice content/render callbacks customize presentation. UTF-8 typeahead moves option focus without changing selection.",
-      "usage": "Initialize popup once; submit trigger and selected value each frame. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame.",
+      "usage": "Initialize popup once; submit trigger and selected value each frame. Dismissing a nonmodal Styled popup with Escape from its focused trigger leaves selection unchanged. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame.",
       "docs": [
         "docs/SETTINGS.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
@@ -2496,7 +2496,7 @@
       ],
       "state_ownership": "Caller retains menu entries and popup/menu-tree state.",
       "interaction": "Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. UTF-8 typeahead moves focus within the current menu level. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. All five language builders can dispatch these records through optional typed handlers, with a legacy Change fallback.",
-      "usage": "Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key.",
+      "usage": "Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key. Escape closes one submenu level at a time. Root dismissal honors the overlay setting. A nonmodal flat Menu owns Escape from its focused trigger.",
       "docs": [
         "docs/CHOICE.md",
         "docs/MENU_EVENTS.md",

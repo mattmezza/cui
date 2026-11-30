@@ -1763,10 +1763,13 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                 }
             continue;
         }
-        if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE) {
+        if (event.type == CUI_EVENT_KEY_DOWN && event.key == CUI_KEY_ESCAPE && !event.repeat &&
+            !event.ime_composing && !event.prefer_character_input) {
             size_t escape_level = cui_menu_scope_level(state, target, true);
             if (escape_level < state->depth) {
                 if (!escape_level) {
+                    if (!state->overlay.dismiss_on_escape)
+                        continue;
                     cui_overlay_close(ui, &state->overlay);
                     state->depth = 0;
                     break;

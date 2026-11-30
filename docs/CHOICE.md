@@ -333,6 +333,25 @@ activation against the previous layout is discarded if scrolling moved the
 window earlier in that batch.
 
 
+### Use Select inside a dialog
+
+`cui_choice_popup_init` creates a modal popup. A C app can set
+`popup.overlay.modal = false` before submitting Styled Select, multi-select
+or flat Menu. The popup can stay open when focus returns to its trigger.
+Escape closes that popup first, even while the trigger is focused inside a
+dialog. Focus on another dialog control belongs to the dialog. A dismissal
+leaves the selected value and last command unchanged.
+When the popup declines Escape, the same key stays with that popup. After
+it closes and a frame completes, a later Escape can dismiss the dialog.
+
+Give the trigger and popup distinct IDs. When composing a custom panel around
+`cui_base_choice_popup_trigger`, submit the trigger and bracket the open panel
+with `cui_begin_focus_scope_v1` and `cui_end_focus_scope`. Set
+`escape_trigger` to the trigger ID and `modal` to the popup's modal flag.
+End the scope only after a successful begin. The existing reducer handles
+the Escape addressed to that scope. The gallery's **Inside a dialog** option
+includes copyable single and multiple Select examples.
+
 ### Use Combobox inside a dialog
 
 The Styled single- and multi-selection presenters let the list receive Escape

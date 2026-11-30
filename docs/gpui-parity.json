@@ -1737,6 +1737,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "submenu and root Escape inside a dialog",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "docs/DROPDOWN_EVENTS.md"
+          ],
+          "scope": "Headless C verifies submenu-to-row and root-to-trigger focus restoration. Repeated Escape and a root dismissal opt-out preserve the menu and the dialog."
+        },
+        {
           "name": "targeted accessibility on both Link controls",
           "status": "tested",
           "evidence": [
@@ -7030,6 +7039,7 @@
       "public_header": "include/cui/cui_choice.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/web/test_selected_usage_gallery.py",
         "tests/unit/test_bridge_settings_select.c",
         "tests/unit/test_choice.c",
         "tests/web/test_browser.py",
@@ -7046,6 +7056,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "nonmodal popup Escape inside a dialog",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/web/test_selected_usage_gallery.py",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Native verifies single and multi-select popup ownership, modal defaults and ignored Escape. The WASM gallery exercises keyboard focus returning to the trigger in both modes, followed by popup dismissal before the dialog."
+        },
         {
           "name": "SDL3 keyboard typeahead outside an editor",
           "status": "tested",
@@ -8624,6 +8644,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "flat and hierarchical popup Escape inside a dialog",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "docs/MENU_EVENTS.md"
+          ],
+          "scope": "A nonmodal flat Menu can dismiss while focus stays on its trigger. A hierarchical menu returns to its parent row. Repeated Escape and root opt-out keep the appropriate scope open. Dismissal does not dispatch a command."
+        },
         {
           "name": "SDL3 keyboard typeahead outside an editor",
           "status": "tested",

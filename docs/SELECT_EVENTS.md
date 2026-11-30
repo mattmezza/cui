@@ -49,6 +49,10 @@ ACCESSIBILITY source and real frame/index metadata. The option is reduced before
 its registration in the current frame, so a full activation snapshot is absent.
 The gallery routes its accessible option buttons through these actions.
 
+Closing a nonmodal Select from its focused trigger inside a dialog uses
+the existing popup dismissal path. It leaves the caller's selection and
+the synchronous observer unchanged. [Compose Select in a dialog](CHOICE.md#use-select-inside-a-dialog)
+
 For a [keyed retained DataTable Select](BRIDGE_COMPONENTS.md#choose-a-value-in-a-keyed-datatable-cell),
 the bridge queues the same aggregate selection change as standalone retained
 Select. The origin is the live control handle. Table interactions are separate.

@@ -1,5 +1,12 @@
 # MenuTree command notifications
 
+Escape from a submenu returns to its parent row. A later Escape can dismiss
+the root menu if `state.overlay.dismiss_on_escape` allows it. Repeated and
+consumed Escape leave both levels open. Dismissing a menu emits no command.
+The shared reducer applies this to MenuTree, ContextMenu and DropdownButton.
+For a flat Menu that can keep its trigger focused, use the choice popup's
+nonmodal option. [Compose a flat Menu in a dialog](CHOICE.md#use-select-inside-a-dialog)
+
 `cui_base_menu_tree_events` and `cui_menu_tree_events` add synchronous per-command ACTIVATE observers. They preserve Base/Styled MenuTree mutation, navigation and close behavior. Simple Menu, ContextMenu, Dropdown, SplitButton and other forwarding are outside this slice; no uniform menu-family or binding coverage is implied.
 
 ```c

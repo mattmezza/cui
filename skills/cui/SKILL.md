@@ -693,6 +693,10 @@ compatibility. Restore ordinary Change with Python `None`, JS/TS `null`,
 Go `SetComboBoxChangeHandler(nil)` or Rust `clear_combobox_change_handler`.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the deployment forms.
 
+For nonmodal Select or flat Menu inside a dialog, set `popup.overlay.modal = false`.
+Escape can dismiss the popup while the trigger keeps focus. MenuTree and
+DropdownButton dismiss one menu level per plain Escape. See
+`docs/CHOICE.md#use-select-inside-a-dialog` and `docs/MENU_EVENTS.md`.
 List, Select and Menu typeahead matches UTF-8 label prefixes. SDL3 provides
 printable keys from the keyboard layout when no text-input session is active.
 Enter confirms the choice or invokes the command. See `docs/CHOICE.md` for the

@@ -211,6 +211,9 @@ typedef struct {
     cui_design_size design_size; /* Trigger, query and popup rows share this scale. */
     const cui_scrollbar_style *scrollbar_style;
 } cui_choice_popup_options;
+/* Initializes a modal popup. Styled Select, multi-select and flat Menu also
+ * accept overlay.modal=false and route Escape from the focused trigger to an
+ * open popup. The trigger and popup need distinct IDs. */
 void cui_choice_popup_init(cui_choice_popup *, cui_id popup_id);
 /* Apply dismissal and trigger activation before submitting the open popup. */
 void cui_base_choice_popup_trigger(cui_context *, cui_id trigger, cui_str name, bool disabled,
@@ -368,6 +371,8 @@ struct cui_tab_overflow {
 };
 void cui_tab_overflow_init(cui_tab_overflow *, cui_id popup, cui_id trigger,
                            cui_menu_entry *entries, size_t capacity);
+/* A plain Escape can return from a submenu. Root dismissal respects
+ * overlay.dismiss_on_escape. Repeated keys do not dismiss either level. */
 void cui_menu_tree_init(cui_menu_tree_state *, cui_id popup);
 /* Ordered reducer before painting. Descriptors and pointed-to check/radio values
  * are borrowed; IDs must be globally unique throughout the tree. */

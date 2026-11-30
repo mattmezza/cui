@@ -28,6 +28,11 @@ Action metadata targets `action_id`, includes genuine accepted evidence, and pre
 
 The normal Styled root menu painter creates a modal focus scope, even if `state.overlay.modal` was changed. Consequently an open Styled popup does not independently admit outside primary-action input. The fixture proves mixed action/menu ordering with a genuine Base composition that paints menu rows in a modeless scope; it does not claim that the normal Styled popup is modeless. No scope behavior changed in this slice.
 
+Inside a dialog, Escape leaves one menu level at a time. A submenu returns
+focus to its parent row. Closing the root returns focus to the menu trigger.
+Repeated Escape leaves the menu open, and the root honors
+`state.overlay.dismiss_on_escape`. [MenuTree Escape rules](MENU_EVENTS.md)
+
 Action disabled/loading suppresses that half; loading retains existing busy/Loading semantics and visuals. Outer/menu disabled policy still suppresses both. Hidden action has no semantic or observer; hidden menu closes the popup and clears depth. The Styled Link variant registers both halves with the Link role. Accessibility ACTIVATE on the primary half reports its action. ACTIVATE on the menu half opens the popup without invoking a command. This applies to legacy results, typed observers and the WASM mirror. Physical screen-reader acceptance remains open.
 
 Handlers and payloads are borrowed only during synchronous submission. Pointer-free metadata/command copies survive frames and context destruction. Keep active descriptors, state, values, users and render/tooltip resources alive and stable through submission. Owner writes are notifications' effects, not recursive change events or vetoes. Direct mutation of in-flight navigation, freeing active storage, context destruction and recursive submission during dispatch remain unsupported; defer shutdown/removal until submission/frame completion. Existing inert/layout-only/omitted invocation behavior applies.

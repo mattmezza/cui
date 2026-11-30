@@ -321,9 +321,12 @@ void apply_workspace_tab_move(cui_tabs_reorder_request_v1 move,
     items[to] = moved;
 }`;
 
-function comboDialogUsage(multiple){
+function choiceDialogUsage(select,multiple){
  const selection=multiple?'bool *selected':'cui_id *selected';
- const present=multiple?`bool filtered_selected[3];
+ const present=select?`popup->overlay.modal = false;
+    ${multiple?'cui_select_multi':'cui_select'}(ui, field, theme, cui_string("Delivery"),
+        cui_string("${multiple?'Select services':'Select a service'}"), items, 3, selected, popup, options);`:
+  multiple?`bool filtered_selected[3];
     cui_combobox_multi(ui, field, theme, cui_string("Find fruit"), query,
                        items, 3, filtered, filtered_selected, 3, selected, popup, options);`:
   `cui_combobox(ui, field, theme, cui_string("Find a fruit"), query,
@@ -332,14 +335,16 @@ function comboDialogUsage(multiple){
 #include <cui/cui_choice.h>
 #include <cui/cui_surface.h>
 
-/* Initialize dialog and popup once with distinct IDs. Retain query and selection. */
-void fruit_chooser(cui_context *ui, const cui_theme *theme, cui_id trigger, cui_id field,
-                   cui_surface_state *dialog, cui_choice_popup *popup, cui_edit *query,
+/* Initialize dialog and popup once with distinct IDs. Retain ${select?'the selection':'query and selection'}. */
+void ${select?'service_chooser':'fruit_chooser'}(cui_context *ui, const cui_theme *theme, cui_id trigger, cui_id field,
+                   cui_surface_state *dialog, cui_choice_popup *popup,${select?'':' cui_edit *query,'}
                    ${selection}, cui_rect viewport) {
-    if (cui_button(ui, trigger, theme, cui_string("Choose fruit in a dialog"), false))
+    if (cui_button(ui, trigger, theme, cui_string("Choose ${select?'a service':'fruit'} in a dialog"), false))
         cui_surface_open(ui, dialog, trigger);
-    if (!cui_surface_begin(ui, theme, dialog, cui_string("Fruit selection"), (cui_str){0},
-                           (cui_surface_options){.viewport = viewport, .width = 320, .height = 250})) {
+    const float dialog_width = viewport.w > 394 ? 370 : viewport.w - 24;
+    if (!cui_surface_begin(ui, theme, dialog, cui_string("${select?'Service':'Fruit'} selection"),
+                           (cui_str){0}, (cui_surface_options){
+                               .viewport = viewport, .width = dialog_width, .height = 250})) {
         if (popup->overlay.open) {
             cui_id focus = cui_focused(ui);
             cui_overlay_close(ui, &popup->overlay);
@@ -347,13 +352,17 @@ void fruit_chooser(cui_context *ui, const cui_theme *theme, cui_id trigger, cui_
         }
         return;
     }
-    const cui_choice_item items[] = {
+    const cui_choice_item items[] = {${select?`
+        {cui_id_from(ui, "standard"), cui_string("Standard"), false},
+        {cui_id_from(ui, "priority"), cui_string("Priority"), false},
+        {cui_id_from(ui, "unavailable"), cui_string("Unavailable"), true},`:`
         {cui_id_from(ui, "apple"), cui_string("Apple"), false},
         {cui_id_from(ui, "apricot"), cui_string("Apricot"), false},
-        {cui_id_from(ui, "banana"), cui_string("Banana"), false},
+        {cui_id_from(ui, "banana"), cui_string("Banana"), false},`}
     };
-    cui_choice_item filtered[3];
-    cui_choice_popup_options options = {.viewport = viewport, .width = 260};
+${select?'':'    cui_choice_item filtered[3];\n'}    cui_choice_popup_options options = {.viewport = viewport, .width = 260};
+    if (options.width > dialog_width - 2 * theme->padding)
+        options.width = dialog_width - 2 * theme->padding;
     ${present}
     cui_surface_end(ui);
 }`;
@@ -1657,7 +1666,7 @@ function render(){
  const styledDisclosureHeadings=disclosureMode===5||disclosureMode===6;
  const largeDisclosureHeadings=disclosure&&styledDisclosureHeadings&&designScale>=8;
  const timeField=selected.name==='TimeField';
- const comboboxDialog=selected.name==='Combobox'&&$('combobox-dialog').checked;
+ const choiceDialog=['Select','Combobox'].includes(selected.name)&&$('combobox-dialog').checked;
  const orderedTime=orderedTimeField();
  const timeFieldHeight=designHeights[designScale]*($('density').value==='1'?.875:1);
  const wideTimeField=timeField&&designScale>=8;
@@ -1686,7 +1695,7 @@ function render(){
  const wideDisclosure=largeDisclosureHeadings&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  const wideField=fieldWidth>0&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure||wideField?'pan-x':'none';
- const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):comboboxDialog?440:selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value!=='0'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?(plotViewportActive()?440:$('plot-mode').value==='8'?332:288):selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?(width<300?504:464):selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
+ const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):choiceDialog?440:selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value!=='0'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?(plotViewportActive()?440:$('plot-mode').value==='8'?332:288):selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?(width<300?504:464):selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
  if(sizedField)height=Math.max(height,designHeights[designScale]+(selected.name==='OtpInput'?180:100));
  if(selected.name==='DatePicker'&&designScale>=8)
   height=Math.max(height,2*designHeights[designScale]+440);
@@ -1823,7 +1832,8 @@ function render(){
  const today=new Date();wasm.gallery_calendar_today(today.getFullYear(),today.getMonth()+1,today.getDate());
  wasm.gallery_density(density);
  wasm.gallery_selection_mode(Number($('selection-mode').value));
- wasm.gallery_combobox_dialog(Number(comboboxDialog));
+ wasm.gallery_combobox_dialog(Number(choiceDialog&&selected.name==='Combobox'));
+ wasm.gallery_select_dialog(Number(choiceDialog&&selected.name==='Select'));
  const frameReducedMotion=reducedMotion.matches;
  const now=performance.now();wasm.gallery_time(now/1000,(now-lastTime)/1000,Number(frameReducedMotion));lastTime=now;
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.sync();
@@ -2001,8 +2011,8 @@ function render(){
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
  if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)));
  if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(datePickerDesignSize());
- if(selected.name==='Combobox')$('snippet').textContent=comboboxDialog?
-  comboDialogUsage($('selection-mode').value==='1'):snippets.Combobox;
+ if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1');
+ else if(selected.name==='Combobox')$('snippet').textContent=snippets.Combobox;
  if(selected.name==='Questionnaire')$('snippet').textContent=questionnairePresentationUsage(Number(questionnairePresentationControl.value))||questionnaireProgressUsage(Number($('questionnaire-progress').value))||snippets.Questionnaire;
  if(selected.name==='Popover'){
   if($('popover-modal').checked&&!wasm.gallery_surface_open(0))$('popover-modal').checked=false;
@@ -2469,7 +2479,7 @@ function selectComponent(){
  controlShadowLabel.hidden=!['Button','Checkbox','Radio','Switch','Slider'].includes(selected.name);controlShadowInput.checked=false;
  $('input-mode').hidden=selected.name!=='Input';$('input-mode').value='0';
  $('menu-kind').hidden=selected.name!=='Menu';$('menu-kind').value='0';
- $('combobox-dialog-control').hidden=selected.name!=='Combobox';$('combobox-dialog').checked=false;
+ $('combobox-dialog-control').hidden=!['Select','Combobox'].includes(selected.name);$('combobox-dialog').checked=false;
  $('selection-mode').hidden=!['List','Select','Combobox','DataTable'].includes(selected.name);$('selection-mode').value='0';
  $('disabled').checked=false;document.body.classList.remove('menu-open');navigation();requestFrame();
 }

@@ -184,6 +184,168 @@ static void test_lists_and_popups(void) {
     cui_destroy(ui);
 }
 
+typedef enum {
+    NESTED_SELECT,
+    NESTED_MULTI_SELECT,
+    NESTED_FLAT_MENU,
+    NESTED_MENU_TREE,
+    NESTED_DROPDOWN
+} nested_choice_kind;
+typedef struct {
+    cui_context *ui;
+    cui_surface_state dialog;
+    cui_choice_popup popup;
+    cui_menu_tree_state menu;
+    cui_id value;
+    bool selected[3];
+} nested_choice;
+static void nested_choice_frame(nested_choice *test, nested_choice_kind kind, bool consume) {
+    static const cui_menu_entry leaf[] = {{.id = 71, .label = {"Export file", 11}}};
+    static const cui_menu_entry root[] = {{.id = 70,
+                                           .label = {"Export", 6},
+                                           .kind = CUI_MENU_SUBMENU,
+                                           .children = leaf,
+                                           .child_count = 1}};
+    const cui_theme theme = cui_theme_light();
+    cui_context *ui = test->ui;
+    const cui_rect viewport = {0, 0, 640, 480};
+    const cui_choice_popup_options options = {.viewport = viewport, .width = 180, .dt = .016f};
+    assert(cui_begin_frame(ui, viewport.w, viewport.h, .016f));
+    if (consume)
+        assert(cui_consume_event(ui, 0));
+    cui_button(ui, 1, &theme, cui_string("Open workspace"), false);
+    if (cui_surface_begin(
+            ui, &theme, &test->dialog, cui_string("Workspace"), (cui_str){0},
+            (cui_surface_options){.viewport = viewport, .width = 360, .height = 280})) {
+        const cui_str name = cui_string("Options"), placeholder = cui_string("Choose");
+        switch (kind) {
+        case NESTED_SELECT:
+            assert(!cui_select(ui, 2, &theme, name, placeholder, items, 3, &test->value,
+                               &test->popup, options));
+            break;
+        case NESTED_MULTI_SELECT:
+            assert(!cui_select_multi(ui, 2, &theme, name, placeholder, items, 3, test->selected,
+                                     &test->popup, options));
+            break;
+        case NESTED_FLAT_MENU:
+            assert(!cui_menu(ui, 2, &theme, name, items, 3, &test->value, &test->popup, options));
+            break;
+        case NESTED_MENU_TREE:
+            assert(!cui_menu_tree(ui, 2, &theme, name, root, 1, &test->value, &test->menu,
+                                  (cui_menu_tree_options){.popup = options}));
+            break;
+        case NESTED_DROPDOWN: {
+            cui_dropdown_button_result result = cui_dropdown_button(
+                ui, 43, 44, 2, &theme, cui_string("Save"), name, root, 1, &test->value, &test->menu,
+                (cui_dropdown_button_options){.menu = {.popup = options}});
+            assert(!result.action_activated && !result.menu_activated);
+            break;
+        }
+        }
+        cui_button(ui, 3, &theme, cui_string("Other dialog control"), false);
+        cui_surface_end(ui);
+    }
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(!test->value && !test->selected[0] && !test->selected[1] && !test->selected[2]);
+}
+static nested_choice nested_choice_create(void) {
+    nested_choice test = {.ui = choice_create((cui_config){.width = 640, .height = 480})};
+    assert(test.ui);
+    cui_surface_init(&test.dialog, 9010, CUI_SURFACE_DIALOG);
+    cui_choice_popup_init(&test.popup, 500);
+    cui_menu_tree_init(&test.menu, 600);
+    cui_surface_open(test.ui, &test.dialog, 1);
+    return test;
+}
+static void test_nested_flat_choices(void) {
+    for (nested_choice_kind kind = NESTED_SELECT; kind <= NESTED_FLAT_MENU; kind++) {
+        for (unsigned modal = 0; modal < 2; ++modal) {
+            nested_choice test = nested_choice_create();
+            test.popup.overlay.modal = modal != 0;
+            nested_choice_frame(&test, kind, false);
+            cui_focus(test.ui, 2);
+            key(test.ui, CUI_KEY_ENTER);
+            nested_choice_frame(&test, kind, false);
+            assert(test.popup.overlay.open && cui_focused(test.ui) == 10);
+            if (!modal)
+                cui_focus(test.ui, 2);
+
+            key(test.ui, CUI_KEY_ESCAPE);
+            nested_choice_frame(&test, kind, true);
+            assert(test.popup.overlay.open && test.dialog.overlay.open);
+            assert(cui_queue_event(
+                test.ui,
+                (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .repeat = true}));
+            nested_choice_frame(&test, kind, false);
+            assert(test.popup.overlay.open && test.dialog.overlay.open);
+            test.popup.overlay.dismiss_on_escape = false;
+            key(test.ui, CUI_KEY_ESCAPE);
+            nested_choice_frame(&test, kind, false);
+            assert(test.popup.overlay.open && test.dialog.overlay.open);
+            test.popup.overlay.dismiss_on_escape = true;
+            key(test.ui, CUI_KEY_ESCAPE);
+            key(test.ui, CUI_KEY_ESCAPE);
+            nested_choice_frame(&test, kind, false);
+            assert(!test.popup.overlay.open && test.dialog.overlay.open &&
+                   cui_focused(test.ui) == 2);
+            assert(cui_event_target(test.ui, 0) == 500 && cui_event_target(test.ui, 1) == 500);
+            key(test.ui, CUI_KEY_ESCAPE);
+            nested_choice_frame(&test, kind, false);
+            assert(!test.dialog.overlay.open && cui_focused(test.ui) == 1);
+            cui_destroy(test.ui);
+        }
+    }
+    nested_choice test = nested_choice_create();
+    test.popup.overlay.modal = false;
+    nested_choice_frame(&test, NESTED_SELECT, false);
+    cui_focus(test.ui, 2);
+    key(test.ui, CUI_KEY_ENTER);
+    nested_choice_frame(&test, NESTED_SELECT, false);
+    cui_focus(test.ui, 3);
+    key(test.ui, CUI_KEY_ESCAPE);
+    nested_choice_frame(&test, NESTED_SELECT, false);
+    assert(!test.dialog.overlay.open && cui_event_target(test.ui, 0) == 9010);
+    cui_destroy(test.ui);
+}
+static void test_nested_hierarchical_choices(void) {
+    for (nested_choice_kind kind = NESTED_MENU_TREE; kind <= NESTED_DROPDOWN; kind++) {
+        nested_choice test = nested_choice_create();
+        nested_choice_frame(&test, kind, false);
+        cui_focus(test.ui, 2);
+        key(test.ui, CUI_KEY_ENTER);
+        nested_choice_frame(&test, kind, false);
+        assert(test.menu.depth == 1 && cui_focused(test.ui) == 70);
+        key(test.ui, CUI_KEY_RIGHT);
+        nested_choice_frame(&test, kind, false);
+        assert(test.menu.depth == 2 && cui_focused(test.ui) == 71);
+        const cui_event repeated = {
+            .type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .repeat = true};
+        assert(cui_queue_event(test.ui, repeated));
+        nested_choice_frame(&test, kind, false);
+        assert(test.menu.depth == 2 && cui_focused(test.ui) == 71);
+        test.menu.overlay.dismiss_on_escape = false;
+        key(test.ui, CUI_KEY_ESCAPE);
+        key(test.ui, CUI_KEY_ESCAPE);
+        nested_choice_frame(&test, kind, false);
+        assert(test.menu.depth == 1 && test.dialog.overlay.open && cui_focused(test.ui) == 70);
+        key(test.ui, CUI_KEY_ESCAPE);
+        nested_choice_frame(&test, kind, false);
+        assert(test.menu.depth == 1 && test.dialog.overlay.open && cui_focused(test.ui) == 70);
+        test.menu.overlay.dismiss_on_escape = true;
+        assert(cui_queue_event(test.ui, repeated));
+        nested_choice_frame(&test, kind, false);
+        assert(test.menu.depth == 1 && test.dialog.overlay.open && cui_focused(test.ui) == 70);
+        key(test.ui, CUI_KEY_ESCAPE);
+        nested_choice_frame(&test, kind, false);
+        assert(!test.menu.overlay.open && test.dialog.overlay.open && cui_focused(test.ui) == 2);
+        key(test.ui, CUI_KEY_ESCAPE);
+        nested_choice_frame(&test, kind, false);
+        assert(!test.dialog.overlay.open && cui_focused(test.ui) == 1);
+        cui_destroy(test.ui);
+    }
+}
+
 static cui_combobox_result combo_scene(cui_context *ui, cui_edit *query, cui_choice_popup *popup,
                                        cui_id *value, cui_choice_item *scratch, size_t capacity,
                                        bool disabled) {
@@ -4880,6 +5042,8 @@ int main(void) {
     test_menu_pointer_drag_scroll();
     test_dropdown_presentation_variants();
     test_lists_and_popups();
+    test_nested_flat_choices();
+    test_nested_hierarchical_choices();
     test_combobox();
     test_combobox_text_enter_order();
     test_multi_select();

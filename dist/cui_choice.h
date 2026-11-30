@@ -212,6 +212,9 @@ typedef struct {
     cui_design_size design_size; /* Trigger, query and popup rows share this scale. */
     const cui_scrollbar_style *scrollbar_style;
 } cui_choice_popup_options;
+/* Initializes a modal popup. Styled Select, multi-select and flat Menu also
+ * accept overlay.modal=false and route Escape from the focused trigger to an
+ * open popup. The trigger and popup need distinct IDs. */
 void cui_choice_popup_init(cui_choice_popup *, cui_id popup_id);
 /* Apply dismissal and trigger activation before submitting the open popup. */
 void cui_base_choice_popup_trigger(cui_context *, cui_id trigger, cui_str name, bool disabled,
@@ -369,6 +372,8 @@ struct cui_tab_overflow {
 };
 void cui_tab_overflow_init(cui_tab_overflow *, cui_id popup, cui_id trigger,
                            cui_menu_entry *entries, size_t capacity);
+/* A plain Escape can return from a submenu. Root dismissal respects
+ * overlay.dismiss_on_escape. Repeated keys do not dismiss either level. */
 void cui_menu_tree_init(cui_menu_tree_state *, cui_id popup);
 /* Ordered reducer before painting. Descriptors and pointed-to check/radio values
  * are borrowed; IDs must be globally unique throughout the tree. */
@@ -3495,10 +3500,13 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                 }
             continue;
         }
-        if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE) {
+        if (event.type == CUI_EVENT_KEY_DOWN && event.key == CUI_KEY_ESCAPE && !event.repeat &&
+            !event.ime_composing && !event.prefer_character_input) {
             size_t escape_level = cui_menu_scope_level(state, target, true);
             if (escape_level < state->depth) {
                 if (!escape_level) {
+                    if (!state->overlay.dismiss_on_escape)
+                        continue;
                     cui_overlay_close(ui, &state->overlay);
                     state->depth = 0;
                     break;
@@ -5327,7 +5335,9 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
     cui_popup_result placement = cui_popup_place(cui_bounds(ui, trigger), (cui_size){width, height},
                                                  options.viewport, options.side, 4);
     cui_overlay_set_bounds(&state->overlay, placement.bounds);
-    if (!cui_overlay_begin(ui, &state->overlay))
+    if (!cui_begin_focus_scope_v1(
+            ui, state->overlay.id,
+            (cui_focus_scope_options_v1){.modal = state->overlay.modal, .escape_trigger = trigger}))
         return false;
     cui_list_options list_options = {.scrollbar_style = options.scrollbar_style,
                                      .disabled = options.disabled,
@@ -5718,7 +5728,9 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
         (cui_size){width, 2 * theme->padding + (rows ? rows : 1) * theme->control_height},
         options.viewport, options.side, 4);
     cui_overlay_set_bounds(&state->overlay, placement.bounds);
-    if (!cui_overlay_begin(ui, &state->overlay))
+    if (!cui_begin_focus_scope_v1(
+            ui, state->overlay.id,
+            (cui_focus_scope_options_v1){.modal = state->overlay.modal, .escape_trigger = trigger}))
         return changed;
     cui_list_options list_options = {.scrollbar_style = options.scrollbar_style,
                                      .disabled = options.disabled,

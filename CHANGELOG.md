@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Escape now closes an open nonmodal Select or flat Menu while its trigger
+  remains focused inside a dialog. Hierarchical Menu and DropdownButton
+  ignore repeated Escape, and their root respects its dismissal setting.
+
 - An interactive HoverCard can opt into routed Escape in immediate and
   retained C. The WASM gallery shows dismissal before the parent dialog
   and focus return to the card trigger.

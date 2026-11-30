@@ -2414,7 +2414,8 @@ static bool gallery_begin_ordered_time(float width, float height, bool disabled)
 }
 
 enum { GALLERY_COMBOBOX_ITEM_COUNT = 5 };
-static bool multiple_mode, combo_in_dialog, multi_selected[GALLERY_COMBOBOX_ITEM_COUNT];
+static bool multiple_mode, combo_in_dialog, select_in_dialog;
+static bool multi_selected[GALLERY_COMBOBOX_ITEM_COUNT];
 static cui_color chosen_color = {35, 102, 80, 255};
 static cui_color_state color_state;
 static cui_color_picker_popup_state color_popup;
@@ -3180,6 +3181,27 @@ static int popover_appearance;
 static int popover_dismissal;
 static bool popover_open;
 static cui_rect popover_anchor_used;
+static bool gallery_choice_dialog_begin(cui_context *ui, const cui_theme *theme, cui_rect viewport,
+                                        float width, bool select, bool disabled) {
+    const cui_id trigger =
+        cui_id_from(ui, select ? "select-dialog-trigger" : "combo-dialog-trigger");
+    const cui_str caption =
+        cui_string(select ? "Choose a service in a dialog" : "Choose fruit in a dialog");
+    if (cui_button(ui, trigger, theme, caption, disabled))
+        cui_surface_open(ui, &dialog_surface, trigger);
+    if (cui_surface_begin(
+            ui, theme, &dialog_surface,
+            cui_string(select ? "Service selection" : "Fruit selection"), (cui_str){0},
+            (cui_surface_options){.viewport = viewport, .width = width, .height = 250}))
+        return true;
+    cui_choice_popup *choice = select ? &select_popup : &combo_popup;
+    if (choice->overlay.open) {
+        cui_id focus = cui_focused(ui);
+        cui_overlay_close(ui, &choice->overlay);
+        cui_focus(ui, focus);
+    }
+    return false;
+}
 static void gallery_nested_popover(cui_context *ui, const cui_theme *theme, float width,
                                    float height, bool disabled) {
     cui_id open = cui_id_from(ui, "nested-popover-dialog-trigger");
@@ -8493,15 +8515,22 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 30:
     case 31: {
+        const cui_rect viewport = {0, 0, width, height};
+        const float dialog_width = fminf(width - 24, 370);
+        const bool nested = story == 31 && select_in_dialog;
+        if (nested && !gallery_choice_dialog_begin(ui, &t, viewport, dialog_width, true, disabled))
+            break;
         cui_choice_item items[3] = {{cui_id_from(ui, "choice-a"), cui_string("Standard"), false},
                                     {cui_id_from(ui, "choice-b"), cui_string("Priority"), false},
                                     {cui_id_from(ui, "choice-c"), cui_string("Unavailable"), true}};
         cui_choice_popup_options options = {.disabled = disabled,
-                                            .viewport = {0, 0, width, height},
+                                            .viewport = viewport,
                                             .width = width > 360 ? 280 : width - 48,
                                             .size = (cui_list_size)control_size,
                                             .design_size = design_size,
                                             .dt = host_dt};
+        if (nested)
+            options.width = fminf(options.width, dialog_width - 2 * t.padding);
         if (story == 30 && multiple_mode)
             cui_list_multi(ui, cui_id_from(ui, "list"), &t, items, 3, multi_selected, &list_state,
                            (cui_list_options){
@@ -8526,6 +8555,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             snprintf(text, sizeof(text), "Actions invoked: %d", menu_invocations);
             cui_label(ui, &t, cui_string(text));
         }
+        if (nested)
+            cui_surface_end(ui);
         break;
     }
     case 33: {
@@ -8662,22 +8693,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     case 37: {
         const cui_rect viewport = {0, 0, width, height};
         const float dialog_width = fminf(width - 24, 370);
-        if (combo_in_dialog) {
-            cui_id trigger = cui_id_from(ui, "combo-dialog-trigger");
-            if (cui_button(ui, trigger, &t, cui_string("Choose fruit in a dialog"), disabled))
-                cui_surface_open(ui, &dialog_surface, trigger);
-            if (!cui_surface_begin(
-                    ui, &t, &dialog_surface, cui_string("Fruit selection"), (cui_str){0},
-                    (cui_surface_options){
-                        .viewport = viewport, .width = dialog_width, .height = 250})) {
-                if (combo_popup.overlay.open) {
-                    cui_id focus = cui_focused(ui);
-                    cui_overlay_close(ui, &combo_popup.overlay);
-                    cui_focus(ui, focus);
-                }
-                break;
-            }
-        }
+        if (combo_in_dialog &&
+            !gallery_choice_dialog_begin(ui, &t, viewport, dialog_width, false, disabled))
+            break;
         const cui_choice_item items[GALLERY_COMBOBOX_ITEM_COUNT] = {
             {cui_id_from(ui, "combo-a"), cui_string("Apple"), false},
             {cui_id_from(ui, "combo-b"), cui_string("Apricot"), false},
@@ -10023,11 +10041,12 @@ int gallery_modal(void) {
         alert_dialog_surface.overlay.open ||
         (sheet_surface.overlay.open && sheet_surface.overlay.modal))
         return 1;
-    return (previous_story == 42 && color_popup.overlay.open) || select_popup.overlay.open ||
-           menu_popup.overlay.open || combo_popup.overlay.open || trap.open ||
-           date_picker.overlay.open || date_range_picker.overlay.open ||
-           date_actions.picker.overlay.open || date_time_picker.actions.picker.overlay.open ||
-           menu_tree.overlay.open || context_menu.overlay.open;
+    return (previous_story == 42 && color_popup.overlay.open) ||
+           (select_popup.overlay.open && select_popup.overlay.modal) || menu_popup.overlay.open ||
+           combo_popup.overlay.open || trap.open || date_picker.overlay.open ||
+           date_range_picker.overlay.open || date_actions.picker.overlay.open ||
+           date_time_picker.actions.picker.overlay.open || menu_tree.overlay.open ||
+           context_menu.overlay.open;
 }
 
 int gallery_clipboard_request(void) {
@@ -10062,6 +10081,17 @@ void gallery_combobox_dialog(int enabled) {
     if (combo_in_dialog)
         cui_surface_close(ui, &dialog_surface, CUI_SURFACE_CANCELLED);
     combo_in_dialog = next;
+}
+
+void gallery_select_dialog(int enabled) {
+    const bool next = enabled != 0;
+    if (select_in_dialog == next)
+        return;
+    cui_overlay_close(ui, &select_popup.overlay);
+    if (select_in_dialog)
+        cui_surface_close(ui, &dialog_surface, CUI_SURFACE_CANCELLED);
+    select_in_dialog = next;
+    select_popup.overlay.modal = !next;
 }
 
 void gallery_selection_mode(int multiple) {

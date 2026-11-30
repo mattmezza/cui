@@ -21,8 +21,9 @@ in `docs/SOFTWARE_V2.md` and `include/cui/cui_software.h`: query the initialized
 renderer before composition, use its support/defaults, then render V2 explicitly.
 The SDL_Renderer C route is documented in `docs/SDL_V2.md` and
 `include/cui/cui_sdl3.h`; query its actual capability before composition.
-Never cast to V1 or fabricate consumer support. SDL_GPU, Sokol, Canvas and foreign
-bindings remain pending; these C routes do not complete all78 parts. V1 renderer tables/default routes remain unchanged.
+Use the actual V2 renderer support for frame admission. The Button lesson in
+`docs/WEB_GALLERY.md` shows the limited Canvas preview. SDL_GPU, Sokol, general
+Canvas support and foreign bindings remain pending.
 `docs/SOFTWARE_V2_PAINTING.md` details the private bounded AREA shadows, per-axis
 owned text and publication contract. When copying backend sources, retain
 `backends/common/` alongside legacy software private forwarding headers; supplied
@@ -454,8 +455,9 @@ lifetime and paint order.
 For solid or gradient state fills on a standalone C Button, use
 `cui_button_surface_ex_v2` in a Draw V2 frame with backgrounds enabled.
 Use `cui_button_group_surface_ex_v2` for joined segments with parallel
-per-item palettes. Other frames use the ordinary resolved fill. Retained and
-Canvas Button brushes remain open. See `docs/BUTTON_STYLES.md#set-backgrounds-for-button-states`
+per-item palettes. Other frames use the ordinary resolved fill. The Button
+gallery has a Gradient fills option. Retained Button brushes remain open.
+See `docs/BUTTON_STYLES.md#set-backgrounds-for-button-states`
 and `docs/BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use

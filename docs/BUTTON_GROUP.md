@@ -164,8 +164,9 @@ respects its exposed corners and ancestor clips.
 
 The per-segment status at `workspace->surface.status[i]` combines rejected
 brush and style phase bits. V1 and V2 frames with backgrounds disabled use
-ordinary Button fills. Retained builders and the Canvas demo use the
-existing solid paint settings.
+ordinary Button fills. The Canvas demo shows the joined palette with
+**Gradient fills** enabled. Retained builders use their existing solid paint
+settings.
 [Background values and state precedence](BUTTON_STYLES.md#set-backgrounds-for-button-states)
 
 ## Retained action groups in C

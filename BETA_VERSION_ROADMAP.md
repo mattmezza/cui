@@ -283,8 +283,9 @@ subsets keep their compatibility checks and documented limitations.
    All five language builders expose the same copied phases.
    [Retained Button paint](docs/BUTTON_STYLES.md#configure-copied-paint-in-retained-c)
    Standalone and joined immediate C Buttons support solid and gradient state
-   fills in Draw V2 frames, with headless software pixel checks. Retained
-   paint and Canvas still need brush support.
+   fills in Draw V2 frames. Software and the interactive Button gallery have
+   headless pixel checks. Retained paint and general Canvas Draw V2 support
+   remain open.
    [Button backgrounds](docs/BUTTON_STYLES.md#set-backgrounds-for-button-states)
    Retained C can set a cursor on Button, Checkbox, Switch, Toggle and Radio,
    including joined Buttons, keyed DataTable controls and RadioGroup items.

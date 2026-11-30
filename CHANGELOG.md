@@ -9,7 +9,7 @@
   handle. The gallery adds a 48-workspace example with a scrollable sidebar.
 - Immediate C Buttons and joined ButtonGroup segments can set per-state solid
   or two-stop gradient fills in Draw V2 frames. V1 frames keep the ordinary
-  Button fill.
+  Button fill. The gallery can preview these gradients alongside shadows.
 
 ## 0.1.0-alpha.20
 

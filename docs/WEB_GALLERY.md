@@ -20,6 +20,23 @@ Use pointer input or focus the preview and use Tab, Enter/Space and arrow keys. 
 Checkbox and Radio demonstrate four sizes, required and invalid semantics, skipped Tab stops, disabled behavior, and graphical selection marks. Switch demonstrates label placement, a custom active color, spring travel and reduced-motion settling. Toggle includes standalone selection and a three-item toolbar with single or multiple selection, segmented edges, and ghost or outline styling.
 The Canvas host applies the CUI core's resolved pointer cursor after each frame and mirrors toolbar and separator roles with orientation and range metadata when present.
 
+## Button gradient fills
+
+Enable **Gradient fills** in the Button preview. The standalone button changes
+its fill on hover and press. Joined segments show a distinct selected gradient
+in horizontal or vertical layouts. You can combine gradients with **Surface
+shadows**. Disable the option to return to the ordinary V1 preview.
+[Button C API](BUTTON_STYLES.md#set-backgrounds-for-button-states) ·
+[Joined C API](BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons)
+
+The opt-in preview negotiates Draw V2 and center-sampled RGBA8 before composing
+the frame. WASM rasterizes owned backgrounds using the shared C sampler. The
+host copies raster bytes before the next WASM call and clips at physical pixel
+centers. An offscreen frame preserves command order and is presented after
+painting completes. The preview allows up to one million pixels per brush and
+two million prepared background pixels per frame. This is a Button gallery
+capability. General Canvas Draw V2 support remains open.
+
 The Canvas mesh consumer decodes actual CUI expanded triangles, including analytic
 ST coverage and linear premultiplied colors. It rasterizes physical pixel centers
 at the gallery's positive uniform DPR scale plus translation, preserves ordered

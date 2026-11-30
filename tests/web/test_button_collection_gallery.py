@@ -9,14 +9,16 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import subprocess
 import threading
 from playwright.sync_api import sync_playwright
 from test_control_surface_shadow_gallery import BASELINE, PIXEL_DIFF, SHADOWS
 from test_touch_components import Audit
 
 class GalleryAudit(Audit):
-    def __init__(self, browser, url):
-        self.page = browser.new_page(viewport={'width': 1280, 'height': 900}, has_touch=True)
+    def __init__(self, browser, url, scale=1):
+        self.page = browser.new_page(viewport={'width': 1280, 'height': 900}, has_touch=True,
+                                     device_scale_factor=scale)
         self.page.set_default_timeout(15000)
         self.errors = []
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
@@ -28,6 +30,128 @@ class GalleryAudit(Audit):
         self.results = []
         self.inventory = {}
 
+GRADIENT_COUNT = """()=>{const e=cuiGallery.exports;return Array.from({length:e.gallery_count()},
+ (_,i)=>e.gallery_command(i,0)).filter(kind=>kind===9).length;}"""
+
+GRADIENT_PIXELS = """()=>{const e=cuiGallery.exports, canvas=document.querySelector('#preview');
+ const ctx=canvas.getContext('2d'), scale=Math.fround(devicePixelRatio);
+ const results=[];
+ for(let i=0;i<e.gallery_count();i++){
+  if(e.gallery_command(i,0)!==9)continue;
+  if(!e.gallery_prepare_background(i,canvas.width,canvas.height,scale,0,0,
+      canvas.width/scale,canvas.height/scale,8*1024*1024))throw Error('preparation failed');
+  const [x,y,w,h]=[0,1,2,3].map(k=>e.gallery_background_raster_field(k));
+  const bytes=new Uint8Array(e.memory.buffer,e.gallery_background_raster_pixels(),w*h*4);
+  const row=Math.max(3,Math.floor(h*.16));
+  const samples=[Math.floor(w*.15),Math.floor(w*.85)].map(column=>{
+   const offset=(row*w+column)*4;
+   const expected=Array.from(bytes.slice(offset,offset+4));
+   const actual=Array.from(ctx.getImageData(x+column,y+row,1,1).data);
+   return {actual,expected};
+  });
+  results.push(samples);
+ }
+ return results;
+}"""
+
+
+def verify_gradients(browser, url):
+    audit = GalleryAudit(browser, url, 1.25)
+    page = audit.page
+    assert page.evaluate('cuiGallery.exports.gallery_draw_version()') == 1
+    page.locator('#button-gradient').check()
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===2')
+
+    def check_pixels(count):
+        page.wait_for_function(f'()=>({GRADIENT_COUNT})()==={count}')
+        gradients = page.evaluate(GRADIENT_PIXELS)
+        assert len(gradients) == count
+        for samples in gradients:
+            assert samples[0]['expected'] != samples[1]['expected']
+            for sample in samples:
+                assert sample['expected'][3] == 255
+                assert sample['actual'] == sample['expected'], sample
+        return gradients
+
+    def compile_usage(symbol):
+        code = page.locator('#snippet').text_content()
+        assert symbol in code
+        subprocess.run(['cc', '-I', str(Path(__file__).resolve().parents[2] / 'include'),
+                        '-Wall', '-Wextra', '-Wpedantic', '-Werror', '-std=c11',
+                        '-x', 'c', '-fsyntax-only', '-'], input=code, text=True, check=True)
+
+    initial = check_pixels(1)
+    compile_usage('cui_button_surface_ex_v2(')
+    assert page.evaluate("""()=>{
+      const canvas=document.querySelector('#preview'), before=canvas.toDataURL();
+      const imageData=window.ImageData;
+      let rejected=false;
+      try{
+        window.ImageData=class {constructor(){throw Error('injected staging failure');}};
+        cuiGallery.render();
+      }catch(error){rejected=error.message==='injected staging failure';}
+      finally{window.ImageData=imageData;}
+      return rejected&&canvas.toDataURL()===before;
+    }""")
+    point = audit.point(audit.target('Run action', 1))
+    page.mouse.move(point['x'], point['y'])
+    page.wait_for_function(f'previous=>JSON.stringify(({GRADIENT_PIXELS})())!==JSON.stringify(previous)',
+                           arg=initial)
+    assert check_pixels(1) != initial
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function("""()=>{const e=cuiGallery.exports;
+        for(let i=0;i<e.gallery_count();i++)if(e.gallery_command_length(i)===15){
+            const p=e.gallery_command_text(i);
+            if(new TextDecoder().decode(new Uint8Array(e.memory.buffer,p,15))==='Clicked 1 times')
+                return true;
+        }
+        return false;
+    }""")
+
+    for mode in (1, 3):
+        audit.configure('button-collection', mode)
+        check_pixels(3)
+        compile_usage('cui_button_group_surface_ex_v2(')
+        point = audit.point(audit.target('Week' if mode == 1 else 'Month', 1))
+        page.mouse.click(point['x'], point['y'])
+        page.wait_for_function('(i)=>cuiGallery.exports.gallery_button_collection_stat(i)===1',
+                               arg=mode if mode == 1 else 2)
+        check_pixels(3)
+    page.locator('#control-shadows').check()
+    page.wait_for_function(f'()=>({SHADOWS})().length===3')
+    check_pixels(3)
+    assert page.evaluate("""async()=>{
+      const {prepareBackgrounds}=await import('./modules/cui_background.js');
+      const e=cuiGallery.exports,c=document.querySelector('#preview'),scale=devicePixelRatio;
+      const indices=Array.from({length:e.gallery_count()},(_,i)=>i)
+        .filter(i=>e.gallery_command(i,0)===9);
+      const index=indices[1], x=e.gallery_command(index,1), y=e.gallery_command(index,2);
+      const width=e.gallery_command(index,3),height=e.gallery_command(index,4);
+      const left=x+width*.35+.3, right=x+width*.65+.2;
+      const commands=Array.from({length:index+2},()=>({type:'other'}));
+      commands[index-1]={type:'clipPush',bounds:[left,y,right-left,height]};
+      commands[index]={type:'background'};
+      commands[index+1]={type:'clipPop'};
+      const ctx=new OffscreenCanvas(c.width,c.height).getContext('2d');
+      prepareBackgrounds(e,commands,c.width,c.height,scale).draw(index,ctx);
+      const edge=logical=>Math.ceil(logical*scale-.5), row=Math.floor((y+height/2)*scale);
+      const alpha=col=>ctx.getImageData(col,row,1,1).data[3];
+      return alpha(edge(left)-1)===0&&alpha(edge(left))===255&&
+        alpha(edge(right)-1)===255&&alpha(edge(right))===0;
+    }""")
+    assert page.evaluate("""()=>{const e=cuiGallery.exports,c=document.querySelector('#preview');
+      const i=Array.from({length:e.gallery_count()},(_,i)=>i).find(i=>e.gallery_command(i,0)===9);
+      return !e.gallery_prepare_background(i,c.width,c.height,devicePixelRatio,0,0,
+        c.width/devicePixelRatio,c.height/devicePixelRatio,0)&&!e.gallery_background_raster_pixels()
+        &&!e.gallery_backgrounds_negotiate(3,1);
+    }""")
+    audit.configure('disabled', True)
+    check_pixels(0)
+    page.locator('#button-gradient').uncheck()
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
+    assert page.evaluate(GRADIENT_COUNT) == 0
+    assert not audit.errors, audit.errors
+    page.close()
 
 
 def main():
@@ -169,13 +293,14 @@ def main():
                                 'mouse_touch_keyboard_disabled_cancel_joins': True, 'focus_paint': True,
                                 'phase_shadows': True})
                 a.page.close()
+            verify_gradients(browser, f'http://127.0.0.1:{server.server_port}')
             browser.close()
     finally:
         server.shutdown(); server.server_close()
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(results, indent=2)+'\n')
-    print('Button collection gallery desktop/mobile input, joins and phase shadows PASS')
+    print('Button gallery desktop/mobile input, joins, phase shadows and Draw V2 gradients PASS')
 
 
 if __name__ == '__main__':

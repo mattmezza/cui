@@ -2,8 +2,10 @@
 
 Explicit C-only opt-in in `include/cui/cui_draw_v2.h`. The
 [C software adapter](SOFTWARE_V2.md) and [SDL_Renderer adapter](SDL_V2.md)
-query actual support before composition and consume the V2 list. SDL_GPU, Sokol
-GLCORE, Canvas wire and foreign bindings remain open.
+query actual support before composition and consume the V2 list. The Button
+gallery has a bounded Canvas/WASM V2 preview. SDL_GPU, Sokol GLCORE, general
+Canvas wire support and foreign bindings remain open.
+[Browser preview](WEB_GALLERY.md#button-gradient-fills)
 The [CPU preparation helper](BACKGROUND_PREPARATION.md)
 supplies allocation-free building blocks. Do not pass a V2 list to a V1 renderer,
 cast command arrays or fabricate adapter support. The software guide includes the

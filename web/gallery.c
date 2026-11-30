@@ -5,6 +5,7 @@
 #include "../examples/settings_recipes/alert_description.h"
 #include "../examples/settings_recipes/workspace_pages.h"
 #include "../examples/skeleton_recipes/scene.h"
+#include "../src/core/cui_background_prepare_internal.h"
 #include "../src/core/cui_ordered_input_internal.h"
 #include "gallery_avatars.h"
 #include "touch_page_host.h"
@@ -415,6 +416,34 @@ static bool gallery_spinner_icon(cui_context *context, cui_id id, const cui_them
 static double host_seconds;
 static float host_dt = 1.0f / 60, host_frame_dt = 1.0f / 60;
 static cui_draw_list draw;
+static cui_draw_list_v2 draw_v2;
+static bool gallery_backgrounds_enabled;
+enum {
+    GALLERY_BACKGROUND_PIXELS = 1024 * 1024,
+    GALLERY_BACKGROUND_FRAME_PIXELS = 2 * GALLERY_BACKGROUND_PIXELS,
+};
+static const cui_frame_v2_options gallery_background_frame = {
+    .size = sizeof(cui_frame_v2_options),
+    .support = {.size = sizeof(cui_draw_v2_support),
+                .abi_version = CUI_DRAW_ABI_V2,
+                .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                .features = CUI_DRAW_V2_FEATURE_BACKGROUNDS,
+                .max_commands = 2048,
+                .max_backgrounds = 64,
+                .max_pixels = GALLERY_BACKGROUND_FRAME_PIXELS,
+                .max_pixels_per_background = GALLERY_BACKGROUND_PIXELS,
+                .cpu_bytes = GALLERY_BACKGROUND_FRAME_PIXELS * 4,
+                .texture_bytes = GALLERY_BACKGROUND_FRAME_PIXELS * 4,
+                .transfer_bytes = GALLERY_BACKGROUND_FRAME_PIXELS * 4,
+                .metadata_bytes = 8 * 1024},
+    .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS,
+};
+
+int gallery_backgrounds_negotiate(unsigned version, unsigned output) {
+    gallery_backgrounds_enabled = version == gallery_background_frame.support.abi_version &&
+                                  output == gallery_background_frame.support.background_output;
+    return gallery_backgrounds_enabled || (!version && !output);
+}
 static const cui_semantic *semantics;
 static size_t semantic_count;
 static bool checked, enabled = true, toggled;
@@ -1710,6 +1739,7 @@ void gallery_button_focus(int mode) {
 static bool button_collection_selected[3] = {true, false, false};
 static unsigned button_collection_requests;
 static cui_button_group_surface_workspace button_collection_workspace;
+static cui_button_group_surface_v2_workspace button_collection_v2_workspace;
 static void gallery_button_collection_change(void *user, const cui_button_group_request *request) {
     (void)user;
     memset(button_collection_selected, 0, sizeof button_collection_selected);
@@ -1757,6 +1787,24 @@ static const cui_button_surface_styles gallery_button_shadow_styles = {
     .active = gallery_button_shadow,
     .disabled = gallery_button_shadow,
     .focused = gallery_button_shadow};
+static void gallery_button_gradient_style(void *user, const cui_button_style_info *info,
+                                          const cui_button_surface_paint *current,
+                                          cui_button_surface_patch *out) {
+    if (control_surface_shadows)
+        gallery_button_shadow(user, info, current, out);
+    if (!info->disabled) {
+        out->fields |= CUI_BUTTON_PAINT_FOREGROUND;
+        out->value.paint.foreground = (cui_color){255, 255, 255, 255};
+    }
+}
+static cui_background gallery_button_gradient(cui_color left, cui_color right) {
+    cui_background value = {0};
+    (void)cui_background_make_linear(
+        CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+        (cui_background_stop){cui_background_color_from_srgba8(left), 0},
+        (cui_background_stop){cui_background_color_from_srgba8(right), 1}, &value);
+    return value;
+}
 static float gallery_shadow_indicator_size(const cui_theme *theme) {
     cui_design_metrics metrics;
     if (design_size != CUI_DESIGN_INHERIT &&
@@ -4616,8 +4664,14 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     /* Apply host preferences before begin resets invalidation and dispatches input.
      * Updating after begin needlessly schedules a second preference-only frame. */
     cui_set_reduced_motion(ui, reduced_motion);
+    bool background_frame = story == 0 && gallery_backgrounds_enabled;
+    draw = (cui_draw_list){0};
+    draw_v2 = (cui_draw_list_v2){0};
     if (story == GALLERY_ORDERED_TIME) {
         if (!gallery_begin_ordered_time(width, height, disabled != 0))
+            return 0;
+    } else if (background_frame) {
+        if (!cui_begin_frame_v2(ui, width, height, host_frame_dt, &gallery_background_frame))
             return 0;
     } else if (!cui_begin_frame(ui, width, height, host_frame_dt))
         return 0;
@@ -5584,6 +5638,23 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 0: {
         char label[64];
+        cui_background normal, hover, active, selected;
+        cui_button_backgrounds backgrounds = {0};
+        cui_button_surface_styles surface =
+            control_surface_shadows ? gallery_button_shadow_styles : (cui_button_surface_styles){0};
+        if (background_frame) {
+            normal =
+                gallery_button_gradient((cui_color){20, 48, 91, 255}, (cui_color){61, 31, 94, 255});
+            hover = gallery_button_gradient((cui_color){33, 86, 155, 255},
+                                            (cui_color){113, 44, 158, 255});
+            active =
+                gallery_button_gradient((cui_color){15, 36, 73, 255}, (cui_color){46, 21, 77, 255});
+            selected = gallery_button_gradient((cui_color){19, 99, 112, 255},
+                                               (cui_color){74, 49, 153, 255});
+            backgrounds = (cui_button_backgrounds){
+                .normal = &normal, .hovered = &hover, .pressed = &active, .selected = &selected};
+            surface.instance = gallery_button_gradient_style;
+        }
         if (button_collection) {
             cui_button_group_styled_item items[] = {
                 {.id = cui_id_from(ui, "collection-day"), .label = cui_string("Day")},
@@ -5594,29 +5665,38 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 items[i].options.custom_cursor = true;
                 items[i].options.cursor = CUI_CURSOR_POINTER;
             }
-            cui_button_surface_styles styles[] = {gallery_button_shadow_styles,
-                                                  gallery_button_shadow_styles,
-                                                  gallery_button_shadow_styles};
-            cui_button_group_surface_ex(
-                ui, cui_id_from(ui, "button-collection"), &t, items, button_collection_selected, 3,
-                control_surface_shadows ? styles : NULL, &button_collection_workspace,
-                (cui_button_group_style_options){
-                    .behavior = {.multiple = button_collection == 2,
-                                 .vertical = button_collection == 3,
-                                 .disabled = disabled,
-                                 .activation_policy = CUI_BUTTON_GROUP_ALL_ACTIVATIONS,
-                                 .accessibility_label = cui_string("Calendar view"),
-                                 .on_change = gallery_button_collection_change},
-                    .override_size = true,
-                    .size = (cui_control_size)control_size,
-                    .design_size = design_size,
-                    .override_variant = true,
-                    .variant = CUI_BUTTON_OUTLINE},
-                button_focus_mode, NULL);
+            cui_button_surface_styles styles[] = {surface, surface, surface};
+            cui_button_group_style_options group = {
+                .behavior = {.multiple = button_collection == 2,
+                             .vertical = button_collection == 3,
+                             .disabled = disabled,
+                             .activation_policy = CUI_BUTTON_GROUP_ALL_ACTIVATIONS,
+                             .accessibility_label = cui_string("Calendar view"),
+                             .on_change = gallery_button_collection_change},
+                .override_size = true,
+                .size = (cui_control_size)control_size,
+                .design_size = design_size,
+                .override_variant = true,
+                .variant = CUI_BUTTON_OUTLINE};
+            cui_id group_id = cui_id_from(ui, "button-collection");
+            const cui_button_surface_status *statuses = button_collection_workspace.status;
+            if (background_frame) {
+                const cui_button_backgrounds palettes[] = {backgrounds, backgrounds, backgrounds};
+                cui_button_group_surface_ex_v2(
+                    ui, group_id, &t, items, button_collection_selected, 3,
+                    &button_collection_v2_workspace, group,
+                    (cui_button_group_surface_v2_options){
+                        .styles = styles, .backgrounds = palettes, .focus_mode = button_focus_mode},
+                    NULL);
+                statuses = button_collection_v2_workspace.surface.status;
+            } else
+                cui_button_group_surface_ex(ui, group_id, &t, items, button_collection_selected, 3,
+                                            control_surface_shadows ? styles : NULL,
+                                            &button_collection_workspace, group, button_focus_mode,
+                                            NULL);
             for (size_t i = 0; i < 3; ++i) {
                 gallery_apply_control_cursor(items[i].id);
-                control_shadow_rejections +=
-                    button_collection_workspace.status[i].rejected_phases != 0;
+                control_shadow_rejections += statuses[i].rejected_phases != 0;
             }
             snprintf(label, sizeof label, "Selection callbacks: %u", button_collection_requests);
             cui_label(ui, &t, cui_string(label));
@@ -5630,7 +5710,15 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                  .prevent_pointer_focus = true,
                                  .custom_cursor = true,
                                  .cursor = CUI_CURSOR_POINTER};
-        if (control_surface_shadows) {
+        if (background_frame) {
+            cui_button_surface_status status;
+            cui_button_surface_ex_v2(
+                ui, cui_id_from(ui, "button"), &t, cui_string("Run action"), action_options,
+                (cui_button_surface_v2_options){
+                    .styles = surface, .backgrounds = backgrounds, .focus_mode = button_focus_mode},
+                &status);
+            control_shadow_rejections += status.rejected_phases != 0;
+        } else if (control_surface_shadows) {
             cui_button_surface_status status;
             cui_button_surface_focus_ex(ui, cui_id_from(ui, "button"), &t, cui_string("Run action"),
                                         action_options, gallery_button_shadow_styles,
@@ -8851,7 +8939,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     if (story != 75 && story != 80)
         cui_end_box(ui);
     cui_touch_page_dispatch(&page_touch_host, ui);
-    draw = cui_end_frame(ui);
+    if (background_frame) {
+        if (!cui_end_frame_v2(ui, &draw_v2))
+            return 0;
+    } else
+        draw = cui_end_frame(ui);
     if (tree_drop.source && cui_last_error(ui) == CUI_OK) {
         tree_order_pending = tree_drop;
         redraw = true;
@@ -9071,12 +9163,97 @@ unsigned gallery_title_action(unsigned index) {
     return index < 7 ? title_actions[index] : index == 7 ? title_closed : title_maximized;
 }
 unsigned gallery_count(void) {
-    return (unsigned)draw.count;
+    return (unsigned)(draw_v2.abi_version ? draw_v2.count : draw.count);
+}
+unsigned gallery_draw_version(void) {
+    return draw_v2.abi_version ? draw_v2.abi_version : 1;
+}
+static const cui_draw_command *gallery_legacy_command(unsigned i) {
+    if (i >= gallery_count())
+        return NULL;
+    if (!draw_v2.abi_version)
+        return &draw.commands[i];
+    const cui_draw_command_v2 *v = &draw_v2.commands[i];
+    return v->kind < CUI_DRAW_V2_BACKGROUND && v->kind == (uint32_t)v->payload.legacy.type
+               ? &v->payload.legacy
+               : NULL;
+}
+static unsigned char *gallery_background_pixels;
+static size_t gallery_background_capacity;
+static cui_background_prepared_query gallery_background_raster;
+
+int gallery_prepare_background(unsigned i, unsigned width, unsigned height, float scale, float x,
+                               float y, float w, float h, unsigned remaining_bytes) {
+    gallery_background_raster = (cui_background_prepared_query){0};
+    if (draw_v2.abi_version != CUI_DRAW_ABI_V2 || draw_v2.header_size != sizeof(draw_v2) ||
+        draw_v2.command_stride != sizeof(cui_draw_command_v2) || draw_v2.error != CUI_OK ||
+        draw_v2.required_features != CUI_DRAW_V2_FEATURE_BACKGROUNDS ||
+        draw_v2.background_output != CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1 || i >= draw_v2.count ||
+        draw_v2.commands[i].kind != CUI_DRAW_V2_BACKGROUND)
+        return 0;
+    const cui_draw_v2_support *support = &gallery_background_frame.support;
+    const cui_render_v2_options options = {
+        .size = sizeof(cui_render_v2_options),
+        .background_output = draw_v2.background_output,
+        .viewport_width = width,
+        .viewport_height = height,
+        .scale_x = scale,
+        .scale_y = scale,
+        .cpu_bytes = support->cpu_bytes,
+        .texture_bytes = support->texture_bytes,
+        .transfer_bytes = support->transfer_bytes,
+        .metadata_bytes = support->metadata_bytes,
+        .max_pixels = support->max_pixels,
+        .max_pixels_per_background = support->max_pixels_per_background,
+    };
+    cui_rect clip = {x, y, w, h};
+    cui_background_draw_v2 background = draw_v2.commands[i].payload.background;
+    cui_background_prepared_query plan;
+    if (cui_background_prepare_query(background, &options, clip, &plan) != CUI_OK ||
+        plan.bytes > remaining_bytes)
+        return 0;
+    if (!plan.bytes)
+        return 1;
+    if (plan.bytes > gallery_background_capacity) {
+        unsigned char *pixels = realloc(gallery_background_pixels, plan.bytes);
+        if (!pixels)
+            return 0;
+        gallery_background_pixels = pixels;
+        gallery_background_capacity = plan.bytes;
+    }
+    return cui_background_prepare_raster(background, &options, clip, gallery_background_pixels,
+                                         plan.stride, plan.bytes,
+                                         &gallery_background_raster) == CUI_OK;
+}
+unsigned gallery_background_raster_field(unsigned field) {
+    switch (field) {
+    case 0:
+        return (unsigned)gallery_background_raster.physical_x;
+    case 1:
+        return (unsigned)gallery_background_raster.physical_y;
+    case 2:
+        return gallery_background_raster.width;
+    case 3:
+        return gallery_background_raster.height;
+    default:
+        return 0;
+    }
+}
+const unsigned char *gallery_background_raster_pixels(void) {
+    return gallery_background_raster.bytes ? gallery_background_pixels : NULL;
 }
 float gallery_command(unsigned i, unsigned field) {
-    if (i >= draw.count)
-        return 0;
-    const cui_draw_command *c = &draw.commands[i];
+    const cui_draw_command *c = gallery_legacy_command(i);
+    if (!c) {
+        if (!draw_v2.abi_version || i >= draw_v2.count)
+            return 0;
+        const cui_draw_command_v2 *v = &draw_v2.commands[i];
+        if (v->kind != CUI_DRAW_V2_BACKGROUND)
+            return field == 0 ? -1 : 0;
+        const cui_rect b = v->payload.background.bounds;
+        const float values[] = {CUI_DRAW_V2_BACKGROUND, b.x, b.y, b.w, b.h};
+        return field < sizeof values / sizeof *values ? values[field] : 0;
+    }
     switch (field) {
     case 0:
         return c->type;
@@ -9177,12 +9354,10 @@ float gallery_command(unsigned i, unsigned field) {
     }
 }
 float gallery_shadow_value(unsigned i, unsigned field) {
-    if (i >= draw.count ||
-        (draw.commands[i].type != CUI_DRAW_DROP_SHADOW &&
-         draw.commands[i].type != CUI_DRAW_INSET_SHADOW) ||
-        field >= 16)
+    const cui_draw_command *c = gallery_legacy_command(i);
+    if (!c || (c->type != CUI_DRAW_DROP_SHADOW && c->type != CUI_DRAW_INSET_SHADOW) || field >= 16)
         return 0;
-    const cui_drop_shadow_paint *p = &draw.commands[i].shadow;
+    const cui_drop_shadow_paint *p = &c->shadow;
     const float values[] = {
         p->caster.x,       p->caster.y,        p->caster.w,          p->caster.h,
         p->radii.top_left, p->radii.top_right, p->radii.bottom_left, p->radii.bottom_right,
@@ -9191,29 +9366,33 @@ float gallery_shadow_value(unsigned i, unsigned field) {
     return values[field];
 }
 const char *gallery_command_text(unsigned i) {
-    return i < draw.count ? draw.commands[i].text.data : NULL;
+    const cui_draw_command *c = gallery_legacy_command(i);
+    return c && c->type == CUI_DRAW_TEXT ? c->text.data : NULL;
 }
 uint32_t gallery_command_family(unsigned i) {
-    return i < draw.count ? draw.commands[i].text_style.family : 0;
+    const cui_draw_command *c = gallery_legacy_command(i);
+    return c && c->type == CUI_DRAW_TEXT ? c->text_style.family : 0;
 }
 unsigned gallery_command_length(unsigned i) {
-    return i < draw.count ? (unsigned)draw.commands[i].text.length : 0;
+    const cui_draw_command *c = gallery_legacy_command(i);
+    return c && c->type == CUI_DRAW_TEXT ? (unsigned)c->text.length : 0;
 }
 unsigned gallery_bitmap_pixels(unsigned i) {
-    return i < draw.count && draw.commands[i].type == CUI_DRAW_IMAGE
-               ? (unsigned)(uintptr_t)draw.commands[i].bitmap.bitmap.pixels
-               : 0;
+    const cui_draw_command *c = gallery_legacy_command(i);
+    return c && c->type == CUI_DRAW_IMAGE ? (unsigned)(uintptr_t)c->bitmap.bitmap.pixels : 0;
 }
 unsigned gallery_bitmap_revision(unsigned i, unsigned high) {
-    if (i >= draw.count || draw.commands[i].type != CUI_DRAW_IMAGE)
+    const cui_draw_command *c = gallery_legacy_command(i);
+    if (!c || c->type != CUI_DRAW_IMAGE)
         return 0;
-    uint64_t revision = draw.commands[i].bitmap.bitmap.revision;
+    uint64_t revision = c->bitmap.bitmap.revision;
     return (unsigned)(high ? revision >> 32 : revision);
 }
 double gallery_bitmap(unsigned i, unsigned field) {
-    if (i >= draw.count || draw.commands[i].type != CUI_DRAW_IMAGE)
+    const cui_draw_command *c = gallery_legacy_command(i);
+    if (!c || c->type != CUI_DRAW_IMAGE)
         return 0;
-    const cui_bitmap_paint *paint = &draw.commands[i].bitmap;
+    const cui_bitmap_paint *paint = &c->bitmap;
     switch (field) {
     case 0:
         return paint->bitmap.width;

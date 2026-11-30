@@ -2,8 +2,9 @@
 import {createSecureInputBridge} from "./secure_input.js";
 import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_shadow.js";
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
+import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,buttonGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -48,6 +49,14 @@ for(const [i,label] of ['Classic focus','Variant focus','Outer focus ring'].entr
 buttonFocusControl.hidden=true;
 buttonFocusControl.addEventListener('change',requestFrame);
 $('button-collection').after(buttonFocusControl);
+const buttonBackgroundLabel=document.createElement('label');
+buttonBackgroundLabel.hidden=true;
+const buttonBackgroundControl=document.createElement('input');
+buttonBackgroundControl.id='button-gradient';buttonBackgroundControl.type='checkbox';
+buttonBackgroundControl.addEventListener('change',requestFrame);
+buttonBackgroundLabel.append(buttonBackgroundControl,' Gradient fills');
+buttonFocusControl.after(buttonBackgroundLabel);
+let buttonBackgroundCanvas=null;
 const textareaLayout=document.createElement('select');
 textareaLayout.id='textarea-layout';
 textareaLayout.setAttribute('aria-label','Textarea layout');
@@ -602,7 +611,7 @@ function cacheBitmap(key,bitmap,bytes){
  }
  bitmapCache.set(key,{bitmap,bytes});bitmapCacheBytes+=bytes;
 }
-function paintBitmap(i,x,y,w,h,radii){
+function paintBitmap(i,x,y,w,h,radii,target=ctx){
  const field=n=>wasm.gallery_bitmap(i,n),pointer=wasm.gallery_bitmap_pixels(i);
  const bw=field(0),bh=field(1),stride=field(2);let sx=field(3),sy=field(4),sw=field(5),sh=field(6);
  if(!pointer||!bw||!bh||stride<bw*4||!sw||!sh)return;
@@ -628,8 +637,8 @@ function paintBitmap(i,x,y,w,h,radii){
   if(!cropped){cropped=document.createElement('canvas');cropped.width=cw;cropped.height=ch;const cropCtx=cropped.getContext('2d');cropCtx.imageSmoothingEnabled=false;cropCtx.drawImage(bitmap,sx,sy,sw,sh,0,0,cw,ch);cacheBitmap(cropKey,cropped,cw*ch*4);}
   bitmap=cropped;sx=0;sy=0;sw=cw;sh=ch;
  }
- ctx.save();ctx.beginPath();ctx.roundRect(x,y,w,h,radii);ctx.clip();ctx.globalAlpha=field(7);
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,sx,sy,sw,sh,x,y,w,h);ctx.restore();
+ target.save();target.beginPath();target.roundRect(x,y,w,h,radii);target.clip();target.globalAlpha=field(7);
+ target.imageSmoothingEnabled=true;target.imageSmoothingQuality='high';target.drawImage(bitmap,sx,sy,sw,sh,x,y,w,h);target.restore();
 }
 const stories = {Button:0,Checkbox:1,Switch:2,Toggle:3,Radio:4,Slider:5,Input:6,Label:7,Badge:8,Progress:9,Theme:11,Alert:12,Avatar:13,Bubble:14,Empty:15,GroupBox:16,Kbd:17,Skeleton:18,Spinner:19,Accordion:20,Collapsible:21,Tabs:22,Tooltip:23,HoverCard:24,Editor:25,VirtualList:26,Dock:27,Plot:28,Calendar:29,List:30,Select:31,Menu:32,NumberInput:33,Pagination:34,Rating:35,Stepper:36,Combobox:37,'Focus Trap':38,Clipboard:39,DatePicker:40,TimeField:41,ColorPicker:42,Tree:43,Scrollable:44,DataTable:45,Table:46,Dialog:48,AlertDialog:49,Sheet:50,Popover:51,DropdownButton:52,Form:53,'Input Group':54,OtpInput:55,Tag:56,Marker:57,Notification:58,Shimmer:59,Message:60,MessageScroller:61,Image:62,Attachment:63,DescriptionList:64,StatusBar:65,Resizable:66,Icon:67,Toolbar:68,TitleBar:69,Sidebar:70,Textarea:71,Settings:72,Carousel:73,Command:74,'Root View':75,TextView:76,Chart:77,Speech:78,Questionnaire:79,Video:81,VideoPlayer:82};
 const modelStories = new Set(['Focus Trap']);
@@ -1700,13 +1709,24 @@ function render(){
  const now=performance.now();wasm.gallery_time(now/1000,(now-lastTime)/1000,Number(frameReducedMotion));lastTime=now;
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.sync();
  const story=orderedTime?83:selected.name==='Menu'&&$('menu-kind').value==='1'?47:selected.example?80:stories[selected.name];
+ const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked;
+ const scale=backgroundFrame?Math.fround(dpr):dpr;
+ const physicalWidth=Math.round(width*scale),physicalHeight=Math.round(height*scale);
+ if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
+    physicalWidth*physicalHeight>8*1024*1024))throw Error('CUI background target capacity');
+ if(!wasm.gallery_backgrounds_negotiate(backgroundFrame?CUI_DRAW_V2:0,backgroundFrame?CUI_BACKGROUND_CENTER_RGBA8:0))
+  throw Error('CUI background version mismatch');
+ ctx.setTransform(scale,0,0,scale,0,0);
  if(!wasm.gallery_frame(story,theme,Number($('disabled').checked),width,height))throw Error(`CUI layout failed (error ${wasm.gallery_error()})`);
+ if(wasm.gallery_draw_version()!==(backgroundFrame?CUI_DRAW_V2:1))throw Error('Unexpected CUI draw version');
  sheetInput.disabled=selected.name==='Sheet'&&Boolean(wasm.gallery_surface_open(2));
  applyTouchPageFallback();
  const commandCount=wasm.gallery_count();let meshVertices=0;
  if(commandCount>131072)throw Error('CUI mesh command capacity');
  const commands=Array.from({length:commandCount},(_,i)=>{
   const type=wasm.gallery_command(i,0);
+  if(type===CUI_BACKGROUND_COMMAND&&backgroundFrame)return {type:'background'};
+  if(!Number.isInteger(type)||type<0||type>8)throw Error('Unsupported CUI draw command');
   if(type===6){
    const n=wasm.gallery_command(i,71);
    if(!Number.isSafeInteger(n)||n<=0||n%3||n>262144-meshVertices)throw Error('CUI mesh vertex capacity');
@@ -1719,43 +1739,60 @@ function render(){
  });
  const prepared=shadowRenderer.prepare(commands,ctx,width,height);
  const meshes=meshRenderer.prepare(commands,ctx,width,height);
- // Canvas dimension assignment also clears pixels: defer it until Core and
- // every owned shadow raster have passed preflight.
- const physicalWidth=Math.round(width*dpr),physicalHeight=Math.round(height*dpr);
- if(canvas.width!==physicalWidth)canvas.width=physicalWidth;
- if(canvas.height!==physicalHeight)canvas.height=physicalHeight;
- ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+ const backgrounds=backgroundFrame?prepareBackgrounds(wasm,commands,physicalWidth,physicalHeight,scale):null;
+ if(backgroundFrame)buttonBackgroundCanvas??=new OffscreenCanvas(1,1);
+ else buttonBackgroundCanvas=null;
+ const destination=buttonBackgroundCanvas??canvas;
+ if(destination.width!==physicalWidth)destination.width=physicalWidth;
+ if(destination.height!==physicalHeight)destination.height=physicalHeight;
+ const paint=destination.getContext('2d');
+ if(backgroundFrame){
+  paint.setTransform(1,0,0,1,0,0);
+  paint.clearRect(0,0,physicalWidth,physicalHeight);
+ }
+ paint.setTransform(scale,0,0,scale,0,0);
+ if(!backgroundFrame)paint.clearRect(0,0,width,height);
  const clips=[];
- for(let i=0;i<wasm.gallery_count();i++){
+ for(let i=0;i<commandCount;i++){
   const f=n=>wasm.gallery_command(i,n);const type=f(0),x=f(1),y=f(2),w=f(3),h=f(4);
-  if(type===3){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();clips.push([x,y,w,h]);continue;}
-  if(type===4){if(clips.length){ctx.restore();clips.pop();}continue;}
-  if(type===6||type===7||type===8){
-   // Prepared physical shadow/mesh masks own clipping; a fractional browser
+  if(type===3){paint.save();paint.beginPath();paint.rect(x,y,w,h);paint.clip();clips.push([x,y,w,h]);continue;}
+  if(type===4){if(clips.length){paint.restore();clips.pop();}continue;}
+  if(type===6||type===7||type===8||type===CUI_BACKGROUND_COMMAND){
+   // Prepared physical masks own clipping; a fractional browser
    // clip would incorrectly trim covered boundary pixels.
-   for(let n=0;n<clips.length;n++)ctx.restore();
-   (type===6?meshes:prepared).draw(i,ctx,{unclipped:true});
-   for(const bounds of clips){ctx.save();ctx.beginPath();ctx.rect(...bounds);ctx.clip();}
+   for(let n=0;n<clips.length;n++)paint.restore();
+   (type===CUI_BACKGROUND_COMMAND?backgrounds:type===6?meshes:prepared).draw(i,paint,{unclipped:true});
+   for(const bounds of clips){paint.save();paint.beginPath();paint.rect(...bounds);paint.clip();}
    continue;
   }
-  ctx.fillStyle=ctx.strokeStyle=`rgba(${f(5)},${f(6)},${f(7)},${f(8)/255})`;
-  if(type===2){const size=f(11),weight=f(22),italic=!!f(23),monospace=!!f(24),familyId=wasm.gallery_command_family(i)>>>0;ctx.font=canvasFont(size,weight,italic,monospace,familyId);const baseline=textBaselineOffset(size,weight,italic,monospace,familyId);ctx.textBaseline=baseline===null?'top':'alphabetic';const text=stringAt(wasm.gallery_command_text(i),wasm.gallery_command_length(i));if(f(25)===1){const paint={x0:f(26),y0:f(27),x1:f(28),y1:f(29),stops:Array.from({length:f(30)},(_,s)=>Array.from({length:5},(_,v)=>f(31+s*5+v)))};paintGradientText(ctx,text,x,y+(baseline??0),paint);}else if(f(25)===0)ctx.fillText(text,x,y+(baseline??0));else throw Error('Unsupported CUI text paint');}
+  paint.fillStyle=paint.strokeStyle=`rgba(${f(5)},${f(6)},${f(7)},${f(8)/255})`;
+  if(type===2){const size=f(11),weight=f(22),italic=!!f(23),monospace=!!f(24),familyId=wasm.gallery_command_family(i)>>>0;paint.font=canvasFont(size,weight,italic,monospace,familyId);const baseline=textBaselineOffset(size,weight,italic,monospace,familyId);paint.textBaseline=baseline===null?'top':'alphabetic';const text=stringAt(wasm.gallery_command_text(i),wasm.gallery_command_length(i));if(f(25)===1){const gradient={x0:f(26),y0:f(27),x1:f(28),y1:f(29),stops:Array.from({length:f(30)},(_,s)=>Array.from({length:5},(_,v)=>f(31+s*5+v)))};paintGradientText(paint,text,x,y+(baseline??0),gradient);}else if(f(25)===0)paint.fillText(text,x,y+(baseline??0));else throw Error('Unsupported CUI text paint');}
   else if(w>0&&h>0){
    const radii=(f(12)?[f(13),f(14),f(16),f(15)]:[f(9),f(9),f(9),f(9)]).map(r=>Math.min(Math.max(0,r),Math.min(w,h)/2));
-   if(type===5){paintBitmap(i,x,y,w,h,radii);continue;}
-   ctx.beginPath();ctx.roundRect(x,y,w,h,radii);
+   if(type===5){paintBitmap(i,x,y,w,h,radii,paint);continue;}
+   paint.beginPath();paint.roundRect(x,y,w,h,radii);
    if(type===1){
     const [left,right,top,bottom]=(f(17)?[f(18),f(19),f(20),f(21)]:[f(10),f(10),f(10),f(10)]).map(e=>Math.max(0,e));
     const innerWidth=w-left-right,innerHeight=h-top-bottom;
     if(innerWidth>0&&innerHeight>0){
      const inner=[{x:radii[0]-left,y:radii[0]-top},{x:radii[1]-right,y:radii[1]-top},{x:radii[2]-right,y:radii[2]-bottom},{x:radii[3]-left,y:radii[3]-bottom}].map(r=>({x:Math.max(0,r.x),y:Math.max(0,r.y)}));
-     ctx.roundRect(x+left,y+top,innerWidth,innerHeight,inner);
+     paint.roundRect(x+left,y+top,innerWidth,innerHeight,inner);
     }
-    ctx.fill('evenodd');
-   }else ctx.fill();
+    paint.fill('evenodd');
+   }else paint.fill();
   }
  }
- while(clips.length){ctx.restore();clips.pop();}
+ while(clips.length){paint.restore();clips.pop();}
+ if(backgroundFrame){
+  if(canvas.width!==physicalWidth)canvas.width=physicalWidth;
+  if(canvas.height!==physicalHeight)canvas.height=physicalHeight;
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.globalCompositeOperation='copy';
+  ctx.drawImage(buttonBackgroundCanvas,0,0);
+  ctx.restore();
+  ctx.setTransform(scale,0,0,scale,0,0);
+ }
  syncImeTarget();
  canvas.style.cursor=['default','pointer','text','ew-resize','ns-resize','move','not-allowed','crosshair','grab','grabbing','zoom-in','zoom-out','wait','help'][wasm.gallery_cursor()]||'default';
  syncSemantics();
@@ -1782,6 +1819,9 @@ function render(){
  if(controlShadowsEnabled()&&(['Checkbox','Switch','Slider'].includes(selected.name)||
     selected.name==='Button'&&$('button-collection').value==='0'))
   $('snippet').textContent=controlShadowUsage(selected.name,Number($('control-size').value),Number($('design-size').value),buttonFocusModes[Number(buttonFocusControl.value)]);
+ if(backgroundFrame)
+  $('snippet').textContent=buttonGradientUsage(Number($('button-collection').value),
+      designScale,$('disabled').checked,Number(buttonFocusControl.value));
  if(selected.name==='Radio') {
   const standalone=$('radio-mode').value==='1';
   for(const id of ['radio-tab-order-control','radio-styled-cards-control'])$(id).hidden=standalone;
@@ -2270,6 +2310,8 @@ function selectComponent(){
  $('form-mode').hidden=selected.name!=='Form';$('form-mode').value='0';
  $('button-collection').hidden=selected.name!=='Button';$('button-collection').value='0';
  buttonFocusControl.hidden=selected.name!=='Button';buttonFocusControl.value='1';
+ buttonBackgroundLabel.hidden=selected.name!=='Button'||typeof OffscreenCanvas!=='function';
+ buttonBackgroundControl.checked=false;
  controlShadowLabel.hidden=!['Button','Checkbox','Radio','Switch','Slider'].includes(selected.name);controlShadowInput.checked=false;
  $('input-mode').hidden=selected.name!=='Input';$('input-mode').value='0';
  $('menu-kind').hidden=selected.name!=='Menu';$('menu-kind').value='0';

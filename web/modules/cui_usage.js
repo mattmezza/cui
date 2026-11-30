@@ -506,6 +506,70 @@ bool workflow_draw(cui_context *ui, const char *key, const cui_theme *theme,
 export const buttonFocusModes = [
  'CUI_BUTTON_FOCUS_LEGACY', 'CUI_BUTTON_FOCUS_VARIANT', 'CUI_BUTTON_FOCUS_OUTER_RING',
 ];
+export function buttonGradientUsage(mode, size, disabled, focusMode) {
+ const focus=buttonFocusModes[focusMode]??buttonFocusModes[0];
+ const design=sizes[size]??sizes[3];
+ const heading=`#include <cui/cui_button_styles.h>
+
+/* Submit between cui_begin_frame_v2 and cui_end_frame_v2.
+ * Request CUI_DRAW_V2_FEATURE_BACKGROUNDS from a supporting renderer. */
+static bool make_fill(cui_background *brush, bool accent) {
+    return cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+        (cui_background_stop){{0.02f, 0.07f, 0.20f, 1}, 0},
+        (cui_background_stop){{accent ? 0.20f : 0.10f, 0.04f, 0.25f, 1}, 1}, brush);
+}
+
+static void white_label(void *user, const cui_button_style_info *info,
+                        const cui_button_surface_paint *current,
+                        cui_button_surface_patch *out) {
+    (void)user;
+    (void)current;
+    if (!info->disabled) {
+        out->fields = CUI_BUTTON_PAINT_FOREGROUND;
+        out->value.paint.foreground = (cui_color){255, 255, 255, 255};
+    }
+}`;
+ if(mode===0)return `${heading}
+
+bool run_button(cui_context *ui, cui_id id, const cui_theme *theme) {
+    cui_background normal, hover;
+    if (!make_fill(&normal, false) || !make_fill(&hover, true)) return false;
+    return cui_button_surface_ex_v2(ui, id, theme, cui_string("Run action"),
+        (cui_button_options){.design_size = ${design}, .disabled = ${disabled}},
+        (cui_button_surface_v2_options){
+            .styles.instance = white_label,
+            .backgrounds = {.normal = &normal, .hovered = &hover}, .focus_mode = ${focus},
+        }, NULL);
+}`;
+ return `${heading}
+
+/* The owner supplies selected and handles controlled changes in behavior.
+ * Allocate and zero workspace once, then reuse it between frames. */
+bool draw_views(cui_context *ui, const cui_theme *theme, bool selected[3],
+                cui_button_group_options behavior,
+                cui_button_group_surface_v2_workspace *workspace) {
+    cui_background normal, selected_fill;
+    if (!make_fill(&normal, false) || !make_fill(&selected_fill, true)) return false;
+    const cui_button_group_styled_item items[] = {
+        {.id = cui_id_from(ui, "day"), .label = {"Day", 3}},
+        {.id = cui_id_from(ui, "week"), .label = {"Week", 4}},
+        {.id = cui_id_from(ui, "month"), .label = {"Month", 5}},
+    };
+    const cui_button_backgrounds brush = {.normal = &normal, .selected = &selected_fill};
+    const cui_button_backgrounds brushes[] = {brush, brush, brush};
+    const cui_button_surface_styles style = {.instance = white_label};
+    const cui_button_surface_styles styles[] = {style, style, style};
+    behavior.vertical = ${mode===3};
+    behavior.multiple = ${mode===2};
+    behavior.disabled = ${disabled};
+    return cui_button_group_surface_ex_v2(ui, cui_id_from(ui, "views"), theme,
+        items, selected, 3, workspace,
+        (cui_button_group_style_options){.behavior = behavior, .design_size = ${design}},
+        (cui_button_group_surface_v2_options){
+            .styles = styles, .backgrounds = brushes, .focus_mode = ${focus},
+        }, NULL);
+}`;
+}
 export function selectedUsage(name, mode, size = 3, disabled = false, focusMode = 0, shadows = false) {
  const design = sizes[size] || 'CUI_DESIGN_BASE';
  if (name === 'Input' && mode === 9) return `#include <cui/cui_components.h>

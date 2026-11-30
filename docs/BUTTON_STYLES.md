@@ -511,7 +511,8 @@ replaces only the root fill, using the final box and its resolved corners.
 Activation uses the existing synchronous callback and boolean result.
 
 Use `cui_button_group_surface_ex_v2` for joined immediate C segments.
-Retained builders and the Canvas gallery currently use their existing
-background color APIs. The headless Button test checks state precedence,
-legacy fallbacks, callback lifetimes and actual software gradient pixels.
+Retained builders use their existing solid paint APIs. The Canvas gallery
+offers a **Gradient fills** control with copyable immediate C usage. The
+headless Button test checks state precedence, legacy fallbacks, callback
+lifetimes and actual software gradient pixels.
 [Joined background example](BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons)

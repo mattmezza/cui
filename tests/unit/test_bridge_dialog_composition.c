@@ -566,6 +566,81 @@ static cui_bridge_app *create_app(uint32_t max_events) {
     return app;
 }
 
+static void expect_text_view_selection(cui_bridge_app *app, cui_bridge_node view,
+                                       cui_str expected) {
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && same_node(event.node, view));
+    assert(strlen(text) == expected.length);
+    assert(!expected.length || memcmp(text, expected.data, expected.length) == 0);
+}
+
+static void test_text_view_escape(void) {
+    cui_bridge_app *app = create_app(0);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Read terms");
+    cui_bridge_node dialog = make_node(app, root, CUI_BRIDGE_DIALOG, "Terms");
+    cui_bridge_dialog_config_v1 config = {.width = 340, .height = 220};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    cui_bridge_node body = make_slot(app, dialog, CUI_BRIDGE_DIALOG_BODY_V1, "body");
+    cui_bridge_node view = make_node(app, body, CUI_BRIDGE_TEXT_VIEW, "terms-document");
+    assert(cui_bridge_set_visual_size(app, view, 240, 100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, view, "Read the [privacy policy](https://example.com).") ==
+           CUI_BRIDGE_OK);
+    cui_text_view_state *state = &app->nodes[view.slot].text_view->state;
+    step(app);
+    click(app, trigger);
+    next_event(app, trigger, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, dialog, true);
+    cui_focus(app->ui, app->nodes[view.slot].id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(state->anchor == 0 && state->cursor == state->text_length && state->cursor > 0);
+    expect_text_view_selection(app, view, cui_text_view_rendered_text(state));
+    for (unsigned press = 0; press < 2; ++press) {
+        assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+               CUI_BRIDGE_OK);
+    }
+    step(app);
+    assert(is_open(app, dialog) && state->anchor == state->cursor);
+    assert(cui_focused(app->ui) == app->nodes[view.slot].id);
+    expect_text_view_selection(app, view, (cui_str){0});
+    expect_empty(app);
+
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    assert(!is_open(app, dialog));
+    close_notice(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_ESCAPE_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(cui_focused(app->ui) == app->nodes[trigger.slot].id);
+    expect_empty(app);
+
+    set_open(app, dialog, true);
+    cui_focus(app->ui, app->nodes[view.slot].id);
+    assert(cui_text_view_select(state, 0, state->text_length));
+    step(app);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &count);
+    cui_id link = 0;
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].role == CUI_ROLE_LINK)
+            link = semantics[i].id;
+    assert(link);
+    assert(cui_queue_accessibility_action(app->ui, link, CUI_ACCESSIBILITY_FOCUS));
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    assert(!is_open(app, dialog));
+    close_notice(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_ESCAPE_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 1);
+    assert(state->anchor == 0 && state->cursor == state->text_length);
+    assert(cui_focused(app->ui) == app->nodes[trigger.slot].id);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void expect_panel_style(cui_bridge_rect panel, cui_color fill, cui_color border,
                                float radius, float stroke, size_t shadows) {
     bool painted = false, edged = false;
@@ -1096,6 +1171,7 @@ static void test_composed_choice_shadows(void) {
 }
 
 int main(void) {
+    test_text_view_escape();
     test_composed_choice_shadows();
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");

@@ -8,6 +8,9 @@
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
 /* Remove current scope semantics without transferring focus. */
 bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
+/* Retain Escape for the next input pass only when the open, nonmodal scope's
+ * own semantic has focus. A disabled policy passes Escape to the ancestor. */
+void cui_core_focus_scope_own_escape_when_focused(cui_context *, cui_id scope, bool enabled);
 /* Align a held legacy Space with locally ordered keyboard focus. A zero
  * replacement disarms it. Pointer and key-release-policy state stay separate. */
 void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replacement);

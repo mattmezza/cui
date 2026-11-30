@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_text_view.h"
+#include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
 #include "cui/cui_components.h"
 #include <math.h>
@@ -258,7 +259,7 @@ bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
                         changed |= cui_text_view_select(m->members[j].state, 0,
                                                         m->members[j].state->text_length);
                 handled = true;
-            } else if (e->key == CUI_KEY_ESCAPE) {
+            } else if (e->key == CUI_KEY_ESCAPE && cui_event_target(ui, i) == m->owner) {
                 cui_text_view_selection_clear(m);
                 changed = handled = true;
             }
@@ -269,6 +270,17 @@ bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
     if (changed)
         cui_invalidate(ui);
     return changed;
+}
+static bool cui_text_view_shared_selection_has_text(const cui_text_view_selection *m, cui_id id) {
+    if (!m || !m->active || m->owner != id)
+        return false;
+    for (size_t i = 0; i < m->count; ++i) {
+        const cui_text_view_selection_member *member = &m->members[i];
+        if (member->enabled && member->scope == m->scope &&
+            member->state->anchor != member->state->cursor)
+            return true;
+    }
+    return false;
 }
 static void cui_text_view_project_pointer(cui_id id, cui_text_view_state *s,
                                           cui_text_view_table_mode mode, float x, float y) {
@@ -400,7 +412,8 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                                                      : cui_text_view_next(text, s->cursor);
                 (void)cui_text_view_select(s, e->modifiers & CUI_MOD_SHIFT ? s->anchor : at, at);
                 handled = true;
-            } else if (e->key == CUI_KEY_ESCAPE && s->anchor != s->cursor) {
+            } else if (e->key == CUI_KEY_ESCAPE && cui_event_target(ui, i) == id &&
+                       s->anchor != s->cursor) {
                 (void)cui_text_view_select(s, s->cursor, s->cursor);
                 handled = true;
             }
@@ -1003,7 +1016,7 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
                 .table_actions_height = o.table_actions ? o.table_actions_height : 0},
             cui_text_view_core_measure, ui) != CUI_TEXT_VIEW_OK)
         return false;
-    if (!cui_begin_focus_scope(ui, id, false))
+    if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return false;
     (void)cui_interact(ui, id, CUI_ROLE_GROUP, cui_text_view_rendered_text(s), o.disabled, false,
                        0);
@@ -1124,6 +1137,11 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
         cui_text_view_paint(ui, id, theme, s, style, o, viewport, dispatch);
     s->secondary_link = links.next_secondary;
     cui_end_box(ui);
+    cui_core_focus_scope_own_escape_when_focused(
+        ui, id,
+        o.selectable && !o.disabled &&
+            (s->anchor != s->cursor ||
+             cui_text_view_shared_selection_has_text(o.shared_selection, id)));
     cui_end_focus_scope(ui);
     if (cui_text_view_advance(s, o.dt))
         cui_invalidate(ui);

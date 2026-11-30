@@ -2288,7 +2288,8 @@ static void shared_selection_frame(cui_context *ui, fixture *a, fixture *b,
                                    cui_text_view_selection *manager,
                                    cui_text_view_options options) {
     assert(cui_begin_frame(ui, 400, 300, .016f));
-    assert(cui_begin_focus_scope(ui, 900, false));
+    assert(cui_begin_focus_scope(ui, 899, true));
+    assert(cui_begin_focus_scope_v1(ui, 900, (cui_focus_scope_options_v1){.pass_escape = true}));
     (void)cui_text_view_selection_update(ui, manager, options);
     cui_theme theme = cui_theme_light();
     options.shared_selection = manager;
@@ -2296,6 +2297,7 @@ static void shared_selection_frame(cui_context *ui, fixture *a, fixture *b,
     assert(cui_text_view(ui, 77, &theme, &a->state, options));
     assert(cui_text_view(ui, 78, &theme, &b->state, options));
     cui_end_box(ui);
+    cui_end_focus_scope(ui);
     cui_end_focus_scope(ui);
     (void)cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
@@ -2346,6 +2348,37 @@ static void test_shared_multi_click(void) {
                                             &length) == CUI_TEXT_VIEW_OK);
         assert(!strcmp(copy, count == 2 ? "**first**" : "**first** word"));
     }
+    /* A shared selection can remain active even with an empty range in its owner. */
+    cui_rect other = b.state.viewport;
+    assert(cui_text_view_selection_project(&manager, 900, other.x, other.y + 5, other.x + other.w,
+                                           other.y + 5));
+    assert(manager.owner == 77 && a.state.anchor == a.state.cursor &&
+           b.state.anchor != b.state.cursor);
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    const cui_event escape = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE};
+    assert(cui_queue_event(ui, escape));
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    assert(cui_event_target(ui, 0) == 77 && cui_event_consumed(ui, 0));
+    assert(!manager.active && b.state.anchor == b.state.cursor);
+    assert(cui_queue_event(ui, escape));
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    assert(cui_event_target(ui, 0) == 899 && !cui_event_consumed(ui, 0));
+
+    /* A plain click starts the manager's projection without selecting a glyph. */
+    cui_event click = {.type = CUI_EVENT_POINTER_DOWN,
+                       .x = a.state.viewport.x + .1f,
+                       .y = a.state.viewport.y + 5,
+                       .pointer_button = CUI_POINTER_PRIMARY};
+    assert(cui_queue_event(ui, click));
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    click.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, click));
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    assert(manager.active && manager.owner == 77 && a.state.anchor == a.state.cursor &&
+           b.state.anchor == b.state.cursor);
+    assert(cui_queue_event(ui, escape));
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    assert(cui_event_target(ui, 0) == 899 && !cui_event_consumed(ui, 0));
     cui_destroy(ui);
 }
 static void test_shared_selection_events(void) {

@@ -1329,6 +1329,10 @@ Use `cui_root_dialog_open_composed_v1` for Root-managed six-slot Dialogs and
 AlertDialogs in styled C. Keep the borrowed descriptor and layout until Root
 observes closure and the frame ends. See
 `docs/ROOT.md#mount-a-composed-dialog-or-alertdialog`.
+In an embedded TextView, Escape first clears a focused document's selection.
+After that frame, another Escape reaches the enclosing surface. To group shared
+views inside a surface, pass Escape through the application's structural scope.
+See `docs/TEXT_VIEW.md#escape-inside-a-surface`.
 For retained C, use `cui_bridge_dialog_configure_v1`,
 `cui_bridge_dialog_slot_create_v1` and `cui_bridge_dialog_set_action_v1` between
 steps. A typed Footer Button queues a click and, by default, an owner CLOSE.

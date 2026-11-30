@@ -31,6 +31,10 @@ This is partial GPUI Kit 0.7.1 parity. Remaining scope includes dialog backdrop 
 
 For a child such as a command palette that handles Escape first, set `no_escape_dismiss` on its surface. Let the child consume Escape while clearing its query; on its empty-query cancel callback, call `cui_surface_request_close`. The next submission applies the decision callback and restores focus before registering modal content. Begin-phase dismissal cannot inspect event consumption that occurs later in child rendering.
 
+An embedded TextView keeps Escape while the focused document has a selection.
+After it clears the selection, a fresh Escape reaches the surface through the
+usual dismissal policy. [TextView focus and shared selection](TEXT_VIEW.md#escape-inside-a-surface)
+
 ## Sheet motion
 
 Set `options.sheet_animation_seconds = 0.22f` to slide a sheet in and out from its configured edge. The default zero keeps immediate behavior. Motion reads `cui_frame_time(ui)`, which advances from the delta passed to `cui_begin_frame`; continue scheduling invalidated frames. `cui_surface_current_geometry` reports the moving bounds. Resize controls appear once entry completes.

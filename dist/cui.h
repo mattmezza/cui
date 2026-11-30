@@ -1573,6 +1573,9 @@ void cui_core_set_edit_caret_suspended(cui_context *, bool);
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
 /* Remove current scope semantics without transferring focus. */
 bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
+/* Retain Escape for the next input pass only when the open, nonmodal scope's
+ * own semantic has focus. A disabled policy passes Escape to the ancestor. */
+void cui_core_focus_scope_own_escape_when_focused(cui_context *, cui_id scope, bool enabled);
 /* Align a held legacy Space with locally ordered keyboard focus. A zero
  * replacement disarms it. Pointer and key-release-policy state stay separate. */
 void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replacement);
@@ -8729,7 +8732,7 @@ typedef struct {
 typedef struct {
     cui_id id, escape_trigger;
     size_t parent;
-    bool modal, active, pass_escape;
+    bool modal, active, pass_escape, escape_self_only;
 } cui_core_focus_scope;
 typedef struct {
     size_t node, offset, count, budget;
@@ -9567,9 +9570,12 @@ static bool cui_core_scope_contains(const cui_core_focus_scope *scopes, size_t c
     }
     return false;
 }
+static bool cui_core_scope_passes_escape(const cui_core_focus_scope *scope, cui_id focus) {
+    return scope->pass_escape || (scope->escape_self_only && scope->id != focus);
+}
 static bool cui_core_escape_owner(const cui_context *ui, size_t scope) {
     const cui_core_focus_scope *scopes = ui->previous_focus_scopes;
-    return scopes[scope].active && !scopes[scope].pass_escape &&
+    return scopes[scope].active && !cui_core_scope_passes_escape(&scopes[scope], ui->focus) &&
            cui_core_scope_contains(scopes, scope, ui->previous_top_modal);
 }
 static cui_id cui_core_escape_target(const cui_context *ui) {
@@ -9582,7 +9588,7 @@ static cui_id cui_core_escape_target(const cui_context *ui) {
                 break;
             }
     size_t owner = focused_scope;
-    while (owner != SIZE_MAX && scopes[owner].pass_escape)
+    while (owner != SIZE_MAX && cui_core_scope_passes_escape(&scopes[owner], ui->focus))
         owner = scopes[owner].parent;
 
     if (ui->focus)
@@ -15990,6 +15996,15 @@ bool cui_begin_focus_scope_v1(cui_context *ui, cui_id id, cui_focus_scope_option
     if (options.modal && active)
         ui->top_modal = n;
     return true;
+}
+void cui_core_focus_scope_own_escape_when_focused(cui_context *ui, cui_id id, bool enabled) {
+    if (!cui_core_active(ui) || !ui->focus_depth)
+        return;
+    cui_core_focus_scope *scope = &ui->focus_scopes[ui->focus_stack[ui->focus_depth - 1]];
+    if (scope->id != id || scope->modal || scope->escape_trigger)
+        return;
+    scope->pass_escape = !enabled;
+    scope->escape_self_only = true;
 }
 void cui_end_focus_scope(cui_context *ui) {
     if (!cui_core_active(ui))

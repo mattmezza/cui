@@ -1281,7 +1281,7 @@ API: `cui_table_begin`, `cui_table_begin_row_ex`, `cui_table_begin_row_checked`,
 
 **State:** Caller retains state and all source/rendered/layout workspace buffers.
 
-**Interaction:** cui_text_view_link_fn observes admitted link activations with input evidence. on_link/open_url keep their original navigation contracts. on_reveal requests host scrolling in Fit mode.
+**Interaction:** cui_text_view_link_fn observes admitted link activations with input evidence. on_link/open_url keep their original navigation contracts. on_reveal requests host scrolling in Fit mode. In a surface, a focused TextView clears its selection on Escape. After that frame, another Escape reaches the surface.
 
 **Usage:** Initialize bounded workspace, set text on changes, then submit each frame. Copy the callback-borrowed URI into bounded storage for deferred use.
 

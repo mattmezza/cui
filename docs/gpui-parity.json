@@ -192,6 +192,7 @@
         "tests/unit/test_root_dialog_composition.c",
         "tests/unit/test_surface.c",
         "tests/unit/test_dialog_composition_actions.c",
+        "tests/unit/test_bridge_dialog_composition.c",
         "tests/web/test_browser.py"
       ],
       "status": "tested",
@@ -8226,6 +8227,15 @@
           ]
         },
         {
+          "name": "Escape with an embedded TextView",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Headless retained C verifies selection clearing, one owner per input batch, typed keyboard close and trigger focus return."
+        },
+        {
           "name": "title/description/action slots",
           "status": "tested",
           "evidence": [
@@ -12351,7 +12361,8 @@
       "public_header": "include/cui/cui_text_view.h",
       "sample": null,
       "tests": [
-        "tests/unit/test_text_view.c"
+        "tests/unit/test_text_view.c",
+        "tests/unit/test_bridge_dialog_composition.c"
       ],
       "status": "tested",
       "platforms": {
@@ -12376,6 +12387,15 @@
           "evidence": [
             "tests/unit/test_text_view.c"
           ]
+        },
+        {
+          "name": "selection-aware Escape routing in composed surfaces",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/unit/test_bridge_dialog_composition.c"
+          ],
+          "scope": "Headless Styled C covers an active shared selection outside its owner. Retained C covers an empty selection and focused link routing to the parent."
         },
         {
           "name": "admitted typed link activations and cancelled secondary capture",

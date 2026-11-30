@@ -4,7 +4,7 @@
 
 | Entry point | Ownership and timing | Problem |
 | --- | --- | --- |
-| Styled `cui_text_view` and `cui_text_view_events` | The caller owns the selection and workspace. A focused document collapses its selection synchronously during submission and consumes that key. Link callbacks and their borrowed evidence use the existing link action path. | The structural scope owns Escape even with a collapsed selection or focus on an inner link or action. |
+| Styled `cui_text_view` and `cui_text_view_with_link_events` | The caller owns the selection and workspace. A focused document collapses its selection synchronously during submission and consumes that key. Link callbacks and their borrowed evidence use the existing link action path. | The structural scope owns Escape even with a collapsed selection or focus on an inner link or action. |
 | Optional shared selection | The application owns the manager and registered member storage. Its update reduces input once before painting members and can clear an active selection spanning multiple documents. | The document scope needs to preserve the active manager's turn to handle Escape. Empty shared views need a route to the surface through a passing application scope. |
 | Retained C TextView | The bridge owns document and selection storage and queues its existing Change when a submission changes the selection endpoints. | It uses the same Styled scope and can block its composed Dialog or Sheet. |
 | Composed surfaces | The parent reduces Escape before child submission, with a single target per event selected from the completed frame's scopes. Resolved dismissal and trigger restoration use existing state, policy and evidence. | A parent cannot recover an event that was routed to a child scope and went unhandled. |
@@ -14,7 +14,7 @@
 Keep the TextView scope for pointer selection, focus ancestry and descendant
 actions. Record a private Escape policy before ending the scope. An enabled,
 selectable TextView with a nonempty selection owns Escape only if the document
-itself has focus at routing time. An active shared selection can also claim
+itself has focus at routing time. A nonempty shared selection can also claim
 Escape when its owning document has focus. A collapsed selection or a focused
 child link or action leaves the enclosing surface free to handle Escape. An
 application scope grouping shared views can explicitly pass Escape with the

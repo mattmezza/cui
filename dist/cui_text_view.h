@@ -3461,6 +3461,23 @@ cui_text_view_error cui_text_view_selection_copy(const cui_text_view_selection *
 /* SPDX-License-Identifier: MIT */
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_FOCUS_ENTRY_INTERNAL_H
+#define CUI_FOCUS_ENTRY_INTERNAL_H
+
+/* Select among the current scope's eligible Tab stops submitted at or after
+ * first_semantic. Run after submitting the content and before layout. */
+bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
+/* Remove current scope semantics without transferring focus. */
+bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
+/* Retain Escape for the next input pass only when the open, nonmodal scope's
+ * own semantic has focus. A disabled policy passes Escape to the ancestor. */
+void cui_core_focus_scope_own_escape_when_focused(cui_context *, cui_id scope, bool enabled);
+/* Align a held legacy Space with locally ordered keyboard focus. A zero
+ * replacement disarms it. Pointer and key-release-policy state stay separate. */
+void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replacement);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_LAYOUT_BOUNDS_INTERNAL_H
 #define CUI_LAYOUT_BOUNDS_INTERNAL_H
 
@@ -3734,7 +3751,7 @@ bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
                         changed |= cui_text_view_select(m->members[j].state, 0,
                                                         m->members[j].state->text_length);
                 handled = true;
-            } else if (e->key == CUI_KEY_ESCAPE) {
+            } else if (e->key == CUI_KEY_ESCAPE && cui_event_target(ui, i) == m->owner) {
                 cui_text_view_selection_clear(m);
                 changed = handled = true;
             }
@@ -3745,6 +3762,17 @@ bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
     if (changed)
         cui_invalidate(ui);
     return changed;
+}
+static bool cui_text_view_shared_selection_has_text(const cui_text_view_selection *m, cui_id id) {
+    if (!m || !m->active || m->owner != id)
+        return false;
+    for (size_t i = 0; i < m->count; ++i) {
+        const cui_text_view_selection_member *member = &m->members[i];
+        if (member->enabled && member->scope == m->scope &&
+            member->state->anchor != member->state->cursor)
+            return true;
+    }
+    return false;
 }
 static void cui_text_view_project_pointer(cui_id id, cui_text_view_state *s,
                                           cui_text_view_table_mode mode, float x, float y) {
@@ -3876,7 +3904,8 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                                                      : cui_text_view_next(text, s->cursor);
                 (void)cui_text_view_select(s, e->modifiers & CUI_MOD_SHIFT ? s->anchor : at, at);
                 handled = true;
-            } else if (e->key == CUI_KEY_ESCAPE && s->anchor != s->cursor) {
+            } else if (e->key == CUI_KEY_ESCAPE && cui_event_target(ui, i) == id &&
+                       s->anchor != s->cursor) {
                 (void)cui_text_view_select(s, s->cursor, s->cursor);
                 handled = true;
             }
@@ -4479,7 +4508,7 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
                 .table_actions_height = o.table_actions ? o.table_actions_height : 0},
             cui_text_view_core_measure, ui) != CUI_TEXT_VIEW_OK)
         return false;
-    if (!cui_begin_focus_scope(ui, id, false))
+    if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return false;
     (void)cui_interact(ui, id, CUI_ROLE_GROUP, cui_text_view_rendered_text(s), o.disabled, false,
                        0);
@@ -4600,6 +4629,11 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
         cui_text_view_paint(ui, id, theme, s, style, o, viewport, dispatch);
     s->secondary_link = links.next_secondary;
     cui_end_box(ui);
+    cui_core_focus_scope_own_escape_when_focused(
+        ui, id,
+        o.selectable && !o.disabled &&
+            (s->anchor != s->cursor ||
+             cui_text_view_shared_selection_has_text(o.shared_selection, id)));
     cui_end_focus_scope(ui);
     if (cui_text_view_advance(s, o.dt))
         cui_invalidate(ui);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A focused TextView inside a surface clears its selection on Escape. After
+  that frame, another Escape reaches the surface. Escape also reaches the
+  surface when focus is on an embedded link or action.
+
 - Horizontal ButtonGroups can wrap into joined rows in immediate C, retained C
   and the WASM gallery. A retained group can style its own background, border,
   padding, corners and shadows independently of its Buttons.

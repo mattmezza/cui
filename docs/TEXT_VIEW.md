@@ -381,6 +381,24 @@ Mouse multi-click selection now uses the pinned source character classes and 128
 The website's Markdown example starts with a visible fenced C code block, then shows emphasis, a link, lists, a quote and a table. Select **Scrollable** to constrain the document viewport, or switch **TextView format** to HTML or plain text. Fenced code is parsed and rendered in monospace with the theme's code background; it is separate from the website's copyable C usage excerpt.
 
 
+## Escape inside a surface
+
+If the presented TextView has a selection and the document itself has focus,
+Escape collapses the selection. Once that frame is submitted, another Escape
+reaches the enclosing Dialog, Sheet or Popover and follows its dismissal policy.
+When a link or embedded action has focus, Escape follows the surrounding scope.
+Multiple Escapes routed to the same selected document in one input batch can
+clear it once. They keep their original target for the duration of that batch.
+This also applies to a retained C TextView mounted inside a composed surface.
+
+If you group shared-selection documents within a surface, open the application
+group with `cui_begin_focus_scope_v1(ui, group_id,
+(cui_focus_scope_options_v1){.pass_escape = true})`. Call
+`cui_text_view_selection_update` before submitting the views as usual. The
+manager can clear a nonempty shared selection when its owning document has
+focus, even if the selected text is in another member.
+Once selection clears, the group lets Escape reach the surface.
+
 ## Stream motion policy
 
 The frozen `crates/base/src/text/stream_fade.rs` at commit

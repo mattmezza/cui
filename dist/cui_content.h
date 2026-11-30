@@ -560,9 +560,18 @@ typedef struct {
     bool (*resolve)(cui_rect, cui_size, cui_rect, float, cui_popover_position, cui_rect *);
 } cui_hover_card_placement;
 
+typedef enum {
+    CUI_HOVER_CARD_UNSCOPED,
+    CUI_HOVER_CARD_FOCUS_SCOPE,
+    CUI_HOVER_CARD_ROUTED_SCOPE
+} cui_hover_card_scope;
+
+bool cui_content_hover_escape(cui_context *, cui_id, const cui_event *, size_t,
+                              cui_hover_card_scope);
 bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
                                         cui_str, cui_hover_options, bool, const cui_popover_style *,
-                                        bool, const cui_hover_card_placement *, bool focus_scope);
+                                        bool, const cui_hover_card_placement *,
+                                        cui_hover_card_scope);
 #endif
 
 #include <math.h>
@@ -1660,18 +1669,28 @@ static bool cui_hover_panel_measure_current(const cui_prepaint_info *info, const
     }
     return true;
 }
+bool cui_content_hover_escape(cui_context *ui, cui_id id, const cui_event *events, size_t n,
+                              cui_hover_card_scope scope) {
+    for (size_t i = 0; i < n; ++i) {
+        const cui_event e = events[i];
+        if (e.type != CUI_EVENT_KEY_DOWN || e.key != CUI_KEY_ESCAPE)
+            continue;
+        if (scope != CUI_HOVER_CARD_ROUTED_SCOPE ||
+            (cui_event_target(ui, i) == id && !cui_event_consumed(ui, i) && !e.repeat &&
+             !e.ime_composing && !e.prefer_character_input))
+            return true;
+    }
+    return false;
+}
 static void cui_content_hover_reduce(cui_context *ui, cui_id id, cui_hover_state *state,
-                                     cui_hover_options o, bool card, bool focus_scope) {
+                                     cui_hover_options o, bool card, cui_hover_card_scope scope) {
     size_t n = 0;
     const cui_event *events = cui_frame_events(ui, &n);
-    bool escape = false;
-    for (size_t i = 0; i < n; ++i)
-        if (events[i].type == CUI_EVENT_KEY_DOWN && events[i].key == CUI_KEY_ESCAPE)
-            escape = true;
+    bool escape = cui_content_hover_escape(ui, id, events, n, scope);
     cui_id focused = cui_focused(ui);
     bool inside_focus = false;
     if (card && state->open && focused && focused != o.trigger) {
-        if (focus_scope)
+        if (scope != CUI_HOVER_CARD_UNSCOPED)
             inside_focus = cui_focus_within(ui, id);
         else {
             cui_rect previous = cui_bounds(ui, id), focus_bounds = cui_bounds(ui, focused);
@@ -1863,7 +1882,7 @@ bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state
                  cui_str text, cui_hover_options options) {
     if (!ui || !t || !state)
         return false;
-    cui_content_hover_reduce(ui, id, state, options, false, false);
+    cui_content_hover_reduce(ui, id, state, options, false, CUI_HOVER_CARD_UNSCOPED);
     if (!cui_content_hover_panel(ui, id, t, state, text, options, (cui_hover_panel_spec){0}))
         return false;
     cui_text(ui, text, t->font_size, t->text);
@@ -1875,12 +1894,15 @@ bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_th
                                         cui_hover_options options, bool update_model,
                                         const cui_popover_style *panel, bool text_override,
                                         const cui_hover_card_placement *placement,
-                                        bool focus_scope) {
+                                        cui_hover_card_scope scope) {
     if (!ui || !t || !state)
         return false;
     if (update_model)
-        cui_content_hover_reduce(ui, id, state, options, true, focus_scope);
-    if (focus_scope && (!state->open || !cui_begin_focus_scope(ui, id, false)))
+        cui_content_hover_reduce(ui, id, state, options, true, scope);
+    const bool focus_scope = scope != CUI_HOVER_CARD_UNSCOPED;
+    const cui_focus_scope_options_v1 focus = {
+        .escape_trigger = scope == CUI_HOVER_CARD_ROUTED_SCOPE ? options.trigger : 0};
+    if (focus_scope && (!state->open || !cui_begin_focus_scope_v1(ui, id, focus)))
         return false;
     cui_hover_panel_measure measure = {0};
     cui_hover_panel_spec spec = {
@@ -1908,7 +1930,7 @@ bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_th
 bool cui_begin_hover_card(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
                           cui_str name, cui_hover_options options) {
     return cui_content_begin_hover_card_model(ui, id, t, state, name, options, true, NULL, false,
-                                              NULL, false);
+                                              NULL, CUI_HOVER_CARD_UNSCOPED);
 }
 void cui_end_hover_card(cui_context *ui) {
     cui_end_box(ui);
@@ -2038,7 +2060,7 @@ cui_hover_event_result cui_tooltip_present_v1(cui_context *ui, cui_id id, const 
         return (cui_hover_event_result){0};
     bool previous = state->open;
     uint64_t frame = cui_frame_sequence(ui);
-    cui_content_hover_reduce(ui, id, state, options, false, false);
+    cui_content_hover_reduce(ui, id, state, options, false, CUI_HOVER_CARD_UNSCOPED);
     bool admitted = state->open && cui_tooltip_composed_panel(ui, id, theme, state, options, p,
                                                               cui_tooltip_description(p), NULL);
     return cui_content_hover_observe(ui, id, frame, previous, state->open, admitted, handler);

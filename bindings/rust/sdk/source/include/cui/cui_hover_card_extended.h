@@ -96,6 +96,13 @@ cui_hover_card_extended_result cui_begin_hover_card_present_v1(
 cui_hover_card_extended_result cui_begin_hover_card_focus_v1(
     cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str name, cui_hover_options,
     const cui_hover_card_presentation_v1 *, cui_hover_card_contact *, cui_hover_handler);
+/* As focus_v1, with Escape owned by the previously submitted card scope. The
+ * trigger can keep focus inside an enclosing dialog. Only addressed,
+ * unconsumed, non-repeated Escape outside IME/character input can close the
+ * card. The observation does not consume Escape. Pair with the same end. */
+cui_hover_card_extended_result cui_begin_hover_card_routed_focus_v1(
+    cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str name, cui_hover_options,
+    const cui_hover_card_presentation_v1 *, cui_hover_card_contact *, cui_hover_handler);
 void cui_end_hover_card_focus_v1(cui_context *);
 #ifdef __cplusplus
 }

@@ -11,7 +11,16 @@ typedef struct {
     bool (*resolve)(cui_rect, cui_size, cui_rect, float, cui_popover_position, cui_rect *);
 } cui_hover_card_placement;
 
+typedef enum {
+    CUI_HOVER_CARD_UNSCOPED,
+    CUI_HOVER_CARD_FOCUS_SCOPE,
+    CUI_HOVER_CARD_ROUTED_SCOPE
+} cui_hover_card_scope;
+
+bool cui_content_hover_escape(cui_context *, cui_id, const cui_event *, size_t,
+                              cui_hover_card_scope);
 bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
                                         cui_str, cui_hover_options, bool, const cui_popover_style *,
-                                        bool, const cui_hover_card_placement *, bool focus_scope);
+                                        bool, const cui_hover_card_placement *,
+                                        cui_hover_card_scope);
 #endif

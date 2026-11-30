@@ -658,7 +658,7 @@ for(const [id,label,choices] of [
  ['date-appearance','DatePicker trigger appearance',[['0','Outline'],['1','Minimal']]],
  ['tooltip-preview','Tooltip example',[['0','Text'],['1','Text and shortcut'],['2','Custom content'],['3','Managed group']]],
  ['hover-policy','HoverCard dismissal',[['0','Legacy hover/focus'],['1','Tap toggle · conservative outside tap'],['2','Tap toggle · outside release']]],
- ['hover-preview','HoverCard content',[['0','Compact profile'],['1','Wrapped bio'],['2','Near bottom edge'],['3','Profile action']]],
+ ['hover-preview','HoverCard content',[['0','Compact profile'],['1','Wrapped bio'],['2','Near bottom edge'],['3','Profile action'],['4','Profile in a dialog']]],
  ['hover-appearance','HoverCard panel style',[['0','Legacy panel'],['1','Themed panel'],['2','Bare panel'],['3','Custom panel']]],
  ['hover-anchor','HoverCard panel anchor',[['0','Auto flip'],...hoverCardAnchors.map(([,name],i)=>[String(i+1),name])]],
  ['spinner-size','Spinner size',[['12','Extra small · 12px'],['14','Small · 14px'],['16','Medium · 16px'],['24','Large · 24px'],['64','Custom · 64px']]],

@@ -22,7 +22,7 @@ typedef struct {
     unsigned calls, children, passive;
     bool omit, missing, consume_before, consume_after, disabled_trigger, legacy, no_handler;
     bool keyboard, fill_resource, modal;
-    bool scoped, portaled_child, overlapping_outsider;
+    bool scoped, routed, portaled_child, overlapping_outsider;
     cui_id focus_at_change;
 } fixture;
 static cui_semantic semantic(cui_context *ui, cui_id id) {
@@ -109,7 +109,11 @@ static void frame(fixture *f) {
                     f->presentation ? *f->presentation : (cui_hover_card_presentation_v1){0};
                 presentation.input = f->policy;
                 presentation.release = f->release;
-                if (f->scoped)
+                if (f->routed)
+                    f->result = cui_begin_hover_card_routed_focus_v1(
+                        f->ui, 42, &theme, &f->state, cui_string("Details"), f->options,
+                        &presentation, f->no_contact ? NULL : &f->contact, handler);
+                else if (f->scoped)
                     f->result = cui_begin_hover_card_focus_v1(
                         f->ui, 42, &theme, &f->state, cui_string("Details"), f->options,
                         &presentation, f->no_contact ? NULL : &f->contact, handler);
@@ -891,6 +895,44 @@ static void overlap_focus(void) {
         cui_destroy(f.ui);
     }
 }
+static void routed_escape(void) {
+    for (unsigned tap_mode = 0; tap_mode < 2; tap_mode++) {
+        fixture f = create();
+        f.scoped = f.routed = true;
+        if (tap_mode)
+            opened(&f);
+        else {
+            f.policy.mode = CUI_HOVER_CARD_DESKTOP_HOVER;
+            f.policy.outside_tap = false;
+            f.options.open_delay = 0;
+            frame(&f);
+            cui_focus(f.ui, 41);
+            frame(&f);
+            assert(f.state.open && f.calls == 1);
+        }
+        cui_focus(f.ui, 43);
+        const cui_event escape = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE};
+        const cui_event ignored[] = {
+            escape,
+            {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .repeat = true},
+            {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .ime_composing = true},
+            {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .prefer_character_input = true}};
+        for (size_t i = 0; i < sizeof ignored / sizeof ignored[0]; ++i) {
+            f.consume_before = i == 0;
+            assert(cui_queue_event(f.ui, ignored[i]));
+            frame(&f);
+            assert(f.state.open && cui_focused(f.ui) == 43 && f.calls == 1);
+        }
+        assert(cui_queue_event(f.ui, escape) && cui_queue_event(f.ui, escape));
+        frame(&f);
+        assert(!f.state.open && cui_focused(f.ui) == 41 && f.focus_at_change == 41 && f.calls == 2);
+        assert(!cui_event_consumed(f.ui, 0) && !cui_event_consumed(f.ui, 1));
+        assert(!semantic(f.ui, 41).details.expanded && !semantic(f.ui, 43).id);
+        frame(&f);
+        assert(!f.state.open && f.calls == 2);
+        cui_destroy(f.ui);
+    }
+}
 int main(void) {
     anchored_panel();
     styled_panel();
@@ -904,5 +946,6 @@ int main(void) {
     desktop_parity();
     focus_scope();
     overlap_focus();
+    routed_escape();
     return 0;
 }

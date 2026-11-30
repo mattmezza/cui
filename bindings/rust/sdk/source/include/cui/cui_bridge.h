@@ -3270,7 +3270,8 @@ enum {
     CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1 = 1u << 2,
     CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1 = 1u << 3,
     CUI_BRIDGE_HOVER_CARD_OUTSIDE_TAP_V1 = 1u << 4,
-    CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1 = 1u << 5
+    CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1 = 1u << 5,
+    CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1 = 1u << 6
 };
 typedef struct {
     uint32_t flags, anchor; /* CUI_BRIDGE_POPOVER_* anchor, zero in automatic placement. */
@@ -3293,7 +3294,9 @@ typedef struct {
  * OUTSIDE_TAP requires a matched primary outside tap with less than 8 logical
  * pixels of movement. RAW_RELEASE accepts an unconsumed primary release outside
  * the prior panel. Submit after relevant input consumers. Neither policy captures
- * or consumes input. Disabled and Escape close. Configuration and anchor changes
+ * or consumes input. Disabled and Escape close. ROUTED_ESCAPE requires
+ * FOCUS_SCOPE and observes only unconsumed, non-repeated Escape addressed to
+ * the card outside IME/character input. Configuration and anchor changes
  * clear pending contact. The existing Change reports applied open/closed state.
  * Configuration and removal queue no event. */
 CUI_BRIDGE_API cui_bridge_status

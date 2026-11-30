@@ -184,6 +184,9 @@ for desktop placement, delay, panel style and focus. See the compiling example
 in `bindings/bridge/examples/hover_card.c`. Enable tap mode on a preceding
 Button anchor with `CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1`. Run the example
 with `--tap` and read the same guide for the two outside policies.
+Inside a dialog, opt into `cui_begin_hover_card_routed_focus_v1`, or
+`CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1` with the retained focus-scope flag.
+See `docs/HOVER_CARD_EXTENDED.md#dismiss-a-card-before-its-parent-dialog`.
 For Popover focus and trigger semantics, read `docs/POPOVER_ANCHORS.md`.
 Use `cui_focus` only on the accepted opening action inside a successful begin,
 then call `cui_popover_link_trigger` with the current begin result after the panel.

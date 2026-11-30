@@ -1168,6 +1168,51 @@ static void test_nested_escape_request(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_retained_hover_card_escape(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .width = 640,
+                                        .height = 480};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node modal = make_node(app, root, CUI_BRIDGE_DIALOG, "Workspace");
+    const cui_bridge_dialog_config_v1 dialog = {
+        .flags = CUI_BRIDGE_DIALOG_CENTERED_V1, .width = 350, .height = 270, .margin = 12};
+    assert(cui_bridge_dialog_configure_v1(app, modal, sizeof dialog, &dialog) == CUI_BRIDGE_OK);
+    cui_bridge_node body;
+    assert(cui_bridge_dialog_slot_create_v1(app, modal, CUI_BRIDGE_DIALOG_BODY_V1, "body", &body) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_node trigger = make_node(app, body, CUI_BRIDGE_BUTTON, "Account");
+    const cui_bridge_node card = make_node(app, body, CUI_BRIDGE_HOVER_CARD, "Profile details");
+    make_node(app, card, CUI_BRIDGE_BUTTON, "View profile");
+    assert(cui_bridge_set_anchor(app, card, trigger) == CUI_BRIDGE_OK);
+    cui_bridge_hover_card_config_v1 config = {.flags = CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1,
+                                              .width = 180};
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    config.flags |= CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1;
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, modal, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_id trigger_id = app->nodes[trigger.slot].id;
+    cui_focus(app->ui, trigger_id);
+    step(app);
+    assert(is_open(app, modal) && is_open(app, card) && cui_focused(app->ui) == trigger_id);
+    expect_card_change(app, card, true);
+    const cui_event escape = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE};
+    assert(cui_queue_event(app->ui, escape) && cui_queue_event(app->ui, escape));
+    step(app);
+    assert(is_open(app, modal) && !is_open(app, card) && cui_focused(app->ui) == trigger_id);
+    expect_card_change(app, card, false);
+    assert(cui_queue_event(app->ui, escape));
+    step(app);
+    assert(!is_open(app, modal) &&
+           take_event(app, modal, CUI_BRIDGE_EVENT_CLOSE, CUI_BRIDGE_SURFACE_CANCELLED));
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_options();
     test_panel_style();
@@ -1177,6 +1222,7 @@ int main(void) {
     test_secondary_trigger();
     test_dismissal_requests();
     test_nested_escape_request();
+    test_retained_hover_card_escape();
     test_hidden_anchor();
     test_remove_open_popover();
     return 0;

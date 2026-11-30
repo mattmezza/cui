@@ -137,6 +137,11 @@ adapter does not hide the old lifecycle diagnostic or grant permission to do it.
 Legacy Escape policy scans globally without filtering consumed/repeated/modified
 keys. This adapter preserves it rather than changing routing. Trigger focus opens;
 HoverCard can hold open for panel hover/contained child focus, Tooltip cannot.
+
+The optional HoverCard focus presenter can route Escape to its own scope
+while its trigger stays focused in a dialog. The observer keeps the same
+applied-model timing and evidence. [Routed HoverCard](HOVER_CARD_EXTENDED.md#dismiss-a-card-before-its-parent-dialog)
+
 Omission does not close model state or retain handlers for a later close.
 The original hover-state/options/text and arbitrary child storage obligations
 remain; users/payloads are callback-borrowed, not retained during pending delay or

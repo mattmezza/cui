@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- An interactive HoverCard can opt into routed Escape in immediate and
+  retained C. The WASM gallery shows dismissal before the parent dialog
+  and focus return to the card trigger.
+
 - DatePicker restores the month or year control when Escape returns to days.
   Consumed and repeated Escape leave the chooser open, and an ignored Escape
   preserves queued preset or date-time edits.

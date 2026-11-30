@@ -2114,8 +2114,9 @@ static void gallery_tooltip_content(cui_context *ui, const cui_theme *theme, cui
     cui_label(ui, theme, cui_string("Find the shortcuts for this workspace."));
 }
 static cui_hover_card_contact card_contact;
+static cui_surface_state card_dialog;
 static int card_policy, card_appearance, card_anchor;
-typedef enum { CARD_PROFILE, CARD_BIO, CARD_EDGE, CARD_ACTIONS } gallery_card_view;
+typedef enum { CARD_PROFILE, CARD_BIO, CARD_EDGE, CARD_ACTIONS, CARD_DIALOG } gallery_card_view;
 static gallery_card_view card_view;
 static unsigned card_changes, card_action;
 static cui_hover_card_extended_result card_result;
@@ -2137,14 +2138,17 @@ void gallery_hover_policy(int policy) {
     }
 }
 void gallery_hover_preview(int preview, int appearance, int anchor) {
-    gallery_card_view next = preview >= CARD_PROFILE && preview <= CARD_ACTIONS
+    gallery_card_view next = preview >= CARD_PROFILE && preview <= CARD_DIALOG
                                  ? (gallery_card_view)preview
                                  : CARD_PROFILE;
     if ((card_view == CARD_EDGE) != (next == CARD_EDGE) ||
-        (card_view == CARD_ACTIONS) != (next == CARD_ACTIONS)) {
+        (card_view == CARD_ACTIONS) != (next == CARD_ACTIONS) ||
+        (card_view == CARD_DIALOG) != (next == CARD_DIALOG)) {
         gallery_card_reset();
         card_action = 0;
     }
+    if (ui && card_view == CARD_DIALOG && next != CARD_DIALOG)
+        cui_overlay_close(ui, &card_dialog.overlay);
     card_view = next;
     card_appearance = appearance >= 0 && appearance <= 3 ? appearance : 0;
     card_anchor = anchor > 0 && anchor <= CUI_POPOVER_RIGHT_CENTER + 1 ? anchor : 0;
@@ -4152,6 +4156,7 @@ int gallery_init(void) {
     cui_menu_tree_init(&menu_tree, cui_id_from(ui, "nested-menu-popup"));
     cui_menu_tree_init(&context_menu, cui_id_from(ui, "context-menu-popup"));
     cui_surface_init(&dialog_surface, cui_id_from(ui, "dialog-surface"), CUI_SURFACE_DIALOG);
+    cui_surface_init(&card_dialog, cui_id_from(ui, "profile-workspace"), CUI_SURFACE_DIALOG);
     cui_surface_init(&nested_surface, cui_id_from(ui, "nested-surface"), CUI_SURFACE_DIALOG);
     cui_surface_init(&alert_dialog_surface, cui_id_from(ui, "alert-dialog-surface"),
                      CUI_SURFACE_ALERT);
@@ -4655,6 +4660,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_overlay_close(ui, &date_time_picker.actions.picker.overlay);
         cui_overlay_close(ui, &trap);
         cui_overlay_close(ui, &dialog_surface.overlay);
+        cui_overlay_close(ui, &card_dialog.overlay);
         cui_overlay_close(ui, &nested_surface.overlay);
         cui_overlay_close(ui, &alert_dialog_surface.overlay);
         cui_overlay_close(ui, &sheet_surface.overlay);
@@ -7205,6 +7211,21 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             next_wake = gallery_tooltip_group(ui, &t, (cui_rect){0, 0, width, height}, disabled);
             break;
         }
+        const cui_rect viewport = {0, 0, width, height};
+        const bool nested = story == 24 && card_view == CARD_DIALOG;
+        const float dialog_width = fminf(width - 24, 370);
+        if (nested) {
+            const cui_id open = cui_id_from(ui, "profile-workspace-trigger");
+            if (cui_button(ui, open, &t, cui_string("Open workspace"), disabled))
+                cui_surface_open(ui, &card_dialog, open);
+            if (!cui_surface_begin(
+                    ui, &t, &card_dialog, cui_string("Profile workspace"), (cui_str){0},
+                    (cui_surface_options){
+                        .viewport = viewport, .width = dialog_width, .height = 225})) {
+                gallery_card_reset();
+                break;
+            }
+        }
         cui_id trigger = cui_id_from(ui, "hover-trigger");
         bool edge = story == 24 && card_view == CARD_EDGE;
         if (edge)
@@ -7215,7 +7236,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         if (edge)
             cui_end_box(ui);
         cui_hover_options options = {.trigger = trigger,
-                                     .viewport = {0, 0, width, height},
+                                     .viewport = viewport,
                                      .side = CUI_POPUP_BELOW,
                                      .width = width > 360 ? 280 : width - 48,
                                      .gap = 8,
@@ -7223,6 +7244,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                      .open_delay = .25f,
                                      .close_delay = .1f,
                                      .disabled = disabled};
+        if (nested)
+            options.width = fminf(options.width, dialog_width - 2 * t.padding);
         if (story == 23) {
             options.width = 0;
             cui_tooltip_presentation_v1 presentation = {
@@ -7236,7 +7259,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "tooltip"), &t, &tooltip_state,
                                          options, presentation, (cui_hover_handler){0});
         } else {
-            bool admitted, scoped = card_view == CARD_ACTIONS;
+            bool admitted, scoped = card_view == CARD_ACTIONS || nested;
             if (!card_policy && !card_appearance && !card_anchor && !scoped)
                 admitted = cui_begin_hover_card(ui, cui_id_from(ui, "hover-card"), &t, &card_state,
                                                 cui_string("Profile details"), options);
@@ -7272,11 +7295,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     cui_box_shadow_from_css(0, 1, 4, 0, (cui_color){0, 0, 0, 44},
                                             CUI_BOX_SHADOW_INSET, &presentation.panel.shadows[1]);
                 }
-                card_result =
-                    (scoped ? cui_begin_hover_card_focus_v1 : cui_begin_hover_card_present_v1)(
-                        ui, cui_id_from(ui, "hover-card"), &t, &card_state,
-                        cui_string("Profile details"), options, &presentation, &card_contact,
-                        (cui_hover_handler){gallery_card_changed, NULL});
+                card_result = (nested   ? cui_begin_hover_card_routed_focus_v1
+                               : scoped ? cui_begin_hover_card_focus_v1
+                                        : cui_begin_hover_card_present_v1)(
+                    ui, cui_id_from(ui, "hover-card"), &t, &card_state,
+                    cui_string("Profile details"), options, &presentation, &card_contact,
+                    (cui_hover_handler){gallery_card_changed, NULL});
                 admitted = card_result.lifecycle.control_result;
             }
             if (admitted) {
@@ -7296,8 +7320,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 }
             }
             if (scoped) {
-                cui_begin_absolute_box(ui, 0, (cui_box){.gap = t.gap},
-                                       (cui_rect){24, height - 72, width - 48, 64});
+                if (!nested)
+                    cui_begin_absolute_box(ui, 0, (cui_box){.gap = t.gap},
+                                           (cui_rect){24, height - 72, width - 48, 64});
                 if (cui_button(ui, cui_id_from(ui, "directory-action"), &t,
                                cui_string("View directory"), disabled))
                     card_action = 2;
@@ -7305,9 +7330,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     cui_label(
                         ui, &t,
                         cui_string(card_action == 1 ? "Profile selected" : "Directory selected"));
-                cui_end_box(ui);
+                if (!nested)
+                    cui_end_box(ui);
             }
         }
+        if (nested)
+            cui_surface_end(ui);
         redraw = story == 23 ? tooltip_state.pending : card_state.pending;
         break;
     }
@@ -9991,7 +10019,7 @@ void gallery_time(double seconds, float dt, int reduced) {
 }
 
 int gallery_modal(void) {
-    if (dialog_surface.overlay.open || nested_surface.overlay.open ||
+    if (dialog_surface.overlay.open || nested_surface.overlay.open || card_dialog.overlay.open ||
         alert_dialog_surface.overlay.open ||
         (sheet_surface.overlay.open && sheet_surface.overlay.modal))
         return 1;

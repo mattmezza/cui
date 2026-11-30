@@ -7037,10 +7037,13 @@ cui_bridge_hover_card_configure_v1(cui_bridge_app *app, cui_bridge_node handle, 
         CUI_BRIDGE_HOVER_CARD_OUTSIDE_TAP_V1 | CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1;
     const uint32_t flags =
         CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 | CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
-        CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1 | CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1 | release_flags;
+        CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1 | CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1 |
+        CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1 | release_flags;
     uint32_t outside = config->flags & release_flags;
     bool tap = (config->flags & CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1) != 0;
     if ((config->flags & ~flags) || outside == release_flags || (outside && !tap) ||
+        ((config->flags & CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1) &&
+         !(config->flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1)) ||
         config->anchor > CUI_BRIDGE_POPOVER_RIGHT_CENTER_V1 ||
         (!(config->flags & CUI_BRIDGE_HOVER_CARD_ANCHORED_V1) &&
          (config->anchor != 0 || config->gap < 0)) ||
@@ -16510,13 +16513,17 @@ static void bridge_render_hover(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             .anchor = (cui_popover_anchor)config->anchor};
         scoped = (config->flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1) != 0;
         cui_hover_card_contact *contact = presentation.input.outside_tap ? &owned->contact : NULL;
+        cui_hover_card_extended_result (*begin)(
+            cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str, cui_hover_options,
+            const cui_hover_card_presentation_v1 *, cui_hover_card_contact *, cui_hover_handler) =
+            cui_begin_hover_card_present_v1;
+        if (config->flags & CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1)
+            begin = cui_begin_hover_card_routed_focus_v1;
+        else if (scoped)
+            begin = cui_begin_hover_card_focus_v1;
         cui_hover_card_extended_result result =
-            scoped ? cui_begin_hover_card_focus_v1(ui, node->id, &app->theme, &node->hover_state,
-                                                   name, options, &presentation, contact,
-                                                   (cui_hover_handler){0})
-                   : cui_begin_hover_card_present_v1(ui, node->id, &app->theme, &node->hover_state,
-                                                     name, options, &presentation, contact,
-                                                     (cui_hover_handler){0});
+            begin(ui, node->id, &app->theme, &node->hover_state, name, options, &presentation,
+                  contact, (cui_hover_handler){0});
         admitted = result.lifecycle.control_result;
     } else {
         admitted =

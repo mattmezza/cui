@@ -7,7 +7,10 @@ export const hoverCardAnchors = [
 
 export function hoverCardUsage(mode, preview, appearance, anchor) {
  const edge = preview === 2;
- const scoped = preview === 3;
+ const nested = preview === 4;
+ const scoped = preview === 3 || nested;
+ const presenter = nested ? 'cui_begin_hover_card_routed_focus_v1' :
+   scoped ? 'cui_begin_hover_card_focus_v1' : 'cui_begin_hover_card_present_v1';
  const body = preview
   ? 'Alex designs tools for teams and keeps a notebook full of ideas from the people who use them.'
   : 'A composable floating card.';
@@ -30,17 +33,26 @@ ${appearance === 3 ? `    presentation.panel = (cui_popover_refinement){
         CUI_BOX_SHADOW_DROP, &presentation.panel.shadows[0]);
     cui_box_shadow_from_css(0, 1, 4, 0, (cui_color){0, 0, 0, 44},
         CUI_BOX_SHADOW_INSET, &presentation.panel.shadows[1]);
-` : ''}    cui_hover_card_extended_result result = ${scoped ? 'cui_begin_hover_card_focus_v1' : 'cui_begin_hover_card_present_v1'}(
+` : ''}    cui_hover_card_extended_result result = ${presenter}(
         ui, card, theme, state, cui_string("Profile details"), options, &presentation,
         ${mode === 1 ? 'contact' : 'NULL'}, (cui_hover_handler){0});
     if (result.lifecycle.control_result) {` : `    if (cui_begin_hover_card(ui, card, theme, state, cui_string("Profile details"), options)) {`;
  return `#include "cui/cui_components.h"
 ${extended ? '#include "cui/cui_hover_card_extended.h"\n' : ''}
 /* Keep state per card across frames.${mode === 1 ? ' Also retain contact for strict outside taps.' : ''}
- * Begin inside a viewport-sized box. The card fits its children with height = 0. */
+${nested ? ' * Initialize dialog once with cui_surface_init and CUI_SURFACE_DIALOG.\n' : ''} * Begin inside a viewport-sized box. The card fits its children with height = 0. */
 void draw_profile(cui_context *ui, const cui_theme *theme, cui_hover_state *state,
-${mode === 1 ? '                  cui_hover_card_contact *contact,\n' : ''}${scoped ? '                  unsigned *action,\n' : ''}                  cui_rect viewport, float dt, bool disabled) {
-    cui_id trigger = cui_id_from(ui, "profile-trigger");
+${mode === 1 ? '                  cui_hover_card_contact *contact,\n' : ''}${scoped ? '                  unsigned *action,\n' : ''}${nested ? '                  cui_surface_state *dialog,\n' : ''}                  cui_rect viewport, float dt, bool disabled) {
+${nested ? `    cui_id open = cui_id_from(ui, "profile-workspace-trigger");
+    if (cui_button(ui, open, theme, cui_string("Open workspace"), disabled))
+        cui_surface_open(ui, dialog, open);
+    const float dialog_width = viewport.w > 394 ? 370 : viewport.w - 24;
+    if (!cui_surface_begin(ui, theme, dialog, cui_string("Profile workspace"), (cui_str){0},
+        (cui_surface_options){.viewport = viewport, .width = dialog_width, .height = 225})) {
+        *state = (cui_hover_state){0};${mode === 1 ? '\n        *contact = (cui_hover_card_contact){0};' : ''}
+        return;
+    }
+` : ''}    cui_id trigger = cui_id_from(ui, "profile-trigger");
     cui_id card = cui_id_from(ui, "profile-card");
 ${edge ? `    cui_begin_absolute_box(ui, 0, (cui_box){.align_x = CUI_ALIGN_END},
                            (cui_rect){24, viewport.h - 103, viewport.w - 48,
@@ -48,7 +60,9 @@ ${edge ? `    cui_begin_absolute_box(ui, 0, (cui_box){.align_x = CUI_ALIGN_END},
 ${edge ? '    cui_end_box(ui);\n' : ''}    cui_hover_options options = {.trigger = trigger, .viewport = viewport,
         .side = CUI_POPUP_BELOW, .width = viewport.w > 360 ? 280 : viewport.w - 48,
         .gap = 8, .dt = dt, .open_delay = .25f, .close_delay = .1f, .disabled = disabled};
-${begin}
+${nested ? `    if (options.width > dialog_width - 2 * theme->padding)
+        options.width = dialog_width - 2 * theme->padding;
+` : ''}${begin}
         cui_label(ui, theme, cui_string("Alex Morgan"));
 ${scoped ? `        if (cui_button(ui, cui_id_from(ui, "profile-action"), theme,
                        cui_string("View profile"), false))
@@ -56,14 +70,14 @@ ${scoped ? `        if (cui_button(ui, cui_id_from(ui, "profile-action"), theme,
         cui_end_hover_card_focus_v1(ui);` : `        cui_label(ui, theme, cui_string("${body}"));
         cui_end_hover_card(ui);`}
     }
-${scoped ? `    cui_begin_absolute_box(ui, 0, (cui_box){.gap = theme->gap},
+${scoped ? `${nested ? '' : `    cui_begin_absolute_box(ui, 0, (cui_box){.gap = theme->gap},
                            (cui_rect){24, viewport.h - 72, viewport.w - 48, 64});
-    if (cui_button(ui, cui_id_from(ui, "directory-action"), theme,
+`}    if (cui_button(ui, cui_id_from(ui, "directory-action"), theme,
                    cui_string("View directory"), disabled))
         *action = 2;
     if (*action)
         cui_label(ui, theme, cui_string(*action == 1 ? "Profile selected" : "Directory selected"));
-    cui_end_box(ui);
+    ${nested ? 'cui_surface_end(ui);' : 'cui_end_box(ui);'}
 ` : ''}
 }
 `;

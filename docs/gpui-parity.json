@@ -2110,8 +2110,8 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Delayed hover/focus, interactive content retention, viewport portals/collision and Escape suppression tested. Collision uses previous trigger geometry. Intrinsic child height changes request a measured placement follow-up. Non-modal focus ownership is opt-in in immediate and retained C. Escape arbitration between overlays and complete native accessibility remain pending.",
-        "Opt-in tap policy supports conservative outside taps and raw primary releases outside prior content bounds with CUI consumption/modal routing. Immediate and retained C support shared popup appearance, panel overrides and eight viewport-clamped panel anchors. Retained tap-toggle uses an accepted Button activation. Anchored trigger movement and omission settle on a follow-up frame. Exclusive overlay ownership, explicit collapsed AccessKit state, live AT and foreign wrappers remain open. See docs/HOVER_CARD_EXTENDED.md."
+        "Delayed hover/focus, interactive content retention, viewport portals/collision and Escape suppression tested. Collision uses previous trigger geometry. Intrinsic child height changes request a measured placement follow-up. Non-modal focus ownership is opt-in in immediate and retained C. An opt-in focus presenter routes Escape before the enclosing dialog. Complete native accessibility remains pending.",
+        "Opt-in tap policy supports conservative outside taps and raw primary releases outside prior content bounds with CUI consumption/modal routing. Immediate and retained C support shared popup appearance, panel overrides and eight viewport-clamped panel anchors. Retained tap-toggle uses an accepted Button activation. Anchored trigger movement and omission settle on a follow-up frame. Exclusive pointer ownership across overlays, explicit collapsed AccessKit state, live AT and foreign wrappers remain open. See docs/HOVER_CARD_EXTENDED.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2175,6 +2175,17 @@
             "docs/HOVER_CARD_EXTENDED.md"
           ],
           "scope": "Opt-in immediate C placement with signed logical gap, inside margins, fit and intrinsic caps. Trigger movement and omission schedule a measured follow-up. Legacy auto-flip remains available. The WASM gallery covers all eight anchors and wrapped content after touch activation."
+        },
+        {
+          "name": "routed Escape for an interactive card inside a dialog",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_hover_card_extended.c",
+            "tests/unit/test_bridge_popover.c",
+            "tests/web/test_hover_card_release.py",
+            "docs/HOVER_CARD_EXTENDED.md"
+          ],
+          "scope": "Opt-in immediate and retained C close the addressed HoverCard while the trigger remains focused or while a child owns focus. Escape can close the parent after the next completed frame. Desktop and tap presenters ignore consumed, repeated and editor-owned keys without changing synchronous lifecycle timing."
         },
         {
           "name": "non-modal keyboard focus for interactive content",

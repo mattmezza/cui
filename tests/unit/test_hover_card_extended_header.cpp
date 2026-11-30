@@ -13,5 +13,10 @@ int main() {
                                           CUI_HOVER_CARD_RELEASE_RAW_PRIMARY, {});
     const auto scoped =
         cui_begin_hover_card_focus_v1(nullptr, 0, nullptr, nullptr, {}, {}, nullptr, nullptr, {});
-    return result.lifecycle.valid || raw.lifecycle.valid || scoped.lifecycle.valid ? 1 : 0;
+    const auto routed = cui_begin_hover_card_routed_focus_v1(nullptr, 0, nullptr, nullptr, {}, {},
+                                                             nullptr, nullptr, {});
+    return result.lifecycle.valid || raw.lifecycle.valid || scoped.lifecycle.valid ||
+                   routed.lifecycle.valid
+               ? 1
+               : 0;
 }

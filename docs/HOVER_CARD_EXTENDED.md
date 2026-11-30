@@ -117,8 +117,29 @@ Core performs its normal focus cleanup and no observer runs.
 
 The existing delay, tap policies and global Escape behavior also apply here.
 In the gallery, choose **Profile action** to try Tab entry, Escape return
-and Tab exit to **View directory**. Escape arbitration between overlays and
-live native assistive-technology validation remain open.
+and Tab exit to **View directory**.
+
+### Dismiss a card before its parent dialog
+
+Use `cui_begin_hover_card_routed_focus_v1` with the same arguments and
+`cui_end_hover_card_focus_v1` on admission. Submit the card and its trigger
+inside the dialog. The open card receives Escape while focus is in the card
+or on its trigger. The next Escape can reach the enclosing dialog after the
+card closes and the new frame is submitted. Keys in the same batch use the
+previous scope snapshot. With focus outside all scopes, Core can route
+Escape to the last eligible owner.
+
+The routed presenter ignores consumed keys, repeats, IME composition and
+character-input keys. It keeps the usual tap and outside dismissal policies.
+Escape observation leaves consumption unchanged. The applied lifecycle
+observer runs synchronously with the existing frame-level payload.
+
+In retained C, add `CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1` to the
+configuration flags together with `CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1`.
+The retained queue still emits Change for the applied open state. The
+gallery’s **Profile in a dialog** preview includes copyable C and both
+desktop hover and tap-to-toggle. Live native assistive-technology validation
+remains open.
 
 ## Compose an interactive card in retained C
 
@@ -221,9 +242,10 @@ Keyboard/accessibility activation accepted by that trigger can toggle too.
 Choose `CUI_HOVER_CARD_TAP_TOGGLE` explicitly for touch/mobile behavior. Hover,
 focus and delays do not open or close this mode. One accepted trigger assertion
 sets open to the inverse of entry open; outside release is applied first and the
-trigger assertion uses that frozen entry value. Disabled or global Escape closes
-last. Placement can subsequently close for invalid geometry. A zero or NULL
-input policy uses the desktop reducer. To change placement, configure the
+trigger assertion uses that frozen entry value. Disabled or an Escape accepted
+by the chosen presenter closes last. Placement can subsequently close for
+invalid geometry. A zero or NULL input policy uses the desktop reducer. To
+change placement, configure the
 separate anchor fields in the presentation record.
 
 Keep a zero-initialized `cui_hover_card_contact` next to the caller-owned

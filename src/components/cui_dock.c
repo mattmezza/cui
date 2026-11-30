@@ -1011,6 +1011,9 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
                                     .height = -1,
                                     .clip = true,
                                     .inert = s->options.disabled || active->disabled});
+            if (s->request_close.prepare_toolbar)
+                s->request_close.prepare_toolbar(active, group, (cui_size){w, h},
+                                                 (toolbar_zoom || toolbar_restore) + menu);
             active->toolbar(s->ui, active->key, active->user);
             cui_end_box(s->ui);
         }

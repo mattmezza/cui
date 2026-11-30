@@ -585,7 +585,9 @@ with `CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2`. Remove the copied Item
 handle between steps only after approval. The [Dock guide](docs/DOCK.md#confirm-before-closing-a-retained-tab)
 shows a retained C confirmation dialog.
 Mount report actions with `cui_bridge_dock_panel_toolbar_create_v1`. Put
-ordinary Buttons and toggles in that Row and handle their usual notifications.
+ordinary Buttons, toggles, Input, Select and Combobox in that Row and handle
+their usual notifications. [Toolbar editing](docs/DOCK.md#edit-or-filter-from-a-retained-panel-toolbar)
+shows how to acknowledge Enter and fit a choice in the 32-pixel strip.
 See the [workspace example](docs/DOCK.md#add-actions-to-a-retained-panel-toolbar).
 Use `cui_bridge_dock_set_panel_controls_v1` to [place Maximize and Close](docs/DOCK.md#place-the-built-in-panel-controls).
 Menu Close uses the same copied request as the icon and shortcut.

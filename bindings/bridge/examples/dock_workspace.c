@@ -9,7 +9,9 @@ typedef struct {
     cui_bridge_app *app;
     cui_bridge_node dock, overview, activity, open_button, close_button, report;
     cui_bridge_node sidebar, overview_route, activity_route;
-    cui_bridge_node refresh_button, refresh_status;
+    cui_bridge_node refresh_button, refresh_status, overview_title;
+    cui_bridge_node activity_filter, mentions, activity_status;
+    bool overview_renamed;
     cui_bridge_node close_dialog, keep_button, discard_button, pending_close;
     unsigned sequence, refreshes;
     bool split;
@@ -67,10 +69,40 @@ static cui_bridge_status build_navigation(workspace *view, cui_bridge_node root)
     return add(app, footer, CUI_BRIDGE_BUTTON, "Close panel", &view->close_button);
 }
 
+static cui_bridge_status build_activity_toolbar(workspace *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node tools, all;
+    cui_bridge_status status;
+    if ((status = cui_bridge_dock_panel_toolbar_create_v1(app, view->activity, "Activity tools",
+                                                          &tools)) != CUI_BRIDGE_OK ||
+        (status = add(app, tools, CUI_BRIDGE_SELECT, "Activity filter", &view->activity_filter)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->activity_filter, "Activity filter")) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->activity_filter, 132, 0)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, view->activity_filter, CUI_BRIDGE_SIZE_SM)) !=
+            CUI_BRIDGE_OK ||
+        (status = add(app, view->activity_filter, CUI_BRIDGE_ITEM, "All activity", &all)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, all, "All activity")) != CUI_BRIDGE_OK ||
+        (status = add(app, view->activity_filter, CUI_BRIDGE_ITEM, "Mentions", &view->mentions)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->mentions, "Mentions")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_selected(app, view->activity_filter, all)) != CUI_BRIDGE_OK)
+        return status;
+    return add(app, view->activity, CUI_BRIDGE_LABEL, "Showing all activity",
+               &view->activity_status);
+}
+
 static cui_bridge_status build(workspace *view) {
     cui_bridge_app *app = view->app;
     cui_bridge_node root, footer, overview_tools;
     cui_bridge_status status;
+    const cui_bridge_input_layout_v1 title = {.struct_size = sizeof title,
+                                              .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                              .width = 96,
+                                              .design_size = CUI_BRIDGE_SIZE_SM};
     const cui_bridge_dialog_config_v1 dialog = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1,
                                                 .width = 340};
     if ((status = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Workspace", &root)) !=
@@ -85,14 +117,23 @@ static cui_bridge_status build(workspace *view) {
         (status = cui_bridge_dock_panel_toolbar_create_v1(app, view->overview, "Overview tools",
                                                           &overview_tools)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_gap(app, overview_tools, 8)) != CUI_BRIDGE_OK ||
-        (status = add(app, overview_tools, CUI_BRIDGE_BUTTON, "Refresh summary",
-                      &view->refresh_button)) != CUI_BRIDGE_OK ||
+        (status = add(app, overview_tools, CUI_BRIDGE_BUTTON, "Refresh", &view->refresh_button)) !=
+            CUI_BRIDGE_OK ||
         (status = cui_bridge_set_design_size(app, view->refresh_button, CUI_BRIDGE_SIZE_SM)) !=
             CUI_BRIDGE_OK ||
-        (status = add(app, overview_tools, CUI_BRIDGE_LABEL, "Summary ready",
+        (status = add(app, overview_tools, CUI_BRIDGE_INPUT, "Overview title",
+                      &view->overview_title)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_input_configure_layout_v1(app, view->overview_title, &title)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_input_set_placeholder_v1(app, view->overview_title, "Rename tab")) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_input_set_submit_notifications_v1(app, view->overview_title, 1)) !=
+            CUI_BRIDGE_OK ||
+        (status = add(app, view->overview, CUI_BRIDGE_LABEL, "Summary ready",
                       &view->refresh_status)) != CUI_BRIDGE_OK ||
         (status = create_panel(view, "Activity", "Your latest workspace activity",
                                &view->activity)) != CUI_BRIDGE_OK ||
+        (status = build_activity_toolbar(view)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_dock_set_panel_controls_v1(
              app, view->activity, CUI_BRIDGE_DOCK_ZOOM_MENU_V1, 0)) != CUI_BRIDGE_OK ||
         (status = add(app, root, CUI_BRIDGE_DIALOG, "Close report", &view->close_dialog)) !=
@@ -147,10 +188,11 @@ static cui_bridge_status after_step(void *user) {
     }
     cui_bridge_collection_notification_v1 record;
     uint32_t bytes, selected;
-    char text[1];
+    char text[4097]; /* The retained single-line editor's maximum, including NUL. */
     while ((status = cui_bridge_poll_collection_notification_v2(
-                app, sizeof record, CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2, &record, text,
-                sizeof text, &bytes, NULL, 0, &selected, NULL)) == CUI_BRIDGE_OK) {
+                app, sizeof record,
+                CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1,
+                &record, text, sizeof text, &bytes, NULL, 0, &selected, NULL)) == CUI_BRIDGE_OK) {
         cui_bridge_notification_v1 event = record.notification;
         if (event.kind == CUI_BRIDGE_NOTIFY_REQUEST && same(event.node, view->dock) &&
             event.payload_kind == CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST) {
@@ -190,6 +232,20 @@ static cui_bridge_status after_step(void *user) {
             char text[48];
             snprintf(text, sizeof text, "Refreshed %u times", ++view->refreshes);
             status = cui_bridge_set_text(app, view->refresh_status, text);
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_SUBMIT &&
+                   same(event.node, view->overview_title) && bytes > 1) {
+            status = cui_bridge_set_text(app, view->overview, text);
+            if (status == CUI_BRIDGE_OK)
+                view->overview_renamed = true;
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+                   same(event.node, view->activity_filter)) {
+            cui_bridge_node selected_filter;
+            status = cui_bridge_get_selected(app, view->activity_filter, &selected_filter);
+            if (status == CUI_BRIDGE_OK)
+                status = cui_bridge_set_text(app, view->activity_status,
+                                             same(selected_filter, view->mentions)
+                                                 ? "Showing mentions"
+                                                 : "Showing all activity");
         } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE && same(event.node, view->sidebar)) {
             cui_bridge_node route;
             status = cui_bridge_get_selected(app, view->sidebar, &route);
@@ -232,6 +288,13 @@ static cui_bridge_status test_workspace(workspace *view) {
     require(cui_bridge_step(view->app, .016f));
     click(view, view->refresh_button);
     if (view->refreshes != 1)
+        return CUI_BRIDGE_INVALID_STATE;
+    click(view, view->overview_title);
+    require(cui_bridge_queue_text(view->app, "Account summary"));
+    require(cui_bridge_queue_key(view->app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+    require(cui_bridge_step(view->app, .016f));
+    require(after_step(view));
+    if (!view->overview_renamed)
         return CUI_BRIDGE_INVALID_STATE;
     click(view, view->open_button);
     require(cui_bridge_step(view->app, .016f));

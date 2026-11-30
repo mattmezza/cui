@@ -165,10 +165,10 @@ above and in [Dock model](DOCK_MODEL.md).
 
 Build and run the [workspace example](../bindings/bridge/examples/dock_workspace.c)
 from the repository root. The default run checks the first-frame workspace
-alongside its Sidebar, refreshes the Overview from its toolbar, opens two
-reports, tests cancelling and confirming close, then restores its split
-layout in a fresh app. The Activity tab puts Maximize in Panel actions.
-Reports also put Close there. Pass
+alongside its Sidebar, refreshes the Overview and renames it from its toolbar,
+opens two reports, tests cancelling and confirming close, then restores its split
+layout in a fresh app. Use the Activity filter to show all activity or
+mentions. Activity puts Maximize in Panel actions. Reports also put Close there. Pass
 `--native /path/to/a/font.ttf` to launch it manually with a native-enabled build.
 
 ```sh
@@ -229,7 +229,8 @@ Handle `CUI_BRIDGE_NOTIFY_ACTIVATE` for the Refresh Button in the ordinary
 notification loop after each step. ButtonGroup, Checkbox, Switch and Toggle
 also keep their own events and state. The Row may contain passive labels,
 icons, images, badges, avatars, tags and key hints, as well as nested Rows and
-Columns. Editable fields and popup controls need separate composition support.
+Columns. Use Input for single-line editing and Select or Combobox for a list
+of ordinary Item options.
 
 Each visible group submits its active panel's toolbar. A split or tab move
 keeps the toolbar and all its handles attached to the same Item. Disabled
@@ -239,6 +240,47 @@ body or layout. Removing the Item also removes its toolbar descendants. Create
 or remove toolbars on the owner thread between steps, with either roster mode.
 Recreate their nodes alongside the panel body when loading a saved layout.
 The factory is available in the retained C bridge.
+
+## Edit or filter from a retained panel toolbar
+
+Build an editor in the panel's toolbar using its usual C API. This example
+sets a compact Input and asks it to report Enter through the ordinary queue.
+
+```c
+const cui_bridge_input_layout_v1 layout = {
+    .struct_size = sizeof layout,
+    .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+    .width = 110,
+    .design_size = CUI_BRIDGE_SIZE_SM,
+};
+cui_bridge_node field;
+cui_bridge_status status =
+    cui_bridge_node_create(app, toolbar, CUI_BRIDGE_INPUT, "Report title", &field);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_input_configure_layout_v1(app, field, &layout);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_input_set_submit_notifications_v1(app, field, 1);
+```
+
+Include `CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` in the poll mask, then handle that
+field's Submit in the usual notification loop. The workspace example
+renames its Overview tab when the Input submits. Select returns its Item
+through the normal selection notification. Combobox uses the ordinary
+typed query and selection records when polled with
+`CUI_BRIDGE_VALUE_COMBOBOX_V1`.
+
+The strip is 32 logical pixels high. Use small sizes and set a width on
+each choice with `cui_bridge_set_visual_size` to fit alongside the other
+actions. Select and Combobox default to a 144-pixel trigger and match the
+popup width to the trigger. Popups can extend into the workspace below
+the strip and close when the anchor is hidden, disabled, or moved to another
+pane. Split, resize and known toolbar layout edits suppress input from the
+old placement for one submission. Those transitions cancel active preedit
+and keep committed text and selected Items. Focus the field again to resume
+editing. A returning tab keeps its values and starts with its popup closed.
+
+The supported editable children are Input, Select and Combobox. These
+placements are available through the retained C bridge.
 
 ## Place the built-in panel controls
 

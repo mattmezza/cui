@@ -2754,6 +2754,8 @@ typedef struct {
     void (*callback)(void *, const cui_dock_close_request_internal *);
     void *user;
     unsigned (*panel_controls)(const cui_dock_panel *);
+    void (*prepare_toolbar)(const cui_dock_panel *, cui_id group, cui_size extent,
+                            unsigned built_in_count);
 } cui_dock_close_handler_internal;
 
 /* Called once for the winning admissible single-close intent instead of
@@ -3774,6 +3776,9 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
                                     .height = -1,
                                     .clip = true,
                                     .inert = s->options.disabled || active->disabled});
+            if (s->request_close.prepare_toolbar)
+                s->request_close.prepare_toolbar(active, group, (cui_size){w, h},
+                                                 (toolbar_zoom || toolbar_restore) + menu);
             active->toolbar(s->ui, active->key, active->user);
             cui_end_box(s->ui);
         }

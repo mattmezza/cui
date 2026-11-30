@@ -46,6 +46,7 @@ typedef struct bridge_button_paints bridge_button_paints;
 typedef struct bridge_button_group_draw_v2 bridge_button_group_draw_v2;
 typedef struct bridge_radio_group_draw_v2 bridge_radio_group_draw_v2;
 typedef struct bridge_dock_owned bridge_dock_owned;
+typedef struct bridge_dock_toolbar_layout bridge_dock_toolbar_layout;
 typedef struct bridge_settings_owned bridge_settings_owned;
 typedef struct bridge_data_table_owned bridge_data_table_owned;
 typedef struct bridge_table_columns bridge_table_columns;
@@ -256,6 +257,7 @@ typedef struct {
     bridge_questionnaire_owned *questionnaire;
     bridge_dock_owned *dock;
     uint32_t dock_toolbar;
+    bridge_dock_toolbar_layout *dock_toolbar_layout;
     uint8_t dock_panel_zoom, dock_panel_controls;
     bool in_dock_toolbar;
     bridge_settings_owned *settings;
@@ -347,7 +349,7 @@ struct cui_bridge_app {
     cui_bridge_event_payload *event_payloads;
     uint32_t max_events, event_head, event_count;
     cui_bridge_status frame_error;
-    bool render_disabled;
+    bool render_disabled, dock_toolbar_input_suspended;
     bool stepping, closed, building_chart_tooltip, chart_tooltip_paint_failed;
     bool running, run_dispatching, destroy_requested;
     bool responsive_notifications;

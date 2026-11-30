@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Dock toolbars accept Input, Select and Combobox. The workspace
+  example renames a tab on Enter and filters Activity. Moving or hiding a
+  toolbar retires its popup and preserves committed values.
+
 - Retained C Dock Items can place Maximize in the toolbar, in Panel actions,
   in both or in neither. The actions menu can offer Close in place of the
   tab button. It queues a typed request for the app's existing confirmation.

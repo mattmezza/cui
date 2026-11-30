@@ -8595,7 +8595,7 @@
             "bindings/bridge/tests/test_bridge_components.c",
             "bindings/bridge/examples/dock_workspace.c"
           ],
-          "scope": "A retained Row belongs to a direct Dock Item. Headless tests cover visible active tabs, splits, focus, clipping, ordinary Click and Change notifications, disabled content, removal and fixed roster serialization. Editable fields and popup controls remain open."
+          "scope": "A retained Row belongs to a direct Dock Item. Headless tests cover visible active tabs, splits, focus, clipping, ordinary Click and Change notifications, disabled content, removal and fixed roster serialization. A separate feature covers editable fields and choices."
         },
         {
           "name": "retained C Dock fills available workspace extent",
@@ -8618,6 +8618,17 @@
             "docs/DOCK.md"
           ],
           "scope": "Fixed and live C Items configure toolbar and menu placement. A menu-only close preserves the shortcut and copies pointer, keyboard or Core accessibility evidence for app-owned confirmation. Tests cover withdrawn menus, restore and fixed-roster split. Retained bulk close and language builders remain open."
+        },
+        {
+          "name": "editable fields and choices in retained C Dock toolbars",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/examples/dock_workspace.c",
+            "docs/DOCK.md"
+          ],
+          "scope": "The toolbar Row mounts Input, Select and Combobox with ordinary events. The app handles Input Submit and selection. Focus and popup input are retired for a disabled or hidden anchor and after a split moves the pane. Earlier text and values remain. Additional popup/editor kinds and language authoring remain open."
         }
       ],
       "upstream_doc": {

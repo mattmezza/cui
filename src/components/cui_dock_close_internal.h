@@ -24,6 +24,8 @@ typedef struct {
     void (*callback)(void *, const cui_dock_close_request_internal *);
     void *user;
     unsigned (*panel_controls)(const cui_dock_panel *);
+    void (*prepare_toolbar)(const cui_dock_panel *, cui_id group, cui_size extent,
+                            unsigned built_in_count);
 } cui_dock_close_handler_internal;
 
 /* Called once for the winning admissible single-close intent instead of

@@ -8407,7 +8407,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Actual flat/nested menus, check/radio, separators, text adornments, custom row delegates, context opening with modal guard, bounded collision placement and immediate focus restoration tested. OS shortcuts/link activation, arbitrary nested viewport scrolling and complete upstream behavior remain pending."
+        "Actual flat/nested menus, check/radio, separators, text adornments, custom row delegates, context opening with modal guard, bounded collision placement, nested vertical scrollbars and immediate focus restoration tested. OS shortcuts/link activation, touch inertia and complete upstream behavior remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -8458,6 +8458,15 @@
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
           "scope": "The optional post-step handler receives one copied command per activating step and falls back to legacy Change when cleared."
+        },
+        {
+          "name": "reachable scrollbar endpoints in hierarchical Menu",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/web/test_scrollbar_appearance.py"
+          ],
+          "scope": "Visible root and child bars reach the final whole-row window without activating a command. Headless C covers pointer, keyboard and focus return. Chromium exercises the actual gallery track and scroll semantics."
         },
         {
           "name": "nested popup collision",

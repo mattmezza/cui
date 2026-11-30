@@ -538,6 +538,20 @@ cui_dropdown_button_result cui_dropdown_button(cui_context *, cui_id container, 
 /* src/base/cui_choice.c */
 /* SPDX-License-Identifier: MIT */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_LAYOUT_BOUNDS_INTERNAL_H
+#define CUI_LAYOUT_BOUNDS_INTERNAL_H
+
+/* Final named box from the latest successful layout only. The box need not
+ * have semantics. Missing, inert and layout-only boxes produce no bounds. */
+bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
+/* Opt the current clipped box's descendants into geometry-based omission.
+ * Stops at this box's clip so ancestor scroll reveal keeps its normal policy. */
+void cui_core_clip_semantic_descendants(cui_context *, cui_id);
+/* A live, enabled, clipped pointer region in the preceding input snapshot. */
+bool cui_core_previous_pointer_region(const cui_context *, cui_id);
+#endif
+
 
 
 
@@ -2112,11 +2126,22 @@ static size_t cui_menu_retained_fit(const cui_menu_tree_state *state, const cui_
     }
     return rows;
 }
+static cui_id cui_menu_level_scope(const cui_menu_tree_state *state, size_t level) {
+    return level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1) : state->overlay.id;
+}
+static size_t cui_menu_scope_level(const cui_menu_tree_state *state, cui_id target,
+                                   bool include_panel) {
+    for (size_t level = 0; level < state->depth; level++) {
+        cui_id scope = cui_menu_level_scope(state, level);
+        if ((include_panel && target == scope) || target == cui_scrollbar_id(scope, true))
+            return level;
+    }
+    return state->depth;
+}
 static bool cui_menu_scroll_event(cui_context *ui, const cui_menu_entry *entries, size_t count,
                                   cui_menu_tree_state *state, size_t level, cui_id target,
                                   cui_event event) {
-    cui_id scope =
-        level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1) : state->overlay.id;
+    cui_id scope = cui_menu_level_scope(state, level);
     cui_rect bounds = state->panels[level];
     size_t rows = state->visible_rows[level];
     if (event.type != CUI_EVENT_SCROLL || target != scope || !isfinite(event.dy) || !rows ||
@@ -2308,8 +2333,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
             for (size_t reverse = state->depth; reverse > 0; reverse--) {
                 size_t level = reverse - 1;
                 cui_rect bounds = state->panels[level];
-                cui_id scope = level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1)
-                                     : state->overlay.id;
+                cui_id scope = cui_menu_level_scope(state, level);
                 if (event.x >= bounds.x && event.x < bounds.x + bounds.w && event.y >= bounds.y &&
                     event.y < bounds.y + bounds.h &&
                     (target == scope ||
@@ -2331,8 +2355,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                 state->row_height > 0) {
                 size_t level = state->scroll_level;
                 cui_rect bounds = state->panels[level];
-                cui_id scope = level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1)
-                                     : state->overlay.id;
+                cui_id scope = cui_menu_level_scope(state, level);
                 cui_menu_scroll_event(
                     ui, menus[level], counts[level], state, level, scope,
                     (cui_event){.type = CUI_EVENT_SCROLL,
@@ -2362,12 +2385,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
             continue;
         }
         if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE) {
-            size_t escape_level = state->depth;
-            if (target == state->overlay.id)
-                escape_level = 0;
-            for (size_t level = 1; level < state->depth; level++)
-                if (target == (state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1)))
-                    escape_level = level;
+            size_t escape_level = cui_menu_scope_level(state, target, true);
             if (escape_level < state->depth) {
                 if (!escape_level) {
                     cui_overlay_close(ui, &state->overlay);
@@ -2381,14 +2399,23 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                 continue;
             }
         }
-        if (events[e].type == CUI_EVENT_POINTER_MOVE && state->row_height > 0) {
+        if (events[e].type == CUI_EVENT_POINTER_MOVE && state->row_height > 0 &&
+            cui_menu_scope_level(state, target, false) == state->depth) {
             for (size_t reverse = state->depth; reverse > 0; reverse--) {
                 size_t level = reverse - 1;
                 cui_rect panel = state->panels[level];
                 if (events[e].x >= panel.x && events[e].x < panel.x + panel.w &&
                     events[e].y >= panel.y + state->padding &&
                     events[e].y < panel.y + panel.h - state->padding) {
-                    float offset = events[e].y - panel.y - state->padding;
+                    /* Uncaptured moves have no routed target, so use the bar's last live bounds. */
+                    cui_id bar = cui_scrollbar_id(cui_menu_level_scope(state, level), true);
+                    if (cui_core_previous_pointer_region(ui, bar)) {
+                        cui_rect bounds = cui_bounds(ui, bar);
+                        if (event.x >= bounds.x && event.x < bounds.x + bounds.w &&
+                            event.y >= bounds.y && event.y < bounds.y + bounds.h)
+                            break;
+                    }
+                    float offset = event.y - panel.y - state->padding;
                     size_t row = state->levels[level].first_visible;
                     while (row < counts[level]) {
                         float height = cui_menu_retained_row_height(state, &menus[level][row]);
@@ -4808,6 +4835,35 @@ static size_t cui_choice_menu_fit(const cui_menu_entry *entries, size_t count, s
     }
     return rows;
 }
+static size_t cui_choice_menu_first_at_bar(const cui_menu_entry *entries, size_t count, float y,
+                                           float maximum, float available,
+                                           cui_menu_metrics metrics) {
+    size_t first = 0;
+    if (count && y >= maximum) {
+        /* The last complete row window can start past total_height - available. */
+        first = count - 1;
+        float height = cui_choice_menu_row_height(&entries[first], metrics);
+        while (first && count - first < 4096) {
+            height += cui_choice_menu_row_height(&entries[first - 1], metrics) + metrics.gap;
+            if (height > available)
+                break;
+            first--;
+        }
+        return first;
+    }
+    float offset = 0;
+    while (first + 1 < count) {
+        offset += cui_choice_menu_row_height(&entries[first], metrics) + metrics.gap;
+        if (offset > y)
+            break;
+        first++;
+    }
+    return first;
+}
+static float cui_choice_menu_row_offset(const cui_menu_entry *entries, size_t first,
+                                        cui_menu_metrics metrics) {
+    return cui_choice_menu_window_height(entries, 0, first, metrics) + (first ? metrics.gap : 0);
+}
 static void cui_choice_menu_retain_metrics(cui_menu_tree_state *state, cui_menu_metrics metrics) {
     state->row_height = metrics.row_height + metrics.gap;
     state->padding = metrics.padding;
@@ -4856,11 +4912,12 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
         2 * metrics.padding +
         (rows ? cui_choice_menu_window_height(entries, cursor->first_visible, rows, metrics)
               : metrics.row_height);
-    cui_scroll_options bars =
-        cui_scroll_resolve(theme, (cui_scroll_options){.vertical = true,
-                                                       .disabled = options.popup.disabled,
-                                                       .wheel_step = metrics.row_height,
-                                                       .scrollbar_style = options.scrollbar_style});
+    cui_scroll_options bars = cui_scroll_resolve(
+        theme, (cui_scroll_options){.vertical = true,
+                                    .disabled = options.popup.disabled,
+                                    .wheel_step = fmaxf(metrics.row_height, metrics.label_height) +
+                                                  metrics.gap,
+                                    .scrollbar_style = options.scrollbar_style});
     bool overlay =
         bars.scrollbar_style && (bars.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
                                  bars.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
@@ -4897,57 +4954,54 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
                                .border_width = 1,
                                .radius = theme->radius},
                      placement.bounds, (int16_t)(100 + level));
-    cui_interact(ui, scope, CUI_ROLE_MENU, name, false, false, 0);
-    cui_set_semantic_details(
-        ui, scope,
-        (cui_semantic_details){
-            .orientation = CUI_ORIENTATION_VERTICAL,
-            .labelled_by = level ? state->path[level - 1] : state->overlay.trigger,
-            .scrollable = count > rows,
-            .scroll_y = cui_choice_menu_window_height(entries, 0, cursor->first_visible, metrics) +
-                        (cursor->first_visible ? metrics.gap : 0),
-            .scroll_max_y = fmaxf(0, cui_choice_menu_window_height(entries, 0, count, metrics) -
-                                         (height - 2 * metrics.padding))});
+    cui_interact(ui, scope, CUI_ROLE_MENU, name, options.popup.disabled, false, 0);
     cui_rect bar_viewport = {metrics.padding, metrics.padding,
                              fmaxf(0, placement.bounds.w - 2 * metrics.padding),
                              fmaxf(0, placement.bounds.h - 2 * metrics.padding)};
     cui_size bar_content = {bar_viewport.w, total_height};
-    if (overlay) {
-        float x = 0, y = cui_choice_menu_window_height(entries, 0, cursor->first_visible, metrics) +
-                         (cursor->first_visible ? metrics.gap : 0);
+    float maximum = fmaxf(0, total_height - bar_viewport.h);
+    float offset = cui_choice_menu_row_offset(entries, cursor->first_visible, metrics);
+    if (overlay && maximum > 0) {
+        float x = 0, y = fminf(offset, maximum);
         if (cui_base_scrollbar_overlay(ui, scope, &x, &y, bar_viewport, bar_content, bars)) {
-            size_t first = 0;
-            float offset = 0;
-            while (first + 1 < count) {
-                float next =
-                    offset + cui_choice_menu_row_height(&entries[first], metrics) + metrics.gap;
-                if (next > y)
-                    break;
-                offset = next;
-                first++;
-            }
-            cursor->first_visible = first;
-            rows = cui_choice_menu_fit(entries, count, first, bar_viewport.h, metrics);
-            state->visible_rows[level] = rows;
-            bool active_visible = false;
-            for (size_t i = first; i < first + rows; i++)
-                active_visible |= entries[i].id == cursor->active;
-            if (!active_visible) {
-                bool focused = cui_focused(ui) == cursor->active;
-                cursor->active = 0;
+            size_t first =
+                cui_choice_menu_first_at_bar(entries, count, y, maximum, bar_viewport.h, metrics);
+            if (cursor->first_visible != first) {
+                cursor->first_visible = first;
+                cursor->scroll_remainder = 0;
+                rows = cui_choice_menu_fit(entries, count, first, bar_viewport.h, metrics);
+                state->visible_rows[level] = rows;
+                bool active_visible = false;
                 for (size_t i = first; i < first + rows; i++)
-                    if (!entries[i].disabled && entries[i].kind != CUI_MENU_LABEL &&
-                        entries[i].kind != CUI_MENU_SEPARATOR) {
-                        cursor->active = entries[i].id;
-                        break;
-                    }
-                if (focused)
-                    cui_focus(ui, cursor->active);
+                    active_visible |=
+                        entries[i].id == cursor->active && !cui_menu_entry_is_disabled(&entries[i]);
+                if (!active_visible) {
+                    bool focused = cui_focused(ui) == cursor->active;
+                    cursor->active = 0;
+                    for (size_t i = first; i < first + rows; i++)
+                        if (!cui_menu_entry_is_disabled(&entries[i])) {
+                            cursor->active = entries[i].id;
+                            break;
+                        }
+                    if (focused)
+                        cui_focus(ui, cursor->active);
+                }
                 if (state->depth > level + 1)
                     state->depth = level + 1;
+                offset = cui_choice_menu_row_offset(entries, first, metrics);
             }
         }
+        offset = fminf(offset, maximum);
+        cui_update_semantic(ui, cui_scrollbar_id(scope, true), false, offset);
     }
+    cui_set_semantic_details(
+        ui, scope,
+        (cui_semantic_details){.orientation = CUI_ORIENTATION_VERTICAL,
+                               .labelled_by =
+                                   level ? state->path[level - 1] : state->overlay.trigger,
+                               .scrollable = !options.popup.disabled && count > rows,
+                               .scroll_y = offset,
+                               .scroll_max_y = maximum});
     size_t begin = cursor->first_visible, end = rows > count - begin ? count : begin + rows;
     float icon_size = metrics.icon_size;
     bool has_left_icon = false;
@@ -5034,12 +5088,8 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
     }
     if (!count)
         cui_text(ui, cui_string("No actions"), theme->font_size, theme->muted);
-    if (overlay)
-        cui_scrollbar_overlay_paint(
-            ui, scope, theme, 0,
-            cui_choice_menu_window_height(entries, 0, cursor->first_visible, metrics) +
-                (cursor->first_visible ? metrics.gap : 0),
-            bar_viewport, bar_content, bars);
+    if (overlay && maximum > 0)
+        cui_scrollbar_overlay_paint(ui, scope, theme, 0, offset, bar_viewport, bar_content, bars);
     if (level + 1 < state->depth) {
         size_t parent = count;
         for (size_t i = 0; i < count; i++)

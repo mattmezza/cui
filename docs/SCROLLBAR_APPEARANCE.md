@@ -68,8 +68,10 @@ skin colors work without a palette pointer.
 
 Lists and menus preserve discrete row windows. Bar movement changes the window,
 not the selected value or action. Their active keyboard row is kept in the new
-window so the existing next-frame reveal does not undo bar movement. Menu rows
-use their actual varying heights. Finite Carousel bar movement uses the model's
+window so the existing next-frame reveal does not undo bar movement. Menu offsets
+use actual row heights and gaps. Drag to the end or press End on a menu bar to
+reveal the final window. Scrolling the parent bar closes its child panels when
+the visible window changes. Finite Carousel bar movement uses the model's
 nearest slide and normal change callback; it does not create a second scroll
 model.
 

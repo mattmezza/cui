@@ -630,6 +630,9 @@ compatibility. Restore ordinary Change with Python `None`, JS/TS `null`,
 Go `SetComboBoxChangeHandler(nil)` or Rust `clear_combobox_change_handler`.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the deployment forms.
 
+An overflowing Menu level can show a shared scrollbar. Drag to the bottom or
+press End on the bar to reveal the last command. See `docs/SCROLLBAR_APPEARANCE.md`.
+
 For retained C Menu and DropdownButton Item activations, request
 `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after probing the capability. Python uses
 `poll_menu_command_notifications_v1`, JS/TS and Rust use

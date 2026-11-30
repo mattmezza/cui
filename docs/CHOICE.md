@@ -655,9 +655,13 @@ its child panels, avoiding anchors to removed rows. Keyboard traversal still
 reveals the active row; wheel-then-release batches cannot activate stale rows.
 Tests cover child/root routing, disabled/separator skipping, clamp/fractional
 movement, Home/End reveal, outside/disabled input and stale-release suppression.
-Touch inertia and a visible Menu scrollbar remain gaps. The frozen
-source's submenu hover-out grace handling itself has a TODO; no full Menu parity
-is claimed.
+An overflowing level can opt into a visible or auto-hiding scrollbar through
+`cui_menu_tree_options.scrollbar_style` or the theme. The bar scrolls its own
+level. End or a drag to the bottom reveals the final command, even when the
+visible rows occupy less than the full viewport. Escape on a submenu scrollbar
+returns focus to its parent entry. Scrolling a bar leaves checks, radio values
+and command callbacks alone. See [Scrollbar appearance](SCROLLBAR_APPEARANCE.md).
+Touch inertia and submenu hover-out grace remain open.
 
 Opt-in Menu `drag_scroll` lets primary-pointer drags move the scrollable level
 where the press began. Movement beyond four pixels starts the gesture; fractional

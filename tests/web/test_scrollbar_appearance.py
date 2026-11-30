@@ -68,6 +68,35 @@ def main():
                 assert owners, f'{family}: hiding lost scroll owner'
                 a.configure('scrollbar-policy', 1)
                 print(f'PASS: {family}: visible width + hidden semantics/owner', flush=True)
+            a.route('Menu')
+            assert not bars(a), 'Closed menu exposed a scrollbar'
+            a.tap(a.target('Actions', 1))
+            menu = a.target('Actions', 15)
+            bar = a.target('Vertical scroll')
+            check_controls(a)
+            start = a.point(bar, .5, .05)
+            end = a.point(bar, .5, .985)
+            a.page.mouse.move(start['x'], start['y'])
+            a.page.mouse.down()
+            a.page.mouse.move(end['x'], end['y'])
+            a.page.mouse.up()
+            a.page.wait_for_function('''()=>{const bar=document.querySelector('#accessible [role=scrollbar]');
+                return bar && Number(bar.getAttribute('aria-valuemax'))>0
+                    && bar.getAttribute('aria-valuenow')===bar.getAttribute('aria-valuemax');}''')
+            a.target('Compact', 25)
+            maximum = a.value(menu, 21)
+            assert a.value(menu, 19) == maximum == a.value(bar, 8)
+            mirror = a.page.locator('#accessible [role=scrollbar]')
+            assert float(mirror.get_attribute('aria-valuenow')) == maximum
+            assert float(mirror.get_attribute('aria-valuemax')) == maximum
+            assert 'Actions invoked: 0' in a.texts()
+            a.configure('scrollbar-policy', 2)
+            assert not bars(a), 'Hidden menu scrollbar remains interactive'
+            a.target('Compact', 25)
+            check_controls(a)
+            a.page.keyboard.press('Escape')
+            a.configure('scrollbar-policy', 1)
+            print('PASS: Menu thumb reaches the final command without invoking it', flush=True)
             for family in ('Textarea', 'Editor'):
                 a.route(family)
                 if family == 'Textarea':

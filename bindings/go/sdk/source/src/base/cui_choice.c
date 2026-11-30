@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_choice.h"
+#include "../core/cui_layout_bounds_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_list_events.h"
 #include "cui/cui_scroll.h"
@@ -1532,11 +1533,22 @@ static size_t cui_menu_retained_fit(const cui_menu_tree_state *state, const cui_
     }
     return rows;
 }
+static cui_id cui_menu_level_scope(const cui_menu_tree_state *state, size_t level) {
+    return level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1) : state->overlay.id;
+}
+static size_t cui_menu_scope_level(const cui_menu_tree_state *state, cui_id target,
+                                   bool include_panel) {
+    for (size_t level = 0; level < state->depth; level++) {
+        cui_id scope = cui_menu_level_scope(state, level);
+        if ((include_panel && target == scope) || target == cui_scrollbar_id(scope, true))
+            return level;
+    }
+    return state->depth;
+}
 static bool cui_menu_scroll_event(cui_context *ui, const cui_menu_entry *entries, size_t count,
                                   cui_menu_tree_state *state, size_t level, cui_id target,
                                   cui_event event) {
-    cui_id scope =
-        level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1) : state->overlay.id;
+    cui_id scope = cui_menu_level_scope(state, level);
     cui_rect bounds = state->panels[level];
     size_t rows = state->visible_rows[level];
     if (event.type != CUI_EVENT_SCROLL || target != scope || !isfinite(event.dy) || !rows ||
@@ -1728,8 +1740,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
             for (size_t reverse = state->depth; reverse > 0; reverse--) {
                 size_t level = reverse - 1;
                 cui_rect bounds = state->panels[level];
-                cui_id scope = level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1)
-                                     : state->overlay.id;
+                cui_id scope = cui_menu_level_scope(state, level);
                 if (event.x >= bounds.x && event.x < bounds.x + bounds.w && event.y >= bounds.y &&
                     event.y < bounds.y + bounds.h &&
                     (target == scope ||
@@ -1751,8 +1762,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                 state->row_height > 0) {
                 size_t level = state->scroll_level;
                 cui_rect bounds = state->panels[level];
-                cui_id scope = level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1)
-                                     : state->overlay.id;
+                cui_id scope = cui_menu_level_scope(state, level);
                 cui_menu_scroll_event(
                     ui, menus[level], counts[level], state, level, scope,
                     (cui_event){.type = CUI_EVENT_SCROLL,
@@ -1782,12 +1792,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
             continue;
         }
         if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE) {
-            size_t escape_level = state->depth;
-            if (target == state->overlay.id)
-                escape_level = 0;
-            for (size_t level = 1; level < state->depth; level++)
-                if (target == (state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1)))
-                    escape_level = level;
+            size_t escape_level = cui_menu_scope_level(state, target, true);
             if (escape_level < state->depth) {
                 if (!escape_level) {
                     cui_overlay_close(ui, &state->overlay);
@@ -1801,14 +1806,23 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                 continue;
             }
         }
-        if (events[e].type == CUI_EVENT_POINTER_MOVE && state->row_height > 0) {
+        if (events[e].type == CUI_EVENT_POINTER_MOVE && state->row_height > 0 &&
+            cui_menu_scope_level(state, target, false) == state->depth) {
             for (size_t reverse = state->depth; reverse > 0; reverse--) {
                 size_t level = reverse - 1;
                 cui_rect panel = state->panels[level];
                 if (events[e].x >= panel.x && events[e].x < panel.x + panel.w &&
                     events[e].y >= panel.y + state->padding &&
                     events[e].y < panel.y + panel.h - state->padding) {
-                    float offset = events[e].y - panel.y - state->padding;
+                    /* Uncaptured moves have no routed target, so use the bar's last live bounds. */
+                    cui_id bar = cui_scrollbar_id(cui_menu_level_scope(state, level), true);
+                    if (cui_core_previous_pointer_region(ui, bar)) {
+                        cui_rect bounds = cui_bounds(ui, bar);
+                        if (event.x >= bounds.x && event.x < bounds.x + bounds.w &&
+                            event.y >= bounds.y && event.y < bounds.y + bounds.h)
+                            break;
+                    }
+                    float offset = event.y - panel.y - state->padding;
                     size_t row = state->levels[level].first_visible;
                     while (row < counts[level]) {
                         float height = cui_menu_retained_row_height(state, &menus[level][row]);

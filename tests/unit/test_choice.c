@@ -2629,37 +2629,86 @@ static void menu_wheel(cui_context *ui, cui_rect panel, float dy) {
     assert(cui_queue_event(
         ui, (cui_event){.type = CUI_EVENT_SCROLL, .x = panel.x + 5, .y = panel.y + 15, .dy = dy}));
 }
+static cui_semantic menu_scroll_semantic(cui_context *ui, cui_id id) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; i++)
+        if (nodes[i].id == id)
+            return nodes[i];
+    assert(!"Missing Menu semantic node");
+    return (cui_semantic){0};
+}
+static void menu_scrollbar_key(cui_context *ui, cui_menu_tree_state *state, cui_id *action,
+                               cui_id bar, cui_key command) {
+    cui_focus(ui, bar);
+    key(ui, command);
+    assert(!scrolling_menu_scene(ui, state, action, false));
+    assert(*action == 0);
+}
 static void test_menu_scrollbar_skin(void) {
     cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
     cui_menu_tree_state state;
     cui_menu_tree_init(&state, 3300);
-    cui_id action = 0;
+    cui_id action = 0, popup = 3300, bar = cui_scrollbar_id(popup, true);
     menu_test_skin = (cui_scrollbar_style){
         .visibility = CUI_SCROLLBAR_VISIBLE, .thickness = 11, .thumb_radius = 3};
     scrolling_menu_scene(ui, &state, &action, false);
     click(ui, 3000);
-    for (unsigned i = 0; i < 3; i++)
-        scrolling_menu_scene(ui, &state, &action, false);
-    assert(state.overlay.open);
-    size_t count;
-    const cui_semantic *semantics = cui_semantics(ui, &count);
-    cui_rect track = {0};
-    for (size_t i = 0; i < count; i++)
-        if (semantics[i].role == CUI_ROLE_SCROLLBAR)
-            track = semantics[i].bounds;
-    assert(track.w == 11 && track.h > 0);
-    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
-                                           .x = track.x + track.w / 2,
-                                           .y = track.y + track.h - 2}));
     scrolling_menu_scene(ui, &state, &action, false);
-    assert(state.levels[0].first_visible > 0 && action == 0 && state.overlay.open);
+    assert(state.overlay.open);
+    cui_rect track = menu_scroll_semantic(ui, bar).bounds;
+    assert(track.w == 11 && track.h > 0);
+
+    menu_scrollbar_key(ui, &state, &action, bar, CUI_KEY_DOWN);
+    assert(state.levels[0].first_visible == 1);
+    assert(menu_scroll_semantic(ui, popup).details.scroll_y == 28);
+    assert(menu_scroll_semantic(ui, bar).value == 28);
+    menu_scrollbar_key(ui, &state, &action, bar, CUI_KEY_HOME);
+    assert(state.levels[0].first_visible == 0);
+
+    cui_id active = state.levels[0].active;
+    float x = track.x + track.w / 2;
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = x, .y = track.y + track.h - 2}));
+    assert(!scrolling_menu_scene(ui, &state, &action, false));
+    assert(state.levels[0].active == active && state.depth == 1);
     assert(
-        cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = track.x, .y = track.y}));
+        cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = x, .y = track.y + 4}));
+    assert(!scrolling_menu_scene(ui, &state, &action, false));
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = x, .y = track.y + track.h + 8}));
+    assert(!scrolling_menu_scene(ui, &state, &action, false));
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = x, .y = track.y + track.h + 8}));
+    assert(!scrolling_menu_scene(ui, &state, &action, false));
+    assert(state.overlay.open && action == 0);
+    assert(menu_scroll_semantic(ui, scrolling_menu[11].id).role == CUI_ROLE_MENUITEM);
+    cui_semantic track_end = menu_scroll_semantic(ui, bar);
+    cui_semantic menu_end = menu_scroll_semantic(ui, popup);
+    assert(menu_end.details.scroll_y == track_end.value);
+    assert(track_end.value == track_end.details.maximum && track_end.value > 0);
+
+    menu_scrollbar_key(ui, &state, &action, bar, CUI_KEY_HOME);
+    cui_focus(ui, scrolling_menu[0].id);
+    key(ui, CUI_KEY_RIGHT);
+    scrolling_menu_scene(ui, &state, &action, false);
+    assert(state.depth == 2);
+    cui_id child_popup = scrolling_menu[0].id ^ UINT64_C(0x4b64d23e91a738c1);
+    cui_id child_bar = cui_scrollbar_id(child_popup, true);
+    menu_scrollbar_key(ui, &state, &action, child_bar, CUI_KEY_END);
+    assert(state.depth == 2 && state.levels[0].first_visible == 0);
+    assert(menu_scroll_semantic(ui, scrolling_child[11].id).role == CUI_ROLE_MENUITEM);
+    assert(menu_scroll_semantic(ui, child_bar).value ==
+           menu_scroll_semantic(ui, child_popup).details.scroll_max_y);
+    menu_scrollbar_key(ui, &state, &action, child_bar, CUI_KEY_ESCAPE);
+    assert(state.depth == 1 && cui_focused(ui) == scrolling_menu[0].id);
+
     menu_test_skin.visibility = CUI_SCROLLBAR_HIDDEN;
     scrolling_menu_scene(ui, &state, &action, false);
-    semantics = cui_semantics(ui, &count);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
     for (size_t i = 0; i < count; i++)
-        assert(semantics[i].role != CUI_ROLE_SCROLLBAR);
+        assert(nodes[i].role != CUI_ROLE_SCROLLBAR);
     cui_destroy(ui);
     menu_test_skin = (cui_scrollbar_style){0};
 }

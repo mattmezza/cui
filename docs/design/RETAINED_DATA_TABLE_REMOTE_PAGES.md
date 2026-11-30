@@ -7,7 +7,7 @@ transaction for app-owned remote or local page sources.
 
 - Configure the existing load-more threshold on a bound keyed table. Claim
   its next observation on the owner thread after a successful step. Return the
-  viewport observation with a nonzero process-unique request ID. A claimed
+  viewport observation with a nonzero provider-wide request ID. A claimed
   request suppresses additional demand on that table until it is settled.
   An unsuccessful claim leaves its output unchanged.
 - On the owner thread, append a successful page with its request ID, current

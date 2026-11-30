@@ -1963,7 +1963,47 @@ Bind the initial rows, or an empty matrix with column headers, then call
 Use a threshold of 0 through 32 remaining rows. With 0, the table raises
 an edge when the visible window reaches the end. Paging defaults to off.
 
-After a successful step, call `cui_bridge_data_table_poll_load_more_v1`
+After a successful step, use `cui_bridge_data_table_claim_page_v1` on a
+keyed table. Pass the output record and its exact size. On `CUI_BRIDGE_OK`,
+copy the request ID and send the fetch to your transport. `CUI_BRIDGE_EMPTY`
+means there is no demand to claim. A claim pauses further demand while
+keeping existing rows interactive. Drain ordinary events separately.
+
+Bring the completed page back to the UI thread. Pass only its new row-major
+cells and keys to `cui_bridge_data_table_append_page_v1`. Column count must
+match the bound matrix. CUI copies the response before returning, preserves
+existing headers, selection and viewport, and consumes the claim on success.
+A rejected payload or allocation failure keeps the old data and the claim,
+so the same request can be corrected or cancelled. A final response allows
+zero rows. Every non-final response adds at least one row.
+
+```c
+#include <cui/cui_bridge.h>
+
+/* Invoke on the UI thread with the worker's response and copied request ID. */
+cui_bridge_status apply_inbox_page(cui_bridge_app *app, cui_bridge_node table,
+                                  uint64_t id, const char *const *subjects,
+                                  const uint32_t *keys, uint32_t count,
+                                  uint32_t more) {
+    return cui_bridge_data_table_append_page_v1(
+        app, table, id, 1, subjects, keys, count, more);
+}
+```
+
+Use `cui_bridge_data_table_cancel_page_v1(app, table, id, 1)` to retry or pass
+zero to turn paging off. Cancellation retires the CUI claim immediately.
+The app owns transport cancellation. Changing the paging policy, replacing
+the matrix successfully or removing the table also retires the claim. Handle
+`CUI_BRIDGE_STALE_HANDLE` as an obsolete response. For a new query or remote
+sort, replace the keyed snapshot before accepting pages for the new query.
+The app owns service cursors and asynchronous delivery. The bounded C model
+rebuilds its owned matrix on append and uses the existing capacity budget.
+
+#### Consume paging demand through the legacy observation
+
+Use one demand consumer per table. The retained C transaction and legacy poll
+consume the same edge. The language builders expose the legacy observation
+path. After a successful step, call `cui_bridge_data_table_poll_load_more_v1`
 with a `cui_bridge_data_table_load_more_v1` output and its exact size.
 `CUI_BRIDGE_OK` yields one copied record. `CUI_BRIDGE_EMPTY` means there
 is no request to claim. Neither polling nor replacing rows dispatches an
@@ -1990,15 +2030,15 @@ delivery.
 [Go paging example](GO_BUILDERS.md#page-a-go-datatable) ·
 [Rust paging example](RUST_BUILDERS.md#page-a-rust-datatable)
 
-The [offline inbox](../bindings/bridge/examples/data_table_paging.c) scrolls
-to the end, drives row selection while loading, retries, ignores the old
-response, and appends a final page without moving the selected row. From the
-repository root:
+The [offline C inbox](../bindings/bridge/examples/data_table_paging.c) uses
+the page transaction API. It scrolls to the end, selects a row during a
+pending request, retries and applies the fresh response at the same viewport
+position. Run it from the repository root.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_NATIVE=OFF -DCUI_BUILD_BRIDGE=ON
 cmake --build build --target bridge_data_table_paging_example
-python scripts/test_local.py --build-dir build -R '^bridge_data_table_paging_example$'
+python scripts/test_local.py --build-dir build -- -R '^bridge_data_table_paging_example$'
 ```
 
 The visual families above expose their documented default variants. Avatar is

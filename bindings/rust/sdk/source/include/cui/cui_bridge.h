@@ -1133,6 +1133,34 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_configure_load_more_v1(cu
  * Polling does not dispatch callbacks or change any interaction state. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_poll_load_more_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t out_size, cui_bridge_data_table_load_more_v1 *out);
+typedef struct {
+    uint64_t id;
+    cui_bridge_data_table_load_more_v1 viewport;
+} cui_bridge_data_table_page_request_v1;
+/* Claim the next load-more edge on a bound keyed table, with at most one
+ * in-flight request. Use either this claim or the ordinary load-more poll
+ * to consume demand. On EMPTY or error, out is unchanged. Pass its exact
+ * V1 size. The request can be copied. Claims have no renderer callbacks. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_data_table_claim_page_v1(cui_bridge_app *, cui_bridge_node table, uint32_t out_size,
+                                    cui_bridge_data_table_page_request_v1 *out);
+/* Copy row-major cells and distinct new nonzero keys, preserving bound
+ * headers and keyed table state. Columns must match the live source count.
+ * A non-final page requires at least one row. A final empty page is valid.
+ * Failure preserves the claim and data. Success consumes the claim, rearms
+ * demand if has_more=1 and disables demand if has_more=0. All page calls run
+ * on the owner thread between steps. The host owns I/O and its cursor. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_append_page_v1(
+    cui_bridge_app *, cui_bridge_node table, uint64_t request_id, uint32_t column_count,
+    const char *const *cells, const uint32_t *row_keys, uint32_t row_count, uint32_t has_more);
+/* End the matching claim. Retry=1 rearms demand, retry=0 turns paging off.
+ * This is logical cancellation of the UI claim. Changed load-more policy,
+ * a successful snapshot replacement or removal also invalidates a claim.
+ * Mismatched or expired request IDs return STALE_HANDLE. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cancel_page_v1(cui_bridge_app *,
+                                                                      cui_bridge_node table,
+                                                                      uint64_t request_id,
+                                                                      uint32_t retry);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_get_cell(cui_bridge_app *, cui_bridge_node,
                                                                 uint32_t row, uint32_t column,
                                                                 char *destination,

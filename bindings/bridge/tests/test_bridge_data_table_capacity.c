@@ -227,6 +227,126 @@ static void test_page_boundary(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_status claim(cui_bridge_app *app, cui_bridge_node table,
+                               cui_bridge_data_table_page_request_v1 *request) {
+    return cui_bridge_data_table_claim_page_v1(app, table, sizeof *request, request);
+}
+
+static void test_claimed_pages(void) {
+    cui_bridge_node root, other_root;
+    cui_bridge_app *app = make_app(&root), *other = make_app(&other_root);
+    cui_bridge_node table = make_table(app, root, "claimed");
+    cui_bridge_node other_table = make_table(other, other_root, "claimed");
+    const char *headers[] = {"Subject", "Owner"};
+    const char *initial[] = {"Report", "Alex"};
+    const uint32_t first_key = 8;
+    char new_subject[] = "Discussion";
+    const char *cells[] = {new_subject, "Sam", "Build", "Jon"};
+    const uint32_t keys[] = {14, 21}, duplicate[] = {14, 14};
+    assert(cui_bridge_data_table_set(app, table, headers, 2, NULL, 0) == CUI_BRIDGE_OK);
+    cui_bridge_data_table_page_request_v1 request = {.id = 119};
+    assert(claim(app, table, &request) == CUI_BRIDGE_INVALID_STATE && request.id == 119);
+    assert(cui_bridge_data_table_set_keyed_capacity_v1(app, table, headers, 2, initial, &first_key,
+                                                       1, 41) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_keyed(other, other_table, headers, 2, NULL, NULL, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_load_more_v1(app, table, 1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_load_more_v1(other, other_table, 1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    step(other);
+    assert(cui_bridge_data_table_claim_page_v1(app, table, sizeof request - 1, &request) ==
+               CUI_BRIDGE_INVALID_ARGUMENT &&
+           request.id == 119);
+    assert(claim(app, table, &request) == CUI_BRIDGE_OK);
+    assert(request.id && request.viewport.row_count == 1 && request.viewport.capacity == 41 &&
+           request.viewport.last_row_key == first_key && !request.viewport.reserved);
+    cui_bridge_data_table_page_request_v1 second;
+    assert(claim(other, other_table, &second) == CUI_BRIDGE_OK && second.id != request.id);
+    assert(cui_bridge_data_table_append_page_v1(other, other_table, request.id, 2, cells, keys, 2,
+                                                0) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_data_table_cancel_page_v1(other, other_table, second.id, 0) == CUI_BRIDGE_OK);
+    cui_bridge_destroy(other);
+    step(app);
+    cui_bridge_data_table_load_more_v1 raw;
+    assert(page(app, table, &raw) == CUI_BRIDGE_EMPTY);
+    second.id = 517;
+    assert(claim(app, table, &second) == CUI_BRIDGE_EMPTY && second.id == 517);
+
+    const uint64_t id = request.id;
+    assert(cui_bridge_data_table_append_page_v1(app, table, id, 1, cells, keys, 2, 0) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_append_page_v1(app, table, id, 2, NULL, NULL, 0, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_append_page_v1(app, table, id, 2, cells, keys, 41, 0) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_data_table_append_page_v1(app, table, id, 2, cells, &first_key, 1, 0) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_append_page_v1(app, table, id, 2, cells, duplicate, 2, 0) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    const char *invalid[] = {"\xc0", "Owner"};
+    assert(cui_bridge_data_table_append_page_v1(app, table, id, 2, invalid, keys, 1, 0) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_set_keyed(app, table, headers, 2, cells, duplicate, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_set_loading_v1(app, table, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_data_table_append_page_v1(app, table, id, 2, cells, keys, 2, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cancel_page_v1(app, table, id, 1) == CUI_BRIDGE_STALE_HANDLE);
+    new_subject[0] = 'X';
+    char text[30];
+    uint32_t needed;
+    assert(cui_bridge_data_table_get_cell(app, table, 0, 0, text, sizeof text, &needed) ==
+               CUI_BRIDGE_OK &&
+           strcmp(text, "Report") == 0);
+    assert(cui_bridge_data_table_get_cell(app, table, 1, 0, text, sizeof text, &needed) ==
+               CUI_BRIDGE_OK &&
+           strcmp(text, "Discussion") == 0);
+    assert(cui_bridge_data_table_get_cell(app, table, 2, 1, text, sizeof text, &needed) ==
+               CUI_BRIDGE_OK &&
+           strcmp(text, "Jon") == 0);
+    step(app);
+    assert(claim(app, table, &second) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_set_loading_v1(app, table, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(claim(app, table, &second) == CUI_BRIDGE_OK && second.viewport.row_count == 3 &&
+           second.viewport.last_row_key == 21 && second.viewport.capacity == 41);
+
+    assert(cui_bridge_data_table_configure_load_more_v1(app, table, 1, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cancel_page_v1(app, table, second.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    step(app);
+    assert(claim(app, table, &second) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_keyed(app, table, headers, 2, initial, &first_key, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_append_page_v1(app, table, second.id, 2, cells, keys, 2, 0) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    step(app);
+    assert(claim(app, table, &second) == CUI_BRIDGE_OK && second.viewport.capacity == 32 &&
+           second.viewport.row_count == 1);
+    assert(cui_bridge_data_table_append_page_v1(app, table, second.id, 2, NULL, NULL, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(claim(app, table, &second) == CUI_BRIDGE_EMPTY &&
+           page(app, table, &raw) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_data_table_configure_load_more_v1(app, table, 1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(claim(app, table, &second) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cancel_page_v1(app, table, second.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    table = make_table(app, root, "replacement");
+    assert(cui_bridge_data_table_set_keyed(app, table, headers, 2, NULL, NULL, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_load_more_v1(app, table, 1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(claim(app, table, &request) == CUI_BRIDGE_OK && request.id != second.id);
+    assert(cui_bridge_data_table_cancel_page_v1(app, table, second.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_data_table_cancel_page_v1(app, table, request.id, 0) == CUI_BRIDGE_OK);
+    cui_bridge_destroy(app);
+}
+
 typedef struct {
     const char *headers[16];
     const char **cells;
@@ -372,6 +492,45 @@ static void test_allocation_failures(void) {
     free(data.cells);
 }
 
+static void test_append_allocation_failures(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = make_app(&root);
+    cui_bridge_node table = make_table(app, root, "append faults");
+    const char *headers[] = {"Subject"};
+    const char *cells[] = {"Initial", "Added"};
+    const uint32_t keys[] = {9, 11};
+    fail_at = calls = 0;
+    capture = true;
+    assert(cui_bridge_data_table_set_keyed_capacity_v1(app, table, headers, 1, cells, keys, 1,
+                                                       64) == CUI_BRIDGE_OK);
+    capture = false;
+    const size_t initial = live;
+    assert(initial == app->data_table_capacity_bytes && initial > 0);
+    assert(cui_bridge_data_table_configure_load_more_v1(app, table, 1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_data_table_page_request_v1 request;
+    assert(claim(app, table, &request) == CUI_BRIDGE_OK);
+    for (fail_at = 1;; ++fail_at) {
+        assert(fail_at < 20);
+        calls = 0;
+        capture = true;
+        cui_bridge_status status = cui_bridge_data_table_append_page_v1(app, table, request.id, 1,
+                                                                        cells + 1, keys + 1, 1, 0);
+        capture = false;
+        if (status == CUI_BRIDGE_OK) {
+            assert(fail_at == calls + 1 && calls > 5);
+            break;
+        }
+        assert(status == CUI_BRIDGE_OUT_OF_MEMORY && calls >= fail_at);
+        assert(live == initial && app->data_table_capacity_bytes == initial);
+        assert(app->nodes[table.slot].data_table->page_id == request.id);
+    }
+    assert(live > initial && live == app->data_table_capacity_bytes);
+    cui_bridge_destroy(app);
+    assert(!live);
+    fail_at = calls = 0;
+}
+
 static void measure(uint32_t rows, uint32_t columns, bool legacy) {
     matrix data;
     make_matrix(&data, rows, columns);
@@ -413,6 +572,7 @@ static void measure(uint32_t rows, uint32_t columns, bool legacy) {
 int main(void) {
 #ifdef CUI_TEST_DATA_TABLE_ALLOCATIONS
     test_allocation_failures();
+    test_append_allocation_failures();
     if (getenv("CUI_TEST_DATA_TABLE_BENCHMARK")) {
         for (uint32_t columns = 2; columns <= 16; columns *= 8) {
             measure(32, columns, true);
@@ -423,5 +583,6 @@ int main(void) {
     }
 #endif
     test_page_boundary();
+    test_claimed_pages();
     test_large_budget();
 }

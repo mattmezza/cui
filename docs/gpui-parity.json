@@ -11674,8 +11674,24 @@
         },
         {
           "name": "remote data adapter",
-          "status": "not_started",
-          "evidence": []
+          "status": "implemented",
+          "evidence": [
+            "docs/design/RETAINED_DATA_TABLE_REMOTE_PAGES.md",
+            "bindings/bridge/examples/data_table_paging.c"
+          ],
+          "limitations": [
+            "The retained C bridge covers bounded page appends. The host owns I/O, server cursors and sort, query replacement and data limits. Sparse remote row ownership and higher-level binding helpers remain open."
+          ]
+        },
+        {
+          "name": "retained C page claims and transactional append",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_data_table_capacity.c",
+            "bindings/bridge/examples/data_table_paging.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "One in-flight claim per keyed table. Completion copies rows, preserves keyed state, rejects stale requests and keeps the old data and claim on failure. The offline inbox covers retry and delayed delivery."
         },
         {
           "name": "header/footer/table semantics",

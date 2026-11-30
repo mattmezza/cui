@@ -6,13 +6,8 @@
 #include <string.h>
 
 typedef struct {
-    uint64_t generation, frame;
-} page_ticket;
-
-typedef struct {
     cui_bridge_app *app;
     cui_bridge_node table, status;
-    uint64_t generation, pending_frame;
     uint32_t capacity;
 } inbox;
 
@@ -23,64 +18,46 @@ static const char *messages[] = {"Release notes",    "Build report",  "Design re
                                  "Bug report",       "Meeting notes", "Next steps"};
 static const uint32_t keys[] = {101, 102, 103, 104, 105, 106, 107, 108, 301, 302, 303, 304};
 
-static cui_bridge_status replace_messages(const inbox *owner, uint32_t count) {
-    if (!owner->capacity)
-        return cui_bridge_data_table_set_keyed(owner->app, owner->table, headers, 1, messages, keys,
-                                               count);
-
-    const char *rows[40];
-    uint32_t row_keys[40];
-    char more[28][24];
-    for (uint32_t i = 0; i < count; i++) {
-        if (i < 12) {
-            rows[i] = messages[i];
-            row_keys[i] = keys[i];
-        } else {
-            snprintf(more[i - 12], sizeof more[0], "Inbox message %u", (unsigned)(i + 1));
-            rows[i] = more[i - 12];
-            row_keys[i] = i + 500;
-        }
-    }
-    return cui_bridge_data_table_set_keyed_capacity_v1(owner->app, owner->table, headers, 1, rows,
-                                                       row_keys, count, owner->capacity);
+static cui_bridge_status bind_first_page(const inbox *owner) {
+    if (owner->capacity)
+        return cui_bridge_data_table_set_keyed_capacity_v1(owner->app, owner->table, headers, 1,
+                                                           messages, keys, 8, owner->capacity);
+    return cui_bridge_data_table_set_keyed(owner->app, owner->table, headers, 1, messages, keys, 8);
 }
 
-static cui_bridge_status start_page(inbox *owner, page_ticket *ticket) {
-    if (owner->pending_frame)
-        return CUI_BRIDGE_EMPTY;
-    cui_bridge_data_table_load_more_v1 request;
+static cui_bridge_status start_page(inbox *owner, cui_bridge_data_table_page_request_v1 *request) {
     cui_bridge_status status =
-        cui_bridge_data_table_poll_load_more_v1(owner->app, owner->table, sizeof request, &request);
+        cui_bridge_data_table_claim_page_v1(owner->app, owner->table, sizeof *request, request);
     if (status != CUI_BRIDGE_OK)
         return status;
-    status = cui_bridge_data_table_configure_load_more_v1(owner->app, owner->table, 0, 0);
-    if (status != CUI_BRIDGE_OK)
-        return status;
-    owner->pending_frame = request.frame;
-    *ticket = (page_ticket){owner->generation, request.frame};
+    /* Pass the copied request ID and service cursor to a worker in a real app. */
     return cui_bridge_set_text(owner->app, owner->status, "Loading the next page");
 }
 
-static cui_bridge_status receive_page(inbox *owner, page_ticket ticket) {
-    if (!owner->pending_frame || ticket.generation != owner->generation ||
-        ticket.frame != owner->pending_frame)
-        return CUI_BRIDGE_EMPTY;
-    /* A production host supplies the newly combined snapshot here. */
-    cui_bridge_status status = replace_messages(owner, owner->capacity ? 40 : 12);
+static cui_bridge_status receive_page(inbox *owner, cui_bridge_data_table_page_request_v1 request) {
+    /* Produce an offline response. A UI callback would unpack worker-owned
+       response data here. Only the arriving page is passed to CUI. */
+    const char *rows[32];
+    uint32_t row_keys[32];
+    char more[28][24];
+    uint32_t count = owner->capacity ? 32 : 4;
+    for (uint32_t i = 0; i < count; i++) {
+        if (i < 4) {
+            rows[i] = messages[i + 8];
+            row_keys[i] = keys[i + 8];
+        } else {
+            snprintf(more[i - 4], sizeof more[0], "Inbox message %u", (unsigned)(i + 9));
+            rows[i] = more[i - 4];
+            row_keys[i] = i + 500;
+        }
+    }
+    cui_bridge_status status = cui_bridge_data_table_append_page_v1(
+        owner->app, owner->table, request.id, 1, rows, row_keys, count, 0);
     if (status != CUI_BRIDGE_OK)
         return status;
-    owner->pending_frame = 0;
-    /* The data source says this is the final page. Leave paging off. */
     return cui_bridge_set_text(owner->app, owner->status,
                                owner->capacity ? "40 messages. End of inbox."
                                                : "12 messages. End of inbox.");
-}
-
-static cui_bridge_status retry_page(inbox *owner) {
-    /* Cancel the owner's logical request. The old transport may still complete. */
-    owner->generation++;
-    owner->pending_frame = 0;
-    return cui_bridge_data_table_configure_load_more_v1(owner->app, owner->table, 1, 0);
 }
 
 #define CHECK(expression)                                                                          \
@@ -109,7 +86,7 @@ int main(int argc, char **argv) {
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     CHECK(app && status == CUI_BRIDGE_OK);
-    inbox owner = {.app = app, .generation = 1, .capacity = capacity};
+    inbox owner = {.app = app, .capacity = capacity};
     cui_bridge_node root = {0};
     CHECK(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "inbox", &root) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(app, root, CUI_BRIDGE_DATA_TABLE, "messages", &owner.table) ==
@@ -118,10 +95,10 @@ int main(int argc, char **argv) {
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(app, owner.status, "8 messages") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_visual_size(app, owner.table, 360, 160) == CUI_BRIDGE_OK);
-    CHECK(replace_messages(&owner, 8) == CUI_BRIDGE_OK);
+    CHECK(bind_first_page(&owner) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_data_table_configure_load_more_v1(app, owner.table, 1, 0) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    page_ticket original, fresh;
+    cui_bridge_data_table_page_request_v1 original, fresh;
     CHECK(start_page(&owner, &original) == CUI_BRIDGE_EMPTY);
 
     /* Drive the same viewport and selection events a UI host supplies. */
@@ -138,10 +115,12 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
 
-    CHECK(retry_page(&owner) == CUI_BRIDGE_OK);
+    /* Retire the old claim and let the next step offer a fresh request.
+       A transport may still deliver the old response after cancellation. */
+    CHECK(cui_bridge_data_table_cancel_page_v1(app, owner.table, original.id, 1) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     CHECK(start_page(&owner, &fresh) == CUI_BRIDGE_OK);
-    CHECK(receive_page(&owner, original) == CUI_BRIDGE_EMPTY);
+    CHECK(receive_page(&owner, original) == CUI_BRIDGE_STALE_HANDLE);
     CHECK(receive_page(&owner, fresh) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     uint32_t row, column, sort_column, direction;

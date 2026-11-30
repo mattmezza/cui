@@ -1111,6 +1111,10 @@ See the **Live updates** gallery example and `docs/TABLE.md`. The retained C
 bridge offers `cui_bridge_data_table_set_keyed` for copied matrices up to 32 rows.
 For larger C matrices, query `cui_bridge_data_table_max_row_capacity_v1` and
 use `cui_bridge_data_table_set_keyed_capacity_v1` with an explicit row capacity.
+In retained C, configure load-more and use `cui_bridge_data_table_claim_page_v1`
+after stepping. Return to the UI thread with the ID and pass only new rows to
+`cui_bridge_data_table_append_page_v1` or cancel the claim. The app owns I/O and
+the service cursor. See `docs/BRIDGE_COMPONENTS.md#load-another-datatable-page`.
 The current provider supports up to 10,000 rows within an app-wide 32 MiB
 retained budget. Python exposes the same opt-in through
 `table_data(headers, rows, row_keys=keys, row_capacity=capacity)`; query

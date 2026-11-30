@@ -22,6 +22,10 @@
   C groups and copied fills for retained Toggles in keyed DataTable cells.
   Retained C exposes Ghost and Outline and a focus paint policy.
 
+- Retained C DataTable can claim one near-end page request and copy appended
+  rows by request ID. Cancellation and snapshot replacement retire stale
+  responses while live rows keep their keyed selection and scroll position.
+
 ## 0.1.0-alpha.21
 
 - Immediate C Settings can mount a variable-height window of matching groups.

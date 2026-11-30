@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C can shadow the control and popup independently for Select,
+  Combobox, Menu and DropdownButton. The keyed Workflow Select in the
+  inbox uses the same popup style API.
+
 - Retained C DataTable can compose several live controls in one keyed body
   cell. The inbox example adds independent Open and Watch actions while
   preserving table selection and stable row identity.

@@ -1585,6 +1585,8 @@ void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replac
 /* Final named box from the latest successful layout only. The box need not
  * have semantics. Missing, inert and layout-only boxes produce no bounds. */
 bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
+/* A named, paint-capable box in the current submission. This is not visibility. */
+bool cui_core_has_paint_box(const cui_context *, cui_id);
 /* Opt the current clipped box's descendants into geometry-based omission.
  * The local mode stops at this box to preserve ancestor scroll reveal.
  * Include ancestor clips for controls owned by an already virtualized pane. */
@@ -11816,6 +11818,19 @@ bool cui_box_shadow_from_css(float x, float y, float blur_radius, float spread, 
     *out = value;
     return true;
 }
+static size_t cui_core_paint_box_index(const cui_context *ui, cui_id id) {
+    for (size_t i = 0; i < ui->node_count; ++i)
+        if (ui->nodes[i].id == id)
+            return ui->nodes[i].layout_only ? SIZE_MAX : i;
+    return SIZE_MAX;
+}
+
+bool cui_core_has_paint_box(const cui_context *ui, cui_id id) {
+    return id && cui_frame_paint_enabled(ui) && !ui->ambiguous_box_ids && !ui->overflow_depth &&
+           (!ui->depth || ui->opened[ui->depth - 1]) &&
+           cui_core_paint_box_index(ui, id) != SIZE_MAX;
+}
+
 bool cui_element_set_box_shadows(cui_context *ui, cui_id id, const cui_box_shadow *layers,
                                  size_t count, cui_corner_radii radii) {
     if (!cui_core_mutation(ui))
@@ -11827,16 +11842,12 @@ bool cui_element_set_box_shadows(cui_context *ui, cui_id id, const cui_box_shado
         cui_core_fail(ui, CUI_ERROR_INVALID_ACTION);
         return false;
     }
-    cui_core_box_node *node = NULL;
-    for (size_t i = 0; i < ui->node_count; ++i)
-        if (ui->nodes[i].id == id) {
-            node = &ui->nodes[i];
-            break;
-        }
-    if (!node || node->layout_only) {
+    size_t index = cui_core_paint_box_index(ui, id);
+    if (index == SIZE_MAX) {
         cui_core_fail(ui, CUI_ERROR_INVALID_ACTION);
         return false;
     }
+    cui_core_box_node *node = &ui->nodes[index];
     if (count > CUI_BOX_SHADOW_MAX || (count && !layers))
         return false;
     cui_rect ignored;

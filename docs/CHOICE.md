@@ -368,6 +368,13 @@ end the scope only if it began successfully. The reducer handles the routed
 Escape with the popup's existing dismissal setting. Keep composing inside
 the caller's enclosing surface scope.
 
+## Shadow a choice control and its menu
+
+In retained C, use the shared shadow target API to style a Select, Combobox,
+Menu or DropdownButton. ROOT addresses the control box, while POPUP
+independently follows the painted list or menu. See the
+[style and runnable inbox](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels).
+
 ## Multiple selection
 
 `cui_base_list_multi`, `cui_list_multi`, `cui_select_multi`,

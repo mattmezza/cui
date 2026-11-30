@@ -263,7 +263,21 @@ static cui_bridge_status build_checked_workflow(inbox *view) {
             return status;
     }
     view->queued = items[1];
-    return cui_bridge_set_selected(app, view->workflow, items[0]);
+    const cui_bridge_shadow_target_v1 panel = {sizeof panel, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    const cui_bridge_box_shadows_v1 shadow = {
+        .struct_size = sizeof shadow,
+        .schema_version = 1,
+        .count = 1,
+        .top_left = 6,
+        .top_right = 6,
+        .bottom_left = 6,
+        .bottom_right = 6,
+        .layers = {{.offset_y = 6, .sigma = 8, .spread = -2, .rgba = 0x00000060}},
+    };
+    status = cui_bridge_set_target_box_shadows_v1(app, view->workflow, sizeof panel, &panel,
+                                                  sizeof shadow, &shadow);
+    return status == CUI_BRIDGE_OK ? cui_bridge_set_selected(app, view->workflow, items[0])
+                                   : status;
 }
 
 /* Bound data supplies accessible names. The slots customize the visible content. */

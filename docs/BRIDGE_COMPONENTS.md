@@ -1955,6 +1955,7 @@ cmake --build build --target bridge_data_table_interactions_example
 
 With the SDL backend enabled, add `--native /path/to/font.ttf` to try the
 same inbox in a window. The keyed Select factory is a retained C API.
+The example configures a [separate shadow on the Workflow options panel](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels).
 
 ### Compose controls in a keyed DataTable cell
 

@@ -529,9 +529,11 @@ record contract. The exact SDK revision must also provide the typed modules
 `bindings/python/cui_bridge/shadows.py`, `bindings/node/shadows.cjs` and
 `bindings/rust/src/shadows.rs`; these are readable through this helper. Explicit
 empty lists suppress defaults; reset restores defaults. The separate
-`docs/BRIDGE_PART_SHADOWS.md` target API supports only the documented ordinary-tree
-Checkbox/Radio indicators, Switch track/thumb, Slider track and explicit ROOT
-roles. ROOT and MAIN are distinct concepts; this builder Slider target has no
+`docs/BRIDGE_PART_SHADOWS.md` API covers bounded targets such as
+Checkbox/Radio indicators, Switch track/thumb, Slider track and popup panels.
+Retained C choice controls support ROOT and POPUP under Rows and Columns.
+A dedicated keyed DataTable Select supports both roles too. Query before
+styling the control and its menu independently. ROOT and MAIN are distinct concepts; this builder Slider target has no
 thumb (the separate C-only typed Base route is not mapped). A RadioGroup
 with any authored ITEM indicator names all peers until last reset/removal. Query
 reports capability, never current presence; unsupported owner paths reject.

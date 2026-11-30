@@ -289,7 +289,7 @@ Additional event includes: `cui/cui_disclosure_events.h`.
 
 **Interaction:** cui_dropdown_button_result separates main activation from menu interaction; styled entries preserve the same Base/events reduction and legacy callback mutations. Metadata names/order apply before existing callbacks; skip-tab does not suppress pointer/AT eligibility. Retained C and all five language builders can poll for typed Item activation beside the primary click. All five language builders can dispatch typed Item commands with a legacy Change fallback.
 
-**Usage:** Use independent optional metadata for UTF-8 accessible names, signed tab ordering and skip-tab. NULL/zero preserves legacy behavior. Checked/value matches the existing Button convention; optional toggled presence and language-builder facades remain gaps. Repeated Escape preserves the menu. Root dismissal honors the overlay setting.
+**Usage:** Use independent optional metadata for UTF-8 accessible names, signed tab ordering and skip-tab. NULL/zero preserves legacy behavior. Checked/value matches the existing Button convention; optional toggled presence and language-builder facades remain gaps. Repeated Escape preserves the menu. Root dismissal honors the overlay setting. Retained C styles the control box and popup independently under Rows and Columns. [Shadow targets](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels)
 
 API: `cui_dropdown_button`, `cui_dropdown_button_events`,
 `cui_dropdown_button_styled_ex`, `cui_dropdown_button_styled_events`,
@@ -672,7 +672,7 @@ Its typed events track opening, terminal commits and live HSLA batches.
 
 **Interaction:** cui_combobox_result distinguishes query and selection behavior. Plain Up/Down and open-popup Home/End navigate suggestions, while modified Home/End and Command+Up/Down edit the query selection or caret. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue. All five language bindings can handle both reasons after step with optional typed callbacks.
 
-**Usage:** Retain the query editor and popup. Built-in filtering matches Unicode lowercase label substrings. Process returned selection changes independently of the query. Inside a modal, the Styled suggestion list closes on Escape before the parent and preserves the query.
+**Usage:** Retain the query editor and popup. Built-in filtering matches Unicode lowercase label substrings. Process returned selection changes independently of the query. Inside a modal, the Styled suggestion list closes on Escape before the parent and preserves the query. Retained C styles the control box and popup independently under Rows and Columns. [Shadow targets](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels)
 
 API: `cui_combobox`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 
@@ -822,7 +822,7 @@ Geometry: `cui/cui_questionnaire_geometry.h`; [metrics, precedence and minimum b
 
 **Interaction:** Returns selection change; choice content/render callbacks customize presentation. UTF-8 typeahead moves option focus without changing selection.
 
-**Usage:** Initialize popup once; submit trigger and selected value each frame. Dismissing a nonmodal Styled popup with Escape from its focused trigger leaves selection unchanged. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame.
+**Usage:** Initialize popup once; submit trigger and selected value each frame. Dismissing a nonmodal Styled popup with Escape from its focused trigger leaves selection unchanged. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame. Retained C styles the control box and popup independently under Rows and Columns. A dedicated keyed DataTable Select shares these targets. [Shadow targets](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels)
 
 API: `cui_select`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 
@@ -1001,7 +1001,7 @@ Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_de
 
 **Interaction:** Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. UTF-8 typeahead moves focus within the current menu level. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. All five language builders can dispatch these records through optional typed handlers, with a legacy Change fallback.
 
-**Usage:** Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key. Escape closes one submenu level at a time. Root dismissal honors the overlay setting. A nonmodal flat Menu owns Escape from its focused trigger.
+**Usage:** Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key. Escape closes one submenu level at a time. Root dismissal honors the overlay setting. A nonmodal flat Menu owns Escape from its focused trigger. Retained C styles the control box and popup independently under Rows and Columns. [Shadow targets](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels)
 
 API: `cui_menu_tree`, `cui_menu`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 

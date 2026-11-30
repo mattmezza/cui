@@ -17,6 +17,9 @@ part, or provide a style cascade. Focused portable implementation checks pass; i
 | RadioGroup | Group container | Unsupported | None |
 | ITEM immediately owned by RadioGroup | Item label row | INDICATOR | INDICATOR |
 | Notification | Unsupported | CARD | CARD, conditional |
+| Select, Combobox and Menu | Trigger or text-entry frame | ROOT | POPUP, conditional |
+| DropdownButton | Outer split box | ROOT | Main POPUP, conditional |
+| Keyed DataTable Select | Fitted trigger | ROOT | POPUP, conditional |
 | Popover | Unsupported | Unsupported | POPUP, conditional |
 | Composed Dialog and AlertDialog | Unsupported | Unsupported | POPUP, conditional |
 
@@ -53,6 +56,55 @@ The last indicator reset or removal returns the group to its legacy anonymous
 route. Reorder associates styles/derived IDs with stable retained item identity,
 not array position. No partial-naming C API or per-item interactive Radio reducer
 is introduced.
+
+## Choice controls and their popup panels
+
+Retained C can style an ordinary Select, Combobox, Menu or DropdownButton
+under Rows and Columns, or a dedicated Select in a keyed DataTable cell.
+Set ROOT to shadow the control box and POPUP to shadow the open panel.
+MAIN aliases ROOT. DropdownButton ROOT uses the envelope of the split
+control, while POPUP uses the main menu panel. Individual split halves and
+nested submenu panels have separate paint owners. Settings-owned Select
+fields use a separate renderer.
+
+This function sets the popup style before the panel opens. The capability
+query also works with an older C bridge that implements the target API.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status shadow_choice_panel(cui_bridge_app *app, cui_bridge_node choice) {
+    const cui_bridge_shadow_target_v1 panel = {sizeof panel, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    cui_bridge_shadow_target_info_v1 capability;
+    cui_bridge_status status = cui_bridge_shadow_target_query_v1(
+        app, choice, sizeof panel, &panel, sizeof capability, &capability);
+    if (status != CUI_BRIDGE_OK || !(capability.flags & CUI_BRIDGE_SHADOW_SUPPORTED))
+        return status;
+    const cui_bridge_box_shadows_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .count = 1,
+        .top_left = 6,
+        .top_right = 6,
+        .bottom_left = 6,
+        .bottom_right = 6,
+        .layers = {{.offset_y = 6, .sigma = 8, .spread = -2, .rgba = 0x00000060}},
+    };
+    return cui_bridge_set_target_box_shadows_v1(app, choice, sizeof panel, &panel,
+                                                  sizeof style, &style);
+}
+```
+
+The shadow caster radius is independent of the control or panel corner
+style. The popup retains its shadow across close and reopen. A keyed
+Select keeps the style while its cell is suspended. The two roles reset
+independently with `cui_bridge_reset_target_box_shadows_v1`. Opening, focus
+return and choice notifications follow the usual control contract.
+
+The [C inbox example](BRIDGE_COMPONENTS.md#choose-a-value-in-a-keyed-datatable-cell)
+uses this style for its Workflow popup. The choice targets have headless
+C coverage. Language-builder authoring and renderer-specific visual
+acceptance remain open for these targets.
 
 ## Popover panel
 
@@ -219,8 +271,8 @@ The exact C authority is `include/cui/cui_bridge.h`: target/info records are16
 bytes with four uint32 fields; layers/styles remain24/224 bytes. Query reports
 SUPPORTED and NAMED_INDICATOR flags and a canonical role. Unsupported known roles
 return supported=false; malformed descriptors or stale handles are errors.
-Query neither allocates nor reports current paint presence. Notification CARD
-is the conditional target. Other supported targets leave the flag clear.
+Query neither allocates nor reports current paint presence. CARD and POPUP
+are conditional targets. Other supported targets leave the flag clear.
 
 Unvisited owners and measurement/layout-only work retain values without applying
 styles or reporting missing paint. Inert ancestry still paints. A mandatory part

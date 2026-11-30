@@ -553,6 +553,8 @@ cui_dropdown_button_result cui_dropdown_button(cui_context *, cui_id container, 
 /* Final named box from the latest successful layout only. The box need not
  * have semantics. Missing, inert and layout-only boxes produce no bounds. */
 bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
+/* A named, paint-capable box in the current submission. This is not visibility. */
+bool cui_core_has_paint_box(const cui_context *, cui_id);
 /* Opt the current clipped box's descendants into geometry-based omission.
  * The local mode stops at this box to preserve ancestor scroll reveal.
  * Include ancestor clips for controls owned by an already virtualized pane. */

@@ -1737,6 +1737,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained choice control and popup shadow targets",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "Retained C has separate copied styles for the control and the open menu panel. Focus, choice notifications, omission and reset have headless coverage. The outer split box and main dropdown panel are the two targets."
+        },
+        {
           "name": "submenu and root Escape inside a dialog",
           "status": "tested",
           "evidence": [
@@ -5468,6 +5477,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained choice control and popup shadow targets",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "Retained C has separate copied styles for the control and the open menu panel. Focus, choice notifications, omission and reset have headless coverage."
+        },
+        {
           "name": "nested modal Escape ownership while the query keeps focus",
           "status": "tested",
           "evidence": [
@@ -7067,6 +7085,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained choice control and popup shadow targets",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "Retained C has separate copied styles for the control and the open menu panel. Focus, choice notifications, omission and reset have headless coverage."
+        },
+        {
           "name": "nonmodal popup Escape inside a dialog",
           "status": "tested",
           "evidence": [
@@ -8654,6 +8681,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained choice control and popup shadow targets",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "Retained C has separate copied styles for the control and the open menu panel. Focus, choice notifications, omission and reset have headless coverage."
+        },
         {
           "name": "flat and hierarchical popup Escape inside a dialog",
           "status": "tested",
@@ -11340,6 +11376,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained keyed Select shadow targets",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "docs/BRIDGE_PART_SHADOWS.md",
+            "bindings/bridge/examples/data_table_interactions.c"
+          ],
+          "scope": "A dedicated Select uses the shared retained C shadow API for its fitted trigger and popup. Headless coverage verifies loading suspension and reopen."
+        },
         {
           "name": "column models/sort/resize/pinning",
           "status": "tested",

@@ -193,6 +193,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "Independent control and popup shadow targets are verified in retained C. High-level language-builder coverage is deferred.",
         "An opt-in poll returns the final Item command in a step and its available input evidence. The shared queue also carries the separate primary Click. All five language builders can dispatch typed Item commands with a legacy Change fallback.",
         {
           "header": "include/cui/cui_dropdown_button_styles.h",
@@ -694,6 +695,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "Independent control and popup shadow targets are verified in retained C. High-level language-builder coverage is deferred.",
         "Retained C and all five language builders can poll for copied aggregate query and selection changes. All five language bindings also offer an optional typed handler with generic Change fallback. Retained C continues to use manual polling. Immediate selection observers remain C-only. The retained ComboBox uses the Styled suggestion list and inherits nested Escape routing with a matching provider. Custom Base popup scopes are direct C only. Retained ComboBox has no synchronous rejection or per-input evidence.",
         "Option accessibility input is a C host action. The language builders do not expose action injection.",
         "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
@@ -865,6 +867,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "Independent control and popup shadow targets are verified in retained C. High-level language-builder coverage is deferred.",
         "Retained C mounts Select fields in Settings with ordinary applied selection and reset. The language builders expose ordinary Select and their existing Settings field subsets.",
         "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
         "Option accessibility input is a C host action. The language builders do not expose action injection. Nonmodal popup composition remains immediate C.",
@@ -1008,6 +1011,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "Independent control and popup shadow targets are verified in retained C. High-level language-builder coverage is deferred.",
         "An opt-in poll returns the final Item command in a step and its available input evidence. All five language builders provide optional post-step typed handlers with a legacy Change fallback. Synchronous per-command callbacks are immediate C.",
         "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
       ]
@@ -1429,6 +1433,7 @@
     "limits": [
       "No Slider thumb/fill, Settings fields, other ITEM owners, panel callbacks or unlisted portal targets.",
       "Notification ROOT is unsupported. Use MAIN to discover CARD when loading an older shared provider with semantic part shadows.",
+      "Choice control and popup role authoring is verified in retained C, including dedicated keyed DataTable Select. High-level language-builder coverage is deferred.",
       "Capability query is not presence; actual paint missing a mandatory part remains an error.",
       "Headless C and facade checks for authored shadows. Go/Rust Notification tests include bundled source. A software check samples an authored DROP shadow. Canvas, native GPU and authored INSET pixels for CARD remain unverified."
     ],

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.20
+
 - Base, Styled and retained C Tree support explicit per-Item row heights.
   Mixed heights work with virtualization and keyed reveal. The WASM File
   details preview adds multiline rows, and the retained file picker carries

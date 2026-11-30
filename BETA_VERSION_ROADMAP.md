@@ -19,7 +19,7 @@ use the checklists below to track acceptance and delivery.
 | Public release | **v0.1.0-alpha.19**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.19) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
 | Public website | Interactive WASM gallery and docs at alpha.19. The release deployment verified source `15647c32` and a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
-| Candidate | Release verification covers the shipped alpha.19 candidate. The next beta milestone is the remaining C component API work. [Release evidence](docs/validation/alpha19-release.json) |
+| Candidate | **v0.1.0-alpha.20** bundles Tree row heights and drag/drop with retained Command and Settings composition. Hosted qualification and release staging are pending. [Changes](CHANGELOG.md#010-alpha20) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.19 GitHub assets and a verified public Go module. PyPI, npm and crates.io publication remain open. |
 

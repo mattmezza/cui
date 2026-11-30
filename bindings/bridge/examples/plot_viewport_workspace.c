@@ -137,8 +137,9 @@ int main(int argc, char **argv) {
     };
     require(cui_bridge_plot_configure_axes_v1(app, view.plot, &axes));
     require(cui_bridge_plot_capture_activation_v1(app, view.plot, 9));
+    require(cui_bridge_plot_set_point_navigation_v1(app, view.plot, 1));
     view.detail = child(app, root, CUI_BRIDGE_LABEL, "point-detail",
-                        "Click or tap a point to view its request count.");
+                        "Pick a point, or browse with Tab and arrow keys.");
     cui_bridge_node controls = child(app, root, CUI_BRIDGE_ROW, "controls", NULL);
     require(cui_bridge_set_gap(app, controls, 8));
     view.pan = child(app, controls, CUI_BRIDGE_BUTTON, "back", "Earlier");
@@ -169,6 +170,13 @@ int main(int argc, char **argv) {
         uint32_t required;
         require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
         passed = passed && !strcmp(detail, "Minute 4.0  Requests 80");
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0));
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+        require(cui_bridge_step(app, .016f));
+        require(update(&view));
+        require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
+        passed = passed && !strcmp(detail, "Minute 8.0  Requests 120");
         status = passed ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

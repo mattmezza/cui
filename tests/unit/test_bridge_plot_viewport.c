@@ -258,18 +258,26 @@ static void test_omitted_plot_requires_new_gesture(void) {
     cui_bridge_node plot = create_plot(app, dialog);
     cui_bridge_plot_viewport_v1 config = configuration();
     assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point points[] = {{25, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, points, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_point_navigation_v1(app, plot, 1) == CUI_BRIDGE_OK);
+    cui_id id = bridge_node(app, plot)->id;
     step(app);
     assert(!plot_semantic(app, plot));
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
     cui_bridge_rect absent;
     assert(cui_bridge_plot_get_viewport_bounds_v1(app, plot, &absent) == CUI_BRIDGE_INVALID_STATE);
 
     assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
     step(app);
+    assert(cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
     cui_bridge_rect area = bounds(app, plot);
     pointer(app, area, CUI_EVENT_POINTER_DOWN, 50, 0);
     pointer(app, area, CUI_EVENT_POINTER_MOVE, 70, 0);
     assert(near(scales(app, plot).x.domain_min, -10));
 
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_bridge_set_open(app, dialog, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     cui_bridge_event_ex close;
@@ -278,6 +286,7 @@ static void test_omitted_plot_requires_new_gesture(void) {
     assert(cui_bridge_poll_event_ex(app, &close, text, sizeof text, &required) == CUI_BRIDGE_OK);
     assert(close.type == CUI_BRIDGE_EVENT_CLOSE && close.node.slot == dialog.slot);
     assert(app->event_count == 0 && !plot_semantic(app, plot));
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
     step(app);
     area = bounds(app, plot);
@@ -305,8 +314,9 @@ static cui_bridge_status poll_point(cui_bridge_app *app, cui_bridge_collection_n
         NULL, 0, &selection, NULL);
 }
 
-static uint64_t expect_point(cui_bridge_app *app, cui_bridge_node plot, uint16_t index, double x,
-                             double y, uint8_t pointer, uint16_t event_index) {
+static uint64_t expect_point_source(cui_bridge_app *app, cui_bridge_node plot, uint16_t index,
+                                    double x, double y, uint8_t source, uint8_t pointer,
+                                    uint16_t event_index) {
     cui_bridge_collection_notification_v1 out;
     char text[1] = {'!'};
     uint32_t required;
@@ -321,10 +331,16 @@ static uint64_t expect_point(cui_bridge_app *app, cui_bridge_node plot, uint16_t
     const cui_bridge_plot_activation_notice_v1 *point = &event->payload.plot_activation;
     assert(point->point_index == index && point->x == x && point->y == y &&
            point->event_index == event_index && point->pointer_type == pointer &&
-           point->source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 && point->reserved == 0 &&
+           point->source == source && point->reserved == 0 &&
            point->flags ==
                (CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
     return event->frame_sequence;
+}
+
+static uint64_t expect_point(cui_bridge_app *app, cui_bridge_node plot, uint16_t index, double x,
+                             double y, uint8_t pointer, uint16_t event_index) {
+    return expect_point_source(app, plot, index, x, y, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                               pointer, event_index);
 }
 
 static void prepare_picking(cui_bridge_app *app, cui_bridge_node plot, bool with_navigation) {
@@ -660,6 +676,184 @@ static void test_numeric_axes_share_the_viewport(void) {
     cui_bridge_destroy(app);
 }
 
+static void plot_key(cui_bridge_app *app, cui_event_type type, cui_key key, unsigned modifiers,
+                     bool repeat) {
+    assert(cui_queue_event(
+        app->ui, (cui_event){.type = type, .key = key, .modifiers = modifiers, .repeat = repeat}));
+}
+
+static cui_id plot_id(cui_bridge_app *app, cui_bridge_node plot) {
+    return bridge_node(app, plot)->id;
+}
+
+static void expect_browse_render(cui_bridge_app *app, cui_bridge_node plot, const char *description,
+                                 bool focused, bool ring) {
+    const cui_semantic *sem = plot_semantic(app, plot);
+    assert(sem && sem->role == CUI_ROLE_IMAGE && sem->details.focusable &&
+           sem->details.no_pointer_focus && sem->focused == focused);
+    assert(sem->details.description.length == strlen(description) &&
+           !memcmp(sem->details.description.data, description, strlen(description)));
+    bool outline = false, marker = false, label = false;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type == CUI_DRAW_BORDER && same_color(cmd->color, app->theme.focus)) {
+            outline |= same_rect(cmd->bounds, sem->bounds);
+            marker |= cmd->bounds.w == 12 && cmd->bounds.h == 12 && cmd->radius == 6;
+        }
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length >= 12 &&
+            !memcmp(cmd->text.data, description, 12))
+            label = true;
+    }
+    assert(outline == focused && label == focused && marker == ring);
+}
+
+static const cui_bridge_plot_point browse_points[] = {{25, 10}, {75, 30}, {150, 40}};
+
+static void prepare_browsing(cui_bridge_app *app, cui_bridge_node plot) {
+    cui_bridge_plot_viewport_v1 config = configuration();
+    assert(cui_bridge_plot_set_point_navigation_v1(app, plot, 1) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_point_navigation_v1(app, plot, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_set_point_navigation_v1(app, plot, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_points(app, plot, browse_points, 3) == CUI_BRIDGE_OK);
+}
+
+static void test_point_navigation(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    cui_bridge_node after = create_node(app, root, CUI_BRIDGE_BUTTON, "After");
+    prepare_browsing(app, plot);
+    step(app);
+    cui_id id = plot_id(app, plot);
+    assert(cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    cui_bridge_rect area = data_bounds(app, plot);
+    tap(app, area, 50, 80, CUI_POINTER_MOUSE, 0);
+    step(app);
+    assert(cui_focused(app->ui) != id); /* Browsing is independent of pointer picking. */
+
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_TAB, 0, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, 0, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_DOWN, 0, true);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_SPACE, 0, false);
+    plot_key(app, CUI_EVENT_KEY_UP, CUI_KEY_SPACE, 0, false);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_event_consumed(app->ui, 1) && cui_event_consumed(app->ui, 3));
+    assert(!cui_event_consumed(app->ui, 2) && !cui_event_consumed(app->ui, 5));
+    expect_point_source(app, plot, 1, 75, 30, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 2);
+    expect_point_source(app, plot, 2, 150, 40, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 5);
+    assert(app->event_count == 0);
+    expect_browse_render(app, plot, "Point 3 of 3, X 150, Y 40, outside view", true, false);
+    assert(scales(app, plot).x.domain_max == 100);
+
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, 0, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_HOME, CUI_MOD_CTRL, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, true);
+    step(app);
+    assert(cui_event_consumed(app->ui, 0) && !cui_event_consumed(app->ui, 1));
+    expect_browse_render(app, plot, "Point 3 of 3, X 150, Y 40, outside view", true, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_TAB, 0, false);
+    step(app);
+    assert(cui_focused(app->ui) == plot_id(app, after));
+    expect_browse_render(app, plot, "Point 3 of 3, X 150, Y 40, outside view", false, false);
+
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_HOME, 0, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_DOWN, 0, false);
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point_source(app, plot, 1, 75, 30, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 3);
+    expect_browse_render(app, plot, "Point 2 of 3, X 75, Y 30", true, true);
+    assert(app->event_count == 0);
+
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 8) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_plot_set_points(app, plot, browse_points, 3) == CUI_BRIDGE_OK);
+    tap(app, area, 50, 80, CUI_POINTER_MOUSE, 0);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, false);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 0, 25, 10, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    expect_point_source(app, plot, 1, 75, 30, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 2);
+    assert(app->event_count == 0);
+
+    const cui_bridge_plot_point changed[] = {{10, 15}};
+    assert(cui_bridge_plot_set_points(app, plot, changed, 1) == CUI_BRIDGE_OK);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, false);
+    tap(app, area, 150, 40, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 1, 75, 30, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 2);
+    assert(app->event_count == 0);
+    expect_browse_render(app, plot, "Point 1 of 1, X 10, Y 15", true, true);
+
+    assert(cui_bridge_set_disabled(app, plot, 1) == CUI_BRIDGE_OK);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, false);
+    step(app);
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_bridge_set_disabled(app, plot, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    render_status = CUI_BRIDGE_CORE_ERROR;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    render_status = CUI_BRIDGE_OK;
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, false);
+    step(app);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, false);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point_source(app, plot, 0, 10, 15, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 0);
+    assert(app->event_count == 0);
+
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_plot_set_points(app, plot, NULL, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    /* The gesture/pointer target still advertises Activate with no point to report. */
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 0) == CUI_BRIDGE_OK);
+    cui_bridge_plot_viewport_v1 passive = configuration();
+    passive.navigation.enabled = false;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &passive) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_plot_set_points(app, plot, changed, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_plot_set_point_navigation_v1(app, plot, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    cui_bridge_destroy(app);
+}
+
+static void test_point_navigation_queue_capacity(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 1);
+    cui_bridge_node plot = create_plot(app, root);
+    prepare_browsing(app, plot);
+    step(app);
+
+    cui_id id = plot_id(app, plot);
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, 0, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, 0, false);
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_END, 0, false);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(cui_event_consumed(app->ui, 4));
+    expect_point_source(app, plot, 0, 25, 10, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 1);
+    assert(app->event_count == 0);
+    step(app); /* A successful step rearms activation while keeping the cursor. */
+    expect_browse_render(app, plot, "Point 3 of 3, X 150, Y 40, outside view", true, false);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_projection_and_owner_actions();
     test_input_and_retirement();
@@ -667,5 +861,7 @@ int main(void) {
     test_pick_order_and_ownership();
     test_pick_geometry_and_capacity();
     test_numeric_axes_share_the_viewport();
+    test_point_navigation();
+    test_point_navigation_queue_capacity();
     return 0;
 }

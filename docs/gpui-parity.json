@@ -12278,10 +12278,21 @@
           "scope": "Linear or logarithmic ticks, reversed ranges, configurable sides, line and label colors and clipped grid paint. Headless C compares actual draw geometry and label fit, verifies picking in the inset area, and checks old pixel anchor across resize and a gutter move. Immediate C remains the route for caller-formatted and categorical axes."
         },
         {
+          "name": "retained C keyboard point browsing and targeted Core accessibility activation",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Optional single focus stop, arrow navigation in source order, Home and End, offscreen readout and activation with ordered copied values and keyboard or Core accessibility evidence. Headless C checks model replacement, existing pointer picking, disabled and omitted presentation, capacity and recovery. Native screen-reader traversal remains open."
+        },
+        {
           "name": "complete zoom/hover/selection composition",
           "status": "not_started",
           "evidence": [],
-          "scope": "The retained viewport, numeric axes and pointer point picking have separate focused evidence. Hover, caller-formatted and categorical retained axes, persistent point identity and point traversal remain open."
+          "scope": "The retained viewport, numeric axes, pointer point picking and keyboard point browsing have separate focused evidence. Hover, caller-formatted and categorical retained axes, persistent point identity and native screen-reader traversal remain open."
         },
         {
           "name": "headless geometry and themed output",

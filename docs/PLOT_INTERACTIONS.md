@@ -208,13 +208,13 @@ so a claimed drag or pinch adds no activation.
 Use one collection poll for Plot and the app's other queued controls. Poll
 after a step with `CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2`. Read
 `record.notification.payload.plot_activation` for the copied X and Y values,
-original point index and pointer evidence. The notification contains the
+original point index and input evidence. The notification contains the
 originating Plot handle and event frame. The point index identifies the data
 array in the last successful Plot presentation. Use the copied values if that
 array has changed. The poll needs a one-byte or larger text buffer under the
 normal FIFO rules. Plot point records carry empty text.
 
-A queued activation describes what the user saw before that step's zoom,
+A pointer activation describes what the user saw before that step's zoom,
 resize or point replacement. Reset, reconfiguration, changes to the pick
 radius, and re-enabling a disabled Plot require a fresh presentation.
 Omitted or inert Plot instances and failed presentations cannot provide
@@ -225,10 +225,29 @@ the event unconsumed. Capture allocates one snapshot for up to 256 points
 when enabled. Each activation uses an existing queue slot. The app owns any
 resulting selection or details state.
 
-The request activity example opens details for a mouse, pen or touch pick.
-The keyboard can use its ordinary navigation Buttons. The Plot has no
-keyboard or accessibility point traversal in this version. Use a table
-alongside the Plot when the same data needs a non-pointer browsing route.
+### Browse points in retained C
+
+After configuring the viewport, call
+`cui_bridge_plot_set_point_navigation_v1(app, plot, 1)` to opt into one Tab
+stop when the Plot has points. Arrow keys move through source order, including
+points outside the visible domains. Home and End jump to the first and last
+points. The Plot shows a focus outline and a point readout when space permits.
+It also provides a semantic description for the inspected point.
+
+Enter, a completed Space press and targeted Core accessibility Activate use
+the same typed poll as mouse, pen and touch picks. Check `source` for the
+actual input method. Keyboard and accessibility records use
+`CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1` for `pointer_type`. Browsing
+consumes the admitted navigation keys. It leaves the domains and app-owned
+selection alone. Activation is observational and leaves consumption alone.
+
+Identical point updates preserve the cursor. Changed point data resets the
+cursor to the first point and enables its activation after a successful
+presentation. Pointer picks still use the earlier presentation when their
+press and release match. Pass zero to disable browsing independently of
+pointer picking. The request activity example verifies a pointer pick and
+Tab, Right and Enter in its headless mode. Native screen-reader traversal
+and language-builder support remain open.
 
 ## Gallery interaction
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Plot can opt into one Tab stop, an arrow-key cursor and a point
+  readout. Enter, Space and targeted Core accessibility activation send
+  copied coordinates through the same typed queue as pointer picking.
+
 - Retained C Plot can draw numeric axes and a grid with configurable sides,
   gutters, tick density and colors. Points, picking and navigation share
   the inset data rectangle.

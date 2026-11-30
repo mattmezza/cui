@@ -2098,7 +2098,8 @@ typedef struct {
 /* Owning Plot point ACTIVATE. Coordinates are the captured data values.
  * Point index belongs to the point array in the last presented Plot.
  * CUI_BRIDGE_ACTIVATION_HAS_* qualify source and the frame-local event index.
- * Pointer type uses CUI_BRIDGE_ACTIVATION_POINTER_*. Reserved is zero. */
+ * Pointer type uses CUI_BRIDGE_ACTIVATION_POINTER_* and stays UNKNOWN for
+ * keyboard and accessibility Activate. Reserved is zero. */
 typedef struct {
     double x, y;
     uint16_t point_index, event_index;

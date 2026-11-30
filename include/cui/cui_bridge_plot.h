@@ -80,7 +80,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_transform_viewport_v1(cui_bridg
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_reset_viewport_v1(cui_bridge_app *,
                                                                    cui_bridge_node);
 
-/* Opt into point ACTIVATE records for a configured viewport. A positive
+/* Opt into a Tab stop and an inspection cursor on a configured viewport.
+ * Unmodified arrows, Home and End browse the copied points in source order.
+ * Enter, Space and targeted accessibility Activate queue the same copied
+ * Plot point record as pointer capture, with the actual source. Browsing
+ * includes offscreen data and does not change the viewport or app selection.
+ * Enable with 1 or disable with 0. Independent of the pointer pick radius. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_point_navigation_v1(cui_bridge_app *,
+                                                                         cui_bridge_node,
+                                                                         uint32_t enabled);
+
+/* Opt into pointer ACTIVATE records for a configured viewport. A positive
  * radius up to 32 logical pixels enables capture. Zero disables it. The
  * last successfully presented data and scale define the nearest visible
  * point at each endpoint. Pick only when both endpoints match. Exact ties

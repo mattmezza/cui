@@ -189,9 +189,11 @@ struct bridge_plot_viewport_owned {
     cui_plot_viewport_options navigation;
     cui_plot_touch_policy touch_policy;
     cui_size painted_extent;
-    uint64_t input_frame, bounds_frame;
+    uint64_t input_frame, bounds_frame, point_frame;
     bridge_plot_picking *picking;
     cui_bridge_plot_axes_v1 axes;
+    uint32_t point_index;
+    bool point_navigation;
 };
 
 static void bridge_plot_free_viewport(bridge_plot_viewport_owned *owned) {
@@ -5927,6 +5929,7 @@ cui_bridge_status cui_bridge_plot_set_points(cui_bridge_app *app, cui_bridge_nod
     cui_plot_sample *samples = count ? calloc(count, sizeof *samples) : NULL;
     if (count && !samples)
         return CUI_BRIDGE_OUT_OF_MEMORY;
+    bool changed = node->plot_viewport && count != node->plot_count;
     for (uint32_t i = 0; i < count; i++) {
         if (!isfinite(points[i].x) || !isfinite(points[i].y) || fabs(points[i].x) > 16384 ||
             fabs(points[i].y) > 16384) {
@@ -5934,12 +5937,20 @@ cui_bridge_status cui_bridge_plot_set_points(cui_bridge_app *app, cui_bridge_nod
             return CUI_BRIDGE_INVALID_ARGUMENT;
         }
         samples[i] = (cui_plot_sample){.x = points[i].x, .y1 = points[i].y, .defined = true};
+        if (node->plot_viewport && !changed &&
+            (node->plot_samples[i].x != points[i].x || node->plot_samples[i].y1 != points[i].y))
+            changed = true;
     }
     free(node->plot_samples);
     node->plot_samples = samples;
     node->plot_count = count;
-    if (node->plot_viewport)
+    if (node->plot_viewport) {
+        if (changed) {
+            node->plot_viewport->point_index = 0;
+            node->plot_viewport->point_frame = 0;
+        }
         cui_invalidate(app->ui);
+    }
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_plot_get_point(cui_bridge_app *app, cui_bridge_node handle,
@@ -6045,6 +6056,8 @@ cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui
     if (node->plot_viewport) {
         next.axes = node->plot_viewport->axes;
         next.picking = node->plot_viewport->picking;
+        next.point_navigation = node->plot_viewport->point_navigation;
+        next.point_index = node->plot_viewport->point_index;
         if (next.picking)
             next.picking->frame = 0;
     } else {
@@ -6151,6 +6164,24 @@ cui_bridge_status cui_bridge_plot_reset_viewport_v1(cui_bridge_app *app, cui_bri
     if (owned->picking)
         owned->picking->frame = 0;
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_set_point_navigation_v1(cui_bridge_app *app,
+                                                          cui_bridge_node handle,
+                                                          uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_plot_viewport_owned *owned = node->plot_viewport;
+    if (owned->point_navigation != (enabled != 0)) {
+        owned->point_navigation = enabled != 0;
+        owned->point_frame = 0;
+        cui_invalidate(app->ui);
+    }
     return CUI_BRIDGE_OK;
 }
 
@@ -8076,6 +8107,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (node->plot_viewport && node->disabled != (disabled != 0)) {
         node->plot_viewport->input_frame = 0;
+        node->plot_viewport->point_frame = 0;
         node->plot_viewport->viewport.dragging = false;
         if (node->plot_viewport->picking)
             node->plot_viewport->picking->frame = 0;
@@ -13902,12 +13934,12 @@ static double bridge_chart_navigation_value(const bridge_chart_owned *chart, uin
     return chart->data[index].value;
 }
 
-static bool bridge_chart_navigation_key(cui_bridge_app *app, cui_id id, bridge_chart_owned *chart,
-                                        const cui_event *event, size_t index) {
-    if (event->type != CUI_EVENT_KEY_DOWN || event->modifiers || event->ime_composing ||
-        event->prefer_character_input || cui_event_target(app->ui, index) != id)
+static bool bridge_datum_navigation_key(cui_context *ui, cui_id id, uint32_t count,
+                                        uint32_t *position, const cui_event *event, size_t index) {
+    if (!count || event->type != CUI_EVENT_KEY_DOWN || event->modifiers || event->ime_composing ||
+        event->prefer_character_input || cui_event_target(ui, index) != id)
         return false;
-    uint32_t next = chart->navigation_index;
+    uint32_t next = *position;
     switch (event->key) {
     case CUI_KEY_LEFT:
     case CUI_KEY_UP:
@@ -13916,22 +13948,44 @@ static bool bridge_chart_navigation_key(cui_bridge_app *app, cui_id id, bridge_c
         break;
     case CUI_KEY_RIGHT:
     case CUI_KEY_DOWN:
-        if (next + 1 < chart->count)
+        if (next + 1 < count)
             next++;
         break;
     case CUI_KEY_HOME:
         next = 0;
         break;
     case CUI_KEY_END:
-        next = chart->count - 1;
+        next = count - 1;
         break;
     default:
         return false;
     }
-    if (!cui_consume_event(app->ui, index))
+    if (!cui_consume_event(ui, index))
         return false;
-    chart->navigation_index = next;
+    *position = next;
     return true;
+}
+
+static uint8_t bridge_datum_activation_source(cui_context *ui, cui_id id, const cui_event *event,
+                                              size_t index, bool pointer, bool navigation,
+                                              cui_activation_snapshot *input) {
+    const bool release = pointer && event->type == CUI_EVENT_POINTER_UP;
+    const bool accessible = navigation && event->type == CUI_EVENT_ACCESSIBILITY_ACTION &&
+                            event->accessibility_action == CUI_ACCESSIBILITY_ACTIVATE;
+    const bool key = navigation && !event->modifiers && !event->repeat && !event->ime_composing &&
+                     !event->prefer_character_input &&
+                     ((event->type == CUI_EVENT_KEY_DOWN && event->key == CUI_KEY_ENTER) ||
+                      (event->type == CUI_EVENT_KEY_UP && event->key == CUI_KEY_SPACE));
+    if ((!release && !accessible && !key) || !cui_event_activation_snapshot(ui, index, input) ||
+        input->target != id)
+        return CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1;
+    if (release)
+        return input->has_press && input->has_release &&
+                       input->release.button == CUI_POINTER_PRIMARY
+                   ? CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1
+                   : CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1;
+    return key ? CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1
+               : CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1;
 }
 
 static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_record *node,
@@ -13957,28 +14011,19 @@ static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_reco
         if (cui_event_consumed(app->ui, i))
             continue;
         const cui_event *event = &events[i];
-        if (navigation && bridge_chart_navigation_key(app, node->id, chart, event, i))
+        if (navigation && bridge_datum_navigation_key(app->ui, node->id, chart->count,
+                                                      &chart->navigation_index, event, i))
             continue;
-        if (!queue_ready)
+        if (!queue_ready || (uint32_t)i != i)
             continue;
-        const bool key = navigation && !event->modifiers && !event->repeat &&
-                         !event->ime_composing && !event->prefer_character_input &&
-                         ((event->type == CUI_EVENT_KEY_DOWN && event->key == CUI_KEY_ENTER) ||
-                          (event->type == CUI_EVENT_KEY_UP && event->key == CUI_KEY_SPACE));
-        const bool accessible = navigation && event->type == CUI_EVENT_ACCESSIBILITY_ACTION &&
-                                event->accessibility_action == CUI_ACCESSIBILITY_ACTIVATE;
-        const bool release = pointer && event->type == CUI_EVENT_POINTER_UP;
         cui_activation_snapshot input;
-        if ((!key && !accessible && !release) ||
-            !cui_event_activation_snapshot(app->ui, i, &input) || input.target != node->id ||
-            (uint32_t)i != i)
+        uint8_t source = bridge_datum_activation_source(app->ui, node->id, event, i, pointer,
+                                                        navigation, &input);
+        if (!source)
             continue;
-        cui_bridge_chart_activation_notice_v1 notice = {0};
+        cui_bridge_chart_activation_notice_v1 notice = {.source = source};
         cui_str label;
-        if (release) {
-            if (!input.has_press || !input.has_release ||
-                input.release.button != CUI_POINTER_PRIMARY)
-                continue;
+        if (source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1) {
             cui_chart_hit hit = cui_chart_hit_test(&painted, input.release.x - bounds.x,
                                                    input.release.y - bounds.y);
             if (!hit.valid)
@@ -13989,14 +14034,11 @@ static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_reco
                 continue;
             notice.value = hit.value;
             notice.datum_index = (uint32_t)hit.hovered;
-            notice.source = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
             notice.pointer_type = bridge_activation_pointer_type(input.release.type);
             label = hit.label;
         } else {
             notice.datum_index = chart->navigation_index;
             notice.value = bridge_chart_navigation_value(chart, notice.datum_index);
-            notice.source = key ? CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1
-                                : CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1;
             label = chart->data[notice.datum_index].label;
         }
         queue_ready = bridge_chart_enqueue(app, node, &input, label, notice);
@@ -15681,40 +15723,59 @@ static const bridge_plot_painted_point *bridge_plot_pick(const bridge_plot_picki
     return nearest;
 }
 
-static void bridge_plot_capture(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                const bridge_plot_picking *picking) {
-    size_t count;
-    const cui_event *events = cui_frame_events(app->ui, &count);
-    if (!count || !picking->count || !cui_core_previous_pointer_region(app->ui, node->id))
+static void bridge_plot_handle_input(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                     const bridge_plot_picking *picking, bool navigation) {
+    if ((!picking || !picking->count) && !navigation)
         return;
-    const cui_rect bounds = cui_bounds(app->ui, node->id);
+    cui_context *ui = app->ui;
+    size_t count;
+    const cui_event *events = cui_frame_events(ui, &count);
+    if (!count || !cui_core_previous_pointer_region(ui, node->id))
+        return;
+    const cui_rect bounds = picking ? cui_bounds(ui, node->id) : (cui_rect){0};
+    bridge_plot_viewport_owned *owned = node->plot_viewport;
+    bool queue_ready = true;
     for (size_t i = 0; i < count; ++i) {
-        cui_activation_snapshot input;
-        if (events[i].type != CUI_EVENT_POINTER_UP || cui_event_consumed(app->ui, i) ||
-            !cui_event_activation_snapshot(app->ui, i, &input) || input.target != node->id ||
-            !input.has_press || !input.has_release || input.release.button != CUI_POINTER_PRIMARY)
+        if (cui_event_consumed(ui, i))
             continue;
-        const bridge_plot_painted_point *point =
-            bridge_plot_pick(picking, bounds, input.release.x, input.release.y);
-        if (!point || point != bridge_plot_pick(picking, bounds, input.press.x, input.press.y))
+        const cui_event *event = &events[i];
+        if (navigation && bridge_datum_navigation_key(ui, node->id, node->plot_count,
+                                                      &owned->point_index, event, i))
+            continue;
+        if (!queue_ready)
+            continue;
+        cui_activation_snapshot input;
+        uint8_t source = bridge_datum_activation_source(ui, node->id, event, i, picking != NULL,
+                                                        navigation, &input);
+        if (!source)
             continue;
         cui_bridge_plot_activation_notice_v1 notice = {
-            .x = point->value.x,
-            .y = point->value.y,
-            .point_index = point->index,
-            .source = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
-            .pointer_type = bridge_activation_pointer_type(input.release.type),
+            .source = source,
             .flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1,
         };
+        if (source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1) {
+            const bridge_plot_painted_point *point =
+                bridge_plot_pick(picking, bounds, input.release.x, input.release.y);
+            if (!point || point != bridge_plot_pick(picking, bounds, input.press.x, input.press.y))
+                continue;
+            notice.x = point->value.x;
+            notice.y = point->value.y;
+            notice.point_index = point->index;
+            notice.pointer_type = bridge_activation_pointer_type(input.release.type);
+        } else {
+            const cui_plot_sample *point = &node->plot_samples[owned->point_index];
+            notice.x = point->x;
+            notice.y = point->y1;
+            notice.point_index = (uint16_t)owned->point_index;
+        }
         if (i <= UINT16_MAX) {
             notice.event_index = (uint16_t)i;
             notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
         }
-        if (!bridge_enqueue_click(
-                app, node->own_slot, input.frame_sequence,
-                (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION,
-                                           .notification.plot_activation = notice}))
-            return;
+        queue_ready = bridge_enqueue_click(app, node->own_slot, input.frame_sequence,
+                                           (cui_bridge_event_payload){
+                                               .payload_kind = CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION,
+                                               .notification.plot_activation = notice}) != NULL;
     }
 }
 
@@ -15813,6 +15874,58 @@ static void bridge_plot_axes_paint(cui_bridge_app *app, cui_id id, cui_size tota
                            axes->y_at_right, font, y, label);
 }
 
+static void bridge_plot_describe_point(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                       cui_size size, const cui_plot_sample *projected,
+                                       cui_semantic_details details) {
+    cui_context *ui = app->ui;
+    const uint32_t index = node->plot_viewport->point_index;
+    const cui_plot_sample *sample = &node->plot_samples[index];
+    char description[112];
+    snprintf(description, sizeof description, "Point %u of %u, X %.9g, Y %.9g%s",
+             (unsigned)(index + 1), (unsigned)node->plot_count, sample->x, sample->y1,
+             projected->defined ? "" : ", outside view");
+    details.description = cui_string(description);
+    cui_set_semantic_details(ui, node->id, details);
+    if (cui_focused(ui) != node->id)
+        return;
+
+    cui_begin_absolute_box(ui, node->id ^ UINT64_C(0x69242d57754d3301),
+                           (cui_box){.border = app->theme.focus, .border_width = 2},
+                           (cui_rect){0, 0, size.width, size.height});
+    cui_end_box(ui);
+    if (projected->defined) {
+        cui_begin_absolute_box(
+            ui, node->id ^ UINT64_C(0x69242d57754d3302),
+            (cui_box){.border = app->theme.focus, .border_width = 2, .radius = 6},
+            (cui_rect){(float)projected->x - 6, (float)projected->y1 - 6, 12, 12});
+        cui_end_box(ui);
+    }
+
+    if (size.width < 36 || size.height < 30)
+        return;
+    char readout[sizeof description + 3];
+    size_t required;
+    const float font = 12;
+    if (cui_plot_truncate_text(ui, details.description, font, size.width - 24, readout,
+                               sizeof readout, &required) != CUI_PLOT_OK)
+        return;
+    cui_str text = cui_string(readout);
+    cui_size measured = cui_measure_text(ui, text, font);
+    const float height = measured.height + 8;
+    const float width = measured.width + 12;
+    if (height > size.height - 12 || width > size.width - 12)
+        return;
+    float y = projected->defined && projected->y1 < size.height / 2 ? size.height - height - 6 : 6;
+    cui_begin_absolute_box(ui, node->id ^ UINT64_C(0x69242d57754d3303),
+                           (cui_box){.background = app->theme.background,
+                                     .radius = 4,
+                                     .custom_padding = true,
+                                     .padding_edges = {6, 6, 4, 4}},
+                           (cui_rect){6, y, width, height});
+    cui_text_line(ui, text, font, app->theme.text, measured.height, (cui_text_style){0});
+    cui_end_box(ui);
+}
+
 static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
                                                    cui_bridge_node_record *node, cui_size total,
                                                    cui_plot_dot_options dots) {
@@ -15863,11 +15976,15 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     cui_str name = cui_string(node->text[0] ? node->text : node->key);
     (void)cui_interact(app->ui, node->id, CUI_ROLE_IMAGE, name, node->disabled, false, 0);
     bridge_plot_picking *picking = frame && !node->disabled ? owned->picking : NULL;
-    cui_set_semantic_details(
-        app->ui, node->id,
-        (cui_semantic_details){.no_focus = true, .pointer_activatable = picking != NULL});
-    if (picking && picking->frame == previous && previous == app->last_paint_frame)
-        bridge_plot_capture(app, node, picking);
+    bool browsing = frame && !node->disabled && owned->point_navigation && node->plot_count;
+    cui_semantic_details details = {.no_focus = !browsing,
+                                    .focusable = browsing,
+                                    .no_pointer_focus = browsing,
+                                    .pointer_activatable = browsing || picking != NULL};
+    cui_set_semantic_details(app->ui, node->id, details);
+    if (previous == app->last_paint_frame)
+        bridge_plot_handle_input(app, node, picking && picking->frame == previous ? picking : NULL,
+                                 browsing && owned->point_frame == previous);
     if (picking)
         picking->count = 0;
 
@@ -15895,6 +16012,8 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     }
     cui_plot_result result = cui_plot_dots(app->ui, node->id ^ UINT64_C(0xff298dc6dc89f977),
                                            &app->theme, size, projected, node->plot_count, dots);
+    if (browsing)
+        bridge_plot_describe_point(app, node, size, &projected[owned->point_index], details);
     cui_end_box(app->ui);
     if (shell) {
         bridge_plot_axes_paint(app, node->id, total, area, axes, &x, &y);
@@ -15904,6 +16023,7 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
         owned->viewport = viewport;
         owned->painted_extent = size;
         owned->bounds_frame = result == CUI_PLOT_OK ? frame : 0;
+        owned->point_frame = browsing && result == CUI_PLOT_OK ? frame : 0;
         owned->input_frame = 0;
         if (picking)
             picking->frame = result == CUI_PLOT_OK ? frame : 0;

@@ -42,6 +42,12 @@ feature test does not establish complete component parity.
 
 ## Release wrap-up
 
+Alpha.21 ships virtualized Settings groups and per-state gradient fills for
+Buttons in immediate C, retained C and the WASM gallery. Retained C can opt
+into Draw V2 on SDL_Renderer or compose for a caller-owned software renderer.
+The verified Linux native starter matches the gallery download.
+[Release evidence](docs/validation/alpha21-release.json)
+
 Alpha.20 ships variable Tree row heights, drop proposals and atomic retained C
 subtree moves. It adds passive retained Tree rows, Command results and Settings
 descriptions. The tested Linux native starter and published gallery use matching

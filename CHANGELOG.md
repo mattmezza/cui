@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Dock can opt into opening, renaming and closing panels between
+  steps. A runnable workspace example demonstrates live tabs in a split pane.
+
 - Retained C DataTable can host a Select in a keyed body cell. The inbox
   example saves a checked workflow status through the ordinary selection
   queue and keeps table selection independent.

@@ -951,7 +951,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C can opt into adding, renaming and removing Item panels after the first frame. The five language builders currently use the fixed panel roster and titles."
+      ]
     },
     {
       "name": "List",

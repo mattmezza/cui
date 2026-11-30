@@ -3058,6 +3058,142 @@ static void test_dock(void) {
     assert(cui_bridge_dock_get_active(app, dock, &current) == CUI_BRIDGE_STALE_HANDLE);
     cui_bridge_destroy(app);
 }
+static void dock_active(cui_bridge_app *app, cui_bridge_node dock, cui_bridge_node expected) {
+    cui_bridge_node selected;
+    assert(cui_bridge_dock_get_active(app, dock, &selected) == CUI_BRIDGE_OK);
+    assert(selected.slot == expected.slot && selected.generation == expected.generation);
+}
+
+static cui_bridge_rect dock_tab(cui_bridge_app *app, cui_bridge_node dock, cui_bridge_node panel) {
+    cui_bridge_rect tab;
+    assert(cui_bridge_dock_panel_bounds(app, dock, panel, &tab) == CUI_BRIDGE_OK);
+    return tab;
+}
+
+static void dock_click(cui_bridge_app *app, cui_bridge_rect bounds) {
+    const float x = bounds.x + bounds.width * .5f, y = bounds.y + bounds.height * .5f;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+}
+
+static void dock_change(cui_bridge_app *app, cui_bridge_node dock, cui_bridge_node panel) {
+    cui_bridge_event_ex event;
+    char text[8];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == dock.slot &&
+           event.node.generation == dock.generation && event.selected.slot == panel.slot &&
+           event.selected.generation == panel.generation);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+    dock_active(app, dock, panel);
+}
+
+static void dock_no_change(cui_bridge_app *app) {
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+}
+
+static void test_live_dock(void) {
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .backend = CUI_BRIDGE_BACKEND_NONE,
+                                  .width = 640,
+                                  .height = 480,
+                                  .max_nodes = 128};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, dock, overview, activity, logs, audit, content;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DOCK, "Reports", &dock) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Overview", &overview) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Activity", &activity) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, activity, CUI_BRIDGE_LABEL, "Content", &content) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, content, "Activity feed") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_move_split(app, dock, activity, overview, 0, .4, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_activate(app, dock, activity) == CUI_BRIDGE_OK);
+    dock_change(app, dock, activity);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect left = dock_tab(app, dock, overview);
+    cui_bridge_rect original = dock_tab(app, dock, activity);
+    assert(original.x > left.x + 80);
+    cui_bridge_node unused = {123, 456};
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Legacy", &unused) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_text(app, activity, "Legacy") == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_remove(app, activity) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dock_enable_live_panels_v1(app, root) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dock_enable_live_panels_v1(app, dock) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_enable_live_panels_v1(app, dock) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Logs", &logs) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Audit", &audit) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Logs", &unused) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(unused.slot == 123 && unused.generation == 456);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    dock_active(app, dock, activity);
+    cui_bridge_rect first_name = dock_tab(app, dock, logs);
+    assert(dock_tab(app, dock, activity).x == original.x);
+    assert(first_name.x > original.x && first_name.y == original.y);
+    assert(cui_bridge_set_text(app, logs, "Execution logs") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(dock_tab(app, dock, logs).width > first_name.width);
+    dock_no_change(app);
+
+    dock_click(app, dock_tab(app, dock, activity));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    dock_no_change(app);
+    assert(cui_bridge_node_remove(app, activity) == CUI_BRIDGE_OK);
+    dock_active(app, dock, logs);
+    assert(cui_bridge_set_text(app, content, "Removed") == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(dock_tab(app, dock, logs).x == original.x);
+    dock_no_change(app);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    dock_change(app, dock, audit);
+
+    dock_click(app, dock_tab(app, dock, logs));
+    assert(cui_bridge_node_remove(app, logs) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Logs", &logs) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    dock_active(app, dock, audit);
+    dock_no_change(app);
+    assert(cui_bridge_node_remove(app, logs) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, audit) == CUI_BRIDGE_OK);
+    dock_active(app, dock, overview);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(dock_tab(app, dock, overview).x == left.x);
+    assert(cui_bridge_node_remove(app, overview) == CUI_BRIDGE_OK);
+    dock_active(app, dock, (cui_bridge_node){0});
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    dock_no_change(app);
+
+    for (unsigned i = 0; i < 64; ++i) {
+        char key[24];
+        snprintf(key, sizeof key, "Report %u", i + 1);
+        cui_bridge_node panel;
+        assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, key, &panel) == CUI_BRIDGE_OK);
+        if (i == 0)
+            overview = panel;
+    }
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Report 65", &unused) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(unused.slot == 123 && unused.generation == 456);
+    dock_active(app, dock, overview);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    dock_no_change(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_settings(void) {
     cui_bridge_options o = {.struct_size = sizeof o,
                             .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3364,6 +3500,7 @@ int main(void) {
     test_speech();
     test_questionnaire();
     test_dock();
+    test_live_dock();
     test_settings();
     test_model_event_capacity();
     cui_bridge_options o = {.struct_size = sizeof o,

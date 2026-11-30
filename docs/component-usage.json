@@ -2328,7 +2328,8 @@
       "api_symbols": [
         "cui_dock_view_create",
         "cui_dock_view_render",
-        "cui_dock_view_destroy"
+        "cui_dock_view_destroy",
+        "cui_bridge_dock_enable_live_panels_v1"
       ],
       "state_types": [
         "cui_dock",
@@ -2337,7 +2338,7 @@
       ],
       "state_ownership": "Application retains cui_dock, cui_dock_view and the panel registry; keep callback data alive through renderer completion.",
       "interaction": "Panel render callbacks compose active content; on_event reports select, close, reorder, move, split and resize; allow_operation may veto structural actions.",
-      "usage": "Create the model and view once, register stable panel keys, submit cui_dock_view_render each frame and serialize the model between frames.",
+      "usage": "Create the model and view once, register stable panel keys, submit cui_dock_view_render each frame and serialize the model between frames. Retained C can opt into opening, renaming and removing Item panels between steps with cui_bridge_dock_enable_live_panels_v1.",
       "docs": [
         "docs/DOCK.md",
         "docs/DOCK_MODEL.md"
@@ -2350,7 +2351,10 @@
       "scope": "styled frame adapter + retained base model",
       "name": "Dock",
       "public_header": "include/cui/cui_dock.h",
-      "composition": "application model + frame composition"
+      "composition": "application model + frame composition",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [

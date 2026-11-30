@@ -572,6 +572,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_field_bounds(cui_bridge_app
                                                                   cui_bridge_node settings,
                                                                   cui_bridge_node field,
                                                                   cui_bridge_rect *out_bounds);
+/* Allow ordinary Item create, rename and remove after the first Dock step.
+ * New panels append to the reported active panel's group. Removing the
+ * reported active panel chooses the group's survivor or the first surviving
+ * group. Membership and title changes are silent. Existing splits are kept
+ * until a group empties. Idempotent, owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_enable_live_panels_v1(cui_bridge_app *,
+                                                                       cui_bridge_node dock);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_activate(cui_bridge_app *, cui_bridge_node dock,
                                                           cui_bridge_node panel);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_move_split(

@@ -493,6 +493,12 @@ Rust uses `build_button_group`, `set_button_group_selection` and
 `on_button_group_change`. Use `poll_button_group_notification_v1` to consume
 the same queue manually. Apply app mutations after dispatch or in `run_with`.
 
+For a retained C Dock with editable panel membership, call
+`cui_bridge_dock_enable_live_panels_v1` between steps and use ordinary Item
+creation, text and removal operations. Read
+`docs/DOCK.md#open-and-close-panels-in-retained-c` for selection fallback and a
+runnable example. Live panel authoring currently requires the C bridge.
+
 ## Compose and verify
 
 CUI's C API composes visible UI every frame; application data and explicit models

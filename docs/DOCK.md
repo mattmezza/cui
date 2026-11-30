@@ -125,6 +125,55 @@ Builtins provide Close, Close Others, Close All, Maximize/Restore, horizontal/ve
 
 The frozen component `dock/tab_panel.rs` composes host dropdown entries with zoom and close actions, using ellipsis and maximize/minimize SVG controls. CUI follows that composition; Close Others/All, split and balance are explicit CUI extensions, not claims about the frozen menu. Customizable zoom-control placement and native floating hosting remain separate work.
 
+## Open and close panels in retained C
+
+Call `cui_bridge_dock_enable_live_panels_v1(app, dock)` once on the owner
+thread between steps. An opted-in Dock accepts up to 64 direct Item panels,
+including panels added after the first frame. Each panel uses an app-wide unique
+key. Rename its visible tab with `cui_bridge_set_text` and add ordinary retained
+components as its content.
+
+The following fragment opens a report in an existing workspace and shows how
+to close it later. Check each status before using its output.
+
+```c
+cui_bridge_status status = cui_bridge_dock_enable_live_panels_v1(app, dock);
+cui_bridge_node report;
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "report-2026-11", &report);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, report, "November report");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_dock_activate(app, dock, report);
+
+/* Later, between steps and while report is still live. */
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_remove(app, report);
+```
+
+A new Item appends to the currently selected panel's group. Activation is
+explicit unless the Dock was empty. Removing the selected panel selects its
+group's surviving tab or falls back to the first remaining group. A split
+collapses when its group empties. Removing an Item also removes its content and
+invalidates its handle. Step again before querying the new geometry.
+
+Creation, rename and removal are application writes and emit no events.
+User selection and explicit `cui_bridge_dock_activate` retain their existing
+queued Change notification. The retained live-panel option currently requires
+C. The direct Styled C menu, operation policy and restore APIs are documented
+above and in [Dock model](DOCK_MODEL.md).
+
+Build and run the [workspace example](../bindings/bridge/examples/dock_workspace.c)
+from the repository root. The default run opens and closes two reports using
+simulated pointer clicks. Pass `--native /path/to/a/font.ttf` to launch it
+manually with a native-enabled build.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_dock_workspace_example
+./build/bridge_dock_workspace_example
+```
+
 ## Validation
 
 The headless styled test exercises active-only callbacks, stable keys including zero/`UINT64_MAX`, disabled controls, keyboard focus/navigation, close shortcuts, collapse, same-group pointer reorder, nested pointer/keyboard resize, infeasible minima, restore/reset and capacity rejection. The model unit test checks split geometry against leaf layout and transactional validation failures. Cross-group and all four edge drops are tested with queued pointer events, including cancellation, outside drops, disabled/reorder-off and full-capacity rejection. Draw-command tests verify accepted/rejected custom preview palettes, preview suppression, motion settings and cancellation cleanup. Host veto tests cover close buttons/shortcuts, reorder, move and split. Toolbar/zoom tests cover active callbacks, controls, focus, persistence and removal recovery. Edge-region tests cover independent geometry, real pointer/keyboard resize, callbacks, hide/reopen, model minima, disabled controls, constrained viewport preference retention and rejected snapshot restoration. Two-model transfer tests cover queued region/edge gestures, callback ownership/focus, empty closed destinations, cancellation/modal blocking, duplicate keys, disabled/missing metadata, policy veto and full model capacities, with serialized/snapshot equality on rejection. Menu tests cover SVG draw commands, custom and disabled actions, all four zoom placements, restore, atomic bulk vetoes, protected tabs and split/balance actions. Collapsed-bottom tests exercise real pointer/keyboard opening and snapping, same-tab reopening, protected close shortcuts, no content/actions while closed, disabled gestures and snapshot rollback on cancellation or a blocking modal. No native window or browser-specific behavior was tested for this adapter.

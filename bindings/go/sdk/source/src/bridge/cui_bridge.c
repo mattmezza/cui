@@ -182,7 +182,7 @@ struct bridge_dock_owned {
     cui_dock_panel panels[64];
     uint32_t slots[64], count;
     cui_bridge_node_record *node;
-    bool initialized;
+    bool initialized, live_panels;
 };
 enum { BRIDGE_SETTINGS_CHOICE_LIMIT = 64 };
 typedef struct {
@@ -1940,6 +1940,82 @@ cui_bridge_status cui_bridge_questionnaire_submit(cui_bridge_app *app, cui_bridg
     return cui_questionnaire_submit(&node->questionnaire->state) ? CUI_BRIDGE_OK
                                                                  : CUI_BRIDGE_INVALID_STATE;
 }
+cui_bridge_status cui_bridge_dock_enable_live_panels_v1(cui_bridge_app *app,
+                                                        cui_bridge_node handle) {
+    cui_bridge_node_record *dock;
+    cui_bridge_status status = bridge_valid_node(app, handle, &dock);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (dock->kind != CUI_BRIDGE_DOCK || !dock->dock)
+        return CUI_BRIDGE_INVALID_STATE;
+    dock->dock->live_panels = true;
+    return CUI_BRIDGE_OK;
+}
+
+static cui_dock_node bridge_dock_first_group(const cui_dock *model) {
+    cui_dock_node_info info;
+    cui_dock_node group = cui_dock_root(model);
+    while (cui_dock_node_get(model, group, &info)) {
+        if (info.kind == CUI_DOCK_TABS)
+            return group;
+        group = info.first;
+    }
+    return 0;
+}
+
+static cui_bridge_status bridge_dock_append_panel(cui_bridge_node_record *dock,
+                                                  const cui_bridge_node_record *panel) {
+    cui_dock *model = dock->dock->model;
+    uint32_t active = (uint32_t)dock->value;
+    cui_dock_node group;
+    if (!active || !cui_dock_panel_find(model, dock->owner->nodes[active].id, &group, NULL))
+        group = bridge_dock_first_group(model);
+    cui_dock_result result = cui_dock_insert(model, group, panel->id, SIZE_MAX);
+    if (result != CUI_DOCK_OK)
+        return result == CUI_DOCK_CAPACITY ? CUI_BRIDGE_CAPACITY : CUI_BRIDGE_INVALID_STATE;
+    if (!active)
+        dock->value = panel->own_slot;
+    return CUI_BRIDGE_OK;
+}
+
+static bool bridge_dock_erase_panel(cui_bridge_node_record *dock,
+                                    const cui_bridge_node_record *panel) {
+    cui_bridge_app *app = dock->owner;
+    cui_dock *model = dock->dock->model;
+    cui_dock_node group;
+    if (!cui_dock_panel_find(model, panel->id, &group, NULL) ||
+        cui_dock_remove(model, panel->id) != CUI_DOCK_OK)
+        return false;
+    bool was_active = (uint32_t)dock->value == panel->own_slot;
+    bool was_focused = cui_focused(app->ui) == cui_dock_tab_id(dock->id, panel->id);
+    if (was_active || was_focused) {
+        uint32_t survivor = 0;
+        uint64_t key;
+        if (cui_dock_displayed_panel(model, group, NULL, NULL, &key) ||
+            cui_dock_displayed_panel(model, bridge_dock_first_group(model), NULL, NULL, &key))
+            for (uint32_t slot = dock->first_child; slot; slot = app->nodes[slot].next_sibling)
+                if (app->nodes[slot].id == key) {
+                    survivor = slot;
+                    break;
+                }
+        if (was_active)
+            dock->value = survivor;
+        if (was_focused) {
+            cui_id target = survivor ? cui_dock_tab_id(dock->id, app->nodes[survivor].id) : 0;
+            (void)cui_focus_restore(app->ui, target);
+        }
+    }
+    return true;
+}
+
+static bool bridge_dock_panels_live(const cui_bridge_node_record *dock) {
+    return dock && dock->dock && dock->dock->live_panels;
+}
+
+static bool bridge_dock_panels_frozen(const cui_bridge_node_record *dock) {
+    return dock && dock->dock && dock->dock->initialized && !dock->dock->live_panels;
+}
+
 static cui_bridge_status bridge_dock_panel(cui_bridge_app *app, cui_bridge_node dock_handle,
                                            cui_bridge_node panel_handle,
                                            cui_bridge_node_record **dock_out,
@@ -1970,6 +2046,8 @@ cui_bridge_status cui_bridge_dock_activate(cui_bridge_app *app, cui_bridge_node 
         return CUI_BRIDGE_CAPACITY;
     if (cui_dock_activate(dock->dock->model, panel->id) != CUI_DOCK_OK)
         return CUI_BRIDGE_INVALID_STATE;
+    if (dock->dock->live_panels)
+        cui_invalidate(app->ui);
     if ((uint32_t)dock->value != panel_handle.slot) {
         dock->value = panel_handle.slot;
         bridge_change(app, dock_handle.slot);
@@ -1997,6 +2075,8 @@ cui_bridge_status cui_bridge_dock_move_split(cui_bridge_app *app, cui_bridge_nod
     cui_dock_result result = cui_dock_move_split(
         dock->dock->model, panel->id, tab,
         axis == 0 ? CUI_DOCK_SPLIT_HORIZONTAL : CUI_DOCK_SPLIT_VERTICAL, ratio, before != 0, NULL);
+    if (result == CUI_DOCK_OK && dock->dock->live_panels)
+        cui_invalidate(app->ui);
     return result == CUI_DOCK_OK         ? CUI_BRIDGE_OK
            : result == CUI_DOCK_CAPACITY ? CUI_BRIDGE_CAPACITY
                                          : CUI_BRIDGE_INVALID_STATE;
@@ -2344,7 +2424,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
             return CUI_BRIDGE_INVALID_STATE;
         if (kind == CUI_BRIDGE_ROOT_VIEW)
             return CUI_BRIDGE_INVALID_STATE;
-        if (p->kind == CUI_BRIDGE_DOCK && p->dock && p->dock->initialized)
+        if (bridge_dock_panels_frozen(p))
             return CUI_BRIDGE_INVALID_STATE;
         for (uint32_t ancestor = parent.slot; ancestor; ancestor = app->nodes[ancestor].parent)
             if (app->nodes[ancestor].kind == CUI_BRIDGE_SETTINGS && app->nodes[ancestor].settings &&
@@ -2754,6 +2834,17 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
             return CUI_BRIDGE_OUT_OF_MEMORY;
         }
     }
+    if (bridge_dock_panels_live(p)) {
+        if (p->dock->initialized) {
+            status = bridge_dock_append_panel(p, node);
+            if (status != CUI_BRIDGE_OK) {
+                bridge_free_node_resources(node);
+                *node = (cui_bridge_node_record){.generation = generation - 1};
+                return status;
+            }
+        }
+        cui_invalidate(app->ui);
+    }
     if (root)
         app->root = slot;
     else if (p->last_child)
@@ -2933,8 +3024,8 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->parent && app->nodes[node->parent].kind == CUI_BRIDGE_DOCK &&
-        app->nodes[node->parent].dock && app->nodes[node->parent].dock->initialized)
+    cui_bridge_node_record *dock = node->parent ? &app->nodes[node->parent] : NULL;
+    if (bridge_dock_panels_frozen(dock))
         return CUI_BRIDGE_INVALID_STATE;
     bool notification_descendant = false, sidebar_descendant = false, sheet_slot_descendant = false;
     for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent) {
@@ -2947,6 +3038,11 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
         notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
         sidebar_descendant |= app->nodes[ancestor].sidebar_slot_role != 0;
         sheet_slot_descendant |= app->nodes[ancestor].sheet_slot != 0;
+    }
+    if (bridge_dock_panels_live(dock)) {
+        if (dock->dock->initialized && !bridge_dock_erase_panel(dock, node))
+            return CUI_BRIDGE_INVALID_STATE;
+        cui_invalidate(app->ui);
     }
     cui_bridge_node_record *sidebar = bridge_sidebar_item_owner(app, node);
     if (sidebar) {
@@ -3144,8 +3240,8 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
         return CUI_BRIDGE_INVALID_STATE;
     if (node->kind == CUI_BRIDGE_BADGE_CONFIGURED)
         return CUI_BRIDGE_INVALID_STATE;
-    if (node->parent && app->nodes[node->parent].kind == CUI_BRIDGE_DOCK &&
-        app->nodes[node->parent].dock && app->nodes[node->parent].dock->initialized)
+    const cui_bridge_node_record *dock = node->parent ? &app->nodes[node->parent] : NULL;
+    if (bridge_dock_panels_frozen(dock))
         return CUI_BRIDGE_INVALID_STATE;
     for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent)
         if (app->nodes[ancestor].kind == CUI_BRIDGE_SETTINGS && app->nodes[ancestor].settings &&
@@ -3214,7 +3310,7 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
     free(node->text);
     node->text = copy;
     bridge_command_invalidate_grouped(app, node);
-    if (node->carousel_slot_role || node->table_content ||
+    if (bridge_dock_panels_live(dock) || node->carousel_slot_role || node->table_content ||
         node->table_part == BRIDGE_TABLE_CAPTION || bridge_static_table_row(app, node) ||
         bridge_is_static_table_cell(app, node))
         cui_invalidate(app->ui);
@@ -6387,6 +6483,8 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
         node->notification_slot_role || node->sidebar_slot_role ||
         node->kind == CUI_BRIDGE_SIDEBAR || node->dialog || node->data_table ||
         bridge_data_table_select(node) || bridge_data_table_select_item(app, node) ||
+        bridge_dock_panels_live(node) ||
+        (node->parent && bridge_dock_panels_live(&app->nodes[node->parent])) ||
         node->table_content == BRIDGE_TABLE_CONTENT_LIVE)
         cui_invalidate(app->ui);
     if (node->disabled && node->data_table)
@@ -12404,7 +12502,7 @@ static void bridge_render_description_list(cui_bridge_app *app, cui_bridge_node_
 }
 static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
     bridge_dock_owned *owned = node->dock;
-    if (!owned->initialized) {
+    if (!owned->initialized || owned->live_panels) {
         owned->count = 0;
         for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
             if (owned->count == 64) {
@@ -12420,12 +12518,12 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                  .user = item,
                                  .zoomable = true,
                                  .disabled = item->disabled};
-            if (cui_dock_insert(owned->model, cui_dock_root(owned->model), item->id,
-                                owned->count - 1) != CUI_DOCK_OK) {
+            if (!owned->initialized && cui_dock_insert(owned->model, cui_dock_root(owned->model),
+                                                       item->id, owned->count - 1) != CUI_DOCK_OK) {
                 app->frame_error = CUI_BRIDGE_INVALID_STATE;
                 return;
             }
-            if (!node->value)
+            if (!owned->initialized && !node->value)
                 node->value = child;
         }
         owned->initialized = true;

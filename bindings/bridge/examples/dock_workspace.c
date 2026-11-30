@@ -1,0 +1,180 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_bridge.h"
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node dock, overview, activity, open_button, close_button, report;
+    unsigned sequence;
+    bool split;
+} workspace;
+
+static cui_bridge_status add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                             const char *key, cui_bridge_node *node) {
+    cui_bridge_status status = cui_bridge_node_create(app, parent, kind, key, node);
+    if (status == CUI_BRIDGE_OK && (kind == CUI_BRIDGE_LABEL || kind == CUI_BRIDGE_BUTTON))
+        status = cui_bridge_set_text(app, *node, key);
+    return status;
+}
+
+static cui_bridge_status create_panel(workspace *view, const char *title, const char *body,
+                                      cui_bridge_node *out) {
+    cui_bridge_node panel, label;
+    cui_bridge_status status = add(view->app, view->dock, CUI_BRIDGE_ITEM, title, &panel);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+
+    char label_key[40];
+    snprintf(label_key, sizeof label_key, "%s body", title);
+    status = cui_bridge_node_create(view->app, panel, CUI_BRIDGE_LABEL, label_key, &label);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(view->app, label, body);
+    if (status == CUI_BRIDGE_OK)
+        *out = panel;
+    else
+        (void)cui_bridge_node_remove(view->app, panel);
+    return status;
+}
+
+static cui_bridge_status build(workspace *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node root, actions;
+    cui_bridge_status status;
+    if ((status = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace", &root)) !=
+            CUI_BRIDGE_OK ||
+        (status = add(app, root, CUI_BRIDGE_ROW, "Actions", &actions)) != CUI_BRIDGE_OK ||
+        (status = add(app, actions, CUI_BRIDGE_BUTTON, "Open report", &view->open_button)) !=
+            CUI_BRIDGE_OK ||
+        (status = add(app, actions, CUI_BRIDGE_BUTTON, "Close active panel",
+                      &view->close_button)) != CUI_BRIDGE_OK ||
+        (status = add(app, root, CUI_BRIDGE_DOCK, "Reports", &view->dock)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_dock_enable_live_panels_v1(app, view->dock)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->dock, 580, 344)) != CUI_BRIDGE_OK ||
+        (status = create_panel(view, "Overview", "Reports and workspace activity",
+                               &view->overview)) != CUI_BRIDGE_OK)
+        return status;
+    return create_panel(view, "Activity", "Your latest workspace activity", &view->activity);
+}
+
+static bool same(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
+static cui_bridge_status after_step(void *user) {
+    workspace *view = user;
+    cui_bridge_app *app = view->app;
+    cui_bridge_status status;
+    if (!view->split) {
+        status =
+            cui_bridge_dock_move_split(app, view->dock, view->activity, view->overview, 0, .45, 0);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        status = cui_bridge_dock_activate(app, view->dock, view->activity);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        view->split = true;
+    }
+    cui_bridge_event event;
+    while ((status = cui_bridge_poll_event(app, &event)) == CUI_BRIDGE_OK) {
+        if (event.type != CUI_BRIDGE_EVENT_CLICK)
+            continue;
+        if (same(event.node, view->open_button)) {
+            char key[32];
+            snprintf(key, sizeof key, "Report %u", view->sequence + 1);
+            status = create_panel(view, key, "Monthly account report", &view->report);
+            if (status == CUI_BRIDGE_OK) {
+                ++view->sequence;
+                status = cui_bridge_dock_activate(app, view->dock, view->report);
+            }
+        } else if (same(event.node, view->close_button)) {
+            cui_bridge_node current;
+            status = cui_bridge_dock_get_active(app, view->dock, &current);
+            if (status == CUI_BRIDGE_OK && current.slot)
+                status = cui_bridge_node_remove(app, current);
+        }
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+static void require(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+        exit(EXIT_FAILURE);
+    }
+}
+
+static void click(workspace *view, cui_bridge_node button) {
+    cui_bridge_rect bounds;
+    require(cui_bridge_node_bounds(view->app, button, &bounds));
+    const float x = bounds.x + bounds.width * .5f, y = bounds.y + bounds.height * .5f;
+    require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
+    require(cui_bridge_step(view->app, .016f));
+    require(after_step(view));
+}
+
+static cui_bridge_status test_workspace(workspace *view) {
+    require(cui_bridge_step(view->app, .016f));
+    require(after_step(view));
+    click(view, view->open_button);
+    require(cui_bridge_step(view->app, .016f));
+
+    cui_bridge_node active;
+    cui_bridge_rect activity, report;
+    require(cui_bridge_dock_get_active(view->app, view->dock, &active));
+    require(cui_bridge_dock_panel_bounds(view->app, view->dock, view->activity, &activity));
+    require(cui_bridge_dock_panel_bounds(view->app, view->dock, view->report, &report));
+    if (!same(view->report, active) || report.x <= activity.x || report.y != activity.y)
+        return CUI_BRIDGE_INVALID_STATE;
+
+    cui_bridge_node first_report = view->report;
+    click(view, view->open_button);
+    require(cui_bridge_dock_get_active(view->app, view->dock, &active));
+    if (same(first_report, active) || !same(view->report, active))
+        return CUI_BRIDGE_INVALID_STATE;
+
+    click(view, view->close_button);
+    require(cui_bridge_dock_get_active(view->app, view->dock, &active));
+    if (!same(first_report, active))
+        return CUI_BRIDGE_INVALID_STATE;
+    click(view, view->close_button);
+    require(cui_bridge_dock_get_active(view->app, view->dock, &active));
+    if (!same(view->activity, active))
+        return CUI_BRIDGE_INVALID_STATE;
+    puts("Opened and closed two reports in the Activity pane.");
+    return CUI_BRIDGE_OK;
+}
+
+int main(int argc, char **argv) {
+    const char *font = NULL;
+    if (argc == 3 && !strcmp(argv[1], "--native"))
+        font = argv[2];
+    else if (argc != 1) {
+        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    const cui_bridge_options options = {
+        .struct_size = sizeof options,
+        .abi_version = CUI_BRIDGE_ABI_VERSION,
+        .backend = font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+        .title_utf8 = "Reports workspace",
+        .font_path_utf8 = font,
+        .width = 640,
+        .height = 440,
+    };
+    cui_bridge_status status;
+    workspace view = {.app = cui_bridge_create(&options, &status)};
+    require(status);
+    status = build(&view);
+    if (status == CUI_BRIDGE_OK)
+        status = font ? cui_bridge_run(view.app, after_step, &view) : test_workspace(&view);
+    cui_bridge_destroy(view.app);
+    if (status != CUI_BRIDGE_CLOSED)
+        require(status);
+    return EXIT_SUCCESS;
+}

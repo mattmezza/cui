@@ -192,6 +192,35 @@ bool cui_button_group_surface_ex(cui_context *, cui_id, const cui_theme *,
                                  cui_button_group_surface_workspace *,
                                  cui_button_group_style_options, cui_button_focus_mode,
                                  cui_button_group_result *);
+typedef struct {
+    const cui_button_surface_styles *styles;
+    const cui_button_backgrounds *backgrounds;
+    cui_button_focus_mode focus_mode;
+} cui_button_group_surface_v2_options;
+/* Scratch storage for copied background values. */
+typedef struct {
+    unsigned present;
+    cui_background values[CUI_BUTTON_STYLE_FOCUS + 1];
+} cui_button_background_snapshot;
+/* Zero the group workspace before first use. Inspect surface.status[0..count)
+ * after submission. All other fields are scratch storage. */
+typedef struct {
+    cui_button_group_surface_workspace surface;
+    cui_button_background_snapshot backgrounds[CUI_BUTTON_GROUP_MAX_ITEMS];
+} cui_button_group_surface_v2_workspace;
+/* Same joins, selection and callback order as cui_button_group_surface_ex.
+ * Optional styles and backgrounds each have count entries in item order.
+ * Descriptors and brushes are copied before any selection or action callback.
+ * A segment uses the standalone V2 precedence and V1 fallback. Its own final
+ * box anchors a gradient and joined edges stay square. Each status combines
+ * invalid background and style phase bits, independently of selection.
+ * Workspace, selection, descriptors, brushes and result must occupy separate
+ * storage. Never reuse the workspace during a callback. */
+bool cui_button_group_surface_ex_v2(cui_context *, cui_id, const cui_theme *,
+                                    const cui_button_group_styled_item *, bool *selected,
+                                    size_t count, cui_button_group_surface_v2_workspace *,
+                                    cui_button_group_style_options,
+                                    cui_button_group_surface_v2_options, cui_button_group_result *);
 #ifdef __cplusplus
 }
 #endif

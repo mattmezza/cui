@@ -118,9 +118,9 @@
         {
           "header": "include/cui/cui_button_styles.h",
           "languages": ["python", "javascript", "typescript", "go", "rust"],
-          "types": ["cui_button_backgrounds", "cui_button_surface_v2_options"],
-          "symbols": ["cui_button_surface_ex_v2"],
-          "note": "Opt-in Draw V2 state backgrounds are immediate C on standalone Buttons. The retained providers expose existing solid phase paint."
+          "types": ["cui_button_backgrounds", "cui_button_surface_v2_options", "cui_button_group_surface_v2_options", "cui_button_group_surface_v2_workspace"],
+          "symbols": ["cui_button_surface_ex_v2", "cui_button_group_surface_ex_v2"],
+          "note": "Opt-in Draw V2 state backgrounds are immediate C on standalone and joined Buttons. The retained providers expose existing solid phase paint."
         },
         {
           "header": "include/cui/cui_button_styles.h",

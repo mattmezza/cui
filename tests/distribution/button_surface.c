@@ -54,6 +54,18 @@ int main(void) {
     assert(cui_last_error(ui) == CUI_OK && !status.rejected_phases &&
            !workspace->status[0].rejected_phases && shadows == 2);
     free(workspace);
+    cui_button_group_surface_v2_workspace *group_v2 = calloc(1, sizeof *group_v2);
+    const cui_button_backgrounds backgrounds[] = {{.selected = &background}, {0}};
+    assert(group_v2 && cui_begin_frame(ui, 320, 160, .016f));
+    assert(cui_button_group_surface_ex_v2(ui, 20, &theme, members, selected, 2, group_v2,
+                                          (cui_button_group_style_options){0},
+                                          (cui_button_group_surface_v2_options){
+                                              .backgrounds = backgrounds,
+                                          },
+                                          NULL));
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && !group_v2->surface.status[0].rejected_phases);
+    free(group_v2);
     cui_destroy(ui);
     return 0;
 }

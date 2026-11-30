@@ -453,8 +453,10 @@ corners square. See `docs/BUTTON_GROUP.md#style-each-segment` for the workspace,
 lifetime and paint order.
 For solid or gradient state fills on a standalone C Button, use
 `cui_button_surface_ex_v2` in a Draw V2 frame with backgrounds enabled.
-Other frames use the ordinary resolved fill. Retained, joined and Canvas
-Button brushes remain open. See `docs/BUTTON_STYLES.md#set-backgrounds-for-button-states`.
+Use `cui_button_group_surface_ex_v2` for joined segments with parallel
+per-item palettes. Other frames use the ordinary resolved fill. Retained and
+Canvas Button brushes remain open. See `docs/BUTTON_STYLES.md#set-backgrounds-for-button-states`
+and `docs/BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

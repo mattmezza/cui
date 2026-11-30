@@ -6,6 +6,7 @@
 #include "cui/cui_software.h"
 #include <assert.h>
 #include <math.h>
+#include <stdlib.h>
 
 enum { WIDTH = 180, HEIGHT = 96, BUTTON = 10 };
 typedef struct {
@@ -83,10 +84,142 @@ static cui_color sampled_fill(const cui_draw_list_v2 *list) {
                                         background->bounds.x, background->bounds.y, &color));
     return color;
 }
-static void point(cui_context *ui, cui_event_type type) {
-    cui_rect b = cui_bounds(ui, BUTTON);
+static void point_at(cui_context *ui, cui_id id, cui_event_type type) {
+    cui_rect b = cui_bounds(ui, id);
     assert(b.w > 0 && b.h > 0);
     assert(cui_queue_event(ui, (cui_event){.type = type, .x = b.x + 10, .y = b.y + 10}));
+}
+static void point(cui_context *ui, cui_event_type type) {
+    point_at(ui, BUTTON, type);
+}
+
+typedef struct {
+    bool *selected;
+    cui_background *brush;
+    cui_button_backgrounds *palettes;
+    unsigned calls;
+} group_owner;
+
+static void choose_segment(void *user, const cui_button_group_request *request) {
+    group_owner *owner = user;
+    assert(request->activated_id == 12 && request->item_index == 1);
+    assert(request->selected_count == 1 && request->selected_indices[0] == 1);
+    owner->selected[0] = false;
+    owner->selected[1] = true;
+    owner->brush->kind = CUI_BACKGROUND_SOLID;
+    owner->palettes[1].selected = NULL;
+    ++owner->calls;
+}
+
+static void reject_geometry(void *user, const cui_button_style_info *info,
+                            const cui_button_surface_paint *paint, cui_button_surface_patch *out) {
+    (void)user;
+    (void)paint;
+    assert(info->id == 11 && info->phase == CUI_BUTTON_STYLE_INSTANCE);
+    out->fields = CUI_BUTTON_PAINT_RADIUS;
+    out->value.paint.root.radius = NAN;
+}
+
+static size_t group_fills(const cui_draw_list_v2 *list, const cui_background_draw_v2 **brushes) {
+    size_t count = 0;
+    for (size_t i = 0; i < list->count; ++i)
+        if (list->commands[i].kind == CUI_DRAW_V2_BACKGROUND) {
+            assert(count < 2);
+            brushes[count++] = &list->commands[i].payload.background;
+        }
+    return count;
+}
+
+static void joined_backgrounds(bool vertical) {
+    cui_context *ui = cui_create((cui_config){0});
+    cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
+    cui_button_group_surface_v2_workspace *workspace = calloc(1, sizeof *workspace);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(ui && renderer && workspace && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options v2 = {.size = sizeof v2,
+                                     .support = support.draw,
+                                     .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    const cui_button_options segment = {.width = 64,
+                                        .height = 32,
+                                        .hide_focus_ring = true,
+                                        .rounding = CUI_BUTTON_ROUNDED_CUSTOM,
+                                        .radius = 10};
+    cui_button_group_styled_item items[] = {{.id = 11, .options = segment},
+                                            {.id = 12, .options = segment}};
+    items[0].options.accessibility_label = cui_string("List");
+    items[1].options.accessibility_label = cui_string("Grid");
+    const cui_button_surface_styles styles[] = {{.instance = reject_geometry}, {0}};
+    cui_background normal = solid((cui_color){24, 40, 60, 255});
+    cui_background invalid = normal;
+    invalid.solid.a = NAN;
+    cui_background gradient;
+    assert(cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+                                      (cui_background_stop){{1, 0, 0, 1}, 0},
+                                      (cui_background_stop){{0, 0, 1, 1}, 1}, &gradient));
+    cui_button_backgrounds palettes[] = {{.normal = &normal, .disabled = &invalid},
+                                         {.normal = &normal, .selected = &gradient}};
+    bool selected[] = {true, false};
+    group_owner owner = {selected, &gradient, palettes, 0};
+    const cui_button_group_surface_v2_options paint = {.styles = styles, .backgrounds = palettes};
+    cui_button_group_style_options options = {
+        .box = {.padding = 8, .clip = true},
+        .behavior = {.vertical = vertical, .on_change = choose_segment, .change_user = &owner}};
+    cui_theme theme = cui_theme_light();
+    cui_button_group_result result;
+    cui_draw_list_v2 list;
+    const cui_background_draw_v2 *fills[2];
+
+    for (unsigned stage = 0; stage < 4; ++stage) {
+        if (stage == 1) {
+            point_at(ui, 12, CUI_EVENT_POINTER_MOVE);
+            point_at(ui, 12, CUI_EVENT_POINTER_DOWN);
+            point_at(ui, 12, CUI_EVENT_POINTER_UP);
+        }
+        options.box.layout_only = stage == 3;
+        assert(cui_begin_frame_v2(ui, WIDTH, HEIGHT, .016f, &v2));
+        assert(cui_button_group_surface_ex_v2(ui, 90, &theme, items, selected, 2, workspace,
+                                              options, paint, &result));
+        assert(cui_end_frame_v2(ui, &list));
+        assert(result.callbacks == (stage == 1 ? 1u : 0u) && result.valid);
+        assert(owner.calls == (stage > 0 ? 1u : 0u));
+        assert(group_fills(&list, fills) == (stage == 3 ? 0u : 2u));
+        const unsigned invalid_brush = 1u << CUI_BUTTON_STYLE_DISABLED;
+        const unsigned invalid_radius = 1u << CUI_BUTTON_STYLE_INSTANCE;
+        assert(workspace->surface.status[0].rejected_phases ==
+               (invalid_brush | (stage == 3 ? 0 : invalid_radius)));
+        assert(workspace->surface.status[1].rejected_phases == 0);
+        if (stage == 3)
+            continue;
+
+        assert(fills[1]->brush.kind == (stage == 1 ? CUI_BACKGROUND_LINEAR : CUI_BACKGROUND_SOLID));
+        const cui_corner_radii left = fills[0]->radii, right = fills[1]->radii;
+        assert(left.top_left == 10 && right.bottom_right == 10);
+        assert(left.bottom_right == 0 && right.top_left == 0);
+        assert(left.top_right == (vertical ? 10 : 0));
+        assert(left.bottom_left == (vertical ? 0 : 10));
+        assert(right.top_right == (vertical ? 0 : 10));
+        assert(right.bottom_left == (vertical ? 10 : 0));
+        if (stage == 1) {
+            assert(!selected[0] && selected[1] && gradient.kind == CUI_BACKGROUND_SOLID);
+            cui_rect second = fills[1]->bounds;
+            assert(second.w == 64 && second.h == 32);
+            assert(cui_software_render_v2(renderer, &list, (cui_color){0, 0, 0, 255}, NULL) ==
+                   CUI_OK);
+            const unsigned char *pixels = cui_software_pixels(renderer, NULL, NULL);
+            unsigned offset = ((unsigned)(second.y + 16) * WIDTH + (unsigned)second.x) * 4;
+            assert(pixels[offset + 5 * 4] > pixels[offset + 5 * 4 + 2]);
+            assert(pixels[offset + 58 * 4] < pixels[offset + 58 * 4 + 2]);
+        }
+    }
+    options.box.layout_only = false;
+    assert(cui_begin_frame(ui, WIDTH, HEIGHT, .016f));
+    assert(cui_button_group_surface_ex_v2(ui, 90, &theme, items, selected, 2, workspace, options,
+                                          paint, &result));
+    cui_draw_list legacy = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && legacy.count > 0 && result.callbacks == 0);
+    free(workspace);
+    cui_software_destroy(renderer);
+    cui_destroy(ui);
 }
 
 int main(void) {
@@ -183,5 +316,7 @@ int main(void) {
     assert(cui_last_error(ui) == CUI_OK && log.typed == 1);
     cui_software_destroy(renderer);
     cui_destroy(ui);
+    joined_backgrounds(false);
+    joined_backgrounds(true);
     return 0;
 }

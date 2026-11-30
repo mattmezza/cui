@@ -553,11 +553,6 @@ cui_button_focus_decoration(cui_button_style_paint *paint, const cui_theme *them
     return (cui_button_focus_band){.width = 1, .offset = -1 - 2 * density, .color = color};
 }
 
-typedef struct {
-    unsigned present;
-    cui_background brush[CUI_BUTTON_STYLE_FOCUS + 1];
-} cui_button_background_snapshot;
-
 static const cui_background *
 cui_button_background_for_state(const cui_button_background_snapshot *colors,
                                 cui_button_options options, cui_interaction state) {
@@ -565,11 +560,11 @@ cui_button_background_for_state(const cui_button_background_snapshot *colors,
         return NULL;
     if (options.disabled)
         return colors->present & (1u << CUI_BUTTON_STYLE_DISABLED)
-                   ? &colors->brush[CUI_BUTTON_STYLE_DISABLED]
+                   ? &colors->values[CUI_BUTTON_STYLE_DISABLED]
                    : NULL;
     if (!options.hide_focus_ring && state.focus_visible &&
         (colors->present & (1u << CUI_BUTTON_STYLE_FOCUS)))
-        return &colors->brush[CUI_BUTTON_STYLE_FOCUS];
+        return &colors->values[CUI_BUTTON_STYLE_FOCUS];
     cui_button_style_phase phase = CUI_BUTTON_STYLE_INSTANCE;
     if (options.selected || options.open)
         phase = CUI_BUTTON_STYLE_SELECTED;
@@ -578,9 +573,9 @@ cui_button_background_for_state(const cui_button_background_snapshot *colors,
     else if (!options.loading && state.hovered)
         phase = CUI_BUTTON_STYLE_HOVER;
     if (colors->present & (1u << phase))
-        return &colors->brush[phase];
+        return &colors->values[phase];
     return colors->present & (1u << CUI_BUTTON_STYLE_INSTANCE)
-               ? &colors->brush[CUI_BUTTON_STYLE_INSTANCE]
+               ? &colors->values[CUI_BUTTON_STYLE_INSTANCE]
                : NULL;
 }
 
@@ -1158,22 +1153,18 @@ void cui_button_surface_paint_only(cui_context *ui, cui_id id, const cui_theme *
     cui_button_surface_focus_paint_only(ui, id, theme, name, options, styles,
                                         CUI_BUTTON_FOCUS_LEGACY, status);
 }
-bool cui_button_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
-                              cui_button_options options, cui_button_surface_v2_options surface,
-                              cui_button_surface_status *status) {
-    if (status)
-        *status = (cui_button_surface_status){0};
-    if (!cui_frame_is_submitting(ui) || !cui_button_focus_mode_valid(surface.focus_mode))
-        return false;
+static void cui_button_copy_backgrounds(cui_button_background_snapshot *snapshot,
+                                        cui_button_backgrounds backgrounds,
+                                        cui_button_surface_status *status) {
     const cui_background *brushes[CUI_BUTTON_STYLE_FOCUS + 1] = {
-        [CUI_BUTTON_STYLE_INSTANCE] = surface.backgrounds.normal,
-        [CUI_BUTTON_STYLE_HOVER] = surface.backgrounds.hovered,
-        [CUI_BUTTON_STYLE_ACTIVE] = surface.backgrounds.pressed,
-        [CUI_BUTTON_STYLE_SELECTED] = surface.backgrounds.selected,
-        [CUI_BUTTON_STYLE_DISABLED] = surface.backgrounds.disabled,
-        [CUI_BUTTON_STYLE_FOCUS] = surface.backgrounds.focused,
+        [CUI_BUTTON_STYLE_INSTANCE] = backgrounds.normal,
+        [CUI_BUTTON_STYLE_HOVER] = backgrounds.hovered,
+        [CUI_BUTTON_STYLE_ACTIVE] = backgrounds.pressed,
+        [CUI_BUTTON_STYLE_SELECTED] = backgrounds.selected,
+        [CUI_BUTTON_STYLE_DISABLED] = backgrounds.disabled,
+        [CUI_BUTTON_STYLE_FOCUS] = backgrounds.focused,
     };
-    cui_button_background_snapshot snapshot = {0};
+    snapshot->present = 0;
     for (unsigned phase = 0; phase <= CUI_BUTTON_STYLE_FOCUS; ++phase) {
         const cui_background *brush = brushes[phase];
         if (!brush)
@@ -1183,9 +1174,19 @@ bool cui_button_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme
                 status->rejected_phases |= 1u << phase;
             continue;
         }
-        snapshot.present |= 1u << phase;
-        snapshot.brush[phase] = *brush;
+        snapshot->present |= 1u << phase;
+        snapshot->values[phase] = *brush;
     }
+}
+bool cui_button_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
+                              cui_button_options options, cui_button_surface_v2_options surface,
+                              cui_button_surface_status *status) {
+    if (status)
+        *status = (cui_button_surface_status){0};
+    if (!cui_frame_is_submitting(ui) || !cui_button_focus_mode_valid(surface.focus_mode))
+        return false;
+    cui_button_background_snapshot snapshot;
+    cui_button_copy_backgrounds(&snapshot, surface.backgrounds, status);
     return cui_button_submit(ui, id, theme, name, options, NULL, &surface.styles, status,
                              surface.focus_mode, snapshot.present ? &snapshot : NULL);
 }
@@ -1236,6 +1237,7 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
                                     cui_button_group_style_options options,
                                     cui_button_focus_mode focus_mode,
                                     cui_button_group_surface_workspace *surface,
+                                    const cui_button_background_snapshot *backgrounds,
                                     cui_button_group_result *out) {
     if (out)
         *out = (cui_button_group_result){0};
@@ -1368,7 +1370,8 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
             }
             cui_button_paint_state(ui, child.id, t, child.label, o, w->behavior.interactions[i],
                                    NULL, surface ? &surface->styles[i] : NULL,
-                                   surface ? &surface->status[i] : NULL, focus_mode, joins, NULL);
+                                   surface ? &surface->status[i] : NULL, focus_mode, joins,
+                                   backgrounds ? &backgrounds[i] : NULL);
             if (!passive)
                 cui_button_tooltip(ui, child.id, t, o);
         }
@@ -1385,7 +1388,7 @@ bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *them
                                cui_button_group_style_options options,
                                cui_button_focus_mode focus_mode, cui_button_group_result *out) {
     return cui_button_group_submit(ui, id, theme, items, selected, count, w, options, focus_mode,
-                                   NULL, out);
+                                   NULL, NULL, out);
 }
 bool cui_button_group_surface_ex(cui_context *ui, cui_id id, const cui_theme *theme,
                                  const cui_button_group_styled_item *items, bool *selected,
@@ -1404,7 +1407,33 @@ bool cui_button_group_surface_ex(cui_context *ui, cui_id id, const cui_theme *th
     if (styles && count)
         memmove(w->styles, styles, count * sizeof *styles);
     return cui_button_group_submit(ui, id, theme, items, selected, count, &w->group, options,
-                                   focus_mode, styles ? w : NULL, out);
+                                   focus_mode, styles ? w : NULL, NULL, out);
+}
+bool cui_button_group_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme,
+                                    const cui_button_group_styled_item *items, bool *selected,
+                                    size_t count, cui_button_group_surface_v2_workspace *w,
+                                    cui_button_group_style_options options,
+                                    cui_button_group_surface_v2_options paint,
+                                    cui_button_group_result *out) {
+    if (out)
+        *out = (cui_button_group_result){0};
+    if (!w || !id || !theme || count > CUI_BUTTON_GROUP_MAX_ITEMS ||
+        (count && (!items || !selected)) || w->surface.group.composing ||
+        w->surface.group.behavior.active || !cui_frame_is_submitting(ui) ||
+        !cui_button_focus_mode_valid(paint.focus_mode) ||
+        cui_button_artwork_overlap(w, sizeof *w, selected, count * sizeof *selected))
+        return false;
+    cui_button_group_surface_workspace *surface = &w->surface;
+    memset(surface->status, 0, count * sizeof *surface->status);
+    if (paint.styles && count)
+        memcpy(surface->styles, paint.styles, count * sizeof *paint.styles);
+    if (paint.backgrounds)
+        for (size_t i = 0; i < count; i++)
+            cui_button_copy_backgrounds(&w->backgrounds[i], paint.backgrounds[i],
+                                        &surface->status[i]);
+    return cui_button_group_submit(ui, id, theme, items, selected, count, &surface->group, options,
+                                   paint.focus_mode, paint.styles ? surface : NULL,
+                                   paint.backgrounds ? w->backgrounds : NULL, out);
 }
 bool cui_button_group_ex(cui_context *ui, cui_id id, const cui_theme *theme,
                          const cui_button_group_styled_item *items, bool *selected, size_t count,

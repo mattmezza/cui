@@ -510,7 +510,8 @@ control borders, text color, corners, opacity and shadows. The override
 replaces only the root fill, using the final box and its resolved corners.
 Activation uses the existing synchronous callback and boolean result.
 
-This entry point covers standalone immediate C Buttons. Joined segments,
-retained builders and the Canvas gallery currently use their existing
+Use `cui_button_group_surface_ex_v2` for joined immediate C segments.
+Retained builders and the Canvas gallery currently use their existing
 background color APIs. The headless Button test checks state precedence,
 legacy fallbacks, callback lifetimes and actual software gradient pixels.
+[Joined background example](BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons)

@@ -740,6 +740,12 @@ ancestors. It leaves selection unchanged and emits no events. Focus still
 follows the usual virtualization rules. Retained C queues the next reveal
 with `cui_bridge_tree_reveal_item_v1` between steps and applies it against
 the current snapshot and filter. The language builders omit keyed reveal.
+Author mixed row heights with `cui_tree_rebuild_rows` and a parallel array.
+Zero uses the Tree fallback. Keep the array immutable and alive until the
+next successful rebuild. Custom Base layouts use `cui_tree_row_metrics` with
+the same fallback as the viewport. Retained C uses
+`cui_bridge_tree_item_set_row_height_v1` between steps. The language builders
+omit per-Item height authoring. See `docs/TREE.md#give-individual-rows-more-room`.
 See `docs/TREE.md#reveal-a-row-by-key` and `docs/TREE.md#reveal-a-retained-c-item`.
 In immediate C, initialize caller-owned storage with
 `cui_tree_selection_init`, then use `cui_tree_present_multi` or

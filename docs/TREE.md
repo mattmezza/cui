@@ -2,7 +2,7 @@
 
 `cui_tree.h` adds a retained bounded hierarchy, independent headless behavior and an ordinary styled Tree. Nodes are a preorder array of nonzero stable keys, borrowed labels, depths and disabled flags. The first depth is zero, depth increases by at most one and the maximum is 63. Application-owned expansion flags and selected key remain controlled. Nodes/labels must remain immutable and alive until a successful rebuild; changing expansion flags externally requires rebuilding the visible projection.
 
-Create a model with capacity up to 100,000 nodes. Two preallocated banks hold hierarchy, visible projection and key lookup. Rebuild validates depth/keys and swaps banks only on success, preserving the preceding model on capacity, duplicate-key or invalid-input errors. There are no allocations after create. Node lookup uses a bounded open-addressed key table; parent and branch lookups are constant time. Rebuild and expansion changes flatten the hierarchy in linear time. The memory-byte accessor reports model-owned allocations. The array representation also lets an application replace asynchronously loaded data without a platform-specific filesystem dependency.
+Create a model with capacity up to 100,000 nodes. Two preallocated banks hold hierarchy, visible projection and key lookup. Rebuild validates depth/keys and swaps banks only on success, preserving the preceding model on capacity, duplicate-key or invalid-input errors. Uniform rebuilds allocate no memory after model creation. Node lookup uses a bounded open-addressed key table; parent and branch lookups are constant time. Rebuild and expansion changes flatten the hierarchy in linear time. The memory-byte accessor reports model-owned allocations. The array representation also lets an application replace asynchronously loaded data without a platform-specific filesystem dependency.
 
 Rows select and report activated keys through ordinary pointer or Enter/Space activation. Separate expand buttons toggle branches. Up/Down moves between enabled visible rows, Home/End selects endpoints, Left collapses or moves to an enabled parent, and Right expands or visits an enabled direct child. Consecutive events reduce in input order. Selection follows navigation unless manual selection is requested. Disabled rows cannot activate/navigate; enabled descendants of an externally expanded disabled parent remain independent. Collapse preserves a hidden selected key until the application or a later selection changes it. Typeahead wraps through visible enabled rows. A matching prefix moves focus and follows the same automatic or manual selection policy as arrow navigation.
 
@@ -21,22 +21,23 @@ session. Confirm a row with Enter or Space to invoke it.
 
 Semantic snapshots identify TREE and TREEITEM roles, stable parent relationships, expanded/selected/disabled details and a roving Tab stop. Expand controls are pointer/programmatic focus targets with no additional Tab stops. Retained row activation is verified through the optional Linux X11 AT-SPI adapter. Physical screen readers and other native adapters remain open.
 
-Fixed-height virtualization emits only the visible window and overscan.
+Tree virtualization emits only the visible window and overscan.
 Scroll state accepts fractional logical pixels. The styled Tree clips shifted
 rows to its viewport and ancestor clips. Overscan rows outside the viewport
 have no pointer hit targets. Separate reduce and submit APIs let custom
 renderers apply the scroll offset before registering semantics inside their
 clip. The combined base function emits no draw commands. See
 [Scrollbar appearance](SCROLLBAR_APPEARANCE.md) to style or hide the styled
-Tree scrollbar. Variable row heights and retained scroll anchoring across
-arbitrary external reorders remain open.
+Tree scrollbar. Automatic height measurement and anchoring scroll to an Item
+across arbitrary external reorders remain open.
 
-The styled Tree paints indented theme-colored rows, SVG expansion chevrons, selected surfaces and focus borders. The base model and public node accessors also support application-specific row painting. Drag/drop and variable-height row content remain open.
+The styled Tree paints indented theme-colored rows, SVG expansion chevrons, selected surfaces and focus borders. The Base model and public node accessors also support application-specific
+row painting.
 
 Tests cover transactional rejection and preserved models, parent/subtree structure, expand/collapse, a 10,000-node viewport and 1,000 deterministic expansion rebuilds compared with an independent ancestor scan. Routed keyboard/pointer tests run all four themes and verify multiple navigation events, disabled skipping, direct-child/parent behavior, expansion controls, typeahead/repeated letters, activation, manual selection and semantic hierarchy. Fractional-scroll tests verify measured row positions and reject overscan pointer targets. The same event suite builds with `CUI_TREE_BASE_ONLY`, links only core/base Tree and emits no draw commands. Strict C11 warnings, fully instrumented ASan/UBSan and existing CTest pass before submission. Build/distribution registration belongs to the integrator.
 
 The Tree advertises itself as a scroll target when it has overflow and is
-enabled. A wheel notch moves one row, while a touch pan or precise wheel delta
+enabled. A wheel notch moves by the fallback row height, while a touch pan or precise wheel delta
 moves by logical pixels. A tap can select a row or expand a branch. Once a drag
 passes the tap threshold, release leaves the selection alone. Tree consumes
 routed deltas that move its viewport. A delta that cannot move it can reach
@@ -48,6 +49,57 @@ including disabled siblings and siblings outside the virtual window. Parents
 remain logical keyed relations even when their row is unmounted by virtualization;
 a DOM adapter cannot resolve an unmounted parent element directly. Sibling metadata
 is computed during rebuild, without rescanning the hierarchy during rendering.
+
+## Give individual rows more room
+
+Use the Tree-wide `row_height` option for the usual row. Pass an immutable
+parallel array to `cui_tree_rebuild_rows` when a subset needs different
+heights. Zero uses the fallback. Positive overrides accept fractional logical
+pixels from 1 through 4096. Supply a height for each entry in the authored
+preorder, including collapsed and filtered Items.
+
+```c
+static const cui_tree_node rows[] = {
+    {.key = 1, .label = CUI_STR("src")},
+    {.key = 2, .label = CUI_STR("core.c"), .depth = 1},
+    {.key = 3, .label = CUI_STR("base.c"), .depth = 1},
+};
+static bool expanded[] = {true, false, false};
+/* core.c has two lines of passive content. */
+static const float row_heights[] = {0, 52, 0};
+
+cui_tree_error rebuilt = cui_tree_rebuild_rows(model, rows, expanded, NULL,
+                                               row_heights, 3);
+cui_tree_options options = {.width = 260, .height = 200, .row_height = 32};
+```
+
+Keep the height array alive and immutable until the next successful rebuild.
+The layout uses the same geometry for rendering, hit testing, scrollbar,
+keyboard navigation and keyed reveal. Rebuild when the app's content
+measurements change. Scroll keeps its logical offset where the updated
+size allows it. Collapse, expansion and filtering keep the authored
+overrides, and either legacy rebuild returns to uniform heights.
+The first mixed rebuild allocates bounded model storage, reported through
+`cui_tree_memory_bytes`. The fixed-height path keeps its direct lookup.
+
+For a custom Base submission, use the same fallback in `cui_tree_viewport`
+and `cui_tree_row_metrics`. The latter gives the height and unscrolled top
+for a visible position. Position each row at `top - view.scroll` within the
+clipped viewport. Styled rendering applies the geometry automatically.
+The gallery's **File details** control shows regular rows alongside rows
+with additional lines.
+
+In retained C, set the height on the Item between steps.
+
+```c
+cui_bridge_status status = cui_bridge_tree_item_set_row_height_v1(app, readme, 44);
+```
+
+The next Step uses the new height. Zero restores the default. Moving the
+Item to another Tree carries its height with it. The setter emits no
+transition notification. The [file picker](../bindings/bridge/examples/tree_multi_selection.c)
+uses two passive labels in a taller file row. The five language builders
+currently omit per-Item height authoring.
 
 ## Reveal a row by key
 

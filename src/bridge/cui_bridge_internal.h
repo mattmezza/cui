@@ -177,6 +177,7 @@ typedef struct {
     cui_tree_node *tree_nodes;
     bool *tree_expanded;
     cui_tree_branch_state *tree_branches;
+    float *tree_row_heights;
     char *tree_filter;
     bridge_tree_selection *tree_selection;
     bridge_tree_drag *tree_drag;
@@ -262,6 +263,7 @@ typedef struct {
     uint32_t list_visible_rows;
     bool tree_context_requests;
     cui_tree_branch_state tree_branch_state;
+    float tree_item_row_height;
 } cui_bridge_node_record;
 typedef struct {
     cui_bridge_button_group_change_v1 change;

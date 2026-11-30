@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Base, Styled and retained C Tree support explicit per-Item row heights.
+  Mixed heights work with virtualization and keyed reveal. The WASM File
+  details preview adds multiline rows, and the retained file picker carries
+  their heights across moves.
+
+- Tree supports typed pointer drop proposals, including opt-in touch, with
+  edge scrolling and stable source capture. Retained C can move subtrees in
+  batches and propose drops between Trees in the same group. The file picker
+  also offers a keyboard-accessible Move selected to Archive action.
+
+- Retained C Tree rows and Command results accept passive content with stable
+  Item identity. Command also supports custom palette content, loading states
+  and typed Escape cancellation. Retained Settings can compose passive field
+  descriptions alongside the ordinary searchable text.
+
 ## 0.1.0-alpha.19
 
 - Immediate and retained C Tree support lazy branches, filtering, keyed

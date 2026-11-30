@@ -2005,6 +2005,62 @@ static void retained_cross_tree_edge_scroll(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void retained_variable_height_rows(void) {
+    tree_fixture f = create(8), other = f;
+    other.tree = child(f.app, f.root, CUI_BRIDGE_TREE, "Archive");
+    other.alpha = child(f.app, other.tree, CUI_BRIDGE_ITEM, "Other item");
+    assert(cui_bridge_set_visual_size(f.app, f.tree, 240, 115) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, other.tree, 240, 120) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.tree, 56) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.child, 56.5f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.child, NAN) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.child, .25f) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.child, 4097) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    step(f);
+    assert(cui_bounds(f.app->ui, part(f, f.alpha, false)).h == 28);
+    cui_rect tall = cui_bounds(f.app->ui, part(f, f.child, false));
+    cui_rect beta = cui_bounds(f.app->ui, part(f, f.beta, false));
+    assert(tall.h == 56.5f && beta.y == tall.y + tall.h);
+    assert(!f.app->event_count);
+
+    /* Release placement uses the row height painted when the input arrived. */
+    assert(cui_bridge_tree_set_drop_requests_v1(f.app, f.tree, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    tree_drag(f, f.beta, f.child, .4f, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.child, 28) == CUI_BRIDGE_OK);
+    step(f);
+    drop_notice(f, f.beta, f.child, CUI_BRIDGE_TREE_MOVE_BEFORE_V1,
+                CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 2);
+    assert(!f.app->event_count);
+    assert(cui_bridge_tree_set_drop_requests_v1(f.app, f.tree, CUI_BRIDGE_TREE_DROP_OFF_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.child, 56.5f) == CUI_BRIDGE_OK);
+    step(f);
+
+    click(f, f.child, false);
+    step(f);
+    assert(same(next(f, true).legacy.selected, f.child));
+    key(f, CUI_BRIDGE_KEY_END);
+    step(f);
+    assert(same(next(f, true).legacy.selected, f.leaf));
+    cui_bridge_node_record *from = bridge_node(f.app, f.tree);
+    assert(from->tree_state.scroll == 25.5f && !f.app->event_count);
+    assert(cui_bridge_tree_items_move_v1(f.app, &f.child, 1, other.tree,
+                                         CUI_BRIDGE_TREE_MOVE_INTO_V1) == CUI_BRIDGE_OK);
+    step(f);
+    tall = cui_bounds(f.app->ui, part(other, f.child, false));
+    assert(tall.h == 56.5f && from->tree_state.scroll == 0);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.child, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_bounds(f.app->ui, part(other, f.child, false)).h == 28);
+    assert(!f.app->event_count);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -2054,4 +2110,5 @@ int main(void) {
     retained_cross_tree_transfer_requests();
     retained_cross_tree_capacity_and_omission();
     retained_cross_tree_edge_scroll();
+    retained_variable_height_rows();
 }

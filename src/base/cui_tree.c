@@ -12,6 +12,11 @@ typedef struct {
     size_t roots;
     cui_id *keys;
 } cui_tree_bank;
+typedef struct {
+    double explicit_height;
+    size_t fallback_rows;
+} cui_tree_height_prefix;
+
 struct cui_tree_model {
     size_t capacity, slots, count, visible_count, bytes;
     unsigned active;
@@ -19,6 +24,8 @@ struct cui_tree_model {
     const cui_tree_node *nodes;
     bool *expanded;
     const cui_tree_branch_state *branches;
+    const float *row_heights;
+    cui_tree_height_prefix *height_prefix;
     unsigned char *filter_flags;
     size_t filter_length;
     char filter[CUI_TREE_FILTER_MAX_BYTES];
@@ -80,6 +87,7 @@ void cui_tree_destroy(cui_tree_model *m) {
         free(m->banks[i].children);
     }
     free(m->filter_flags);
+    free(m->height_prefix);
     free(m);
 }
 
@@ -116,6 +124,9 @@ static void cui_tree_project(cui_tree_model *m) {
     memset(b->children, 0, m->count * sizeof *b->children);
     b->roots = 0;
     m->visible_count = 0;
+    cui_tree_height_prefix *prefix = m->row_heights ? m->height_prefix : NULL;
+    if (prefix)
+        prefix[0] = (cui_tree_height_prefix){0};
     for (size_t i = 0; i < m->count; ++i) {
         size_t parent = b->parent[i];
         b->position[i] = SIZE_MAX;
@@ -127,6 +138,15 @@ static void cui_tree_project(cui_tree_model *m) {
         b->ordinal[i] = parent == SIZE_MAX ? ++b->roots : ++b->children[parent];
         b->position[i] = m->visible_count;
         b->visible[m->visible_count++] = i;
+        if (prefix) {
+            cui_tree_height_prefix entry = prefix[m->visible_count - 1];
+            float height = m->row_heights[i];
+            if (height)
+                entry.explicit_height += height;
+            else
+                entry.fallback_rows++;
+            prefix[m->visible_count] = entry;
+        }
     }
 }
 
@@ -159,6 +179,12 @@ cui_tree_error cui_tree_rebuild(cui_tree_model *m, const cui_tree_node *nodes, b
 cui_tree_error cui_tree_rebuild_branches(cui_tree_model *m, const cui_tree_node *nodes,
                                          bool *expanded, const cui_tree_branch_state *branches,
                                          size_t count) {
+    return cui_tree_rebuild_rows(m, nodes, expanded, branches, NULL, count);
+}
+
+cui_tree_error cui_tree_rebuild_rows(cui_tree_model *m, const cui_tree_node *nodes, bool *expanded,
+                                     const cui_tree_branch_state *branches,
+                                     const float *row_heights, size_t count) {
     if (!m || ((!nodes || !expanded) && count))
         return CUI_TREE_INVALID;
     if (count > m->capacity)
@@ -166,12 +192,19 @@ cui_tree_error cui_tree_rebuild_branches(cui_tree_model *m, const cui_tree_node 
     cui_tree_bank *b = &m->banks[1 - m->active];
     memset(b->keys, 0, m->slots * sizeof(cui_id));
     size_t stack[64], depth = 0;
+    bool overridden = false;
     for (size_t i = 0; i < count; ++i) {
         if (!nodes[i].key || (!nodes[i].label.data && nodes[i].label.length) ||
             nodes[i].depth > 63 || (!i && nodes[i].depth) ||
             (i && nodes[i].depth > nodes[i - 1].depth + 1) ||
             (branches && (unsigned)branches[i] > CUI_TREE_BRANCH_LOADING))
             return CUI_TREE_INVALID;
+        if (row_heights && row_heights[i] != 0) {
+            float height = row_heights[i];
+            if (!isfinite(height) || height < 1 || height > 4096)
+                return CUI_TREE_INVALID;
+            overridden = true;
+        }
         size_t slot = (size_t)cui_tree_hash(nodes[i].key) & (m->slots - 1);
         while (b->keys[slot] && b->keys[slot] != nodes[i].key)
             slot = (slot + 1) & (m->slots - 1);
@@ -187,11 +220,19 @@ cui_tree_error cui_tree_rebuild_branches(cui_tree_model *m, const cui_tree_node 
     }
     while (depth)
         b->end[stack[--depth]] = count;
+    if (overridden && !m->height_prefix) {
+        size_t bytes = (m->capacity + 1) * sizeof *m->height_prefix;
+        m->height_prefix = malloc(bytes);
+        if (!m->height_prefix)
+            return CUI_TREE_OUT_OF_MEMORY;
+        m->bytes += bytes;
+    }
     m->active = 1 - m->active;
     m->count = count;
     m->nodes = nodes;
     m->expanded = expanded;
     m->branches = branches;
+    m->row_heights = overridden ? row_heights : NULL;
     cui_tree_project(m);
     return CUI_TREE_OK;
 }
@@ -259,7 +300,7 @@ bool cui_tree_set_expanded(cui_tree_model *m, cui_id key, bool expanded) {
         m->expanded[index] == expanded)
         return false;
     m->expanded[index] = expanded;
-    return cui_tree_rebuild_branches(m, m->nodes, m->expanded, m->branches, m->count) ==
+    return cui_tree_rebuild_rows(m, m->nodes, m->expanded, m->branches, m->row_heights, m->count) ==
            CUI_TREE_OK;
 }
 static bool cui_tree_selection_valid(const cui_tree_selection *selection) {
@@ -312,39 +353,98 @@ cui_tree_error cui_tree_selection_set(cui_tree_selection *selection, cui_id key,
     }
     return CUI_TREE_OK;
 }
+static float cui_tree_default_row(float height) {
+    return isfinite(height) && height > 0 ? fminf(height, 4096) : 32;
+}
+
+static double cui_tree_row_offset(const cui_tree_model *m, size_t position, float fallback) {
+    if (!m->row_heights)
+        return (double)position * fallback;
+    cui_tree_height_prefix prefix = m->height_prefix[position];
+    return prefix.explicit_height + (double)prefix.fallback_rows * fallback;
+}
+
+static float cui_tree_row_extent(const cui_tree_model *m, size_t position, float fallback) {
+    if (m->row_heights) {
+        float height = m->row_heights[m->banks[m->active].visible[position]];
+        if (height)
+            return height;
+    }
+    return fallback;
+}
+
+bool cui_tree_row_metrics(const cui_tree_model *m, size_t position, float row, float *top,
+                          float *height) {
+    if (!m || position >= m->visible_count)
+        return false;
+    float fallback = cui_tree_default_row(row);
+    if (top)
+        *top = (float)cui_tree_row_offset(m, position, fallback);
+    if (height)
+        *height = cui_tree_row_extent(m, position, fallback);
+    return true;
+}
+
+static size_t cui_tree_find_row_edge(const cui_tree_model *m, float row, double target,
+                                     bool row_end) {
+    size_t lo = 0, hi = m->visible_count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        double edge = cui_tree_row_offset(m, row_end ? mid + 1 : mid, row);
+        if (edge < target || (row_end && edge == target))
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
 cui_tree_view cui_tree_viewport(const cui_tree_model *m, float scroll, float height, float row,
                                 size_t overscan) {
     cui_tree_view view = {0};
     if (!m)
         return view;
-    if (!isfinite(row) || row <= 0)
-        row = 32;
-    if (row > 4096)
-        row = 4096;
+    row = cui_tree_default_row(row);
     if (!isfinite(height) || height < 0)
         height = 0;
-    view.total = (float)m->visible_count * row;
-    if (!isfinite(view.total))
-        view.total = 0;
+    double total = m->row_heights ? cui_tree_row_offset(m, m->visible_count, row)
+                                  : (float)m->visible_count * row;
+    view.total = (float)total;
     view.scroll = !isfinite(scroll) ? 0 : fmaxf(0, fminf(scroll, fmaxf(0, view.total - height)));
-    size_t first = (size_t)(view.scroll / row), last = first;
-    if (row > 0) {
-        double raw = ceil(((double)view.scroll + height) / row);
-        last = raw > (double)m->visible_count ? m->visible_count : (size_t)raw;
+    size_t first, last;
+    if (m->row_heights) {
+        first = cui_tree_find_row_edge(m, row, view.scroll, true);
+        last = cui_tree_find_row_edge(m, row, (double)view.scroll + height, false);
+    } else {
+        double start = view.scroll / row;
+        double end = ceil(((double)view.scroll + height) / row);
+        first = start > (double)m->visible_count ? m->visible_count : (size_t)start;
+        last = end > (double)m->visible_count ? m->visible_count : (size_t)end;
     }
+    if (last < first)
+        last = first;
     view.begin = first > overscan ? first - overscan : 0;
     view.end = overscan > m->visible_count - last ? m->visible_count : last + overscan;
-    view.before = (float)view.begin * row;
-    view.after = (float)(m->visible_count - view.end) * row;
+    if (m->row_heights) {
+        view.before = (float)cui_tree_row_offset(m, view.begin, row);
+        view.after = (float)(total - cui_tree_row_offset(m, view.end, row));
+    } else {
+        view.before = (float)view.begin * row;
+        view.after = (float)(m->visible_count - view.end) * row;
+    }
     return view;
 }
 static float cui_tree_row_height(cui_tree_options options) {
-    return isfinite(options.row_height) && options.row_height > 0 ? fminf(options.row_height, 4096)
-                                                                  : 32;
+    return cui_tree_default_row(options.row_height);
 }
 static float cui_tree_height(cui_tree_options options) {
     return isfinite(options.height) && options.height > 0 ? options.height : 240;
 }
+static float cui_tree_nearest_row(float current, float top, float bottom) {
+    float first = fminf(top, bottom), last = fmaxf(top, bottom);
+    return fminf(fmaxf(current, first), last);
+}
+
 bool cui_tree_reveal_item(cui_tree_model *m, cui_tree_state *s, cui_id key,
                           cui_tree_options options, cui_tree_reveal_alignment alignment,
                           bool expand_ancestors) {
@@ -365,19 +465,20 @@ bool cui_tree_reveal_item(cui_tree_model *m, cui_tree_state *s, cui_id key,
     }
 
     float row = cui_tree_row_height(options), height = cui_tree_height(options);
-    float top = (float)bank->position[index] * row, bottom = top + row - height;
+    size_t position = bank->position[index];
+    float top = (float)cui_tree_row_offset(m, position, row);
+    float extent = cui_tree_row_extent(m, position, row), bottom = top + extent - height;
     float offset = top;
     switch (alignment) {
     case CUI_TREE_REVEAL_NEAREST: {
         float current = cui_tree_viewport(m, s->scroll, height, row, 0).scroll;
-        float first = fminf(top, bottom), last = fmaxf(top, bottom);
-        offset = fminf(fmaxf(current, first), last);
+        offset = cui_tree_nearest_row(current, top, bottom);
         break;
     }
     case CUI_TREE_REVEAL_TOP:
         break;
     case CUI_TREE_REVEAL_CENTER:
-        offset = top + (row - height) / 2;
+        offset = top + (extent - height) / 2;
         break;
     case CUI_TREE_REVEAL_BOTTOM:
         offset = bottom;
@@ -1046,8 +1147,11 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
     float row = cui_tree_row_height(o), height = cui_tree_height(o);
     if (reveal && reveal == cui_focused(ui) && cui_tree_hit(m, id, reveal, &cursor)) {
         size_t position = m->banks[m->active].position[cursor];
-        float top = (float)position * row;
-        if (top < s->scroll)
+        float top = (float)cui_tree_row_offset(m, position, row);
+        float extent = cui_tree_row_extent(m, position, row);
+        if (m->row_heights)
+            s->scroll = cui_tree_nearest_row(s->scroll, top, top + extent - height);
+        else if (top < s->scroll)
             s->scroll = top;
         else if (top + row > s->scroll + height)
             s->scroll = top + row - height;

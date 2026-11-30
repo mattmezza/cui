@@ -217,7 +217,10 @@ subsets keep their compatibility checks and documented limitations.
    The WASM gallery can reorder a selection by drag or through Move selection to end.
    [Batch moves](docs/TREE.md#move-selected-subtrees-together-in-retained-c) ·
    [Retained transfers](docs/TREE.md#drag-between-retained-c-trees)
-   Variable-height rows, immediate cross-model gestures and wider language
+   Base, Styled and retained C now support explicit mixed row heights.
+   The WASM File details example exercises multiline rows and keyed reveal.
+   [Row heights](docs/TREE.md#give-individual-rows-more-room)
+   Automatic measurement, immediate cross-model gestures and wider language
    coverage remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)

@@ -473,6 +473,43 @@ def tree_multi_selection(audit, touch):
     compile_usage(page.locator('#snippet').text_content())
 
 
+def tree_variable_row_heights(audit, touch):
+    page = audit.page
+    page.reload()
+    page.wait_for_function("Boolean(window.cuiGallery?.renderedComponent)")
+    audit.route('Tree')
+    mirror = page.locator('#accessible')
+    core = mirror.get_by_role('treeitem', name='core.c', exact=True)
+    details = mirror.get_by_role('checkbox', name='File details', exact=True)
+    assert audit.target('core.c', 23)['f'][4] == 32
+    press(audit, audit.target('File details', 2), touch)
+    expect(details).to_have_attribute('aria-checked', 'true')
+    tall = audit.target('core.c', 23)
+    regular = audit.target('base.c', 23)
+    assert tall['f'][4] == 52 and regular['f'][4] == 32
+    assert tall['f'][2] + tall['f'][4] == regular['f'][2]
+    row_paint(audit, tall)
+    page.wait_for_function(r"""([top,height])=>{
+        const e=cuiGallery.exports,d=new TextDecoder();
+        const text=Array.from({length:e.gallery_count()},(_,i)=>i)
+            .filter(i=>e.gallery_command(i,0)===2 &&
+                       e.gallery_command(i,2)>=top && e.gallery_command(i,2)<top+height)
+            .map(i=>({name:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                        e.gallery_command_length(i))), x:e.gallery_command(i,1), y:e.gallery_command(i,2)}));
+        const main=text.find(v=>v.name==='core.c'), secondary=text.find(v=>v.name==='C source');
+        return Boolean(main && secondary && main.y<secondary.y && Math.abs(main.x-secondary.x)<.5);
+    }""", arg=[tall['f'][2], tall['f'][4]])
+    press(audit, tall, touch)
+    expect(core).to_have_attribute('aria-selected', 'true')
+    press(audit, audit.target('Reveal Typography.md', 1), touch)
+    typography = mirror.get_by_role('treeitem', name='Typography.md', exact=True)
+    typography.wait_for(state='attached')
+    owner = audit.target('Tree', 22)
+    row = audit.target('Typography.md', 23)
+    assert row['f'][4] == 52
+    assert abs(row['f'][2] + row['f'][4] / 2 - owner['f'][2] - owner['f'][4] / 2) < .5
+
+
 def tree_programmatic_reveal(audit, touch):
     page = audit.page
     page.reload()
@@ -730,6 +767,11 @@ def main():
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS Tree keyed multi-selection and copyable C touch={touch}', flush=True)
+                    tree_variable_row_heights(audit, touch)
+                    assert not audit.errors, audit.errors
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                    print(f'PASS Tree mixed row height, detail paint and reveal touch={touch}',
+                          flush=True)
                     tree_programmatic_reveal(audit, touch)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0

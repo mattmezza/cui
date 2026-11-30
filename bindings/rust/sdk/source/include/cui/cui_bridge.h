@@ -2172,6 +2172,13 @@ enum {
 };
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_item_set_branch_state_v1(
     cui_bridge_app *, cui_bridge_node item, cui_bridge_tree_branch_state_v1 state);
+/* Set a Tree Item's full painted height in logical pixels. Zero restores the
+ * Tree default. Positive values must be in [1, 4096]. The height travels with
+ * the Item when moved. Call between steps on the owner thread. This setter
+ * dispatches no notifications. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_item_set_row_height_v1(cui_bridge_app *,
+                                                                        cui_bridge_node item,
+                                                                        float height);
 /* Attach one passive Row to a retained Tree Item. Use Row, Column, Label,
  * Badge, Avatar, Kbd, Tag, Icon or Image as decoration. Its children stay
  * inside the fixed-height content lane. The Item still owns its name,

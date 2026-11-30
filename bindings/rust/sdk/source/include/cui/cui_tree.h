@@ -17,7 +17,8 @@ typedef enum {
     CUI_TREE_OK,
     CUI_TREE_INVALID,
     CUI_TREE_CAPACITY,
-    CUI_TREE_DUPLICATE_KEY
+    CUI_TREE_DUPLICATE_KEY,
+    CUI_TREE_OUT_OF_MEMORY
 } cui_tree_error;
 typedef enum {
     CUI_TREE_BRANCH_AUTO = 0,
@@ -38,6 +39,14 @@ cui_tree_error cui_tree_rebuild(cui_tree_model *, const cui_tree_node *, bool *e
  * and commits of new data are caller-owned. */
 cui_tree_error cui_tree_rebuild_branches(cui_tree_model *, const cui_tree_node *, bool *expanded,
                                          const cui_tree_branch_state *branches, size_t count);
+/* Optional row heights parallel to nodes. Zero uses the Tree fallback. Other
+ * entries must be finite and within [1, 4096] logical pixels. Borrow heights
+ * unchanged until the next successful rebuild. Expansion and filtering keep
+ * the overrides. The first mixed model allocates bounded projection storage
+ * retained until destroy. Failure preserves the previous model. */
+cui_tree_error cui_tree_rebuild_rows(cui_tree_model *, const cui_tree_node *, bool *expanded,
+                                     const cui_tree_branch_state *branches,
+                                     const float *row_heights, size_t count);
 cui_tree_branch_state cui_tree_branch_state_at(const cui_tree_model *, size_t index);
 enum { CUI_TREE_FILTER_MAX_BYTES = 255 };
 /* Copy a UTF-8 label substring query. Empty clears the filter. Matching
@@ -78,6 +87,10 @@ typedef struct {
 } cui_tree_view;
 cui_tree_view cui_tree_viewport(const cui_tree_model *, float scroll, float height,
                                 float row_height, size_t overscan);
+/* Project a visible row's offset from the unscrolled content start and its
+ * height. Either output may be NULL. Use the viewport's same fallback height. */
+bool cui_tree_row_metrics(const cui_tree_model *, size_t visible_position, float row_height,
+                          float *top, float *height);
 typedef struct {
     cui_id cursor;
     char search[64]; /* Complete UTF-8 prefix, up to 63 bytes plus NUL. */
@@ -86,7 +99,7 @@ typedef struct {
 } cui_tree_state;
 typedef struct {
     bool disabled, manual_selection;
-    float width, height, row_height, dt;
+    float width, height, row_height, dt; /* Row height is also the non-precise wheel step. */
     size_t overscan;
     const cui_scrollbar_style *scrollbar_style;
 } cui_tree_options;

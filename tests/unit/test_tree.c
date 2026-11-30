@@ -59,6 +59,105 @@ static void models(void) {
     free(open);
     cui_tree_destroy(m);
 }
+static void variable_row_geometry(void) {
+    cui_tree_model *model = cui_tree_create(4);
+    assert(model);
+    const cui_tree_node nodes[] = {{1, {"Root", 4}, 0, false},
+                                   {2, {"Child", 5}, 1, false},
+                                   {3, {"Other", 5}, 0, false},
+                                   {4, {"Last", 4}, 0, false}};
+    bool expanded[] = {true, false, false, false};
+    const float heights[] = {0, 51.5f, 10.25f, 0};
+    size_t uniform_bytes = cui_tree_memory_bytes(model);
+    assert(cui_tree_rebuild_rows(model, nodes, expanded, NULL, heights, 4) == CUI_TREE_OK);
+    size_t mixed_bytes = cui_tree_memory_bytes(model);
+    assert(mixed_bytes > uniform_bytes);
+    float top, height;
+    assert(cui_tree_row_metrics(model, 1, 20, &top, &height) && top == 20 && height == 51.5f);
+    assert(cui_tree_row_metrics(model, 2, 24, &top, &height) && top == 75.5f && height == 10.25f);
+    assert(!cui_tree_row_metrics(model, 4, 20, &top, &height));
+    cui_tree_view view = cui_tree_viewport(model, 20, 51.5f, 20, 0);
+    assert(view.begin == 1 && view.end == 2 && view.total == 101.75f && view.before == 20 &&
+           view.after == 30.25f);
+    view = cui_tree_viewport(model, 20, 51.5f, 20, 1);
+    assert(view.begin == 0 && view.end == 3 && view.after == 20);
+    view = cui_tree_viewport(model, 19.75f, 52, 20, 0);
+    assert(view.begin == 0 && view.end == 3);
+    view = cui_tree_viewport(model, 200, 40, 24, 0);
+    assert(view.total == 109.75f && view.scroll == 69.75f && view.end == 4);
+    view = cui_tree_viewport(model, 71.5f, 0, 20, 0);
+    assert(view.begin == 2 && view.end == 2);
+    view = cui_tree_viewport(model, 71.75f, 0, 20, 0);
+    assert(view.begin == 2 && view.end == 3);
+
+    cui_tree_options options = {.height = 40, .row_height = 20};
+    cui_tree_state state = {0};
+    assert(cui_tree_reveal_item(model, &state, 2, options, CUI_TREE_REVEAL_CENTER, false));
+    assert(state.scroll == 25.75f);
+    assert(cui_tree_reveal_item(model, &state, 2, options, CUI_TREE_REVEAL_NEAREST, false));
+    assert(state.scroll == 25.75f);
+    assert(cui_tree_reveal_item(model, &state, 2, options, CUI_TREE_REVEAL_BOTTOM, false));
+    assert(state.scroll == 31.5f);
+    assert(cui_tree_set_expanded(model, 1, false));
+    assert(cui_tree_viewport(model, 0, 40, 20, 0).total == 50.25f);
+    assert(cui_tree_set_filter(model, cui_string("child")) == CUI_TREE_OK && !expanded[0]);
+    assert(cui_tree_viewport(model, 0, 40, 20, 0).total == 71.5f);
+    assert(cui_tree_set_filter(model, (cui_str){0}) == CUI_TREE_OK && !expanded[0]);
+    assert(cui_tree_reveal_item(model, &state, 2, options, CUI_TREE_REVEAL_TOP, true));
+    assert(expanded[0] && state.scroll == 20);
+
+    float invalid[] = {0, 4, 0, NAN};
+    assert(cui_tree_rebuild_rows(model, nodes, expanded, NULL, invalid, 4) == CUI_TREE_INVALID);
+    invalid[3] = .5f;
+    assert(cui_tree_rebuild_rows(model, nodes, expanded, NULL, invalid, 4) == CUI_TREE_INVALID);
+    invalid[3] = 4097;
+    assert(cui_tree_rebuild_rows(model, nodes, expanded, NULL, invalid, 4) == CUI_TREE_INVALID);
+    assert(cui_tree_row_metrics(model, 1, 20, &top, &height) && top == 20 && height == 51.5f);
+    assert(cui_tree_rebuild_rows(model, NULL, NULL, NULL, NULL, 0) == CUI_TREE_OK);
+    assert(cui_tree_viewport(model, 100, 40, 20, SIZE_MAX).total == 0);
+    assert(cui_tree_rebuild(model, nodes, expanded, 4) == CUI_TREE_OK);
+    assert(cui_tree_viewport(model, 0, 40, 20, 0).total == 80);
+    assert(cui_tree_memory_bytes(model) == mixed_bytes);
+    cui_tree_destroy(model);
+}
+
+static void variable_row_viewport_reference(void) {
+    enum { ROWS = 128 };
+    cui_tree_model *model = cui_tree_create(ROWS);
+    assert(model);
+    cui_tree_node nodes[ROWS];
+    bool expanded[ROWS] = {0};
+    float heights[ROWS];
+    for (size_t i = 0; i < ROWS; ++i) {
+        nodes[i] = (cui_tree_node){.key = i + 1, .label = {"Row", 3}};
+        heights[i] = i % 3 ? (float)(1 + i % 17) * 3.25f : 0;
+    }
+    assert(cui_tree_rebuild_rows(model, nodes, expanded, NULL, heights, ROWS) == CUI_TREE_OK);
+    uint32_t random = 20573;
+    for (unsigned trial = 0; trial < 512; ++trial) {
+        random = random * 1664525u + 1013904223u;
+        float fallback = (float)(1 + trial % 13) * 2.25f;
+        float span = (float)(trial % 29) * 7.75f;
+        float offsets[ROWS + 1] = {0};
+        for (size_t i = 0; i < ROWS; ++i)
+            offsets[i + 1] = offsets[i] + (heights[i] ? heights[i] : fallback);
+        float scroll =
+            fminf(fmaxf(0, (float)(random % 13123u) / 4 - 120), fmaxf(0, offsets[ROWS] - span));
+        size_t first = 0, end = 0;
+        while (first < ROWS && offsets[first + 1] <= scroll)
+            first++;
+        while (end < ROWS && offsets[end] < scroll + span)
+            end++;
+        size_t overscan = trial % 6;
+        size_t begin = first > overscan ? first - overscan : 0;
+        end = end + overscan > ROWS ? ROWS : end + overscan;
+        cui_tree_view view = cui_tree_viewport(model, scroll, span, fallback, overscan);
+        assert(view.begin == begin && view.end == end && view.before == offsets[begin] &&
+               view.after == offsets[ROWS] - offsets[end] && view.total == offsets[ROWS]);
+    }
+    cui_tree_destroy(model);
+}
+
 static void random_models(void) {
     const size_t count = 128;
     cui_tree_node nodes[128];
@@ -667,6 +766,8 @@ int main(void) {
     tree_toolbar_artwork();
 #endif
     models();
+    variable_row_geometry();
+    variable_row_viewport_reference();
     random_models();
     programmatic_reveal();
     lazy_branches();

@@ -13,23 +13,24 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                              cui_tree_presentation presentation,
                              cui_tree_row_content_predicate has_content, cui_tree_drop_options drop,
                              const cui_tree_drop_target *incoming) {
-    float row = isfinite(options.row_height) && options.row_height > 0
-                    ? fminf(options.row_height, 4096)
-                    : 32;
+    float fallback = isfinite(options.row_height) && options.row_height > 0
+                         ? fminf(options.row_height, 4096)
+                         : 32;
     float height = isfinite(options.height) && options.height > 0 ? options.height : 240;
     float width = isfinite(options.width) && options.width > 0 ? options.width : 320;
-    cui_tree_view view = cui_tree_viewport(model, state->scroll, height, row, options.overscan);
+    cui_tree_view view =
+        cui_tree_viewport(model, state->scroll, height, fallback, options.overscan);
     cui_scroll_options bars =
         cui_scroll_resolve(t, (cui_scroll_options){.vertical = true,
                                                    .disabled = options.disabled,
-                                                   .wheel_step = row,
+                                                   .wheel_step = fallback,
                                                    .scrollbar_style = options.scrollbar_style});
     float x = 0;
     bool bar_changed =
         cui_base_scrollbar_overlay(ui, id, &x, &state->scroll, (cui_rect){0, 0, width, height},
                                    (cui_size){width, view.total}, bars);
     if (bar_changed)
-        view = cui_tree_viewport(model, state->scroll, height, row, options.overscan);
+        view = cui_tree_viewport(model, state->scroll, height, fallback, options.overscan);
     cui_begin_box(ui, id,
                   (cui_box){.width = width,
                             .height = height,
@@ -54,7 +55,9 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t index;
         cui_tree_node node;
-        if (!cui_tree_visible_node(model, p, &index) || !cui_tree_get_node(model, index, &node))
+        float row;
+        if (!cui_tree_visible_node(model, p, &index) || !cui_tree_get_node(model, index, &node) ||
+            !cui_tree_row_metrics(model, p, fallback, NULL, &row))
             continue;
         cui_id row_id = cui_tree_row_id(id, node.key);
         bool disabled = options.disabled || node.disabled;
@@ -78,6 +81,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                       (cui_box){.width = width,
                                 .height = row,
                                 .row = true,
+                                .clip = row != fallback,
+                                .align_y = row == fallback ? CUI_ALIGN_START : CUI_ALIGN_CENTER,
                                 .gap = 4,
                                 .padding = 4,
                                 .background = active ? t->primary : t->surface,

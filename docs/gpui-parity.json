@@ -10216,7 +10216,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Immediate and retained C support opt-in drag/drop proposals. Grouped retained C Trees propose cross-Tree transfers with typed destination evidence. Variable row heights, immediate cross-model drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C can compose passive row content. Retained C and all five bindings support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Immediate and retained C support opt-in drag/drop proposals. Grouped retained C Trees propose cross-Tree transfers with typed destination evidence. Base, Styled and retained C support explicit variable row heights. Automatic row measurement, immediate cross-model drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C can compose passive row content. Retained C and all five bindings support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10374,6 +10374,17 @@
             "docs/IME.md#keyboard-typeahead-outside-an-editor"
           ],
           "scope": "Private X11 verifies an injected SDL keyboard event selects an accented row, with keyboard evidence and no invocation. Physical input-method acceptance remains open."
+        },
+        {
+          "name": "explicit variable-height Tree geometry in Base, Styled, and retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_tree.c",
+            "tests/unit/test_bridge_tree_notifications.c",
+            "tests/web/test_choice_panel_width.py",
+            "docs/TREE.md#give-individual-rows-more-room"
+          ],
+          "scope": "Headless C verifies fractional windows against a reference, expansion and filter projection, invalid rebuild rollback, tall-row reveal, retained keyboard navigation and height persistence when moving Items. The gallery exercises multiline paint, mouse and touch selection, and lazy keyed reveal. Automatic row measurement and dedicated language setters remain open."
         },
         {
           "name": "hierarchical model/expand/selection",

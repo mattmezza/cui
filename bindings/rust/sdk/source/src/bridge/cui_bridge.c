@@ -1615,6 +1615,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->tree_nodes);
     free(node->tree_expanded);
     free(node->tree_branches);
+    free(node->tree_row_heights);
     free(node->tree_filter);
     free(node->tree_selection);
     free(node->tree_drag);
@@ -1693,6 +1694,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->tree_nodes = NULL;
     node->tree_expanded = NULL;
     node->tree_branches = NULL;
+    node->tree_row_heights = NULL;
     node->tree_filter = NULL;
     node->tree_selection = NULL;
     node->tree_drag = NULL;
@@ -7298,6 +7300,23 @@ cui_bridge_status cui_bridge_tree_item_set_branch_state_v1(cui_bridge_app *app,
     }
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_tree_item_set_row_height_v1(cui_bridge_app *app,
+                                                         cui_bridge_node handle, float height) {
+    cui_bridge_node_record *item;
+    cui_bridge_status status = bridge_valid_node(app, handle, &item);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (item->kind != CUI_BRIDGE_ITEM || app->nodes[item->parent].kind != CUI_BRIDGE_TREE)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (height != 0 && (!isfinite(height) || height < 1 || height > 4096))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (item->tree_item_row_height != height) {
+        item->tree_item_row_height = height;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_tree_item_content_create_v1(cui_bridge_app *app,
                                                          cui_bridge_node handle,
                                                          const char *key_utf8,
@@ -11383,12 +11402,23 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                                   .disabled = item->disabled};
         node->tree_expanded[count] = item->checked;
         node->tree_branches[count] = item->tree_branch_state;
+        if (item->tree_item_row_height && !node->tree_row_heights) {
+            node->tree_row_heights = calloc(BRIDGE_TREE_ITEM_LIMIT, sizeof *node->tree_row_heights);
+            if (!node->tree_row_heights) {
+                app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+                return;
+            }
+        }
+        if (node->tree_row_heights)
+            node->tree_row_heights[count] = item->tree_item_row_height;
         count++;
     }
-    cui_tree_error error = cui_tree_rebuild_branches(
-        node->tree_model, node->tree_nodes, node->tree_expanded, node->tree_branches, count);
+    cui_tree_error error =
+        cui_tree_rebuild_rows(node->tree_model, node->tree_nodes, node->tree_expanded,
+                              node->tree_branches, node->tree_row_heights, count);
     if (error != CUI_TREE_OK) {
-        app->frame_error = CUI_BRIDGE_INVALID_STATE;
+        app->frame_error =
+            error == CUI_TREE_OUT_OF_MEMORY ? CUI_BRIDGE_OUT_OF_MEMORY : CUI_BRIDGE_INVALID_STATE;
         return;
     }
     /* Rebuild before projecting a new query because Item labels can change between steps. */

@@ -145,6 +145,12 @@ int main(int argc, char **argv) {
     cui_bridge_node readme, release;
     check(cui_bridge_tree_item_append_child_v1(app, folder, "readme", &readme));
     check(cui_bridge_set_text(app, readme, "README.md"));
+    check(cui_bridge_tree_item_set_row_height_v1(app, readme, 44));
+    cui_bridge_node readme_content;
+    check(cui_bridge_tree_item_content_create_v1(app, readme, "readme details", &readme_content));
+    cui_bridge_node details = add(app, readme_content, CUI_BRIDGE_COLUMN, "summary", NULL);
+    add(app, details, CUI_BRIDGE_LABEL, "name", "README.md");
+    add(app, details, CUI_BRIDGE_LABEL, "type", "Markdown");
     check(cui_bridge_tree_item_append_child_v1(app, folder, "release", &release));
     check(cui_bridge_set_text(app, release, "Release notes.md"));
     check(cui_bridge_set_checked(app, folder, 1));

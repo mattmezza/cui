@@ -3398,6 +3398,7 @@ static cui_input_state tree_filter_input;
 static cui_id tree_selected, tree_context_node, tree_inspected;
 static double tree_docs_due;
 static bool tree_reveal_pending, tree_reveal_filtered_out;
+static bool tree_show_details, tree_projected_details;
 enum { TREE_DOCS_INDEX = 4, TREE_INITIAL_NODES = TREE_DOCS_INDEX + 1, TREE_TYPOGRAPHY_KEY = 9 };
 static const cui_tree_node tree_nodes[] = {
     {.key = 1, .label = CUI_STR("Workspace"), .depth = 0},
@@ -3415,6 +3416,8 @@ static const cui_tree_node tree_nodes[] = {
     {.key = 13, .label = CUI_STR("Renderers.md"), .depth = 2},
     {.key = 14, .label = CUI_STR("Release notes.md"), .depth = 2},
 };
+static const float tree_row_heights[sizeof tree_nodes / sizeof *tree_nodes] = {
+    [2] = 52, [8] = 52, [13] = 52};
 static cui_id tree_selection_keys[sizeof tree_nodes / sizeof *tree_nodes];
 static bool tree_expanded[sizeof tree_nodes / sizeof *tree_nodes] = {true, true};
 static const cui_tree_branch_state tree_unloaded[TREE_INITIAL_NODES] = {
@@ -3437,17 +3440,24 @@ static void gallery_tree_expansion(void *user, const cui_tree_expansion_change *
 
 static cui_tree_error gallery_tree_prepare(void) {
     cui_tree_branch_state current = cui_tree_branch_state_at(tree, TREE_DOCS_INDEX);
-    if (current == CUI_TREE_BRANCH_AUTO)
+    bool loaded =
+        current == CUI_TREE_BRANCH_AUTO || (tree_docs_due && host_seconds >= tree_docs_due);
+    const cui_tree_branch_state *branches = loaded          ? NULL
+                                            : tree_docs_due ? tree_loading
+                                                            : tree_unloaded;
+    cui_tree_branch_state next = loaded ? CUI_TREE_BRANCH_AUTO : branches[TREE_DOCS_INDEX];
+    if (current == next && tree_show_details == tree_projected_details)
         return CUI_TREE_OK;
-    if (tree_docs_due && host_seconds >= tree_docs_due) {
-        tree_docs_due = 0;
-        return cui_tree_rebuild(tree, tree_nodes, tree_expanded,
-                                sizeof tree_nodes / sizeof *tree_nodes);
+    const float *heights = tree_show_details ? tree_row_heights : NULL;
+    size_t count = loaded ? sizeof tree_nodes / sizeof *tree_nodes : TREE_INITIAL_NODES;
+    cui_tree_error status =
+        cui_tree_rebuild_rows(tree, tree_nodes, tree_expanded, branches, heights, count);
+    if (status == CUI_TREE_OK) {
+        tree_projected_details = tree_show_details;
+        if (loaded)
+            tree_docs_due = 0;
     }
-    const cui_tree_branch_state *branches = tree_docs_due ? tree_loading : tree_unloaded;
-    if (current == branches[TREE_DOCS_INDEX])
-        return CUI_TREE_OK;
-    return cui_tree_rebuild_branches(tree, tree_nodes, tree_expanded, branches, TREE_INITIAL_NODES);
+    return status;
 }
 
 static void gallery_tree_file(cui_context *context, const cui_theme *theme,
@@ -3458,6 +3468,9 @@ static void gallery_tree_file(cui_context *context, const cui_theme *theme,
     (void)cui_icon_named(
         context, icon_id, theme, cui_string(icon),
         (cui_icon_options){.size = CUI_ICON_SMALL, .custom_color = true, .color = row->text_color});
+    bool detailed = model == tree && tree_projected_details && tree_row_heights[row->node_index];
+    if (detailed)
+        cui_begin_box(context, 0, (cui_box){.gap = 2});
     cui_text(context, row->node.label, theme->font_size, row->text_color);
     if (row->expanded &&
         cui_tree_branch_state_at(model, row->node_index) == CUI_TREE_BRANCH_LOADING) {
@@ -3469,6 +3482,8 @@ static void gallery_tree_file(cui_context *context, const cui_theme *theme,
         cui_text(context, cui_string(markdown ? "Markdown" : "C source"), theme->font_size * .8f,
                  row->selected ? row->text_color : theme->muted);
     }
+    if (detailed)
+        cui_end_box(context);
 }
 
 static const cui_tree_node tree_order_initial[] = {
@@ -7936,8 +7951,6 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             tree_drop = gallery_tree_order(&t, width - 48, disabled);
             break;
         }
-        if (gallery_tree_prepare() != CUI_TREE_OK)
-            cui_label(ui, &t, cui_string("Unable to load documentation."));
         cui_id id = cui_id_from(ui, "tree"), actions = cui_id_from(ui, "tree-actions");
         cui_str filter_label = cui_string("Filter files");
         cui_input_result filter =
@@ -7952,8 +7965,14 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             tree_reveal_filtered_out = false;
             cui_invalidate(ui);
         }
+        cui_begin_box(ui, 0, (cui_box){.row = width >= 300, .gap = 12});
         cui_checkbox(ui, cui_id_from(ui, "tree-multi-selection"), &t, cui_string("Select multiple"),
                      &tree_select_multiple, disabled);
+        cui_checkbox(ui, cui_id_from(ui, "tree-file-details"), &t, cui_string("File details"),
+                     &tree_show_details, disabled);
+        cui_end_box(ui);
+        if (gallery_tree_prepare() != CUI_TREE_OK)
+            cui_label(ui, &t, cui_string("Unable to update the file list."));
         cui_tree_options options = {.disabled = disabled,
                                     .width = width - 48,
                                     .height = 192,

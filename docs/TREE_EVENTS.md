@@ -276,7 +276,8 @@ leaving the viewport, or reaching its scroll limit stops edge scrolling. A
 host should pass elapsed frame time and honor the redraw schedule during a
 drag so a stationary pointer can keep scrolling. The preview refreshes when
 scrolling comes to rest. A release uses its own coordinates against the
-last completed layout.
+last completed layout. With explicit row heights, each row's actual painted
+height determines its placement zones.
 
 For a custom Base layout, call `cui_tree_reduce_with_drop` before
 `cui_tree_submit`, then call `cui_tree_submit_drop_targets` to publish the

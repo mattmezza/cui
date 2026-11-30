@@ -4,6 +4,7 @@
 #include "cui/cui_software.h"
 #include <assert.h>
 #include <math.h>
+#include <string.h>
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
 #include <SDL3/SDL.h>
 #endif
@@ -550,7 +551,8 @@ static void test_slider_backgrounds(void) {
     const cui_bridge_slider_queue_options_v1 queue = {sizeof queue, 1, 64, 0};
     const cui_bridge_slider_config_v1 config = {.struct_size = sizeof config,
                                                 .schema_version = 1,
-                                                .flags = CUI_BRIDGE_SLIDER_REQUESTS,
+                                                .flags = CUI_BRIDGE_SLIDER_REQUESTS |
+                                                         CUI_BRIDGE_SLIDER_REDUCED_MOTION,
                                                 .domain = {0, 100, 1, CUI_BRIDGE_SLIDER_LINEAR, 0},
                                                 .rem = 16,
                                                 .length = 200};
@@ -558,6 +560,25 @@ static void test_slider_backgrounds(void) {
     assert(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
     assert(cui_bridge_slider_model_create_v1(app, root, "delivery", sizeof config, &config,
                                              sizeof value, &value, &slider) == CUI_BRIDGE_OK);
+    cui_slider_palette palette, aurora = {0};
+    for (size_t i = 0; i < cui_slider_palette_preset_count(); ++i) {
+        assert(cui_slider_palette_preset_get(i, &palette));
+        assert(cui_bridge_slider_set_palette_v1(app, slider, &palette) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        cui_str name = cui_slider_palette_preset_name(i);
+        if (name.length == 12 && !memcmp(name.data, "Aurora Light", name.length))
+            aurora = palette;
+    }
+    assert(aurora.thumb.kind == CUI_SLIDER_BRUSH_LINEAR);
+    palette = aurora;
+    palette.bar = (cui_slider_palette_color){1, 0, 0, 1};
+    palette.ring = (cui_slider_palette_color){0, 1, 0, 1};
+    assert(cui_bridge_slider_set_palette_v1(app, root, &palette) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_slider_set_palette_v1(app, slider, &palette) == CUI_BRIDGE_OK);
+    palette.bar.r = NAN;
+    palette.thumb.kind = CUI_SLIDER_BRUSH_SOLID;
+    assert(cui_bridge_slider_set_palette_v1(app, slider, &palette) == CUI_BRIDGE_INVALID_ARGUMENT);
+
     cui_background fill = gradient(), thumb = fill;
     thumb.angle_degrees = 150;
     assert(cui_bridge_slider_set_background_v1(app, slider, CUI_BRIDGE_SLIDER_FILL,
@@ -581,8 +602,55 @@ static void test_slider_backgrounds(void) {
                                         .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
     cui_draw_list_v2 list;
     assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
-    assert(linear_fill(&list, 90) && linear_fill(&list, 150));
+    const cui_background_draw_v2 *source_thumb = linear_fill(&list, 180);
+    assert(linear_fill(&list, 90) && linear_fill(&list, 150) && source_thumb);
+    assert(source_thumb->brush.model == CUI_BACKGROUND_SOURCE_038 &&
+           source_thumb->brush.space == CUI_BACKGROUND_SRGB);
+    cui_rect thumb_rect = source_thumb->bounds;
     assert(cui_software_render_v2(renderer, &list, (cui_color){0, 0, 0, 255}, NULL) == CUI_OK);
+    const unsigned char *pixels = cui_software_pixels(renderer, NULL, NULL);
+    const unsigned thumb_x = (unsigned)(thumb_rect.x + thumb_rect.w / 2);
+    const unsigned thumb_top = (unsigned)(thumb_rect.y + 2);
+    const unsigned thumb_bottom = (unsigned)(thumb_rect.y + thumb_rect.h - 3);
+    assert(thumb_bottom > thumb_top && pixels[(thumb_top * WIDTH + thumb_x) * 4] !=
+                                           pixels[(thumb_bottom * WIDTH + thumb_x) * 4]);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, (float)thumb_x,
+                                    (float)thumb_top) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    bool green_ring = false;
+    for (size_t i = 0; i < list.count; ++i)
+        if (list.commands[i].kind == CUI_DRAW_BORDER) {
+            const cui_color c = list.commands[i].payload.legacy.color;
+            green_ring |= c.r == 0 && c.g == 255 && c.b == 0 && c.a == 128;
+        }
+    assert(green_ring);
+
+    cui_frame_v2_options unstyled = frame;
+    unstyled.required_features = 0;
+    assert(cui_bridge_step_draw_v2(app, 0, &unstyled, &list) == CUI_BRIDGE_OK);
+    assert(!linear_fill(&list, 180));
+    bool solid_thumb = false, red_track = false;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command_v2 *command = &list.commands[i];
+        if (command->kind != CUI_DRAW_RECT)
+            continue;
+        const cui_draw_command *draw = &command->payload.legacy;
+        const cui_color c = draw->color;
+        red_track |= c.r == 255 && c.g == 0 && c.b == 0 && c.a == 51;
+        if (draw->bounds.x == thumb_rect.x && draw->bounds.y == thumb_rect.y &&
+            draw->bounds.w == thumb_rect.w && draw->bounds.h == thumb_rect.h) {
+            solid_thumb |= draw->color.r == 255 && draw->color.g == 255 && draw->color.b == 255 &&
+                           draw->color.a == 255; /* First stop of the owned gradient. */
+        }
+    }
+    assert(solid_thumb && red_track);
+    cui_frame_v2_options limited = frame;
+    limited.support.max_backgrounds = 1;
+    assert(cui_bridge_step_draw_v2(app, 0, &limited, &list) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
+    assert(!list.commands && !list.count);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK &&
+           linear_fill(&list, 180)); /* The first-stop frame did not change the palette. */
     cui_bridge_rect track;
     assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_TRACK, &track) ==
            CUI_BRIDGE_OK);
@@ -603,11 +671,19 @@ static void test_slider_backgrounds(void) {
     assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_EMPTY);
     assert(cui_bridge_slider_set_background_v1(app, slider, CUI_BRIDGE_SLIDER_FILL,
                                                CUI_STATE_BACKGROUND_NORMAL, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_slider_set_palette_v1(app, slider, &aurora) == CUI_BRIDGE_OK);
     assert(cui_bridge_accept_slider_request_v1(app, sizeof update.receipt, &update.receipt,
                                                sizeof update.requested,
                                                &update.requested) == CUI_BRIDGE_OK);
     assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
-    assert(!linear_fill(&list, 90) && linear_fill(&list, 150));
+    assert(!linear_fill(&list, 90) && linear_fill(&list, 150) && linear_fill(&list, 180));
+    assert(cui_bridge_set_disabled(app, slider, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK &&
+           !linear_fill(&list, 150) && !linear_fill(&list, 180));
+    assert(cui_bridge_set_disabled(app, slider, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_slider_set_palette_v1(app, slider, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK &&
+           linear_fill(&list, 150) && !linear_fill(&list, 180));
     expect_empty(app);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     cui_software_destroy(renderer);

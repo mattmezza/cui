@@ -7418,7 +7418,19 @@
         {
           "name": "disabled/theme variants",
           "status": "not_started",
-          "evidence": []
+          "evidence": [],
+          "scope": "Immediate and retained typed C palette subsets have separate evidence. Full source renderer, platform and language-builder appearance coverage remains open."
+        },
+        {
+          "name": "retained typed C Slider palette and gradient thumb",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_draw_v2.h",
+            "tests/integration/test_bridge_draw_v2.c",
+            "bindings/bridge/examples/slider_model.c",
+            "docs/SLIDER_PALETTE.md"
+          ],
+          "scope": "Retained C copies 38 named presets or app palette values. Software proves Aurora Light gradient pixels, first-stop fallback, custom ring and track, phase precedence, disabled thumb omission, invalid palette preservation and acceptance of a receipt issued before a paint change."
         },
         {
           "name": "owned source palette values",

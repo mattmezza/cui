@@ -2093,7 +2093,8 @@
         "cui_bridge_slider_model_get_presentation_v1",
         "cui_bridge_slider_model_part_bounds_v1",
         "cui_styled_slider_model_events_v2",
-        "cui_bridge_slider_set_background_v1"
+        "cui_bridge_slider_set_background_v1",
+        "cui_bridge_slider_set_palette_v1"
       ],
       "state_types": [
         "cui_slider_palette",

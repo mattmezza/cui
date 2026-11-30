@@ -383,6 +383,7 @@ struct cui_bridge_app {
     bridge_tree_transfer_motion tree_transfer_motion;
     cui_platform edit_clipboard;
     bool native_draw_v2;
+    cui_draw_v2_support step_draw_v2_support;
     cui_bridge_status (*native_draw_v2_options)(cui_bridge_app *, cui_frame_v2_options *);
     cui_bridge_status (*native_draw_v2_render)(cui_bridge_app *, const cui_draw_list_v2 *);
     bridge_button_group_draw_v2 *button_group_draw_v2;

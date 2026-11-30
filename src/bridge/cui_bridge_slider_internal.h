@@ -34,9 +34,10 @@ typedef struct {
     cui_bridge_slider_config_v1 config;
     cui_bridge_slider_value_v1 value;
     cui_bridge_slider_presentation_v1 observation;
+    cui_slider_palette palette;
     uint64_t revision, valid_frame, first, last, accepted, seen_frame;
     uint32_t generation, slot;
-    bool window, observed, layout_seen, emitted_error;
+    bool window, observed, layout_seen, emitted_error, has_palette;
     cui_bridge_app *app;
 } bridge_slider_owned;
 struct bridge_slider_app {
@@ -145,6 +146,25 @@ static cui_bridge_status bridge_slider_get(cui_bridge_app *app, cui_bridge_node 
     *out = app->slider->nodes[handle.slot];
     return CUI_BRIDGE_OK;
 }
+
+cui_bridge_status cui_bridge_slider_set_palette_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                   const cui_slider_palette *palette) {
+    bridge_slider_owned *owned;
+    cui_bridge_status status = bridge_slider_get(app, handle, &owned);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (palette) {
+        if (!cui_slider_palette_valid(palette))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        owned->palette = *palette;
+    } else if (!owned->has_palette) {
+        return CUI_BRIDGE_OK;
+    }
+    owned->has_palette = palette != NULL;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 static cui_bridge_status bridge_slider_revise(bridge_slider_owned *owned) {
     if (owned->revision == UINT64_MAX)
         return CUI_BRIDGE_CAPACITY;
@@ -650,6 +670,19 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     paint.style.layout = owned->config.layout == CUI_BRIDGE_SLIDER_FIXED ? CUI_SLIDER_STYLE_FIXED
                                                                          : CUI_SLIDER_STYLE_PARENT;
     paint.style.length = owned->config.length;
+    const bool backgrounds_enabled = cui_frame_backgrounds_enabled(app->ui);
+    if (owned->has_palette) {
+        paint.style.palette = owned->palette;
+        if (paint.style.palette.thumb.kind == CUI_SLIDER_BRUSH_LINEAR) {
+            if (backgrounds_enabled) {
+                paint.render_mode = CUI_STYLED_SLIDER_BACKGROUND_V2;
+                paint.support = app->step_draw_v2_support;
+            } else {
+                paint.style.palette.thumb = (cui_slider_palette_brush){
+                    .kind = CUI_SLIDER_BRUSH_SOLID, .solid = owned->palette.thumb.stops[0].color};
+            }
+        }
+    }
     if (owned->config.flags & CUI_BRIDGE_SLIDER_REDUCED_MOTION)
         paint.flags |= CUI_STYLED_SLIDER_REDUCED_MOTION;
     if (owned->config.flags & CUI_BRIDGE_SLIDER_HIDE_FOCUS)
@@ -678,7 +711,7 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     cui_slider_model_handler_v1 handler = {requests ? bridge_slider_request : NULL, owned};
     cui_slider_model_value_v1 value = bridge_slider_value(owned->value);
     cui_styled_slider_model_result_v1 result;
-    if (node->state_backgrounds && cui_frame_backgrounds_enabled(app->ui)) {
+    if (node->state_backgrounds && backgrounds_enabled) {
         cui_styled_slider_backgrounds backgrounds;
         for (unsigned i = 0; i < CUI_SLIDER_BACKGROUND_COUNT; ++i)
             backgrounds.parts[i] = bridge_state_backgrounds(NULL, &node->state_backgrounds[i]);

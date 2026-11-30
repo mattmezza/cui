@@ -19,6 +19,36 @@ if (cui_slider_palette_preset_get(0, &palette)) {
 }
 ```
 
+## Use a palette on a retained Slider
+
+Include `cui/cui_bridge_draw_v2.h` and pass a palette to
+`cui_bridge_slider_set_palette_v1` on a handle created with
+`cui_bridge_slider_model_create_v1`.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+
+cui_bridge_status use_slider_palette(cui_bridge_app *app, cui_bridge_node slider,
+                                     size_t preset) {
+    cui_slider_palette palette;
+    if (!cui_slider_palette_preset_get(preset, &palette))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return cui_bridge_slider_set_palette_v1(app, slider, &palette);
+}
+```
+
+The setter copies the bar, thumb and ring and preserves the Slider's value,
+requests and focus. Pass NULL to restore the app theme. Resolve presets using
+the CUI library or supply your own straight linear RGB and alpha values.
+The [controlled C example](../bindings/bridge/examples/slider_model.c)
+uses a custom solid palette.
+
+Enable Draw V2 backgrounds to paint the full gradient thumb. Draw V1 and
+V2 frames with backgrounds disabled use its first stop's color. The owned
+gradient is available again in a compatible frame. A [per-part phase brush](BRIDGE_DRAW_V2.md#style-retained-sliders)
+wins for the surface it styles. Disabled sliders keep their track and fill
+and omit thumb paint. Language builders retain their existing theme styling.
+
 ## Sources and identity
 
 `cui_slider_palette_builtin_get` resolves four CUI skins (Light, Dark, High

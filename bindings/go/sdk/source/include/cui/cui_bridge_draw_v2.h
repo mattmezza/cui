@@ -3,6 +3,7 @@
 #define CUI_BRIDGE_DRAW_V2_H
 #include "cui_bridge.h"
 #include "cui_draw_v2.h"
+#include "cui_slider_palette.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -92,6 +93,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_set_background_v1(cui_bridge_
                                                                      cui_bridge_node slider,
                                                                      uint32_t part, uint32_t phase,
                                                                      const cui_background *);
+
+/* Copy a palette for a retained typed Slider. NULL restores the app theme.
+ * Call between steps on the owner thread. Invalid palettes leave the old
+ * value intact. Gradient thumbs use negotiated Draw V2 backgrounds when
+ * enabled, or the first stop's solid color otherwise. With backgrounds
+ * enabled, per-part phase brushes take precedence over the palette.
+ * Palette edits neither enqueue events nor revise issued request receipts. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_set_palette_v1(cui_bridge_app *,
+                                                                  cui_bridge_node slider,
+                                                                  const cui_slider_palette *);
+
 enum { CUI_BRIDGE_PROGRESS_TRACK_V1, CUI_BRIDGE_PROGRESS_FILL_V1 };
 /* Copy a linear Progress brush for one part, or pass NULL to clear it.
  * Paint applies in Draw V2 frames with backgrounds enabled. The bridge

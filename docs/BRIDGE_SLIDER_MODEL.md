@@ -85,9 +85,11 @@ Part bounds report actual completed geometry, not ID-derived presence; absent
 parts return EMPTY unchanged. Thumb bounds describe the outer rem-sized
 interaction/layout box, not the inner `rem-2` surface or outward rings. Disabled
 thumb paint is omitted, while disabled track/fill bounds remain available.
-These observations describe composition and scheduling. Retained C can set
-copied part fills in Draw V2 frames. These setters leave issued receipts and
-event ordering intact. [Part styling](BRIDGE_DRAW_V2.md#style-retained-sliders)
+These observations describe composition and scheduling. Retained C can set a
+copied palette and override individual part fills in Draw V2 frames. These
+setters leave issued receipts and event ordering intact.
+[Palette guide](SLIDER_PALETTE.md#use-a-palette-on-a-retained-slider) ·
+[Part styling](BRIDGE_DRAW_V2.md#style-retained-sliders)
 
 ## Target policy
 

@@ -19,6 +19,7 @@ int main(void) {
            CUI_BRIDGE_OK);
     cui_bridge_slider_queue_options_v1 q = {sizeof q, 1, 16, 0};
     assert(cui_bridge_slider_queue_enable_v1(app, sizeof q, &q) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
+    assert(cui_bridge_slider_set_palette_v1(app, root, NULL) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
     assert(!app->slider);
     cui_bridge_slider_request_v1 request;
     memset(&request, 0x5a, sizeof request);

@@ -495,6 +495,8 @@ Slider's track, fill and individual thumb surfaces. Retained C copies each
 part and phase with `cui_bridge_slider_set_background_v1`. The current value
 request and acceptance contracts stay in force. See
 `docs/STYLED_SLIDER_MODEL.md#style-the-track-fill-and-thumbs-by-state`.
+Use `cui_bridge_slider_set_palette_v1` to copy a theme preset or custom bar,
+thumb and ring in retained C. See `docs/SLIDER_PALETTE.md`.
 Use `cui_toggle_ex_v2` or `cui_toggle_events_v2` for Toggle surface fills.
 `cui_toggle_group_ex_v2` copies a shared palette for each segment to resolve.
 Retained C uses `cui_bridge_toggle_set_appearance_v1` and

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained typed C Slider can copy a named or app-defined palette for the
+  bar, thumb and ring. Draw V2 backgrounds preserve a gradient thumb while
+  ordinary frames use its first stop. Palette edits keep pending requests valid.
+
 - Retained C Plot can copy app-provided tick positions and labels on either
   axis. Labels and grid lines follow the data scale through zoom and pan.
   The request activity example labels its minute offsets with clock times.

@@ -19409,6 +19409,7 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
                 status = CUI_BRIDGE_INVALID_ARGUMENT;
             goto done;
         }
+        app->step_draw_v2_support = v2_options->support;
         app->now_seconds += dt;
     } else if (!cui_begin_frame(app->ui, app->width, app->height, dt)) {
         status = CUI_BRIDGE_CORE_ERROR;

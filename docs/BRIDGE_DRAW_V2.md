@@ -236,6 +236,10 @@ indicator fills.
 
 ## Style retained Sliders
 
+Use `cui_bridge_slider_set_palette_v1` to copy a [base palette](SLIDER_PALETTE.md#use-a-palette-on-a-retained-slider)
+for the bar, thumb and ring. Use a phase brush to override one of its
+painted surfaces when Draw V2 backgrounds are enabled.
+
 Set a phase for any of the typed Slider's `TRACK`, `FILL`, `START_THUMB`
 and `END_THUMB` parts with `cui_bridge_slider_set_background_v1`. Create
 the control with `cui_bridge_slider_model_create_v1`. Thumb paint goes on

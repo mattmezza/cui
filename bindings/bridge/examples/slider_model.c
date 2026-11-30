@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Windowless real UI composition; choose --reject to leave the owner unchanged. */
-#include "cui/cui_bridge.h"
+#include "cui/cui_bridge_draw_v2.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,6 +39,12 @@ int main(int argc, char **argv) {
     cui_bridge_slider_value_v1 owner = {CUI_BRIDGE_SLIDER_RANGE, 0, 20, 60};
     CHECK(cui_bridge_slider_model_create_v1(app, root, "interval", sizeof config, &config,
                                             sizeof owner, &owner, &slider) == CUI_BRIDGE_OK);
+    const cui_slider_palette palette = {
+        .bar = {.r = .02f, .g = .3f, .b = .46f, .a = 1},
+        .ring = {.r = .16f, .g = .52f, .b = .95f, .a = 1},
+        .thumb = {.kind = CUI_SLIDER_BRUSH_SOLID, .solid = {1, 1, 1, 1}},
+    };
+    CHECK(cui_bridge_slider_set_palette_v1(app, slider, &palette) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(app, slider, "Selected interval") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);

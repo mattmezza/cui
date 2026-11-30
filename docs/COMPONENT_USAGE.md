@@ -871,7 +871,9 @@ requests and accepts explicit full pairs after step. The [Python controlled
 builder](PYTHON_SLIDER_MODEL.md) and [Node/TypeScript builders](NODE_SLIDER_MODEL.md)
 wrap this route; the [Rust subset](RUST_SLIDER_MODEL.md) adds owned
 requests and a restricted callback context. Retained C offers Draw V2
-[part styling](BRIDGE_DRAW_V2.md#style-retained-sliders).
+[part styling](BRIDGE_DRAW_V2.md#style-retained-sliders) and copies a complete
+bar, thumb and ring palette with `cui_bridge_slider_set_palette_v1`.
+[Palette guide](SLIDER_PALETTE.md#use-a-palette-on-a-retained-slider)
 
 ## Speech
 

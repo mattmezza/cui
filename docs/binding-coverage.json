@@ -1473,7 +1473,7 @@
     "limitations": [
       "Existing scalar builders retain legacy Slider behavior. Direct C Base reducer/state, owned Styled style/presentation state and result structs are not foreign-language records; the distinct bridge-owned Python/Node/TypeScript/Go/Rust double Single/Range request/receipt subset is documented in controlled_slider_v1.",
       "The Python/Node/TypeScript/Go/Rust bridge subsets do not expose custom owned Styled style values, direct C motion state, decorative getters or arbitrary C facade options. Rust has Linux dynamic and matching bundled-static proof on1.99.1; MSRV1.85.1 remains untested.",
-      "Visible V1 gradient thumbs reject atomically; bridge/gallery V1 routes do not consume V2 backgrounds. The separate C software V2 route does not provide a foreign authoring binding. The optional Linux SDL shared provider enables AT-SPI Set Value on typed Slider thumbs, tested through the retained C ABI. The language runners have no separate numeric-mode switch. Physical AT acceptance remains open."
+      "The immediate Styled V1 presenter rejects visible gradient thumbs atomically. Retained C can copy an owned palette and paint its gradient through negotiated Draw V2 backgrounds or use the first stop on other frames. Foreign builders use theme palettes. The optional Linux SDL shared provider enables AT-SPI Set Value on typed Slider thumbs, tested through the retained C ABI. Physical AT acceptance remains open."
     ],
     "bridge_subset": "controlled_slider_v1"
   },

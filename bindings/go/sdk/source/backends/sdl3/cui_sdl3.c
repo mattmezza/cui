@@ -1587,15 +1587,54 @@ typedef struct {
     cui_sdl3_app app;
     cui_sdl3 *host;
     cui_context *ui;
+    Uint32 wake_event;
+    SDL_TimerID wake_timer;
+    bool redraw_deadlines;
     bool iterating, idle;
 } callback_app;
 static callback_app *starting_app;
+
+static Uint64 SDLCALL post_redraw_wake(void *event_number, SDL_TimerID timer, Uint64 interval) {
+    (void)timer;
+    (void)interval;
+    /* Only a numeric event token crosses threads. Timer removal may race with
+     * this callback, so its userdata must never refer to application memory. */
+    SDL_Event wake = {.type = (Uint32)(uintptr_t)event_number};
+    return SDL_PeepEvents(&wake, 1, SDL_ADDEVENT, 0, 0) == 1 ? 0 : SDL_MS_TO_NS(5);
+}
+static void stop_redraw_wake(callback_app *app) {
+    if (app->wake_timer) {
+        (void)SDL_RemoveTimer(app->wake_timer);
+        app->wake_timer = 0;
+    }
+}
+static const char *callback_rate(callback_app *app) {
+    cui_sdl3 *host = app->host;
+    cui_redraw_schedule schedule = cui_get_redraw_schedule(app->ui);
+    bool redraw = schedule.immediate || schedule.delay_seconds > 0;
+    app->idle = !redraw && !host->timed_frame;
+    if (app->wake_event && !schedule.immediate && !host->timed_frame && host->frame_clock_started &&
+        schedule.delay_seconds > 0) {
+        double remaining = schedule.delay_seconds - seconds_since_frame(host);
+        if (remaining > 0) {
+            Uint64 ns = (Uint64)ceil(remaining * 1e9);
+            app->wake_timer =
+                SDL_AddTimerNS(ns, post_redraw_wake, (void *)(uintptr_t)app->wake_event);
+            if (app->wake_timer)
+                return "waitevent";
+        }
+    }
+    return redraw ? "0" : host->timed_frame ? "20" : "waitevent";
+}
+
 static SDL_AppResult SDLCALL app_init(void **state, int argc, char **argv) {
     callback_app *app = starting_app;
     *state = app;
     if (!app->app.init(app->app.user, argc, argv, &app->host, &app->ui) || !app->host || !app->ui)
         return SDL_APP_FAILURE;
     app->host->callback_mode = true;
+    if (app->redraw_deadlines)
+        app->wake_event = SDL_RegisterEvents(1);
     return SDL_APP_CONTINUE;
 }
 static SDL_AppResult SDLCALL app_event(void *state, SDL_Event *event) {
@@ -1604,6 +1643,8 @@ static SDL_AppResult SDLCALL app_event(void *state, SDL_Event *event) {
      * termination to SDL itself; never mutate Core or paint on that thread. */
     if (!SDL_IsMainThread() || sdl_v2_blocked(app->host))
         return SDL_APP_CONTINUE;
+    if (app->wake_event && event->type == app->wake_event)
+        return SDL_APP_CONTINUE;
     return poll_events(app->host, app->ui, event, false) ? SDL_APP_CONTINUE : SDL_APP_SUCCESS;
 }
 static SDL_AppResult SDLCALL app_frame(void *state) {
@@ -1611,6 +1652,7 @@ static SDL_AppResult SDLCALL app_frame(void *state) {
     if (!SDL_IsMainThread() || app->iterating || sdl_v2_blocked(app->host))
         return SDL_APP_CONTINUE;
     app->iterating = true;
+    stop_redraw_wake(app);
     flush_motion(app->host, app->ui);
     if (app->idle)
         app->host->frame_ticks = SDL_GetTicksNS();
@@ -1619,21 +1661,20 @@ static SDL_AppResult SDLCALL app_frame(void *state) {
     app->iterating = false;
     if (result)
         return result < 0 ? SDL_APP_FAILURE : SDL_APP_SUCCESS;
-    bool redraw = cui_needs_redraw(app->ui);
-    bool timed = app->host->timed_frame;
-    app->idle = !redraw && !timed;
-    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, redraw ? "0" : timed ? "20" : "waitevent");
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, callback_rate(app));
     return SDL_APP_CONTINUE;
 }
 static void SDLCALL app_quit(void *state, SDL_AppResult result) {
     callback_app *app = state;
+    stop_redraw_wake(app);
     app->app.quit(app->app.user, result == SDL_APP_SUCCESS);
 }
-int cui_sdl3_run(int argc, char **argv, cui_sdl3_app callbacks) {
+int cui_sdl3_run_with_options(int argc, char **argv, cui_sdl3_app callbacks,
+                              cui_sdl3_run_options options) {
     if (!SDL_IsMainThread() || starting_app || !callbacks.init || !callbacks.frame ||
         !callbacks.quit)
         return 1;
-    callback_app app = {.app = callbacks};
+    callback_app app = {.app = callbacks, .redraw_deadlines = options.redraw_deadlines};
     starting_app = &app;
     const char *rate = SDL_GetHint(SDL_HINT_MAIN_CALLBACK_RATE);
     char *saved_rate = rate ? SDL_strdup(rate) : NULL;
@@ -1646,4 +1687,7 @@ int cui_sdl3_run(int argc, char **argv, cui_sdl3_app callbacks) {
         SDL_ResetHint(SDL_HINT_MAIN_CALLBACK_RATE);
     SDL_free(saved_rate);
     return result;
+}
+int cui_sdl3_run(int argc, char **argv, cui_sdl3_app callbacks) {
+    return cui_sdl3_run_with_options(argc, argv, callbacks, (cui_sdl3_run_options){0});
 }

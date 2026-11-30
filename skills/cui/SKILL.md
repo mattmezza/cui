@@ -598,7 +598,9 @@ field and selection. In a deadline-aware C host, use `cui_get_redraw_schedule`
 after a frame to separate immediate redraw from the next caret edge. Advance
 elapsed time after waking. A manual SDL3 loop can poll, then call
 `cui_sdl3_wait_redraw` and sample `cui_sdl3_frame_delta` before submitting.
-`cui_needs_redraw` still supports the SDL callback runner and older loops.
+The responsive starter passes `.redraw_deadlines = true` to
+`cui_sdl3_run_with_options` and uses the same frame delta in the SDL callback.
+Older loops can keep using `cui_needs_redraw`.
 See `docs/CORE.md#redraw-scheduling`. Ctrl+Left/Right or Option+Left/Right moves by word.
 Command+Left/Right goes to the value or visual row edges. Command+Up/Down
 goes to the value or document edges in plain text fields. Add Shift to extend

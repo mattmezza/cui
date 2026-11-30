@@ -256,5 +256,11 @@ includes the Core deadline, preserves the wake event for the next poll, and
 uses the clock sampled by `cui_sdl3_frame_delta()` immediately before each
 `cui_begin_frame()`. A false result leaves the caller free to handle its own
 timeout or retry the wait. The [manual native starter](../examples/native_bundle/main.c)
-shows the order of polling, waiting, and submitting. The SDL callback runner
-continues to use the boolean query.
+shows the order of polling, waiting, and submitting.
+
+For SDL-owned callback loops, pass
+`(cui_sdl3_run_options){.redraw_deadlines = true}` to `cui_sdl3_run_with_options`.
+Sample `cui_sdl3_frame_delta()` immediately before each frame. SDL events can
+wake the app before the next caret edge. The [responsive starter](../examples/native_starter/main.c)
+uses this mode alongside live native resize. `cui_sdl3_run` also supports
+callbacks that advance time themselves.

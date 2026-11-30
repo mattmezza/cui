@@ -18,8 +18,12 @@ This measures submitted frames. The scheduled host still runs composition,
 layout and paint on each frame it submits. On SDL3, `cui_sdl3_wait_redraw()`
 lets a manual host sleep until the next edge, with input able to wake it
 earlier. The headless SDL regression checks that elapsed waiting and time spent
-before the wait both advance the caret. Native callback hosts using the legacy
-redraw query retain their continuous demand.
+before the wait both advance the caret. The responsive starter uses
+`cui_sdl3_run_with_options` for the same scheduling in the SDL-owned loop.
+Headless SDL callback checks cover a quiet blink, early typing, a 620 ms reduced
+motion interval without a submitted frame, and shutdown with a pending timer.
+Sleeping between frames depends on SDL's event-wait support. Physical macOS and
+Windows behavior remains to be measured.
 [Browser regression](../tests/web/test_ime.py) · [Host scheduling](CORE.md#redraw-scheduling)
 
 ## Retained bridge startup allocations

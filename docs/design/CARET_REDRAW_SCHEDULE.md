@@ -82,9 +82,9 @@ Core demand and existing private presentation-timer requests take their
 existing paths. Pure idle still resets the clock when the next event arrives.
 
 The main thread arms one SDL timer for the remaining interval after rendering.
-A one-shot callback posts a privately registered SDL event, retrying briefly
-if SDL cannot enqueue it. Use SDL's queue directly so application filters
-cannot discard this internal wake. The callback receives only the registered
+A one-shot callback posts a privately registered SDL event and retries at short
+intervals if SDL cannot enqueue it. Use SDL's queue directly so application
+filters cannot discard this internal wake. The callback receives only the registered
 event number. It never keeps a reference to the host, Core, application,
 callback state or drawing resources. Cancel on the main thread when the loop
 wakes for any reason or quits. A private wake already queued during removal

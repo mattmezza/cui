@@ -220,7 +220,13 @@ int main(int argc, char **argv) {
         return 77;
     }
     test_state state = {0};
+#ifdef CUI_TEST_STARTER_RESIZE
+    int result =
+        cui_sdl3_run_with_options(argc, argv, (cui_sdl3_app){&state, initialize, frame, shutdown},
+                                  (cui_sdl3_run_options){.redraw_deadlines = true});
+#else
     int result = cui_sdl3_run(argc, argv, (cui_sdl3_app){&state, initialize, frame, shutdown});
+#endif
     return state.unsupported ? 77 : result;
 #endif
 }

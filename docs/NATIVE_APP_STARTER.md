@@ -250,9 +250,11 @@ poll; the input owns its preedit state. This uses the supported SDL adapter,
 without asserting every OS IME has been tested. Rendering and all font/SDL
 operations stay on the main thread. Destruction runs in reverse ownership order.
 
-The starter uses `cui_sdl3_run` and the host's frame delta. The callback
-submits the scene using the current logical window size whenever the host
-requests a redraw, including during resize.
+The starter uses `cui_sdl3_run_with_options` with `.redraw_deadlines = true`.
+Its callback samples `cui_sdl3_frame_delta` before composing at the current
+logical window size. SDL events wake the callback during input and resize, and
+the host can sleep until the next caret blink when an edit field is quiet.
+[Redraw scheduling](CORE.md#redraw-scheduling)
 
 ## Verify it
 

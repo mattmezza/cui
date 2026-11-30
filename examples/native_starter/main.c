@@ -126,5 +126,7 @@ static void shutdown(void *user, bool success) {
 }
 int main(int argc, char **argv) {
     starter_host state = {0};
-    return cui_sdl3_run(argc, argv, (cui_sdl3_app){&state, initialize, iterate, shutdown});
+    return cui_sdl3_run_with_options(argc, argv,
+                                     (cui_sdl3_app){&state, initialize, iterate, shutdown},
+                                     (cui_sdl3_run_options){.redraw_deadlines = true});
 }

@@ -31,7 +31,7 @@ then uses `cui_sdl3_wait_redraw` for either the next SDL event or Core's next
 edit caret edge. Sample `cui_sdl3_frame_delta` immediately before `cui_begin_frame`
 so the next frame includes any time spent waiting. Use the wait's timeout for
 application timers. The responsive starter uses SDL's callback loop for native
-live resize.
+live resize and enables deadline scheduling with `cui_sdl3_run_with_options`.
 
 Each CUI source compiles separately into `build/vendor/`, then into static CUI
 archives. Editing `app.c` rebuilds `build/app.o` and relinks the executable;

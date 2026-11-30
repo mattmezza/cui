@@ -6,11 +6,11 @@
 static cui_id cui_tree_style_id(cui_id id, unsigned index) {
     return id ^ (UINT64_C(0x18d9f87aab972b61) + UINT64_C(0x9e3779b97f4a7c15) * index);
 }
-static cui_tree_result cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t,
-                                       cui_tree_model *model, cui_tree_state *state,
-                                       cui_id *selected, cui_tree_options options,
-                                       cui_tree_presentation presentation, cui_tree_handler handler,
-                                       cui_tree_event_result *out) {
+static cui_tree_result
+cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
+                cui_tree_state *state, cui_id *selected, cui_tree_options options,
+                cui_tree_presentation presentation, cui_tree_interaction_handler handler,
+                cui_tree_event_result *out, cui_tree_interaction_result *interactions) {
     if (!ui || !t || !state || !model || !selected ||
         (presentation.content && !cui_frame_active(ui)))
         return (cui_tree_result){.error = CUI_TREE_INVALID};
@@ -20,8 +20,14 @@ static cui_tree_result cui_tree_common(cui_context *ui, cui_id id, const cui_the
     float height = isfinite(options.height) && options.height > 0 ? options.height : 240;
     float width = isfinite(options.width) && options.width > 0 ? options.width : 320;
     cui_tree_result result;
-    if (out) {
-        *out = cui_tree_reduce_events(ui, id, model, state, selected, options, handler);
+    if (interactions) {
+        *interactions =
+            cui_tree_reduce_interactions(ui, id, model, state, selected, options, handler);
+        result = interactions->events.result;
+        if (result.error != CUI_TREE_OK)
+            return result;
+    } else if (out) {
+        *out = cui_tree_reduce_events(ui, id, model, state, selected, options, handler.events);
         result = out->result;
     } else {
         result = cui_tree_reduce(ui, id, model, state, selected, options);
@@ -138,7 +144,7 @@ cui_tree_result cui_tree_present(cui_context *ui, cui_id id, const cui_theme *th
                                  cui_tree_model *model, cui_tree_state *state, cui_id *selected,
                                  cui_tree_options options, cui_tree_presentation presentation) {
     return cui_tree_common(ui, id, theme, model, state, selected, options, presentation,
-                           (cui_tree_handler){0}, NULL);
+                           (cui_tree_interaction_handler){0}, NULL, NULL);
 }
 cui_tree_event_result cui_tree_present_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                               cui_tree_model *model, cui_tree_state *state,
@@ -151,6 +157,16 @@ cui_tree_event_result cui_tree_present_events(cui_context *ui, cui_id id, const 
         return out;
     }
     out.result = cui_tree_common(ui, id, theme, model, state, selected, options, presentation,
-                                 handler, &out);
+                                 (cui_tree_interaction_handler){.events = handler}, &out, NULL);
+    return out;
+}
+cui_tree_interaction_result
+cui_tree_present_interactions(cui_context *ui, cui_id id, const cui_theme *theme,
+                              cui_tree_model *model, cui_tree_state *state, cui_id *selected,
+                              cui_tree_options options, cui_tree_presentation presentation,
+                              cui_tree_interaction_handler handler) {
+    cui_tree_interaction_result out = {0};
+    out.events.result = cui_tree_common(ui, id, theme, model, state, selected, options,
+                                        presentation, handler, NULL, &out);
     return out;
 }

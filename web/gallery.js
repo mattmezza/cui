@@ -958,8 +958,9 @@ cui_table_end(ui); /* Table */`,
  AlertDialog:'cui_alert_dialog(ui, &theme, &alert, title,\n    description, confirm, cancel, options);',
  Sheet:sheetUsage(),
  Popover:'options.anchor = cui_bounds(ui, trigger);\nif (cui_surface_begin(ui, &theme, &popover, title,\n    description, options)) {\n    draw_profile(ui);\n    cui_surface_end(ui);\n}',
- Tree:`#include "cui/cui_icon.h"
-#include "cui/cui_tree.h"
+ Tree:`#include "cui/cui_choice.h"
+#include "cui/cui_icon.h"
+#include "cui/cui_tree_events.h"
 
 static void file_row(cui_context *ui, const cui_theme *theme,
                      const cui_tree_row_info *row, void *user) {
@@ -972,12 +973,31 @@ static void file_row(cui_context *ui, const cui_theme *theme,
     cui_text(ui, row->node.label, theme->font_size, row->text_color);
 }
 
-/* Reuse a model and state across frames. Rebuild when the preorder data changes. */
-cui_tree_result draw_files(cui_context *ui, cui_id id, const cui_theme *theme,
-                           cui_tree_model *model, cui_tree_state *state,
-                           cui_id *selected, cui_tree_options options) {
-    return cui_tree_present(ui, id, theme, model, state, selected, options,
-                            (cui_tree_presentation){.content = file_row});
+/* Reuse model, state, menu and menu_key across frames. Initialize menu with
+ * cui_menu_tree_init. Returns the inspected row key or zero. */
+cui_id draw_files(cui_context *ui, cui_id id, const cui_theme *theme,
+                  cui_tree_model *model, cui_tree_state *state,
+                  cui_id *selected, cui_tree_options options, cui_rect viewport,
+                  cui_menu_tree_state *menu, cui_id *menu_key) {
+    cui_tree_interaction_result result = cui_tree_present_interactions(
+        ui, id, theme, model, state, selected, options,
+        (cui_tree_presentation){.content = file_row}, (cui_tree_interaction_handler){0});
+    if (result.context_count) {
+        *menu_key = result.last_context.node_key;
+        cui_rect anchor = result.last_context.has_anchor ? result.last_context.anchor
+                                                        : cui_bounds(ui, id);
+        cui_context_menu_open(ui, menu, cui_focused(ui), anchor);
+    }
+    if (!menu->overlay.open)
+        return 0;
+    cui_str name = cui_string("File actions");
+    cui_menu_entry entry = {.id = cui_id_from(ui, "inspect"), .label = cui_string("Inspect")};
+    cui_id action = 0;
+    bool invoked = cui_base_menu_tree(ui, id, name, &entry, 1, &action, menu,
+                                      options.disabled, options.dt, false);
+    cui_menu_popup_paint(ui, theme, name, &entry, 1, menu, menu->anchor,
+                         (cui_menu_tree_options){.popup = {.viewport = viewport, .width = 168}});
+    return invoked ? *menu_key : 0;
 }`,
  Label:'cui_label_source(ui, &theme, (cui_label_options){\n    .primary = cui_string("Workspace"),\n    .secondary = cui_string("Ready to collaborate"), .has_secondary = true,\n    .highlight = cui_string("workspace"),\n    .semantic_id = cui_id_from(ui, "workspace-label")});',
  Badge:`#include "cui/cui_components.h"
@@ -1494,7 +1514,7 @@ function render(){
  const wideDisclosure=largeDisclosureHeadings&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  const wideField=fieldWidth>0&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure||wideField?'pan-x':'none';
- const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?440:selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
+ const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?440:selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?320:selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
  if(sizedField)height=Math.max(height,designHeights[designScale]+(selected.name==='OtpInput'?180:100));
  if(selected.name==='DatePicker'&&designScale>=8)
   height=Math.max(height,2*designHeights[designScale]+440);
@@ -2344,7 +2364,7 @@ function syncImeTarget(){
   });
  }
 }
-const keys={Tab:1,Enter:2,' ':3,Escape:4,ArrowLeft:5,ArrowRight:6,ArrowUp:7,ArrowDown:8,Home:9,End:10,Backspace:11,Delete:12,PageUp:19,PageDown:20};
+const keys={Tab:1,Enter:2,' ':3,Escape:4,ArrowLeft:5,ArrowRight:6,ArrowUp:7,ArrowDown:8,Home:9,End:10,Backspace:11,Delete:12,PageUp:19,PageDown:20,F10:53,ContextMenu:54};
 function keyIdentity(key){return keys[key]||(key.length===1?wasm.gallery_key_identity(key.charCodeAt(0)):0);}
 function plainCharacterInput(e){return e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing;}
 function focusedGalleryTextbox(){
@@ -2449,7 +2469,10 @@ canvas.addEventListener('lostpointercapture',e=>{const t=pageTouches.get(e.point
 canvas.addEventListener('pointercancel',e=>{const t=pageTouches.get(e.pointerId);pageTouches.delete(e.pointerId);if(!t?.owned)wasm?.gallery_touch(7,0,0,e.pointerId,e.pointerType==='touch'?1:2);requestFrame();});
 canvas.addEventListener('blur',e=>{if(secureInput.element&&e.relatedTarget===secureInput.element)return;pointerFocusLoss();wasm?.gallery_focus(0xffffffff);requestFrame();});
 function handleCanvasKey(e,type){
- if(!wasm||deferClipboardKey(e,type))return;const key=keyIdentity(e.key);
+ if(!wasm||deferClipboardKey(e,type))return;
+ if((e.key==='F10'||e.key==='ContextMenu')&&(selected.name!=='Tree'||e.ctrlKey||e.altKey||e.metaKey||
+     (e.key==='F10'?!e.shiftKey:e.shiftKey)))return;
+ const key=keyIdentity(e.key);
  if(e.key==='Tab'&&orderedTimeField()){
   if(type!==3||e.ctrlKey||e.metaKey||e.altKey||composing||e.isComposing)return;
   if(e.repeat){e.preventDefault();return;}

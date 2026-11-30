@@ -10181,7 +10181,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Immediate C supports passive row composition. Variable row heights, drag/drop, context actions, interactive row content and broader native accessibility remain open. Retained C and all five bindings use the built-in row label and support typed net selection, expansion and opt-in row invocation."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Immediate C supports passive row composition and typed row context requests. Variable row heights, drag/drop, interactive row content and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Retained row context events and long-press requests remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10195,6 +10195,18 @@
             "tests/web/test_example_polish.py"
           ],
           "scope": "Immediate C composes a clipped row lane after input reduction. Headless tests cover overscan, branch state, retained semantic labels and pointer routing. The WASM file tree shows folder and file icons and secondary labels."
+        },
+        {
+          "name": "Typed row context requests and file actions",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE_EVENTS.md#request-row-context-actions",
+            "tests/unit/test_tree_events.c",
+            "tests/unit/test_sdl3.c",
+            "tests/web/test_example_polish.py",
+            "tests/web/test_choice_panel_width.py"
+          ],
+          "scope": "Opt-in immediate C supports secondary pointer input, Menu and Shift+F10 with ordered requests and no selection mutation. SDL3 verifies injected keys on private X11. Chromium verifies row-specific menu actions, restored focus and the explicit touch and semantic action button."
         },
         {
           "name": "SDL3 keyboard typeahead outside an editor",

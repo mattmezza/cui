@@ -330,16 +330,62 @@ static void cui_tree_activation_notify(cui_tree_event_result *out, cui_tree_hand
     else
         ++out->activation_count;
 }
-static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m,
-                                              cui_tree_state *s, cui_id *selected,
-                                              cui_tree_options o, cui_tree_handler handler,
-                                              cui_tree_event_result *out) {
+static void cui_tree_request_context(cui_context *ui, cui_id id, const cui_tree_model *model,
+                                     size_t hit, size_t event_index, const cui_event *input,
+                                     cui_tree_interaction_handler handler,
+                                     cui_tree_interaction_result *out) {
+    uint64_t frame = cui_frame_sequence(ui);
+    if (!frame || !cui_pointer_scope_allowed(ui, 0) || model->nodes[hit].disabled)
+        return;
+    bool pointer = input->type == CUI_EVENT_POINTER_DOWN;
+    cui_id key = model->nodes[hit].key;
+    cui_tree_context_request request = {.node_key = key,
+                                        .row_id = cui_tree_row_id(id, key),
+                                        .node_index = hit,
+                                        .modifiers = input->modifiers};
+    cui_component_event_source source =
+        pointer ? CUI_COMPONENT_EVENT_SOURCE_POINTER : CUI_COMPONENT_EVENT_SOURCE_KEYBOARD;
+    if (!cui_component_event_init(&request.event, CUI_COMPONENT_EVENT_REQUEST, id, source) ||
+        !cui_component_event_set_frame_index(&request.event, frame, event_index))
+        return;
+    if (pointer) {
+        if (!isfinite(input->x) || !isfinite(input->y))
+            return;
+        request.anchor = (cui_rect){input->x, input->y, 0, 0};
+        request.has_anchor = true;
+        request.pointer_type = input->pointer_type;
+        request.pointer_id = input->pointer_id;
+        request.pointer_device = input->pointer_device;
+        request.click_count = input->click_count;
+    } else {
+        request.key = input->key;
+        cui_rect row = cui_bounds(ui, request.row_id), body = cui_bounds(ui, id);
+        float x = fmaxf(row.x, body.x), y = fmaxf(row.y, body.y);
+        float w = fminf(row.x + row.w, body.x + body.w) - x;
+        float h = fminf(row.y + row.h, body.y + body.h) - y;
+        if (isfinite(x) && isfinite(y) && isfinite(w) && isfinite(h) && w > 0 && h > 0) {
+            request.anchor = (cui_rect){x, y, w, h};
+            request.has_anchor = true;
+        }
+    }
+    if (!cui_consume_event(ui, event_index))
+        return;
+    out->context_count++;
+    out->last_context = request;
+    if (handler.on_context_request)
+        handler.on_context_request(handler.user, &request);
+}
+static cui_tree_result
+cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
+                       cui_id *selected, cui_tree_options o, cui_tree_interaction_handler observers,
+                       cui_tree_event_result *out, cui_tree_interaction_result *interactions) {
     cui_tree_result result = {0};
     if (!ui || !m || !s || !selected) {
         result.error = CUI_TREE_INVALID;
         return result;
     }
     cui_id before = *selected;
+    cui_tree_handler handler = observers.events;
     if (s->search_length >= sizeof(s->search))
         s->search_length = 0;
     if (!isfinite(s->search_time) || s->search_time < 0)
@@ -377,6 +423,28 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
             continue;
         if (hit == SIZE_MAX || m->nodes[hit].disabled)
             continue;
+        if (interactions) {
+            const cui_event *input = &events[e];
+            bool secondary =
+                input->pointer_button == CUI_POINTER_SECONDARY &&
+                (input->type == CUI_EVENT_POINTER_DOWN || input->type == CUI_EVENT_POINTER_UP);
+            bool context_key =
+                (input->type == CUI_EVENT_KEY_DOWN || input->type == CUI_EVENT_KEY_UP) &&
+                (input->key == CUI_KEY_CONTEXT_MENU || input->key == CUI_KEY_F10);
+            bool shortcut = input->type == CUI_EVENT_KEY_DOWN && !input->repeat &&
+                            !input->ime_composing && !input->prefer_character_input &&
+                            ((input->key == CUI_KEY_CONTEXT_MENU && !input->modifiers) ||
+                             (input->key == CUI_KEY_F10 && input->modifiers == CUI_MOD_SHIFT));
+            if (secondary || context_key) {
+                size_t row = hit, local;
+                if (shortcut && source == target && cui_tree_node_index(m, s->cursor, &local) &&
+                    m->banks[m->active].position[local] != SIZE_MAX)
+                    row = local;
+                if (shortcut || input->type == CUI_EVENT_POINTER_DOWN)
+                    cui_tree_request_context(ui, id, m, row, e, input, observers, interactions);
+                continue;
+            }
+        }
         bool accessibility = events[e].type == CUI_EVENT_ACCESSIBILITY_ACTION;
         if (accessibility) {
             if (!cui_frame_sequence(ui) || !cui_pointer_scope_allowed(ui, 0))
@@ -528,7 +596,8 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
 
 cui_tree_result cui_tree_reduce(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
                                 cui_id *selected, cui_tree_options options) {
-    return cui_tree_reduce_common(ui, id, m, s, selected, options, (cui_tree_handler){0}, NULL);
+    return cui_tree_reduce_common(ui, id, m, s, selected, options,
+                                  (cui_tree_interaction_handler){0}, NULL, NULL);
 }
 cui_tree_event_result cui_tree_reduce_events(cui_context *ui, cui_id id, cui_tree_model *m,
                                              cui_tree_state *s, cui_id *selected,
@@ -538,7 +607,24 @@ cui_tree_event_result cui_tree_reduce_events(cui_context *ui, cui_id id, cui_tre
         out.result.error = CUI_TREE_INVALID;
         return out;
     }
-    out.result = cui_tree_reduce_common(ui, id, m, s, selected, options, handler, &out);
+    out.result =
+        cui_tree_reduce_common(ui, id, m, s, selected, options,
+                               (cui_tree_interaction_handler){.events = handler}, &out, NULL);
+    return out;
+}
+
+cui_tree_interaction_result cui_tree_reduce_interactions(cui_context *ui, cui_id id,
+                                                         cui_tree_model *model,
+                                                         cui_tree_state *state, cui_id *selected,
+                                                         cui_tree_options options,
+                                                         cui_tree_interaction_handler handler) {
+    cui_tree_interaction_result out = {0};
+    if (!ui || !id || !model || !state || !selected || !cui_frame_is_submitting(ui)) {
+        out.events.result.error = CUI_TREE_INVALID;
+        return out;
+    }
+    out.events.result =
+        cui_tree_reduce_common(ui, id, model, state, selected, options, handler, &out.events, &out);
     return out;
 }
 

@@ -60,6 +60,44 @@ cui_tree_event_result cui_tree_present_events(cui_context *, cui_id, const cui_t
                                               cui_tree_model *, cui_tree_state *, cui_id *selected,
                                               cui_tree_options, cui_tree_presentation,
                                               cui_tree_handler);
+
+typedef struct {
+    cui_component_event_metadata event;
+    cui_id node_key, row_id;
+    size_t node_index;
+    cui_rect anchor; /* Pointer position or last completed row bounds. */
+    bool has_anchor;
+    unsigned modifiers;
+    cui_key key;                   /* Only for a keyboard request. */
+    cui_pointer_type pointer_type; /* Pointer fields apply only to pointer requests. */
+    uint64_t pointer_id, pointer_device;
+    unsigned click_count;
+} cui_tree_context_request;
+typedef struct {
+    cui_tree_handler events;
+    void (*on_context_request)(void *user, const cui_tree_context_request *);
+    void *user;
+} cui_tree_interaction_handler;
+typedef struct {
+    cui_tree_event_result events;
+    size_t context_count;
+    cui_tree_context_request last_context; /* Only valid when context_count > 0. */
+} cui_tree_interaction_result;
+/* Opt in to context requests from secondary press, Menu, and Shift+F10. Tree
+ * consumes each admitted press independently of whether the owner uses it.
+ * No row activation, selection, expansion, focus or cursor change from the
+ * request. An optional synchronous callback sees each request in input order.
+ * The record is pointer-free. Use it after submission to open the owner's menu.
+ * Handler borrow and teardown rules match cui_tree_reduce_events. */
+cui_tree_interaction_result cui_tree_reduce_interactions(cui_context *, cui_id, cui_tree_model *,
+                                                         cui_tree_state *, cui_id *selected,
+                                                         cui_tree_options,
+                                                         cui_tree_interaction_handler);
+cui_tree_interaction_result cui_tree_present_interactions(cui_context *, cui_id, const cui_theme *,
+                                                          cui_tree_model *, cui_tree_state *,
+                                                          cui_id *selected, cui_tree_options,
+                                                          cui_tree_presentation,
+                                                          cui_tree_interaction_handler);
 #ifdef __cplusplus
 }
 #endif

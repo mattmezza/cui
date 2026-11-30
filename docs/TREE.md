@@ -23,7 +23,7 @@ Semantic snapshots identify TREE and TREEITEM roles, stable parent relationships
 
 Fixed-height virtualization computes the visible/overscan range arithmetically and emits only that window. Scroll state accepts fractional logical pixels. The styled renderer uses clipped child translation, preserving both the tree clip and its ancestor clips. Overscan rows above/below the viewport cannot receive pointer activation. Keyboard navigation scrolls the active cursor into view; wheel events update controlled scroll state. Separate reduce/submit APIs let custom renderers apply the final scroll offset before registering semantics inside their clipping ancestor. The combined base function emits no draw commands. Variable row heights, automatic tree scrollbar chrome and retained scroll anchoring across arbitrary external reorders remain pending.
 
-The styled Tree paints indented theme-colored rows, SVG expansion chevrons, selected surfaces and focus borders. The base model and public node accessors also support application-specific row painting. Context actions, drag/drop, and variable-height row content remain open.
+The styled Tree paints indented theme-colored rows, SVG expansion chevrons, selected surfaces and focus borders. The base model and public node accessors also support application-specific row painting. Drag/drop and variable-height row content remain open.
 
 Tests cover transactional rejection and preserved models, parent/subtree structure, expand/collapse, a 10,000-node viewport and 1,000 deterministic expansion rebuilds compared with an independent ancestor scan. Routed keyboard/pointer tests run all four themes and verify multiple navigation events, disabled skipping, direct-child/parent behavior, expansion controls, typeahead/repeated letters, activation, manual selection and semantic hierarchy. Fractional-scroll tests verify measured row positions and reject overscan pointer targets. The same event suite builds with `CUI_TREE_BASE_ONLY`, links only core/base Tree and emits no draw commands. Strict C11 warnings, fully instrumented ASan/UBSan and existing CTest pass before submission. Build/distribution registration belongs to the integrator.
 
@@ -86,7 +86,9 @@ gallery for the file explorer and its copyable C example.
 ## Callback delivery
 
 Immediate C observers receive each applied change and row invocation during
-Tree submission. The retained bridge reports net selection and expansion after
+Tree submission. Immediate C can opt into typed
+[row context requests](TREE_EVENTS.md#request-row-context-actions). The retained
+bridge reports net selection and expansion after
 the step and can opt into recording each invocation. Python, JavaScript,
 TypeScript, Go and Rust can register change and activation handlers on the Tree.
 Retained C and all five bindings can read those records from the shared poll.

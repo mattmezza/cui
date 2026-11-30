@@ -64,6 +64,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_textarea.h"
 #include "cui/cui_time_field_v1.h"
 #include "cui/cui_toolbar.h"
+#include "cui/cui_tree_events.h"
 #include "cui/cui_video_controls.h"
 #include "cui/cui_virtual.h"
 #include <math.h>
@@ -3384,7 +3385,7 @@ static void table_loading(cui_context *context, const cui_theme *theme, void *us
 }
 static cui_tree_model *tree;
 static cui_tree_state tree_state;
-static cui_id tree_selected;
+static cui_id tree_selected, tree_context_node, tree_inspected;
 static cui_tree_node tree_nodes[6];
 static bool tree_expanded[6] = {true, true, false, false, false, false};
 static void gallery_tree_file(cui_context *context, const cui_theme *theme,
@@ -7724,13 +7725,55 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 43: {
-        cui_tree_present(ui, cui_id_from(ui, "tree"), &t, tree, &tree_state, &tree_selected,
-                         (cui_tree_options){.disabled = disabled,
-                                            .width = width - 48,
-                                            .height = 192,
-                                            .row_height = 32,
-                                            .dt = host_dt},
-                         (cui_tree_presentation){.content = gallery_tree_file});
+        cui_id id = cui_id_from(ui, "tree"), actions = cui_id_from(ui, "tree-actions");
+        cui_tree_interaction_result result =
+            cui_tree_present_interactions(ui, id, &t, tree, &tree_state, &tree_selected,
+                                          (cui_tree_options){.disabled = disabled,
+                                                             .width = width - 48,
+                                                             .height = 192,
+                                                             .row_height = 32,
+                                                             .dt = host_dt},
+                                          (cui_tree_presentation){.content = gallery_tree_file},
+                                          (cui_tree_interaction_handler){0});
+        if (result.context_count) {
+            tree_context_node = result.last_context.node_key;
+            cui_rect anchor =
+                result.last_context.has_anchor ? result.last_context.anchor : cui_bounds(ui, id);
+            cui_context_menu_open(ui, &context_menu, cui_focused(ui), anchor);
+        }
+        if (cui_button(ui, actions, &t, cui_string("File actions"), disabled)) {
+            tree_context_node = tree_selected ? tree_selected : tree_state.cursor;
+            cui_context_menu_open(ui, &context_menu, actions, cui_bounds(ui, actions));
+        }
+        if (context_menu.overlay.open) {
+            cui_id inspect = cui_id_from(ui, "tree-inspect"),
+                   select = cui_id_from(ui, "tree-select");
+            const cui_menu_entry entries[] = {{.id = inspect, .label = cui_string("Inspect entry")},
+                                              {.id = select, .label = cui_string("Select entry")}};
+            cui_id action = 0;
+            cui_id row = cui_tree_row_id(id, tree_context_node);
+            cui_str name = cui_string("File actions menu");
+            if (cui_base_menu_tree(ui, row, name, entries, 2, &action, &context_menu, disabled,
+                                   host_dt, false)) {
+                if (action == inspect)
+                    tree_inspected = tree_context_node;
+                else if (action == select)
+                    tree_selected = tree_context_node;
+                cui_invalidate(ui);
+            }
+            cui_menu_popup_paint(ui, &t, name, entries, 2, &context_menu, context_menu.anchor,
+                                 (cui_menu_tree_options){
+                                     .popup = {.viewport = {0, 0, width, height}, .width = 168}});
+        }
+        size_t inspected;
+        cui_tree_node entry;
+        if (cui_tree_node_index(tree, tree_inspected, &inspected) &&
+            cui_tree_get_node(tree, inspected, &entry)) {
+            static char status[80];
+            snprintf(status, sizeof status, "Inspected: %.*s", (int)entry.label.length,
+                     entry.label.data);
+            cui_label(ui, &t, cui_string(status));
+        }
         break;
     }
     case 32:

@@ -683,6 +683,10 @@ For icons and passive custom rows in immediate C, use `cui_tree_present` or
 and typeahead. The callback runs for submitted rows after reduction. The C
 file explorer is in `docs/TREE.md`, Compose a file tree row. Retained C and
 the language builders use the built-in label.
+Use `cui_tree_present_interactions` or `cui_tree_reduce_interactions` for
+optional synchronous row context requests and a copied frame result. Open an
+owner-managed menu after Tree submission. Read `docs/TREE_EVENTS.md`, Request
+row context actions. Retained C and the language builders omit this request.
 The shared C poll delivers the Tree's final selected Item before expansion
 changes in branch order. Historical handles and optional input evidence are
 copied. Python and JS/TS expose `tree-change` through the shared interaction

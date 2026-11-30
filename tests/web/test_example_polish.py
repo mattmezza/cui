@@ -44,10 +44,11 @@ def main():
             def semantic(name):
                 return next(s for s in semantics() if s['name'] == name)
 
-            def click(name):
+            def click(name, button='left'):
                 b = semantic(name)['b']
                 canvas = page.locator('canvas').bounding_box()
-                page.mouse.click(canvas['x'] + b[0] + b[2]/2, canvas['y'] + b[1] + b[3]/2)
+                page.mouse.click(canvas['x'] + b[0] + b[2]/2, canvas['y'] + b[1] + b[3]/2,
+                                 button=button)
 
             def text():
                 return page.evaluate('''()=>{const e=cuiGallery.exports,d=new TextDecoder();
@@ -201,6 +202,22 @@ def main():
             page.wait_for_function("""()=>document.querySelector(
                 '#accessible [role="treeitem"][aria-label="Ébauche.md"]'
             )?.getAttribute('aria-selected')==='true'""")
+
+            click('core.c', 'right')
+            wait_focused('Inspect entry')
+            assert draft.get_attribute('aria-selected') == 'true'
+            page.keyboard.press('Enter')
+            wait_text('Inspected: core.c')
+            wait_focused('Ébauche.md')
+            page.keyboard.press('Shift+F10')
+            wait_focused('Inspect entry')
+            page.keyboard.press('Enter')
+            wait_text('Inspected: Ébauche.md')
+            wait_focused('Ébauche.md')
+            page.keyboard.press('ContextMenu')
+            wait_focused('Inspect entry')
+            page.keyboard.press('Escape')
+            wait_focused('Ébauche.md')
 
             story('Menu')
             click('Actions')

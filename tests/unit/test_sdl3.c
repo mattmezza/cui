@@ -472,7 +472,8 @@ static void navigation_tree_change(void *user, const cui_tree_selection_change *
     ++state->tree_changes;
 }
 
-static void navigation_frame(cui_sdl3 *sdl, cui_context *ui, navigation_test *state) {
+static cui_tree_interaction_result navigation_frame(cui_sdl3 *sdl, cui_context *ui,
+                                                    navigation_test *state) {
     assert(cui_sdl3_poll(sdl, ui) && cui_begin_frame(ui, 640, 480, .016f));
     cui_theme theme = cui_theme_light();
     const cui_choice_item list[] = {{11, cui_string("First"), false},
@@ -489,13 +490,15 @@ static void navigation_frame(cui_sdl3 *sdl, cui_context *ui, navigation_test *st
                &state->selected, &state->select, popup);
     cui_menu_tree(ui, 30, &theme, cui_string("Menu"), menu, 2, &state->action, &state->menu,
                   (cui_menu_tree_options){.popup = popup});
-    cui_tree_event_result tree = cui_tree_events(
+    cui_tree_interaction_result tree = cui_tree_present_interactions(
         ui, 40, &theme, state->tree, &state->tree_state, &state->tree_selected,
-        (cui_tree_options){.dt = .016f, .height = 80},
-        (cui_tree_handler){.on_selection_change = navigation_tree_change, .user = state});
-    assert(!tree.activation_count);
+        (cui_tree_options){.dt = .016f, .height = 80}, (cui_tree_presentation){0},
+        (cui_tree_interaction_handler){
+            .events = {.on_selection_change = navigation_tree_change, .user = state}});
+    assert(!tree.events.activation_count);
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
+    return tree;
 }
 
 static void queue_sdl_key(Uint32 type, SDL_Keycode key, SDL_Keymod mod, SDL_Scancode scancode) {
@@ -570,6 +573,16 @@ static void navigation_typeahead(cui_sdl3 *sdl) {
     navigation_frame(sdl, ui, &state);
     assert(state.tree_changes == 1 && state.tree_selected == 2 &&
            cui_focused(ui) == cui_tree_row_id(40, 2));
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_F10, SDL_KMOD_LSHIFT, SDL_SCANCODE_F10);
+    cui_tree_interaction_result context = navigation_frame(sdl, ui, &state);
+    assert(context.context_count == 1 && context.last_context.key == CUI_KEY_F10 &&
+           context.last_context.modifiers == CUI_MOD_SHIFT && context.last_context.node_key == 2);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_APPLICATION, SDL_KMOD_NONE, SDL_SCANCODE_APPLICATION);
+    context = navigation_frame(sdl, ui, &state);
+    assert(context.context_count == 1 && context.last_context.key == CUI_KEY_CONTEXT_MENU &&
+           context.last_context.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD &&
+           context.last_context.node_key == 2 && state.tree_selected == 2 &&
+           state.tree_changes == 1);
     cui_tree_destroy(state.tree);
 
     char value[16] = "";

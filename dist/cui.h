@@ -173,6 +173,8 @@ typedef enum {
     CUI_KEY_9,
     CUI_KEY_LEFT_BRACKET,
     CUI_KEY_RIGHT_BRACKET,
+    CUI_KEY_F10,
+    CUI_KEY_CONTEXT_MENU,
 } cui_key;
 /* ASCII shortcut identity, independent of text/IME input. Letters normalize to
  * uppercase; unsupported characters/keys map to NONE/zero. */

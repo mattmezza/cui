@@ -71,6 +71,54 @@ still apply; observer callbacks cannot edit the borrowed model or expanded array
 Toggle-origin activation evidence, when available, retains its toggle ID; Left/Right
 navigation has actual keyboard/index evidence without manufactured activation.
 
+## Request row context actions
+
+Use `cui_tree_present_interactions` for a styled Tree or
+`cui_tree_reduce_interactions` before custom layout and `cui_tree_submit`.
+Both opt into row context requests and expose the existing observers through
+`cui_tree_interaction_handler.events`.
+
+Tree recognizes a secondary pointer press, the Menu key, and Shift+F10.
+The pointer targets the routed row, including its branch control. The keyboard
+targets the focused row and follows navigation earlier in the same frame. SDL3
+and the WASM host translate both shortcuts. Repeat, IME composition and
+preferred character input suppress the shortcuts. Disabled or inert rows,
+clipped pointer targets and events already consumed elsewhere emit no request.
+
+`on_context_request` runs synchronously at the corresponding input index. Its
+pointer-free payload can be copied. `context_count` and `last_context` also work
+without a callback. Metadata reports REQUEST and the source, frame and event
+index. Pointer fields preserve the input sample, and keyboard fields preserve
+the actual key and modifiers. The context request leaves selection, expansion,
+focus and cursor alone. Tree consumes an admitted press whether the application
+uses the request or ignores it. The host still owns system and browser menus.
+
+Open a separate menu after Tree submission. Retain its `cui_menu_tree_state`
+and the target node key. `anchor` is either a point at the press or a row
+rectangle from the last completed layout. `has_anchor` can be false after
+navigation exposes a previously unpainted row. An application can use the Tree
+or its actions button as a fallback anchor.
+
+```c
+cui_tree_interaction_result result = cui_tree_present_interactions(
+    ui, tree_id, theme, model, state, selected, options, presentation,
+    (cui_tree_interaction_handler){0});
+if (result.context_count) {
+    menu_key = result.last_context.node_key;
+    cui_rect anchor = result.last_context.has_anchor ? result.last_context.anchor
+                                                     : cui_bounds(ui, tree_id);
+    cui_context_menu_open(ui, &file_menu, cui_focused(ui), anchor);
+}
+```
+
+Reduce and paint the open menu with `cui_base_menu_tree` and
+`cui_menu_popup_paint`. Resolve the target by its stable key when executing an
+action if the model can change while the menu is open. The Tree gallery's
+copyable C example includes this menu composition. Its File actions button
+opens the same commands for the selected entry via touch or assistive technology.
+Retained C, the language builders, and long-press gestures remain open for
+row context requests.
+
 ## Row activation
 
 Set `handler.on_activate` for `cui_tree_activation`. Each existing row-invocation

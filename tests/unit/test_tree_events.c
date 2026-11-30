@@ -674,6 +674,160 @@ static void decorated_rows(void) {
     done(f);
 }
 
+typedef struct {
+    fixture input;
+    cui_tree_context_request records[4];
+    size_t count;
+} tree_context_fixture;
+
+static void context_requested(void *user, const cui_tree_context_request *request) {
+    tree_context_fixture *f = user;
+    assert(f->count < 4 && request->event.kind == CUI_COMPONENT_EVENT_REQUEST &&
+           request->event.target == 10);
+    assert(cui_event_consumed(f->input.ui, request->event.event_index));
+    assert(!(request->event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    f->records[f->count++] = *request;
+    f->input.order[f->input.order_count++] = 'C';
+}
+
+static cui_tree_interaction_result context_frame(tree_context_fixture *test, bool observe) {
+    fixture *f = &test->input;
+    f->order_count = test->count = 0;
+    assert(cui_begin_frame(f->ui, 500, 300, .016f));
+    cui_begin_box(f->ui, 1000, (cui_box){.layout_only = f->passive, .inert = f->inert});
+    if (f->consume)
+        assert(cui_consume_event(f->ui, 0));
+    cui_theme theme = cui_theme_light();
+    cui_tree_interaction_result result = cui_tree_present_interactions(
+        f->ui, 10, &theme, f->model, &f->state, &f->selected, f->options,
+        (cui_tree_presentation){0},
+        (cui_tree_interaction_handler){
+            .events = {.on_selection_change = selected, .on_activate = activated, .user = f},
+            .on_context_request = observe ? context_requested : NULL,
+            .user = test});
+    cui_end_box(f->ui);
+    f->draw = cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK && result.events.result.error == CUI_TREE_OK);
+    return result;
+}
+
+static void tree_context_key(fixture *f, cui_key key, unsigned modifiers, bool repeat,
+                             bool composing, bool prefer_text) {
+    assert(cui_queue_event(f->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                              .key = key,
+                                              .modifiers = modifiers,
+                                              .repeat = repeat,
+                                              .ime_composing = composing,
+                                              .prefer_character_input = prefer_text}));
+}
+
+static void tree_context_requests(void) {
+    tree_context_fixture test = {0};
+    fixture *f = &test.input;
+    init(f, false, false);
+    cui_id root = cui_tree_row_id(10, 1), alpha = cui_tree_row_id(10, 2);
+    cui_rect beta = cui_bounds(f->ui, cui_tree_row_id(10, 4));
+    cui_event press = {.type = CUI_EVENT_POINTER_DOWN,
+                       .x = beta.x + beta.w / 2,
+                       .y = beta.y + beta.h / 2,
+                       .pointer_type = CUI_POINTER_PEN,
+                       .pointer_button = CUI_POINTER_SECONDARY,
+                       .pointer_id = 22,
+                       .pointer_device = 5,
+                       .click_count = 1};
+    cui_event release = press;
+    release.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(f->ui, press) && cui_queue_event(f->ui, release));
+    key(f, CUI_KEY_DOWN);
+    tree_context_key(f, CUI_KEY_F10, CUI_MOD_SHIFT, false, false, false);
+    tree_context_key(f, CUI_KEY_CONTEXT_MENU, 0, false, false, false);
+    tree_context_key(f, CUI_KEY_F10, 0, false, false, false);
+    tree_context_key(f, CUI_KEY_F10, CUI_MOD_SHIFT | CUI_MOD_ALT, false, false, false);
+    tree_context_key(f, CUI_KEY_CONTEXT_MENU, 0, true, false, false);
+    tree_context_key(f, CUI_KEY_CONTEXT_MENU, 0, false, true, false);
+    tree_context_key(f, CUI_KEY_CONTEXT_MENU, 0, false, false, true);
+    cui_tree_interaction_result result = context_frame(&test, true);
+    assert(result.context_count == 3 && test.count == 3 && !result.events.activation_count);
+    assert(f->order_count == 4 && !memcmp(f->order, "CSCC", 4));
+    assert(f->selected == 2 && f->state.cursor == 2 && cui_focused(f->ui) == alpha);
+    assert(!result.events.result.expansion_changed && result.events.selection_count == 1);
+    const cui_tree_context_request *pointer = &test.records[0], *key_request = &test.records[1];
+    assert(pointer->node_key == 4 && pointer->node_index == 3 && pointer->has_anchor &&
+           pointer->anchor.x == press.x && pointer->anchor.y == press.y &&
+           pointer->pointer_type == CUI_POINTER_PEN && pointer->pointer_device == 5 &&
+           pointer->pointer_id == 22 && pointer->click_count == 1);
+    assert(pointer->event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER &&
+           pointer->event.event_index == 0);
+    assert(key_request->event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD &&
+           key_request->event.event_index == 3 && key_request->node_key == 2 &&
+           key_request->row_id == alpha && key_request->has_anchor && key_request->anchor.h == 32 &&
+           key_request->key == CUI_KEY_F10 && key_request->modifiers == CUI_MOD_SHIFT);
+    assert(result.last_context.event.event_index == 4 && result.last_context.node_key == 2 &&
+           result.last_context.key == CUI_KEY_CONTEXT_MENU);
+    assert(!cui_event_consumed(f->ui, 1));
+    for (size_t i = 5; i < 10; ++i)
+        assert(!cui_event_consumed(f->ui, i));
+
+    /* Results still report an admitted request when there is no observer. */
+    cui_focus(f->ui, root);
+    tree_context_key(f, CUI_KEY_CONTEXT_MENU, 0, false, false, false);
+    result = context_frame(&test, false);
+    assert(result.context_count == 1 && !test.count && result.last_context.node_key == 1);
+    assert(cui_event_consumed(f->ui, 0) && f->selected == 2 && cui_focused(f->ui) == root);
+    assert(!result.events.result.activated && !result.events.result.selection_changed);
+
+    cui_rect disabled = cui_bounds(f->ui, cui_tree_row_id(10, 3));
+    cui_event disabled_press = press;
+    disabled_press.x = disabled.x + disabled.w / 2;
+    disabled_press.y = disabled.y + disabled.h / 2;
+    assert(cui_queue_event(f->ui, disabled_press));
+    assert(!context_frame(&test, true).context_count && !cui_event_consumed(f->ui, 0));
+
+    tree_context_key(f, CUI_KEY_CONTEXT_MENU, 0, false, false, false);
+    frame(f, true);
+    assert(!cui_event_consumed(f->ui, 0)); /* The legacy call still owns no context input. */
+
+    f->consume = true;
+    assert(cui_queue_event(f->ui, press));
+    assert(!context_frame(&test, true).context_count);
+    f->consume = false;
+    f->inert = true;
+    assert(cui_queue_event(f->ui, press));
+    assert(!context_frame(&test, true).context_count && !cui_event_consumed(f->ui, 0));
+    f->inert = false;
+    context_frame(&test, true);
+    f->passive = true;
+    assert(cui_queue_event(f->ui, press));
+    assert(!context_frame(&test, true).context_count && !cui_event_consumed(f->ui, 0));
+    f->passive = false;
+    context_frame(&test, true);
+    f->options.disabled = true;
+    assert(cui_queue_event(f->ui, press));
+    assert(!context_frame(&test, true).context_count && !cui_event_consumed(f->ui, 0));
+    f->options.disabled = false;
+    f->options.height = 64;
+    f->options.overscan = 2;
+    context_frame(&test, true);
+    assert(cui_queue_event(f->ui, press));
+    assert(!context_frame(&test, true).context_count && !cui_event_consumed(f->ui, 0));
+
+    /* End can target a row before its first appearance in the virtual window. */
+    f->options.height = 32;
+    f->options.overscan = 0;
+    context_frame(&test, true);
+    cui_focus(f->ui, root);
+    key(f, CUI_KEY_END);
+    tree_context_key(f, CUI_KEY_F10, CUI_MOD_SHIFT, false, false, false);
+    cui_tree_context_request copied_pointer = *pointer;
+    result = context_frame(&test, true);
+    assert(result.context_count == 1 && result.last_context.node_key == 5 &&
+           !result.last_context.has_anchor && f->selected == 5);
+    assert(f->order_count == 2 && !memcmp(f->order, "SC", 2));
+
+    done(f);
+    assert(copied_pointer.node_key == 4 && copied_pointer.pointer_id == 22);
+}
+
 int main(void) {
     localized_typeahead(false);
     localized_typeahead(true);
@@ -692,5 +846,6 @@ int main(void) {
     accessibility_focus_and_invoke_order();
     stable_keys();
     decorated_rows();
+    tree_context_requests();
     return 0;
 }

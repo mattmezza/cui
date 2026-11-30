@@ -187,6 +187,11 @@ static cui_key key(SDL_Keycode k) {
         return CUI_KEY_PAGEUP;
     case SDLK_PAGEDOWN:
         return CUI_KEY_PAGEDOWN;
+    case SDLK_F10:
+        return CUI_KEY_F10;
+    case SDLK_APPLICATION:
+    case SDLK_MENU:
+        return CUI_KEY_CONTEXT_MENU;
     default:
         return k <= 127 ? cui_key_from_character((char)k) : CUI_KEY_NONE;
     }

@@ -289,7 +289,7 @@ def tabs_reordering(audit):
     page.wait_for_function('!document.querySelector("#snippet").textContent.includes("apply_workspace_tab_move")')
 
 
-def tree_accessibility(audit):
+def tree_accessibility(audit, touch):
     audit.route('Tree')
     page = audit.page
     mirror = page.locator('#accessible')
@@ -299,6 +299,7 @@ def tree_accessibility(audit):
     branch.evaluate('e=>e.focus()')
     page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=target['i'])
     assert branch.get_attribute('aria-selected') == 'false'
+
     assert leaf.get_attribute('aria-selected') == 'false'
     leaf.evaluate('e=>e.click()')
     page.wait_for_function('''()=>document.querySelector(
@@ -318,6 +319,15 @@ def tree_accessibility(audit):
         '#accessible [role="treeitem"][aria-label="base.c"]'
     )?.getAttribute('aria-selected')==='true' ''')
     assert branch.get_attribute('aria-selected') == 'false'
+
+    if touch:
+        press(audit, audit.target('File actions', 1), touch)
+    else:
+        mirror.get_by_role('button', name='File actions', exact=True).evaluate('e=>e.click()')
+    modal(audit, True)
+    press(audit, audit.target('Inspect entry', 16), touch)
+    modal(audit, False)
+    drawn_label(audit, 'Inspected: base.c')
 
 
 def data_table_accessibility(audit):
@@ -397,7 +407,7 @@ def main():
                     if not touch:
                         tabs_reordering(audit)
                         print('PASS Tabs pointer and keyboard reorder, stable selection and copyable C', flush=True)
-                    tree_accessibility(audit)
+                    tree_accessibility(audit, touch)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS Tree accessibility focus, exact row and branch actions touch={touch}', flush=True)

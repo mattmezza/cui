@@ -2562,6 +2562,30 @@ cui_bridge_create_with_window_options(const cui_bridge_options *, const cui_brid
  * reports SDL's hidden flag, not occlusion/minimization or synchronous OS mapping. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_window_visible(cui_bridge_app *, uint32_t);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_window_visible(cui_bridge_app *, uint32_t *);
+enum {
+    CUI_BRIDGE_WINDOW_CLOSE_NATIVE_V1 = 1,
+    CUI_BRIDGE_WINDOW_CLOSE_PLATFORM_QUIT_V1,
+    CUI_BRIDGE_WINDOW_CLOSE_HOST_ACTION_V1
+};
+typedef struct {
+    uint64_t request_id;
+    uint32_t reason, reserved;
+} cui_bridge_window_close_request_v1;
+/* Native SDL owner thread, between steps or in the after-frame callback. The
+ * default closes directly. Enable with 1 to keep one pending request outside
+ * the component event queue. Get requires the exact record size and leaves
+ * output intact on failure. EMPTY means no decision is pending. Repeated
+ * attempts coalesce. Resolve with allow=0 to continue or 1 to close. A stale
+ * ID, disabling while pending or unavailable guard storage returns
+ * INVALID_STATE. CLOSED means approval has already taken effect. Headless
+ * returns BACKEND_UNAVAILABLE. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_window_close_guard_v1(cui_bridge_app *,
+                                                                      uint32_t enabled);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_get_window_close_request_v1(
+    cui_bridge_app *, uint32_t out_size, cui_bridge_window_close_request_v1 *out);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_resolve_window_close_request_v1(cui_bridge_app *,
+                                                                            uint64_t request_id,
+                                                                            uint32_t allow);
 /* Set between steps on the owning thread. Applies to the app's shared in-app
  * notification stack from the next step, including already open cards. 1 selects
  * wrapped cards with a dedicated Close target before hover; 0 restores the

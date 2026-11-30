@@ -1957,6 +1957,15 @@ if(TARGET cui_sdl3)
  target_link_libraries(test_bridge_window_visibility_sdl PRIVATE cui_bridge cui_sdl3_dependency)
  cui_warnings(test_bridge_window_visibility_sdl)
  if(CUI_BRIDGE_NATIVE_TESTS)
+  add_executable(test_bridge_window_close_guard_sdl
+   ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_window_close_guard_sdl.c)
+  target_link_libraries(test_bridge_window_close_guard_sdl PRIVATE cui_bridge cui_sdl3_dependency)
+  cui_warnings(test_bridge_window_close_guard_sdl)
+  foreach(mode IN ITEMS manual callback)
+   add_test(NAME bridge_window_close_guard_${mode} COMMAND ${CMAKE_COMMAND} -E env
+    CUI_TEST_FONT=${CUI_TEST_FONT} $<TARGET_FILE:test_bridge_window_close_guard_sdl> ${mode})
+   set_tests_properties(bridge_window_close_guard_${mode} PROPERTIES TIMEOUT 15)
+  endforeach()
   add_test(NAME bridge_window_visibility_sdl COMMAND ${CMAKE_COMMAND} -E env CUI_TEST_FONT=${CUI_TEST_FONT} $<TARGET_FILE:test_bridge_window_visibility_sdl>)
   add_test(NAME bridge_python_window_visibility COMMAND ${CMAKE_COMMAND} -E env
    PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>

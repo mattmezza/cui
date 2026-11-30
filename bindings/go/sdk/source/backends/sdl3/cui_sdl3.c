@@ -62,10 +62,82 @@ struct cui_sdl3 {
     SDL_Cursor *cursors[CUI_CURSOR_HELP + 1];
     bool v2_busy, v2_faulted;
     uint8_t pointer_modifiers;
-    bool timed_frame;
+    bool timed_frame, close_guard;
 };
 static bool sdl_v2_blocked(const cui_sdl3 *s) {
     return s && (s->v2_busy || s->v2_faulted);
+}
+typedef struct {
+    uint64_t sequence;
+    cui_sdl3_close_reason_v1 pending_reason;
+} window_close_state;
+/* Keep optional state in the window's owned properties. This preserves the
+ * constructor allocation size and the existing layout of the default host. */
+static const char window_close_property[] = "cui.sdl3.window_close";
+static window_close_state *get_window_close_state(const cui_sdl3 *s) {
+    return SDL_GetPointerProperty(SDL_GetWindowProperties(s->window), window_close_property, NULL);
+}
+static void SDLCALL free_window_close_state(void *unused, void *value) {
+    (void)unused;
+    free(value);
+}
+bool cui_sdl3_set_close_guard_v1(cui_sdl3 *s, bool enabled) {
+    if (!s || sdl_v2_blocked(s) || s->quit)
+        return false;
+    if (s->close_guard == enabled)
+        return true;
+    window_close_state *close = get_window_close_state(s);
+    if (!enabled && (!close || close->pending_reason))
+        return false;
+    if (!close) {
+        SDL_PropertiesID props = SDL_GetWindowProperties(s->window);
+        if (!props)
+            return false;
+        close = calloc(1, sizeof(*close));
+        if (!close || !SDL_SetPointerPropertyWithCleanup(props, window_close_property, close,
+                                                         free_window_close_state, NULL))
+            return false;
+    }
+    s->close_guard = enabled;
+    return true;
+}
+bool cui_sdl3_get_close_request_v1(const cui_sdl3 *s, cui_sdl3_close_request_v1 *out) {
+    if (!s || s->v2_busy || !out || !s->close_guard)
+        return false;
+    const window_close_state *close = get_window_close_state(s);
+    if (!close || !close->pending_reason)
+        return false;
+    *out = (cui_sdl3_close_request_v1){close->sequence, close->pending_reason};
+    return true;
+}
+bool cui_sdl3_resolve_close_request_v1(cui_sdl3 *s, uint64_t request_id, bool allow) {
+    if (!s || sdl_v2_blocked(s) || !request_id || !s->close_guard)
+        return false;
+    window_close_state *close = get_window_close_state(s);
+    if (!close || !close->pending_reason || request_id != close->sequence)
+        return false;
+    close->pending_reason = 0;
+    if (allow)
+        s->quit = true;
+    return true;
+}
+static bool request_close(cui_sdl3 *s, cui_context *ui, cui_sdl3_close_reason_v1 reason) {
+    if (!s->close_guard) {
+        s->quit = true;
+        return true;
+    }
+    window_close_state *close = get_window_close_state(s);
+    if (!close)
+        return false;
+    if (close->pending_reason)
+        return true;
+    if (s->quit || close->sequence == UINT64_MAX)
+        return false;
+    ++close->sequence;
+    close->pending_reason = reason;
+    if (ui)
+        cui_invalidate(ui);
+    return true;
 }
 static cui_system_appearance system_appearance(void) {
     switch (SDL_GetSystemTheme()) {
@@ -322,8 +394,12 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
             send = false;
             break;
         case SDL_EVENT_QUIT:
+            (void)request_close(s, ui, CUI_SDL3_CLOSE_PLATFORM_QUIT_V1);
+            send = false;
+            break;
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-            s->quit = true;
+            if (target == s->window || !s->close_guard)
+                (void)request_close(s, ui, CUI_SDL3_CLOSE_NATIVE_WINDOW_V1);
             send = false;
             break;
         case SDL_EVENT_FINGER_DOWN:
@@ -1507,8 +1583,7 @@ static bool cui_sdl3_window_perform(void *user, cui_window_action action, float 
     case CUI_WINDOW_TITLEBAR_DOUBLE_CLICK:
         return info.maximized ? SDL_RestoreWindow(s->window) : SDL_MaximizeWindow(s->window);
     case CUI_WINDOW_CLOSE:
-        s->quit = true;
-        return true;
+        return request_close(s, NULL, CUI_SDL3_CLOSE_HOST_ACTION_V1);
     default:
         return false;
     }
@@ -1651,6 +1726,8 @@ static SDL_AppResult SDLCALL app_frame(void *state) {
     callback_app *app = state;
     if (!SDL_IsMainThread() || app->iterating || sdl_v2_blocked(app->host))
         return SDL_APP_CONTINUE;
+    if (app->host->close_guard && app->host->quit)
+        return SDL_APP_SUCCESS;
     app->iterating = true;
     stop_redraw_wake(app);
     flush_motion(app->host, app->ui);
@@ -1661,6 +1738,8 @@ static SDL_AppResult SDLCALL app_frame(void *state) {
     app->iterating = false;
     if (result)
         return result < 0 ? SDL_APP_FAILURE : SDL_APP_SUCCESS;
+    if (app->host->close_guard && app->host->quit)
+        return SDL_APP_SUCCESS;
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, callback_rate(app));
     return SDL_APP_CONTINUE;
 }

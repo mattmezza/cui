@@ -137,8 +137,85 @@ Use `cui_root_render_with_notification_events` to add the typed activation
 observer alongside completed close.
 [Notification event examples](STATUS_COMPONENTS.md#observe-activations-in-c)
 
+## Confirm before closing a native window
+
+In an SDL_Renderer app, enable the guard once on the owning UI thread before
+calling `cui_bridge_run` or starting your `cui_bridge_step` loop.
+
+```c
+cui_bridge_status status = cui_bridge_set_window_close_guard_v1(app, 1);
+/* Handle a setup error before entering the loop. */
+```
+
+In the after-frame callback or between manual steps, check for a request.
+Remember its ID when you open your confirmation Dialog. Check again only
+after the Dialog has finished, or while no decision is in progress.
+
+```c
+if (pending_close_id == 0) {
+    cui_bridge_window_close_request_v1 request;
+    status = cui_bridge_get_window_close_request_v1(app, sizeof request, &request);
+    if (status == CUI_BRIDGE_OK) {
+        status = cui_bridge_set_open(app, confirm_dialog, 1);
+        if (status == CUI_BRIDGE_OK)
+            pending_close_id = request.request_id;
+    }
+    /* EMPTY means there is no pending decision. Handle other errors. */
+}
+```
+
+On the Dialog's completed Close notification, pass its outcome to the host.
+A cancel button or Escape keeps the window open.
+
+```c
+uint32_t discard = event.payload.surface_result == CUI_BRIDGE_SURFACE_ACCEPTED;
+status = cui_bridge_resolve_window_close_request_v1(app, pending_close_id, discard);
+if (status == CUI_BRIDGE_OK) {
+    pending_close_id = 0;
+    if (discard)
+        return CUI_BRIDGE_CLOSED; /* In an after-frame callback. */
+}
+```
+
+The record is copied, with its ID scoped to that window. Repeated requests
+keep the first cause and ID until resolution. `NATIVE` identifies a window
+manager close, `PLATFORM_QUIT` identifies an SDL quit event, and
+`HOST_ACTION` identifies the portable window host's Close action. This state
+has its own slot even when the component queue is full. Decline keeps the
+app live and lets the next attempt obtain a new ID. A stale ID or trying
+to disable the guard with a pending decision returns `INVALID_STATE`.
+The first enable may allocate one small record. The SDL window owns it and
+releases it on destruction. The ID sequence persists if the guard is
+disabled and enabled again.
+After approval, a manual step returns `CLOSED` and the app still owns
+destruction. The callback loop releases its native window in the ordinary
+quit path after the callback returns.
+
+With an immediate C SDL host, use `cui_sdl3_set_close_guard_v1`,
+`cui_sdl3_get_close_request_v1` and `cui_sdl3_resolve_close_request_v1`
+on the owning thread. A Root or other specific top-level node is optional
+in either API. By default a close still exits directly. The guard covers
+requests delivered to the SDL_Renderer host. Other adapters, foreign-language
+builders, forced termination and multi-window quit coordination are outside
+this contract.
+
+The [Dock workspace](../bindings/bridge/examples/dock_workspace.c) uses a
+single confirmation Dialog for both panel and window close requests. From
+the repository root, build and launch it with an installed font.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_REQUIRE_NATIVE=ON -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_dock_workspace_example
+./build/bridge_dock_workspace_example --native third_party/inter/Inter-Regular.otf
+```
+
 ## Base-only composition
 
 For Base-only composition, call `cui_base_root_render` with application content and optional facility callback. It has no dependency on a styled plugin. A host can install `cui_root_set_copy_hook` to copy its current selection on an unconsumed Ctrl/Cmd-C event. The callback retrieves selected text and writes to the host clipboard; Root does not infer selection from widgets. Input and Textarea consume their own copy events before this fallback runs.
 
-This covers the source Root's per-window state, registry snapshots, render stages, instance style precedence and automatic Sheet/Dialog/Notification mounting. The source's entity observation, deferred notifications, OS window helper, platform window chrome, global text-selection scope, tooltip/native-menu/touch-selection hosts, and copy selection layer remain unimplemented in this module. Applications currently drive frame scheduling and window lifecycle explicitly; completing those facilities remains part of the parity target. This root does not yet establish complete upstream parity.
+This covers the source Root's per-window state, registry snapshots, render
+stages, instance style precedence and automatic Sheet/Dialog/Notification
+mounting. The optional SDL_Renderer close guard lets an app decide when to
+honor a quit request. Broader window creation and chrome, entity observation,
+deferred notifications, shared text selection and copy, tooltip coordination,
+native menus and touch-selection hosts remain open.

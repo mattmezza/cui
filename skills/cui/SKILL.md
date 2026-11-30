@@ -1276,6 +1276,13 @@ callbacks are supported. Headless hidden/control requests fail unavailable.
 Sokol/SDL_GPU renderer hosts own creation policy. Linux private-Xvfb proof covers
 all five runtimes (TS compiled/executed), not other OS/window systems or hardware.
 
+To confirm an SDL_Renderer window close in C, enable
+`cui_bridge_set_window_close_guard_v1`, read the copied request after stepping,
+and resolve its ID after the Dialog closes. Duplicate attempts coalesce.
+Direct SDL adapter calls are available. See
+`docs/ROOT.md#confirm-before-closing-a-native-window` for owner-thread rules
+and the runnable workspace. Foreign builders omit the guard.
+
 For compound C shadow targeting, read `docs/COMPOUND_SHADOW_PARTS.md` and the
 component's authoritative header. Bubble, Message/MessageScroller, Notification
 and Attachment have typed part-ID getters. A valid identity is not a presence

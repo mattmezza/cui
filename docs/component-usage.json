@@ -2631,7 +2631,10 @@
         "cui_root_dialog_open_composed_v1",
         "cui_root_dialog_close_top",
         "cui_root_sheet_open_composed_v1",
-        "cui_root_dispose"
+        "cui_root_dispose",
+        "cui_bridge_set_window_close_guard_v1",
+        "cui_bridge_get_window_close_request_v1",
+        "cui_bridge_resolve_window_close_request_v1"
       ],
       "state_types": [
         "cui_root",
@@ -2641,7 +2644,7 @@
       ],
       "state_ownership": "Caller retains cui_root, plugin instance storage, registry and bound surface/notification storage.",
       "interaction": "cui_root_content_fn composes application content; cui_root_copy_fn handles copy; plugins have explicit lifecycle hooks.",
-      "usage": "Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_sheet_open_composed_v1 to mount a Sheet with fixed Header and Footer callbacks and the current viewport. Use cui_root_render_with_notification_events to receive admitted Notification activations and completed in-app closes.",
+      "usage": "Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_sheet_open_composed_v1 to mount a Sheet with fixed Header and Footer callbacks and the current viewport. Use cui_root_render_with_notification_events to receive admitted Notification activations and completed in-app closes. For an SDL_Renderer window, opt into cui_bridge_set_window_close_guard_v1 and resolve its copied close request after the app decides.",
       "docs": [
         "docs/ROOT.md"
       ],
@@ -2654,6 +2657,9 @@
       "scope": "styled frame component",
       "name": "Root View",
       "public_header": "include/cui/cui_root.h",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ],
       "composition": "application model + frame composition"
     },
     {

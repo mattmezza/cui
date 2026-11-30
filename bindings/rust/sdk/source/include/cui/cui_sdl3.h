@@ -28,6 +28,23 @@ cui_sdl3 *cui_sdl3_create_with_options(const char *title, int width, int height,
  * SDL hidden flag, not occlusion/minimization. Null backends return false. */
 bool cui_sdl3_set_visible(cui_sdl3 *backend, bool visible);
 bool cui_sdl3_is_visible(cui_sdl3 *backend);
+typedef enum {
+    CUI_SDL3_CLOSE_NATIVE_WINDOW_V1 = 1,
+    CUI_SDL3_CLOSE_PLATFORM_QUIT_V1,
+    CUI_SDL3_CLOSE_HOST_ACTION_V1
+} cui_sdl3_close_reason_v1;
+typedef struct {
+    uint64_t request_id;
+    cui_sdl3_close_reason_v1 reason;
+} cui_sdl3_close_request_v1;
+/* Main-thread opt-in. A pending request prevents disabling the guard. Get
+ * copies the current request without consuming it and preserves output on
+ * failure. Repeated attempts retain the first cause and ID. Resolve once
+ * using that ID. Decline keeps the host live. Approval ends the poll/callback
+ * loop without disposing the host during resolution. */
+bool cui_sdl3_set_close_guard_v1(cui_sdl3 *backend, bool enabled);
+bool cui_sdl3_get_close_request_v1(const cui_sdl3 *backend, cui_sdl3_close_request_v1 *out);
+bool cui_sdl3_resolve_close_request_v1(cui_sdl3 *backend, uint64_t request_id, bool allow);
 void cui_sdl3_destroy(cui_sdl3 *backend);
 /* Main-thread copied system-theme snapshot. Initial query revision is 1; poll
  * observes SDL notifications and invalidates Core. Revision saturates at UINT64_MAX.
@@ -108,7 +125,8 @@ cui_sdl3_cache_stats cui_sdl3_glyph_cache_stats(cui_sdl3 *backend);
  * Native input dispatch remains cui_sdl3_poll(); no IME composition capability.
  */
 cui_platform cui_sdl3_clipboard_interface(cui_sdl3 *backend);
-/* Window actions are deferred by the OS; close requests stop the next poll.
+/* Window actions are deferred by the OS. Without a guard, Close stops the
+ * next poll. With a guard, Close creates or coalesces a request synchronously.
  * Native move/system-menu dispatch is not available through this interface. */
 cui_window_host cui_sdl3_window_interface(cui_sdl3 *backend);
 bool cui_sdl3_set_decorated(cui_sdl3 *backend, bool decorated);

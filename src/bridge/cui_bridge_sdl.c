@@ -266,3 +266,39 @@ cui_bridge_status cui_bridge_native_get_window_visible(cui_bridge_app *app, uint
     *visible = cui_sdl3_is_visible(native->host) ? 1u : 0u;
     return CUI_BRIDGE_OK;
 }
+
+_Static_assert((int)CUI_SDL3_CLOSE_NATIVE_WINDOW_V1 == (int)CUI_BRIDGE_WINDOW_CLOSE_NATIVE_V1 &&
+                   (int)CUI_SDL3_CLOSE_PLATFORM_QUIT_V1 ==
+                       (int)CUI_BRIDGE_WINDOW_CLOSE_PLATFORM_QUIT_V1 &&
+                   (int)CUI_SDL3_CLOSE_HOST_ACTION_V1 ==
+                       (int)CUI_BRIDGE_WINDOW_CLOSE_HOST_ACTION_V1,
+               "SDL and bridge close causes must agree");
+cui_bridge_status cui_bridge_native_set_window_close_guard(cui_bridge_app *app, bool enabled) {
+    bridge_native *native = app->native;
+    if (!native || !native->host)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    return cui_sdl3_set_close_guard_v1(native->host, enabled) ? CUI_BRIDGE_OK
+                                                              : CUI_BRIDGE_INVALID_STATE;
+}
+cui_bridge_status
+cui_bridge_native_get_window_close_request(cui_bridge_app *app,
+                                           cui_bridge_window_close_request_v1 *out) {
+    bridge_native *native = app->native;
+    if (!native || !native->host)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    cui_sdl3_close_request_v1 request;
+    if (!cui_sdl3_get_close_request_v1(native->host, &request))
+        return CUI_BRIDGE_EMPTY;
+    *out = (cui_bridge_window_close_request_v1){.request_id = request.request_id,
+                                                .reason = (uint32_t)request.reason};
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_native_resolve_window_close_request(cui_bridge_app *app,
+                                                                 uint64_t request_id, bool allow) {
+    bridge_native *native = app->native;
+    if (!native || !native->host)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    return cui_sdl3_resolve_close_request_v1(native->host, request_id, allow)
+               ? CUI_BRIDGE_OK
+               : CUI_BRIDGE_INVALID_STATE;
+}

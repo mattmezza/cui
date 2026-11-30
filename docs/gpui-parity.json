@@ -9314,6 +9314,7 @@
       "tests": [
         "tests/unit/test_root_dialog_composition.c",
         "tests/unit/test_root.c",
+        "bindings/bridge/tests/test_bridge_window_close_guard_sdl.c",
         "tests/web/test_root_notifications.py"
       ],
       "status": "tested",
@@ -9367,6 +9368,16 @@
             "docs/ROOT.md"
           ],
           "scope": "Opt-in immediate C Root submission, isolated touch Review and Close, and deadline-driven gallery frames. Retained authoring does not expose these options."
+        },
+        {
+          "name": "native window close confirmation on SDL_Renderer",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_window_close_guard_sdl.c",
+            "tests/unit/test_sdl3.c",
+            "docs/ROOT.md"
+          ],
+          "scope": "The owning native app can opt into a copied pending close request from the window manager, SDL quit or the portable host action. Private Linux display checks cover polling and callback loops, a Dialog with Escape and Discard decisions, duplicate attempts, stale IDs, a full component queue and the default behavior. Wider host services, physical environments and language builders remain open."
         },
         {
           "name": "complete styled window services and host lifecycle parity",

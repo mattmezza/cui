@@ -407,4 +407,8 @@ cui_bridge_status cui_bridge_native_clipboard_set(cui_bridge_app *, cui_str);
 cui_bridge_status cui_bridge_native_clipboard_get(cui_bridge_app *, char *, uint32_t, uint32_t *);
 cui_bridge_status cui_bridge_native_set_window_visible(cui_bridge_app *, uint32_t);
 cui_bridge_status cui_bridge_native_get_window_visible(cui_bridge_app *, uint32_t *);
+cui_bridge_status cui_bridge_native_set_window_close_guard(cui_bridge_app *, bool);
+cui_bridge_status cui_bridge_native_get_window_close_request(cui_bridge_app *,
+                                                             cui_bridge_window_close_request_v1 *);
+cui_bridge_status cui_bridge_native_resolve_window_close_request(cui_bridge_app *, uint64_t, bool);
 #endif

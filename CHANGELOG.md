@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- SDL_Renderer and retained C apps can defer a window close or quit request
+  until their own confirmation completes. The Dock workspace keeps its
+  window open until the user discards changes. Existing apps close directly.
+
 - Retained C Dock toolbars accept Input, Select and Combobox. The workspace
   example renames a tab on Enter and filters Activity. Moving or hiding a
   toolbar retires its popup and preserves committed values.

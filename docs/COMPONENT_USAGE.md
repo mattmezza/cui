@@ -1045,7 +1045,7 @@ API: `cui_resizable_state_init`, `cui_resizable`, `cui_resizable_observe`, `cui_
 
 **Interaction:** cui_root_content_fn composes application content; cui_root_copy_fn handles copy; plugins have explicit lifecycle hooks.
 
-**Usage:** Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_sheet_open_composed_v1 to mount a Sheet with fixed Header and Footer callbacks and the current viewport. Use cui_root_render_with_notification_events to receive admitted Notification activations and completed in-app closes.
+**Usage:** Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_sheet_open_composed_v1 to mount a Sheet with fixed Header and Footer callbacks and the current viewport. Use cui_root_render_with_notification_events to receive admitted Notification activations and completed in-app closes. For an SDL_Renderer window, opt into cui_bridge_set_window_close_guard_v1 and resolve its copied close request after the app decides.
 
 API: `cui_root_init`, `cui_root_render`, `cui_root_render_with_notification_events`, `cui_root_sheet_open_composed_v1` and `cui_root_dispose`. [Public header](../include/cui/cui_root.h); [guide](ROOT.md).
 

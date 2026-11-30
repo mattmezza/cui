@@ -975,6 +975,15 @@ int main(int argc, char **argv) {
     navigation_typeahead(s);
     time_field_ime(s, false);
     time_field_ime(s, true);
+    cui_sdl3_close_request_v1 close;
+    assert(cui_sdl3_set_close_guard_v1(s, true));
+    assert(window.perform(window.user, CUI_WINDOW_CLOSE, 0, 0));
+    assert(cui_sdl3_get_close_request_v1(s, &close) && close.request_id &&
+           close.reason == CUI_SDL3_CLOSE_HOST_ACTION_V1);
+    assert(cui_sdl3_poll(s, ui));
+    assert(cui_sdl3_resolve_close_request_v1(s, close.request_id, false));
+    assert(!cui_sdl3_get_close_request_v1(s, &close));
+    assert(cui_sdl3_set_close_guard_v1(s, false));
     assert(window.perform(window.user, CUI_WINDOW_CLOSE, 0, 0));
     assert(!cui_sdl3_poll(s, ui));
     cui_destroy(ui);

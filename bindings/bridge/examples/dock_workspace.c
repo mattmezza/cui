@@ -13,8 +13,9 @@ typedef struct {
     cui_bridge_node activity_filter, mentions, activity_status;
     bool overview_renamed;
     cui_bridge_node close_dialog, keep_button, discard_button, pending_close;
+    uint64_t pending_window_close;
     unsigned sequence, refreshes;
-    bool split;
+    bool split, native;
 } workspace;
 
 static cui_bridge_status add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
@@ -136,12 +137,7 @@ static cui_bridge_status build(workspace *view) {
         (status = build_activity_toolbar(view)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_dock_set_panel_controls_v1(
              app, view->activity, CUI_BRIDGE_DOCK_ZOOM_MENU_V1, 0)) != CUI_BRIDGE_OK ||
-        (status = add(app, root, CUI_BRIDGE_DIALOG, "Close report", &view->close_dialog)) !=
-            CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_text(app, view->close_dialog, "Close this panel?")) !=
-            CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_detail_text(app, view->close_dialog,
-                                             "Unsaved changes in this panel will be discarded.")) !=
+        (status = add(app, root, CUI_BRIDGE_DIALOG, "Confirm close", &view->close_dialog)) !=
             CUI_BRIDGE_OK ||
         (status = cui_bridge_dialog_configure_v1(app, view->close_dialog, sizeof dialog,
                                                  &dialog)) != CUI_BRIDGE_OK ||
@@ -163,12 +159,36 @@ static bool same(cui_bridge_node a, cui_bridge_node b) {
     return a.slot == b.slot && a.generation == b.generation;
 }
 
+static cui_bridge_status show_close_dialog(workspace *view, const char *title, const char *detail) {
+    cui_bridge_status status = cui_bridge_set_text(view->app, view->close_dialog, title);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_detail_text(view->app, view->close_dialog, detail);
+    return status == CUI_BRIDGE_OK ? cui_bridge_set_open(view->app, view->close_dialog, 1) : status;
+}
+
 static cui_bridge_status begin_close(workspace *view, cui_bridge_node panel) {
-    if (!panel.slot || view->pending_close.slot)
+    if (!panel.slot || view->pending_close.slot || view->pending_window_close)
         return CUI_BRIDGE_OK;
-    cui_bridge_status status = cui_bridge_set_open(view->app, view->close_dialog, 1);
+    cui_bridge_status status = show_close_dialog(
+        view, "Close this panel?", "Unsaved changes in this panel will be discarded.");
     if (status == CUI_BRIDGE_OK)
         view->pending_close = panel;
+    return status;
+}
+
+static cui_bridge_status begin_window_close(workspace *view) {
+    if (!view->native || view->pending_close.slot || view->pending_window_close)
+        return CUI_BRIDGE_OK;
+    cui_bridge_window_close_request_v1 request;
+    cui_bridge_status status =
+        cui_bridge_get_window_close_request_v1(view->app, sizeof request, &request);
+    if (status == CUI_BRIDGE_EMPTY)
+        return CUI_BRIDGE_OK;
+    if (status == CUI_BRIDGE_OK)
+        status = show_close_dialog(view, "Close the reports workspace?",
+                                   "Unsaved changes in this window will be discarded.");
+    if (status == CUI_BRIDGE_OK)
+        view->pending_window_close = request.request_id;
     return status;
 }
 
@@ -199,8 +219,15 @@ static cui_bridge_status after_step(void *user) {
             status = begin_close(view, event.payload.dock_close_request.panel);
         } else if (event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
                    same(event.node, view->close_dialog)) {
-            if (view->pending_close.slot && event.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE &&
-                event.payload.surface_result == CUI_BRIDGE_SURFACE_ACCEPTED) {
+            bool accepted = event.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE &&
+                            event.payload.surface_result == CUI_BRIDGE_SURFACE_ACCEPTED;
+            if (view->pending_window_close) {
+                status = cui_bridge_resolve_window_close_request_v1(app, view->pending_window_close,
+                                                                    accepted);
+                view->pending_window_close = 0;
+                if (status == CUI_BRIDGE_OK && accepted)
+                    return CUI_BRIDGE_CLOSED;
+            } else if (view->pending_close.slot && accepted) {
                 status = cui_bridge_node_remove(app, view->pending_close);
                 if (status == CUI_BRIDGE_STALE_HANDLE)
                     status = CUI_BRIDGE_OK;
@@ -257,7 +284,7 @@ static cui_bridge_status after_step(void *user) {
         if (status != CUI_BRIDGE_OK)
             return status;
     }
-    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+    return status == CUI_BRIDGE_EMPTY ? begin_window_close(view) : status;
 }
 
 static void require(cui_bridge_status status) {
@@ -390,9 +417,11 @@ int main(int argc, char **argv) {
         .height = 440,
     };
     cui_bridge_status status;
-    workspace view = {.app = cui_bridge_create(&options, &status)};
+    workspace view = {.app = cui_bridge_create(&options, &status), .native = font != NULL};
     require(status);
     status = build(&view);
+    if (status == CUI_BRIDGE_OK && font)
+        status = cui_bridge_set_window_close_guard_v1(view.app, 1);
     if (status == CUI_BRIDGE_OK && font)
         status = cui_bridge_run(view.app, after_step, &view);
     if (status == CUI_BRIDGE_OK && !font) {

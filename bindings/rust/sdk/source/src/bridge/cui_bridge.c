@@ -649,6 +649,25 @@ cui_bridge_status cui_bridge_native_get_window_visible(cui_bridge_app *app, uint
     (void)visible;
     return CUI_BRIDGE_BACKEND_UNAVAILABLE;
 }
+cui_bridge_status cui_bridge_native_set_window_close_guard(cui_bridge_app *app, bool enabled) {
+    (void)app;
+    (void)enabled;
+    return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+cui_bridge_status
+cui_bridge_native_get_window_close_request(cui_bridge_app *app,
+                                           cui_bridge_window_close_request_v1 *out) {
+    (void)app;
+    (void)out;
+    return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+cui_bridge_status cui_bridge_native_resolve_window_close_request(cui_bridge_app *app,
+                                                                 uint64_t request_id, bool allow) {
+    (void)app;
+    (void)request_id;
+    (void)allow;
+    return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
 #endif
 
 static cui_size bridge_measure(void *user, cui_str text, float size) {
@@ -2106,6 +2125,41 @@ cui_bridge_status cui_bridge_get_window_visible(cui_bridge_app *app, uint32_t *v
     if (app->backend != CUI_BRIDGE_BACKEND_SDL)
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
     return cui_bridge_native_get_window_visible(app, visible);
+}
+cui_bridge_status cui_bridge_set_window_close_guard_v1(cui_bridge_app *app, uint32_t enabled) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (app->backend != CUI_BRIDGE_BACKEND_SDL)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    return cui_bridge_native_set_window_close_guard(app, enabled != 0);
+}
+cui_bridge_status cui_bridge_get_window_close_request_v1(cui_bridge_app *app, uint32_t out_size,
+                                                         cui_bridge_window_close_request_v1 *out) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out || out_size != sizeof *out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (app->backend != CUI_BRIDGE_BACKEND_SDL)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    return cui_bridge_native_get_window_close_request(app, out);
+}
+cui_bridge_status cui_bridge_resolve_window_close_request_v1(cui_bridge_app *app,
+                                                             uint64_t request_id, uint32_t allow) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!request_id || allow > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (app->backend != CUI_BRIDGE_BACKEND_SDL)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    status = cui_bridge_native_resolve_window_close_request(app, request_id, allow != 0);
+    if (status == CUI_BRIDGE_OK && allow)
+        app->closed = true;
+    return status;
 }
 cui_bridge_status cui_bridge_clipboard_set(cui_bridge_app *app, const char *text_utf8) {
     cui_bridge_status status = bridge_ready(app);

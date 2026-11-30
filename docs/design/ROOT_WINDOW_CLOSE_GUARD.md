@@ -30,8 +30,11 @@ or portable host Close). Reading is repeatable. Further close attempts are
 coalesced while a decision is pending. Decline clears the request and leaves
 the window live. Approve requests terminal shutdown. A stale ID leaves
 state intact. Disabling is rejected while a request is pending. Exhausted
-IDs leave the gate closed to further guarded close attempts. No wrapping,
-allocation or borrowed data is involved.
+IDs leave the gate closed to further guarded close attempts. Enabling may
+allocate one bounded record owned by the SDL window, preserving the default
+constructor's allocation count and size. SDL frees the record with the window.
+Recording, reading and resolving a request allocate no CUI storage and borrow
+no data. The sequence remains valid across off/on cycles for that window.
 
 A native event invalidates the UI when it first records a proposal. A
 synchronous portable Close action runs on the owner and needs no extra event

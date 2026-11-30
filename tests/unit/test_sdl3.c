@@ -5,6 +5,7 @@
 #include "cui/cui_tree_events.h"
 #include <SDL3/SDL.h>
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -343,6 +344,77 @@ static void inactive_window_caret(cui_sdl3 *s) {
     cui_edit_destroy(edit);
 }
 
+static Uint32 SDLCALL queue_timed_text(void *unused, SDL_TimerID timer, Uint32 interval) {
+    (void)unused;
+    (void)timer;
+    (void)interval;
+    SDL_Event text = {.text = {.type = SDL_EVENT_TEXT_INPUT, .text = "x"}};
+    assert(SDL_PushEvent(&text));
+    return 0;
+}
+
+static void redraw_wait(cui_sdl3 *s) {
+    char value[32] = {0};
+    cui_context *ui = cui_create((cui_config){.width = 320, .height = 160});
+    cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = value, .capacity = sizeof(value)});
+    cui_input_state state = {0};
+    assert(ui && edit);
+    assert(!cui_sdl3_wait_redraw(NULL, ui, 0) && !cui_sdl3_wait_redraw(s, NULL, 0));
+    assert(!input_caret_frame(ui, edit, &state, cui_sdl3_frame_delta(s)));
+    cui_focus(ui, 10);
+
+    SDL_Event focus = {.type = SDL_EVENT_WINDOW_FOCUS_GAINED};
+    assert(SDL_PushEvent(&focus) && cui_sdl3_wait_redraw(s, ui, 0));
+    /* Immediate readiness leaves the SDL queue untouched. */
+    assert(SDL_HasEvent(SDL_EVENT_WINDOW_FOCUS_GAINED) && cui_sdl3_poll(s, ui));
+    assert(input_caret_frame(ui, edit, &state, cui_sdl3_frame_delta(s)));
+    assert(cui_sdl3_poll(s, ui));
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    /* Finish startup invalidations without advancing the caret phase. */
+    (void)cui_sdl3_frame_delta(s);
+    assert(input_caret_frame(ui, edit, &state, 0));
+    cui_redraw_schedule schedule = cui_get_redraw_schedule(ui);
+    assert(!schedule.immediate && schedule.delay_seconds == .5);
+
+    Uint64 start = SDL_GetTicksNS();
+    assert(!cui_sdl3_wait_redraw(s, ui, 20));
+    assert(SDL_GetTicksNS() - start >= SDL_MS_TO_NS(15));
+    assert(cui_sdl3_wait_redraw(s, ui, -1));
+    assert(cui_sdl3_poll(s, ui));
+    float delta = cui_sdl3_frame_delta(s);
+    assert(delta >= .5f);
+    assert(input_caret_frame(ui, edit, &state, delta) == (fmodf(delta, 1) < .5f));
+
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    assert(SDL_AddTimer(20, queue_timed_text, NULL));
+    assert(cui_sdl3_wait_redraw(s, ui, 1000));
+    assert(!SDL_HasEvent(SDL_EVENT_TEXT_INPUT)); /* The wait retained it for poll. */
+    assert(cui_sdl3_poll(s, ui));
+    assert(input_caret_frame(ui, edit, &state, cui_sdl3_frame_delta(s)));
+    assert(!strcmp(value, "x") && cui_get_redraw_schedule(ui).delay_seconds == .5);
+
+    /* Time spent presenting or doing other work counts toward the next edge. */
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    (void)cui_sdl3_frame_delta(s);
+    assert(input_caret_frame(ui, edit, &state, 0));
+    assert(!cui_get_redraw_schedule(ui).immediate);
+    SDL_Delay(510);
+    assert(cui_sdl3_wait_redraw(s, ui, 0));
+    cui_set_reduced_motion(ui, true);
+    assert(input_caret_frame(ui, edit, &state, cui_sdl3_frame_delta(s)));
+    assert(!cui_needs_redraw(ui));
+    start = SDL_GetTicksNS();
+    assert(!cui_sdl3_wait_redraw(s, ui, 20));
+    float idle_delta = cui_sdl3_frame_delta(s);
+    double idle_duration = (double)(SDL_GetTicksNS() - start) / 1e9;
+    assert(idle_delta <= idle_duration - .015);
+
+    cui_focus(ui, 0);
+    assert(!input_caret_frame(ui, edit, &state, 0) && cui_sdl3_poll(s, ui));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 typedef struct {
     cui_time_field_options_v1 options;
     cui_time_field_state_v1 state;
@@ -614,9 +686,11 @@ static void navigation_typeahead(cui_sdl3 *sdl) {
 
 int main(int argc, char **argv) {
     bool caret_only = argc == 3 && !strcmp(argv[2], "--inactive-caret");
+    bool wait_only = argc == 3 && !strcmp(argv[2], "--redraw-wait");
     bool typeahead_only = argc == 3 && !strcmp(argv[2], "--navigation-typeahead");
-    if (argc > 2 && !caret_only && !typeahead_only) {
-        fprintf(stderr, "Usage: test_sdl3 [FONT [--inactive-caret|--navigation-typeahead]]\n");
+    if (argc > 2 && !caret_only && !wait_only && !typeahead_only) {
+        fprintf(stderr, "Usage: test_sdl3 [FONT "
+                        "[--inactive-caret|--redraw-wait|--navigation-typeahead]]\n");
         return 2;
     }
     if (typeahead_only && !getenv("CUI_TEST_VIRTUAL_DISPLAY"))
@@ -643,8 +717,11 @@ int main(int argc, char **argv) {
         cui_font_close(font);
         return 0;
     }
-    if (caret_only) {
-        inactive_window_caret(s);
+    if (caret_only || wait_only) {
+        if (wait_only)
+            redraw_wait(s);
+        else
+            inactive_window_caret(s);
         cui_sdl3_destroy(s);
         cui_font_close(font);
         return 0;

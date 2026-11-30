@@ -14,6 +14,7 @@
 #include "cui_sdl3_timed_frames_internal.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1537,18 +1538,43 @@ float cui_sdl3_frame_delta(cui_sdl3 *s) {
     s->frame_clock_started = true;
     return dt;
 }
-bool cui_sdl3_wait_events(cui_sdl3 *s, int timeout_ms) {
-    if (sdl_v2_blocked(s))
-        return false;
-    if (!s)
-        return false;
+static bool wait_pending_event(cui_sdl3 *s, int timeout_ms) {
     /* Retain the wakeup event for the ordinary input/IME dispatcher. Passing
      * NULL to SDL's wait can leave a poll-cycle sentinel before later events. */
     if (!s->event_pending)
         s->event_pending = timeout_ms < 0 ? SDL_WaitEvent(&s->pending_event)
                                           : SDL_WaitEventTimeout(&s->pending_event, timeout_ms);
-    s->frame_ticks = SDL_GetTicksNS();
     return s->event_pending;
+}
+bool cui_sdl3_wait_events(cui_sdl3 *s, int timeout_ms) {
+    if (!s || sdl_v2_blocked(s))
+        return false;
+    bool event = wait_pending_event(s, timeout_ms);
+    s->frame_ticks = SDL_GetTicksNS();
+    return event;
+}
+
+static double seconds_since_frame(const cui_sdl3 *s) {
+    return (double)(SDL_GetTicksNS() - s->frame_ticks) / 1e9;
+}
+bool cui_sdl3_wait_redraw(cui_sdl3 *s, const cui_context *ui, int timeout_ms) {
+    if (!s || !ui || s->callback_mode || sdl_v2_blocked(s))
+        return false;
+    cui_redraw_schedule schedule = cui_get_redraw_schedule(ui);
+    if (schedule.immediate)
+        return true;
+    if (schedule.delay_seconds <= 0)
+        return cui_sdl3_wait_events(s, timeout_ms);
+    if (!s->frame_clock_started)
+        return true;
+    double remaining = schedule.delay_seconds - seconds_since_frame(s);
+    if (remaining <= 0)
+        return true;
+    double rounded_ms = ceil(remaining * 1000);
+    int wait_ms = rounded_ms < INT_MAX ? (int)rounded_ms : INT_MAX;
+    if (timeout_ms >= 0 && timeout_ms < wait_ms)
+        wait_ms = timeout_ms;
+    return wait_pending_event(s, wait_ms) || seconds_since_frame(s) >= schedule.delay_seconds;
 }
 
 void cui_sdl3_request_timed_frame(cui_sdl3 *s) {

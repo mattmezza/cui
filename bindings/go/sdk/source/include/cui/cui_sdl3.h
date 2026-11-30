@@ -113,6 +113,14 @@ float cui_sdl3_frame_delta(cui_sdl3 *backend);
  * model/timer changes must invalidate Core. This does not synchronize IME state:
  * poll once after rendering before waiting so the latest caret/focus is applied. */
 bool cui_sdl3_wait_events(cui_sdl3 *backend, int timeout_ms);
+/* Manual main-thread loop. Poll after presenting, then wait for input, immediate
+ * redraw demand or the next Core deadline. Call frame_delta immediately before
+ * each begin_frame so a timed wake includes elapsed wait and presentation time.
+ * A wake event stays available to poll. True means ready to poll and submit;
+ * false means the caller's timeout elapsed or the wait could not be performed.
+ * timeout_ms is an independent upper bound: zero polls, negative has no bound.
+ * SDL-owned callback loops use cui_sdl3_run and must not call this wait. */
+bool cui_sdl3_wait_redraw(cui_sdl3 *backend, const cui_context *ui, int timeout_ms);
 /* Unconditional delay; prefer wait_events for idle UI and presentation sync for
  * active frames. */
 void cui_sdl3_wait(unsigned milliseconds);

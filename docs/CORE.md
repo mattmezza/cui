@@ -250,5 +250,11 @@ is late, the frame samples the current phase.
 
 The older `cui_needs_redraw(ui)` includes both immediate and timed demand.
 Continuous loops and existing polling hosts can keep using it. The WASM
-gallery uses the schedule. A renderer or event loop that uses the boolean
-continues to present while the caret is blinking.
+gallery uses the schedule. On SDL3, an application that owns the main loop
+can call `cui_sdl3_wait_redraw(host, ui, timeout_ms)` after polling. The wait
+includes the Core deadline, preserves the wake event for the next poll, and
+uses the clock sampled by `cui_sdl3_frame_delta()` immediately before each
+`cui_begin_frame()`. A false result leaves the caller free to handle its own
+timeout or retry the wait. The [manual native starter](../examples/native_bundle/main.c)
+shows the order of polling, waiting, and submitting. The SDL callback runner
+continues to use the boolean query.

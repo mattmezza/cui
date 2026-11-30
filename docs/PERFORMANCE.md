@@ -15,7 +15,10 @@ and restarts the visible phase. With reduced motion the focused caret stays
 visible and submits zero frames over the subsequent 600 ms.
 
 This measures submitted frames. The scheduled host still runs composition,
-layout and paint on each frame it submits. Native hosts using the legacy
+layout and paint on each frame it submits. On SDL3, `cui_sdl3_wait_redraw()`
+lets a manual host sleep until the next edge, with input able to wake it
+earlier. The headless SDL regression checks that elapsed waiting and time spent
+before the wait both advance the caret. Native callback hosts using the legacy
 redraw query retain their continuous demand.
 [Browser regression](../tests/web/test_ime.py) · [Host scheduling](CORE.md#redraw-scheduling)
 

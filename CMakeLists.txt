@@ -1600,8 +1600,10 @@ if(TARGET cui_sdl3)
   endif()
   add_test(NAME sdl3_services COMMAND test_sdl3 ${CUI_TEST_FONT})
   add_test(NAME sdl3_inactive_caret COMMAND test_sdl3 ${CUI_TEST_FONT} --inactive-caret)
-  set_tests_properties(sdl3_services sdl3_inactive_caret PROPERTIES
+  add_test(NAME sdl3_redraw_wait COMMAND test_sdl3 ${CUI_TEST_FONT} --redraw-wait)
+  set_tests_properties(sdl3_services sdl3_inactive_caret sdl3_redraw_wait PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+  set_tests_properties(sdl3_redraw_wait PROPERTIES TIMEOUT 10)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    add_test(NAME sdl3_typeahead_x11 COMMAND test_sdl3 ${CUI_TEST_FONT} --navigation-typeahead)
    set_tests_properties(sdl3_typeahead_x11 PROPERTIES SKIP_RETURN_CODE 77

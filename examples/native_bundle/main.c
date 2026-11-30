@@ -121,6 +121,7 @@ int main(int argc, char **argv) {
     cui_set_layout_debug(ui, debug_layout);
     cui_theme theme = cui_theme_light();
     bool clicked = false;
+    bool wake = false;
     unsigned rendered = 0;
     result = 0;
     while (!limit || rendered < limit) {
@@ -132,10 +133,11 @@ int main(int argc, char **argv) {
             }
             break;
         }
-        if (rendered && !limit && !cui_needs_redraw(ui)) {
-            (void)cui_sdl3_wait_events(host, 250);
+        if (rendered && !limit && !wake && !cui_get_redraw_schedule(ui).immediate) {
+            wake = cui_sdl3_wait_redraw(host, ui, 250);
             continue;
         }
+        wake = false;
         float width, height;
         cui_sdl3_size(host, &width, &height);
         cui_begin_frame(ui, width, height, cui_sdl3_frame_delta(host));

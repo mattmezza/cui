@@ -11333,7 +11333,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Unresolved allocations still take a follow-up. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Native window lifecycle, retained host adapter authoring and source layout remain open; see docs/COMMAND.md."
+        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Unresolved allocations still take a follow-up. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Retained C copies action IDs and resolved shortcut hints and exposes the same queued activation with the captured ID. Native window lifecycle, language authoring and source layout remain open; see docs/COMMAND.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -11431,6 +11431,12 @@
           "status": "tested",
           "evidence": ["tests/unit/test_command_events.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#connect-a-palette-to-your-apps-actions"],
           "scope": "Immediate C default rows resolve the same app action ID for shortcut hints and confirmation. The dispatcher runs before legacy confirmation and typed observation, with value-copy input evidence. The WASM demo shows live scope fallback and shares post-frame application work between the row and the host shortcut. Existing retained Item events are unchanged."
+        },
+        {
+          "name": "retained app action snapshots and copied shortcut hints",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#dispatch-retained-actions-after-the-step"],
+          "scope": "Retained C copies a resolved first stroke and app action ID on flat and grouped Items. The existing confirmation carries the ID as it stood when queued, even after reconfiguration. Native headless checks exercise keyboard, pointer and accessibility activation, custom results, UTF-8, failed updates, capacity and prior poll views. The app owns keymap registration and post-step dispatch."
         },
         {
           "name": "complete source layout and host Action lifecycle parity",

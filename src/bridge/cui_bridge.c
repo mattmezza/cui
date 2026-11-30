@@ -1816,6 +1816,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->color_popup = NULL;
     node->key = node->text = node->detail = NULL;
     node->kbd = NULL;
+    node->command_action = 0;
     node->kbd_style = NULL;
     node->avatar_placeholder = NULL;
     node->edit = NULL;
@@ -3787,21 +3788,14 @@ struct bridge_kbd_owned {
     char text[];
 };
 
-cui_bridge_status cui_bridge_set_kbd_stroke_v1(cui_bridge_app *app, cui_bridge_node handle,
-                                               uint32_t modifiers, uint32_t flags, const char *key,
-                                               size_t key_bytes, const char *accessible_name,
-                                               size_t name_bytes) {
-    cui_bridge_node_record *node;
-    cui_bridge_status status = bridge_valid_node(app, handle, &node);
-    if (status != CUI_BRIDGE_OK)
-        return status;
-    if (node->kind != CUI_BRIDGE_KBD)
-        return CUI_BRIDGE_INVALID_STATE;
+static cui_bridge_status bridge_update_kbd_stroke(cui_bridge_node_record *node, uint32_t modifiers,
+                                                  uint32_t flags, const char *key, size_t key_bytes,
+                                                  const char *accessible_name, size_t name_bytes) {
     if (!key && !key_bytes && !accessible_name && !name_bytes && !flags && !modifiers) {
         if (node->kbd) {
             free(node->kbd);
             node->kbd = NULL;
-            cui_invalidate(app->ui);
+            cui_invalidate(node->owner->ui);
         }
         return CUI_BRIDGE_OK;
     }
@@ -3824,8 +3818,41 @@ cui_bridge_status cui_bridge_set_kbd_stroke_v1(cui_bridge_app *app, cui_bridge_n
         memcpy(owned->text + key_bytes, accessible_name, name_bytes);
     free(node->kbd);
     node->kbd = owned;
-    cui_invalidate(app->ui);
+    cui_invalidate(node->owner->ui);
     return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_set_kbd_stroke_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                               uint32_t modifiers, uint32_t flags, const char *key,
+                                               size_t key_bytes, const char *accessible_name,
+                                               size_t name_bytes) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_KBD)
+        return CUI_BRIDGE_INVALID_STATE;
+    return bridge_update_kbd_stroke(node, modifiers, flags, key, key_bytes, accessible_name,
+                                    name_bytes);
+}
+
+cui_bridge_status cui_bridge_command_item_set_action_v1(cui_bridge_app *app, cui_bridge_node item,
+                                                        uint64_t action, uint32_t modifiers,
+                                                        uint32_t flags, const char *key_utf8,
+                                                        size_t key_bytes) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, item, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_command_owner(app, node) || node->command_group)
+        return CUI_BRIDGE_INVALID_STATE;
+    if ((flags & ~CUI_BRIDGE_KBD_MAC_SYMBOLS_V1) ||
+        (!action && (key_utf8 || key_bytes || modifiers || flags)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    status = bridge_update_kbd_stroke(node, modifiers, flags, key_utf8, key_bytes, NULL, 0);
+    if (status == CUI_BRIDGE_OK)
+        node->command_action = action;
+    return status;
 }
 
 _Static_assert(sizeof(cui_bridge_kbd_style_v1) == 144 &&
@@ -14758,6 +14785,12 @@ _Static_assert(sizeof(cui_bridge_command_cancel_notice_v1) == 8 &&
                    _Alignof(cui_bridge_command_cancel_notice_v1) <=
                        _Alignof(cui_bridge_attachment_action_v1),
                "Command cancel must preserve the V1 payload union");
+_Static_assert(offsetof(cui_bridge_command_action_notice_v1, event_index) == 16 &&
+                   sizeof(cui_bridge_command_action_notice_v1) <=
+                       sizeof(cui_bridge_message_scroll_notice_v1) &&
+                   _Alignof(cui_bridge_command_action_notice_v1) <=
+                       _Alignof(cui_bridge_message_scroll_notice_v1),
+               "Command action must preserve the V1 payload union");
 _Static_assert((unsigned)CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC ==
                    CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1,
                "Command must project the programmatic source");
@@ -14824,10 +14857,16 @@ static void bridge_command_confirm(cui_command_index index, void *user) {
     binding->enqueued = NULL;
     cui_bridge_node item = bridge_command_item(node, index);
     if (item.slot) {
-        cui_bridge_event_payload payload = {
-            .payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND,
-            .notification.command = {.related = {node->own_slot, node->generation},
-                                     .reason = CUI_BRIDGE_COMMAND_ACTIVATE_V1}};
+        const cui_bridge_command_notice_v1 command = {.related = {node->own_slot, node->generation},
+                                                      .reason = CUI_BRIDGE_COMMAND_ACTIVATE_V1};
+        const uint64_t action = node->owner->nodes[item.slot].command_action;
+        cui_bridge_event_payload payload = {.payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND};
+        if (action) {
+            payload.payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND_ACTION;
+            payload.notification.command_action =
+                (cui_bridge_command_action_notice_v1){.related = command.related, .action = action};
+        } else
+            payload.notification.command = command;
         binding->enqueued = bridge_enqueue_click(node->owner, item.slot,
                                                  cui_frame_sequence(node->owner->ui), payload);
     }
@@ -14858,9 +14897,22 @@ static void bridge_command_observe_query(void *user, const cui_command_query_cha
  * Only the record successfully enqueued by that hook is eligible. */
 static void bridge_command_annotate(bridge_command_binding *binding,
                                     const cui_component_event_metadata *event) {
-    if (binding->enqueued)
-        bridge_command_evidence(&binding->enqueued->notification.command,
-                                cui_frame_sequence(binding->node->owner->ui), event);
+    if (binding->enqueued) {
+        cui_bridge_event_payload *payload = binding->enqueued;
+        const uint64_t frame = cui_frame_sequence(binding->node->owner->ui);
+        if (payload->payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_ACTION) {
+            cui_bridge_command_notice_v1 evidence = {0};
+            bridge_command_evidence(&evidence, frame, event);
+            cui_bridge_command_action_notice_v1 *action = &payload->notification.command_action;
+            action->source = (uint8_t)evidence.source;
+            action->flags = (uint8_t)evidence.flags;
+            if (evidence.event_index <= UINT16_MAX)
+                action->event_index = (uint16_t)evidence.event_index;
+            else
+                action->flags &= (uint8_t)~CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+        } else
+            bridge_command_evidence(&payload->notification.command, frame, event);
+    }
     binding->enqueued = NULL;
 }
 static void bridge_command_observe_selection(void *user,
@@ -14989,6 +15041,16 @@ static cui_id bridge_command_row_identity(const cui_command_item *item) {
     const cui_bridge_node_record *action = item->action_user;
     return action->id;
 }
+static bool bridge_command_row_binding(const cui_command_item *item, cui_kbd_stroke *stroke,
+                                       cui_kbd_options *options) {
+    const cui_bridge_node_record *node = item->action_user;
+    const bridge_kbd_owned *kbd = node->kbd;
+    if (!kbd)
+        return false;
+    *stroke = (cui_kbd_stroke){.modifiers = kbd->modifiers, .key = {kbd->text, kbd->key_bytes}};
+    options->mac_symbols = (kbd->flags & CUI_BRIDGE_KBD_MAC_SYMBOLS_V1) != 0;
+    return true;
+}
 
 static void bridge_render_command_content(cui_context *ui, const cui_theme *theme,
                                           const cui_command_state *state, void *user) {
@@ -15047,7 +15109,7 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
     if (!cui_command_events_private_render(
              app->ui, node->id, theme, &node->command_state, node->command_entries, count, options,
              handler, node->command_groups ? bridge_command_row_identity : NULL,
-             header || footer || empty)
+             bridge_command_row_binding, header || footer || empty)
              .control)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     cui_command_index selected;
@@ -18176,7 +18238,8 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 | CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 |
     CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 | CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 |
     CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 | CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 |
-    CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2;
+    CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 |
+    CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -18242,6 +18305,17 @@ bridge_poll_notification(cui_bridge_app *app, uint32_t struct_size, cui_bridge_n
                      : event.type == CUI_BRIDGE_EVENT_COMMIT  ? CUI_BRIDGE_NOTIFY_COMMIT
                      : event.type == CUI_BRIDGE_EVENT_REQUEST ? CUI_BRIDGE_NOTIFY_REQUEST
                                                               : CUI_BRIDGE_NOTIFY_CHANGE;
+        if (payload.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_ACTION &&
+            !(enabled_payloads & CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2)) {
+            const cui_bridge_command_action_notice_v1 action = payload.notification.command_action;
+            payload.notification = (cui_bridge_notification_value_v1){
+                .command = {.related = action.related,
+                            .reason = CUI_BRIDGE_COMMAND_ACTIVATE_V1,
+                            .source = action.source,
+                            .flags = action.flags,
+                            .event_index = action.event_index}};
+            payload.payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND;
+        }
         uint64_t payload_bit = UINT64_C(1) << payload.payload_kind;
         const uint64_t legacy_projection = BRIDGE_LEGACY_PROJECTION_PAYLOADS |
                                            CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |

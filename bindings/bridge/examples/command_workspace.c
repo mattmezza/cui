@@ -7,8 +7,9 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node trigger, dialog, command, status, clear;
-    unsigned activations, cancel_requests;
+    unsigned activations, exports, cancel_requests;
 } workspace;
+enum { OPEN_DASHBOARD = 1, EXPORT_MONTHLY_REPORT };
 
 static void require(cui_bridge_status status) {
     if (status != CUI_BRIDGE_OK) {
@@ -33,7 +34,8 @@ static int same_node(cui_bridge_node a, cui_bridge_node b) {
 static cui_bridge_status after_step(void *user) {
     workspace *view = user;
     cui_bridge_collection_notification_v1 record;
-    const uint64_t mask = CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 | CUI_BRIDGE_VALUE_COMMAND_V1;
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 |
+                          CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 | CUI_BRIDGE_VALUE_COMMAND_V1;
     uint32_t required, selected_count;
     char query[4097];
     for (;;) {
@@ -56,14 +58,32 @@ static cui_bridge_status after_step(void *user) {
             require(cui_bridge_set_open(view->app, view->dialog, 1));
         else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event->node, view->clear))
             require(cui_bridge_set_text(view->app, view->command, ""));
-        if (event->payload_kind != CUI_BRIDGE_PAYLOAD_COMMAND ||
-            event->payload.command.reason != CUI_BRIDGE_COMMAND_ACTIVATE_V1)
+        if (event->kind != CUI_BRIDGE_NOTIFY_ACTIVATE)
             continue;
-        char action[48], label[64];
-        status = cui_bridge_get_text(view->app, event->node, action, sizeof action, &required);
-        if (status != CUI_BRIDGE_OK)
-            return status;
-        snprintf(label, sizeof label, "Last action: %s", action);
+        char item_title[48], label[64];
+        const char *title;
+        if (event->payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_ACTION) {
+            switch (event->payload.command_action.action) {
+            case OPEN_DASHBOARD:
+                title = "Open dashboard";
+                break;
+            case EXPORT_MONTHLY_REPORT:
+                title = "Export monthly report";
+                view->exports++;
+                break;
+            default:
+                continue;
+            }
+        } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND &&
+                   event->payload.command.reason == CUI_BRIDGE_COMMAND_ACTIVATE_V1) {
+            status = cui_bridge_get_text(view->app, event->node, item_title, sizeof item_title,
+                                         &required);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            title = item_title;
+        } else
+            continue;
+        snprintf(label, sizeof label, "Last action: %s", title);
         status = cui_bridge_set_text(view->app, view->status, label);
         if (status != CUI_BRIDGE_OK)
             return status;
@@ -129,12 +149,16 @@ int main(int argc, char **argv) {
     require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_EMPTY_V1,
                                               "Empty results", &empty));
     (void)add(view.app, empty, CUI_BRIDGE_LABEL, "Try searching for reports or preferences.");
-    (void)add(view.app, view.command, CUI_BRIDGE_ITEM, "Open dashboard");
+    cui_bridge_node dashboard = add(view.app, view.command, CUI_BRIDGE_ITEM, "Open dashboard");
+    require(
+        cui_bridge_command_item_set_action_v1(view.app, dashboard, OPEN_DASHBOARD, 0, 0, NULL, 0));
 
     cui_bridge_node reports, account;
     require(cui_bridge_command_group_create_v1(view.app, view.command, "Reports", &reports));
     (void)add(view.app, reports, CUI_BRIDGE_ITEM, "Open scheduled reports");
     cui_bridge_node export = add(view.app, reports, CUI_BRIDGE_ITEM, "Export monthly report");
+    require(cui_bridge_command_item_set_action_v1(view.app, export, EXPORT_MONTHLY_REPORT, 0, 0,
+                                                  NULL, 0));
     require(cui_bridge_set_detail_text(view.app, export, "CSV spreadsheet"));
     cui_bridge_node export_content;
     require(cui_bridge_command_item_content_create_v1(view.app, export, 42, "Export result",
@@ -182,7 +206,7 @@ int main(int argc, char **argv) {
         escape(&view);
         advance(&view);
         require(cui_bridge_get_open(view.app, view.dialog, &open));
-        if (row.width <= 380 || row.height <= 42 || view.activations != 1 ||
+        if (row.width <= 380 || row.height <= 42 || view.activations != 1 || view.exports != 1 ||
             view.cancel_requests != 1 || open)
             status = CUI_BRIDGE_INVALID_STATE;
     }

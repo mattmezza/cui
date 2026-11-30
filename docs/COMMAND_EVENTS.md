@@ -115,6 +115,21 @@ draining that request. Existing Command value polls keep their known reasons.
 [Retained Command notifications](BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 · [Retained Dialog example](COMMAND.md#handle-escape-in-a-retained-command-dialog)
 
+When a retained Item has an action ID, the bridge attaches it to the same
+Click. The `CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2` view copies that ID,
+the historical palette handle and available input evidence. The payload
+fits the existing notification layout and the wide poll continues to drain the
+same FIFO. Query, selection and cancel records keep their existing tags.
+With the ordinary `CUI_BRIDGE_VALUE_COMMAND_V1` view an action still appears
+as a typed Item activation. Unnegotiated polls get their usual Click.
+
+Configuration borrows the key span only during the setter. Rebinding or
+clearing the Item after a step leaves an already queued ID intact. The queue
+still skips events from removed generational Item handles and preserves a
+record across a poll-buffer capacity retry. A full queue reports capacity
+during step. Dispatch application effects after step. This API stores
+no application callback or userdata.
+
 ## Hosted action dispatch
 
 `cui_command_with_actions_v1` and `cui_command_confirm_with_actions_v1` accept
@@ -134,5 +149,5 @@ observer calls. Dispatch changes neither event consumption nor application
 acceptance. Repeated confirmations, pointer coalescence and loading follow the
 ordinary Command rules. A disabled item or palette, inert interaction or an
 omitted palette dispatches no work. The app can enqueue a copy and run it after
-frame completion. Foreign and retained builders continue to use Item handles
-on their existing post-step queue.
+frame completion. The retained C action ID is available from the post-step
+queue. Language builders continue to use Item handles on that queue.

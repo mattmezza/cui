@@ -1225,7 +1225,7 @@
         "The five builders support the built-in command rows and inherit the provider's default matcher. Unicode lowercase matching requires an updated provider. Custom matching, row content and measurement callbacks are available through the immediate C API.",
         "Retained C authors grouped headings, fill-width palettes, owned Header/Footer/Empty content, loading state and passive result content. The five language builders author flat palettes and do not expose those additions.",
         "Immediate C has a synchronous cancel observer. Retained C can opt into queued empty-query Escape requests and decide how to dismiss its host. The five language builders do not expose that opt-in or typed cancel payload.",
-        "Immediate C has an opt-in action adapter with stable app IDs and a focus-to-global Kbd lookup. The retained builders keep their separately owned Item activations and do not expose the host action adapter.",
+        "Immediate C has an opt-in action adapter with stable app IDs and a focus-to-global Kbd lookup. Retained C can copy an action ID and a resolved shortcut and read the captured ID through the wide poll. The five language builders keep the ordinary typed Item activation and omit action ID authoring and its wide payload.",
         "Retained C and all five language builders distinguish Command query edits, selection and confirmation with available input evidence on the shared queue. All five language builders offer separate typed change and confirmation handlers. Retained C uses manual polling. Ordinary Change and Item Click remain available."
       ]
     },

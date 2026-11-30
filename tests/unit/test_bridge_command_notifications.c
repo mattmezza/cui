@@ -920,6 +920,161 @@ static void cancel_dialog_policy_and_focus(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_status poll_action(const palette *p, cui_bridge_collection_notification_v1 *out,
+                                     char *text, uint32_t capacity, uint32_t *required) {
+    uint32_t selected;
+    return cui_bridge_poll_collection_notification_v2(
+        p->app, sizeof *out, CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2, out, text, capacity, required,
+        NULL, 0, &selected, NULL);
+}
+
+static void expect_action(const palette *p, cui_bridge_node item, uint64_t id, uint8_t source,
+                          uint16_t index) {
+    cui_bridge_collection_notification_v1 record;
+    char text[1] = {1};
+    uint32_t required;
+    assert(poll_action(p, &record, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(required == 1 && !text[0]);
+    cui_bridge_notification_v1 event = record.notification;
+    assert(event.frame_sequence && event.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_ACTION);
+    const cui_bridge_command_action_notice_v1 notice = event.payload.command_action;
+    assert(notice.action == id);
+    event.payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND;
+    event.payload.command =
+        (cui_bridge_command_notice_v1){notice.related, CUI_BRIDGE_COMMAND_ACTIVATE_V1,
+                                       notice.source, notice.flags, notice.event_index};
+    payload(event, CUI_BRIDGE_COMMAND_ACTIVATE_V1, item, p->command, source, index);
+}
+
+static void action_snapshots_and_legacy_views(void) {
+    const uint64_t old_id = UINT64_C(0xf123456789abcde0), new_id = UINT64_C(0xe123456789abcde0);
+    palette p = create(8);
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2);
+    assert(cui_core_dispatch_capacity() <= (size_t)UINT16_MAX + 1);
+    char letter[] = u8"é";
+    assert(cui_bridge_command_item_set_action_v1(p.app, p.first, old_id, CUI_BRIDGE_MOD_CTRL, 0,
+                                                 letter, sizeof letter - 1) == CUI_BRIDGE_OK);
+    memset(letter, 0, sizeof letter);
+    focus_query(&p);
+    assert(painted_text(u8"Ctrl+É"));
+    assert(cui_bridge_command_item_set_action_v1(p.app, p.first, new_id, CUI_BRIDGE_MOD_CTRL, 0,
+                                                 "\xff", 1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_item_set_action_v1(p.app, p.first, 0, 0, 0, "F", 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_item_set_action_v1(p.app, p.first, new_id, 0, CUI_BRIDGE_KBD_PLAIN_V1,
+                                                 "F", 1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_item_set_action_v1(p.app, p.command, old_id, 0, 0, NULL, 0) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK && painted_text(u8"Ctrl+É"));
+    empty(&p);
+
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_set_action_v1(p.app, p.first, new_id, CUI_BRIDGE_MOD_META,
+                                                 CUI_BRIDGE_KBD_MAC_SYMBOLS_V1, "o",
+                                                 1) == CUI_BRIDGE_OK);
+    cui_bridge_collection_notification_v1 untouched, record;
+    memset(&untouched, 0x5a, sizeof untouched);
+    memcpy(&record, &untouched, sizeof record);
+    uint32_t required = 0;
+    assert(poll_action(&p, &record, NULL, 0, &required) == CUI_BRIDGE_CAPACITY);
+    assert(required == 1 && !memcmp(&untouched, &record, sizeof record));
+    expect_action(&p, p.first, old_id, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.first,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 1);
+    empty(&p);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(painted_text(u8"⌘O") && !painted_text(u8"Ctrl+É"));
+    expect_action(&p, p.first, new_id, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 plain = next(&p, 0, "");
+    assert(plain.payload_kind == CUI_BRIDGE_PAYLOAD_NONE && same(plain.node, p.first));
+    cui_bridge_event click;
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event(p.app, &click) == CUI_BRIDGE_OK &&
+           click.type == CUI_BRIDGE_EVENT_CLICK && same(click.node, p.first));
+    empty(&p);
+
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_set_action_v1(p.app, p.first, 0, 0, 0, NULL, 0) ==
+           CUI_BRIDGE_OK);
+    expect_action(&p, p.first, new_id, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK && !painted_text(u8"⌘O"));
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.first,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+
+static void grouped_actions_and_stale_handles(void) {
+    palette p = create(8);
+    const uint64_t id = UINT64_C(0x1020304050607080);
+    cui_bridge_node group = command_group(&p, "Account actions");
+    cui_bridge_node cmd = action(&p, group, "Manage billing");
+    cui_bridge_node content;
+    assert(cui_bridge_command_item_set_action_v1(p.app, group, id, 0, 0, NULL, 0) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_item_set_action_v1(p.app, cmd, id, 0, 0, "F8", 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_content_create_v1(p.app, cmd, 0, "Currency", &content) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(!painted_text("F8"));
+    assert(cui_bridge_set_disabled(p.app, group, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    click_item(&p, cmd);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p);
+    assert(cui_bridge_set_disabled(p.app, group, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    click_item(&p, cmd);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            cmd, CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1, UINT32_MAX);
+    expect_action(&p, cmd, id, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    empty(&p);
+    cui_id current = bridge_node(p.app, cmd)->id;
+    assert(cui_queue_accessibility_action(p.app->ui, current, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    expect_action(&p, cmd, id, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    assert(cui_queue_accessibility_action(p.app->ui, current, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(p.app, cmd) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_set_action_v1(p.app, cmd, id, 0, 0, NULL, 0) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_node replacement = action(&p, group, "Manage access");
+    assert(replacement.slot == cmd.slot && !same(replacement, cmd));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p);
+    click_item(&p, replacement);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    (void)next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "");
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, replacement,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+
+static void action_event_capacity(void) {
+    palette p = create(1);
+    assert(cui_bridge_command_item_set_action_v1(p.app, p.first, 1, 0, 0, NULL, 0) ==
+           CUI_BRIDGE_OK);
+    focus_query(&p);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_CAPACITY);
+    expect_action(&p, p.first, 1, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COMMAND_V1);
@@ -936,4 +1091,7 @@ int main(void) {
     cancel_order_and_compatibility();
     cancel_capacity_and_stale_origin();
     cancel_dialog_policy_and_focus();
+    action_snapshots_and_legacy_views();
+    grouped_actions_and_stale_handles();
+    action_event_capacity();
 }

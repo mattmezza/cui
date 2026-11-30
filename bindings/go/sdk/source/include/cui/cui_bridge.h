@@ -693,6 +693,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_command_group_create_v1(cui_bridge_a
                                                                     cui_bridge_node command,
                                                                     const char *key_utf8,
                                                                     cui_bridge_node *out_group);
+/* Copy an app action ID and optional resolved first shortcut into a direct or
+ * grouped Command action Item. key_utf8 is a span of 1..128 bytes. With no key,
+ * pass NULL, zero length, zero modifiers and zero flags. The only accepted flag
+ * is CUI_BRIDGE_KBD_MAC_SYMBOLS_V1. Action zero with no key clears the action.
+ * Custom rows own their shortcut presentation. Owner thread, between steps.
+ * Failed updates leave the prior ID and hint intact. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_item_set_action_v1(
+    cui_bridge_app *, cui_bridge_node item, uint64_t action, uint32_t modifiers, uint32_t flags,
+    const char *key_utf8, size_t key_bytes);
 enum {
     CUI_BRIDGE_COMMAND_HEADER_V1 = 1,
     CUI_BRIDGE_COMMAND_FOOTER_V1,
@@ -1605,6 +1614,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL 41u
 #define CUI_BRIDGE_PAYLOAD_TREE_DROP 42u
 #define CUI_BRIDGE_PAYLOAD_TREE_TRANSFER 43u
+#define CUI_BRIDGE_PAYLOAD_COMMAND_ACTION 44u
+#define CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_COMMAND_ACTION)
 #define CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_TRANSFER)
 #define CUI_BRIDGE_COLLECTION_TREE_DROP_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_DROP)
 #define CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL)
@@ -1749,6 +1760,16 @@ typedef struct {
     uint16_t source, flags;
     uint32_t event_index;
 } cui_bridge_command_notice_v1;
+/* Item ACTIVATE with an app action ID copied when queued. related is the
+ * historical palette. The source and frame-local index use the existing
+ * CUI_BRIDGE_ACTIVATION_HAS_* flags.
+ * Older polls keep their ordinary Command ACTIVATE or untyped Click view. */
+typedef struct {
+    uint64_t action;
+    cui_bridge_node related;
+    uint16_t event_index;
+    uint8_t source, flags;
+} cui_bridge_command_action_notice_v1;
 /* An empty-query Escape requesting cancellation from the Command owner.
  * The enclosing node is the palette. The text buffer is empty. The usual
  * CUI_BRIDGE_ACTIVATION_HAS_* flags qualify source and the frame-local index. */
@@ -2015,6 +2036,7 @@ typedef union {
     cui_bridge_time time; /* Hour 0..23, minute and second 0..59 */
     uint32_t color_rgba;  /* RRGGBBAA, red in the high byte */
     cui_bridge_command_notice_v1 command;
+    cui_bridge_command_action_notice_v1 command_action;
     cui_bridge_command_cancel_notice_v1 command_cancel;
     cui_bridge_tree_notice_v1 tree;
     cui_bridge_tree_activation_notice_v1 tree_activation;
@@ -2659,7 +2681,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * NOTIFICATION_CLOSE provide typed views of card Click and completed Close.
  * PASSWORD_CHANGE identifies redacted Input and InputGroup changes. Older
  * polls return those changes with empty text and no typed password tag.
- * COMMAND_CANCEL yields a Command REQUEST. Older polls skip dismissal
+ * COMMAND_ACTION adds an action ID to the same Item activation. COMMAND_CANCEL
+ * yields a Command REQUEST. Older polls skip dismissal
  * proposals, Command cancel requests, Dock close requests and opt-in
  * Close-control activations. TREE_CONTEXT yields an Item REQUEST. TREE_MEMBERSHIP
  * yields a Tree CHANGE with a historical Item handle. TREE_DROP yields an Item

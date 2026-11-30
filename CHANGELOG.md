@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Command Items can copy an app action ID and shortcut hint.
+  The optional wide notification includes the action ID captured at
+  confirmation while preserving the existing Item event for older polls.
+
 - Immediate C Command can share stable action IDs with an app keymap. Default
   rows show the first palette-scoped shortcut or its global fallback. A typed
   dispatcher can copy work for the app to run after the frame.

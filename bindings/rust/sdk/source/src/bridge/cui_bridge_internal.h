@@ -237,6 +237,7 @@ typedef struct {
     cui_str *command_keywords;
     uint32_t *command_slots;
     bridge_command_groups *command_groups;
+    uint64_t command_action;
     uint32_t command_content_slots[CUI_BRIDGE_COMMAND_EMPTY_V1];
     uint32_t item_content;
     bool command_group, in_command_slot, in_passive_item_content, command_cancel_requests;

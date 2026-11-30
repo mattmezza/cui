@@ -709,6 +709,9 @@ directly. Changing the query with a setter can produce a programmatic change
 at the next step. Model-only selection loss has no separate retained record.
 Empty-query Escape can produce a [separate opt-in cancel request](COMMAND.md#handle-escape-in-a-retained-command-dialog)
 through the wide collection poll.
+Retained C can also ask the wide poll for the
+[app action ID captured with an activation](COMMAND.md#dispatch-retained-actions-after-the-step).
+It is a different view of the same queued Item click.
 
 The `CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1` and
 `CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1` bits qualify `source` and `event_index`.

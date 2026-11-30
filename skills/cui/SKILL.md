@@ -745,9 +745,13 @@ or Rust's `clear_command_change_handler` and `clear_command_activate_handler`. S
 In immediate C, use `cui_command_with_actions_v1` for a host action ID shared
 with the keymap. Default rows can look up a focus-scoped binding before the
 global fallback. Copy `cui_command_host_activation_v1` during dispatch to process
-it after the frame. Use one observation path for the effect. Retained and
-language builders keep their Item queue. See
+it after the frame. Use one observation path for the effect. See
 `docs/COMMAND.md#connect-a-palette-to-your-apps-actions`.
+For retained C, use `cui_bridge_command_item_set_action_v1` to copy the ID
+and optional resolved key. Drain `CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2`
+with the wide poll after step for the captured ID. Language builders keep
+the ordinary Item activation. See
+`docs/COMMAND.md#dispatch-retained-actions-after-the-step`.
 In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with
 `cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.

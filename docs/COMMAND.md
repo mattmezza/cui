@@ -260,6 +260,36 @@ cmake --build build --target bridge_command_workspace_example
 With the SDL backend enabled, run the same binary with
 `--native /path/to/font.ttf` to interact with the window.
 
+## Dispatch retained actions after the step
+
+Use `cui_bridge_command_item_set_action_v1` on a flat or grouped action Item.
+Give the Item the same nonzero ID your application uses to run the action.
+Pass a resolved shortcut from the app's keymap if the default row should
+display one. For example:
+
+```c
+enum { EXPORT_REPORT = 42 };
+require(cui_bridge_command_item_set_action_v1(
+    app, export, EXPORT_REPORT, CUI_BRIDGE_MOD_CTRL, 0, "e", 1));
+```
+
+The setter copies the key span. Update it between steps when the keymap changes.
+Use `CUI_BRIDGE_KBD_MAC_SYMBOLS_V1` to display platform symbols. Use zero
+modifiers and flags with `NULL, 0` for an action without a hint. Use action
+zero with those same empty arguments to clear the association. Custom results
+render their own hints. The application registers and handles real shortcut
+keys using its keymap.
+
+After a step, enable `CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2` in
+`cui_bridge_poll_collection_notification_v2`. A record with
+`CUI_BRIDGE_PAYLOAD_COMMAND_ACTION` contains the Item, palette, input evidence
+and action ID captured when the activation was queued. Dispatch using
+`record.notification.payload.command_action.action`. The
+[C workspace example](../bindings/bridge/examples/command_workspace.c)
+uses that ID to handle Export after the step. The ordinary typed Command poll
+still gets an Item activation from the same record. Choose one poll path for
+each effect. [Retained event contract](COMMAND_EVENTS.md#retained-command)
+
 ## Compose header, footer and empty content in retained C
 
 Create a Column with `cui_bridge_command_slot_create_v1` for each role you

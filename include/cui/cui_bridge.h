@@ -3418,6 +3418,15 @@ cui_bridge_message_scroller_enable_anchor_edits_v1(cui_bridge_app *, cui_bridge_
 CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_insert_row_v1(
     cui_bridge_app *, cui_bridge_node scroller, cui_bridge_node before, cui_bridge_kind kind,
     const char *key_utf8, cui_bridge_node *out_row);
+/* Anchor mode only. Move a live direct row before another or pass an all-zero
+ * destination to append. Before self or the current successor is a no-op.
+ * Preserves row and descendant handles, measurements and the reader's anchor or
+ * tail following within scroll limits. Calls run between steps and are silent.
+ * The next submission retains normal scroll Change delivery. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_move_row_v1(cui_bridge_app *,
+                                                                         cui_bridge_node scroller,
+                                                                         cui_bridge_node row,
+                                                                         cui_bridge_node before);
 /* Anchor mode only. Scroll to the direct row, or pass a zero handle to follow
  * the latest messages. Works before the first step after enabling. Calls
  * do not dispatch. The next frame retains normal scroll Change delivery. */

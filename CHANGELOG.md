@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Immediate and retained C MessageScroller can move an existing row without
+  recreating it. Row IDs and child handles survive, and the viewport keeps its
+  anchor or follows the live end. The retained conversation publishes an
+  approved draft by moving it to the end.
+
 - Retained C Settings descriptions can mount Buttons, Checkboxes, Switches and
   Toggles with ordinary child events. The preferences example uses a Button to
   show a word-wrap preview.

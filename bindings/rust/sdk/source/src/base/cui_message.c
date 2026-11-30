@@ -141,10 +141,15 @@ static double cui_message_private_restore(cui_message_scroller_state *s,
     return s->metrics.padding_top + cui_virtual_offset(s->list, index) +
            fmin(anchor.within, cui_virtual_height(s->list, index));
 }
+static double cui_message_private_height(const cui_message_scroller_state *s, size_t index) {
+    double height = s->rows[index].raw_height + (index + 1 < s->count ? s->metrics.row_gap : 0);
+    /* The virtual index requires a positive extent even for a collapsed row. */
+    return height > 0 ? height : 1e-6;
+}
 static bool cui_message_private_rebuild(cui_message_scroller_state *s) {
     for (size_t i = 0; i < s->count; i++) {
         s->keys[i] = s->rows[i].key;
-        s->heights[i] = s->rows[i].raw_height + (i + 1 < s->count ? s->metrics.row_gap : 0);
+        s->heights[i] = cui_message_private_height(s, i);
     }
     return cui_virtual_rebuild(s->list, s->keys, s->heights, s->count) == CUI_VIRTUAL_OK;
 }
@@ -239,6 +244,44 @@ bool cui_message_scroller_splice(cui_message_scroller_state *s, size_t begin, si
     cui_message_private_clamp(s);
     return true;
 }
+static bool cui_message_private_measure_previous(cui_message_scroller_state *s) {
+    bool changed = false;
+    for (size_t i = s->previous_begin; i < s->previous_end && i < s->count; i++) {
+        double height = fmax(0, s->rows[i].bounds.h - s->rows[i].render_gap);
+        if (s->rows[i].bounds.h > 0 && height != s->rows[i].raw_height) {
+            cui_message_scroller_measure(s, i, height);
+            changed = true;
+        }
+    }
+    return changed;
+}
+static void cui_message_private_move_row(cui_message_private_row *rows, size_t from, size_t to) {
+    cui_message_private_row row = rows[from];
+    if (from < to)
+        memmove(rows + from, rows + from + 1, (to - from) * sizeof(*rows));
+    else
+        memmove(rows + to + 1, rows + to, (from - to) * sizeof(*rows));
+    rows[to] = row;
+}
+bool cui_message_scroller_move_before(cui_message_scroller_state *s, size_t row, size_t before) {
+    if (!s || row >= s->count || before > s->count)
+        return false;
+    size_t destination = before > row ? before - 1 : before;
+    if (destination == row)
+        return true;
+    cui_message_private_measure_previous(s);
+    cui_virtual_anchor anchor = cui_message_private_capture(s);
+    cui_message_private_move_row(s->rows, row, destination);
+    if (!cui_message_private_rebuild(s)) {
+        cui_message_private_move_row(s->rows, destination, row);
+        return false;
+    }
+    s->previous_begin = s->previous_end = 0;
+    if (!s->following && anchor.valid)
+        s->scroll = cui_message_private_restore(s, anchor);
+    cui_message_private_clamp(s);
+    return true;
+}
 bool cui_message_scroller_append(cui_message_scroller_state *s, size_t count) {
     return s && cui_message_scroller_splice(s, s->count, s->count, count);
 }
@@ -297,8 +340,7 @@ bool cui_message_scroller_measure(cui_message_scroller_state *s, size_t index, d
     cui_virtual_anchor anchor = cui_message_private_capture(s);
     s->rows[index].raw_height = height;
     s->rows[index].measured = true;
-    cui_virtual_set_height(s->list, index,
-                           height + (index + 1 < s->count ? s->metrics.row_gap : 0));
+    cui_virtual_set_height(s->list, index, cui_message_private_height(s, index));
     if (!s->following && anchor.valid)
         s->scroll = cui_message_private_restore(s, anchor);
     cui_message_private_clamp(s);
@@ -383,13 +425,7 @@ cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id
     }
     if (!o.scrollbar)
         s->scrollbar.dragging_y = false;
-    for (size_t i = s->previous_begin; i < s->previous_end && i < s->count; i++) {
-        double height = fmax(0, s->rows[i].bounds.h - s->rows[i].render_gap);
-        if (s->rows[i].bounds.h > 0 && height != s->rows[i].raw_height) {
-            cui_message_scroller_measure(s, i, height);
-            r.changed = true;
-        }
-    }
+    r.changed = cui_message_private_measure_previous(s);
     cui_message_scroller_metrics m = {o.height, o.padding_top, o.padding_bottom, o.row_gap};
     if (!cui_message_scroller_layout(s, m, &r.view))
         return r;

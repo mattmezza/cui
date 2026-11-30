@@ -391,7 +391,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Language builders expose text Item rows, legacy count-based reconciliation and the existing scalar offset. Retained C accepts rich rows, opt-in anchor-preserving edits and copied offset and following notifications. Immediate C provides range splice and synchronous aggregate observations."
+        "Language builders expose text Item rows, legacy count-based reconciliation and the existing scalar offset. Retained C accepts rich rows, opt-in anchor-preserving insertion, removal and moves, and copied offset and following notifications. Immediate C provides stable row moves, range splice and synchronous aggregate observations."
       ]
     },
     {

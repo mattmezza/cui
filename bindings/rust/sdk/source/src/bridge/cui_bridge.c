@@ -8118,6 +8118,45 @@ cui_bridge_message_scroller_insert_row_v1(cui_bridge_app *app, cui_bridge_node h
     return bridge_node_create_at(app, handle, kind, key_utf8, 0, before.slot, out_row);
 }
 
+cui_bridge_status cui_bridge_message_scroller_move_row_v1(cui_bridge_app *app,
+                                                          cui_bridge_node handle,
+                                                          cui_bridge_node row,
+                                                          cui_bridge_node before) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!node->message_anchor_edits)
+        return CUI_BRIDGE_INVALID_STATE;
+    bool append = !before.slot && !before.generation;
+    cui_bridge_node_record *moving = bridge_node(app, row);
+    const cui_bridge_node_record *next = append ? NULL : bridge_node(app, before);
+    if (!moving || (!append && !next))
+        return CUI_BRIDGE_STALE_HANDLE;
+    if (moving->parent != handle.slot || (next && next->parent != handle.slot))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (moving == next || moving->next_sibling == before.slot)
+        return CUI_BRIDGE_OK;
+
+    size_t from_index, before_index;
+    uint32_t *from_link = bridge_child_link(node, row.slot, &from_index);
+    uint32_t *before_link = bridge_child_link(node, before.slot, &before_index);
+    if (!*from_link || (!append && !*before_link) ||
+        !cui_message_scroller_move_before(node->message_scroller, from_index, before_index))
+        return CUI_BRIDGE_CORE_ERROR;
+    *from_link = moving->next_sibling;
+    moving->next_sibling = *before_link;
+    *before_link = row.slot;
+    if (append) {
+        node->last_child = row.slot;
+    } else if (node->last_child == row.slot) {
+        for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling)
+            node->last_child = slot;
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_message_scroller_scroll_to_v1(cui_bridge_app *app,
                                                            cui_bridge_node handle,
                                                            cui_bridge_node row) {

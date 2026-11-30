@@ -65,6 +65,8 @@ static cui_bridge_status update(void *user) {
         if (same_node(notice->node, view->review)) {
             view->reviewed = true;
             check(cui_bridge_set_text(view->app, view->reply, "The release notes are approved."));
+            check(cui_bridge_message_scroller_move_row_v1(view->app, view->history, view->reply,
+                                                          (cui_bridge_node){0}));
         }
         if (same_node(notice->node, view->load) && !view->loaded) {
             cui_bridge_node older;
@@ -158,7 +160,7 @@ int main(int argc, char **argv) {
         .policy = policy,
         .following = true,
         .review = child(app, footer, CUI_BRIDGE_BUTTON, "approve", "Approve"),
-        .reply = child(app, history, CUI_BRIDGE_MESSAGE, "reply", "I’ll review it now."),
+        .reply = child(app, history, CUI_BRIDGE_MESSAGE, "reply", "Draft: I’ll review it now."),
     };
     const cui_bridge_message_style_v1 outgoing = {
         .flags = CUI_BRIDGE_MESSAGE_LIST_ITEM_V1,
@@ -167,6 +169,9 @@ int main(int argc, char **argv) {
         .max_body_width = 252,
     };
     check(cui_bridge_message_set_style_v1(app, view.reply, sizeof outgoing, &outgoing));
+
+    const cui_bridge_node build =
+        child(app, history, CUI_BRIDGE_ITEM, "build", "Packaging has started.");
 
     if (font) {
         status = cui_bridge_run(app, update, &view);
@@ -182,9 +187,20 @@ int main(int argc, char **argv) {
         press(&view, follow);
         check(cui_bridge_step(app, .016f));
         check(update(&view));
+        cui_bridge_rect reply, packaging;
+        check(cui_bridge_node_bounds(app, view.reply, &reply));
+        check(cui_bridge_node_bounds(app, build, &packaging));
+        if (reply.height <= 0 || packaging.height <= 0 || reply.y >= packaging.y)
+            check(CUI_BRIDGE_INVALID_STATE);
         press(&view, view.review);
-        status = view.loaded && view.reviewed && view.following ? CUI_BRIDGE_OK
-                                                                : CUI_BRIDGE_INVALID_STATE;
+        check(cui_bridge_step(app, .016f));
+        check(update(&view));
+        check(cui_bridge_node_bounds(app, view.reply, &reply));
+        check(cui_bridge_node_bounds(app, build, &packaging));
+        status = view.loaded && view.reviewed && view.following && reply.height > 0 &&
+                         packaging.height > 0 && reply.y > packaging.y
+                     ? CUI_BRIDGE_OK
+                     : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);
     if (status != CUI_BRIDGE_CLOSED)

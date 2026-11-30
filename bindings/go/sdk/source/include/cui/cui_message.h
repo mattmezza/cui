@@ -88,6 +88,11 @@ bool cui_message_scroller_scrolled_up(const cui_message_scroller_state *);
 bool cui_message_scroller_reset(cui_message_scroller_state *, size_t count);
 bool cui_message_scroller_splice(cui_message_scroller_state *, size_t begin, size_t end,
                                  size_t count);
+/* Move an existing row before a boundary in the pre-move order (count appends).
+ * Preserves the row ID and measured height. Before self or the current successor
+ * is a successful no-op. Retains the reader's anchor or tail following within
+ * scroll limits. Reorder the caller's records to match between frames. */
+bool cui_message_scroller_move_before(cui_message_scroller_state *, size_t row, size_t before);
 bool cui_message_scroller_append(cui_message_scroller_state *, size_t count);
 bool cui_message_scroller_prepend(cui_message_scroller_state *, size_t count);
 bool cui_message_scroller_remeasure(cui_message_scroller_state *);

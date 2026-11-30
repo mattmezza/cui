@@ -1275,10 +1275,12 @@ to set alignment, Bubble appearance and body width. Children keep their own
 events. MessageScroller accepts Message and legacy Item rows up to 64 combined.
 Language builders expose text content. See the runnable conversation in
 `docs/MESSAGE.md#compose-a-conversation-in-retained-c`.
-For history insertion and removal, call
+For history edits, call
 `cui_bridge_message_scroller_enable_anchor_edits_v1` before first submission.
-Retained C can then insert before a live row, remove normally and navigate by
-handle. Use immediate C for range splice. See
+Retained C can insert, remove, move and navigate by row handle. Move with
+`cui_bridge_message_scroller_move_row_v1`; a zero destination appends. In
+immediate C, align application order with `cui_message_scroller_move_before`
+between frames. Immediate C also supports range splice. See
 `docs/MESSAGE.md#preserve-the-readers-position-when-editing-history`.
 For a retained C following indicator, enable
 `cui_bridge_message_scroller_set_scroll_notifications_v1` and drain the shared

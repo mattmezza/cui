@@ -348,6 +348,80 @@ static void interactions(void) {
     cui_message_scroller_destroy(s);
     cui_destroy(ui);
 }
+static void test_move_rows(void) {
+    cui_message_scroller_state *s = cui_message_scroller_create(
+        (cui_message_scroller_config){.capacity = 6, .item_count = 6, .estimated_height = 40});
+    assert(s);
+    cui_message_scroller_metrics metrics = {
+        .viewport_height = 25, .padding_top = 8, .padding_bottom = 2, .row_gap = 4};
+    cui_message_scroller_view view;
+    assert(cui_message_scroller_layout(s, metrics, &view));
+    cui_id ids[6];
+    for (size_t i = 0; i < 6; ++i) {
+        ids[i] = cui_message_scroller_row_id(22, s, i);
+        assert(cui_message_scroller_measure(s, i, 20 + 10 * (double)i));
+    }
+    assert(cui_message_scroller_scroll(s, 112.5));
+    assert(cui_message_scroller_move_before(s, 0, 6));
+    assert(cui_message_scroller_row_id(22, s, 5) == ids[0]);
+    assert(cui_message_scroller_row_id(22, s, 2) == ids[3]);
+    assert(cui_message_scroller_layout(s, metrics, &view));
+    assert(view.scroll == 88.5 && view.total == 300 && !view.following_tail);
+
+    assert(cui_message_scroller_move_before(s, 2, 0));
+    assert(cui_message_scroller_row_id(22, s, 0) == ids[3]);
+    assert(cui_message_scroller_layout(s, metrics, &view) && view.scroll == 10.5);
+    assert(cui_message_scroller_move_before(s, 5, 1));
+    assert(cui_message_scroller_row_id(22, s, 1) == ids[0]);
+    assert(cui_message_scroller_to_item(s, 2));
+    assert(cui_message_scroller_layout(s, metrics, &view) && view.scroll == 86);
+
+    assert(!cui_message_scroller_move_before(NULL, 0, 0));
+    assert(!cui_message_scroller_move_before(s, 6, 0));
+    assert(!cui_message_scroller_move_before(s, 0, 7));
+    assert(cui_message_scroller_move_before(s, 2, 2));
+    assert(cui_message_scroller_move_before(s, 2, 3));
+    assert(cui_message_scroller_move_before(s, 5, 6));
+    assert(cui_message_scroller_layout(s, metrics, &view) && view.scroll == 86);
+    assert(cui_message_scroller_row_id(22, s, 2) == ids[1]);
+
+    cui_message_scroller_to_end(s);
+    assert(cui_message_scroller_measure(s, 0, 0));
+    assert(cui_message_scroller_move_before(s, 0, 6));
+    assert(cui_message_scroller_row_id(22, s, 5) == ids[3]);
+    assert(cui_message_scroller_layout(s, metrics, &view));
+    assert(fabs(view.total - 250) < 1e-5);
+    assert(view.following_tail && view.scroll == view.total - metrics.viewport_height);
+    metrics.row_gap = 0;
+    assert(cui_message_scroller_move_before(s, 5, 0));
+    assert(cui_message_scroller_layout(s, metrics, &view));
+    assert(fabs(view.total - 230) < 1e-5 && view.following_tail);
+    assert(cui_message_scroller_count(s) == 6);
+    cui_message_scroller_destroy(s);
+}
+
+#ifndef CUI_MESSAGE_BASE_ONLY
+static void test_move_uses_completed_measurement(void) {
+    cui_message_scroller_state *s = cui_message_scroller_create(
+        (cui_message_scroller_config){.capacity = 6, .item_count = 6, .estimated_height = 40});
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    assert(s && ui);
+    cui_message_scroller_options o = cui_message_scroller_options_default();
+    rows r = {.height = 70};
+    const cui_message_scroller_metrics metrics = {o.height, o.padding_top, o.padding_bottom,
+                                                  o.row_gap};
+    double spacing = o.padding_top + o.padding_bottom + 5 * o.row_gap;
+    assert(scene(ui, s, o, &r).view.total == 6 * 40 + spacing);
+    assert(r.calls == 6);
+    assert(cui_message_scroller_move_before(s, 0, 6));
+    cui_message_scroller_view view;
+    assert(cui_message_scroller_layout(s, metrics, &view) && view.total == 6 * 70 + spacing);
+    assert(scene(ui, s, o, &r).view.total == view.total);
+    cui_message_scroller_destroy(s);
+    cui_destroy(ui);
+}
+#endif
+
 static void test_measure_preserves_top_padding(void) {
     cui_message_scroller_state *s = cui_message_scroller_create(
         (cui_message_scroller_config){.capacity = 20, .item_count = 10, .estimated_height = 50});
@@ -366,8 +440,10 @@ static void test_measure_preserves_top_padding(void) {
 }
 int main(void) {
     test_measure_preserves_top_padding();
+    test_move_rows();
     models();
 #ifndef CUI_MESSAGE_BASE_ONLY
+    test_move_uses_completed_measurement();
     compact_messages();
     composition();
 #endif

@@ -105,7 +105,8 @@ Rust expose their text-based Message and MessageScroller APIs.
 
 The [conversation example](../bindings/bridge/examples/message_conversation.c)
 combines history loading, an incoming message with an avatar and attachment,
-and an outgoing reply that updates after approval. Its toolbar uses the typed
+and a draft reply that becomes the newest message when approved. The reply
+keeps its original handle through the move. The toolbar uses the typed
 following policy to indicate whether new messages stay in view. From your
 checkout, run the deterministic headless example with these commands.
 
@@ -126,7 +127,9 @@ Enable anchor edits before the first submission of a retained scroller. Use
 Pass the earliest row when loading older history. Ordinary node creation appends
 and ordinary removal erases the row with its descendants. In anchor mode these
 operations can be combined between steps, including removal and insertion with
-no net change in count.
+no net change in count. To reorder a row, use
+`cui_bridge_message_scroller_move_row_v1` with another direct row as the
+destination, or pass `(cui_bridge_node){0}` to move it to the end.
 
 ```c
 check(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history));
@@ -137,6 +140,10 @@ cui_bridge_node older;
 check(cui_bridge_message_scroller_insert_row_v1(
     app, history, first, CUI_BRIDGE_ITEM, "history-42", &older));
 check(cui_bridge_set_text(app, older, "The release checklist is ready."));
+/* In a later Approve action, publish the existing draft at the live end. */
+check(cui_bridge_set_text(app, draft_reply, "The release notes are approved."));
+check(cui_bridge_message_scroller_move_row_v1(
+    app, history, draft_reply, (cui_bridge_node){0}));
 ```
 
 While reading history, the first visible row keeps its intra-row offset within
@@ -147,10 +154,20 @@ refine them when measured. To return to the live end, call
 can set an initial position before the first frame. Calls run between steps and
 the ordinary queued Change reports the final scroll offset after submission.
 
-Without opt-in, row count decreases reset the view to follow the tail as before.
-Moving an existing row or applying a retained range splice are open. Use the
-immediate C scroller for range operations and explicit remeasurement. The
-anchor mode is exposed in retained C.
+A move keeps the row and descendant handles, the measured height, and any
+queued child events. Moving before itself or the current successor succeeds
+without changes. The viewport follows the same anchor even when that row
+moves. A child that leaves the visible region follows the usual clipping and
+focus rules. Moves do not dispatch events. A resulting offset change is reported
+on the next submission. Without opt-in, row count decreases reset the view to
+follow the tail as before.
+
+For immediate C, call `cui_message_scroller_move_before(state, row, before)`
+between frames, then put the application records in the same order. Both
+indices refer to the order before the move, and `before == count` appends.
+Retained batch splicing remains open. Immediate C also supports range splicing
+and explicit remeasurement. Language builders still expose text rows and
+scalar scrolling.
 
 To show when the reader has stopped following the live end, opt into the
 retained offset and following-policy notice. [MessageScroller events](MESSAGE_EVENTS.md#observe-offset-and-following-policy-from-retained-c)

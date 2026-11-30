@@ -1993,6 +1993,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridg
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_context_requests_v1(cui_bridge_app *,
                                                                          cui_bridge_node tree,
                                                                          uint32_t enabled);
+enum { CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1 = 255 };
+/* Copy a NUL-terminated UTF-8 label query onto a retained Tree. Empty clears
+ * it. Applied on the next step against authored Items, including Items
+ * added or edited before that step. Filtering preserves Item handles,
+ * selected and checked values, and the event queue. Invalid UTF-8, capacity,
+ * and allocation errors preserve the previous query. Call between steps on
+ * the owner thread. The first nonempty query allocates one bounded buffer. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_filter_v1(cui_bridge_app *,
+                                                               cui_bridge_node tree,
+                                                               const char *query_utf8);
 /* Tree Item branch hints. Auto (default) infers an expandable branch from
  * authored descendants. Unloaded and Loading are expandable without children.
  * An expanded Loading Item is busy. The setter preserves checked state and

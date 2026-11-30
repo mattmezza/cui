@@ -10181,7 +10181,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, retained filtering, multiple selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, multiple selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10214,7 +10214,17 @@
             "tests/unit/test_tree.c",
             "tests/web/test_choice_panel_width.py"
           ],
-          "scope": "Base and Styled C preserve model indices, selection and stored expansion while revealing matches and their ancestors. Native headless tests cover UTF-8, invalid input, lazy snapshot updates, projected semantic sibling positions and keyboard traversal. The WASM file explorer verifies typed queries, no-results feedback and clearing at desktop and mobile widths. Retained and language filter setters remain open."
+          "scope": "Base and Styled C preserve model indices, selection and stored expansion while revealing matches and their ancestors. Native headless tests cover UTF-8, invalid input, lazy snapshot updates, projected semantic sibling positions and keyboard traversal. The WASM file explorer verifies typed queries, no-results feedback and clearing at desktop and mobile widths. The five language filter setters remain open."
+        },
+        {
+          "name": "Retained C filtering with copied queries and typed events",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md#filter-a-retained-tree-from-an-input",
+            "tests/unit/test_bridge_tree_notifications.c",
+            "bindings/bridge/examples/tree_context_actions.c"
+          ],
+          "scope": "Retained C can apply the same label projection between steps without replacing Item handles. The example uses an Input Change to reveal a collapsed file before requesting row actions. Headless tests cover query ownership, invalid input, edits, removal, lazy children, stale input and typed notifications across projection changes. The five language builders omit the setter."
         },
         {
           "name": "Touch pan and tap in a bounded Tree",

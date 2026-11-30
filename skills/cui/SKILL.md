@@ -693,8 +693,10 @@ thread. See `docs/TREE.md#load-children-on-demand`. Retained C uses
 `docs/TREE.md#load-a-retained-c-folder`. Language builders still require
 authored children for branch controls. `cui_tree_set_filter` copies a bounded
 UTF-8 query over loaded labels. The projection keeps source indices and stored
-expansion. The retained bridge and language builders omit the filter setter.
-See `docs/TREE.md#filter-file-names`.
+expansion. Retained C calls `cui_bridge_tree_set_filter_v1` between steps,
+including after polling an Input Change. The language builders omit it.
+See `docs/TREE.md#filter-file-names` and
+`docs/TREE.md#filter-a-retained-tree-from-an-input`.
 Use `cui_tree_present_interactions` or `cui_tree_reduce_interactions` for
 optional synchronous row context requests and a copied frame result. Open an
 owner-managed menu after Tree submission. Read `docs/TREE_EVENTS.md`, Request

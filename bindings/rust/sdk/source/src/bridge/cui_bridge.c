@@ -1602,6 +1602,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->tree_nodes);
     free(node->tree_expanded);
     free(node->tree_branches);
+    free(node->tree_filter);
     free(node->otp_buffer);
     free(node->message_style);
     cui_message_scroller_destroy(node->message_scroller);
@@ -1677,6 +1678,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->tree_nodes = NULL;
     node->tree_expanded = NULL;
     node->tree_branches = NULL;
+    node->tree_filter = NULL;
     node->otp_buffer = NULL;
     node->message_scroller = NULL;
     node->carousel_geometry = NULL;
@@ -6886,6 +6888,33 @@ cui_bridge_status cui_bridge_tree_set_context_requests_v1(cui_bridge_app *app,
     tree->tree_context_requests = enabled != 0;
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_tree_set_filter_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                const char *query_utf8) {
+    _Static_assert((unsigned)CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1 ==
+                       (unsigned)CUI_TREE_FILTER_MAX_BYTES,
+                   "Tree filter limits must agree");
+    cui_bridge_node_record *tree;
+    cui_bridge_status status = bridge_valid_node(app, handle, &tree);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (tree->kind != CUI_BRIDGE_TREE)
+        return CUI_BRIDGE_INVALID_STATE;
+    size_t length;
+    status = bridge_utf8_limit(query_utf8, CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1, &length);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!tree->tree_filter) {
+        if (!length)
+            return CUI_BRIDGE_OK;
+        tree->tree_filter = malloc(CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1 + 1);
+        if (!tree->tree_filter)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    } else if (!strcmp(tree->tree_filter, query_utf8))
+        return CUI_BRIDGE_OK;
+    memcpy(tree->tree_filter, query_utf8, length + 1);
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
 cui_bridge_status cui_bridge_tree_item_set_branch_state_v1(cui_bridge_app *app,
                                                            cui_bridge_node handle,
                                                            cui_bridge_tree_branch_state_v1 state) {
@@ -10503,6 +10532,12 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         node->tree_model, node->tree_nodes, node->tree_expanded, node->tree_branches, count);
     if (error != CUI_TREE_OK) {
         app->frame_error = CUI_BRIDGE_INVALID_STATE;
+        return;
+    }
+    /* Rebuild before projecting a new query because Item labels can change between steps. */
+    if (node->tree_filter &&
+        cui_tree_set_filter(node->tree_model, cui_string(node->tree_filter)) != CUI_TREE_OK) {
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
     cui_id selected = 0;

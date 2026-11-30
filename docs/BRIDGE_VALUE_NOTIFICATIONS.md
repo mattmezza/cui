@@ -1122,7 +1122,7 @@ These requests are currently exposed through the retained C API.
 
 The [file-actions example](../bindings/bridge/examples/tree_context_actions.c)
 opens a CUI dialog for the row under the secondary press even when another
-row is selected. **File actions** opens it for the selected row.
+row is selected. **File actions** opens it for the selected row. Its Input passes copied Change text to the [retained Tree filter](TREE.md#filter-a-retained-tree-from-an-input).
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON

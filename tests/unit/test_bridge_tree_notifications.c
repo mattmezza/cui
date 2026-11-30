@@ -746,6 +746,103 @@ static void lazy_authoring_errors(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void filter_preserves_tree_events(void) {
+    tree_fixture f = create(8);
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(f.app->ui, part(f, f.child, false),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_text(f.app, f.leaf, u8"\u00c9bauche.md") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(f.app, f.beta, 0) == CUI_BRIDGE_OK);
+    char query[] = u8"\u00e9BAU";
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, query) == CUI_BRIDGE_OK);
+    memset(query, 'x', sizeof query - 1);
+    char long_query[CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1 + 2];
+    memset(long_query, 'x', sizeof long_query - 1);
+    long_query[sizeof long_query - 1] = 0;
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, long_query) == CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "\xc3") == CUI_BRIDGE_INVALID_UTF8);
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, NULL) == CUI_BRIDGE_INVALID_UTF8);
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.alpha, "") == CUI_BRIDGE_INVALID_STATE);
+    step(f);
+
+    assert(!row_semantic(f, f.alpha) && !row_semantic(f, f.child));
+    const cui_semantic *row = row_semantic(f, f.beta);
+    assert(row && row->details.expanded && row->details.pos_in_set == 1 &&
+           row->details.set_size == 1);
+    row = row_semantic(f, f.leaf);
+    assert(row && row->details.parent == part(f, f.beta, false) && !row->details.selected);
+    assert(!cui_accessibility_action_supported(f.app->ui, part(f, f.beta, true),
+                                               CUI_ACCESSIBILITY_ACTIVATE));
+    uint32_t checked;
+    cui_bridge_node selected;
+    assert(cui_bridge_get_checked(f.app, f.beta, &checked) == CUI_BRIDGE_OK && !checked);
+    assert(cui_bridge_get_selected(f.app, f.tree, &selected) == CUI_BRIDGE_OK &&
+           same(selected, f.alpha));
+    empty(f);
+
+    assert(
+        cui_queue_accessibility_action(f.app->ui, part(f, f.beta, false), CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    assert(cui_focused(f.app->ui) == part(f, f.beta, false));
+    empty(f);
+    key(f, CUI_BRIDGE_KEY_RIGHT);
+    step(f);
+    cui_bridge_notification_v1 selection = next(f, true);
+    assert(same(selection.legacy.selected, f.leaf));
+    evidence(selection.payload.tree, CUI_BRIDGE_TREE_SELECTION_V1, f.alpha,
+             CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    empty(f);
+
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "") == CUI_BRIDGE_OK);
+    step(f);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.leaf,
+              CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(!row_semantic(f, f.leaf) && !row_semantic(f, f.beta)->details.expanded);
+    assert(cui_bridge_get_selected(f.app, f.tree, &selected) == CUI_BRIDGE_OK &&
+           same(selected, f.leaf));
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
+static void filter_tracks_authored_items(void) {
+    tree_fixture f = create(8);
+    tree_fixture unfiltered = f;
+    /* The new Tree has no submitted model when its query is set. */
+    f.tree = child(f.app, f.root, CUI_BRIDGE_TREE, "Pending files");
+    f.alpha = child(f.app, f.tree, CUI_BRIDGE_ITEM, "Folder");
+    assert(cui_bridge_tree_item_set_branch_state_v1(
+               f.app, f.alpha, CUI_BRIDGE_TREE_BRANCH_UNLOADED_V1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "needle") == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, f.alpha));
+    assert(row_semantic(unfiltered, unfiltered.child));
+    empty(f);
+
+    cui_bridge_node file;
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.alpha, "file", &file) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, file, "A needle") == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_set_branch_state_v1(
+               f.app, f.alpha, CUI_BRIDGE_TREE_BRANCH_AUTO_V1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, file) && row_semantic(f, f.alpha)->details.expanded);
+    assert(cui_bridge_set_text(f.app, file, "New name") == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, file));
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "NAME") == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, file));
+    assert(cui_bridge_node_remove(f.app, file) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "new name") == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, f.alpha));
+    empty(f);
+    assert(cui_bridge_node_remove(f.app, f.tree) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "") == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -767,4 +864,6 @@ int main(void) {
     context_omitted_tree();
     lazy_branches();
     lazy_authoring_errors();
+    filter_preserves_tree_events();
+    filter_tracks_authored_items();
 }

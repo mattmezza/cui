@@ -228,8 +228,32 @@ submission, Tree reconciles the cursor and clamps the scroll position.
 
 Search covers loaded data. Rebuilds reapply the copied query as children arrive.
 Invalid UTF-8, embedded NUL or a query over 255 bytes leaves the projection
-intact. The WASM file explorer includes a Filter files field. Retained C and
-the language builders still use the authored hierarchy.
+intact. The WASM file explorer includes a Filter files field.
+
+### Filter a retained Tree from an Input
+
+Create the Input and Tree once. After each step, pass the Input's copied
+Change text from the existing notification poll to
+`cui_bridge_tree_set_filter_v1(app, tree, text)`. Use an empty string to clear.
+The setter copies a NUL-terminated query up to
+`CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1` (255) UTF-8 bytes and applies it to the
+next submitted Tree snapshot. Invalid UTF-8 and oversized queries preserve
+the previous query. A filtered Item keeps its handle and selection. Its
+bounds are available again when a later step presents it.
+
+The [retained file explorer example](../bindings/bridge/examples/tree_context_actions.c)
+opens the path to README.md when you type `EADME`. Clearing the input restores
+the folder's stored expansion. The same program opens a file-actions dialog
+for a secondary press on a file.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_tree_context_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_tree_context_example$'
+```
+
+See the [native launch command](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests).
+The five language builders still use the authored hierarchy.
 
 ## Callback delivery
 

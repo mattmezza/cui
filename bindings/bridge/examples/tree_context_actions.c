@@ -6,7 +6,7 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node tree, workspace, readme, actions, dialog, target_label, inspect, status;
+    cui_bridge_node filter, tree, workspace, readme, actions, dialog, target_label, inspect, status;
     cui_bridge_node target, inspected;
 } explorer;
 
@@ -43,14 +43,24 @@ static cui_bridge_status handle_events(void *user) {
     explorer *files = user;
     cui_bridge_collection_notification_v1 record;
     uint32_t required_text, required_items;
-    char text[1];
+    char text[4097]; /* The retained Input accepts at most 4096 UTF-8 bytes. */
     cui_bridge_status status;
     while ((status = cui_bridge_poll_collection_notification_v2(
                 files->app, sizeof record, CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2, &record, text,
                 sizeof text, &required_text, NULL, 0, &required_items, NULL)) == CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 *event = &record.notification;
-        if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_CONTEXT &&
-            same(event->payload.tree_context.tree, files->tree)) {
+        if (event->kind == CUI_BRIDGE_NOTIFY_CHANGE && same(event->node, files->filter)) {
+            status = cui_bridge_tree_set_filter_v1(files->app, files->tree, text);
+            if (status == CUI_BRIDGE_CAPACITY)
+                require(cui_bridge_set_text(files->app, files->status,
+                                            "Use at most 255 UTF-8 bytes to filter."));
+            else if (status == CUI_BRIDGE_OK)
+                require(
+                    cui_bridge_set_text(files->app, files->status, "Choose a file to inspect."));
+            else
+                return status;
+        } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_CONTEXT &&
+                   same(event->payload.tree_context.tree, files->tree)) {
             open_actions(files, event->node);
         } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE) {
             if (same(event->node, files->actions)) {
@@ -95,7 +105,7 @@ int main(int argc, char **argv) {
                                   .title_utf8 = "File actions",
                                   .font_path_utf8 = font,
                                   .width = 520,
-                                  .height = 360};
+                                  .height = 420};
     cui_bridge_status status;
     explorer files = {.app = cui_bridge_create(&options, &status)};
     require(status);
@@ -103,11 +113,15 @@ int main(int argc, char **argv) {
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "root", NULL);
     require(cui_bridge_set_root_padding(app, root, 24));
     add(app, root, CUI_BRIDGE_LABEL, "title", "Project files");
+    files.filter = add(app, root, CUI_BRIDGE_INPUT, "Filter files", NULL);
+    require(cui_bridge_input_set_placeholder_v1(app, files.filter, "Filter files"));
     files.tree = add(app, root, CUI_BRIDGE_TREE, "files", NULL);
     files.workspace = add(app, files.tree, CUI_BRIDGE_ITEM, "workspace", "Workspace");
-    files.readme = add(app, files.tree, CUI_BRIDGE_ITEM, "readme", "README.md");
-    require(cui_bridge_set_step_status(app, files.readme, 1));
-    require(cui_bridge_set_checked(app, files.workspace, 1));
+    require(cui_bridge_tree_item_append_child_v1(app, files.workspace, "readme", &files.readme));
+    require(cui_bridge_set_text(app, files.readme, "README.md"));
+    cui_bridge_node license;
+    require(cui_bridge_tree_item_append_child_v1(app, files.workspace, "license", &license));
+    require(cui_bridge_set_text(app, license, "LICENSE"));
     require(cui_bridge_set_selected(app, files.tree, files.workspace));
     require(cui_bridge_tree_set_context_requests_v1(app, files.tree, 1));
     files.actions = add(app, root, CUI_BRIDGE_BUTTON, "actions", "File actions");
@@ -120,6 +134,14 @@ int main(int argc, char **argv) {
         status = cui_bridge_run(app, handle_events, &files);
     else {
         require(cui_bridge_step(app, .016f));
+        click(&files, files.filter, CUI_BRIDGE_POINTER_PRIMARY);
+        require(cui_bridge_queue_text(app, "EADME"));
+        require(cui_bridge_step(app, .016f));
+        require(handle_events(&files));
+        require(cui_bridge_step(app, .016f));
+        cui_bridge_rect hidden;
+        if (cui_bridge_node_bounds(app, license, &hidden) != CUI_BRIDGE_INVALID_STATE)
+            require(CUI_BRIDGE_INVALID_STATE);
         click(&files, files.readme, CUI_BRIDGE_POINTER_SECONDARY);
         require(cui_bridge_step(app, .016f));
         click(&files, files.inspect, CUI_BRIDGE_POINTER_PRIMARY);

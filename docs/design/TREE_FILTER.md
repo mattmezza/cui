@@ -29,7 +29,7 @@ Verify Base and Styled C with and without a filter, case-insensitive matches,
 nested folders, cleared and empty queries, disabled rows, saved expansion,
 accessibility metadata and navigation, and lazy snapshot updates. The WASM
 file explorer should expose a search field and verify its results in headless
-Chromium. Retained C can layer a copied query setter over the same projection.
+Chromium. Retained C uses the same projection with a copied query setter.
 Foreign-language filter APIs and multiple selection are separate slices.
 
 ## Retained C authoring

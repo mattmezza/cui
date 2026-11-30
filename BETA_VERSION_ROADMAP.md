@@ -176,13 +176,13 @@ subsets keep their compatibility checks and documented limitations.
    users can pan the overflowing viewport. Retained C can opt into queued row context
    requests, and its file-actions example opens a dialog for the requested
    Item. Retained C can also append loaded children while preserving existing
-   handles. Base and Styled C can filter loaded labels while preserving source
-   keys and stored expansion. The gallery has a Filter files field. Drag/drop,
-   multi-selection, retained filtering, retained row composition and language
-   binding support for the new authoring calls remain open.
+   handles. Base, Styled and retained C can filter loaded labels while preserving
+   source keys and stored expansion. The gallery and retained file explorer each
+   have a Filter files field. Drag/drop, multi-selection, retained row
+   composition and the language bindings for the new authoring calls remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
-   · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder) · [Filtering](docs/TREE.md#filter-file-names)
+   · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder) · [Filtering](docs/TREE.md#filter-file-names) · [Retained Input example](docs/TREE.md#filter-a-retained-tree-from-an-input)
    Retained C Sheet supports all four edges, explicit thickness, dismissal
    policy and motion. Headless checks verify drag resizing, disabled resizing,
    reduced motion and one Close after exit. [Drawer guide](docs/SURFACES.md#configure-a-retained-sheet-in-c)

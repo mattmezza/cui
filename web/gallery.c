@@ -3386,6 +3386,8 @@ static void table_loading(cui_context *context, const cui_theme *theme, void *us
 static cui_tree_model *tree;
 static cui_tree_state tree_state;
 static cui_id tree_selected, tree_context_node, tree_inspected;
+static double tree_docs_due;
+enum { TREE_DOCS_INDEX = 4, TREE_INITIAL_NODES = TREE_DOCS_INDEX + 1 };
 static const cui_tree_node tree_nodes[] = {
     {.key = 1, .label = CUI_STR("Workspace"), .depth = 0},
     {.key = 2, .label = CUI_STR("src"), .depth = 1},
@@ -3403,16 +3405,47 @@ static const cui_tree_node tree_nodes[] = {
     {.key = 14, .label = CUI_STR("Release notes.md"), .depth = 2},
 };
 static bool tree_expanded[sizeof tree_nodes / sizeof *tree_nodes] = {true, true};
+static const cui_tree_branch_state tree_unloaded[TREE_INITIAL_NODES] = {
+    [TREE_DOCS_INDEX] = CUI_TREE_BRANCH_UNLOADED};
+static const cui_tree_branch_state tree_loading[TREE_INITIAL_NODES] = {[TREE_DOCS_INDEX] =
+                                                                           CUI_TREE_BRANCH_LOADING};
+
+static void gallery_tree_expansion(void *user, const cui_tree_expansion_change *change) {
+    (void)user;
+    if (change->key == tree_nodes[TREE_DOCS_INDEX].key &&
+        cui_tree_branch_state_at(tree, TREE_DOCS_INDEX) != CUI_TREE_BRANCH_AUTO)
+        tree_docs_due = change->expanded ? host_seconds + .6 : 0;
+}
+
+static cui_tree_error gallery_tree_prepare(void) {
+    cui_tree_branch_state current = cui_tree_branch_state_at(tree, TREE_DOCS_INDEX);
+    if (current == CUI_TREE_BRANCH_AUTO)
+        return CUI_TREE_OK;
+    if (tree_docs_due && host_seconds >= tree_docs_due) {
+        tree_docs_due = 0;
+        return cui_tree_rebuild(tree, tree_nodes, tree_expanded,
+                                sizeof tree_nodes / sizeof *tree_nodes);
+    }
+    const cui_tree_branch_state *branches = tree_docs_due ? tree_loading : tree_unloaded;
+    if (current == branches[TREE_DOCS_INDEX])
+        return CUI_TREE_OK;
+    return cui_tree_rebuild_branches(tree, tree_nodes, tree_expanded, branches, TREE_INITIAL_NODES);
+}
+
 static void gallery_tree_file(cui_context *context, const cui_theme *theme,
                               const cui_tree_row_info *row, void *user) {
-    (void)user;
+    const cui_tree_model *model = user;
     const char *icon = row->branch ? (row->expanded ? "folder-open" : "folder") : "file-text";
     cui_id icon_id = row->row_id ^ cui_id_from(context, "file-icon");
     (void)cui_icon_named(
         context, icon_id, theme, cui_string(icon),
         (cui_icon_options){.size = CUI_ICON_SMALL, .custom_color = true, .color = row->text_color});
     cui_text(context, row->node.label, theme->font_size, row->text_color);
-    if (!row->branch) {
+    if (row->expanded &&
+        cui_tree_branch_state_at(model, row->node_index) == CUI_TREE_BRANCH_LOADING) {
+        cui_text(context, cui_string("Loading…"), theme->font_size * .8f,
+                 row->selected ? row->text_color : theme->muted);
+    } else if (!row->branch) {
         cui_str label = row->node.label;
         bool markdown = label.length >= 3 && !memcmp(label.data + label.length - 3, ".md", 3);
         cui_text(context, cui_string(markdown ? "Markdown" : "C source"), theme->font_size * .8f,
@@ -3837,7 +3870,8 @@ int gallery_init(void) {
         return 0;
     size_t tree_count = sizeof tree_nodes / sizeof *tree_nodes;
     tree = cui_tree_create(tree_count);
-    if (!tree || cui_tree_rebuild(tree, tree_nodes, tree_expanded, tree_count) != CUI_TREE_OK)
+    if (!tree || cui_tree_rebuild_branches(tree, tree_nodes, tree_expanded, tree_unloaded,
+                                           TREE_INITIAL_NODES) != CUI_TREE_OK)
         return 0;
     number_state.edit = cui_edit_create((cui_edit_config){.buffer = number_buffer,
                                                           .capacity = sizeof(number_buffer),
@@ -7738,16 +7772,19 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 43: {
+        if (gallery_tree_prepare() != CUI_TREE_OK)
+            cui_label(ui, &t, cui_string("Unable to load documentation."));
         cui_id id = cui_id_from(ui, "tree"), actions = cui_id_from(ui, "tree-actions");
-        cui_tree_interaction_result result =
-            cui_tree_present_interactions(ui, id, &t, tree, &tree_state, &tree_selected,
-                                          (cui_tree_options){.disabled = disabled,
-                                                             .width = width - 48,
-                                                             .height = 192,
-                                                             .row_height = 32,
-                                                             .dt = host_dt},
-                                          (cui_tree_presentation){.content = gallery_tree_file},
-                                          (cui_tree_interaction_handler){0});
+        cui_tree_interaction_result result = cui_tree_present_interactions(
+            ui, id, &t, tree, &tree_state, &tree_selected,
+            (cui_tree_options){.disabled = disabled,
+                               .width = width - 48,
+                               .height = 192,
+                               .row_height = 32,
+                               .dt = host_dt},
+            (cui_tree_presentation){.content = gallery_tree_file, .user = tree},
+            (cui_tree_interaction_handler){.events.on_expansion_change = gallery_tree_expansion});
+        next_wake = tree_docs_due;
         if (result.context_count) {
             tree_context_node = result.last_context.node_key;
             cui_rect anchor =

@@ -27,7 +27,7 @@ The parallel array adds model state without any of those dependencies.
 
 ## Delivery and verification
 
-Immediate Base and Styled C share the model. The WASM file explorer fetches
+Immediate Base and Styled C share the model. The WASM file explorer publishes
 its local fixture on a host deadline after opening docs. Collapsing before the
 deadline cancels that pending fixture. Once loaded, reopening uses the same
 stable children. Chromium verifies the busy state and stable branch focus.

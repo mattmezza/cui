@@ -183,6 +183,8 @@ def tree_touch_scroll(a):
 
     a.tap(a.target('Expand', 1))  # The collapsed docs branch.
     assert a.target('docs', 23)['f'][10]
+    a.page.locator('#accessible').get_by_role('treeitem', name='Ébauche.md', exact=True).wait_for(
+        state='attached')
     assert a.value(owner, 17) and a.value(owner, 21) > 64
     origin = a.value(owner, 19)
     a.point(row)

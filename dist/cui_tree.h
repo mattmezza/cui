@@ -20,6 +20,11 @@ typedef enum {
     CUI_TREE_CAPACITY,
     CUI_TREE_DUPLICATE_KEY
 } cui_tree_error;
+typedef enum {
+    CUI_TREE_BRANCH_AUTO = 0,
+    CUI_TREE_BRANCH_UNLOADED,
+    CUI_TREE_BRANCH_LOADING
+} cui_tree_branch_state;
 cui_tree_model *cui_tree_create(size_t capacity);
 void cui_tree_destroy(cui_tree_model *);
 /* Preorder: first depth=0, depth may increase only by one, maximum depth=63.
@@ -27,6 +32,14 @@ void cui_tree_destroy(cui_tree_model *);
  * Rebuild is atomic on validation failure; no allocation after create. */
 cui_tree_error cui_tree_rebuild(cui_tree_model *, const cui_tree_node *, bool *expanded,
                                 size_t count);
+/* Optional parallel branch states. UNLOADED and LOADING keep a folder
+ * expandable before children arrive. An expanded LOADING row is busy.
+ * The array is borrowed and immutable through the next successful rebuild.
+ * NULL gives the same inferred branches as cui_tree_rebuild. Loading work
+ * and commits of new data are caller-owned. */
+cui_tree_error cui_tree_rebuild_branches(cui_tree_model *, const cui_tree_node *, bool *expanded,
+                                         const cui_tree_branch_state *branches, size_t count);
+cui_tree_branch_state cui_tree_branch_state_at(const cui_tree_model *, size_t index);
 size_t cui_tree_count(const cui_tree_model *);
 size_t cui_tree_visible_count(const cui_tree_model *);
 size_t cui_tree_memory_bytes(const cui_tree_model *);
@@ -1260,6 +1273,7 @@ struct cui_tree_model {
     cui_tree_bank banks[2];
     const cui_tree_node *nodes;
     bool *expanded;
+    const cui_tree_branch_state *branches;
 };
 static uint64_t cui_tree_hash(uint64_t x) {
     x ^= x >> 30;
@@ -1315,6 +1329,11 @@ void cui_tree_destroy(cui_tree_model *m) {
 }
 cui_tree_error cui_tree_rebuild(cui_tree_model *m, const cui_tree_node *nodes, bool *expanded,
                                 size_t count) {
+    return cui_tree_rebuild_branches(m, nodes, expanded, NULL, count);
+}
+cui_tree_error cui_tree_rebuild_branches(cui_tree_model *m, const cui_tree_node *nodes,
+                                         bool *expanded, const cui_tree_branch_state *branches,
+                                         size_t count) {
     if (!m || ((!nodes || !expanded) && count))
         return CUI_TREE_INVALID;
     if (count > m->capacity)
@@ -1328,7 +1347,8 @@ cui_tree_error cui_tree_rebuild(cui_tree_model *m, const cui_tree_node *nodes, b
     for (size_t i = 0; i < count; ++i) {
         if (!nodes[i].key || (!nodes[i].label.data && nodes[i].label.length) ||
             nodes[i].depth > 63 || (!i && nodes[i].depth) ||
-            (i && nodes[i].depth > nodes[i - 1].depth + 1))
+            (i && nodes[i].depth > nodes[i - 1].depth + 1) ||
+            (branches && (unsigned)branches[i] > CUI_TREE_BRANCH_LOADING))
             return CUI_TREE_INVALID;
         size_t slot = (size_t)cui_tree_hash(nodes[i].key) & (m->slots - 1);
         while (b->keys[slot] && b->keys[slot] != nodes[i].key)
@@ -1358,6 +1378,7 @@ cui_tree_error cui_tree_rebuild(cui_tree_model *m, const cui_tree_node *nodes, b
     m->visible_count = visible_count;
     m->nodes = nodes;
     m->expanded = expanded;
+    m->branches = branches;
     return CUI_TREE_OK;
 }
 size_t cui_tree_count(const cui_tree_model *m) {
@@ -1404,8 +1425,13 @@ bool cui_tree_parent(const cui_tree_model *m, size_t index, size_t *parent) {
     *parent = m->banks[m->active].parent[index];
     return true;
 }
+cui_tree_branch_state cui_tree_branch_state_at(const cui_tree_model *m, size_t index) {
+    return m && m->branches && index < m->count ? m->branches[index] : CUI_TREE_BRANCH_AUTO;
+}
 bool cui_tree_is_branch(const cui_tree_model *m, size_t index) {
-    return m && index < m->count && m->banks[m->active].end[index] > index + 1;
+    return m && index < m->count &&
+           (m->banks[m->active].end[index] > index + 1 ||
+            cui_tree_branch_state_at(m, index) != CUI_TREE_BRANCH_AUTO);
 }
 bool cui_tree_set_expanded(cui_tree_model *m, cui_id key, bool expanded) {
     size_t index;
@@ -1413,7 +1439,8 @@ bool cui_tree_set_expanded(cui_tree_model *m, cui_id key, bool expanded) {
         m->expanded[index] == expanded)
         return false;
     m->expanded[index] = expanded;
-    return cui_tree_rebuild(m, m->nodes, m->expanded, m->count) == CUI_TREE_OK;
+    return cui_tree_rebuild_branches(m, m->nodes, m->expanded, m->branches, m->count) ==
+           CUI_TREE_OK;
 }
 cui_tree_view cui_tree_viewport(const cui_tree_model *m, float scroll, float height, float row,
                                 size_t overscan) {
@@ -1903,6 +1930,7 @@ void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_sta
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t i = m->banks[m->active].visible[p], parent = m->banks[m->active].parent[i];
         cui_id key = m->nodes[i].key, row_id = cui_tree_row_id(id, key);
+        bool branch = cui_tree_is_branch(m, i);
         cui_interact(ui, row_id, CUI_ROLE_TREEITEM, m->nodes[i].label,
                      o.disabled || m->nodes[i].disabled, selected == key, (float)m->nodes[i].depth);
         cui_set_semantic_details(
@@ -1913,11 +1941,12 @@ void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_sta
                 .pos_in_set = (unsigned)m->banks[m->active].ordinal[i],
                 .set_size = (unsigned)(parent == SIZE_MAX ? m->banks[m->active].roots
                                                           : m->banks[m->active].children[parent]),
-                .expanded = cui_tree_is_branch(m, i) && m->expanded[i],
+                .expanded = branch && m->expanded[i],
+                .busy = m->expanded[i] && cui_tree_branch_state_at(m, i) == CUI_TREE_BRANCH_LOADING,
                 .pointer_activatable = !o.disabled && !m->nodes[i].disabled,
                 .parent = parent == SIZE_MAX ? id : cui_tree_row_id(id, m->nodes[parent].key)});
         cui_set_tab_stop(ui, row_id, key == s->cursor);
-        if (cui_tree_is_branch(m, i)) {
+        if (branch) {
             cui_id toggle = cui_tree_toggle_id(id, key);
             cui_interact(ui, toggle, CUI_ROLE_BUTTON,
                          m->expanded[i] ? cui_string("Collapse") : cui_string("Expand"),
@@ -2067,6 +2096,8 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
             cui_end_box(ui);
         } else {
             cui_text(ui, node.label, t->font_size, color);
+            if (expanded && cui_tree_branch_state_at(model, index) == CUI_TREE_BRANCH_LOADING)
+                cui_text(ui, cui_string("Loading…"), t->font_size * .8f, active ? color : t->muted);
         }
         cui_end_box(ui);
     }

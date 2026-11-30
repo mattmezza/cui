@@ -684,6 +684,11 @@ For icons and passive custom rows in immediate C, use `cui_tree_present` or
 and typeahead. The callback runs for submitted rows after reduction. The C
 file explorer is in `docs/TREE.md`, Compose a file tree row. Retained C and
 the language builders use the built-in label.
+For a branch with no known children, `cui_tree_rebuild_branches` borrows a
+parallel branch-state array. `UNLOADED` exposes a toggle and `LOADING` adds
+busy feedback while expanded. Start work after reduction and rebuild on the UI
+thread. See `docs/TREE.md#load-children-on-demand`. Retained builders still
+require authored children for branch controls.
 Use `cui_tree_present_interactions` or `cui_tree_reduce_interactions` for
 optional synchronous row context requests and a copied frame result. Open an
 owner-managed menu after Tree submission. Read `docs/TREE_EVENTS.md`, Request

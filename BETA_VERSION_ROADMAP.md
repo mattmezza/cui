@@ -170,13 +170,15 @@ subsets keep their compatibility checks and documented limitations.
    observers run. The WASM file explorer adds folder and file icons and secondary
    labels while preserving row selection and typeahead. Opt-in typed context
    requests support right-click, Menu and Shift+F10. The gallery offers a
-   File actions button for touch and assistive technology. Opening the docs
-   branch lets touch users pan the overflowing viewport, and the short Tree
-   yields drags to the browser page. Retained C can opt into queued row context
+   File actions button for touch and assistive technology. Base and Styled C
+   can now expand unloaded folders and publish a busy state while the owner
+   loads children. The gallery loads the docs branch on demand, then touch
+   users can pan the overflowing viewport. Retained C can opt into queued row context
    requests, and its file-actions example opens a dialog for the requested
-   Item. Drag/drop and retained row composition remain open.
+   Item. Drag/drop, retained lazy loading and retained row composition remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
+   · [Lazy loading](docs/TREE.md#load-children-on-demand)
    Retained C Sheet supports all four edges, explicit thickness, dismissal
    policy and motion. Headless checks verify drag resizing, disabled resizing,
    reduced motion and one Close after exit. [Drawer guide](docs/SURFACES.md#configure-a-retained-sheet-in-c)

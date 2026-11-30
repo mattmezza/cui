@@ -330,6 +330,51 @@ def tree_accessibility(audit, touch):
     drawn_label(audit, 'Inspected: base.c')
 
 
+def tree_lazy_loading(audit):
+    page = audit.page
+    page.clock.install()
+    audit.route('Tree')
+    mirror = page.locator('#accessible')
+    branch = mirror.get_by_role('treeitem', name='docs', exact=True)
+    child = mirror.get_by_role('treeitem', name='Ébauche.md', exact=True)
+    point = audit.point(audit.target('docs', 23))
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function(f'''()=>({SNAPSHOT})().some(
+        row=>row.name==='docs'&&row.f[0]===23&&row.f[7])''')
+    page.clock.pause_at(page.evaluate('new Date(Date.now() + 500).toISOString()'))
+
+    def arrow(direction):
+        page.keyboard.press(f'Arrow{direction}')
+        page.clock.run_for(50)
+
+    assert branch.get_attribute('aria-expanded') == 'false' and child.count() == 0
+    arrow('Right')
+    assert branch.get_attribute('aria-expanded') == 'true'
+    assert branch.get_attribute('aria-busy') == 'true' and child.count() == 0
+    assert 'Loading…' in audit.texts()
+
+    arrow('Left')
+    assert branch.get_attribute('aria-expanded') == 'false'
+    assert branch.get_attribute('aria-busy') == 'false'
+    page.clock.run_for(700)
+    assert child.count() == 0
+
+    arrow('Right')
+    assert branch.get_attribute('aria-busy') == 'true' and child.count() == 0
+    page.clock.run_for(700)
+    assert branch.get_attribute('aria-busy') == 'false' and child.count() == 1
+    assert audit.target('docs', 23)['f'][7] and branch.get_attribute('aria-selected') == 'true'
+    assert child.get_attribute('aria-level') == '3' and child.get_attribute('aria-selected') == 'false'
+    assert 'Loading…' not in audit.texts()
+
+    arrow('Left')
+    assert child.count() == 0
+    arrow('Right')
+    assert child.count() == 1 and branch.get_attribute('aria-busy') == 'false'
+    arrow('Right')
+    assert child.get_attribute('aria-selected') == 'true'
+
+
 def data_table_accessibility(audit):
     audit.route('DataTable')
     audit.configure('table-mode', 1)  # Composed table with group and row headers.
@@ -421,6 +466,11 @@ def main():
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS DataTable accessibility focus, sort and selection touch={touch}',
                           flush=True)
+                    if not touch:
+                        tree_lazy_loading(audit)
+                        assert not audit.errors, audit.errors
+                        assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                        print('PASS Tree lazy loading, cancellation, semantics and cached reopen', flush=True)
                     audit.page.context.close()
                 browser.close()
         finally:

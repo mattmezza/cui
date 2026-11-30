@@ -19,6 +19,11 @@ typedef enum {
     CUI_TREE_CAPACITY,
     CUI_TREE_DUPLICATE_KEY
 } cui_tree_error;
+typedef enum {
+    CUI_TREE_BRANCH_AUTO = 0,
+    CUI_TREE_BRANCH_UNLOADED,
+    CUI_TREE_BRANCH_LOADING
+} cui_tree_branch_state;
 cui_tree_model *cui_tree_create(size_t capacity);
 void cui_tree_destroy(cui_tree_model *);
 /* Preorder: first depth=0, depth may increase only by one, maximum depth=63.
@@ -26,6 +31,14 @@ void cui_tree_destroy(cui_tree_model *);
  * Rebuild is atomic on validation failure; no allocation after create. */
 cui_tree_error cui_tree_rebuild(cui_tree_model *, const cui_tree_node *, bool *expanded,
                                 size_t count);
+/* Optional parallel branch states. UNLOADED and LOADING keep a folder
+ * expandable before children arrive. An expanded LOADING row is busy.
+ * The array is borrowed and immutable through the next successful rebuild.
+ * NULL gives the same inferred branches as cui_tree_rebuild. Loading work
+ * and commits of new data are caller-owned. */
+cui_tree_error cui_tree_rebuild_branches(cui_tree_model *, const cui_tree_node *, bool *expanded,
+                                         const cui_tree_branch_state *branches, size_t count);
+cui_tree_branch_state cui_tree_branch_state_at(const cui_tree_model *, size_t index);
 size_t cui_tree_count(const cui_tree_model *);
 size_t cui_tree_visible_count(const cui_tree_model *);
 size_t cui_tree_memory_bytes(const cui_tree_model *);

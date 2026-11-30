@@ -94,6 +94,54 @@ synchronous typed observers as well as the row callback. Retained C and the five
 language builders continue to use the built-in label. Open **Tree** in the WASM
 gallery for the file explorer and its copyable C example.
 
+## Load children on demand
+
+Use `cui_tree_rebuild_branches` to show an expandable folder before its children
+are known. The optional `cui_tree_branch_state` array follows the node array in
+preorder. The model borrows both arrays until the next successful rebuild. `AUTO` infers
+a branch from children. `UNLOADED` and `LOADING` also expose the branch control
+when the folder has zero children. Rebuilding with `cui_tree_rebuild` clears
+the supplied states and infers branches again.
+
+Expansion keeps its normal pointer, keyboard and accessibility behavior.
+Use the existing `on_expansion_change` callback to record the folder key and
+the latest open or closed state. Start or cancel work after the frame. Keep
+request data owned by the application and discard stale completions. Publish
+each successful snapshot on the UI thread between frames. An open `LOADING`
+row publishes busy semantics and shows a loading label with the default
+styled row. Passive custom rows can read `cui_tree_branch_state_at`.
+
+```c
+#include "cui/cui_tree.h"
+
+/* Call on the UI thread before submitting Tree. Keep separate snapshots
+ * and stable keys while a worker or host is obtaining children. */
+cui_tree_error publish_docs(cui_tree_model *model, bool waiting, bool loaded) {
+    static const cui_tree_node files[] = {
+        {.key = 1, .label = CUI_STR("docs")},
+        {.key = 2, .label = CUI_STR("README.md"), .depth = 1},
+    };
+    static bool expanded[2];
+    static const cui_tree_branch_state unloaded[] = {CUI_TREE_BRANCH_UNLOADED};
+    static const cui_tree_branch_state pending[] = {CUI_TREE_BRANCH_LOADING};
+    if (loaded)
+        return cui_tree_rebuild(model, files, expanded, 2);
+    return cui_tree_rebuild_branches(model, files, expanded,
+                                     waiting ? pending : unloaded, 1);
+}
+```
+
+Use one expansion array and stable keys across snapshots when rows keep their
+positions. When a rebuild changes preorder positions, prepare a new expansion
+array by key and keep the previous arrays valid until the rebuild succeeds.
+An expanded branch reveals newly supplied children without taking focus from
+its parent. For an empty result, publish just the folder with `AUTO` to remove
+its expand control. Validation failures preserve the previous model and
+borrowed array references. The gallery loads its local docs fixture on a host
+deadline, cancels a pending load on collapse, and caches loaded children.
+The retained C bridge and language builders expose ordinary authored Items
+and expansion events. Their lazy authoring support remains open.
+
 ## Callback delivery
 
 Immediate C observers receive each applied change and row invocation during

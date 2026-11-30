@@ -119,6 +119,8 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
             cui_end_box(ui);
         } else {
             cui_text(ui, node.label, t->font_size, color);
+            if (expanded && cui_tree_branch_state_at(model, index) == CUI_TREE_BRANCH_LOADING)
+                cui_text(ui, cui_string("Loading…"), t->font_size * .8f, active ? color : t->muted);
         }
         cui_end_box(ui);
     }

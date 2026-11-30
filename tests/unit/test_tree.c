@@ -133,6 +133,95 @@ static cui_tree_result scene(cui_context *ui, const cui_theme *theme, cui_tree_m
     assert(cui_last_error(ui) == CUI_OK && result.error == CUI_TREE_OK);
     return result;
 }
+
+static const cui_semantic *tree_semantic(cui_context *ui, cui_id id) {
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == id)
+            return &semantics[i];
+    return NULL;
+}
+
+static void lazy_branches(void) {
+    const cui_tree_node initial[] = {
+        {.key = 1, .label = CUI_STR("Folder")},
+        {.key = 2, .label = CUI_STR("Disabled folder"), .disabled = true},
+        {.key = 3, .label = CUI_STR("Sibling")},
+    };
+    const cui_tree_branch_state unloaded[3] = {CUI_TREE_BRANCH_UNLOADED, CUI_TREE_BRANCH_UNLOADED};
+    const cui_tree_branch_state loading[3] = {CUI_TREE_BRANCH_LOADING, CUI_TREE_BRANCH_UNLOADED};
+    const cui_tree_branch_state invalid[3] = {CUI_TREE_BRANCH_AUTO, (cui_tree_branch_state)99};
+    bool expanded[3] = {0};
+    cui_tree_model *model = cui_tree_create(4);
+    assert(model);
+    size_t bytes = cui_tree_memory_bytes(model);
+    assert(cui_tree_rebuild_branches(model, initial, expanded, unloaded, 3) == CUI_TREE_OK);
+    assert(cui_tree_is_branch(model, 0) && cui_tree_is_branch(model, 1) &&
+           !cui_tree_is_branch(model, 2));
+    assert(cui_tree_branch_state_at(model, 3) == CUI_TREE_BRANCH_AUTO);
+
+    cui_context *ui = cui_create((cui_config){.width = 700, .height = 500});
+    assert(ui);
+    cui_theme theme = {0};
+#ifndef CUI_TREE_BASE_ONLY
+    theme = cui_theme_light();
+#endif
+    cui_tree_state state = {0};
+    cui_id selected = 1, folder = cui_tree_row_id(10, 1), toggle = cui_tree_toggle_id(10, 1);
+    cui_id disabled_toggle = cui_tree_toggle_id(10, 2), child = cui_tree_row_id(10, 4);
+    cui_tree_options options = {.height = 240, .row_height = 32, .dt = .016f};
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(tree_semantic(ui, folder) && tree_semantic(ui, toggle));
+    assert(!tree_semantic(ui, folder)->details.expanded &&
+           !tree_semantic(ui, folder)->details.busy);
+    assert(!cui_accessibility_action_supported(ui, disabled_toggle, CUI_ACCESSIBILITY_ACTIVATE));
+    click(ui, cui_bounds(ui, disabled_toggle));
+    assert(!scene(ui, &theme, model, &state, &selected, options).expansion_changed && !expanded[1]);
+
+    cui_focus(ui, folder);
+    key(ui, CUI_KEY_RIGHT);
+    key(ui, CUI_KEY_RIGHT);
+    assert(scene(ui, &theme, model, &state, &selected, options).expansion_changed);
+    assert(expanded[0] && selected == 1 && state.cursor == 1 && cui_tree_visible_count(model) == 3);
+    assert(cui_tree_branch_state_at(model, 0) == CUI_TREE_BRANCH_UNLOADED);
+    assert(cui_tree_rebuild_branches(model, initial, expanded, loading, 3) == CUI_TREE_OK);
+    assert(cui_tree_rebuild_branches(model, initial, expanded, invalid, 3) == CUI_TREE_INVALID);
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(tree_semantic(ui, folder)->details.expanded && tree_semantic(ui, folder)->details.busy);
+    assert(!tree_semantic(ui, child) && cui_focused(ui) == folder);
+
+    assert(cui_queue_accessibility_action(ui, toggle, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(scene(ui, &theme, model, &state, &selected, options).expansion_changed && !expanded[0]);
+    assert(!tree_semantic(ui, folder)->details.expanded &&
+           !tree_semantic(ui, folder)->details.busy);
+    assert(cui_tree_branch_state_at(model, 0) == CUI_TREE_BRANCH_LOADING);
+
+    const cui_tree_node loaded[] = {
+        {.key = 1, .label = CUI_STR("Folder")},
+        {.key = 4, .label = CUI_STR("Notes"), .depth = 1},
+        {.key = 2, .label = CUI_STR("Disabled folder"), .disabled = true},
+        {.key = 3, .label = CUI_STR("Sibling")},
+    };
+    bool loaded_expanded[4] = {true};
+    assert(cui_tree_rebuild(model, loaded, loaded_expanded, 4) == CUI_TREE_OK);
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(cui_tree_is_branch(model, 0) && !cui_tree_is_branch(model, 2));
+    assert(tree_semantic(ui, child)->details.parent == folder &&
+           !tree_semantic(ui, folder)->details.busy);
+    assert(cui_focused(ui) == folder && selected == 1);
+    key(ui, CUI_KEY_RIGHT);
+    assert(scene(ui, &theme, model, &state, &selected, options).selection_changed && selected == 4);
+
+    /* A successful empty result clears the hint and removes an obsolete toggle. */
+    assert(cui_tree_rebuild(model, initial, expanded, 3) == CUI_TREE_OK);
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(!cui_tree_is_branch(model, 0) && !tree_semantic(ui, toggle));
+    assert(cui_tree_memory_bytes(model) == bytes);
+    cui_destroy(ui);
+    cui_tree_destroy(model);
+}
+
 static void events(void) {
 #ifdef CUI_TREE_BASE_ONLY
     cui_theme themes[4] = {0};
@@ -406,6 +495,7 @@ int main(void) {
 #endif
     models();
     random_models();
+    lazy_branches();
     events();
     disabled_hierarchy();
     virtualization();

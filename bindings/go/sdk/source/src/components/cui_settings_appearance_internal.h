@@ -4,12 +4,17 @@
 #include "cui/cui_components.h"
 #include "cui/cui_settings_events.h"
 
-/* Resolve a mounted built-in Switch's palettes during Settings submission. */
-typedef bool (*cui_settings_switch_backgrounds_fn_internal)(const cui_setting_item *,
-                                                            cui_switch_backgrounds *);
+/* Resolve a mounted built-in control's palette during Settings submission.
+ * The result member is selected by the item's existing kind. */
+typedef union {
+    cui_switch_backgrounds toggle_switch;
+    cui_state_backgrounds checkbox;
+} cui_settings_backgrounds_internal;
+typedef bool (*cui_settings_backgrounds_fn_internal)(const cui_setting_item *,
+                                                     cui_settings_backgrounds_internal *);
 
 cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *, cui_id, const cui_theme *, const cui_setting_page *, size_t,
     cui_settings_state *, cui_settings_options, cui_settings_virtual *, cui_settings_content,
-    cui_settings_handler, cui_settings_switch_backgrounds_fn_internal);
+    cui_settings_handler, cui_settings_backgrounds_fn_internal);
 #endif

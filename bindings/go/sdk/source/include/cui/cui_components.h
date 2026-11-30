@@ -291,6 +291,25 @@ cui_component_action_result cui_checkbox_events_with_parts(cui_context *, cui_id
                                                            cui_selection_indicator_parts,
                                                            cui_component_check_handler);
 
+typedef struct {
+    cui_selection_indicator_parts parts; /* Zero keeps the indicator anonymous. */
+    cui_state_backgrounds backgrounds;
+} cui_checkbox_indicator_v2_options;
+/* Optional Draw V2 indicator fills, copied before input or presentation
+ * callbacks. Selected covers checked and mixed; each retains its own mark.
+ * Visible focus, disabled precedence and normal fallback match Switch.
+ * Invalid brushes are omitted and set bits in the optional rejected_phases
+ * output (1u << CUI_STATE_BACKGROUND_*). V1 and V2 without backgrounds
+ * use the ordinary fill. Parts, glyphs, and event timing keep their policies. */
+bool cui_checkbox_ex_v2(cui_context *, cui_id, const cui_theme *, cui_str, cui_check_state *,
+                        cui_checkbox_options, cui_checkbox_indicator_v2_options,
+                        unsigned *rejected_phases);
+cui_component_action_result cui_checkbox_events_v2(cui_context *, cui_id, const cui_theme *,
+                                                   cui_str, cui_check_state, cui_checkbox_options,
+                                                   cui_component_check_handler,
+                                                   cui_checkbox_indicator_v2_options,
+                                                   unsigned *rejected_phases);
+
 typedef void (*cui_boolean_change_fn)(void *user, bool requested);
 typedef struct {
     double position, velocity, target, updated_at, next_wake_seconds;

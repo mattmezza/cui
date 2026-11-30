@@ -52,6 +52,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_switch_set_background_v1(cui_bridge_
                                                                      cui_bridge_node control,
                                                                      uint32_t part, uint32_t phase,
                                                                      const cui_background *);
+/* Copy a Checkbox indicator fill for one CUI_STATE_BACKGROUND_* phase.
+ * Same ownership, clear and frame rules as the Switch setter. Ordinary,
+ * Settings and keyed DataTable Checkboxes use the same phase rules. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_checkbox_set_background_v1(cui_bridge_app *,
+                                                                       cui_bridge_node control,
+                                                                       uint32_t phase,
+                                                                       const cui_background *);
 #ifdef __cplusplus
 }
 #endif

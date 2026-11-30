@@ -371,18 +371,24 @@
         "cui_checkbox_source_with_parts",
         "cui_checkbox_with_parts",
         "cui_checkbox_events_with_parts",
+        "cui_checkbox_ex_v2",
+        "cui_checkbox_events_v2",
+        "cui_bridge_checkbox_set_background_v1",
         "cui_bridge_set_design_size",
         "cui_bridge_set_control_cursor_v1"
       ],
       "state_types": [
-        "cui_selection_indicator_parts"
+        "cui_selection_indicator_parts",
+        "cui_checkbox_indicator_v2_options",
+        "cui_state_backgrounds"
       ],
       "state_ownership": "Caller retains bool or cui_check_state value; context owns focus.",
       "interaction": "Returns true when the caller-owned value changes.",
-      "usage": "Pass the current value by pointer and persist preferences in the change branch. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.",
+      "usage": "Pass the current value by pointer and persist preferences in the change branch. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames. Set Draw V2 indicator fills with cui_checkbox_ex_v2 or cui_checkbox_events_v2 in immediate C and cui_bridge_checkbox_set_background_v1 in retained C.",
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
+        "docs/BRIDGE_DRAW_V2.md",
         "docs/CONTROL_EVENTS.md",
         "docs/NAMED_SELECTION_INDICATORS.md",
         "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
@@ -395,7 +401,8 @@
       "public_header": "include/cui/cui_components.h",
       "composition": "immediate frame submission",
       "additional_public_headers": [
-        "include/cui/cui_bridge.h"
+        "include/cui/cui_bridge.h",
+        "include/cui/cui_bridge_draw_v2.h"
       ]
     },
     {

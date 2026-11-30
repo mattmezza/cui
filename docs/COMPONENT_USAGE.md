@@ -247,7 +247,7 @@ Rust offer the same copied phases through `button_paint`. Go uses
 
 **Interaction:** Returns true when the caller-owned value changes.
 
-**Usage:** Pass the current value by pointer and persist preferences in the change branch. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.
+**Usage:** Pass the current value by pointer and persist preferences in the change branch. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames. Set Draw V2 indicator fills with cui_checkbox_ex_v2 or cui_checkbox_events_v2 in immediate C and cui_bridge_checkbox_set_background_v1 in retained C.
 
 [Retained boolean callbacks](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
 

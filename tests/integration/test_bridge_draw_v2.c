@@ -400,14 +400,14 @@ static const cui_background_draw_v2 *linear_fill(const cui_draw_list_v2 *list, f
     return match;
 }
 
-static void expect_switch_change(cui_bridge_app *app, cui_bridge_node control, uint32_t checked,
-                                 bool framed) {
+static void expect_boolean_change(cui_bridge_app *app, cui_bridge_node control,
+                                  cui_bridge_kind kind, uint32_t checked, bool framed) {
     cui_bridge_notification_v1 notice;
     char text[32];
     uint32_t required;
     assert(cui_bridge_poll_notification_v1(app, sizeof notice, &notice, text, sizeof text,
                                            &required) == CUI_BRIDGE_OK);
-    assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node_kind == CUI_BRIDGE_SWITCH &&
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node_kind == (uint32_t)kind &&
            notice.node.slot == control.slot && notice.node.generation == control.generation &&
            notice.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN &&
            notice.payload.boolean_value == checked && (notice.frame_sequence != 0) == framed);
@@ -467,7 +467,7 @@ static void test_switch_backgrounds(void) {
     click(app, control);
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(linear_fill(&list, 180) && linear_fill(&list, 125) && !linear_fill(&list, 90));
-    expect_switch_change(app, control, 1, true);
+    expect_boolean_change(app, control, CUI_BRIDGE_SWITCH, 1, true);
     assert(cui_bridge_set_disabled(app, control, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(!linear_fill(&list, 180) && !linear_fill(&list, 125));
@@ -487,7 +487,7 @@ static void test_switch_backgrounds(void) {
     assert(!linear_fill(&list, 90) && !linear_fill(&list, 180) && linear_fill(&list, 125));
     click(app, control);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
-    expect_switch_change(app, control, 0, true);
+    expect_boolean_change(app, control, CUI_BRIDGE_SWITCH, 0, true);
     assert(cui_bridge_switch_set_background_v1(app, control, thumb, normal, NULL) == CUI_BRIDGE_OK);
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(!linear_fill(&list, 125));
@@ -498,7 +498,7 @@ static void test_switch_backgrounds(void) {
     cui_software_destroy(renderer);
 }
 
-static void test_nested_switch_backgrounds(void) {
+static void test_nested_boolean_backgrounds(cui_bridge_kind kind) {
     cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
     cui_software_v2_info support = {.size = sizeof support};
     assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
@@ -512,10 +512,15 @@ static void test_nested_switch_backgrounds(void) {
     cui_bridge_node settings = add_node(app, root, CUI_BRIDGE_SETTINGS, "Settings");
     cui_bridge_node page = add_node(app, settings, CUI_BRIDGE_ITEM, "Workspaces");
     cui_bridge_node group = add_node(app, page, CUI_BRIDGE_ITEM, "Notifications");
-    cui_bridge_node control = add_node(app, group, CUI_BRIDGE_SWITCH, "Updates");
-    assert(cui_bridge_switch_set_background_v1(app, control, CUI_BRIDGE_SWITCH_BACKGROUND_TRACK_V1,
-                                               CUI_STATE_BACKGROUND_NORMAL,
-                                               &brush) == CUI_BRIDGE_OK);
+    cui_bridge_node control = add_node(app, group, kind, "Updates");
+    if (kind == CUI_BRIDGE_SWITCH) {
+        assert(cui_bridge_switch_set_background_v1(
+                   app, control, CUI_BRIDGE_SWITCH_BACKGROUND_TRACK_V1, CUI_STATE_BACKGROUND_NORMAL,
+                   &brush) == CUI_BRIDGE_OK);
+    } else {
+        assert(cui_bridge_checkbox_set_background_v1(app, control, CUI_STATE_BACKGROUND_NORMAL,
+                                                     &brush) == CUI_BRIDGE_OK);
+    }
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(linear_fill(&list, 90));
     assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 0) == CUI_BRIDGE_OK);
@@ -529,9 +534,9 @@ static void test_nested_switch_backgrounds(void) {
     click_bounds(app, rect);
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(linear_fill(&list, 90));
-    expect_switch_change(app, control, 1, true);
+    expect_boolean_change(app, control, kind, 1, true);
     assert(cui_bridge_settings_reset_page(app, settings, page) == CUI_BRIDGE_OK);
-    expect_switch_change(app, control, 0, false);
+    expect_boolean_change(app, control, kind, 0, false);
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(linear_fill(&list, 90));
     expect_empty(app);
@@ -544,17 +549,22 @@ static void test_nested_switch_backgrounds(void) {
     assert(cui_bridge_data_table_set_keyed(app, table, columns, 1, cells, &key, 1) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, table, 240, 150) == CUI_BRIDGE_OK);
-    assert(cui_bridge_data_table_cell_boolean_create_v1(app, table, key, 0, CUI_BRIDGE_SWITCH,
-                                                        "Watch", &control) == CUI_BRIDGE_OK);
-    assert(cui_bridge_switch_set_background_v1(app, control, CUI_BRIDGE_SWITCH_BACKGROUND_THUMB_V1,
-                                               CUI_STATE_BACKGROUND_NORMAL,
-                                               &brush) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cell_boolean_create_v1(app, table, key, 0, kind, "Watch",
+                                                        &control) == CUI_BRIDGE_OK);
+    if (kind == CUI_BRIDGE_SWITCH) {
+        assert(cui_bridge_switch_set_background_v1(
+                   app, control, CUI_BRIDGE_SWITCH_BACKGROUND_THUMB_V1, CUI_STATE_BACKGROUND_NORMAL,
+                   &brush) == CUI_BRIDGE_OK);
+    } else {
+        assert(cui_bridge_checkbox_set_background_v1(app, control, CUI_STATE_BACKGROUND_NORMAL,
+                                                     &brush) == CUI_BRIDGE_OK);
+    }
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(linear_fill(&list, 90));
     click(app, control);
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(linear_fill(&list, 90));
-    expect_switch_change(app, control, 1, true);
+    expect_boolean_change(app, control, kind, 1, true);
     assert(cui_bridge_data_table_set_loading_v1(app, table, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
     assert(!linear_fill(&list, 90));
@@ -616,7 +626,7 @@ static void test_sdl(const char *font) {
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     click(app, control);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
-    expect_switch_change(app, control, 1, true);
+    expect_boolean_change(app, control, CUI_BRIDGE_SWITCH, 1, true);
     cui_bridge_destroy(app);
 }
 #endif
@@ -627,7 +637,8 @@ int main(int argc, char **argv) {
         test_button_backgrounds();
         test_action_backgrounds();
         test_switch_backgrounds();
-        test_nested_switch_backgrounds();
+        test_nested_boolean_backgrounds(CUI_BRIDGE_SWITCH);
+        test_nested_boolean_backgrounds(CUI_BRIDGE_CHECKBOX);
     }
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
     else

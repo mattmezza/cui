@@ -470,6 +470,11 @@ background record as Button. Retained C copies individual phases using
 `cui_bridge_switch_set_background_v1`, including Settings and DataTable
 Switches. The language builders use the ordinary fills.
 See `docs/BRIDGE_DRAW_V2.md#style-each-part-of-a-retained-switch`.
+Checkbox uses the same state phases on its indicator. Use
+`cui_checkbox_ex_v2` or `cui_checkbox_events_v2` in immediate C and
+`cui_bridge_checkbox_set_background_v1` in retained C. In immediate C
+the selected fill covers checked and mixed marks. Retained C stores a
+Boolean. See `docs/CONTROLS.md#checkbox-indicator-fills`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

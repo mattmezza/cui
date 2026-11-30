@@ -9177,6 +9177,18 @@ cui_bridge_status cui_bridge_switch_set_background_v1(cui_bridge_app *app, cui_b
     return bridge_set_state_background(app, control, part, phase, background);
 }
 
+cui_bridge_status cui_bridge_checkbox_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        uint32_t phase,
+                                                        const cui_background *background) {
+    cui_bridge_node_record *control;
+    cui_bridge_status status = bridge_valid_node(app, handle, &control);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (control->kind != CUI_BRIDGE_CHECKBOX)
+        return CUI_BRIDGE_INVALID_STATE;
+    return bridge_set_state_background(app, control, 0, phase, background);
+}
+
 static cui_state_backgrounds bridge_state_backgrounds(const cui_button_background_snapshot *shared,
                                                       const cui_button_background_snapshot *local) {
     const cui_background *values[BRIDGE_BUTTON_PAINT_PHASE_COUNT] = {0};
@@ -9203,12 +9215,15 @@ static cui_switch_backgrounds bridge_switch_backgrounds(const cui_bridge_node_re
             NULL, &node->state_backgrounds[CUI_BRIDGE_SWITCH_BACKGROUND_THUMB_V1])};
 }
 
-static bool bridge_settings_switch_backgrounds(const cui_setting_item *item,
-                                               cui_switch_backgrounds *out) {
+static bool bridge_settings_backgrounds(const cui_setting_item *item,
+                                        cui_settings_backgrounds_internal *out) {
     const cui_bridge_node_record *field = item->user;
     if (!field->state_backgrounds)
         return false;
-    *out = bridge_switch_backgrounds(field);
+    if (item->kind == CUI_SETTING_SWITCH)
+        out->toggle_switch = bridge_switch_backgrounds(field);
+    else
+        out->checkbox = bridge_state_backgrounds(NULL, field->state_backgrounds);
     return true;
 }
 
@@ -12998,11 +13013,20 @@ static void bridge_render_boolean(cui_bridge_app *app, cui_bridge_node_record *n
         cui_check_state check = value ? CUI_CHECK_CHECKED : CUI_CHECK_UNCHECKED;
         const cui_checkbox_options options = {
             .disabled = disabled, .design_size = size, .width = cell_width};
-        changed = bridge_target_style(node, CUI_BRIDGE_SHADOW_INDICATOR)
-                      ? cui_checkbox_ex_with_parts(
-                            app->ui, node->id, theme, label, &check, options,
-                            (cui_selection_indicator_parts){bridge_indicator_id(node)})
-                      : cui_checkbox_ex(app->ui, node->id, theme, label, &check, options);
+        const cui_selection_indicator_parts parts = {
+            bridge_target_style(node, CUI_BRIDGE_SHADOW_INDICATOR) ? bridge_indicator_id(node) : 0};
+        if (node->state_backgrounds && cui_frame_backgrounds_enabled(app->ui)) {
+            const cui_checkbox_indicator_v2_options indicator = {
+                .parts = parts,
+                .backgrounds = bridge_state_backgrounds(NULL, node->state_backgrounds)};
+            changed = cui_checkbox_ex_v2(app->ui, node->id, theme, label, &check, options,
+                                         indicator, NULL);
+        } else if (parts.indicator) {
+            changed =
+                cui_checkbox_ex_with_parts(app->ui, node->id, theme, label, &check, options, parts);
+        } else {
+            changed = cui_checkbox_ex(app->ui, node->id, theme, label, &check, options);
+        }
         value = check == CUI_CHECK_CHECKED;
     } else if (node->kind == CUI_BRIDGE_SWITCH) {
         const cui_switch_options options = {.disabled = disabled,
@@ -14831,7 +14855,7 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
     cui_settings_virtual_result viewport = cui_settings_virtualized_appearance_internal(
         app->ui, node->id, &app->theme, owned->pages, owned->page_count, &owned->state, options,
         owned->workspace, (cui_settings_content){bridge_render_settings_description, owned},
-        (cui_settings_handler){0}, bridge_settings_switch_backgrounds);
+        (cui_settings_handler){0}, bridge_settings_backgrounds);
     cui_settings_result result = viewport.events.result;
     if (result.invalid || result.edit_error != CUI_EDIT_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;

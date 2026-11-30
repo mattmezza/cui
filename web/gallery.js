@@ -4,7 +4,7 @@ import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_sha
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,buttonGradientUsage,switchGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -56,6 +56,13 @@ buttonBackgroundControl.id='button-gradient';buttonBackgroundControl.type='check
 buttonBackgroundControl.addEventListener('change',requestFrame);
 buttonBackgroundLabel.append(buttonBackgroundControl,' Gradient fills');
 buttonFocusControl.after(buttonBackgroundLabel);
+const checkboxBackgroundLabel=document.createElement('label');
+checkboxBackgroundLabel.hidden=true;
+const checkboxBackgroundControl=document.createElement('input');
+checkboxBackgroundControl.id='checkbox-gradient';checkboxBackgroundControl.type='checkbox';
+checkboxBackgroundControl.addEventListener('change',requestFrame);
+checkboxBackgroundLabel.append(checkboxBackgroundControl,' Gradient fills');
+$('checkbox-state').after(checkboxBackgroundLabel);
 const switchBackgroundLabel=document.createElement('label');
 switchBackgroundLabel.hidden=true;
 const switchBackgroundControl=document.createElement('input');
@@ -1716,8 +1723,9 @@ function render(){
  const now=performance.now();wasm.gallery_time(now/1000,(now-lastTime)/1000,Number(frameReducedMotion));lastTime=now;
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.sync();
  const story=orderedTime?83:selected.name==='Menu'&&$('menu-kind').value==='1'?47:selected.example?80:stories[selected.name];
+ const checkboxGradient=story===stories.Checkbox&&checkboxBackgroundControl.checked;
  const switchGradient=story===stories.Switch&&switchBackgroundControl.checked;
- const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||switchGradient;
+ const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||checkboxGradient||switchGradient;
  const scale=backgroundFrame?Math.fround(dpr):dpr;
  const physicalWidth=Math.round(width*scale),physicalHeight=Math.round(height*scale);
  if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
@@ -1827,7 +1835,10 @@ function render(){
  if(controlShadowsEnabled()&&(['Checkbox','Switch','Slider'].includes(selected.name)||
     selected.name==='Button'&&$('button-collection').value==='0'))
   $('snippet').textContent=controlShadowUsage(selected.name,Number($('control-size').value),Number($('design-size').value),buttonFocusModes[Number(buttonFocusControl.value)]);
- if(switchGradient)
+ if(checkboxGradient)
+  $('snippet').textContent=checkboxGradientUsage(designScale,Number($('control-size').value),
+    $('disabled').checked,$('choice-required').checked,$('choice-invalid').checked,$('choice-skip-tab').checked);
+ else if(switchGradient)
   $('snippet').textContent=switchGradientUsage(designScale,$('disabled').checked);
  else if(backgroundFrame)
   $('snippet').textContent=buttonGradientUsage(Number($('button-collection').value),
@@ -2322,6 +2333,8 @@ function selectComponent(){
  buttonFocusControl.hidden=selected.name!=='Button';buttonFocusControl.value='1';
  buttonBackgroundLabel.hidden=selected.name!=='Button'||typeof OffscreenCanvas!=='function';
  buttonBackgroundControl.checked=false;
+ checkboxBackgroundLabel.hidden=selected.name!=='Checkbox'||typeof OffscreenCanvas!=='function';
+ checkboxBackgroundControl.checked=false;
  switchBackgroundLabel.hidden=selected.name!=='Switch'||typeof OffscreenCanvas!=='function';
  switchBackgroundControl.checked=false;
  controlShadowLabel.hidden=!['Button','Checkbox','Radio','Switch','Slider'].includes(selected.name);controlShadowInput.checked=false;

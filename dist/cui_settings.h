@@ -1741,14 +1741,19 @@ bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_the
 #define CUI_SETTINGS_APPEARANCE_INTERNAL_H
 
 
-/* Resolve a mounted built-in Switch's palettes during Settings submission. */
-typedef bool (*cui_settings_switch_backgrounds_fn_internal)(const cui_setting_item *,
-                                                            cui_switch_backgrounds *);
+/* Resolve a mounted built-in control's palette during Settings submission.
+ * The result member is selected by the item's existing kind. */
+typedef union {
+    cui_switch_backgrounds toggle_switch;
+    cui_state_backgrounds checkbox;
+} cui_settings_backgrounds_internal;
+typedef bool (*cui_settings_backgrounds_fn_internal)(const cui_setting_item *,
+                                                     cui_settings_backgrounds_internal *);
 
 cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *, cui_id, const cui_theme *, const cui_setting_page *, size_t,
     cui_settings_state *, cui_settings_options, cui_settings_virtual *, cui_settings_content,
-    cui_settings_handler, cui_settings_switch_backgrounds_fn_internal);
+    cui_settings_handler, cui_settings_backgrounds_fn_internal);
 #endif
 
 #include <math.h>
@@ -1852,7 +1857,7 @@ typedef struct {
     cui_settings_content content;
     cui_settings_virtual *workspace;
     cui_settings_virtual_result *virtual_result;
-    cui_settings_switch_backgrounds_fn_internal switch_backgrounds;
+    cui_settings_backgrounds_fn_internal backgrounds;
 } settings_frame;
 typedef struct {
     settings_frame *frame;
@@ -2344,6 +2349,7 @@ static bool field(settings_frame *f, const cui_setting_item *item, cui_id id,
     bool changed = false;
     cui_edit_result error = CUI_EDIT_OK;
     cui_control_size size = control_size(render.size);
+    cui_settings_backgrounds_internal backgrounds;
     switch (item->kind) {
     case CUI_SETTING_SWITCH:
         if (item->boolean) {
@@ -2353,11 +2359,11 @@ static bool field(settings_frame *f, const cui_setting_item *item, cui_id id,
                                                 .accessibility_label = item->title,
                                                 .now_seconds = cui_frame_time(f->ui),
                                                 .reduced_motion = cui_reduced_motion(f->ui)};
-            cui_switch_backgrounds backgrounds;
-            if (f->switch_backgrounds && cui_frame_backgrounds_enabled(f->ui) &&
-                f->switch_backgrounds(item, &backgrounds)) {
-                changed = cui_switch_ex_v2(f->ui, id, f->control_theme, (cui_str){0}, item->boolean,
-                                           item->switch_state, options, backgrounds, NULL);
+            if (f->backgrounds && cui_frame_backgrounds_enabled(f->ui) &&
+                f->backgrounds(item, &backgrounds)) {
+                changed =
+                    cui_switch_ex_v2(f->ui, id, f->control_theme, (cui_str){0}, item->boolean,
+                                     item->switch_state, options, backgrounds.toggle_switch, NULL);
             } else {
                 changed = cui_switch_ex(f->ui, id, f->control_theme, (cui_str){0}, item->boolean,
                                         item->switch_state, options);
@@ -2367,11 +2373,19 @@ static bool field(settings_frame *f, const cui_setting_item *item, cui_id id,
     case CUI_SETTING_CHECKBOX:
         if (item->boolean) {
             cui_check_state value = *item->boolean ? CUI_CHECK_CHECKED : CUI_CHECK_UNCHECKED;
-            changed = cui_checkbox_ex(f->ui, id, f->control_theme, (cui_str){0}, &value,
-                                      (cui_checkbox_options){.size = size,
-                                                             .design_size = render.design_size,
-                                                             .disabled = render.disabled,
-                                                             .accessibility_label = item->title});
+            const cui_checkbox_options options = {.size = size,
+                                                  .design_size = render.design_size,
+                                                  .disabled = render.disabled,
+                                                  .accessibility_label = item->title};
+            if (f->backgrounds && cui_frame_backgrounds_enabled(f->ui) &&
+                f->backgrounds(item, &backgrounds)) {
+                changed = cui_checkbox_ex_v2(
+                    f->ui, id, f->control_theme, (cui_str){0}, &value, options,
+                    (cui_checkbox_indicator_v2_options){.backgrounds = backgrounds.checkbox}, NULL);
+            } else {
+                changed =
+                    cui_checkbox_ex(f->ui, id, f->control_theme, (cui_str){0}, &value, options);
+            }
             if (changed)
                 *item->boolean = value == CUI_CHECK_CHECKED;
         }
@@ -2847,7 +2861,7 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
                 cui_settings_handler handler, cui_settings_event_result *events,
                 cui_settings_content content_options, cui_settings_virtual *workspace,
                 cui_settings_virtual_result *virtual_result,
-                cui_settings_switch_backgrounds_fn_internal switch_backgrounds) {
+                cui_settings_backgrounds_fn_internal backgrounds) {
     if (!ui || !id || !theme || !state || !cui_design_valid(options.design_size) ||
         !isfinite(theme->font_size) || theme->font_size <= 0 || !isfinite(options.width) ||
         !isfinite(options.height) || options.height < 0 || options.height > 1000000 ||
@@ -2905,7 +2919,7 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
                             content_options,
                             workspace,
                             virtual_result,
-                            switch_backgrounds};
+                            backgrounds};
     if (!frame.options.search_placeholder.length)
         frame.options.search_placeholder = cui_string("Search settings");
     if (!frame.options.reset_label.length)
@@ -3000,11 +3014,10 @@ cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *ui, cui_id id, const cui_theme *theme, const cui_setting_page *pages, size_t count,
     cui_settings_state *state, cui_settings_options options, cui_settings_virtual *workspace,
     cui_settings_content content_options, cui_settings_handler handler,
-    cui_settings_switch_backgrounds_fn_internal switch_backgrounds) {
+    cui_settings_backgrounds_fn_internal backgrounds) {
     cui_settings_virtual_result out = {0};
-    out.events.result =
-        settings_common(ui, id, theme, pages, count, state, options, handler, &out.events,
-                        content_options, workspace, &out, switch_backgrounds);
+    out.events.result = settings_common(ui, id, theme, pages, count, state, options, handler,
+                                        &out.events, content_options, workspace, &out, backgrounds);
     return out;
 }
 

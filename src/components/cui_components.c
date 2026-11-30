@@ -1539,7 +1539,8 @@ static bool cui_components_indicator_parts_valid(cui_context *ui, cui_id id,
 }
 static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui_theme *t,
                                            cui_str label, cui_check_state *value,
-                                           cui_checkbox_options options, cui_id indicator) {
+                                           cui_checkbox_options options, cui_id indicator,
+                                           const cui_button_background_snapshot *backgrounds) {
     cui_design_metrics design;
     if (!ui || !t || !value || *value < CUI_CHECK_UNCHECKED || *value > CUI_CHECK_MIXED ||
         (options.custom_role &&
@@ -1615,6 +1616,12 @@ static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui
         mixed = fminf(1, fmaxf(0, state->mixed.progress));
     }
     bool selected = *value != CUI_CHECK_UNCHECKED;
+    const cui_background *brush = NULL;
+    if (backgrounds) {
+        cui_interaction visual = cui_interaction_state(ui, id);
+        visual.focus_visible &= !options.hide_focus_ring;
+        brush = cui_state_background_for_state(backgrounds, visual, selected, options.disabled);
+    }
     cui_color border = options.invalid ? t->danger : selected ? t->primary : t->input;
     cui_color background = selected ? t->primary : t->input_background;
     cui_color foreground = t->on_primary;
@@ -1673,6 +1680,8 @@ static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui
         cui_end_box(ui);
     }
     cui_begin_box(ui, indicator, paint.indicator);
+    if (brush)
+        (void)cui_set_background(ui, brush);
     size = fmaxf(0, fminf(paint.indicator.width, paint.indicator.height));
     if (options.indicator) {
         options.indicator(ui, options.indicator_user,
@@ -1756,14 +1765,31 @@ static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui
 }
 bool cui_checkbox_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str label,
                      cui_check_state *value, cui_checkbox_options options) {
-    return cui_components_checkbox_render(ui, id, t, label, value, options, 0);
+    return cui_components_checkbox_render(ui, id, t, label, value, options, 0, NULL);
 }
 bool cui_checkbox_ex_with_parts(cui_context *ui, cui_id id, const cui_theme *t, cui_str label,
                                 cui_check_state *value, cui_checkbox_options options,
                                 cui_selection_indicator_parts parts) {
     if (!cui_components_indicator_parts_valid(ui, id, parts))
         return false;
-    return cui_components_checkbox_render(ui, id, t, label, value, options, parts.indicator);
+    return cui_components_checkbox_render(ui, id, t, label, value, options, parts.indicator, NULL);
+}
+bool cui_checkbox_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
+                        cui_check_state *value, cui_checkbox_options options,
+                        cui_checkbox_indicator_v2_options indicator, unsigned *rejected_phases) {
+    if (rejected_phases)
+        *rejected_phases = 0;
+    if (indicator.parts.indicator && !cui_components_indicator_parts_valid(ui, id, indicator.parts))
+        return false;
+    if (!cui_frame_backgrounds_enabled(ui))
+        return cui_components_checkbox_render(ui, id, theme, label, value, options,
+                                              indicator.parts.indicator, NULL);
+    cui_button_background_snapshot snapshot;
+    unsigned rejected = cui_copy_state_backgrounds(&snapshot, indicator.backgrounds);
+    if (rejected_phases)
+        *rejected_phases = rejected;
+    return cui_components_checkbox_render(ui, id, theme, label, value, options,
+                                          indicator.parts.indicator, &snapshot);
 }
 bool cui_checkbox_source_with_parts(cui_context *ui, cui_id id, const cui_theme *t, cui_str label,
                                     cui_check_state *value, cui_checkbox_options options,
@@ -3660,7 +3686,8 @@ cui_component_action_result cui_button_events(cui_context *ui, cui_id id, const 
 }
 static cui_component_action_result cui_components_checkbox_events_render(
     cui_context *ui, cui_id id, const cui_theme *theme, cui_str name, cui_check_state value,
-    cui_checkbox_options options, cui_component_check_handler handler, cui_id indicator) {
+    cui_checkbox_options options, cui_component_check_handler handler, cui_id indicator,
+    const cui_button_background_snapshot *backgrounds) {
     cui_component_action_result result = {0};
     cui_design_metrics design;
     if (!ui || !id || !theme || (name.length && !name.data) || value < CUI_CHECK_UNCHECKED ||
@@ -3677,14 +3704,16 @@ static cui_component_action_result cui_components_checkbox_events_render(
     options.on_change = cui_control_events_private_check_request;
     options.change_user = &forward;
     options.source_behavior = true;
-    (void)cui_components_checkbox_render(ui, id, theme, name, &value, options, indicator);
+    (void)cui_components_checkbox_render(ui, id, theme, name, &value, options, indicator,
+                                         backgrounds);
     return result;
 }
 cui_component_action_result cui_checkbox_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                                 cui_str name, cui_check_state value,
                                                 cui_checkbox_options options,
                                                 cui_component_check_handler handler) {
-    return cui_components_checkbox_events_render(ui, id, theme, name, value, options, handler, 0);
+    return cui_components_checkbox_events_render(ui, id, theme, name, value, options, handler, 0,
+                                                 NULL);
 }
 cui_component_action_result cui_checkbox_events_with_parts(cui_context *ui, cui_id id,
                                                            const cui_theme *theme, cui_str name,
@@ -3695,7 +3724,27 @@ cui_component_action_result cui_checkbox_events_with_parts(cui_context *ui, cui_
     if (!cui_components_indicator_parts_valid(ui, id, parts))
         return (cui_component_action_result){0};
     return cui_components_checkbox_events_render(ui, id, theme, name, value, options, handler,
-                                                 parts.indicator);
+                                                 parts.indicator, NULL);
+}
+
+cui_component_action_result
+cui_checkbox_events_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
+                       cui_check_state value, cui_checkbox_options options,
+                       cui_component_check_handler handler,
+                       cui_checkbox_indicator_v2_options indicator, unsigned *rejected_phases) {
+    if (rejected_phases)
+        *rejected_phases = 0;
+    if (indicator.parts.indicator && !cui_components_indicator_parts_valid(ui, id, indicator.parts))
+        return (cui_component_action_result){0};
+    if (!cui_frame_backgrounds_enabled(ui))
+        return cui_components_checkbox_events_render(ui, id, theme, label, value, options, handler,
+                                                     indicator.parts.indicator, NULL);
+    cui_button_background_snapshot snapshot;
+    unsigned rejected = cui_copy_state_backgrounds(&snapshot, indicator.backgrounds);
+    if (rejected_phases)
+        *rejected_phases = rejected;
+    return cui_components_checkbox_events_render(ui, id, theme, label, value, options, handler,
+                                                 indicator.parts.indicator, &snapshot);
 }
 
 static cui_component_action_result cui_components_switch_event_submit(

@@ -6,6 +6,8 @@
   track and thumb in Draw V2, including with typed synchronous change requests.
 - Retained C can copy the same fills on standalone, Settings and keyed
   DataTable Switches.
+- Immediate and retained C can set Draw V2 state fills on the Checkbox
+  indicator. The WASM gallery shows gradients on checked and mixed values.
 
 ## 0.1.0-alpha.21
 

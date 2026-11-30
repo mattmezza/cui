@@ -16,7 +16,10 @@ replays after disabled, so clearing only in a disabled callback would be wrong.
 Activation still uses the existing `on_click` exactly once. No shadow is implicit
 when the feature is off.
 
-Checkbox uses its named-parts facade. RadioGroup passes named indicators
+Checkbox uses its named-parts facade. Its separate **Gradient fills** option
+uses the same indicator geometry for checked and mixed marks, and works
+with the shadow option. [Indicator fill example](CONTROLS.md#checkbox-indicator-fills)
+RadioGroup passes named indicators
 to `cui_radio_group_present` alongside its motion state. Both shadow examples
 style the indicator box directly and follow the selected value. Switch uses the public track/thumb
 IDs; thumb DROP remains clipped by the track. Slider uses its public legacy

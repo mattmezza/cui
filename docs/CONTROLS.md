@@ -1,5 +1,35 @@
 # Foundational controls
 
+## Checkbox indicator fills
+
+Use `cui_checkbox_ex_v2` in a Draw V2 frame with backgrounds enabled. The
+palette styles the indicator square. The label, border, checkmark and mixed
+dash keep their own paint. The selected phase covers both Checked and Mixed.
+
+```c
+#include <cui/cui_components.h>
+
+bool receive_updates(cui_context *ui, const cui_theme *theme, cui_check_state *value) {
+    cui_background selected;
+    if (!cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.20f, 0.18f, 0.68f, 1}, 0},
+            (cui_background_stop){{0.06f, 0.45f, 0.56f, 1}, 1}, &selected))
+        return false;
+    return cui_checkbox_ex_v2(ui, cui_id_from(ui, "updates"), theme,
+        cui_string("Receive updates"), value, (cui_checkbox_options){0},
+        (cui_checkbox_indicator_v2_options){.backgrounds = {.selected = &selected}}, NULL);
+}
+```
+
+Fill precedence and fallback follow the Switch rules below. Set
+`.parts.indicator` if you also want to address the box for a shadow.
+Zero leaves the indicator anonymous. An optional rejected phase mask reports
+invalid brushes. Ordinary Draw V1 and Draw V2 without backgrounds use the
+existing fill. Use `cui_checkbox_events_v2` for synchronous typed requests
+with the value and palette captured before callbacks.
+[Checkbox events](CONTROL_EVENTS.md) · [Retained example](BRIDGE_DRAW_V2.md#style-a-retained-checkbox-indicator)
+
 ## Switch
 
 `cui_switch` retains the bool-pointer convenience interface and renders a real track and

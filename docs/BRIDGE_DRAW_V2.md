@@ -148,6 +148,26 @@ Settings reset behavior keep their usual timing. A DataTable cell draws
 its own focus cue and suppresses the nested Switch focus fill.
 [Switch phase resolution](CONTROLS.md#style-the-track-and-thumb-by-state)
 
+## Style a retained Checkbox indicator
+
+Call `cui_bridge_checkbox_set_background_v1` with the Checkbox handle and a
+`CUI_STATE_BACKGROUND_*` phase. It works on ordinary nodes, Settings fields
+and keyed DataTable cells. The bridge copies the brush, and `NULL` clears one
+phase. On a Draw V2 frame with backgrounds enabled, the fill goes on the
+indicator square. The retained Checkbox stores a Boolean. Its ordinary
+notification reports the applied value.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+
+bool style_checkbox(cui_bridge_app *app, cui_bridge_node control) {
+    cui_background selected;
+    return cui_background_make_solid((cui_background_color){0.20f, 0.18f, 0.68f, 1}, &selected) &&
+           cui_bridge_checkbox_set_background_v1(
+               app, control, CUI_STATE_BACKGROUND_SELECTED, &selected) == CUI_BRIDGE_OK;
+}
+```
+
 ## Present to a software target you own
 
 Use this after creating a bridge app with `CUI_BRIDGE_BACKEND_NONE`, mounting

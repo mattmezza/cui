@@ -35,6 +35,57 @@ PIXEL_DIFF = '''shadows=>{const c=document.querySelector('canvas'),ctx=c.getCont
  return changed;
 }'''
 
+def check_copyable_c(page, symbol):
+    code = page.locator('#snippet').inner_text()
+    assert symbol in code
+    include = Path(__file__).resolve().parents[2] / 'include'
+    subprocess.run(['cc', '-I', str(include), '-std=c11', '-Wall', '-Wextra',
+                    '-Wpedantic', '-Werror', '-x', 'c', '-fsyntax-only', '-'],
+                   input=code, text=True, check=True)
+
+
+def check_checkbox_gradients(a, compile_usage):
+    a.route('Checkbox')
+    page = a.page
+    label = 'Receive updates'
+    control = page.locator('#accessible [role=checkbox]')
+    page.emulate_media(reduced_motion='reduce')
+    a.configure('checkbox-state', 2)
+    assert control.get_attribute('aria-checked') == 'mixed'
+    geometry = a.target(label)['f'][1:5]
+    a.configure('checkbox-gradient', True)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===2')
+    assert a.target(label)['f'][1:5] == geometry
+    colors = '''()=>{const e=cuiGallery.exports,c=document.querySelector('canvas');
+      const fills=Array.from({length:e.gallery_count()},(_,i)=>i).filter(i=>e.gallery_command(i,0)===9);
+      if(fills.length!==1)return null;
+      const [x,y,w,h]=[1,2,3,4].map(f=>e.gallery_command(fills[0],f));
+      const ctx=c.getContext('2d'),s=c.width/c.clientWidth;
+      const sample=f=>Array.from(ctx.getImageData(
+        Math.floor((x+w*f)*s),Math.floor((y+h*.25)*s),1,1).data);
+      const [left,right]=[.25,.75].map(sample);
+      if(left[3]!==255||right[3]!==255||right[1]-left[1]<15)return null;
+      return Array.from(ctx.getImageData(Math.round(x*s),Math.round(y*s),
+        Math.round(w*s),Math.round(h*s)).data);
+    }'''
+    mixed = page.evaluate(colors)
+    assert mixed
+    a.configure('checkbox-state', 1)
+    assert control.get_attribute('aria-checked') == 'true'
+    checked = page.evaluate(colors)
+    assert checked and checked != mixed
+    a.configure('control-shadows', True)
+    assert len(page.evaluate(SHADOWS)) == 1
+    a.configure('control-shadows', False)
+    if compile_usage:
+        check_copyable_c(page, 'cui_checkbox_ex_v2')
+    point = a.point(a.target(label))
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function('document.querySelector("#accessible [role=checkbox]").getAttribute("aria-checked")==="false"')
+    a.configure('checkbox-gradient', False)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
+    page.emulate_media(reduced_motion='no-preference')
+
 
 def check_switch_gradients(a, compile_usage):
     a.route('Switch')
@@ -61,12 +112,7 @@ def check_switch_gradients(a, compile_usage):
       return a[3]===255&&b[3]===255&&b[1]>a[1]&&t[0]>200&&t[2]>240;
     }''')
     if compile_usage:
-        code = page.locator('#snippet').inner_text()
-        assert 'cui_switch_ex_v2' in code
-        include = Path(__file__).resolve().parents[2] / 'include'
-        subprocess.run(['cc', '-I', str(include), '-std=c11', '-Wall', '-Wextra',
-                        '-Wpedantic', '-Werror', '-x', 'c', '-fsyntax-only', '-'],
-                       input=code, text=True, check=True)
+        check_copyable_c(page, 'cui_switch_ex_v2')
     page.mouse.click(point['x'], point['y'])
     page.wait_for_function('document.querySelector("#accessible [role=switch]").getAttribute("aria-checked")==="false"')
     a.configure('switch-gradient', False)
@@ -276,6 +322,8 @@ def main():
                     a.configure('control-shadows', False)
                     assert shadows() == []
                     clean()
+                check_checkbox_gradients(a, args.compile_usage)
+                results.append({'name': 'Checkbox indicator fills', 'width': width, 'dpr': dpr})
                 if width == 1280:
                     check_switch_gradients(a, args.compile_usage)
                     check_control_cursors(a)

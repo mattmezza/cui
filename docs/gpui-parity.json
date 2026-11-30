@@ -1443,6 +1443,17 @@
           "limitations": [
             "Retained C selects an existing portable cursor or restores component inheritance. The gallery demonstrates the corresponding immediate C path. Foreign builder wrappers, physical systems and custom cursor artwork are open."
           ]
+        },
+        {
+          "name": "Checkbox indicator state fills",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_checkbox_backgrounds.c",
+            "tests/integration/test_bridge_draw_v2.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/CONTROLS.md"
+          ],
+          "scope": "Immediate and retained C style the indicator fill on Draw V2. Native checks cover phase precedence, mixed semantics, typed requests and applied changes inside Settings and keyed cells. Chromium verifies actual gradients and distinct checked and mixed marks."
         }
       ],
       "upstream_doc": {

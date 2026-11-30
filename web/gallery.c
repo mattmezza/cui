@@ -4664,7 +4664,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     /* Apply host preferences before begin resets invalidation and dispatches input.
      * Updating after begin needlessly schedules a second preference-only frame. */
     cui_set_reduced_motion(ui, reduced_motion);
-    bool background_frame = (story == 0 || story == 2) && gallery_backgrounds_enabled;
+    bool background_frame = story >= 0 && story <= 2 && gallery_backgrounds_enabled;
     draw = (cui_draw_list){0};
     draw_v2 = (cui_draw_list_v2){0};
     if (story == GALLERY_ORDERED_TIME) {
@@ -5816,17 +5816,28 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                        .open_delay = .2f,
                                                        .close_delay = .1f},
                                    .reduced_motion = reduced_motion};
-        if (control_surface_shadows) {
-            cui_id indicator = cui_id_from(ui, "gallery-check-indicator");
-            cui_checkbox_ex_with_parts(ui, cui_id_from(ui, "check"), &t,
-                                       cui_string("Receive updates"), &check_state, check_options,
-                                       (cui_selection_indicator_parts){indicator});
-            gallery_control_shadow(ui, indicator, fminf(t.radius, 4 * t.font_size / 16),
+        cui_id id = cui_id_from(ui, "check");
+        cui_selection_indicator_parts parts = {
+            control_surface_shadows ? cui_id_from(ui, "gallery-check-indicator") : 0};
+        if (background_frame) {
+            cui_background selected = gallery_button_gradient((cui_color){55, 48, 163, 255},
+                                                              (cui_color){14, 116, 144, 255});
+            cui_background hover = gallery_button_gradient((cui_color){52, 67, 87, 255},
+                                                           (cui_color){96, 114, 134, 255});
+            const cui_checkbox_indicator_v2_options style = {
+                .parts = parts, .backgrounds = {.hovered = &hover, .selected = &selected}};
+            cui_checkbox_ex_v2(ui, id, &t, cui_string("Receive updates"), &check_state,
+                               check_options, style, NULL);
+        } else if (parts.indicator) {
+            cui_checkbox_ex_with_parts(ui, id, &t, cui_string("Receive updates"), &check_state,
+                                       check_options, parts);
+        } else {
+            cui_checkbox_ex(ui, id, &t, cui_string("Receive updates"), &check_state, check_options);
+        }
+        if (parts.indicator)
+            gallery_control_shadow(ui, parts.indicator, fminf(t.radius, 4 * t.font_size / 16),
                                    check_state != CUI_CHECK_UNCHECKED);
-        } else
-            cui_checkbox_ex(ui, cui_id_from(ui, "check"), &t, cui_string("Receive updates"),
-                            &check_state, check_options);
-        gallery_apply_control_cursor(cui_id_from(ui, "check"));
+        gallery_apply_control_cursor(id);
         if (began)
             cui_scrollable_end_ex(ui, owner, &t, &checkbox_scroll, scroll);
         next_wake =

@@ -506,6 +506,29 @@ bool workflow_draw(cui_context *ui, const char *key, const cui_theme *theme,
 export const buttonFocusModes = [
  'CUI_BUTTON_FOCUS_LEGACY', 'CUI_BUTTON_FOCUS_VARIANT', 'CUI_BUTTON_FOCUS_OUTER_RING',
 ];
+export function checkboxGradientUsage(size, legacySize, disabled, required, invalid, skipTab) {
+ const design=sizes[size]??sizes[3];
+ return `#include <cui/cui_components.h>
+
+/* Submit in a Draw V2 frame with backgrounds enabled. */
+bool notification_checkbox(cui_context *ui, const cui_theme *theme, cui_check_state *value) {
+    cui_background active, hover;
+    if (!cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.22f, 0.19f, 0.64f, 1}, 0},
+            (cui_background_stop){{0.05f, 0.45f, 0.56f, 1}, 1}, &active) ||
+        !cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.20f, 0.26f, 0.34f, 1}, 0},
+            (cui_background_stop){{0.38f, 0.45f, 0.53f, 1}, 1}, &hover))
+        return false;
+    return cui_checkbox_ex_v2(
+        ui, cui_id_from(ui, "check"), theme, cui_string("Receive updates"), value,
+        (cui_checkbox_options){.design_size = ${design}, .size = (cui_control_size)${legacySize},
+                               .disabled = ${disabled}, .required = ${required},
+                               .invalid = ${invalid}, .skip_tab = ${skipTab}},
+        (cui_checkbox_indicator_v2_options){.backgrounds = {
+            .selected = &active, .hovered = &hover}}, NULL);
+}`;
+}
 export function switchGradientUsage(size, disabled) {
  const design=sizes[size]??sizes[3];
  return `#include <cui/cui_components.h>

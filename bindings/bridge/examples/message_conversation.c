@@ -69,10 +69,20 @@ static cui_bridge_status update(void *user) {
                                                           (cui_bridge_node){0}));
         }
         if (same_node(notice->node, view->load) && !view->loaded) {
-            cui_bridge_node older;
-            check(cui_bridge_message_scroller_insert_row_v1(view->app, view->history, view->first,
-                                                            CUI_BRIDGE_ITEM, "older", &older));
-            check(cui_bridge_set_text(view->app, older, "The release checklist is ready."));
+            const cui_bridge_message_scroller_row_v1 page[] = {
+                {.kind = CUI_BRIDGE_ITEM,
+                 .key_utf8 = "older",
+                 .text_utf8 = "The release checklist is ready."},
+                {.kind = CUI_BRIDGE_MESSAGE,
+                 .key_utf8 = "initial-notes",
+                 .text_utf8 = "The initial notes are in the shared folder.",
+                 .detail_utf8 = "Alex Morgan · 09:15"},
+            };
+            cui_bridge_node older[2];
+            check(cui_bridge_message_scroller_splice_rows_v1(view->app, view->history, view->first,
+                                                             view->first, sizeof page[0], page, 2,
+                                                             older));
+            view->first = older[0];
             check(cui_bridge_set_text(view->app, view->load, "Earlier history loaded"));
             check(cui_bridge_set_disabled(view->app, view->load, 1));
             view->loaded = true;

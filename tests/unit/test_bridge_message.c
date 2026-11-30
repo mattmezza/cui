@@ -9,6 +9,7 @@
 
 static cui_draw_list draw;
 static bool fail_allocation;
+static unsigned allocations_until_failure;
 
 static cui_draw_list capture_frame(cui_context *ui) {
     draw = cui_end_frame(ui);
@@ -16,7 +17,7 @@ static cui_draw_list capture_frame(cui_context *ui) {
 }
 
 static void *checked_malloc(size_t size) {
-    if (fail_allocation) {
+    if (fail_allocation || (allocations_until_failure && !--allocations_until_failure)) {
         fail_allocation = false;
         return NULL;
     }
@@ -30,19 +31,23 @@ static void *checked_malloc(size_t size) {
 #undef malloc
 #undef cui_end_frame
 
-static cui_bridge_app *create_with_event_limit(uint32_t max_events) {
+static cui_bridge_app *create_with_limits(uint32_t max_nodes, uint32_t max_events) {
     cui_bridge_status status;
     const cui_bridge_options options = {
         .struct_size = sizeof options,
         .abi_version = CUI_BRIDGE_ABI_VERSION,
         .width = 640,
         .height = 640,
-        .max_nodes = 96,
+        .max_nodes = max_nodes,
         .max_events = max_events,
     };
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(status == CUI_BRIDGE_OK && app);
     return app;
+}
+
+static cui_bridge_app *create_with_event_limit(uint32_t max_events) {
+    return create_with_limits(96, max_events);
 }
 
 static cui_bridge_app *create(void) {
@@ -490,6 +495,186 @@ static void test_move_rows(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_splice_history(void) {
+    cui_bridge_app *app = create();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node scroller = add(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
+    const cui_bridge_node end = {0};
+    const uint32_t size = sizeof(cui_bridge_message_scroller_row_v1);
+    assert(cui_bridge_set_visual_size(app, scroller, 440, 240) == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, end, end, size, NULL, 0,
+                                                      NULL) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, scroller) == CUI_BRIDGE_OK);
+    cui_bridge_node rows[20];
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; ++i) {
+        char label[32];
+        snprintf(label, sizeof label, "Conversation row %zu", i);
+        rows[i] = add(app, scroller, i % 2 ? CUI_BRIDGE_ITEM : CUI_BRIDGE_MESSAGE, label, label);
+    }
+    const cui_bridge_node actions = slot(app, rows[6], CUI_BRIDGE_MESSAGE_FOOTER_V1, "actions");
+    const cui_bridge_node review = add(app, actions, CUI_BRIDGE_BUTTON, "review", "Review");
+    const cui_id review_id = app->nodes[review.slot].id;
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, rows[6]) == CUI_BRIDGE_OK);
+    settle(app);
+    double old_scroll;
+    assert(cui_bridge_get_value(app, scroller, &old_scroll) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, scroller, old_scroll + 7.5) == CUI_BRIDGE_OK);
+    settle(app);
+    assert(cui_bridge_get_value(app, scroller, &old_scroll) == CUI_BRIDGE_OK);
+    const float anchor_y = bounds(app, rows[6]).y;
+    const cui_bridge_node_record *model = &app->nodes[scroller.slot];
+    const cui_id anchor_id = cui_message_scroller_row_id(model->id, model->message_scroller, 6);
+    assert(!clicks(app, review, scroller));
+
+    char heading[] = "Archive message";
+    const cui_bridge_message_scroller_row_v1 page[] = {
+        {.kind = CUI_BRIDGE_ITEM, .key_utf8 = "older", .text_utf8 = "An older item"},
+        {.kind = CUI_BRIDGE_MESSAGE,
+         .key_utf8 = "archive",
+         .text_utf8 = heading,
+         .detail_utf8 = "Earlier today"},
+    };
+    cui_bridge_node additions[2] = {{UINT32_MAX, 42}, {UINT32_MAX, 43}};
+    cui_focus(app->ui, review_id);
+    const uint64_t next_id = app->next_id;
+    allocations_until_failure = 5;
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[1], rows[4], size, page,
+                                                      2, additions) == CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!allocations_until_failure && app->next_id == next_id);
+    assert(additions[0].slot == UINT32_MAX && additions[0].generation == 42 &&
+           additions[1].slot == UINT32_MAX && additions[1].generation == 43);
+    assert(cui_message_scroller_count(model->message_scroller) == 20 &&
+           cui_message_scroller_row_id(model->id, model->message_scroller, 6) == anchor_id);
+    assert(bridge_node(app, rows[1]) && bridge_node(app, rows[3]) &&
+           cui_focused(app->ui) == review_id);
+    step(app);
+    assert(fabsf(bounds(app, rows[6]).y - anchor_y) < .1f);
+    assert(!clicks(app, review, scroller));
+
+    const cui_bridge_message_scroller_row_v1 duplicate[] = {page[0], page[0]};
+    cui_bridge_message_scroller_row_v1 invalid = page[1];
+    invalid.key_utf8 = "Conversation row 4";
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[1], rows[4], size,
+                                                      &invalid, 1,
+                                                      additions) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[1], rows[4], size,
+                                                      duplicate, 2,
+                                                      additions) == CUI_BRIDGE_INVALID_ARGUMENT);
+    invalid = page[1];
+    invalid.detail_utf8 = "\xff";
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[1], rows[4], size,
+                                                      &invalid, 1,
+                                                      additions) == CUI_BRIDGE_INVALID_UTF8);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[4], rows[1], size, page,
+                                                      2, additions) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, review, end, size, page, 2,
+                                                      additions) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[1], rows[1], size, NULL,
+                                                      0, NULL) == CUI_BRIDGE_OK);
+    assert(additions[0].slot == UINT32_MAX && additions[1].slot == UINT32_MAX &&
+           app->next_id == next_id && app->nodes[rows[0].slot].next_sibling == rows[1].slot);
+
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, scroller, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[1], rows[4], size, page,
+                                                      2, additions) == CUI_BRIDGE_OK);
+    heading[0] = 'X';
+    assert(!bridge_node(app, rows[1]) && !bridge_node(app, rows[2]) && !bridge_node(app, rows[3]));
+    assert(bridge_node(app, additions[0])->kind == CUI_BRIDGE_ITEM);
+    assert(bridge_node(app, additions[1])->kind == CUI_BRIDGE_MESSAGE);
+    assert(strcmp(bridge_node(app, additions[1])->text, "Archive message") == 0 &&
+           strcmp(bridge_node(app, additions[1])->detail, "Earlier today") == 0);
+    assert(cui_message_scroller_count(model->message_scroller) == 19 &&
+           cui_message_scroller_row_id(model->id, model->message_scroller, 5) == anchor_id);
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
+    cui_bridge_collection_notification_v1 event;
+    uint32_t required;
+    char payload[128];
+    assert(poll_scroll(app, mask, &event, payload, sizeof payload, &required) == CUI_BRIDGE_EMPTY);
+    settle(app);
+    assert(cui_focused(app->ui) == review_id && fabsf(bounds(app, rows[6]).y - anchor_y) < .1f);
+    assert(poll_scroll(app, mask, &event, payload, sizeof payload, &required) == CUI_BRIDGE_OK);
+    assert(event.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL &&
+           event.notification.node.slot == scroller.slot);
+    assert(!clicks(app, review, scroller));
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[1], end, size, NULL, 0,
+                                                      NULL) == CUI_BRIDGE_STALE_HANDLE);
+
+    click(app, review);
+    assert(app->event_count == 1 && app->events[app->event_head].node.slot == review.slot &&
+           app->events[app->event_head].node.generation == review.generation);
+    const cui_bridge_message_scroller_row_v1 replacement = {
+        .kind = CUI_BRIDGE_MESSAGE, .key_utf8 = "replacement", .text_utf8 = "A newer record"};
+    cui_bridge_node fresh;
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[6], rows[8], size,
+                                                      &replacement, 1, &fresh) == CUI_BRIDGE_OK);
+    assert(!bridge_node(app, review) && !bridge_node(app, rows[6]));
+    assert(app->event_count == 1);
+    cui_bridge_event_ex queued;
+    assert(cui_bridge_poll_event_ex(app, &queued, payload, sizeof payload, &required) ==
+           CUI_BRIDGE_EMPTY);
+    assert(app->event_count == 0);
+    settle(app);
+    assert(fabsf(bounds(app, fresh).y - anchor_y) < .1f);
+    assert(cui_focused(app->ui) != review_id);
+
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, end) == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, rows[17], end, size, NULL, 0,
+                                                      NULL) == CUI_BRIDGE_OK);
+    settle(app);
+    assert(model->last_child == rows[16].slot &&
+           cui_message_scroller_following(model->message_scroller));
+    const cui_bridge_rect viewport = bounds(app, scroller), latest = bounds(app, rows[16]);
+    assert(fabsf(viewport.y + viewport.height - latest.y - latest.height - 8) < .1f);
+    cui_bridge_destroy(app);
+}
+
+static void test_splice_at_capacity(void) {
+    cui_bridge_app *app = create_with_limits(BRIDGE_MESSAGE_ROWS + 4, 0);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node scroller = add(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
+    const cui_bridge_node end = {0};
+    const uint32_t size = sizeof(cui_bridge_message_scroller_row_v1);
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, scroller) == CUI_BRIDGE_OK);
+    const cui_bridge_node first = add(app, scroller, CUI_BRIDGE_MESSAGE, "old-first", "First");
+    const cui_bridge_node footer = slot(app, first, CUI_BRIDGE_MESSAGE_FOOTER_V1, "old-footer");
+    const cui_bridge_node action = add(app, footer, CUI_BRIDGE_BUTTON, "old-button", "Old");
+    cui_bridge_node rows[BRIDGE_MESSAGE_ROWS] = {first};
+    for (size_t i = 1; i < BRIDGE_MESSAGE_ROWS; ++i) {
+        char key[24];
+        snprintf(key, sizeof key, "batch-%zu", i);
+        rows[i] = add(app, scroller, CUI_BRIDGE_ITEM, key, "Message");
+    }
+    const cui_bridge_message_scroller_row_v1 page[] = {
+        {.kind = CUI_BRIDGE_ITEM, .key_utf8 = "old-first"},
+        {.kind = CUI_BRIDGE_MESSAGE, .key_utf8 = "old-button", .text_utf8 = "Migrated message"}};
+    cui_bridge_node additions[2];
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, end, end, size, page, 2,
+                                                      additions) == CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, first, rows[2], size, page, 2,
+                                                      additions) == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *model = bridge_node(app, scroller);
+    assert(cui_message_scroller_count(model->message_scroller) == BRIDGE_MESSAGE_ROWS);
+    assert(additions[0].slot == first.slot && additions[0].generation != first.generation);
+    assert(additions[1].slot == footer.slot && additions[1].generation != footer.generation);
+    assert(!bridge_node(app, action) && !bridge_node(app, rows[1]));
+    assert(model->first_child == additions[0].slot &&
+           bridge_node(app, additions[0])->next_sibling == additions[1].slot &&
+           bridge_node(app, additions[1])->next_sibling == rows[2].slot &&
+           model->last_child == rows[BRIDGE_MESSAGE_ROWS - 1].slot);
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, additions[0], end, size, NULL,
+                                                      0, NULL) == CUI_BRIDGE_OK);
+    assert(!model->first_child && !model->last_child &&
+           !cui_message_scroller_count(model->message_scroller));
+    assert(cui_bridge_message_scroller_splice_rows_v1(app, scroller, end, end, size, page, 2,
+                                                      additions) == CUI_BRIDGE_OK);
+    settle(app);
+    assert(model->last_child == additions[1].slot &&
+           cui_message_scroller_count(model->message_scroller) == 2);
+    cui_bridge_destroy(app);
+}
+
 static void test_scroll_notifications(void) {
     const uint64_t mask = CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
     assert(cui_bridge_collection_notification_payloads_v2() & mask);
@@ -649,6 +834,8 @@ int main(void) {
     test_row_anchor(true);
     test_row_anchor(false);
     test_move_rows();
+    test_splice_history();
+    test_splice_at_capacity();
     test_scroll_notifications();
     test_scroll_notification_capacity_and_inert();
 }

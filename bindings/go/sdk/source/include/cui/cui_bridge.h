@@ -3427,6 +3427,23 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_move_row_v1(cui_bri
                                                                          cui_bridge_node scroller,
                                                                          cui_bridge_node row,
                                                                          cui_bridge_node before);
+typedef struct {
+    uint32_t kind; /* CUI_BRIDGE_MESSAGE or CUI_BRIDGE_ITEM */
+    const char *key_utf8, *text_utf8, *detail_utf8;
+} cui_bridge_message_scroller_row_v1;
+/* Anchor mode only. Replace [first, past_last) in pre-edit order. Either
+ * boundary can be all-zero to name the end. Equal boundaries insert.
+ * Pass sizeof(cui_bridge_message_scroller_row_v1) as row_size. For deletion
+ * only, pass count 0 and NULL arrays. Otherwise out_rows has count entries.
+ * Copies a nonempty key and optional text/detail (NULL means empty). Keys
+ * must be unique among the final live nodes. Removed handles become stale.
+ * Surviving rows and children retain their handles. On any failure the tree,
+ * viewport and out_rows stay unchanged. Call between steps. No edit event is
+ * emitted. Usual scroll Change delivery continues on the next submission. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_splice_rows_v1(
+    cui_bridge_app *, cui_bridge_node scroller, cui_bridge_node first, cui_bridge_node past_last,
+    uint32_t row_size, const cui_bridge_message_scroller_row_v1 *rows, uint32_t count,
+    cui_bridge_node *out_rows);
 /* Anchor mode only. Scroll to the direct row, or pass a zero handle to follow
  * the latest messages. Works before the first step after enabling. Calls
  * do not dispatch. The next frame retains normal scroll Change delivery. */

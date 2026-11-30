@@ -1277,10 +1277,11 @@ Language builders expose text content. See the runnable conversation in
 `docs/MESSAGE.md#compose-a-conversation-in-retained-c`.
 For history edits, call
 `cui_bridge_message_scroller_enable_anchor_edits_v1` before first submission.
-Retained C can insert, remove, move and navigate by row handle. Move with
-`cui_bridge_message_scroller_move_row_v1`; a zero destination appends. In
+Retained C can insert, remove, move and navigate by row handle. For a page
+or trim, use `cui_bridge_message_scroller_splice_rows_v1` with a half-open
+range of handles. Equal handles insert and a zero handle names the end. In
 immediate C, align application order with `cui_message_scroller_move_before`
-between frames. Immediate C also supports range splice. See
+or `cui_message_scroller_splice` between frames. See
 `docs/MESSAGE.md#preserve-the-readers-position-when-editing-history`.
 For a retained C following indicator, enable
 `cui_bridge_message_scroller_set_scroll_notifications_v1` and drain the shared

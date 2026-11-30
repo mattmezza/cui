@@ -30,8 +30,9 @@ scroller together under the existing 64-row limit.
   when already at the tail. Focus and clipping follow existing submission
   rules, and removed subtrees use normal resource and anchor cleanup.
 - Commit one model splice and one tree update between steps. Queued events
-  keep their original historical handles, including handles of removed nodes.
-  Cooked offset/following observations still describe the next submission.
+  keep their original handles. Polling continues to discard stale origins,
+  including origins in removed subtrees. Typed scroll observations describe
+  the next submission.
 
 ## Alternatives and verification
 

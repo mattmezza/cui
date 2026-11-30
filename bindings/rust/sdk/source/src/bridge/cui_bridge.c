@@ -132,7 +132,7 @@ struct bridge_popover_owned {
     uint64_t secondary_frame;
     bool secondary_pressed;
 };
-enum { BRIDGE_GROUP_MAX_ITEMS = 64, BRIDGE_EDIT_TEXT_CAPACITY = 4097 };
+enum { BRIDGE_GROUP_MAX_ITEMS = 64, BRIDGE_EDIT_TEXT_CAPACITY = 4097, BRIDGE_NODE_LIMIT = 1024 };
 struct bridge_command_groups {
     cui_command_item items[BRIDGE_GROUP_MAX_ITEMS];
     cui_command_index paths[BRIDGE_GROUP_MAX_ITEMS];
@@ -1619,7 +1619,7 @@ cui_bridge_app *cui_bridge_create_with_window_options(const cui_bridge_options *
     }
     uint32_t max_nodes = options->max_nodes ? options->max_nodes : 256;
     uint32_t max_events = options->max_events ? options->max_events : 256;
-    if (max_nodes > 1024 || max_events > 4096 || !max_nodes || !max_events) {
+    if (max_nodes > BRIDGE_NODE_LIMIT || max_events > 4096 || !max_nodes || !max_events) {
         if (out_status)
             *out_status = CUI_BRIDGE_CAPACITY;
         return NULL;
@@ -2809,6 +2809,51 @@ static uint32_t *bridge_child_link(cui_bridge_node_record *parent, uint32_t slot
     return link;
 }
 
+typedef struct {
+    char *key, *text, *detail;
+} bridge_node_strings;
+
+static void bridge_node_initialize(cui_bridge_app *app, uint32_t slot, uint32_t parent_slot,
+                                   cui_bridge_kind kind, bridge_node_strings strings) {
+    cui_bridge_node_record *node = &app->nodes[slot];
+    const cui_bridge_node_record *parent = &app->nodes[parent_slot];
+    *node = (cui_bridge_node_record){
+        .generation = node->generation + 1,
+        .live = true,
+        .kind = kind,
+        .in_command_slot = parent->in_command_slot,
+        .in_passive_item_content = parent->in_passive_item_content,
+        .settings_description_content = parent->settings_description_content,
+        .table_content = parent->table_content,
+        .owner = app,
+        .own_slot = slot,
+        .parent = parent_slot,
+        .id = kind == CUI_BRIDGE_EDITOR ? app->next_id++ << 32 : app->next_id++,
+        .key = strings.key,
+        .text = strings.text,
+        .detail = strings.detail,
+        .minimum = 0,
+        .maximum = kind == CUI_BRIDGE_NUMBER_INPUT ? 100 : 1,
+        .step = kind == CUI_BRIDGE_NUMBER_INPUT ? 1 : 0.01,
+        .value = kind == CUI_BRIDGE_PAGINATION ? 1 : 0,
+        .total = kind == CUI_BRIDGE_RATING ? 5 : 10,
+        .size = kind == CUI_BRIDGE_BUTTON ? CUI_BRIDGE_SIZE_BASE : CUI_BRIDGE_SIZE_INHERIT,
+    };
+}
+
+static bool bridge_editable_lineage(const cui_bridge_app *app, uint32_t parent,
+                                    bool in_settings_description) {
+    for (uint32_t slot = parent; slot; slot = app->nodes[slot].parent) {
+        const cui_bridge_node_record *node = &app->nodes[slot];
+        if ((node->kind == CUI_BRIDGE_SETTINGS && node->settings && node->settings->initialized &&
+             !in_settings_description) ||
+            (node->kind == CUI_BRIDGE_QUESTIONNAIRE && node->questionnaire &&
+             node->questionnaire->state.initialized))
+            return false;
+    }
+    return true;
+}
+
 static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_node parent,
                                                cui_bridge_kind kind, const char *key_utf8,
                                                uint32_t slot_tag, uint32_t before,
@@ -2895,16 +2940,9 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
             return CUI_BRIDGE_INVALID_STATE;
         if (bridge_dock_panels_frozen(p))
             return CUI_BRIDGE_INVALID_STATE;
-        for (uint32_t ancestor = parent.slot; ancestor; ancestor = app->nodes[ancestor].parent)
-            if (app->nodes[ancestor].kind == CUI_BRIDGE_SETTINGS && app->nodes[ancestor].settings &&
-                app->nodes[ancestor].settings->initialized && !settings_description &&
-                !p->settings_description_content)
-                return CUI_BRIDGE_INVALID_STATE;
-        for (uint32_t ancestor = parent.slot; ancestor; ancestor = app->nodes[ancestor].parent)
-            if (app->nodes[ancestor].kind == CUI_BRIDGE_QUESTIONNAIRE &&
-                app->nodes[ancestor].questionnaire &&
-                app->nodes[ancestor].questionnaire->state.initialized)
-                return CUI_BRIDGE_INVALID_STATE;
+        if (!bridge_editable_lineage(app, parent.slot,
+                                     settings_description || p->settings_description_content))
+            return CUI_BRIDGE_INVALID_STATE;
         if (p->kind != CUI_BRIDGE_ROW && p->kind != CUI_BRIDGE_COLUMN &&
             p->kind != CUI_BRIDGE_ROOT_VIEW && p->kind != CUI_BRIDGE_QUESTIONNAIRE &&
             p->kind != CUI_BRIDGE_COLLAPSIBLE && p->kind != CUI_BRIDGE_ITEM &&
@@ -3145,48 +3183,29 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
             return CUI_BRIDGE_OUT_OF_MEMORY;
         }
     }
+    bridge_node_initialize(app, slot, parent.slot, kind, (bridge_node_strings){key, text, detail});
     cui_bridge_node_record *node = &app->nodes[slot];
-    uint32_t generation = node->generation + 1;
-    *node = (cui_bridge_node_record){
-        .generation = generation,
-        .live = true,
-        .kind = kind,
-        .attachment_role = attachment_role,
-        .attachment_state = attachment_state,
-        .carousel_slot_role = carousel_role,
-        .dialog_slot_role = (uint8_t)dialog_role,
-        .sheet_slot = slot_tag == BRIDGE_SHEET_FOOTER || slot_tag == BRIDGE_SHEET_HEADER
-                          ? (uint8_t)slot_tag
-                          : 0,
-        .notification_slot_role = (uint8_t)notification_role,
-        .message_slot_role = message_role,
-        .in_command_slot = command_role || (p && p->in_command_slot),
-        .in_passive_item_content = passive_item_content || (p && p->in_passive_item_content),
-        .settings_description_content = description_mode ? description_mode
-                                        : p              ? p->settings_description_content
-                                                         : 0,
-        .sidebar_slot_role = (uint8_t)sidebar_role,
-        .table_part = (uint8_t)table_part,
-        .table_content = table_content ? table_content
-                         : p           ? p->table_content
-                                       : 0,
-        .owner = app,
-        .own_slot = slot,
-        .parent = root ? 0 : parent.slot,
-        .id = kind == CUI_BRIDGE_EDITOR ? app->next_id++ << 32 : app->next_id++,
-        .key = key,
-        .text = text,
-        .detail = detail,
-        .edit_buffer = edit_buffer,
-        .edit = edit,
-        .textarea_lines = lines,
-        .otp_buffer = otp_buffer,
-        .minimum = 0,
-        .maximum = kind == CUI_BRIDGE_NUMBER_INPUT ? 100 : 1,
-        .step = kind == CUI_BRIDGE_NUMBER_INPUT ? 1 : 0.01,
-        .value = kind == CUI_BRIDGE_PAGINATION ? 1 : 0,
-        .total = kind == CUI_BRIDGE_RATING ? 5 : 10,
-        .size = kind == CUI_BRIDGE_BUTTON ? CUI_BRIDGE_SIZE_BASE : CUI_BRIDGE_SIZE_INHERIT};
+    uint32_t generation = node->generation;
+    node->attachment_role = attachment_role;
+    node->attachment_state = attachment_state;
+    node->carousel_slot_role = carousel_role;
+    node->dialog_slot_role = (uint8_t)dialog_role;
+    if (slot_tag == BRIDGE_SHEET_FOOTER || slot_tag == BRIDGE_SHEET_HEADER)
+        node->sheet_slot = (uint8_t)slot_tag;
+    node->notification_slot_role = (uint8_t)notification_role;
+    node->message_slot_role = message_role;
+    node->in_command_slot |= command_role != 0;
+    node->in_passive_item_content |= passive_item_content;
+    if (description_mode)
+        node->settings_description_content = description_mode;
+    node->sidebar_slot_role = (uint8_t)sidebar_role;
+    node->table_part = (uint8_t)table_part;
+    if (table_content)
+        node->table_content = table_content;
+    node->edit_buffer = edit_buffer;
+    node->edit = edit;
+    node->textarea_lines = lines;
+    node->otp_buffer = otp_buffer;
     if (kind == CUI_BRIDGE_COLOR_PICKER) {
         node->color = (cui_color){0, 0, 0, 255};
         node->value = 255;
@@ -3670,16 +3689,11 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
     if (status != CUI_BRIDGE_OK)
         return status;
     cui_bridge_node_record *dock = node->parent ? &app->nodes[node->parent] : NULL;
-    if (bridge_dock_panels_frozen(dock))
+    if (bridge_dock_panels_frozen(dock) ||
+        !bridge_editable_lineage(app, node->parent, node->settings_description_content != 0))
         return CUI_BRIDGE_INVALID_STATE;
     bool notification_descendant = false, sidebar_descendant = false, sheet_slot_descendant = false;
     for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent) {
-        if ((app->nodes[ancestor].kind == CUI_BRIDGE_QUESTIONNAIRE &&
-             app->nodes[ancestor].questionnaire &&
-             app->nodes[ancestor].questionnaire->state.initialized) ||
-            (app->nodes[ancestor].kind == CUI_BRIDGE_SETTINGS && app->nodes[ancestor].settings &&
-             app->nodes[ancestor].settings->initialized && !node->settings_description_content))
-            return CUI_BRIDGE_INVALID_STATE;
         notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
         sidebar_descendant |= app->nodes[ancestor].sidebar_slot_role != 0;
         sheet_slot_descendant |= app->nodes[ancestor].sheet_slot != 0;
@@ -8153,6 +8167,155 @@ cui_bridge_status cui_bridge_message_scroller_move_row_v1(cui_bridge_app *app,
         for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling)
             node->last_child = slot;
     }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+static cui_bridge_status bridge_message_boundary(cui_bridge_app *app, uint32_t parent,
+                                                 cui_bridge_node boundary) {
+    if (!boundary.slot && !boundary.generation)
+        return CUI_BRIDGE_OK;
+    const cui_bridge_node_record *row = bridge_node(app, boundary);
+    if (!row)
+        return CUI_BRIDGE_STALE_HANDLE;
+    return row->parent == parent ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
+}
+
+static void bridge_message_removed_slots(const cui_bridge_app *app, uint32_t first,
+                                         uint32_t past_last, bool *removed) {
+    for (uint32_t slot = first; slot != past_last; slot = app->nodes[slot].next_sibling)
+        removed[slot] = true;
+    if (first == past_last)
+        return;
+    for (uint32_t slot = 1; slot <= app->max_nodes; ++slot) {
+        if (!app->nodes[slot].live)
+            continue;
+        for (uint32_t parent = app->nodes[slot].parent; parent; parent = app->nodes[parent].parent)
+            if (removed[parent]) {
+                removed[slot] = true;
+                break;
+            }
+    }
+}
+
+typedef struct {
+    uint32_t slot;
+    cui_bridge_kind kind;
+    bridge_node_strings strings;
+} bridge_message_row_addition;
+
+static cui_bridge_status bridge_message_stage_rows(const cui_bridge_app *app, const bool *removed,
+                                                   const cui_bridge_message_scroller_row_v1 *rows,
+                                                   uint32_t count,
+                                                   bridge_message_row_addition *staged) {
+    uint32_t available = 0;
+    for (uint32_t slot = 1; slot <= app->max_nodes && available < count; ++slot)
+        if ((!app->nodes[slot].live || removed[slot]) && app->nodes[slot].generation != UINT32_MAX)
+            staged[available++].slot = slot;
+    if (available != count || count > UINT64_MAX - app->next_id)
+        return CUI_BRIDGE_CAPACITY;
+    for (uint32_t i = 0; i < count; ++i) {
+        const cui_bridge_message_scroller_row_v1 *row = &rows[i];
+        size_t length;
+        if (row->kind != CUI_BRIDGE_ITEM && row->kind != CUI_BRIDGE_MESSAGE)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (!bridge_utf8(row->key_utf8, &length) || !length)
+            return CUI_BRIDGE_INVALID_UTF8;
+        for (uint32_t j = 0; j < i; ++j)
+            if (strcmp(staged[j].strings.key, row->key_utf8) == 0)
+                return CUI_BRIDGE_INVALID_ARGUMENT;
+        for (uint32_t slot = 1; slot <= app->max_nodes; ++slot)
+            if (app->nodes[slot].live && !removed[slot] &&
+                strcmp(app->nodes[slot].key, row->key_utf8) == 0)
+                return CUI_BRIDGE_INVALID_ARGUMENT;
+
+        staged[i].kind = (cui_bridge_kind)row->kind;
+        bridge_node_strings *strings = &staged[i].strings;
+        cui_bridge_status status = bridge_copy(row->key_utf8, &strings->key);
+        if (status == CUI_BRIDGE_OK)
+            status = bridge_copy(row->text_utf8 ? row->text_utf8 : "", &strings->text);
+        if (status == CUI_BRIDGE_OK)
+            status = bridge_copy(row->detail_utf8 ? row->detail_utf8 : "", &strings->detail);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_message_scroller_splice_rows_v1(
+    cui_bridge_app *app, cui_bridge_node handle, cui_bridge_node first, cui_bridge_node past_last,
+    uint32_t row_size, const cui_bridge_message_scroller_row_v1 *rows, uint32_t count,
+    cui_bridge_node *out_rows) {
+    cui_bridge_node_record *scroller;
+    cui_bridge_status status = bridge_valid_node(app, handle, &scroller);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!scroller->message_anchor_edits ||
+        !bridge_editable_lineage(app, handle.slot, scroller->settings_description_content != 0))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (row_size != sizeof(*rows) || (count && (!rows || !out_rows)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    status = bridge_message_boundary(app, handle.slot, first);
+    if (status == CUI_BRIDGE_OK)
+        status = bridge_message_boundary(app, handle.slot, past_last);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+
+    size_t begin, end;
+    uint32_t *link = bridge_child_link(scroller, first.slot, &begin);
+    const uint32_t *end_link = bridge_child_link(scroller, past_last.slot, &end);
+    if (*link != first.slot || *end_link != past_last.slot)
+        return CUI_BRIDGE_CORE_ERROR;
+    if (begin > end)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (begin == end && !count)
+        return CUI_BRIDGE_OK;
+    const size_t current = cui_message_scroller_count(scroller->message_scroller);
+    if (end > current)
+        return CUI_BRIDGE_CORE_ERROR;
+    if (count > BRIDGE_MESSAGE_ROWS - (current - (end - begin)))
+        return CUI_BRIDGE_CAPACITY;
+    if (count) {
+        size_t depth = 1;
+        for (uint32_t slot = handle.slot; slot; slot = app->nodes[slot].parent)
+            if (++depth > CUI_BRIDGE_MAX_DEPTH)
+                return CUI_BRIDGE_CAPACITY;
+    }
+
+    bool removed[BRIDGE_NODE_LIMIT + 1] = {0};
+    bridge_message_removed_slots(app, first.slot, past_last.slot, removed);
+    bridge_message_row_addition staged[BRIDGE_MESSAGE_ROWS] = {0};
+    status = bridge_message_stage_rows(app, removed, rows, count, staged);
+    if (status == CUI_BRIDGE_OK &&
+        !cui_message_scroller_splice(scroller->message_scroller, begin, end, count))
+        status = CUI_BRIDGE_CORE_ERROR;
+    if (status != CUI_BRIDGE_OK) {
+        for (uint32_t i = 0; i < count; ++i) {
+            free(staged[i].strings.key);
+            free(staged[i].strings.text);
+            free(staged[i].strings.detail);
+        }
+        return status;
+    }
+
+    *link = past_last.slot;
+    for (uint32_t slot = first.slot; slot != past_last.slot;) {
+        uint32_t next = app->nodes[slot].next_sibling;
+        bridge_remove_subtree(app, slot);
+        slot = next;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        const bridge_message_row_addition *addition = &staged[i];
+        uint32_t slot = addition->slot;
+        bridge_node_initialize(app, slot, handle.slot, addition->kind, addition->strings);
+        *link = slot;
+        link = &app->nodes[slot].next_sibling;
+        out_rows[i] = (cui_bridge_node){slot, app->nodes[slot].generation};
+    }
+    *link = past_last.slot;
+    scroller->last_child = 0;
+    for (uint32_t slot = scroller->first_child; slot; slot = app->nodes[slot].next_sibling)
+        scroller->last_child = slot;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }

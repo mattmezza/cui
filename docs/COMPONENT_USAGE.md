@@ -438,13 +438,13 @@ API: `cui_message`, `cui_bridge_message_slot_create_v1`, `cui_bridge_message_set
 
 **Interaction:** Row render callbacks compose visible messages. The immediate C handler observes final double offset and following policy after composition. Retained C can opt into a copied Change with independent offset and following flags on the shared queue.
 
-**Usage:** Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, enable anchor edits before first submission to insert, remove or move rows and navigate by handle while preserving the reader position during edits.
+**Usage:** Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, enable anchor edits before first submission to insert, remove, move or replace ranges by handle while preserving the reader position during edits.
 
 API: `cui_message_scroller_create`, `cui_message_scroller_destroy`, `cui_message_scroller`, `cui_base_message_scroller_events`, `cui_message_scroller_events`. [Public header](../include/cui/cui_message.h); [guide](MESSAGE.md).
 
 Additional event includes: `cui/cui_message_events.h`; [observer guide](MESSAGE_EVENTS.md).
 
-Retained history edits use `cui_bridge_message_scroller_enable_anchor_edits_v1`, `cui_bridge_message_scroller_insert_row_v1`, `cui_bridge_message_scroller_move_row_v1` and `cui_bridge_message_scroller_scroll_to_v1`. Immediate C moves use `cui_message_scroller_move_before`. [Anchor guide](MESSAGE.md#preserve-the-readers-position-when-editing-history)
+Retained history edits use `cui_bridge_message_scroller_enable_anchor_edits_v1`, `cui_bridge_message_scroller_insert_row_v1`, `cui_bridge_message_scroller_move_row_v1`, `cui_bridge_message_scroller_splice_rows_v1` and `cui_bridge_message_scroller_scroll_to_v1`. Immediate C moves use `cui_message_scroller_move_before`. [Anchor guide](MESSAGE.md#preserve-the-readers-position-when-editing-history)
 
 ## Notification
 

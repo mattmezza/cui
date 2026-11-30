@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retained C MessageScroller can insert a page, replace a range or trim
+  history in one operation. Surviving rows keep their identity and the
+  viewport anchor remains stable. The conversation example loads a page of
+  earlier messages.
+
 - Immediate and retained C MessageScroller can move an existing row without
   recreating it. Row IDs and child handles survive, and the viewport keeps its
   anchor or follows the live end. The retained conversation publishes an

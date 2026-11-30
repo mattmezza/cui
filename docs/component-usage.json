@@ -812,6 +812,7 @@
         "cui_bridge_message_scroller_enable_anchor_edits_v1",
         "cui_bridge_message_scroller_insert_row_v1",
         "cui_bridge_message_scroller_move_row_v1",
+        "cui_bridge_message_scroller_splice_rows_v1",
         "cui_bridge_message_scroller_scroll_to_v1",
         "cui_bridge_message_scroller_set_scroll_notifications_v1",
         "cui_bridge_message_scroller_get_following_v1"
@@ -819,11 +820,12 @@
       "state_types": [
         "cui_message_scroller_state",
         "cui_message_scroller_event_result",
+        "cui_bridge_message_scroller_row_v1",
         "cui_bridge_message_scroll_notice_v1"
       ],
       "state_ownership": "Caller retains allocated cui_message_scroller_state and message data; destroy model after use.",
       "interaction": "Row render callbacks compose visible messages. The immediate C handler observes final double offset and following policy after composition. Retained C can opt into a copied Change with independent offset and following flags on the shared queue.",
-      "usage": "Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, enable anchor edits before first submission to insert, remove or move rows and navigate by handle while preserving the reader position during edits.",
+      "usage": "Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, enable anchor edits before first submission to insert, remove, move or replace ranges by handle while preserving the reader position during edits.",
       "docs": [
         "docs/MESSAGE.md",
         "docs/AVATAR_MESSAGE_EXAMPLES.md",

@@ -124,10 +124,10 @@ For a native window, configure with `-DCUI_REQUIRE_NATIVE=ON` and run
 
 Enable anchor edits before the first submission of a retained scroller. Use
 `cui_bridge_message_scroller_insert_row_v1` to insert before a live direct row.
-Pass the earliest row when loading older history. Ordinary node creation appends
-and ordinary removal erases the row with its descendants. In anchor mode these
-operations can be combined between steps, including removal and insertion with
-no net change in count. To reorder a row, use
+Ordinary node creation appends and ordinary removal erases a row with its
+descendants. To replace a range in one operation, use
+`cui_bridge_message_scroller_splice_rows_v1`. Pass the same row for both
+boundaries to insert a page before it. To reorder a row, use
 `cui_bridge_message_scroller_move_row_v1` with another direct row as the
 destination, or pass `(cui_bridge_node){0}` to move it to the end.
 
@@ -136,19 +136,34 @@ check(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history));
 /* first and unread are direct children of history. */
 check(cui_bridge_message_scroller_scroll_to_v1(app, history, unread));
 /* In a later Load earlier action, with history and first still alive. */
-cui_bridge_node older;
-check(cui_bridge_message_scroller_insert_row_v1(
-    app, history, first, CUI_BRIDGE_ITEM, "history-42", &older));
-check(cui_bridge_set_text(app, older, "The release checklist is ready."));
+const cui_bridge_message_scroller_row_v1 page[] = {
+    {.kind = CUI_BRIDGE_ITEM, .key_utf8 = "history-42",
+     .text_utf8 = "The release checklist is ready."},
+    {.kind = CUI_BRIDGE_MESSAGE, .key_utf8 = "history-43",
+     .text_utf8 = "The initial notes are in the shared folder."},
+};
+cui_bridge_node older[2];
+check(cui_bridge_message_scroller_splice_rows_v1(
+    app, history, first, first, sizeof page[0], page, 2, older));
 /* In a later Approve action, publish the existing draft at the live end. */
 check(cui_bridge_set_text(app, draft_reply, "The release notes are approved."));
 check(cui_bridge_message_scroller_move_row_v1(
     app, history, draft_reply, (cui_bridge_node){0}));
 ```
 
+The splice includes the first boundary and excludes the second. An all-zero
+boundary names the end. To trim a range, pass `0` rows and `NULL` for both
+arrays. The bridge copies keys and optional text and detail, then returns the
+new row handles in the input order. You can attach Message slots to them after
+the splice. Removed handles become stale. Keys from removed subtrees can be
+reused. Invalid input, capacity errors and allocation failure leave the
+current tree, viewport and output handles intact. Polling continues to
+discard queued events from stale origins in removed subtrees.
+
 While reading history, the first visible row keeps its intra-row offset within
-the scroll limits. If you remove that row, the row at the same index takes its
-place, or the preceding row at the end. Rows begin with estimated heights and
+the scroll limits. If you remove that row, use the row at the anchor's old
+index in the new order and keep the offset where it fits. If that index now
+lies past the end, use the final row. Rows begin with estimated heights and
 refine them when measured. To return to the live end, call
 `cui_bridge_message_scroller_scroll_to_v1` with `(cui_bridge_node){0}`. Navigation
 can set an initial position before the first frame. Calls run between steps and
@@ -165,9 +180,8 @@ follow the tail as before.
 For immediate C, call `cui_message_scroller_move_before(state, row, before)`
 between frames, then put the application records in the same order. Both
 indices refer to the order before the move, and `before == count` appends.
-Retained batch splicing remains open. Immediate C also supports range splicing
-and explicit remeasurement. Language builders still expose text rows and
-scalar scrolling.
+Immediate C also supports range splicing and explicit remeasurement.
+Language builders expose text rows and scalar scrolling.
 
 To show when the reader has stopped following the live end, opt into the
 retained offset and following-policy notice. [MessageScroller events](MESSAGE_EVENTS.md#observe-offset-and-following-policy-from-retained-c)

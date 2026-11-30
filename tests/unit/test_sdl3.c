@@ -2,6 +2,7 @@
 #include "cui/cui_components.h"
 #include "cui/cui_sdl3.h"
 #include "cui/cui_time_field_v1.h"
+#include "cui/cui_tree_events.h"
 #include <SDL3/SDL.h>
 #include <assert.h>
 #include <stdio.h>
@@ -452,12 +453,158 @@ static void time_field_ime(cui_sdl3 *s, bool ordered) {
     assert(cui_sdl3_poll(s, ui));
     cui_destroy(ui);
 }
+typedef struct {
+    cui_list_state list;
+    cui_choice_popup select;
+    cui_menu_tree_state menu;
+    cui_tree_model *tree;
+    cui_tree_state tree_state;
+    cui_id listed, selected, action, tree_selected;
+    unsigned tree_changes;
+} navigation_test;
+
+static void navigation_tree_change(void *user, const cui_tree_selection_change *change) {
+    navigation_test *state = user;
+    assert(change->value == 2 && change->previous == 1);
+    assert(change->event.kind == CUI_COMPONENT_EVENT_CHANGE &&
+           change->event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    assert(!(change->event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    ++state->tree_changes;
+}
+
+static void navigation_frame(cui_sdl3 *sdl, cui_context *ui, navigation_test *state) {
+    assert(cui_sdl3_poll(sdl, ui) && cui_begin_frame(ui, 640, 480, .016f));
+    cui_theme theme = cui_theme_light();
+    const cui_choice_item list[] = {{11, cui_string("First"), false},
+                                    {12, cui_string(u8"\u00c9quipe"), false},
+                                    {13, cui_string(u8"\u00e9dition"), false}};
+    const cui_choice_item select[] = {{21, cui_string("First"), false},
+                                      {22, cui_string(u8"\u00c9quipe"), false}};
+    const cui_menu_entry menu[] = {{.id = 31, .label = cui_string("Open")},
+                                   {.id = 32, .label = cui_string(u8"\u00c9diter")}};
+    cui_choice_popup_options popup = {.viewport = {0, 0, 640, 480}, .dt = .016f};
+    cui_list(ui, 10, &theme, list, 3, &state->listed, &state->list,
+             (cui_list_options){.dt = .016f});
+    cui_select(ui, 20, &theme, cui_string("Select"), cui_string("Choose"), select, 2,
+               &state->selected, &state->select, popup);
+    cui_menu_tree(ui, 30, &theme, cui_string("Menu"), menu, 2, &state->action, &state->menu,
+                  (cui_menu_tree_options){.popup = popup});
+    cui_tree_event_result tree = cui_tree_events(
+        ui, 40, &theme, state->tree, &state->tree_state, &state->tree_selected,
+        (cui_tree_options){.dt = .016f, .height = 80},
+        (cui_tree_handler){.on_selection_change = navigation_tree_change, .user = state});
+    assert(!tree.activation_count);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static void queue_sdl_key(Uint32 type, SDL_Keycode key, SDL_Keymod mod, SDL_Scancode scancode) {
+    SDL_Event event = {.key = {.type = type,
+                               .key = key,
+                               .mod = mod,
+                               .scancode = scancode,
+                               .down = type == SDL_EVENT_KEY_DOWN}};
+    assert(SDL_PushEvent(&event));
+}
+
+static void navigation_typeahead(cui_sdl3 *sdl) {
+    cui_context *ui = cui_create((cui_config){.width = 640, .height = 480});
+    navigation_test state = {.tree = cui_tree_create(2), .tree_selected = 1};
+    assert(ui && state.tree);
+    const cui_tree_node nodes[] = {{1, cui_string("Document"), 0, false},
+                                   {2, cui_string(u8"\u00c9bauche"), 0, false}};
+    bool expanded[2] = {0};
+    assert(cui_tree_rebuild(state.tree, nodes, expanded, 2) == CUI_TREE_OK);
+    cui_choice_popup_init(&state.select, 120);
+    cui_menu_tree_init(&state.menu, 130);
+
+    navigation_frame(sdl, ui, &state);
+    cui_focus(ui, 11);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, 0x00e9, SDL_KMOD_LCTRL, SDL_SCANCODE_UNKNOWN);
+    navigation_frame(sdl, ui, &state);
+    assert(cui_focused(ui) == 11 && state.list.search_length == 0);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, 0x00e9, SDL_KMOD_NONE, SDL_SCANCODE_UNKNOWN);
+    navigation_frame(sdl, ui, &state);
+    assert(cui_focused(ui) == 12 && !state.listed);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, 0x00c9, SDL_KMOD_SHIFT, SDL_SCANCODE_UNKNOWN);
+    navigation_frame(sdl, ui, &state);
+    assert(cui_focused(ui) == 13 && !state.listed);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_SPACE, SDL_KMOD_NONE, SDL_SCANCODE_SPACE);
+    queue_sdl_key(SDL_EVENT_KEY_UP, SDLK_SPACE, SDL_KMOD_NONE, SDL_SCANCODE_SPACE);
+    navigation_frame(sdl, ui, &state);
+    assert(state.listed == 13 && state.list.search_length == 2);
+
+    if (!strcmp(SDL_GetCurrentVideoDriver(), "x11")) {
+        /* The private Xvfb server's US layout maps the F scancode to 'f'.
+         * Ignore the mismatching shortcut identity supplied with this test. */
+        assert(SDL_GetKeyFromScancode(SDL_SCANCODE_F, SDL_KMOD_NONE, false) == SDLK_F);
+        queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_HOME, SDL_KMOD_NONE, SDL_SCANCODE_HOME);
+        queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_E, SDL_KMOD_NONE, SDL_SCANCODE_F);
+        navigation_frame(sdl, ui, &state);
+        assert(cui_focused(ui) == 11 && state.list.search_length == 1 &&
+               state.list.search[0] == 'f');
+    }
+
+    cui_focus(ui, 20);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_DOWN, SDL_KMOD_NONE, SDL_SCANCODE_DOWN);
+    navigation_frame(sdl, ui, &state);
+    assert(state.select.overlay.open && cui_focused(ui) == 21);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, 0x00e9, SDL_KMOD_NONE, SDL_SCANCODE_UNKNOWN);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_RETURN, SDL_KMOD_NONE, SDL_SCANCODE_RETURN);
+    navigation_frame(sdl, ui, &state);
+    assert(state.selected == 22 && !state.select.overlay.open && cui_focused(ui) == 20);
+
+    cui_focus(ui, 30);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_DOWN, SDL_KMOD_NONE, SDL_SCANCODE_DOWN);
+    navigation_frame(sdl, ui, &state);
+    assert(state.menu.overlay.open && cui_focused(ui) == 31);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, 0x00e9, SDL_KMOD_NONE, SDL_SCANCODE_UNKNOWN);
+    navigation_frame(sdl, ui, &state);
+    assert(!state.action && cui_focused(ui) == 32);
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, SDLK_RETURN, SDL_KMOD_NONE, SDL_SCANCODE_RETURN);
+    navigation_frame(sdl, ui, &state);
+    assert(state.action == 32 && !state.menu.overlay.open && cui_focused(ui) == 30);
+
+    cui_focus(ui, cui_tree_row_id(40, 1));
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, 0x00e9, SDL_KMOD_NONE, SDL_SCANCODE_UNKNOWN);
+    navigation_frame(sdl, ui, &state);
+    assert(state.tree_changes == 1 && state.tree_selected == 2 &&
+           cui_focused(ui) == cui_tree_row_id(40, 2));
+    cui_tree_destroy(state.tree);
+
+    char value[16] = "";
+    cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = value, .capacity = sizeof value});
+    cui_input_state input_state = {0};
+    assert(edit);
+    input_caret_frame(ui, edit, &input_state, 0);
+    cui_focus(ui, 10);
+    input_caret_frame(ui, edit, &input_state, 0);
+    assert(cui_sdl3_poll(sdl, ui));
+    queue_sdl_key(SDL_EVENT_KEY_DOWN, 0x00e9, SDL_KMOD_NONE, SDL_SCANCODE_UNKNOWN);
+    SDL_Event text = {.text = {.type = SDL_EVENT_TEXT_INPUT, .text = u8"\u00e9"}};
+    assert(SDL_PushEvent(&text) && cui_sdl3_poll(sdl, ui));
+    input_caret_frame(ui, edit, &input_state, 0);
+    assert(!strcmp(value, u8"\u00e9"));
+    size_t count;
+    const cui_event *events = cui_frame_events(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (events[i].type == CUI_EVENT_KEY_DOWN)
+            assert(!events[i].text[0]);
+    cui_focus(ui, 0);
+    assert(cui_sdl3_poll(sdl, ui));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 int main(int argc, char **argv) {
     bool caret_only = argc == 3 && !strcmp(argv[2], "--inactive-caret");
-    if (argc > 2 && !caret_only) {
-        fprintf(stderr, "Usage: test_sdl3 [FONT [--inactive-caret]]\n");
+    bool typeahead_only = argc == 3 && !strcmp(argv[2], "--navigation-typeahead");
+    if (argc > 2 && !caret_only && !typeahead_only) {
+        fprintf(stderr, "Usage: test_sdl3 [FONT [--inactive-caret|--navigation-typeahead]]\n");
         return 2;
     }
+    if (typeahead_only && !getenv("CUI_TEST_VIRTUAL_DISPLAY"))
+        return 77;
     const char *paths[] = {
         argc > 1 ? argv[1] : getenv("CUI_TEST_FONT"), "/usr/share/fonts/noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf"};
@@ -471,6 +618,15 @@ int main(int argc, char **argv) {
     }
     cui_sdl3 *s = cui_sdl3_create("CUI SDL adapter test", 320, 160, font);
     assert(s);
+    if (typeahead_only) {
+        assert(!strcmp(SDL_GetCurrentVideoDriver(), "x11"));
+        SDL_Event ready = {.type = SDL_EVENT_WINDOW_FOCUS_GAINED};
+        assert(SDL_PushEvent(&ready));
+        navigation_typeahead(s);
+        cui_sdl3_destroy(s);
+        cui_font_close(font);
+        return 0;
+    }
     if (caret_only) {
         inactive_window_caret(s);
         cui_sdl3_destroy(s);
@@ -723,6 +879,7 @@ int main(int argc, char **argv) {
     assert(resumed <= waited_and_resumed - .015);
     density_render(s, font);
     pointer_presence(s);
+    navigation_typeahead(s);
     time_field_ime(s, false);
     time_field_ime(s, true);
     assert(window.perform(window.user, CUI_WINDOW_CLOSE, 0, 0));

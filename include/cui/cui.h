@@ -194,6 +194,8 @@ typedef struct {
     unsigned modifiers;
     bool repeat;
     cui_pointer_button pointer_button; /* Zero preserves primary-button initializers. */
+    /* Inline text. On key-down, hosts may provide one NUL-terminated printable
+     * UTF-8 character other than Space for navigation typeahead outside a text-input session. */
     char text[64];
     /* Optional UTF-8 payload. Queue copies bytes; dispatched storage lives until
      * next begin_frame. Selection offsets are UTF-8 bytes in preedit. */

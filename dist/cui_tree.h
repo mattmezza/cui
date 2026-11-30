@@ -1093,8 +1093,14 @@ static inline uint32_t cui_search_take_scalar(cui_str *s) {
     return scalar;
 }
 
+static inline bool cui_search_is_typeahead(const cui_event *event) {
+    return event->type == CUI_EVENT_TEXT ||
+           (event->type == CUI_EVENT_KEY_DOWN && event->text[0] && event->key != CUI_KEY_SPACE &&
+            !(event->modifiers & ~CUI_MOD_SHIFT) && !event->ime_composing &&
+            !event->prefer_character_input);
+}
 static inline cui_str cui_search_event_text(const cui_event *event) {
-    if (event->text_data)
+    if (event->type == CUI_EVENT_TEXT && event->text_data)
         return (cui_str){event->text_data, event->text_length};
     size_t length = 0;
     while (length < sizeof(event->text) && event->text[length])
@@ -1646,7 +1652,19 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
             continue;
         size_t position = m->banks[m->active].position[cursor], next = SIZE_MAX;
         bool was_expanded = m->expanded[cursor];
-        if (events[e].type == CUI_EVENT_KEY_DOWN) {
+        if (cui_search_is_typeahead(&events[e])) {
+            cui_str prefix = cui_tree_typeahead(s, &events[e]);
+            if (prefix.length)
+                for (size_t p = 1; p <= m->visible_count; ++p) {
+                    size_t candidate = (position + p) % m->visible_count,
+                           index = m->banks[m->active].visible[candidate];
+                    if (!m->nodes[index].disabled &&
+                        cui_search_has_prefix(m->nodes[index].label, prefix)) {
+                        next = candidate;
+                        break;
+                    }
+                }
+        } else if (events[e].type == CUI_EVENT_KEY_DOWN) {
             cui_key key = events[e].key;
             if (key == CUI_KEY_UP || key == CUI_KEY_DOWN)
                 next = cui_tree_enabled_position(m, position, key == CUI_KEY_UP ? -1 : 1);
@@ -1688,18 +1706,6 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
                     }
                 }
             }
-        } else if (events[e].type == CUI_EVENT_TEXT) {
-            cui_str prefix = cui_tree_typeahead(s, &events[e]);
-            if (prefix.length)
-                for (size_t p = 1; p <= m->visible_count; ++p) {
-                    size_t candidate = (position + p) % m->visible_count,
-                           index = m->banks[m->active].visible[candidate];
-                    if (!m->nodes[index].disabled &&
-                        cui_search_has_prefix(m->nodes[index].label, prefix)) {
-                        next = candidate;
-                        break;
-                    }
-                }
         }
         if (events[e].type == CUI_EVENT_KEY_DOWN &&
             (events[e].key == CUI_KEY_LEFT || events[e].key == CUI_KEY_RIGHT) &&

@@ -355,8 +355,10 @@ subsets keep their compatibility checks and documented limitations.
    text events. Linux headless checks verify cycling, Tree's automatic and manual
    selection, and retained Tree notifications. Chromium verifies accented
    Tree and submenu navigation and Combobox filtering. Base, styled, single and
-   multi Combobox share Unicode lowercase substring matching. Physical IME
-   acceptance remains open. [Choice guide](docs/CHOICE.md) · [Tree guide](docs/TREE.md)
+   multi Combobox share Unicode lowercase substring matching. Private X11
+   verifies SDL3 keyboard typeahead, selection and activation. Physical keyboard
+   layout, dead-key and IME acceptance remain open.
+   [Choice guide](docs/CHOICE.md) · [Tree guide](docs/TREE.md)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.
    Broader platform acceptance follows. Preserve the existing macOS Retina

@@ -206,8 +206,11 @@ case expansions are outside this matching rule.
 Pass elapsed seconds as `dt` to reset the prefix after 750 ms of inactivity.
 The prefix holds up to 63 bytes. Longer input chunks are ignored. If a chunk
 fits on its own, it starts a new prefix when appending it would exceed the bound.
-Hosts must deliver text events for the focused option. Physical IME behavior
-depends on the host.
+SDL3 derives typeahead characters from the active keyboard layout when no
+text-input session is open. A custom host can send `CUI_EVENT_TEXT` or put
+one UTF-8 character in the NUL-terminated `text` field of its key-down event.
+Use one path per keystroke. Space retains its activation behavior. Physical
+IME behavior depends on the host.
 
 Select and Menu use the same base list behavior with distinct semantic roles.
 The trigger has an accessible name, expanded state and a controlled popup ID;

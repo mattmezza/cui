@@ -15,8 +15,9 @@ the matching rows. Pass elapsed seconds as `dt` to clear the prefix after
 Tree examines the first 64 bytes of each text event and stores up to 63 bytes
 of complete UTF-8. It skips control characters in the ASCII and C1 ranges and
 ignores malformed bytes. Matching uses the input's existing normalization.
-Keyboard layout and IME delivery depend on the host. Confirm a row with Enter or
-Space to invoke it.
+On SDL3, printable keys use the active keyboard layout outside a text-input
+session. Confirm a row with Enter or Space to invoke it.
+[Host text and typeahead](IME.md#keyboard-typeahead-outside-an-editor)
 
 Semantic snapshots identify TREE and TREEITEM roles, stable parent relationships, expanded/selected/disabled details and a roving Tab stop. Expand controls are pointer/programmatic focus targets with no additional Tab stops. Native accessibility bridges and set-size/position metadata remain pending.
 

@@ -1172,8 +1172,14 @@ static inline uint32_t cui_search_take_scalar(cui_str *s) {
     return scalar;
 }
 
+static inline bool cui_search_is_typeahead(const cui_event *event) {
+    return event->type == CUI_EVENT_TEXT ||
+           (event->type == CUI_EVENT_KEY_DOWN && event->text[0] && event->key != CUI_KEY_SPACE &&
+            !(event->modifiers & ~CUI_MOD_SHIFT) && !event->ime_composing &&
+            !event->prefer_character_input);
+}
 static inline cui_str cui_search_event_text(const cui_event *event) {
-    if (event->text_data)
+    if (event->type == CUI_EVENT_TEXT && event->text_data)
         return (cui_str){event->text_data, event->text_length};
     size_t length = 0;
     while (length < sizeof(event->text) && event->text[length])

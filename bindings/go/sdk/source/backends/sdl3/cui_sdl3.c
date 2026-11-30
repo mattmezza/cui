@@ -191,6 +191,18 @@ static cui_key key(SDL_Keycode k) {
         return k <= 127 ? cui_key_from_character((char)k) : CUI_KEY_NONE;
     }
 }
+static void navigation_key_text(const SDL_KeyboardEvent *event, cui_event *out) {
+    if (out->key == CUI_KEY_SPACE || (out->modifiers & ~CUI_MOD_SHIFT))
+        return;
+    /* SDL key identities may be normalized for shortcuts. Read the unmodified
+     * layout mapping policy while retaining the event's actual modifier state. */
+    SDL_Keycode character = event->scancode == SDL_SCANCODE_UNKNOWN
+                                ? event->key
+                                : SDL_GetKeyFromScancode(event->scancode, event->mod, false);
+    if (character > 0x20 && (character < 0x7f || character >= 0xa0) && character <= 0x10ffff &&
+        (character < 0xd800 || character > 0xdfff))
+        (void)SDL_UCS4ToUTF8(character, out->text);
+}
 bool cui_sdl3_set_cursor(cui_sdl3 *s, cui_cursor cursor) {
     if (sdl_v2_blocked(s))
         return false;
@@ -384,6 +396,10 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
                           ((e.key.mod & SDL_KMOD_CTRL) ? CUI_MOD_CTRL : 0) |
                           ((e.key.mod & SDL_KMOD_ALT) ? CUI_MOD_ALT : 0) |
                           ((e.key.mod & SDL_KMOD_GUI) ? CUI_MOD_META : 0);
+            if (e.type == SDL_EVENT_KEY_DOWN && !s->input_active && !reset_input &&
+                !s->input_suspended && !s->ime_composing && !s->ime_commit_pending &&
+                !SDL_TextInputActive(s->window))
+                navigation_key_text(&e.key, &v);
             /* SDL wheel events have no modifier snapshot. Use ordered key
              * events so a later Shift release cannot affect an earlier wheel. */
             s->wheel_shift = !s->input_suspended && (v.modifiers & CUI_MOD_SHIFT);

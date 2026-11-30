@@ -633,9 +633,10 @@ compatibility. Restore ordinary Change with Python `None`, JS/TS `null`,
 Go `SetComboBoxChangeHandler(nil)` or Rust `clear_combobox_change_handler`.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the deployment forms.
 
-List, Select and Menu typeahead matches UTF-8 label prefixes from host text
-events. It moves focus. Enter confirms the choice or invokes the command.
-See `docs/CHOICE.md` for matching and host details.
+List, Select and Menu typeahead matches UTF-8 label prefixes. SDL3 provides
+printable keys from the keyboard layout when no text-input session is active.
+Enter confirms the choice or invokes the command. See `docs/CHOICE.md` for the
+custom host contract.
 
 An overflowing Menu level can show a shared scrollbar. Drag to the bottom or
 press End on the bar to reveal the last command. See `docs/SCROLLBAR_APPEARANCE.md`.
@@ -669,7 +670,7 @@ callback with Python `None`, JS/TS `null`, Go's handler setters with `nil`,
 or Rust's `clear_command_change_handler` and `clear_command_activate_handler`. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
 
-Tree typeahead matches Unicode label prefixes from host text events. It follows
+Tree typeahead matches Unicode label prefixes and follows
 the normal Tree selection policy. Use manual selection to move focus while
 keeping the selected key. See `docs/TREE.md`.
 

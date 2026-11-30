@@ -912,14 +912,7 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
                 commands.on_activate(commands.user, &command);
             }
         }
-        if (events[e].type == CUI_EVENT_KEY_DOWN) {
-            size_t next = cui_choice_navigate(items, count, from, events[e].key, true);
-            if (next != count) {
-                state->active = items[next].id;
-                cui_focus(ui, state->active);
-                state->search_length = 0;
-            }
-        } else if (events[e].type == CUI_EVENT_TEXT) {
+        if (cui_search_is_typeahead(&events[e])) {
             cui_str prefix = cui_choice_typeahead(state, &events[e]);
             if (!prefix.length)
                 continue;
@@ -930,6 +923,13 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
                     cui_focus(ui, state->active);
                     break;
                 }
+            }
+        } else if (events[e].type == CUI_EVENT_KEY_DOWN) {
+            size_t next = cui_choice_navigate(items, count, from, events[e].key, true);
+            if (next != count) {
+                state->active = items[next].id;
+                cui_focus(ui, state->active);
+                state->search_length = 0;
             }
         }
     }
@@ -1940,7 +1940,24 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                 return true;
             continue;
         }
-        if (events[e].type == CUI_EVENT_KEY_DOWN) {
+        if (cui_search_is_typeahead(&events[e])) {
+            cui_list_state *cursor = &state->levels[level];
+            cui_str prefix = cui_choice_typeahead(cursor, &events[e]);
+            if (!prefix.length)
+                continue;
+            for (size_t step = 0; step < n; step++) {
+                size_t i = (active + 1 + step) % n;
+                if (!cui_menu_entry_is_disabled(&entries[i]) &&
+                    cui_search_has_prefix(entries[i].label, prefix)) {
+                    cursor->active = entries[i].id;
+                    cui_focus(ui, cursor->active);
+                    state->depth = level + 1;
+                    logical_level = level;
+                    redirected = true;
+                    break;
+                }
+            }
+        } else if (events[e].type == CUI_EVENT_KEY_DOWN) {
             if (events[e].key == CUI_KEY_LEFT && level) {
                 cui_consume_event(ui, e);
                 state->depth = level;
@@ -1957,23 +1974,6 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                 redirected = true;
                 cui_focus(ui, entries[next].id);
                 state->levels[level].search_length = 0;
-            }
-        } else if (events[e].type == CUI_EVENT_TEXT) {
-            cui_list_state *cursor = &state->levels[level];
-            cui_str prefix = cui_choice_typeahead(cursor, &events[e]);
-            if (!prefix.length)
-                continue;
-            for (size_t step = 0; step < n; step++) {
-                size_t i = (active + 1 + step) % n;
-                if (!cui_menu_entry_is_disabled(&entries[i]) &&
-                    cui_search_has_prefix(entries[i].label, prefix)) {
-                    cursor->active = entries[i].id;
-                    cui_focus(ui, cursor->active);
-                    state->depth = level + 1;
-                    logical_level = level;
-                    redirected = true;
-                    break;
-                }
             }
         }
     }

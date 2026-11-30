@@ -1602,6 +1602,11 @@ if(TARGET cui_sdl3)
   add_test(NAME sdl3_inactive_caret COMMAND test_sdl3 ${CUI_TEST_FONT} --inactive-caret)
   set_tests_properties(sdl3_services sdl3_inactive_caret PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+   add_test(NAME sdl3_typeahead_x11 COMMAND test_sdl3 ${CUI_TEST_FONT} --navigation-typeahead)
+   set_tests_properties(sdl3_typeahead_x11 PROPERTIES SKIP_RETURN_CODE 77
+     ENVIRONMENT "SDL_VIDEODRIVER=x11;SDL_RENDER_DRIVER=software")
+  endif()
  else()
   message(STATUS "SDL font/cache tests unregistered: set CUI_TEST_FONT to a real font")
  endif()

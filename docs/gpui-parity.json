@@ -6899,6 +6899,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "SDL3 keyboard typeahead outside an editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_sdl3.c",
+            "docs/IME.md#keyboard-typeahead-outside-an-editor"
+          ],
+          "scope": "Private X11 verifies opening, selecting with accented SDL keyboard input and Enter in one batch, and restoring trigger focus. Physical input-method acceptance remains open."
+        },
+        {
           "name": "Unicode label prefix navigation",
           "status": "tested",
           "evidence": [
@@ -8294,6 +8303,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "SDL3 keyboard typeahead outside an editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_sdl3.c",
+            "docs/IME.md#keyboard-typeahead-outside-an-editor"
+          ],
+          "scope": "Private X11 verifies accented prefix cycling, Space selection and untouched Ctrl shortcuts through injected SDL keyboard events. Physical input-method acceptance remains open."
+        },
+        {
           "name": "Unicode label prefix navigation",
           "status": "tested",
           "evidence": [
@@ -8440,6 +8458,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "SDL3 keyboard typeahead outside an editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_sdl3.c",
+            "docs/IME.md#keyboard-typeahead-outside-an-editor"
+          ],
+          "scope": "Private X11 verifies SDL keyboard typeahead changes focused leaf and Enter invokes it once. Focus returns to the trigger. Physical input-method acceptance remains open."
+        },
         {
           "name": "Unicode label prefix navigation at each level",
           "status": "tested",
@@ -10159,6 +10186,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "SDL3 keyboard typeahead outside an editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_sdl3.c",
+            "docs/IME.md#keyboard-typeahead-outside-an-editor"
+          ],
+          "scope": "Private X11 verifies an injected SDL keyboard event selects an accented row, with keyboard evidence and no invocation. Physical input-method acceptance remains open."
+        },
         {
           "name": "hierarchical model/expand/selection",
           "status": "tested",

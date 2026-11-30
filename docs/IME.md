@@ -8,6 +8,22 @@ or emit document-change callbacks until commit. Commit is one undo step when edi
 history is enabled. Cancellation leaves document, original selection and history
 intact. Starting composition separates typing groups on either side.
 
+## Keyboard typeahead outside an editor
+
+The SDL3 adapter puts a layout-resolved printable Unicode character in
+`cui_event.text` on a key-down when no SDL text-input session is active.
+List, Select, Menu and Tree use this character for typeahead. Space keeps
+its activation behavior, and Ctrl, Alt and Meta combinations keep their
+shortcut behavior. The ordinary key identity and event index remain available.
+A Tree selection reached this way has keyboard evidence.
+
+A custom host can send committed UTF-8 with `CUI_EVENT_TEXT` or put one
+NUL-terminated printable UTF-8 character other than Space in the inline
+`text` of a key-down outside a text-input session. Deliver the character
+once per key. While editing, deliver text and composition to the active
+text-input session. Physical dead-key, compose and IME behavior for
+navigation still needs acceptance on the relevant host configuration.
+
 ## Public byte offsets and bounded ownership
 
 `CUI_EVENT_COMPOSITION_START`, `UPDATE`, `COMMIT` and `CANCEL` use `text_data` and

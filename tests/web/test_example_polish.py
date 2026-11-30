@@ -177,6 +177,25 @@ def main():
                     d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),
                         e.gallery_semantic_length(i)))==='Pêche blanche');}""")
             page.keyboard.press('Escape')
+            cdp = page.context.new_cdp_session(page)
+
+            def press_character(key):
+                cdp.send('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': key, 'text': key})
+                cdp.send('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': key})
+
+            story('Tree')
+            click('docs')
+            wait_focused('docs')
+            page.keyboard.press('ArrowRight')
+            draft = page.locator('#accessible').get_by_role('treeitem', name='Ébauche.md')
+            draft.wait_for(state='attached')
+            assert draft.get_attribute('aria-selected') == 'false'
+            press_character('é')
+            wait_focused('Ébauche.md')
+            page.wait_for_function("""()=>document.querySelector(
+                '#accessible [role="treeitem"][aria-label="Ébauche.md"]'
+            )?.getAttribute('aria-selected')==='true'""")
+
             story('Menu')
             click('Actions')
             wait_focused('Standard')
@@ -184,16 +203,14 @@ def main():
             wait_focused('Export')
             page.keyboard.press('ArrowRight')
             wait_focused('JSON')
-            cdp = page.context.new_cdp_session(page)
-            cdp.send('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'é', 'text': 'é'})
-            cdp.send('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'é'})
+            press_character('é')
             wait_focused('Édition PDF')
             wait_text('Actions invoked: 0')
             page.keyboard.press('Enter')
             wait_text('Actions invoked: 1')
             wait_focused('Actions')
             browser.close()
-            print('PASS: HoverCard, window actions, Toolbar Find, localized Settings, Combobox and Menu input')
+            print('PASS: HoverCard, window actions, Toolbar Find, localized Settings, Combobox, Tree and Menu input')
     finally:
         server.shutdown()
         server.server_close()

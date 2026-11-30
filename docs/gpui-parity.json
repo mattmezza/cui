@@ -10246,13 +10246,15 @@
           "scope": "Headless Python, Node, Go and Rust exercise net selection and expansion, repeated pointer and keyboard invocations, ordinary fallback, independent capture, manual drains, an older provider, removal and shutdown. Node verifies coexistence with Menu, ButtonGroup and Input Submit, exact dispatch categories and the ordinary text bound. TypeScript checks owner and Item narrowing. Go and Rust use shared and bundled providers. Retained C uses typed polling."
         },
         {
-          "name": "typeahead with copied host text",
+          "name": "Unicode typeahead with copied host text",
           "status": "tested",
           "evidence": [
+            "tests/unit/test_tree_events.c",
             "tests/unit/test_bridge_tree_notifications.c",
-            "tests/web/test_browser.py"
+            "tests/web/test_example_polish.py",
+            "docs/TREE.md"
           ],
-          "scope": "Linux headless verifies length-delimited text through the retained bridge. The browser verifies typeahead on the real WASM Tree."
+          "scope": "Headless Base and styled C verify cycling past disabled items, timeout, manual selection, UTF-8 bounds and typed evidence. Retained C verifies copied host text and the ordinary selected Item event. Chromium verifies accented focus and selection in the actual WASM Tree. Physical IME acceptance remains open."
         }
       ],
       "upstream_doc": {

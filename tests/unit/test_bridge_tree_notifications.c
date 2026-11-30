@@ -152,7 +152,12 @@ static void aggregate_and_typeahead(void) {
              CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 1);
     empty(f);
 
-    assert(cui_bridge_queue_text(f.app, "a") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, f.alpha, u8"\u00c9quipe") == CUI_BRIDGE_OK);
+    step(f);
+    empty(f);
+    char input[] = u8"\u00e9";
+    assert(cui_bridge_queue_text(f.app, input) == CUI_BRIDGE_OK);
+    memset(input, 0, sizeof input);
     step(f);
     selection = next(f, true);
     assert(same(selection.legacy.selected, f.alpha));

@@ -4,11 +4,19 @@
 
 Create a model with capacity up to 100,000 nodes. Two preallocated banks hold hierarchy, visible projection and key lookup. Rebuild validates depth/keys and swaps banks only on success, preserving the preceding model on capacity, duplicate-key or invalid-input errors. There are no allocations after create. Node lookup uses a bounded open-addressed key table; parent and branch lookups are constant time. Rebuild and expansion changes flatten the hierarchy in linear time. The memory-byte accessor reports model-owned allocations. The array representation also lets an application replace asynchronously loaded data without a platform-specific filesystem dependency.
 
-Rows select and report activated keys through ordinary pointer or Enter/Space activation. Separate expand buttons toggle branches. Up/Down moves between enabled visible rows, Home/End selects endpoints, Left collapses or moves to an enabled parent, and Right expands or visits an enabled direct child. Consecutive events reduce in input order. Selection follows navigation unless manual selection is requested. Disabled rows cannot activate/navigate; enabled descendants of an externally expanded disabled parent remain independent. Collapse preserves a hidden selected key until the application or a later selection changes it. ASCII typeahead supports accumulating prefixes, a 750 ms timeout, wrapping and repeated-letter cycling; Unicode case folding is pending.
+Rows select and report activated keys through ordinary pointer or Enter/Space activation. Separate expand buttons toggle branches. Up/Down moves between enabled visible rows, Home/End selects endpoints, Left collapses or moves to an enabled parent, and Right expands or visits an enabled direct child. Consecutive events reduce in input order. Selection follows navigation unless manual selection is requested. Disabled rows cannot activate/navigate; enabled descendants of an externally expanded disabled parent remain independent. Collapse preserves a hidden selected key until the application or a later selection changes it. Typeahead wraps through visible enabled rows. A matching prefix moves focus and follows the same automatic or manual selection policy as arrow navigation.
 
-Typeahead accepts inline text and the length-delimited copied text used by
-retained apps and native hosts. It examines at most 64 bytes per event and
-stores up to 63 printable ASCII characters in the prefix.
+Typeahead accepts inline and length-delimited UTF-8 text. It uses Unicode
+simple lowercase, with both Greek lowercase sigmas treated alike. For example,
+`é` matches `Ébauche.md`. Repeating a matching Unicode character cycles through
+the matching rows. Pass elapsed seconds as `dt` to clear the prefix after
+750 ms of inactivity.
+
+Tree examines the first 64 bytes of each text event and stores up to 63 bytes
+of complete UTF-8. It skips control characters in the ASCII and C1 ranges and
+ignores malformed bytes. Matching uses the input's existing normalization.
+Keyboard layout and IME delivery depend on the host. Confirm a row with Enter or
+Space to invoke it.
 
 Semantic snapshots identify TREE and TREEITEM roles, stable parent relationships, expanded/selected/disabled details and a roving Tab stop. Expand controls are pointer/programmatic focus targets with no additional Tab stops. Native accessibility bridges and set-size/position metadata remain pending.
 

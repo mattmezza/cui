@@ -170,6 +170,58 @@ static cui_tree_event_result paired(fixture *a, fixture *b, bool observe) {
     equal(a, b, x, y);
     return y;
 }
+static void localized_typeahead(bool base) {
+    fixture a, b;
+    init(&a, true, base);
+    init(&b, false, base);
+    const cui_str labels[] = {cui_string(u8"\u00c9quipe"), cui_string(u8"\u00e9tape"),
+                              cui_string(u8"\u00e9dition"),
+                              cui_string(u8"\u03a3\u03af\u03b3\u03bc\u03b1")};
+    for (size_t i = 0; i < sizeof labels / sizeof labels[0]; ++i)
+        a.nodes[i + 1].label = b.nodes[i + 1].label = labels[i];
+    assert(cui_tree_rebuild(a.model, a.nodes, a.expanded, 5) == CUI_TREE_OK);
+    assert(cui_tree_rebuild(b.model, b.nodes, b.expanded, 5) == CUI_TREE_OK);
+    paired(&a, &b, true);
+
+    for (unsigned event = 0; event < 2; ++event) {
+        char input[2];
+        memcpy(input, event ? u8"\u00c9" : u8"\u00e9", sizeof input);
+        cui_event data = {.type = CUI_EVENT_TEXT, .text_data = input, .text_length = sizeof input};
+        assert(cui_queue_event(a.ui, data) && cui_queue_event(b.ui, data));
+        memset(input, 0, sizeof input);
+        cui_tree_event_result result = paired(&a, &b, true);
+        cui_id hit = event ? 4 : 2;
+        assert(result.selection_count == 1 && result.result.selection_changed &&
+               !result.activation_count && b.selected == hit);
+        assert(cui_focused(b.ui) == cui_tree_row_id(10, hit));
+        assert(b.changes[event].value == hit && b.changes[event].event.event_index == 0 &&
+               b.changes[event].event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+    }
+    a.options.dt = b.options.dt = .8f;
+    a.options.manual_selection = b.options.manual_selection = true;
+    const cui_event sigma = {.type = CUI_EVENT_TEXT, .text = u8"\u03c2"};
+    assert(cui_queue_event(a.ui, sigma) && cui_queue_event(b.ui, sigma));
+    cui_tree_event_result result = paired(&a, &b, true);
+    assert(!result.selection_count && !result.activation_count && b.selected == 4);
+    assert(b.state.cursor == 5 && cui_focused(b.ui) == cui_tree_row_id(10, 5));
+
+    /* Neither the prefix capacity nor the input limit can split a scalar. */
+    for (unsigned bytes = 2; bytes <= 4; bytes += 2) {
+        char long_input[66];
+        memset(long_input, 'x', 62);
+        memcpy(long_input + 62, bytes == 2 ? u8"\u00e9" : u8"\U0001f4c4", bytes);
+        cui_event data = {
+            .type = CUI_EVENT_TEXT, .text_data = long_input, .text_length = 62 + bytes};
+        assert(cui_queue_event(a.ui, data) && cui_queue_event(b.ui, data));
+        result = paired(&a, &b, true);
+        assert(!result.selection_count && !result.activation_count && b.state.search_length == 62);
+        assert(!memcmp(b.state.search, long_input, b.state.search_length));
+        assert(b.state.search[b.state.search_length] == '\0');
+    }
+    done(&a);
+    done(&b);
+}
+
 static void selection(bool base) {
     fixture a, b;
     init(&a, true, base);
@@ -506,6 +558,8 @@ static void admission(void) {
     done(&f);
 }
 int main(void) {
+    localized_typeahead(false);
+    localized_typeahead(true);
     selection(false);
     selection(true);
     accepted_evidence();

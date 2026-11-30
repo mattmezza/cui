@@ -44,7 +44,7 @@ cui_tree_view cui_tree_viewport(const cui_tree_model *, float scroll, float heig
                                 float row_height, size_t overscan);
 typedef struct {
     cui_id cursor;
-    char search[64];
+    char search[64]; /* Complete UTF-8 prefix, up to 63 bytes plus NUL. */
     size_t search_length;
     float search_time, scroll;
 } cui_tree_state;

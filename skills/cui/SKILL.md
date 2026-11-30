@@ -669,6 +669,10 @@ callback with Python `None`, JS/TS `null`, Go's handler setters with `nil`,
 or Rust's `clear_command_change_handler` and `clear_command_activate_handler`. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
 
+Tree typeahead matches Unicode label prefixes from host text events. It follows
+the normal Tree selection policy. Use manual selection to move focus while
+keeping the selected key. See `docs/TREE.md`.
+
 For retained Tree selection and expansion, probe `CUI_BRIDGE_VALUE_TREE_V1`.
 For targeted row Focus/Activate and branch buttons, read
 `docs/TREE_EVENTS.md`, Targeted accessibility actions. Linux X11 row Click

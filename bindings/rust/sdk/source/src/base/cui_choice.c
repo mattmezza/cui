@@ -669,42 +669,15 @@ cui_choice_items_event_result cui_base_toggle_group_events(cui_context *ui, cui_
     return result;
 }
 
-static uint32_t cui_choice_typeahead_scalar(cui_str *text) {
-    uint32_t scalar = cui_search_simple_lower(cui_search_take_scalar(text));
-    /* A typed prefix can end before the label's sigma context is known. */
-    return scalar == 0x3c2 ? 0x3c3 : scalar;
-}
-static bool cui_choice_prefix(cui_str label, cui_str prefix) {
-    if (!label.data)
-        return false;
-    while (prefix.length) {
-        if (!label.length ||
-            cui_choice_typeahead_scalar(&label) != cui_choice_typeahead_scalar(&prefix))
-            return false;
-    }
-    return true;
-}
 static cui_str cui_choice_typeahead(cui_list_state *state, const cui_event *event) {
-    cui_str input = {event->text_data, event->text_length};
-    if (!input.data) {
-        input.data = event->text;
-        while (input.length < sizeof(event->text) && input.data[input.length])
-            ++input.length;
-    }
+    cui_str input = cui_search_event_text(event);
     size_t capacity = sizeof(state->search) - 1;
     if (!input.length || input.length > capacity)
         return (cui_str){0};
     if (state->search_length > capacity || input.length > capacity - state->search_length)
         state->search_length = 0;
     cui_str previous = {state->search, state->search_length};
-    cui_str remaining = input;
-    bool cycle = false;
-    if (previous.length) {
-        uint32_t last = cui_choice_typeahead_scalar(&previous);
-        uint32_t next = cui_choice_typeahead_scalar(&remaining);
-        cycle = last == next && !previous.length && !remaining.length;
-    }
-    if (!cycle) {
+    if (!cui_search_repeated_scalar(previous, input)) {
         memcpy(state->search + state->search_length, input.data, input.length);
         state->search_length += input.length;
     }
@@ -952,7 +925,7 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
                 continue;
             for (size_t n = 0; n < count; ++n) {
                 size_t i = (from + 1 + n) % count;
-                if (!items[i].disabled && cui_choice_prefix(items[i].label, prefix)) {
+                if (!items[i].disabled && cui_search_has_prefix(items[i].label, prefix)) {
                     state->active = items[i].id;
                     cui_focus(ui, state->active);
                     break;
@@ -1993,7 +1966,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
             for (size_t step = 0; step < n; step++) {
                 size_t i = (active + 1 + step) % n;
                 if (!cui_menu_entry_is_disabled(&entries[i]) &&
-                    cui_choice_prefix(entries[i].label, prefix)) {
+                    cui_search_has_prefix(entries[i].label, prefix)) {
                     cursor->active = entries[i].id;
                     cui_focus(ui, cursor->active);
                     state->depth = level + 1;

@@ -1147,6 +1147,34 @@ static inline uint32_t cui_search_take_scalar(cui_str *s) {
     return scalar;
 }
 
+static inline cui_str cui_search_event_text(const cui_event *event) {
+    if (event->text_data)
+        return (cui_str){event->text_data, event->text_length};
+    size_t length = 0;
+    while (length < sizeof(event->text) && event->text[length])
+        ++length;
+    return (cui_str){event->text, length};
+}
+static inline uint32_t cui_search_prefix_next(cui_str *text) {
+    uint32_t scalar = cui_search_simple_lower(cui_search_take_scalar(text));
+    /* A typed prefix can end before the label's sigma context is known. */
+    return scalar == 0x3c2 ? 0x3c3 : scalar;
+}
+static inline bool cui_search_has_prefix(cui_str text, cui_str prefix) {
+    if (!text.data)
+        return false;
+    while (prefix.length) {
+        if (!text.length || cui_search_prefix_next(&text) != cui_search_prefix_next(&prefix))
+            return false;
+    }
+    return true;
+}
+static inline bool cui_search_repeated_scalar(cui_str previous, cui_str input) {
+    return previous.length && input.length &&
+           cui_search_prefix_next(&previous) == cui_search_prefix_next(&input) &&
+           !previous.length && !input.length;
+}
+
 typedef struct {
     cui_str remaining;
     uint32_t pending;

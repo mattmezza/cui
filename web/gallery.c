@@ -3804,7 +3804,8 @@ int gallery_init(void) {
         cui_table_bind(table, table_rows, TABLE_INITIAL_ROWS, table_columns, 3) != CUI_TABLE_OK)
         return 0;
     tree = cui_tree_create(6);
-    const char *tree_labels[6] = {"Workspace", "src", "core.c", "base.c", "docs", "README.md"};
+    const char *tree_labels[6] = {"Workspace", "src",  "core.c",
+                                  "base.c",    "docs", u8"\u00c9bauche.md"};
     const unsigned tree_depths[6] = {0, 1, 2, 2, 1, 2};
     for (size_t i = 0; i < 6; i++)
         tree_nodes[i] = (cui_tree_node){

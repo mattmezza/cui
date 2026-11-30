@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_tree_events.h"
+#include "cui_search_internal.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -217,16 +218,31 @@ static bool cui_tree_hit(const cui_tree_model *m, cui_id root, cui_id target, si
           UINT64_C(0x3977b83c42e1d193);
     return cui_tree_node_index(m, key, index) && m->banks[m->active].position[*index] != SIZE_MAX;
 }
-static unsigned char cui_tree_lower(unsigned char c) {
-    return c >= 'A' && c <= 'Z' ? (unsigned char)(c + 'a' - 'A') : c;
-}
-static bool cui_tree_prefix(cui_str text, const char *prefix, size_t length) {
-    if (!text.data || text.length < length)
-        return false;
-    for (size_t i = 0; i < length; ++i)
-        if (cui_tree_lower((unsigned char)text.data[i]) != cui_tree_lower((unsigned char)prefix[i]))
-            return false;
-    return true;
+static cui_str cui_tree_typeahead(cui_tree_state *state, const cui_event *event) {
+    cui_str input = cui_search_event_text(event);
+    if (input.length > sizeof(event->text))
+        input.length = sizeof(event->text);
+    size_t capacity = sizeof(state->search) - 1;
+    if (state->search_length > capacity)
+        state->search_length = 0;
+    if (!cui_search_repeated_scalar((cui_str){state->search, state->search_length}, input)) {
+        while (input.length && state->search_length < capacity) {
+            uint32_t scalar;
+            size_t width = 1;
+            if (cui_utf8_decode((const unsigned char *)input.data, input.length, &width, &scalar) &&
+                scalar >= 0x20 && (scalar < 0x7f || scalar >= 0xa0)) {
+                if (width > capacity - state->search_length)
+                    break;
+                memcpy(state->search + state->search_length, input.data, width);
+                state->search_length += width;
+            }
+            input.data += width;
+            input.length -= width;
+        }
+    }
+    state->search[state->search_length] = 0;
+    state->search_time = 0;
+    return (cui_str){state->search, state->search_length};
 }
 static size_t cui_tree_enabled_position(const cui_tree_model *m, size_t position, int direction) {
     const cui_tree_bank *b = &m->banks[m->active];
@@ -457,32 +473,13 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
                 }
             }
         } else if (events[e].type == CUI_EVENT_TEXT) {
-            const char *text = events[e].text_data;
-            size_t length = events[e].text_length;
-            if (!text) {
-                text = events[e].text;
-                length = 0;
-                while (length < sizeof(events[e].text) && text[length])
-                    ++length;
-            }
-            bool repeat = s->search_length == 1 && length == 1 && text[0] &&
-                          cui_tree_lower((unsigned char)s->search[0]) ==
-                              cui_tree_lower((unsigned char)text[0]);
-            for (size_t i = 0; i < length && i < sizeof(events[e].text) && !repeat &&
-                               s->search_length + 1 < sizeof(s->search);
-                 ++i) {
-                unsigned char c = (unsigned char)text[i];
-                if (c >= 32 && c < 127)
-                    s->search[s->search_length++] = (char)c;
-            }
-            s->search[s->search_length] = 0;
-            s->search_time = 0;
-            if (s->search_length)
+            cui_str prefix = cui_tree_typeahead(s, &events[e]);
+            if (prefix.length)
                 for (size_t p = 1; p <= m->visible_count; ++p) {
                     size_t candidate = (position + p) % m->visible_count,
                            index = m->banks[m->active].visible[candidate];
                     if (!m->nodes[index].disabled &&
-                        cui_tree_prefix(m->nodes[index].label, s->search, s->search_length)) {
+                        cui_search_has_prefix(m->nodes[index].label, prefix)) {
                         next = candidate;
                         break;
                     }

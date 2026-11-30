@@ -1404,6 +1404,10 @@ and fallback. See `docs/SETTINGS.md#add-a-rich-description-in-retained-c`.
 For an immediate C Settings item, `cui_settings_with_content` can mount a TextView
 description before its built-in field. Supply plain description text for search
 and fallback. See `docs/SETTINGS.md#compose-an-item-description`.
+For long immediate C Settings pages, allocate a `cui_settings_virtual` workspace
+and submit with `cui_settings_virtualized`. Search and reset cover all matching
+groups. Use the returned mounted count to check the viewport. See
+`docs/SETTINGS.md#virtualize-a-long-settings-page`.
 For retained Table, use the same size setter and
 `cui_bridge_table_set_row_style_v1` for copied header, body and alternate
 backgrounds. Use `cui_bridge_table_configure_columns_v1` for copied fixed or

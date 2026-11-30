@@ -113,6 +113,36 @@ cui_settings_event_result cui_settings_with_content(cui_context *, cui_id, const
                                                     const cui_setting_page *, size_t,
                                                     cui_settings_state *, cui_settings_options,
                                                     cui_settings_content, cui_settings_handler);
+
+typedef struct cui_settings_virtual cui_settings_virtual;
+typedef struct {
+    size_t page_capacity, groups_per_page;
+    float estimated_group_height; /* Logical pixels, zero uses 112. */
+    size_t overscan;              /* Extra groups on each side of the viewport. */
+} cui_settings_virtual_config;
+typedef struct {
+    cui_settings_event_result events;
+    size_t mounted_groups;
+    bool virtualized; /* False if the selected page exceeded the workspace or no page rendered. */
+} cui_settings_virtual_result;
+/* Allocate all workspace up front. Use one workspace per Settings instance
+ * and submit it once per frame. Keep the workspace alive through end_frame.
+ * Create, invalidate and destroy it on the UI thread between frames. */
+cui_settings_virtual *cui_settings_virtual_create(cui_settings_virtual_config);
+void cui_settings_virtual_destroy(cui_settings_virtual *);
+size_t cui_settings_virtual_memory_bytes(const cui_settings_virtual *);
+/* Drop cached heights after in-place group replacement or external layout
+ * changes. Call between frames. Use CUI_SETTINGS_NO_GROUP for all pages. */
+void cui_settings_virtual_invalidate_page(cui_settings_virtual *, size_t page);
+/* Submit with variable-height groups and the same synchronous observers and
+ * content slots. Counts and reset still cover all matching model groups.
+ * The caller keeps all field state alive and owns custom-content lifecycles.
+ * Passing NULL or exceeding workspace capacity uses existing full submission. */
+cui_settings_virtual_result cui_settings_virtualized(cui_context *, cui_id, const cui_theme *,
+                                                     const cui_setting_page *, size_t,
+                                                     cui_settings_state *, cui_settings_options,
+                                                     cui_settings_virtual *, cui_settings_content,
+                                                     cui_settings_handler);
 #ifdef __cplusplus
 }
 #endif

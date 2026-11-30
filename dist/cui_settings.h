@@ -162,6 +162,10 @@ cui_settings_result cui_settings(cui_context *, cui_id, const cui_theme *, const
 #if defined(CUI_SETTINGS_IMPLEMENTATION) && defined(CUI_SETTINGS_DECLARATIONS_READY) && !defined(CUI_SETTINGS_IMPLEMENTATION_ONCE)
 #define CUI_SETTINGS_IMPLEMENTATION_ONCE
 #include "cui_settings_events.h"
+#ifndef CUI_VIRTUAL_IMPLEMENTATION
+#define CUI_VIRTUAL_IMPLEMENTATION
+#endif
+#include "cui_virtual.h"
 /* src/base/cui_settings.c */
 /* SPDX-License-Identifier: MIT */
 
@@ -1711,8 +1715,89 @@ float cui_core_definite_column_inner_width(cui_context *);
 
 
 
+
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
+
+enum { SETTINGS_GROUP_LIMIT = 256 };
+typedef struct {
+    cui_rect bounds;
+    bool mounted;
+} settings_group_sample;
+typedef struct {
+    cui_virtual_list *list;
+    settings_group_sample *samples;
+    uintptr_t groups;
+    size_t count;
+    float width, font_size;
+    cui_settings_size size;
+    cui_settings_variant variant;
+    bool valid;
+} settings_page_viewport;
+struct cui_settings_virtual {
+    settings_page_viewport *pages;
+    cui_settings_virtual_config config;
+    size_t active_page, memory_bytes;
+};
+
+cui_settings_virtual *cui_settings_virtual_create(cui_settings_virtual_config config) {
+    if (!config.page_capacity || config.page_capacity > 4096 || !config.groups_per_page ||
+        config.groups_per_page > SETTINGS_GROUP_LIMIT || config.overscan > SETTINGS_GROUP_LIMIT ||
+        !isfinite(config.estimated_group_height) || config.estimated_group_height < 0 ||
+        config.estimated_group_height > 1000000)
+        return NULL;
+    if (config.estimated_group_height == 0)
+        config.estimated_group_height = 112;
+    cui_settings_virtual *workspace = calloc(1, sizeof(*workspace));
+    if (!workspace)
+        return NULL;
+    workspace->config = config;
+    workspace->active_page = CUI_SETTINGS_NO_GROUP;
+    workspace->pages = calloc(config.page_capacity, sizeof(*workspace->pages));
+    if (!workspace->pages) {
+        free(workspace);
+        return NULL;
+    }
+    workspace->memory_bytes = sizeof(*workspace) + config.page_capacity * sizeof(*workspace->pages);
+    for (size_t p = 0; p < config.page_capacity; p++) {
+        settings_page_viewport *page = &workspace->pages[p];
+        page->list = cui_virtual_create(
+            (cui_virtual_config){config.groups_per_page, config.estimated_group_height});
+        page->samples = calloc(config.groups_per_page, sizeof(*page->samples));
+        if (!page->list || !page->samples) {
+            cui_settings_virtual_destroy(workspace);
+            return NULL;
+        }
+        workspace->memory_bytes +=
+            cui_virtual_memory_bytes(page->list) + config.groups_per_page * sizeof(*page->samples);
+    }
+    return workspace;
+}
+void cui_settings_virtual_destroy(cui_settings_virtual *workspace) {
+    if (!workspace)
+        return;
+    for (size_t p = 0; p < workspace->config.page_capacity; p++) {
+        cui_virtual_destroy(workspace->pages[p].list);
+        free(workspace->pages[p].samples);
+    }
+    free(workspace->pages);
+    free(workspace);
+}
+size_t cui_settings_virtual_memory_bytes(const cui_settings_virtual *workspace) {
+    return workspace ? workspace->memory_bytes : 0;
+}
+void cui_settings_virtual_invalidate_page(cui_settings_virtual *workspace, size_t page) {
+    if (!workspace)
+        return;
+    if (page == CUI_SETTINGS_NO_GROUP) {
+        for (size_t p = 0; p < workspace->config.page_capacity; p++)
+            workspace->pages[p].valid = false;
+    } else if (page < workspace->config.page_capacity) {
+        workspace->pages[page].valid = false;
+    }
+}
+
 typedef struct {
     cui_context *ui;
     cui_id id;
@@ -1729,6 +1814,8 @@ typedef struct {
     cui_settings_handler handler;
     cui_settings_event_result *events;
     cui_settings_content content;
+    cui_settings_virtual *workspace;
+    cui_settings_virtual_result *virtual_result;
 } settings_frame;
 typedef struct {
     settings_frame *frame;
@@ -2286,6 +2373,20 @@ static void render_description(settings_frame *f, const cui_setting_item *item,
         cui_text_with_line_height(f->ui, item->description, font, f->theme->muted,
                                   font * 1.618033988749895f);
 }
+
+static void settings_omit_field(const cui_setting_item *item) {
+    if (item->kind != CUI_SETTING_DROPDOWN || item->render || item->custom_item)
+        return;
+    cui_overlay *overlay = item->dropdown_state ? &item->dropdown_state->menu.overlay
+                           : item->popup        ? &item->popup->overlay
+                                                : NULL;
+    if (overlay) {
+        /* An omitted trigger cannot take focus. Core retires the absent scope. */
+        overlay->open = false;
+        overlay->has_bounds = false;
+    }
+}
+
 static void render_group(settings_frame *f, size_t p, size_t g, bool stacked) {
     const cui_setting_group *group = &f->pages[p].groups[g];
     cui_settings_variant variant = group->custom_variant ? group->variant : f->options.variant;
@@ -2323,8 +2424,11 @@ static void render_group(settings_frame *f, size_t p, size_t g, bool stacked) {
                       variant == CUI_SETTINGS_FILL ? f->theme->group_box : (cui_color){0}});
     for (size_t i = 0; i < group->count; i++) {
         const cui_setting_item *item = &group->items[i];
-        if (!cui_setting_item_matches(item, f->query))
+        if (!cui_setting_item_matches(item, f->query)) {
+            if (f->virtual_result && f->virtual_result->virtualized)
+                settings_omit_field(item);
             continue;
+        }
         render.item = i;
         render.disabled = item->disabled;
         render.vertical = stacked || item->vertical;
@@ -2368,24 +2472,161 @@ static void render_group(settings_frame *f, size_t p, size_t g, bool stacked) {
     cui_end_box(f->ui);
     cui_end_box(f->ui);
 }
+
+static void settings_omit_group(const cui_setting_group *group) {
+    for (size_t i = 0; i < group->count; i++)
+        settings_omit_field(&group->items[i]);
+}
+
+static void settings_leave_page(settings_frame *f) {
+    size_t p = f->workspace->active_page;
+    if (p == CUI_SETTINGS_NO_GROUP)
+        return;
+    settings_page_viewport *view = &f->workspace->pages[p];
+    if (p < f->count && view->groups == (uintptr_t)f->pages[p].groups) {
+        size_t count = f->pages[p].count < view->count ? f->pages[p].count : view->count;
+        for (size_t g = 0; g < count; g++) {
+            if (view->samples[g].mounted)
+                settings_omit_group(&f->pages[p].groups[g]);
+        }
+    }
+    for (size_t g = 0; g < view->count; g++)
+        view->samples[g].mounted = false;
+    f->workspace->active_page = CUI_SETTINGS_NO_GROUP;
+}
+
+static bool settings_sync_viewport(settings_frame *f, size_t p, const uint64_t *keys, size_t count,
+                                   bool new_query, float height, float *scroll) {
+    settings_page_viewport *view = &f->workspace->pages[p];
+    const cui_setting_page *page = &f->pages[p];
+    bool replaced = view->groups != (uintptr_t)page->groups || view->count != page->count;
+    bool remeasure = replaced || new_query || !view->valid || view->width != f->content_width ||
+                     view->font_size != f->theme->font_size || view->size != f->options.size ||
+                     view->variant != f->options.variant;
+    cui_virtual_list *list = view->list;
+    cui_virtual_anchor anchor =
+        new_query || replaced ? (cui_virtual_anchor){0} : cui_virtual_capture_anchor(list, *scroll);
+    bool changed = false;
+    if (!remeasure) {
+        for (size_t g = 0; g < page->count; g++) {
+            const settings_group_sample *sample = &view->samples[g];
+            size_t position;
+            if (sample->mounted && sample->bounds.h > 0 && isfinite(sample->bounds.h) &&
+                cui_virtual_index(list, g, &position) &&
+                cui_virtual_height(list, position) != sample->bounds.h) {
+                changed |=
+                    cui_virtual_set_height(list, position, sample->bounds.h) == CUI_VIRTUAL_OK;
+            }
+        }
+    }
+    bool order_changed = cui_virtual_count(list) != count;
+    for (size_t i = 0; !order_changed && i < count; i++) {
+        uint64_t key;
+        order_changed = !cui_virtual_key(list, i, &key) || key != keys[i];
+    }
+    if (remeasure || order_changed) {
+        double estimates[SETTINGS_GROUP_LIMIT];
+        if (remeasure)
+            for (size_t i = 0; i < count; i++)
+                estimates[i] = f->workspace->config.estimated_group_height;
+        if (cui_virtual_rebuild(list, keys, remeasure ? estimates : NULL, count) != CUI_VIRTUAL_OK)
+            return false;
+        changed = true;
+    }
+    if (replaced)
+        memset(view->samples, 0, f->workspace->config.groups_per_page * sizeof(*view->samples));
+    view->groups = (uintptr_t)page->groups;
+    view->count = page->count;
+    view->width = f->content_width;
+    view->font_size = f->theme->font_size;
+    view->size = f->options.size;
+    view->variant = f->options.variant;
+    view->valid = true;
+    if (f->state->pending_group_scroll) {
+        size_t position;
+        if (cui_virtual_index(list, f->state->selected_group, &position)) {
+            double offset;
+            if (cui_virtual_scroll_to(list, position, height, *scroll, CUI_VIRTUAL_ALIGN_TOP,
+                                      &offset) == CUI_VIRTUAL_OK)
+                *scroll = (float)offset;
+        }
+        f->state->pending_group_scroll = false;
+    } else if (changed && anchor.valid)
+        *scroll = (float)cui_virtual_restore_anchor(list, anchor, height);
+    return true;
+}
+
+static void settings_virtual_spacer(cui_context *ui, double height) {
+    if (height > 0) {
+        cui_begin_box(ui, 0, (cui_box){.height = (float)height});
+        cui_end_box(ui);
+    }
+}
+
+static cui_virtual_view settings_render_window(settings_frame *f, size_t p, float scroll,
+                                               float height, bool stacked) {
+    settings_page_viewport *page = &f->workspace->pages[p];
+    cui_virtual_view view =
+        cui_virtual_viewport(page->list, scroll, height, f->workspace->config.overscan);
+    for (size_t g = 0; g < page->count; g++) {
+        size_t i;
+        if (page->samples[g].mounted &&
+            (!cui_virtual_index(page->list, g, &i) || i < view.begin || i >= view.end)) {
+            settings_omit_group(&f->pages[p].groups[g]);
+            page->samples[g].mounted = false;
+        }
+    }
+    settings_virtual_spacer(f->ui, view.before);
+    for (size_t i = view.begin; i < view.end; i++) {
+        uint64_t g;
+        if (cui_virtual_key(page->list, i, &g)) {
+            render_group(f, p, (size_t)g, stacked);
+            settings_group_sample *sample = &page->samples[g];
+            cui_track_bounds(f->ui, part(f, p, (size_t)g, 0, 20), &sample->bounds);
+            sample->mounted = true;
+        }
+    }
+    settings_virtual_spacer(f->ui, view.after);
+    f->virtual_result->mounted_groups = view.end - view.begin;
+    return view;
+}
+
 static void content(cui_context *ui, void *user) {
     settings_frame *f = user;
     if (!f->stacked)
         f->content_width = fmaxf(1, f->state->resize.slots[1].size);
     size_t p = f->state->selected_page;
-    if (p >= f->count)
+    if (p >= f->count) {
+        if (f->workspace)
+            settings_leave_page(f);
         return;
+    }
     const cui_setting_page *page = &f->pages[p];
-    bool visible = false, dirty = false;
+    bool virtualized = f->workspace && p < f->workspace->config.page_capacity &&
+                       page->count <= f->workspace->config.groups_per_page;
+    if (f->workspace && (!virtualized || f->workspace->active_page != p))
+        settings_leave_page(f);
+    uint64_t keys[SETTINGS_GROUP_LIMIT];
+    size_t matching = 0;
+    bool dirty = false;
     for (size_t g = 0; g < page->count; g++) {
-        visible |= cui_setting_group_matches(&page->groups[g], f->query);
+        if (cui_setting_group_matches(&page->groups[g], f->query)) {
+            if (virtualized)
+                keys[matching] = g;
+            matching++;
+        }
         for (size_t i = 0; i < page->groups[g].count; i++) {
             const cui_setting_item *item = &page->groups[g].items[i];
             dirty |= cui_setting_item_matches(item, f->query) && cui_setting_item_dirty(item);
         }
     }
-    if (!visible)
+    if (!matching) {
+        if (virtualized) {
+            settings_leave_page(f);
+            f->state->pending_group_scroll = false;
+        }
         return;
+    }
     float d = density(f);
     cui_begin_box(ui, part(f, p, 0, 0, 30),
                   (cui_box){.width = -1, .height = f->height, .clip = true});
@@ -2437,7 +2678,8 @@ static void content(cui_context *ui, void *user) {
     uint64_t hash = UINT64_C(1469598103934665603);
     for (size_t i = 0; i < f->query.length; i++)
         hash = (hash ^ (unsigned char)f->query.data[i]) * UINT64_C(1099511628211);
-    if (!state->query_initialized || state->query_hash != hash) {
+    bool new_query = !state->query_initialized || state->query_hash != hash;
+    if (new_query) {
         state->scroll = 0;
         state->query_initialized = true;
         state->query_hash = hash;
@@ -2446,7 +2688,14 @@ static void content(cui_context *ui, void *user) {
     }
     cui_scroll_state scroll = state->scroll_state;
     scroll.y = state->scroll;
-    if (f->state->pending_group_scroll) {
+    if (virtualized) {
+        virtualized = settings_sync_viewport(f, p, keys, matching, new_query, available, &scroll.y);
+        if (virtualized)
+            f->workspace->active_page = p;
+        else
+            settings_leave_page(f);
+    }
+    if (!virtualized && f->state->pending_group_scroll) {
         cui_rect group = cui_bounds(ui, part(f, p, f->state->selected_group, 0, 20));
         if (group.h > 0 && state->content.h > 0) {
             scroll.y = fmaxf(0, group.y - state->content.y);
@@ -2454,15 +2703,23 @@ static void content(cui_context *ui, void *user) {
         } else
             cui_invalidate(ui);
     }
-    cui_scroll_options options = {.width = f->content_width,
-                                  .height = available,
-                                  .content_width = f->content_width,
-                                  .content_height = fmaxf(available, state->content.h),
-                                  .vertical = true,
-                                  .wheel_step = 20 * d,
-                                  .bar_thickness = 8 * d};
+    if (f->virtual_result) {
+        f->virtual_result->virtualized = virtualized;
+        f->virtual_result->mounted_groups = 0;
+    }
+    const cui_virtual_list *list = virtualized ? f->workspace->pages[p].list : NULL;
+    cui_scroll_options options = {
+        .width = f->content_width,
+        .height = available,
+        .content_width = f->content_width,
+        .content_height =
+            fmaxf(available, virtualized ? (float)cui_virtual_total(list) : state->content.h),
+        .vertical = true,
+        .wheel_step = 20 * d,
+        .bar_thickness = 8 * d};
     float previous = state->scroll;
     if (cui_scrollable_begin(ui, part(f, p, 0, 0, 35), f->theme, &scroll, options)) {
+        cui_virtual_view mounted = {0};
         cui_track_bounds(ui, part(f, p, 0, 0, 35), &state->viewport);
         cui_begin_box(ui, part(f, p, 0, 0, 36), (cui_box){.width = -1, .row = true});
         cui_track_bounds(ui, part(f, p, 0, 0, 36), &state->content);
@@ -2470,14 +2727,32 @@ static void content(cui_context *ui, void *user) {
         cui_end_box(ui);
         cui_begin_box(ui, part(f, p, 0, 0, 47), (cui_box){.width = -1});
         bool stacked = f->content_width <= 480;
-        for (size_t g = 0; g < page->count; g++)
-            if (cui_setting_group_matches(&page->groups[g], f->query))
-                render_group(f, p, g, stacked);
+        if (virtualized) {
+            mounted = settings_render_window(f, p, scroll.y, available, stacked);
+        } else {
+            for (size_t g = 0; g < page->count; g++)
+                if (cui_setting_group_matches(&page->groups[g], f->query)) {
+                    render_group(f, p, g, stacked);
+                    if (f->virtual_result)
+                        f->virtual_result->mounted_groups++;
+                }
+        }
         cui_end_box(ui);
         cui_begin_box(ui, part(f, p, 0, 0, 48), (cui_box){.width = 16 * d});
         cui_end_box(ui);
         cui_end_box(ui);
-        cui_scrollable_end(ui, part(f, p, 0, 0, 35), f->theme, &scroll, options);
+        if (virtualized) {
+            float before_finish = scroll.y;
+            cui_scrollable_end_ex(ui, part(f, p, 0, 0, 35), f->theme, &scroll, options);
+            if (before_finish != scroll.y) {
+                cui_virtual_view updated =
+                    cui_virtual_viewport(list, scroll.y, available, f->workspace->config.overscan);
+                if (updated.begin != mounted.begin || updated.end != mounted.end)
+                    cui_invalidate(ui);
+            }
+        } else {
+            cui_scrollable_end(ui, part(f, p, 0, 0, 35), f->theme, &scroll, options);
+        }
     }
     state->scroll_state = scroll;
     state->scroll = scroll.y;
@@ -2485,12 +2760,12 @@ static void content(cui_context *ui, void *user) {
     f->result->scrolled |= previous != state->scroll;
     cui_end_box(ui);
 }
-static cui_settings_result settings_common(cui_context *ui, cui_id id, const cui_theme *theme,
-                                           const cui_setting_page *pages, size_t count,
-                                           cui_settings_state *state, cui_settings_options options,
-                                           cui_settings_handler handler,
-                                           cui_settings_event_result *events,
-                                           cui_settings_content content_options) {
+static cui_settings_result
+settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_setting_page *pages,
+                size_t count, cui_settings_state *state, cui_settings_options options,
+                cui_settings_handler handler, cui_settings_event_result *events,
+                cui_settings_content content_options, cui_settings_virtual *workspace,
+                cui_settings_virtual_result *virtual_result) {
     if (!ui || !id || !theme || !state || !cui_design_valid(options.design_size) ||
         !isfinite(theme->font_size) || theme->font_size <= 0 || !isfinite(options.width) ||
         !isfinite(options.height) || options.height < 0 || options.height > 1000000 ||
@@ -2517,7 +2792,7 @@ static cui_settings_result settings_common(cui_context *ui, cui_id id, const cui
     if (result.invalid)
         return result;
     for (size_t p = 0; p < count; p++)
-        if (pages[p].count > 256)
+        if (pages[p].count > SETTINGS_GROUP_LIMIT)
             return (cui_settings_result){.invalid = true};
     bool grow = options.width < 0;
     float width = grow ? cui_core_definite_column_inner_width(ui) : options.width;
@@ -2545,7 +2820,9 @@ static cui_settings_result settings_common(cui_context *ui, cui_id id, const cui
                             false,
                             handler,
                             events,
-                            content_options};
+                            content_options,
+                            workspace,
+                            virtual_result};
     if (!frame.options.search_placeholder.length)
         frame.options.search_placeholder = cui_string("Search settings");
     if (!frame.options.reset_label.length)
@@ -2601,7 +2878,7 @@ cui_settings_result cui_settings(cui_context *ui, cui_id id, const cui_theme *th
                                  const cui_setting_page *pages, size_t count,
                                  cui_settings_state *state, cui_settings_options options) {
     return settings_common(ui, id, theme, pages, count, state, options, (cui_settings_handler){0},
-                           NULL, (cui_settings_content){0});
+                           NULL, (cui_settings_content){0}, NULL, NULL);
 }
 cui_settings_event_result cui_settings_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                               const cui_setting_page *pages, size_t count,
@@ -2623,7 +2900,18 @@ cui_settings_with_content(cui_context *ui, cui_id id, const cui_theme *theme,
         return out;
     }
     out.result = settings_common(ui, id, theme, pages, count, state, options, handler, &out,
-                                 content_options);
+                                 content_options, NULL, NULL);
+    return out;
+}
+
+cui_settings_virtual_result
+cui_settings_virtualized(cui_context *ui, cui_id id, const cui_theme *theme,
+                         const cui_setting_page *pages, size_t count, cui_settings_state *state,
+                         cui_settings_options options, cui_settings_virtual *workspace,
+                         cui_settings_content content_options, cui_settings_handler handler) {
+    cui_settings_virtual_result out = {0};
+    out.events.result = settings_common(ui, id, theme, pages, count, state, options, handler,
+                                        &out.events, content_options, workspace, &out);
     return out;
 }
 

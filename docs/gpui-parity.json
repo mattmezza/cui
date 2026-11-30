@@ -9117,7 +9117,8 @@
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_input_layout.c",
         "tests/unit/test_settings_events.c",
-        "tests/web/test_example_polish.py"
+        "tests/web/test_example_polish.py",
+        "tests/unit/test_settings_virtual.c"
       ],
       "status": "tested",
       "platforms": {
@@ -9125,7 +9126,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Virtualization, interactive retained description content, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
+        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate C supports opt-in group virtualization. Retained virtualization, interactive retained description content, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9223,6 +9224,19 @@
           "evidence": [
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
+          ]
+        },
+        {
+          "name": "variable-height Settings group virtualization in immediate C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_settings_virtual.c",
+            "examples/settings_recipes/virtual_groups.c",
+            "docs/SETTINGS.md#virtualize-a-long-settings-page"
+          ],
+          "scope": "Opt-in immediate C renders a bounded viewport of matching groups. Headless coverage includes an unmeasured group jump, width changes, scroll anchoring, dropdown omission, filtered reset, and full submission as capacity fallback.",
+          "limitations": [
+            "Retained C and the language builders use complete page submission."
           ]
         }
       ],

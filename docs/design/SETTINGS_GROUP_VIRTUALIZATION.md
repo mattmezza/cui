@@ -5,6 +5,15 @@ can position a selected group before that group has been rendered, and keeps
 the page header outside the scroll viewport.
 [Upstream Settings page implementation](https://github.com/longbridge/gpui-kit/blob/87d10ae5e1299d1be18670a37570c5402f952e34/crates/component/src/setting/page.rs#L122-L238)
 
+## Implementation status
+
+The immediate C workspace and submission API are available in
+`include/cui/cui_settings_events.h`. The headless suite covers the bounded
+window, group jumps, measured reflow, wheel scrolling, reset and popup omission.
+[Immediate C usage](../SETTINGS.md#virtualize-a-long-settings-page)
+
+Retained C and the gallery large-page mode remain on the implementation plan.
+
 ## Current C behavior
 
 | Concern | Immediate C | Retained C |

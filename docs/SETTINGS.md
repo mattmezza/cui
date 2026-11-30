@@ -62,6 +62,59 @@ width on a follow-up frame. A retained C Settings node opts in with
 handles during resize so the selection, values and reset defaults stay owned by
 the same Settings instance.
 
+## Virtualize a long Settings page
+
+Allocate one workspace alongside the usual page state. Set its page and group
+capacities to cover your Settings model. The estimate is the outer height of a
+typical group in logical pixels, including its title, fields, footer and spacing.
+The viewport replaces the estimate with actual layout measurements as groups
+appear.
+
+```c
+cui_settings_virtual *viewport = cui_settings_virtual_create(
+    (cui_settings_virtual_config){.page_capacity = page_count,
+                                  .groups_per_page = largest_page_group_count,
+                                  .estimated_group_height = 96, .overscan = 2});
+
+/* In the frame loop, between cui_begin_frame and cui_end_frame. */
+cui_settings_virtual_result visible = cui_settings_virtualized(
+    ui, settings_id, &theme, pages, page_count, &state, options, viewport,
+    (cui_settings_content){0}, (cui_settings_handler){0});
+
+/* At shutdown, after the last frame. */
+cui_settings_virtual_destroy(viewport);
+```
+
+Read the standard Settings results from `visible.events`. `mounted_groups` counts submitted groups, including overscan.
+`events.result.visible_groups` includes all matching groups across pages.
+Sidebar navigation, search and Reset All still operate on the complete model.
+Group jumps can reach groups with no measurements. A change to a mounted
+group's height preserves the first visible group and its offset where the
+scroll limits allow.
+
+An allocation failure returns NULL. Passing NULL or exceeding the workspace's
+capacity uses complete group submission. Check `virtualized` for the route
+used this frame. `cui_settings_virtual_memory_bytes` reports the allocated
+workspace size. Keep it alive through `cui_end_frame` and use it for one
+Settings instance. Call `cui_settings_virtual_invalidate_page` between frames
+after in-place group reordering or external changes to unmounted content.
+Current content width, group-array replacement and search changes trigger
+remeasurement automatically.
+
+When groups leave the mounted window, Settings dismisses their built-in
+dropdowns without emitting field changes. The context retires omitted
+focus and overlay scopes. Custom fields keep their caller-owned state and
+handle cleanup for custom overlays. Retained C and the language builders use
+complete page submission.
+
+Build and run the [48-group C example](../examples/settings_recipes/virtual_groups.c)
+with an existing CMake build.
+
+```sh
+cmake --build build --target settings_virtual_groups_example
+./build/settings_virtual_groups_example
+```
+
 ## Compose an item description
 
 Use `cui_settings_with_content` from `cui_settings_events.h` to add Markdown
@@ -192,4 +245,10 @@ headlessly. To open a window manually with an SDL-enabled build, pass
 
 Oversized non-scrollable menus still use the bounded existing Menu window rather than the upstream unconstrained-height layout. Set `theme.scrollbar` to show a shared scrollbar in an overflowing checked Menu. Tooltip overlay styling and slide/shared-tooltip grace motion remain those of the current Tooltip module. Numeric/string external settings are caller-controlled values/editors rather than retained getter/setter closures. String reset is one atomic range edit; undo restores both the original text and its pre-reset selection.
 
-This implementation renders every matching group rather than the upstream virtualized List. Extremely large pages should be bounded by application and core capacities. Sibling-dependent grow widths and group jumps depend on measured geometry and can require another frame; filtering resets page scrolling. Arbitrary style refinements, translated default labels and custom Icon objects are represented by callbacks or explicit strings. Interactive retained description content remains open. Named/path icons use the theme provider. These limitations remain explicit; this module does not establish complete upstream parity.
+Immediate C can virtualize matching groups with the bounded workspace above.
+Retained and ordinary submissions compose every matching group in the selected
+page. Application and core capacities still bound large pages. Sibling-dependent
+grow widths and ordinary group jumps depend on measured geometry and can require
+another frame. Filtering resets page scrolling. Callbacks and explicit strings
+provide custom style, labels and icons. Interactive retained descriptions remain
+open. Named and path icons use the theme provider.

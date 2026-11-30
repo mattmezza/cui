@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Immediate C Settings can mount a variable-height window of matching groups.
+  Long pages support jumps before a group is measured, scroll anchoring during
+  reflow, and reset across every matching setting.
+
 ## 0.1.0-alpha.20
 
 - Base, Styled and retained C Tree support explicit per-Item row heights.

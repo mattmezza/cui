@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A retained C DataTable cell can combine a searchable Combobox with sibling
+  controls. The query field has optional visual dimensions. The inbox
+  demonstrates assigning a team from suggestions and saving the selected Item.
+
 - Retained choice shadow targets now follow controls into dialogs, scrolling
   regions, tab panels and other composed C layouts. Settings Select supports
   separate trigger and popup shadows through the same field handle.

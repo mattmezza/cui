@@ -2018,7 +2018,8 @@ events before removing their source if you need to handle them.
 
 Run the included [C inbox](../bindings/bridge/examples/data_table_interactions.c)
 with the cell layout enabled. It runs Open, Watch and the workflow Select in
-one cell. The automated test exercises those actions, sort and row headings.
+one cell, plus a [team assignment Combobox](CHOICE.md#search-for-a-choice-in-a-keyed-datatable-cell)
+in another. The automated test exercises those actions, sort and row headings.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON

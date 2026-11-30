@@ -14,4 +14,10 @@ bool cui_select_sized_internal(cui_context *, cui_id trigger, const cui_theme *,
                                cui_str placeholder, const cui_choice_item *, size_t count,
                                cui_id *selected, cui_choice_popup *, cui_choice_popup_options,
                                cui_size trigger_size);
+cui_combobox_result cui_combobox_sized_internal(cui_context *, cui_id input, const cui_theme *,
+                                                cui_str name, cui_edit *query,
+                                                const cui_choice_item *, size_t count,
+                                                cui_choice_item *filtered, size_t capacity,
+                                                cui_id *selected, cui_choice_popup *,
+                                                cui_choice_popup_options, cui_size query_size);
 #endif

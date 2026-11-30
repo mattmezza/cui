@@ -368,6 +368,57 @@ end the scope only if it began successfully. The reducer handles the routed
 Escape with the popup's existing dismissal setting. Keep composing inside
 the caller's enclosing surface scope.
 
+### Search for a choice in a keyed DataTable cell
+
+Create a live Row with `cui_bridge_data_table_cell_live_content_create_v1`
+after binding keyed rows. Add a Combobox beside the Row's other controls.
+Use `cui_bridge_set_visual_size(app, combo, 142, 0)` to reserve 142 logical
+pixels for its query and keep the height from its design size. Set both
+dimensions to zero to restore the ordinary Combobox geometry.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status add_team_search(cui_bridge_app *app, cui_bridge_node cell,
+                                  cui_bridge_node *combo) {
+    cui_bridge_node search;
+    cui_bridge_status status = cui_bridge_node_create(
+        app, cell, CUI_BRIDGE_COMBOBOX, "team search", &search);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if ((status = cui_bridge_set_detail_text(app, search, "Find a team")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, search, 142, 0)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, search, CUI_BRIDGE_SIZE_XS)) != CUI_BRIDGE_OK)
+        goto failed;
+    const char *teams[] = {"Design", "Research", "Support"};
+    for (size_t i = 0; i < sizeof teams / sizeof *teams; ++i) {
+        cui_bridge_node option;
+        if ((status = cui_bridge_node_create(app, search, CUI_BRIDGE_ITEM, teams[i],
+                                              &option)) != CUI_BRIDGE_OK ||
+            (status = cui_bridge_set_text(app, option, teams[i])) != CUI_BRIDGE_OK)
+            goto failed;
+    }
+    *combo = search;
+    return CUI_BRIDGE_OK;
+
+failed:
+    cui_bridge_node_remove(app, search);
+    return status;
+}
+```
+
+After each step, poll with `CUI_BRIDGE_VALUE_COMBOBOX_V1`. Handle a
+`CUI_BRIDGE_COMBOBOX_SELECTION_V1` record to save the selected Item. A
+`CUI_BRIDGE_COMBOBOX_QUERY_V1` record carries the edited query and can
+update a result count or a suggestion hint. Resolve the keyed address from
+the live Combobox handle with `cui_bridge_data_table_cell_control_address_v1`.
+
+The detached suggestion panel can extend beyond the table. If the field
+is suspended, it releases focus and text input ownership and keeps the
+committed query and selected Item. Revealing the cell restores the field
+with suggestions closed. Run the [inbox example](BRIDGE_COMPONENTS.md#compose-controls-in-a-keyed-datatable-cell)
+with `--cell-layout` to search for a team and assign it to a message.
+
 ## Shadow a choice control and its menu
 
 In retained C, use the shared shadow target API to style a Select, Combobox,

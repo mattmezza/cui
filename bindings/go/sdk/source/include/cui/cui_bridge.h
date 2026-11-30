@@ -1069,13 +1069,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_select_create_v1(
     const char *key_utf8, cui_bridge_node *out_select);
 /* Create a live retained Row in an existing keyed body cell. It shares the
  * address and capacity limits with the passive slot and dedicated controls.
- * The Row accepts live static Table cell children plus Select with leaf Item
- * options. Each child keeps its own focus and events. A Select popup can
- * extend beyond the table and closes when its trigger is suspended. The slot
- * is omitted when the cell is fully hidden or unavailable. Completely
- * clipped descendants leave the completed semantic snapshot. Empty content
- * restores the matrix label. The output is
- * unchanged on failure. Call on the owner thread between steps. */
+ * The Row accepts live static Table cell children plus Select and Combobox
+ * with leaf Item options. Each child keeps its own focus and events. Choice
+ * popups can extend beyond the table and close when their trigger is suspended.
+ * The slot is omitted when the cell is fully hidden or unavailable.
+ * Completely clipped descendants leave the completed semantic snapshot.
+ * Empty content restores the matrix label. Failure leaves the output unchanged.
+ * Call on the owner thread between steps. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_live_content_create_v1(
     cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_slot);
@@ -2681,8 +2681,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * Popover and composed Dialog/AlertDialog expose POPUP for the panel portal.
  * These owners have no ROOT target. Select, Combobox, Menu and DropdownButton
  * expose ROOT (also MAIN) and POPUP in supported layouts, surface bodies and
- * Item panels. Settings fields and dedicated or composed keyed DataTable
- * Select controls use the same roles.
+ * Item panels. Settings Select and keyed DataTable Select and Combobox
+ * controls use the same roles.
  * DropdownButton ROOT is the split box and POPUP is the main menu. CARD and
  * POPUP may be authored while closed. See docs/BRIDGE_PART_SHADOWS.md. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
@@ -3407,7 +3407,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_set_scroll_notifica
 CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
     cui_bridge_app *, cui_bridge_node scroller, uint32_t *following);
 
-/* Command and Settings width -1 fills the parent. Zero retains component defaults. */
+/* Command and Settings width -1 fills the parent. Zero retains component defaults.
+ * Combobox accepts an explicit query width and height in logical pixels. Its
+ * suggestion panel can widen to match the query, within the viewport. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);
 /* Optional Carousel operation. Item must be a direct child of a Carousel.

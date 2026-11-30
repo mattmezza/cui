@@ -5458,21 +5458,22 @@ cui_menu_command_result cui_menu_events(cui_context *ui, cui_id trigger, const c
 static void cui_choice_paint_query(cui_context *ui, cui_id input, const cui_theme *theme,
                                    cui_str name, cui_edit *query, cui_choice_popup *state,
                                    bool disabled, cui_edit_result error,
-                                   cui_design_size design_size) {
+                                   cui_design_size design_size, cui_size query_size) {
     cui_input_state paint_state = {.behavior = state->query_behavior,
                                    .scroll_x = state->query_scroll_x};
     cui_input_paint(ui, input, theme, name, query, &paint_state,
-                    (cui_input_options){.disabled = disabled,
+                    (cui_input_options){.width = query_size.width,
+                                        .height = query_size.height,
+                                        .disabled = disabled,
                                         .invalid = error != CUI_EDIT_OK,
                                         .design_size = design_size});
     state->query_scroll_x = paint_state.scroll_x;
 }
-static cui_combobox_result
-cui_combobox_render(cui_context *ui, cui_id input, const cui_theme *theme, cui_str name,
-                    cui_edit *query, const cui_choice_item *items, size_t count,
-                    cui_choice_item *filtered, size_t capacity, cui_id *selected,
-                    cui_choice_popup *state, cui_choice_popup_options options,
-                    cui_selection_handler handler, cui_selection_event_result *observed) {
+static cui_combobox_result cui_combobox_render(
+    cui_context *ui, cui_id input, const cui_theme *theme, cui_str name, cui_edit *query,
+    const cui_choice_item *items, size_t count, cui_choice_item *filtered, size_t capacity,
+    cui_id *selected, cui_choice_popup *state, cui_choice_popup_options options,
+    cui_selection_handler handler, cui_selection_event_result *observed, cui_size query_size) {
     cui_combobox_result result = {.error = CUI_EDIT_OK};
     if (!theme || !query || !selected || !state || !state->overlay.id || (!items && count) ||
         (!filtered && capacity) || capacity < count || cui_edit_get_state(query).multiline ||
@@ -5502,7 +5503,7 @@ cui_combobox_render(cui_context *ui, cui_id input, const cui_theme *theme, cui_s
         result = cui_base_combobox(ui, input, name, query, items, count, filtered, capacity,
                                    selected, state, options.disabled);
     cui_choice_paint_query(ui, input, theme, name, query, state, options.disabled, result.error,
-                           options.design_size);
+                           options.design_size, query_size);
     cui_str text = cui_edit_get_text(query);
     if (!state->overlay.open)
         return result;
@@ -5512,7 +5513,8 @@ cui_combobox_render(cui_context *ui, cui_id input, const cui_theme *theme, cui_s
     row_theme.padding = 4 * metrics.density;
     theme = &row_theme;
     size_t matched = result.matching_count;
-    float width = options.width > 0 && isfinite(options.width) ? options.width : 280;
+    float width =
+        options.width > 0 && isfinite(options.width) ? options.width : fmaxf(280, query_size.width);
     if (width > options.viewport.w)
         width = options.viewport.w;
     float max_height = isfinite(options.max_height) && options.max_height > 0
@@ -5590,8 +5592,21 @@ cui_combobox_result cui_combobox(cui_context *ui, cui_id input, const cui_theme 
                                  cui_id *selected, cui_choice_popup *state,
                                  cui_choice_popup_options options) {
     return cui_combobox_render(ui, input, theme, name, query, items, count, filtered, capacity,
-                               selected, state, options, (cui_selection_handler){0}, NULL);
+                               selected, state, options, (cui_selection_handler){0}, NULL,
+                               (cui_size){0});
 }
+
+cui_combobox_result
+cui_combobox_sized_internal(cui_context *ui, cui_id input, const cui_theme *theme, cui_str name,
+                            cui_edit *query, const cui_choice_item *items, size_t count,
+                            cui_choice_item *filtered, size_t capacity, cui_id *selected,
+                            cui_choice_popup *state, cui_choice_popup_options options,
+                            cui_size query_size) {
+    return cui_combobox_render(ui, input, theme, name, query, items, count, filtered, capacity,
+                               selected, state, options, (cui_selection_handler){0}, NULL,
+                               query_size);
+}
+
 cui_combobox_event_result cui_combobox_events(cui_context *ui, cui_id input, const cui_theme *theme,
                                               cui_str name, cui_edit *query,
                                               const cui_choice_item *items, size_t count,
@@ -5607,7 +5622,7 @@ cui_combobox_event_result cui_combobox_events(cui_context *ui, cui_id input, con
     }
     result.legacy =
         cui_combobox_render(ui, input, theme, name, query, items, count, filtered, capacity,
-                            selected, state, options, handler, &result.events);
+                            selected, state, options, handler, &result.events, (cui_size){0});
     return result;
 }
 
@@ -5805,7 +5820,7 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
         cui_base_combobox_multi(ui, input, name, query, items, count, filtered, filtered_selected,
                                 capacity, selected, state, options.disabled);
     cui_choice_paint_query(ui, input, theme, name, query, state, options.disabled, result.error,
-                           options.design_size);
+                           options.design_size, (cui_size){0});
     result.changed |= cui_choice_chips(ui, input, theme, items, count, selected, options.disabled);
     if (!state->overlay.open)
         return result;

@@ -946,15 +946,19 @@ static bool bridge_is_selected_item(const cui_bridge_app *app, const cui_bridge_
 static const cui_bridge_node_record *
 bridge_data_table_cell_slot(const cui_bridge_app *app, const cui_bridge_node_record *node);
 
-static bool bridge_data_table_select(const cui_bridge_app *app,
-                                     const cui_bridge_node_record *node) {
-    return node->kind == CUI_BRIDGE_SELECT && bridge_data_table_cell_slot(app, node);
+static bool bridge_data_table_choice_kind(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_SELECT || kind == CUI_BRIDGE_COMBOBOX;
 }
 
-static bool bridge_data_table_select_item(const cui_bridge_app *app,
+static bool bridge_data_table_choice(const cui_bridge_app *app,
+                                     const cui_bridge_node_record *node) {
+    return bridge_data_table_choice_kind(node->kind) && bridge_data_table_cell_slot(app, node);
+}
+
+static bool bridge_data_table_choice_item(const cui_bridge_app *app,
                                           const cui_bridge_node_record *node) {
     return node->kind == CUI_BRIDGE_ITEM && node->parent &&
-           bridge_data_table_select(app, &app->nodes[node->parent]);
+           bridge_data_table_choice(app, &app->nodes[node->parent]);
 }
 
 static bool bridge_passive_content_kind(uint32_t kind) {
@@ -1290,7 +1294,7 @@ static bool bridge_choice_shadow_kind(cui_bridge_kind kind) {
 
 static bool bridge_choice_shadow_path(const cui_bridge_app *app,
                                       const cui_bridge_node_record *node) {
-    if (bridge_data_table_select(app, node))
+    if (bridge_data_table_choice(app, node))
         return true;
     const cui_bridge_node_record *group = &app->nodes[node->parent];
     const cui_bridge_node_record *page = &app->nodes[group->parent];
@@ -2861,13 +2865,13 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         if (p->table_part == BRIDGE_TABLE_CAPTION ||
             (p->kind == CUI_BRIDGE_TABLE && !table_part && bridge_table_has_sections(app, p)))
             return CUI_BRIDGE_INVALID_STATE;
-        bool cell_select = bridge_data_table_select(app, p);
-        if ((cell_select && kind != CUI_BRIDGE_ITEM) || bridge_data_table_select_item(app, p) ||
-            (!cell_select && p->table_content == BRIDGE_TABLE_CONTENT_PASSIVE &&
+        bool cell_choice = bridge_data_table_choice(app, p);
+        if ((cell_choice && kind != CUI_BRIDGE_ITEM) || bridge_data_table_choice_item(app, p) ||
+            (!cell_choice && p->table_content == BRIDGE_TABLE_CONTENT_PASSIVE &&
              !bridge_passive_content_kind(kind)) ||
-            (!cell_select && p->table_content == BRIDGE_TABLE_CONTENT_LIVE &&
+            (!cell_choice && p->table_content == BRIDGE_TABLE_CONTENT_LIVE &&
              !bridge_live_table_content_kind(kind) &&
-             !(kind == CUI_BRIDGE_SELECT && bridge_data_table_cell_slot(app, p))))
+             !(bridge_data_table_choice_kind(kind) && bridge_data_table_cell_slot(app, p))))
             return CUI_BRIDGE_INVALID_STATE;
         if (kind == CUI_BRIDGE_ROOT_VIEW ||
             ((p->settings_description_content || p->in_passive_item_content) &&
@@ -3930,7 +3934,8 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
             return CUI_BRIDGE_CAPACITY;
         if (node->kind == CUI_BRIDGE_INPUT || node->kind == CUI_BRIDGE_INPUT_GROUP)
             node->input_used = true;
-        if (node->input_password_purpose || node->in_command_slot)
+        if (node->input_password_purpose || node->in_command_slot ||
+            node->kind == CUI_BRIDGE_COMBOBOX)
             cui_invalidate(app->ui);
         bridge_command_invalidate_model(app, node);
         return CUI_BRIDGE_OK;
@@ -5503,7 +5508,7 @@ cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *app, cui_bridge_nod
     free(node->detail);
     node->detail = copy;
     bridge_command_invalidate_model(app, node);
-    if (bridge_data_table_select(app, node) || bridge_in_message(node))
+    if (bridge_data_table_choice(app, node) || bridge_in_message(node))
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -5528,7 +5533,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_PLOT && node->kind != CUI_BRIDGE_COMMAND &&
         node->kind != CUI_BRIDGE_VIRTUAL_LIST && node->kind != CUI_BRIDGE_SIDEBAR &&
         node->kind != CUI_BRIDGE_QUESTIONNAIRE && node->kind != CUI_BRIDGE_DOCK &&
-        node->kind != CUI_BRIDGE_SETTINGS)
+        node->kind != CUI_BRIDGE_SETTINGS && node->kind != CUI_BRIDGE_COMBOBOX)
         return CUI_BRIDGE_INVALID_STATE;
     bool fill_parent =
         width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS);
@@ -5543,7 +5548,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     if (node->kind == CUI_BRIDGE_ICON && bridge_icon_node(app, handle.slot))
         return CUI_BRIDGE_INVALID_STATE;
     if ((node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-         node->in_passive_item_content || bridge_in_message(node)) &&
+         node->kind == CUI_BRIDGE_COMBOBOX || node->in_passive_item_content ||
+         bridge_in_message(node)) &&
         (node->visual_width != width || node->visual_height != height))
         cui_invalidate(app->ui);
     node->visual_width = width;
@@ -7211,7 +7217,7 @@ cui_bridge_status cui_bridge_set_selected(cui_bridge_app *app, cui_bridge_node g
         node->kind != CUI_BRIDGE_TREE && node->kind != CUI_BRIDGE_CAROUSEL &&
         node->kind != CUI_BRIDGE_SIDEBAR)
         return CUI_BRIDGE_INVALID_STATE;
-    bool redraw = node->kind == CUI_BRIDGE_SIDEBAR || bridge_data_table_select(app, node) ||
+    bool redraw = node->kind == CUI_BRIDGE_SIDEBAR || bridge_data_table_choice(app, node) ||
                   (node->kind == CUI_BRIDGE_SELECT && bridge_inside_settings(app, node));
     if (!item.slot && !item.generation) {
         if (node->kind == CUI_BRIDGE_CAROUSEL &&
@@ -7327,7 +7333,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
     if (node->kind == CUI_BRIDGE_ATTACHMENT || node->attachment_role || node->dialog_slot_role ||
         node->notification_slot_role || node->sidebar_slot_role ||
         node->kind == CUI_BRIDGE_SIDEBAR || node->dialog || node->data_table ||
-        bridge_data_table_select(app, node) || bridge_data_table_select_item(app, node) ||
+        bridge_data_table_choice(app, node) || bridge_data_table_choice_item(app, node) ||
         bridge_dock_panels_live(node) ||
         (node->parent && bridge_dock_panels_live(&app->nodes[node->parent])) ||
         node->table_content == BRIDGE_TABLE_CONTENT_LIVE || node->in_command_slot ||
@@ -11283,18 +11289,19 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             changed = cui_select(app->ui, node->id, &app->theme, cui_string(node->text),
                                  cui_string(node->detail), scratch->tabs, count, &selected,
                                  &node->choice_popup, options);
-            if (app->data_table_live_cell)
-                app->data_table_select_open |= node->choice_popup.overlay.open;
         } else {
-            cui_combobox_result result = cui_combobox(
+            cui_combobox_result result = cui_combobox_sized_internal(
                 app->ui, node->id, &app->theme, cui_string(node->detail), node->edit, scratch->tabs,
-                count, scratch->filtered, 64, &selected, &node->choice_popup, options);
+                count, scratch->filtered, 64, &selected, &node->choice_popup, options,
+                (cui_size){node->visual_width, node->visual_height});
             changed = result.changed;
             if (result.query_changed)
                 bridge_combobox_change(app, slot, CUI_BRIDGE_COMBOBOX_QUERY_V1);
             if (result.error != CUI_EDIT_OK)
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
         }
+        if (app->data_table_live_cell)
+            app->data_table_choice_open |= node->choice_popup.overlay.open;
         if (changed) {
             for (size_t i = 0; i < count; i++)
                 if (scratch->tabs[i].id == selected)
@@ -13618,7 +13625,7 @@ struct bridge_data_table_live_cell {
     cui_rect visible; /* Relative to the named cell, before window ancestor clipping. */
 };
 
-static bool bridge_data_table_live_select_clipped(cui_bridge_app *app,
+static bool bridge_data_table_live_choice_clipped(cui_bridge_app *app,
                                                   const cui_bridge_node_record *node) {
     const struct bridge_data_table_live_cell *cell = app->data_table_live_cell;
     if (!cell ||
@@ -13634,7 +13641,7 @@ static bool bridge_data_table_live_select_clipped(cui_bridge_app *app,
            y + bounds.h <= visible.y;
 }
 
-static void bridge_suspend_data_table_select(cui_bridge_app *app, cui_overlay *overlay) {
+static void bridge_suspend_data_table_choice(cui_bridge_app *app, cui_overlay *overlay) {
     /* Losing the anchor doesn't restore focus to its old location. Repaint
        after the next layout if the translated trigger became visible again. */
     overlay->open = false;
@@ -13753,7 +13760,7 @@ static void bridge_render_data_table_select(cui_bridge_app *app, cui_bridge_node
                                              cui_string(node->detail), items, count, &selected,
                                              &node->choice_popup, options, size);
     bridge_apply_choice_shadows(app, node, node->id, node->choice_popup.overlay.id);
-    app->data_table_select_open |= node->choice_popup.overlay.open;
+    app->data_table_choice_open |= node->choice_popup.overlay.open;
     if (changed) {
         for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling)
             if (app->nodes[slot].id == selected) {
@@ -13764,16 +13771,16 @@ static void bridge_render_data_table_select(cui_bridge_app *app, cui_bridge_node
     }
 }
 
-static void bridge_finish_data_table_selects(cui_bridge_app *app) {
-    if (!app->data_table_select_open)
+static void bridge_finish_data_table_choices(cui_bridge_app *app) {
+    if (!app->data_table_choice_open)
         return;
-    app->data_table_select_open = false;
+    app->data_table_choice_open = false;
     size_t count;
     const cui_semantic *semantics = cui_semantics(app->ui, &count);
     for (uint32_t slot = 1; slot <= app->max_nodes; ++slot) {
         cui_bridge_node_record *node = &app->nodes[slot];
         cui_overlay *overlay = &node->choice_popup.overlay;
-        if (!node->live || !overlay->open || !bridge_data_table_select(app, node))
+        if (!node->live || !overlay->open || !bridge_data_table_choice(app, node))
             continue;
         const cui_semantic *trigger = NULL;
         bool popup = false;
@@ -13784,10 +13791,10 @@ static void bridge_finish_data_table_selects(cui_bridge_app *app) {
                 popup = true;
         }
         if (!trigger || trigger->disabled || !popup) {
-            bridge_suspend_data_table_select(app, overlay);
+            bridge_suspend_data_table_choice(app, overlay);
             continue;
         }
-        app->data_table_select_open = true;
+        app->data_table_choice_open = true;
         cui_rect bounds = overlay->bounds;
         cui_popup_result next =
             cui_popup_place(trigger->bounds, (cui_size){bounds.w, bounds.h},
@@ -16916,10 +16923,10 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind >= CUI_BRIDGE_DIALOG && node->kind <= CUI_BRIDGE_POPOVER) {
         bridge_render_surface(app, slot, node);
     } else if (bridge_group_kind(node->kind)) {
-        bool clipped =
-            node->kind == CUI_BRIDGE_SELECT && bridge_data_table_live_select_clipped(app, node);
+        bool clipped = bridge_data_table_choice_kind(node->kind) &&
+                       bridge_data_table_live_choice_clipped(app, node);
         if (clipped) {
-            bridge_suspend_data_table_select(app, &node->choice_popup.overlay);
+            bridge_suspend_data_table_choice(app, &node->choice_popup.overlay);
             cui_begin_box(app->ui, 0, (cui_box){.inert = true});
         }
         bridge_render_group(app, slot, node);
@@ -17388,7 +17395,7 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
     }
     if (status == CUI_BRIDGE_OK) {
         bridge_measure_popover_anchors(app);
-        bridge_finish_data_table_selects(app);
+        bridge_finish_data_table_choices(app);
         if (app->tree_transfers && app->frame_error == CUI_BRIDGE_OK)
             bridge_tree_publish_transfers(app);
     }

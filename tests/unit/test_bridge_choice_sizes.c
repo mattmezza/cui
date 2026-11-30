@@ -95,6 +95,16 @@ static void check_choice(cui_bridge_kind kind) {
     step(app);
     check_height(bounds(app, first), legacy_row, kind, CUI_BRIDGE_SIZE_INHERIT);
     check_height(bounds(app, popup ? choice : first), legacy, kind, CUI_BRIDGE_SIZE_INHERIT);
+    if (kind == CUI_BRIDGE_COMBOBOX) {
+        assert(cui_bridge_set_visual_size(app, choice, 360, 26) == CUI_BRIDGE_OK);
+        step(app);
+        assert(bounds(app, choice).width == 360 && bounds(app, choice).height == 26);
+        assert(bounds(app, first).width >= 350);
+        assert(cui_bridge_set_visual_size(app, choice, 0, 0) == CUI_BRIDGE_OK);
+        step(app);
+        assert(bounds(app, choice).width == 280 && bounds(app, choice).height == legacy);
+        assert(bounds(app, first).width <= 280);
+    }
     char copy[64];
     uint32_t required;
     cui_bridge_event_ex event;

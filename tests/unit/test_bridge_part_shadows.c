@@ -411,18 +411,27 @@ static void choice_shadow_bounds(cui_draw_list list, cui_context *ui, cui_id roo
     assert(popup_count == (popup != 0));
 }
 
-static void choice_parts(cui_bridge_kind kind) {
+static void choice_parts(cui_bridge_kind kind, bool keyed) {
     cui_bridge_node choice, table = {0};
-    cui_bridge_app *app = create(kind, &choice);
-    if (kind == CUI_BRIDGE_DATA_TABLE) {
+    cui_bridge_app *app = create(keyed ? CUI_BRIDGE_DATA_TABLE : kind, &choice);
+    if (keyed) {
         table = choice;
         const char *const columns[] = {"Workflow"};
         const char *const cells[] = {"Draft"};
         uint32_t rows[] = {7};
         assert(cui_bridge_data_table_set_keyed(app, table, columns, 1, cells, rows, 1) ==
                CUI_BRIDGE_OK);
-        assert(cui_bridge_data_table_cell_select_create_v1(app, table, 7, 0, "Status", &choice) ==
-               CUI_BRIDGE_OK);
+        if (kind == CUI_BRIDGE_SELECT) {
+            assert(cui_bridge_data_table_cell_select_create_v1(app, table, 7, 0, "Status",
+                                                               &choice) == CUI_BRIDGE_OK);
+        } else {
+            cui_bridge_node cell;
+            assert(cui_bridge_data_table_cell_live_content_create_v1(app, table, 7, 0, "Cell",
+                                                                     &cell) == CUI_BRIDGE_OK);
+            assert(cui_bridge_node_create(app, cell, CUI_BRIDGE_COMBOBOX, "Search", &choice) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, choice, 92, 20) == CUI_BRIDGE_OK);
+        }
     }
     if (kind == CUI_BRIDGE_COMBOBOX)
         assert(cui_bridge_set_text(app, choice, "") == CUI_BRIDGE_OK);
@@ -461,7 +470,7 @@ static void choice_parts(cui_bridge_kind kind) {
     choice_shadow_bounds(render(app, 0), app->ui, root, 0);
     choice_click(app, trigger);
     choice_shadow_bounds(render(app, 0), app->ui, root, popup);
-    if (kind == CUI_BRIDGE_SELECT) {
+    if (kind == CUI_BRIDGE_SELECT && !keyed) {
         /* Model remains open while an invalid viewport skips both boxes. */
         float height = app->height;
         app->height = 4;
@@ -483,7 +492,7 @@ static void choice_parts(cui_bridge_kind kind) {
     if (table.slot) {
         assert(cui_bridge_data_table_set_loading_v1(app, table, 1) == CUI_BRIDGE_OK);
         choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
-        bridge_finish_data_table_selects(app);
+        bridge_finish_data_table_choices(app);
         assert(!node->choice_popup.overlay.open && node->part_shadows && !app->event_count);
         assert(cui_bridge_data_table_set_loading_v1(app, table, 0) == CUI_BRIDGE_OK);
         choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
@@ -521,11 +530,12 @@ static void choice_parts(cui_bridge_kind kind) {
 
 int main(void) {
     text_style_comparison();
-    choice_parts(CUI_BRIDGE_SELECT);
-    choice_parts(CUI_BRIDGE_COMBOBOX);
-    choice_parts(CUI_BRIDGE_MENU);
-    choice_parts(CUI_BRIDGE_DROPDOWN_BUTTON);
-    choice_parts(CUI_BRIDGE_DATA_TABLE);
+    choice_parts(CUI_BRIDGE_SELECT, false);
+    choice_parts(CUI_BRIDGE_COMBOBOX, false);
+    choice_parts(CUI_BRIDGE_MENU, false);
+    choice_parts(CUI_BRIDGE_DROPDOWN_BUTTON, false);
+    choice_parts(CUI_BRIDGE_SELECT, true);
+    choice_parts(CUI_BRIDGE_COMBOBOX, true);
     part_roots();
     group_parts();
     old_root_topology_unchanged();

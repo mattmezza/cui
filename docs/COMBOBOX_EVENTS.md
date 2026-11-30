@@ -51,3 +51,8 @@ python scripts/test_local.py --build-dir build -- -R '^(combobox_events|select_e
 ```
 
 [Private plumbing checkpoint](design/COMBOBOX_EVENTS_SLICE.md) records the implementation boundary. Controlled selection rejection, immediate query observers, confirmation/lifecycle events, multi-selection and foreign request hooks remain deferred. Retained C and the language builders can opt into classifying their queued aggregate query and selection changes. All five language bindings also offer typed post-step handlers with ordinary Change fallback. [Retained ComboBox guide](BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons)
+
+A [keyed DataTable Combobox](CHOICE.md#search-for-a-choice-in-a-keyed-datatable-cell)
+uses the same records. Clipping or loading suspends the editor and preserves
+the last query and selection. The same-frame pane guard discards pending
+input for a field that scrolls fully out of view.

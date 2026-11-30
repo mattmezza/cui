@@ -98,6 +98,8 @@ def generate(name,sources):
         lines += ['#include "cui_message_events.h"']
     if name == "cui_command":
         lines += ['#include "cui_command_events.h"']
+        lines += ['#ifndef CUI_KBD_IMPLEMENTATION', '#define CUI_KBD_IMPLEMENTATION',
+                  '#endif', '#include "cui_kbd.h"']
     if name == "cui_toolbar":
         lines += ['#include "cui_toolbar_events.h"']
     if name == "cui_form":

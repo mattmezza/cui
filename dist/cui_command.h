@@ -111,6 +111,10 @@ bool cui_command(cui_context *, cui_id, const cui_theme *, cui_command_state *,
 #if defined(CUI_COMMAND_IMPLEMENTATION) && defined(CUI_COMMAND_DECLARATIONS_READY) && !defined(CUI_COMMAND_IMPLEMENTATION_ONCE)
 #define CUI_COMMAND_IMPLEMENTATION_ONCE
 #include "cui_command_events.h"
+#ifndef CUI_KBD_IMPLEMENTATION
+#define CUI_KBD_IMPLEMENTATION
+#endif
+#include "cui_kbd.h"
 /* src/base/cui_command.c */
 /* SPDX-License-Identifier: MIT */
 /* SPDX-License-Identifier: MIT */

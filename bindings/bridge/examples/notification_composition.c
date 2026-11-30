@@ -38,9 +38,10 @@ static void press(cui_bridge_app *app, cui_bridge_node node) {
 
 static cui_bridge_status next_notice(cui_bridge_app *app, cui_bridge_notification_v1 *event) {
     const uint64_t mask = CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
-                          CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2;
+                          CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 |
+                          CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1;
     cui_bridge_collection_notification_v1 record;
-    char text[1]; /* All controls in this example publish text-free records. */
+    char text[4097];
     uint32_t required_text, required_selection;
     cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
         app, sizeof record, mask, &record, text, sizeof text, &required_text, NULL, 0,
@@ -57,7 +58,16 @@ static bool same_node(cui_bridge_node a, cui_bridge_node b) {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node heading, card, review, archive;
+    cui_bridge_node format, reviewer;
 } workspace;
+
+static void show_choice(workspace *view, const char *label, cui_bridge_node item) {
+    char value[32], summary[64];
+    uint32_t required;
+    check(cui_bridge_get_text(view->app, item, value, sizeof value, &required));
+    snprintf(summary, sizeof summary, "%s: %s", label, value);
+    check(cui_bridge_set_text(view->app, view->heading, summary));
+}
 
 static cui_bridge_status update_workspace(void *user) {
     workspace *view = user;
@@ -70,6 +80,13 @@ static cui_bridge_status update_workspace(void *user) {
             check(cui_bridge_set_text(view->app, view->heading, "Draft archived"));
             check(cui_bridge_set_open(view->app, view->card, 0));
         }
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
+            same_node(event.node, view->format))
+            show_choice(view, "Export format", event.payload.selected);
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
+            event.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1 &&
+            same_node(event.node, view->reviewer))
+            show_choice(view, "Assigned reviewer", event.payload.combobox.selected);
         if (!same_node(event.node, view->card))
             continue;
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION &&
@@ -168,6 +185,14 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_detail_text(app, summary, "Ready to publish."));
     cui_bridge_node rating = child(app, checks, CUI_BRIDGE_RATING, "rating", "Rate this draft");
     check(cui_bridge_set_total(app, rating, 3));
+    cui_bridge_node format = child(app, details, CUI_BRIDGE_SELECT, "format", "Export format");
+    cui_bridge_node pdf = child(app, format, CUI_BRIDGE_ITEM, "pdf", "PDF");
+    (void)child(app, format, CUI_BRIDGE_ITEM, "csv", "CSV");
+    check(cui_bridge_set_selected(app, format, pdf));
+    cui_bridge_node reviewer = child(app, details, CUI_BRIDGE_COMBOBOX, "reviewer", NULL);
+    check(cui_bridge_set_detail_text(app, reviewer, "Find a reviewer"));
+    (void)child(app, reviewer, CUI_BRIDGE_ITEM, "ada", "Ada");
+    (void)child(app, reviewer, CUI_BRIDGE_ITEM, "mae", "Mae");
     check(cui_bridge_set_gap(app, actions, 6));
     cui_bridge_node review = child(app, actions, CUI_BRIDGE_BUTTON, "review", "Review");
     check(cui_bridge_set_button_variant(app, review, CUI_BRIDGE_BUTTON_PRIMARY));
@@ -176,8 +201,8 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_notification_set_close_activation_v1(app, card, 1));
     check(cui_bridge_set_open(app, card, 1));
+    workspace view = {app, heading, card, review, archive, format, reviewer};
     if (font) {
-        workspace view = {app, heading, card, review, archive};
         status = cui_bridge_run(app, update_workspace, &view);
         cui_bridge_destroy(app);
         if (status != CUI_BRIDGE_CLOSED)
@@ -226,6 +251,16 @@ int main(int argc, char **argv) {
         !open)
         exit(1);
     puts("Draft rated 2 of 3");
+    press(app, reviewer);
+    check(cui_bridge_queue_text(app, "Ma"));
+    check(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+    check(cui_bridge_step(app, .016f));
+    check(update_workspace(&view));
+    char heading_text[64];
+    check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
+    if (strcmp(heading_text, "Assigned reviewer: Mae"))
+        exit(1);
+
     check(cui_bridge_set_open(app, card, 0));
     check(cui_bridge_step(app, .4f));
     check(next_notice(app, &change));

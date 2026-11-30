@@ -410,7 +410,11 @@ subsets keep their compatibility checks and documented limitations.
    its icon. Retained C and all five builders can query eligibility for
    Alert, GroupBox, Collapsible and Rating descendants. The runnable reports
    examples apply typed Rating changes and leave the card open. Shared
-   providers with the original slot factory keep their original kinds.
+   providers with the original slot factory keep their original kinds. Retained
+   C also mounts fitted Select and Combobox lists in both slots. The Reports
+   example assigns a reviewer through the ordinary typed queue and leaves
+   the card open. Headless C covers Escape, outside focus and closing the
+   card with an open list.
    [Notification composition](docs/NOTIFICATION_COMPOSITION.md)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.

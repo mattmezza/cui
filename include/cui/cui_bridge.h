@@ -2526,14 +2526,16 @@ enum { CUI_BRIDGE_NOTIFICATION_BODY_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1 =
  * complete body (ACTIONS). One of each is allowed. ACTIONS and the single
  * Button factory share one position. The bridge copies the key and owns the
  * slot and descendants. Errors leave out_slot unchanged. Closing the card
- * preserves the slots. Children use their normal events and styling. See
- * NOTIFICATION_COMPOSITION.md for supported inline descendants and layout. */
+ * preserves the slots. Children use their normal events and styling.
+ * Select and Combobox use nonmodal lists fitted to their triggers. See
+ * NOTIFICATION_COMPOSITION.md for descendant and layout rules. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t role, const char *key_utf8,
     cui_bridge_node *out_slot);
 /* Query structural eligibility as a descendant of either Notification slot.
  * Returns 1 for an eligible cui_bridge_kind and 0 otherwise. Ordinary parent,
- * factory and capacity rules still apply. No app or thread affinity is needed. */
+ * factory and capacity rules still apply. Item eligibility covers leaf
+ * options under Select and Combobox. No app or thread affinity is needed. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind);
 /* Configure the next opening of an in-app Notification. 0 is persistent
  * (the default) and 1 opts into five seconds of unpaused visible time after

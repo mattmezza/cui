@@ -98,10 +98,47 @@ class NotificationComposition(unittest.TestCase):
             self.assertTrue(card.is_open())
             self.assertEqual(app.dispatch(), 0)
 
+    def test_choices_share_the_existing_slot_and_typed_callbacks(self):
+        events = []
+        pdf = cui.item("pdf", "PDF")
+        csv = cui.item("csv", "CSV")
+        export = cui.select("format", "Export format").children(pdf, csv)
+        export.select(pdf).on_selection_change(events.append)
+        robin = cui.item("robin", "Robin")
+        combo = cui.combobox("reviewer").detail("Find reviewer").children(
+            cui.item("alex", "Alex"), robin
+        ).on_combobox_change(events.append)
+        body = cui.notification_slot("body", "body").children(export)
+        actions = cui.notification_slot("actions", "actions").children(combo)
+        card = cui.notification("card", "Report ready").children(body, actions).open()
+        with cui.App(width=300, height=460) as app:
+            for widget in (export, combo, pdf):
+                self.assertTrue(app.supports_notification_slot_kind(widget.kind))
+            app.mount(cui.column().children(card))
+            app.step(.4)
+            app.step()
+            click(app, export)
+            click(app, csv)
+            click(app, combo)
+            app.queue_text("Rob")
+            app.step()
+            app.queue_key("down", "enter")
+            app.step()
+            self.assertEqual(events, [])
+            self.assertEqual(app.dispatch(), 3, events)
+            selection, query, reviewer = events
+            self.assertEqual((selection.node, selection.selected_node), (export, csv))
+            self.assertEqual((query.node, query.reason, query.query), (combo, "query", "Rob"))
+            self.assertEqual((reviewer.reason, reviewer.selected_node, reviewer.query),
+                             ("selection", robin, "Rob"))
+            self.assertTrue(card.is_open())
+            self.assertEqual(app.dispatch(), 0)
+
     def check_original_slot_provider(self, app):
         self.assertTrue(app.supports_notification_slots())
         self.assertTrue(app.supports_notification_slot_kind("checkbox"))
-        self.assertFalse(app.supports_notification_slot_kind("rating"))
+        for kind in ("rating", "select", "combobox", "item"):
+            self.assertFalse(app.supports_notification_slot_kind(kind))
         rating = cui.rating("rating")
         body = cui.notification_slot("body", "body").children(rating)
         root = cui.column().children(cui.notification("card").children(body))

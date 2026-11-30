@@ -1427,9 +1427,9 @@ For retained Notification composition in C, probe
 and Actions columns for ordinary inline controls. Use the single Button or
 the Actions column for the action position. Child events retain their own
 targets. In retained C, probe `cui_bridge_notification_slot_supports_kind_v1`
-before using Alert, GroupBox, Collapsible or Rating in a slot with a shared
-provider. The query reports eligible kinds. Normal parent and factory
-rules still apply. Python, JavaScript and TypeScript probe
+before adding Alert, GroupBox, Collapsible, Rating, Select or Combobox with a
+shared provider. Items under Select and Combobox are leaf options. The lists
+fit their triggers, are nonmodal and use the ordinary choice events. Python, JavaScript and TypeScript probe
 `app.supports_notification_slots()` and attach `notification_slot(key, role)`
 with `notice.children(...)` before mounting. Go uses
 `app.SupportsNotificationSlots()` and `cui.NotificationSlot(key, role)` in

@@ -3298,6 +3298,17 @@
           "scope": "Retained C and all five language builders admit Alert, GroupBox, Collapsible and Rating in the named slots and query structural eligibility. Headless tests cover narrow geometry, touch disclosure, typed Rating delivery, disabled and omitted controls, ownership and portal rejection. Python, Node, Go and Rust preserve the original allowed kinds with an older slot provider."
         },
         {
+          "name": "retained Notification Select and Combobox in named slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "bindings/python/test_notification_composition.py",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Retained C and Python use ordinary Select and Combobox builders in Body and Actions with a compatible provider. Focused headless tests cover fitted nonmodal placement, touch selection, typed callbacks or poll records, Escape, outside focus, disabled or omitted triggers, delayed IME and reopening. No new gallery, platform accessibility or other binding verification is recorded for these choices."
+        },
+        {
           "name": "retained Notification card shadow target in C and language builders",
           "status": "tested",
           "evidence": [

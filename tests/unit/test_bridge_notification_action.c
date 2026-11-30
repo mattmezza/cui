@@ -520,6 +520,200 @@ static void expanded_slot_content(void) {
     cui_bridge_destroy(app);
 }
 
+static void choice_key(cui_bridge_app *app, cui_bridge_key key) {
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, key, 0, 0) == CUI_BRIDGE_OK);
+}
+
+static void expect_choice_notice(cui_bridge_app *app, cui_bridge_node node, uint32_t payload,
+                                 uint32_t reason, cui_bridge_node selected, const char *text) {
+    cui_bridge_notification_v1 event;
+    char value[64];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(
+               app, sizeof event, CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1,
+               &event, value, sizeof value, &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.payload_kind == payload &&
+           event.node.slot == node.slot && event.node.generation == node.generation);
+    cui_bridge_node item = event.payload.selected;
+    if (payload == CUI_BRIDGE_PAYLOAD_COMBOBOX) {
+        assert(event.payload.combobox.reason == reason);
+        item = event.payload.combobox.selected;
+    }
+    assert(item.slot == selected.slot && item.generation == selected.generation);
+    if (strcmp(value, text))
+        fprintf(stderr, "Choice payload %u/%u: expected '%s', got '%s'\n", payload, reason, text,
+                value);
+    assert(!strcmp(value, text) && required == strlen(text) + 1);
+}
+
+static void notification_choices(void) {
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_SELECT));
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_COMBOBOX));
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_ITEM));
+    cui_bridge_app *app = create(20);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node outside = add(app, root, CUI_BRIDGE_BUTTON, "outside", "Reports");
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "ready", "Review ready");
+    cui_bridge_node body = add_slot(app, note, CUI_BRIDGE_NOTIFICATION_BODY_V1, "body");
+    cui_bridge_node details = add(app, body, CUI_BRIDGE_COLLAPSIBLE, "details", "Details");
+    cui_bridge_node select = add(app, details, CUI_BRIDGE_SELECT, "format", "Report format");
+    assert(cui_bridge_set_detail_text(app, select, "Choose a format") == CUI_BRIDGE_OK);
+    cui_bridge_node pdf = add(app, select, CUI_BRIDGE_ITEM, "pdf", "PDF");
+    cui_bridge_node csv = add(app, select, CUI_BRIDGE_ITEM, "csv", "CSV");
+    cui_bridge_node actions = add_slot(app, note, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "actions");
+    cui_bridge_node combo = add(app, actions, CUI_BRIDGE_COMBOBOX, "reviewer", NULL);
+    assert(cui_bridge_set_detail_text(app, combo, "Find a reviewer") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, combo, 320, 0) == CUI_BRIDGE_OK);
+    (void)add(app, combo, CUI_BRIDGE_ITEM, "alex", "Alex");
+    cui_bridge_node robin = add(app, combo, CUI_BRIDGE_ITEM, "robin", "Robin");
+    cui_bridge_node rejected = {78, 66};
+    assert(cui_bridge_node_create(app, body, CUI_BRIDGE_ITEM, "orphan", &rejected) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(rejected.slot == 78 && rejected.generation == 66);
+    assert(cui_bridge_set_selected(app, select, pdf) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, details, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    const cui_id close_id = part(app, note, CUI_NOTIFICATION_PART_CLOSE);
+    const cui_rect close = cui_bounds(app->ui, close_id);
+    const cui_rect trigger = cui_bounds(app->ui, id(app, select));
+    const cui_rect query = cui_bounds(app->ui, id(app, combo));
+    assert(trigger.w > 0 && trigger.x + trigger.w <= close.x);
+    assert(query.w > 0 && query.x + query.w <= close.x);
+    cui_overlay *select_popup = &app->nodes[select.slot].choice_popup.overlay;
+    cui_overlay *combo_popup = &app->nodes[combo.slot].choice_popup.overlay;
+
+    tap(app, id(app, select), CUI_POINTER_TOUCH);
+    step(app);
+    assert(open(app, note) && select_popup->open && !select_popup->modal);
+    assert(select_popup->bounds.w == trigger.w);
+    tap(app, id(app, csv), CUI_POINTER_TOUCH);
+    step(app);
+    assert(open(app, note) && !select_popup->open && cui_focused(app->ui) == id(app, select));
+    expect_choice_notice(app, select, CUI_BRIDGE_PAYLOAD_SELECTION, 0, csv, "");
+    expect_empty(app);
+
+    choice_key(app, CUI_BRIDGE_KEY_DOWN_ARROW);
+    step(app);
+    assert(select_popup->open);
+    choice_key(app, CUI_BRIDGE_KEY_ESCAPE);
+    step(app);
+    assert(!select_popup->open && cui_focused(app->ui) == id(app, select));
+    expect_empty(app);
+
+    tap(app, id(app, select), CUI_POINTER_MOUSE);
+    step(app);
+    assert(select_popup->open);
+    tap(app, id(app, outside), CUI_POINTER_MOUSE);
+    tap(app, id(app, pdf), CUI_POINTER_MOUSE);
+    step(app);
+    assert(!select_popup->open && open(app, note));
+    expect_event(app, outside, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+
+    tap(app, id(app, combo), CUI_POINTER_MOUSE);
+    step(app);
+    assert(combo_popup->open && combo_popup->bounds.w == query.w);
+    assert(cui_bridge_queue_text(app, "Rob") == CUI_BRIDGE_OK);
+    step(app);
+    expect_choice_notice(app, combo, CUI_BRIDGE_PAYLOAD_COMBOBOX, CUI_BRIDGE_COMBOBOX_QUERY_V1,
+                         (cui_bridge_node){0}, "Rob");
+    assert(combo_popup->open);
+    choice_key(app, CUI_BRIDGE_KEY_ENTER);
+    step(app);
+    expect_choice_notice(app, combo, CUI_BRIDGE_PAYLOAD_COMBOBOX, CUI_BRIDGE_COMBOBOX_SELECTION_V1,
+                         robin, "Rob");
+    assert(open(app, note) && !combo_popup->open);
+    expect_empty(app);
+
+    tap(app, id(app, combo), CUI_POINTER_MOUSE);
+    step(app);
+    assert(combo_popup->open);
+    tap(app, id(app, outside), CUI_POINTER_MOUSE);
+    step(app);
+    assert(!combo_popup->open && cui_focused(app->ui) == id(app, outside));
+    expect_event(app, outside, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+
+    tap(app, id(app, combo), CUI_POINTER_MOUSE);
+    step(app);
+    cui_id combo_id = id(app, combo);
+    cui_text_input_state input;
+    assert(cui_get_text_input_config(app->ui, &input) && input.owner == combo_id);
+    const uint64_t generation = input.generation;
+    assert(cui_queue_text_input_event_v1(
+        app->ui, generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = combo_id}));
+    step(app);
+    assert(app->nodes[combo.slot].choice_popup.query_behavior.composition &&
+           app->nodes[combo.slot].choice_popup.query_behavior.composition->active);
+    const cui_event commit = {.type = CUI_EVENT_COMPOSITION_COMMIT,
+                              .composition_target = combo_id,
+                              .text_data = "stale",
+                              .text_length = 5};
+    tap(app, close_id, CUI_POINTER_TOUCH);
+    step(app);
+    assert(!open(app, note) && !combo_popup->open);
+    assert(!cui_queue_text_input_event_v1(app->ui, generation, commit));
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    char query_text[16];
+    uint32_t query_size;
+    assert(cui_bridge_get_text(app, combo, query_text, sizeof query_text, &query_size) ==
+           CUI_BRIDGE_OK);
+    assert(query_size == sizeof "Rob" && !strcmp(query_text, "Rob"));
+
+    tap(app, id(app, select), CUI_POINTER_MOUSE);
+    step(app);
+    assert(select_popup->open);
+    tap(app, id(app, pdf), CUI_POINTER_MOUSE);
+    assert(cui_bridge_set_open(app, details, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!select_popup->open && cui_bounds(app->ui, id(app, select)).w == 0);
+    expect_empty(app);
+    assert(cui_bridge_set_open(app, details, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(!select_popup->open);
+
+    tap(app, id(app, select), CUI_POINTER_MOUSE);
+    step(app);
+    assert(select_popup->open);
+    tap(app, id(app, pdf), CUI_POINTER_MOUSE);
+    assert(cui_bridge_set_disabled(app, body, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!select_popup->open);
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, body, 0) == CUI_BRIDGE_OK);
+    step(app);
+    tap(app, id(app, select), CUI_POINTER_MOUSE);
+    step(app);
+    assert(select_popup->open);
+    tap(app, close_id, CUI_POINTER_TOUCH);
+    step(app);
+    assert(!open(app, note) && !select_popup->open);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(!select_popup->open && !combo_popup->open);
+    cui_bridge_node chosen;
+    assert(cui_bridge_get_selected(app, select, &chosen) == CUI_BRIDGE_OK &&
+           chosen.slot == csv.slot);
+    assert(cui_bridge_get_selected(app, combo, &chosen) == CUI_BRIDGE_OK &&
+           chosen.slot == robin.slot);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void check_shadow_target(cui_bridge_app *app, cui_bridge_node note) {
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
     cui_bridge_shadow_target_info_v1 info;
@@ -1300,6 +1494,7 @@ int main(void) {
     slot_ownership();
     render_slots();
     expanded_slot_content();
+    notification_choices();
     card_shadows(false);
     card_shadows(true);
     hidden_card_shadow();

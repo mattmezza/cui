@@ -2479,6 +2479,25 @@ float cui_core_definite_column_inner_width(cui_context *ui) {
         cui_core_open_element_width(ui->clay, parent, ui->clay->openLayoutElementStack.length - 1);
     return fmaxf(0, outer - cui_core_layout_padding_x(layout));
 }
+float cui_core_inherited_width_limit(cui_context *ui) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded)
+        return 0;
+    cui_core_select_context(ui);
+    float inset = 0, limit = INFINITY;
+    for (int32_t i = ui->clay->openLayoutElementStack.length - 1; i > 0; --i) {
+        int32_t element_index = Clay__int32_tArray_GetValue(&ui->clay->openLayoutElementStack, i);
+        const Clay_LayoutElement *element =
+            Clay_LayoutElementArray_Get(&ui->clay->layoutElements, element_index);
+        inset += cui_core_layout_padding_x(&element->config.layout);
+        float outer = cui_core_open_element_width(ui->clay, element, i);
+        if (outer > 0)
+            limit = fminf(limit, fmaxf(1, outer - inset));
+        if (element->config.floating.attachTo != CLAY_ATTACH_TO_NONE)
+            break;
+    }
+    return isfinite(limit) ? limit : 0;
+}
 static void cui_core_begin_box(cui_context *ui, cui_id id, cui_box b, const cui_rect *portal,
                                int16_t layer, bool absolute) {
     if (!cui_core_active(ui))

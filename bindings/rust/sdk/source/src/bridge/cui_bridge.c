@@ -18,6 +18,7 @@
 #include "../components/cui_settings_appearance_internal.h"
 #include "../components/cui_status_internal.h"
 #include "../components/cui_tree_paint_internal.h"
+#include "../core/cui_column_width_internal.h"
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_text_paint_internal.h"
@@ -949,8 +950,8 @@ static void bridge_suspend_bounded_choice(cui_bridge_app *app, cui_overlay *over
     cui_invalidate(app->ui);
 }
 
-static void bridge_sidebar_prepare_menu(cui_bridge_app *app, cui_bridge_node_record *menu) {
-    cui_overlay *overlay = &menu->choice_popup.overlay;
+static void bridge_prepare_inline_popup(cui_bridge_app *app, cui_bridge_node_record *node) {
+    cui_overlay *overlay = &node->choice_popup.overlay;
     overlay->modal = false;
     overlay->dismiss_on_outside = false;
     if (!overlay->open || !overlay->has_bounds)
@@ -961,7 +962,7 @@ static void bridge_sidebar_prepare_menu(cui_bridge_app *app, cui_bridge_node_rec
     for (size_t i = 0; i < count; ++i) {
         const cui_event *event = &events[i];
         if (event->type != CUI_EVENT_POINTER_DOWN || cui_event_consumed(app->ui, i) ||
-            cui_event_target(app->ui, i) == menu->id)
+            cui_event_target(app->ui, i) == node->id)
             continue;
         if (event->x < bounds.x || event->x >= bounds.x + bounds.w || event->y < bounds.y ||
             event->y >= bounds.y + bounds.h) {
@@ -1039,6 +1040,16 @@ static bool bridge_description_choice(const cui_bridge_node_record *node) {
            node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE;
 }
 
+static bool bridge_notification_choice(const cui_bridge_app *app,
+                                       const cui_bridge_node_record *node) {
+    if (!bridge_bounded_choice_kind(node->kind))
+        return false;
+    for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent)
+        if (app->nodes[ancestor].notification_slot_role)
+            return true;
+    return false;
+}
+
 static bool bridge_passive_content_kind(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_ROW:
@@ -1091,6 +1102,9 @@ uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     case CUI_BRIDGE_GROUP_BOX:
     case CUI_BRIDGE_COLLAPSIBLE:
     case CUI_BRIDGE_RATING:
+    case CUI_BRIDGE_SELECT:
+    case CUI_BRIDGE_COMBOBOX:
+    case CUI_BRIDGE_ITEM:
         return 1;
     default:
         return bridge_passive_content_kind(kind);
@@ -3186,7 +3200,10 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         if (sidebar_descendant && p->kind == CUI_BRIDGE_ITEM)
             return CUI_BRIDGE_INVALID_STATE; /* Pinned Menu Items are command leaves. */
         sidebar_descendant |= sidebar_item_parent || p->kind == CUI_BRIDGE_SIDEBAR;
-        if (notification_descendant && !cui_bridge_notification_slot_supports_kind_v1(kind))
+        if (notification_descendant &&
+            (!cui_bridge_notification_slot_supports_kind_v1(kind) ||
+             (kind == CUI_BRIDGE_ITEM && !bridge_bounded_choice_kind(p->kind)) ||
+             p->kind == CUI_BRIDGE_ITEM))
             return CUI_BRIDGE_INVALID_STATE;
     }
     if (before) {
@@ -11873,7 +11890,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         } else {
             uint8_t sidebar_role = bridge_sidebar_slot_role(app, node);
             if (sidebar_role)
-                bridge_sidebar_prepare_menu(app, node);
+                bridge_prepare_inline_popup(app, node);
             changed = cui_menu_events(
                           app->ui, node->id, &app->theme, cui_string(node->text), scratch->tabs,
                           count, &selected, &node->choice_popup,
@@ -11978,23 +11995,46 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                                             .dt = .016f,
                                             .design_size = (cui_design_size)node->size,
                                             .scrollbar_style = node->scrollbar_style};
+        cui_size trigger_size = {node->visual_width, node->visual_height};
+        const bool notification_choice = app->notification_slot_width > 0;
+        if (notification_choice) {
+            options.disabled |= app->notification_slot_ending;
+            cui_overlay *overlay = &node->choice_popup.overlay;
+            if (overlay->open &&
+                (options.disabled || !cui_core_previous_pointer_region(app->ui, node->id)))
+                bridge_suspend_bounded_choice(app, overlay);
+            bridge_prepare_inline_popup(app, node);
+            float limit = cui_core_inherited_width_limit(app->ui);
+            float width = limit > 0 ? fminf(limit, app->notification_slot_width)
+                                    : app->notification_slot_width;
+            trigger_size.width = trigger_size.width > 0 ? fminf(trigger_size.width, width) : width;
+            options.width = trigger_size.width;
+            if (node->kind == CUI_BRIDGE_SELECT) {
+                cui_design_metrics design;
+                trigger_size.height = options.design_size != CUI_DESIGN_INHERIT &&
+                                              cui_design_measure(options.design_size,
+                                                                 app->theme.font_size / 16, &design)
+                                          ? design.control_height
+                                          : app->theme.control_height;
+            }
+        }
         bool changed = false;
         if (node->kind == CUI_BRIDGE_SELECT) {
-            changed = cui_select(app->ui, node->id, &app->theme, cui_string(node->text),
-                                 cui_string(node->detail), scratch->tabs, count, &selected,
-                                 &node->choice_popup, options);
+            changed = cui_select_sized_internal(
+                app->ui, node->id, &app->theme, cui_string(node->text), cui_string(node->detail),
+                scratch->tabs, count, &selected, &node->choice_popup, options, trigger_size);
         } else {
             cui_combobox_result result = cui_combobox_sized_internal(
                 app->ui, node->id, &app->theme, cui_string(node->detail), node->edit, scratch->tabs,
                 count, scratch->filtered, 64, &selected, &node->choice_popup, options,
-                (cui_size){node->visual_width, node->visual_height});
+                trigger_size);
             changed = result.changed;
             if (result.query_changed)
                 bridge_combobox_change(app, slot, CUI_BRIDGE_COMBOBOX_QUERY_V1);
             if (result.error != CUI_EDIT_OK)
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
         }
-        if (app->data_table_live_cell || bridge_description_choice(node))
+        if (app->data_table_live_cell || bridge_description_choice(node) || notification_choice)
             app->bounded_choice_open |= node->choice_popup.overlay.open;
         if (changed) {
             for (size_t i = 0; i < count; i++)
@@ -14593,8 +14633,9 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
             continue;
         uint8_t sidebar_role =
             node->kind == CUI_BRIDGE_MENU ? bridge_sidebar_slot_role(app, node) : 0;
+        bool notification_choice = bridge_notification_choice(app, node);
         if (!sidebar_role && !bridge_data_table_choice(app, node) &&
-            !bridge_description_choice(node))
+            !bridge_description_choice(node) && !notification_choice)
             continue;
         const cui_semantic *trigger = NULL;
         bool popup = false;
@@ -14605,7 +14646,8 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
                 popup = true;
         }
         if (!trigger || trigger->disabled || !popup ||
-            (sidebar_role && !cui_core_previous_pointer_region(app->ui, node->id))) {
+            ((sidebar_role || notification_choice) &&
+             !cui_core_previous_pointer_region(app->ui, node->id))) {
             bridge_suspend_bounded_choice(app, overlay);
             continue;
         }
@@ -16727,7 +16769,12 @@ static void bridge_render_notification_slot(cui_bridge_node_record *card, uint32
         bridge_render_button(app, slot, child, (cui_size){.width = width}, disabled, NULL);
     } else {
         bool previous = app->render_disabled;
+        float previous_width = app->notification_slot_width;
+        bool previous_ending = app->notification_slot_ending;
+        const cui_notification_entry *entry = bridge_notification_entry(app, card->id);
         app->render_disabled = previous || disabled;
+        app->notification_slot_width = width;
+        app->notification_slot_ending = entry && entry->phase == CUI_NOTIFICATION_ENDING;
         cui_begin_box(
             app->ui, child->id,
             (cui_box){.width = width, .fixed_width = true, .gap = child->gap, .inert = disabled});
@@ -16737,6 +16784,8 @@ static void bridge_render_notification_slot(cui_bridge_node_record *card, uint32
             bridge_render_node(app, at);
         cui_end_box(app->ui);
         app->render_disabled = previous;
+        app->notification_slot_width = previous_width;
+        app->notification_slot_ending = previous_ending;
     }
     bridge_apply_shadows(app, child);
 }

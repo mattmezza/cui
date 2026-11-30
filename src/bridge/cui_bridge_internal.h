@@ -344,6 +344,8 @@ struct cui_bridge_app {
     bool stepping, closed;
     bool running, run_dispatching, destroy_requested;
     bool responsive_notifications;
+    float notification_slot_width;
+    bool notification_slot_ending;
     float width, height;
     double now_seconds;
     cui_notification_state *notifications;

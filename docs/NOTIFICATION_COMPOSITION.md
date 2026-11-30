@@ -8,16 +8,17 @@ display several actions without crowding its separate Close target.
 
 The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
 shows a status label, a Pin checkbox and separate Review and Archive Buttons.
-A details panel contains an information alert and a three-star rating. The
-example runs headlessly, activates Review, rates the draft while the card
-stays open, and verifies its eventual close. On an SDL-enabled build, run
+The Body has an export format Select. A details panel contains an information
+alert, a three-star rating and a searchable reviewer Combobox. The headless
+example activates Review, rates the draft, assigns a reviewer and verifies
+the card's eventual close. On an SDL-enabled build, run
 `build/bridge_notification_composition_example --native FONT_PATH` for the
 interactive window.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_NATIVE=OFF -DCUI_BUILD_BRIDGE=ON
 cmake --build build --target bridge_notification_composition_example
-python scripts/test_local.py --build-dir build -R '^bridge_notification_composition_example$'
+python scripts/test_local.py --build-dir build -- -R '^bridge_notification_composition_example$'
 ```
 
 ## Mount, style and handle events
@@ -48,8 +49,9 @@ for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. The controlled Slider model requires Row/Column ancestry.
-Independently managed surfaces such as other Notifications, Dialogs and
-popup controls require their own placement and focus contracts.
+The current provider also admits Select and Combobox. Their Item children
+are leaf options. Independently managed surfaces such as other Notifications
+and Dialogs need their own placement and focus scopes.
 
 Use GroupBox to label a group of related controls and Collapsible to
 show details on demand. Children of a closed Collapsible keep their state
@@ -65,6 +67,37 @@ An independent owner Close arrives after the existing exit phase. A disabled
 slot makes its children inert. A pointer click over an inert slot can still
 activate the card body. A child can also be disabled through its usual control
 API. In a timed card, focusing a slot control pauses the timer.
+
+## Choose a format or reviewer
+
+Create a `CUI_BRIDGE_SELECT` or `CUI_BRIDGE_COMBOBOX` under Body or Actions,
+directly or inside a container such as GroupBox or Collapsible. Create one
+`CUI_BRIDGE_ITEM` per option with the choice as its parent. Use the normal
+`cui_bridge_set_selected` to set an initial option. A Select fills its
+column's available width. A Combobox fills the same space by default and
+can request a narrower width with `cui_bridge_set_visual_size`.
+
+The list matches the trigger width and uses the host viewport for placement,
+so it can extend below or above the card. It is nonmodal. Escape closes the
+list and returns focus to the trigger. An outside press can close the list
+while still reaching its own target, including the card's Close control.
+An outside press retires the previous list before it processes option input
+in that submission. Disabling or hiding the trigger also retires the list. Closing the card also
+retires the list while preserving the selection and draft query for reopening.
+
+Read `CUI_BRIDGE_VALUE_SELECTION_V1` and `CUI_BRIDGE_VALUE_COMBOBOX_V1` in
+the ordinary value poll or the matching wide collection poll. The Select
+record carries the selected Item handle. Combobox distinguishes a query edit
+from a selection and copies the current query with both. Choosing an Item
+keeps the typed query and leaves the card open. See the Reports workspace
+for an example that updates the heading from the selected reviewer.
+[Choice notification contract](BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons)
+[Runnable C example](../bindings/bridge/examples/notification_composition.c)
+
+In Python, check `app.supports_notification_slot_kind(widget.kind)` for the
+choices and Items. Mount them using the existing `notification_slot`,
+`select` and `combobox` builders. The same `on_selection_change` and
+`on_combobox_change` handlers run when the app dispatches after its step.
 
 ## Observe activation and completed close in retained C
 

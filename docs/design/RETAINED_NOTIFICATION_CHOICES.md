@@ -10,11 +10,17 @@ Extend the existing capability query and the slot's descendant allowlist. Admit
 Items only under these two choice kinds. Keep existing parent, depth, option
 capacity and stale-handle checks. No new state-ownership or input-dispatch model
 is required. The existing bridge queue keeps its ordering and lifetime rules.
-Bindings keep their existing allowlists until they expose this scope themselves.
+Providers with the optional query supply their actual allowlist at runtime.
+Python, Node, Go and Rust already forward this query for ordinary builders.
+Headless Python tests cover mounting both controls, selection and query
+callbacks, and capability fallback. The new choice flows in other bindings
+remain unverified.
 
 Use the existing fitted presenters and inline popup outside-press policy.
 Escape and selection take their usual within-popup routes. On outside press,
-close without overriding the receiving control's focus. A completed layout
+close without overriding the receiving control's focus. As in pinned Sidebar
+menus, an outside press retires the previous list before reducing its inputs
+for that submission. A completed layout
 retires the popup if its trigger is disabled, clipped or omitted. Suppress
 popup input while a card is ending and preserve the last selection and draft
 query for reuse. The normal Core text-input session gates delayed IME commits

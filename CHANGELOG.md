@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained Notification Body and Actions slots accept Select and Combobox.
+  Their lists fit the trigger and let the card Close and surrounding controls
+  receive input. The C Reports example assigns a reviewer from the card.
+
 - Retained C Chart can emit copied typed datum activations for mouse, pen
   and touch. The dashboard shows a summary for the chosen day or flow stage.
 

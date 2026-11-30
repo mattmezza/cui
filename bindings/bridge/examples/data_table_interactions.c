@@ -25,7 +25,8 @@ typedef struct {
 } inbox;
 
 static const char *message_cell(const inbox *view, unsigned row, unsigned column) {
-    return row == 2 && column == 1 ? view->saved_workflow : messages[row][column];
+    return row == (view->cell_layout ? 1u : 2u) && column == 1 ? view->saved_workflow
+                                                               : messages[row][column];
 }
 
 static cui_bridge_status show_rows(inbox *view, unsigned column, unsigned direction) {
@@ -89,7 +90,7 @@ static cui_bridge_status save_workflow(inbox *view, cui_bridge_node control, con
     if (status != CUI_BRIDGE_OK)
         return status;
     if (table.slot != view->table.slot || table.generation != view->table.generation ||
-        row != keys[2] || column != 1)
+        row != keys[view->cell_layout ? 1 : 2] || column != 1)
         return CUI_BRIDGE_OK;
     if (needed > sizeof view->saved_workflow)
         return cui_bridge_set_text(view->app, view->status,
@@ -111,7 +112,7 @@ static cui_bridge_status after_frame(void *user) {
     uint32_t needed, group_needed;
     const uint32_t mask =
         notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
-        (view->checked_workflow ? CUI_BRIDGE_VALUE_SELECTION_V1 : 0) |
+        (view->checked_workflow || view->cell_layout ? CUI_BRIDGE_VALUE_SELECTION_V1 : 0) |
         (view->custom_content || view->cell_layout ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1
                                                    : 0) |
         (view->custom_content ? CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 : 0);
@@ -247,12 +248,9 @@ static cui_bridge_status after_frame(void *user) {
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
 }
 
-static cui_bridge_status build_checked_workflow(inbox *view) {
+static cui_bridge_status build_workflow_options(inbox *view) {
     cui_bridge_app *app = view->app;
-    cui_bridge_status status = cui_bridge_data_table_cell_select_create_v1(
-        app, view->table, keys[2], 1, "Workflow status", &view->workflow);
-    if (status != CUI_BRIDGE_OK)
-        return status;
+    cui_bridge_status status;
     const char *labels[] = {"Unread", "Queued", "Done"};
     cui_bridge_node items[3];
     for (size_t i = 0; i < 3; ++i) {
@@ -278,6 +276,12 @@ static cui_bridge_status build_checked_workflow(inbox *view) {
                                                   sizeof shadow, &shadow);
     return status == CUI_BRIDGE_OK ? cui_bridge_set_selected(app, view->workflow, items[0])
                                    : status;
+}
+
+static cui_bridge_status build_checked_workflow(inbox *view) {
+    cui_bridge_status status = cui_bridge_data_table_cell_select_create_v1(
+        view->app, view->table, keys[2], 1, "Workflow status", &view->workflow);
+    return status == CUI_BRIDGE_OK ? build_workflow_options(view) : status;
 }
 
 /* Bound data supplies accessible names. The slots customize the visible content. */
@@ -340,9 +344,16 @@ static cui_bridge_status build_cell_layout(inbox *view) {
             CUI_BRIDGE_OK ||
         (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_CHECKBOX, "watch",
                                          &view->watch)) != CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_text(app, view->watch, "Watch")) != CUI_BRIDGE_OK)
+        (status = cui_bridge_set_text(app, view->watch, "Watch")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, view->watch, CUI_BRIDGE_SIZE_XS)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_SELECT, "workflow select",
+                                         &view->workflow)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->workflow, "Workflow status")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, view->workflow, CUI_BRIDGE_SIZE_XS)) !=
+            CUI_BRIDGE_OK)
         return status;
-    return cui_bridge_set_design_size(app, view->watch, CUI_BRIDGE_SIZE_XS);
+    return build_workflow_options(view);
 }
 
 static cui_bridge_status build_inbox(inbox *view) {
@@ -351,8 +362,9 @@ static cui_bridge_status build_inbox(inbox *view) {
     cui_bridge_status status;
     const uint32_t flags =
         CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1 | CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1;
-    const cui_bridge_data_table_column_layout_v1 layouts[] = {{208, 120, 320, flags},
-                                                              {128, 86, 200, flags}};
+    const cui_bridge_data_table_column_layout_v1 layouts[] = {
+        {208, 120, 320, flags},
+        {view->cell_layout ? 224 : 128, 86, view->cell_layout ? 280 : 200, flags}};
     if ((status = cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "inbox",
                                          &root)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_node_create(app, root, CUI_BRIDGE_DATA_TABLE, "Messages",
@@ -483,11 +495,11 @@ static cui_bridge_status headless(inbox *view) {
         if (view->watch_count != 1 || checked != 1 || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
     }
-    if (view->custom_content && !view->pinned) {
+    if ((view->custom_content || view->cell_layout) && !view->pinned) {
         if ((result = cui_bridge_node_bounds(app, view->workflow, &bounds)) != CUI_BRIDGE_OK ||
             (result = queue_click(app, bounds)) != CUI_BRIDGE_OK)
             return result;
-        if (view->checked_workflow) {
+        if (view->checked_workflow || view->cell_layout) {
             if ((result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
                 (result = cui_bridge_node_bounds(app, view->queued, &bounds)) != CUI_BRIDGE_OK ||
                 (result = queue_click(app, bounds)) != CUI_BRIDGE_OK)

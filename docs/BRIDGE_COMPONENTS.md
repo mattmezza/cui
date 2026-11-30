@@ -1967,7 +1967,7 @@ zero-based source column. Add controls with the ordinary retained builders.
 
 cui_bridge_status add_incident_actions(cui_bridge_app *app, cui_bridge_node inbox,
                                        uint32_t incident_key) {
-    cui_bridge_node actions, open, watch;
+    cui_bridge_node actions, open, choice, ready, approved;
     cui_bridge_status status = cui_bridge_data_table_cell_live_content_create_v1(
         app, inbox, incident_key, 1, "Incident actions", &actions);
     if (status != CUI_BRIDGE_OK)
@@ -1977,37 +1977,48 @@ cui_bridge_status add_incident_actions(cui_bridge_app *app, cui_bridge_node inbo
             CUI_BRIDGE_OK ||
         (status = cui_bridge_set_text(app, open, "Open")) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_design_size(app, open, CUI_BRIDGE_SIZE_XS)) != CUI_BRIDGE_OK ||
-        (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_CHECKBOX, "watch", &watch)) !=
-            CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_text(app, watch, "Watch")) != CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_design_size(app, watch, CUI_BRIDGE_SIZE_XS)) != CUI_BRIDGE_OK)
+        (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_SELECT,
+                                         "incident status", &choice)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, choice, "Incident status")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, choice, CUI_BRIDGE_SIZE_XS)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, choice, CUI_BRIDGE_ITEM, "incident ready",
+                                         &ready)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, ready, "Ready")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, choice, CUI_BRIDGE_ITEM, "incident approved",
+                                         &approved)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, approved, "Approved")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_selected(app, choice, ready)) != CUI_BRIDGE_OK)
         cui_bridge_node_remove(app, actions);
     return status;
 }
 ```
 
 The Row shares the 64-slot budget and one-slot-per-address rule with passive
-and dedicated content. It accepts the same children as a live static Table
-cell. Use the dedicated Select factory when a keyed cell needs a popup.
-The matrix label stays available to assistive technology and is displayed
-when the Row is empty.
+and dedicated content. Add as many leaf Item options as the Select's normal
+capacity permits. Its trigger takes its ordinary intrinsic size. The popup
+can paint and accept input beyond the table viewport. Use the dedicated Select
+factory for a trigger sized to the padded cell. The matrix label stays
+available to assistive technology and displays when the Row is empty.
 
 The children retain their handles and values through sorting, column
 reordering and temporary omission. The Row is suspended while its address is
 hidden or the table is loading. Completed layout removes fully clipped
-children from focus and accessibility order. A child action leaves table
-selection alone.
+children from focus and accessibility order. A Select closes when its
+trigger is suspended and keeps its choice. Pane movement that clips the
+trigger also suppresses stale option input. Other layout changes keep the
+usual last-frame input geometry. A child action leaves table selection alone.
 
 After each step, poll ordinary child notifications. Opt in to
 `CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1` to receive the copied row key,
-one-based source column and input evidence with the Open activation. For other
-children, use `cui_bridge_data_table_cell_control_address_v1` on the live
+one-based source column and input evidence with the Open activation. Use
+`CUI_BRIDGE_VALUE_SELECTION_V1` for the applied Select choice. To resolve
+other child events, use `cui_bridge_data_table_cell_control_address_v1` on the live
 event handle to get the table, row key and zero-based source column. Drain
 events before removing their source if you need to handle them.
 
 Run the included [C inbox](../bindings/bridge/examples/data_table_interactions.c)
-with the cell layout enabled. The automated test exercises both child actions
-and the table's sort and row headings.
+with the cell layout enabled. It runs Open, Watch and the workflow Select in
+one cell. The automated test exercises those actions, sort and row headings.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON

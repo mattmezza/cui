@@ -1874,7 +1874,7 @@ static void live_cell_layout(void) {
                                                    &rejected) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_data_table_cell_button_create_v1(f.app, f.table, row_key, source, "another",
                                                        &rejected) == CUI_BRIDGE_INVALID_STATE);
-    assert(cui_bridge_node_create(f.app, slot, CUI_BRIDGE_SELECT, "popup", &rejected) ==
+    assert(cui_bridge_node_create(f.app, slot, CUI_BRIDGE_MENU, "popup", &rejected) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(rejected.slot == unchanged.slot && rejected.generation == unchanged.generation);
     assert(text_paint(draw(f), "Ready"));
@@ -2003,6 +2003,110 @@ static void live_cell_layout(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void live_cell_select(void) {
+    fixture f = create(16);
+    const uint32_t row_key = keys[0], source = 1;
+    const cui_bridge_data_table_column_layout_v1 widths[] = {
+        {96, 20, 0, 0}, {200, 20, 0, 0}, {160, 20, 0, 0}};
+    assert(cui_bridge_set_visual_size(f.app, f.table, 295, 96) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, widths, 3, sizeof *widths) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node cell, stack, control, button, rejected = {42, 63};
+    assert(cui_bridge_data_table_cell_live_content_create_v1(f.app, f.table, row_key, source,
+                                                             "Edit", &cell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, cell, CUI_BRIDGE_COLUMN, "editor layout", &stack) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, stack, CUI_BRIDGE_SELECT, "status", &control) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, control, "Review status") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(f.app, control, "Choose") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(f.app, control, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(f.app, cell, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, cell, CUI_BRIDGE_BUTTON, "open report", &button) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, button, "Open report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(f.app, button, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    cui_bridge_node ready = cell_select_option(f, control, "Ready");
+    cui_bridge_node approved = cell_select_option(f, control, "Approved");
+    assert(cui_bridge_node_create(f.app, ready, CUI_BRIDGE_LABEL, "ignored", &rejected) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(rejected.slot == 42 && rejected.generation == 63);
+    assert(cui_bridge_set_selected(f.app, control, ready) == CUI_BRIDGE_OK);
+    step(f);
+    empty(f);
+
+    cui_bridge_node_record *record = bridge_node(f.app, control);
+    const cui_id trigger_id = record->id, popup_id = record->choice_popup.overlay.id;
+    const cui_id button_id = bridge_node(f.app, button)->id;
+    const cui_id ready_id = bridge_node(f.app, ready)->id;
+    const cui_id cell_id = cui_table_cell_id(f.id, row_key, source + 1);
+    assert(cui_semantic_parent(f.app->ui, trigger_id) == cell_id &&
+           cui_semantic_parent(f.app->ui, button_id) == cell_id);
+    assert(semantic(f, trigger_id)->name.length == strlen("Review status"));
+    assert(semantic(f, cell_id)->name.length == strlen("Ready"));
+    check_control_address(f, control, row_key, source);
+    cui_bridge_rect trigger, action, table, option;
+    assert(cui_bridge_node_bounds(f.app, control, &trigger) == CUI_BRIDGE_OK &&
+           cui_bridge_node_bounds(f.app, button, &action) == CUI_BRIDGE_OK &&
+           trigger.x + trigger.width < action.x);
+    click(f, trigger, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(semantic(f, popup_id)->role == CUI_ROLE_LISTBOX);
+    assert(cui_bridge_node_bounds(f.app, f.table, &table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(f.app, approved, &option) == CUI_BRIDGE_OK);
+    const float x = option.x + option.width - 8, y = option.y + option.height * .5f;
+    assert(x > table.x + table.width);
+    assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step(f);
+    cell_select_notice(f, control, approved);
+    assert(!semantic(f, popup_id) && cui_focused(f.app->ui) == trigger_id);
+
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    assert(cui_accessibility_action_supported(f.app->ui, ready_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f.app->ui, ready_id, CUI_ACCESSIBILITY_ACTIVATE));
+    bridge_data_table_owned *model = bridge_node(f.app, f.table)->data_table;
+    /* Move the pane while the open Select owns modal scroll input. */
+    model->state.scroll_x = 96;
+    step(f);
+    assert(semantic(f, cell_id) && semantic(f, button_id));
+    assert(!semantic(f, trigger_id) && !semantic(f, popup_id) &&
+           !record->choice_popup.overlay.open);
+    assert(!cui_focused(f.app->ui) &&
+           !cui_accessibility_action_supported(f.app->ui, ready_id, CUI_ACCESSIBILITY_ACTIVATE));
+    cell_select_value(f, control, approved);
+    empty(f);
+    model->state.scroll_x = 0;
+    step(f);
+    assert(semantic(f, trigger_id) && !semantic(f, popup_id));
+    check_control_address(f, control, row_key, source);
+    assert(cui_queue_accessibility_action(f.app->ui, trigger_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    assert(semantic(f, popup_id));
+    assert(cui_queue_accessibility_action(f.app->ui, ready_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    cell_select_notice(f, control, ready);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    assert(semantic(f, popup_id));
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, trigger_id) && !semantic(f, popup_id) &&
+           !record->choice_popup.overlay.open);
+    cell_select_value(f, control, ready);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, trigger_id) && !semantic(f, popup_id));
+    click(f, action, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cell_button_notice(f, button, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                       CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, source + 1);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     geometry_and_input();
     compatibility_and_capacity();
@@ -2019,4 +2123,5 @@ int main(void) {
     structured_grid_with_footer();
     live_footer();
     live_cell_layout();
+    live_cell_select();
 }

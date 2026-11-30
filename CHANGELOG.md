@@ -11,8 +11,9 @@
   inbox uses the same popup style API.
 
 - Retained C DataTable can compose several live controls in one keyed body
-  cell. The inbox example adds independent Open and Watch actions while
-  preserving table selection and stable row identity.
+  cell. The inbox puts Open, Watch and a workflow Select in one cell.
+  Its popup can extend beyond the table and closes when the trigger is
+  suspended. Child actions preserve table selection and stable row identity.
 
 - Retained C DataTable can mount live controls in its pinned summary footer.
   The inbox example keeps Archive selected visible while the body scrolls.

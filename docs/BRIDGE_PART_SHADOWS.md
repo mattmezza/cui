@@ -16,7 +16,7 @@ The legacy six-root `box_shadows` API keeps its original scope. See the
 | Notification | Unsupported | CARD | CARD, conditional |
 | Select, Combobox and Menu | Trigger or text-entry frame | ROOT | POPUP, conditional |
 | DropdownButton | Outer split box | ROOT | Main POPUP, conditional |
-| Keyed DataTable Select | Fitted trigger | ROOT | POPUP, conditional |
+| Keyed DataTable Select | Fitted or composed trigger | ROOT | POPUP, conditional |
 | Settings Select | Field trigger | ROOT | Checked menu POPUP, conditional |
 | Popover | Unsupported | Unsupported | POPUP, conditional |
 | Composed Dialog and AlertDialog | Unsupported | Unsupported | POPUP, conditional |
@@ -63,8 +63,9 @@ The same calls work in Rows, Columns, Root View, Scrollable, Focus Trap,
 Collapsible and GroupBox, and in the content of Dialog, AlertDialog, Popover,
 HoverCard and Sheet. Item panels in Tabs, Accordion, Form, Toolbar, Dock,
 Resizable and VirtualList also forward ordinary choice controls. A keyed
-DataTable Select and a Settings-owned Select resolve their own trigger and
-popup, using the field handle just as an ordinary Select does.
+DataTable Select and a Settings-owned Select use their field handles for
+both parts. The same API applies to a Select composed with other controls in
+a keyed DataTable cell.
 
 This function sets the popup style before the panel opens. The capability
 query also works with an older C bridge that implements the target API.

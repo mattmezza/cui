@@ -353,7 +353,8 @@ struct cui_bridge_app {
     void **control_motions;                       /* Lazy opt-in presentation motion by slot. */
     bridge_radio_hint **radio_tooltips;           /* Lazy state and text for options. */
     cui_bridge_pagination_config_v1 **pagination; /* Lazily copied per node. */
-    bridge_data_table_owned *staged_table_load_more; /* Only during a step. */
+    bridge_data_table_owned *staged_table_load_more;                /* Only during a step. */
+    const struct bridge_data_table_live_cell *data_table_live_cell; /* During child submission. */
     size_t data_table_capacity_bytes; /* Committed opt-in matrices and grouped headings. */
     cui_id dialog_focus_restore;
     double presentation_wake_seconds;

@@ -27,10 +27,22 @@ def check_link_accessibility(a):
     a.page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
 
     export = mirror.get_by_role('menuitem', name='Export', exact=True)
+    if not export.count():
+        # The gallery's bounded menu submits only its visible rows to semantics.
+        menu = a.target('Export options', 15)
+        assert menu['f'][17] and menu['f'][21] > 0
+        point = a.point(menu)
+        a.page.mouse.move(point['x'], point['y'])
+        a.page.mouse.wheel(0, 32)
+    export.wait_for(state='attached', timeout=3000)
     focused = a.target('Export', 16)
     assert not focused['f'][7]
     export.evaluate('e=>e.focus()')
-    a.page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=focused['i'])
+    a.page.wait_for_function('''id=>{
+        const e=cuiGallery.exports;
+        return Array.from({length:e.gallery_semantic_count()},(_,i)=>i).some(i=>
+            String(e.gallery_semantic_id(i))===id && e.gallery_semantic(i,7)===1);
+    }''', arg=focused['id'])
     assert mirror.get_by_role('menuitem', name='JSON', exact=True).count() == 0
     export.evaluate('e=>e.click()')
     child = mirror.get_by_role('menuitem', name='JSON', exact=True)

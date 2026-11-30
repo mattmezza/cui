@@ -51,12 +51,14 @@ def row_paint(audit, row):
 
 
 def drawn_label(audit, label):
-    audit.page.wait_for_function('''label=>{
+    audit.page.wait_for_function(r'''label=>{
         const e=cuiGallery.exports,d=new TextDecoder();
-        return Array.from({length:e.gallery_count()},(_,i)=>i).some(i=>
-            e.gallery_command(i,0)===2 &&
-            d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
-                                   e.gallery_command_length(i)))===label);
+        const painted=Array.from({length:e.gallery_count()},(_,i)=>i)
+            .filter(i=>e.gallery_command(i,0)===2)
+            .map(i=>d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                         e.gallery_command_length(i))))
+            .join(' ').trim().replace(/\s+/g,' ');
+        return (' '+painted+' ').includes(' '+label+' ');
     }''', arg=label)
 
 

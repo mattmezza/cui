@@ -3194,6 +3194,151 @@ static void test_live_dock(void) {
     cui_bridge_destroy(app);
 }
 
+enum { LAYOUT_OVERVIEW, LAYOUT_PLANS, LAYOUT_EVENTS, LAYOUT_LOGS, LAYOUT_PANELS };
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node dock, panels[LAYOUT_PANELS], contents[LAYOUT_PANELS];
+} dock_layout_fixture;
+
+static dock_layout_fixture create_dock_layout_fixture(bool reversed, unsigned panel_count) {
+    static const char *const keys[] = {"Overview", "Plans", "Events", "Log \n\xc3\xa9"};
+    static const char *const content_keys[] = {"Summary", "Plan details", "Calendar", "Log output"};
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .backend = CUI_BRIDGE_BACKEND_NONE,
+                                  .width = 640,
+                                  .height = 480};
+    cui_bridge_status status;
+    dock_layout_fixture fixture = {.app = cui_bridge_create(&options, &status)};
+    assert(fixture.app && status == CUI_BRIDGE_OK);
+    cui_bridge_app *app = fixture.app;
+    cui_bridge_node root;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "workspace",
+                                  &root) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DOCK, "dock", &fixture.dock) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, fixture.dock, 560, 400) == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < panel_count; i++) {
+        unsigned index = reversed ? panel_count - i - 1 : i;
+        assert(cui_bridge_node_create(app, fixture.dock, CUI_BRIDGE_ITEM, keys[index],
+                                      &fixture.panels[index]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, fixture.panels[index],
+                                   reversed ? content_keys[index] : keys[index]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_node_create(app, fixture.panels[index], CUI_BRIDGE_BUTTON,
+                                      content_keys[index],
+                                      &fixture.contents[index]) == CUI_BRIDGE_OK);
+    }
+    return fixture;
+}
+
+static void test_dock_layout(void) {
+    dock_layout_fixture source = create_dock_layout_fixture(false, LAYOUT_PANELS);
+    cui_bridge_app *app = source.app;
+    cui_bridge_node dock = source.dock;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_move_split(app, dock, source.panels[LAYOUT_EVENTS],
+                                      source.panels[LAYOUT_OVERVIEW], 0, .375, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_activate(app, dock, source.panels[LAYOUT_EVENTS]) == CUI_BRIDGE_OK);
+    dock_change(app, dock, source.panels[LAYOUT_EVENTS]);
+    assert(cui_bridge_dock_enable_live_panels_v1(app, dock) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, source.panels[LAYOUT_LOGS]) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, dock, CUI_BRIDGE_ITEM, "Log \n\xc3\xa9",
+                                  &source.panels[LAYOUT_LOGS]) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_activate(app, dock, source.panels[LAYOUT_PLANS]) == CUI_BRIDGE_OK);
+    dock_change(app, dock, source.panels[LAYOUT_PLANS]);
+    assert(cui_bridge_dock_activate(app, dock, source.panels[LAYOUT_LOGS]) == CUI_BRIDGE_OK);
+    dock_change(app, dock, source.panels[LAYOUT_LOGS]);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect left = dock_tab(app, dock, source.panels[LAYOUT_OVERVIEW]);
+    cui_bridge_rect right = dock_tab(app, dock, source.panels[LAYOUT_EVENTS]);
+    assert(right.x > left.x + 80);
+
+    uint8_t packet[1024];
+    uint32_t bytes, needed;
+    assert(cui_bridge_dock_save_layout_v1(app, dock, NULL, 0, &bytes) == CUI_BRIDGE_CAPACITY);
+    assert(bytes > 16 && bytes < sizeof packet);
+    memset(packet, 0xa5, sizeof packet);
+    assert(cui_bridge_dock_save_layout_v1(app, dock, packet, bytes - 1, &needed) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(needed == bytes);
+    for (size_t i = 0; i < sizeof packet; i++)
+        assert(packet[i] == 0xa5);
+    assert(cui_bridge_dock_save_layout_v1(app, dock, packet, bytes, &needed) == CUI_BRIDGE_OK);
+    assert(needed == bytes && packet[bytes] == 0xa5);
+    cui_bridge_destroy(app);
+
+    dock_layout_fixture restored = create_dock_layout_fixture(true, LAYOUT_PANELS);
+    app = restored.app;
+    dock = restored.dock;
+    assert(cui_bridge_dock_save_layout_v1(app, dock, NULL, 0, &needed) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dock_restore_layout_v1(app, dock, packet, bytes) == CUI_BRIDGE_OK);
+    dock_active(app, dock, restored.panels[LAYOUT_LOGS]);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    dock_no_change(app);
+    assert(dock_tab(app, dock, restored.panels[LAYOUT_OVERVIEW]).x == left.x);
+    assert(dock_tab(app, dock, restored.panels[LAYOUT_EVENTS]).x == right.x);
+    assert(dock_tab(app, dock, restored.panels[LAYOUT_LOGS]).x > right.x);
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(app, restored.contents[LAYOUT_PLANS], &bounds) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, restored.contents[LAYOUT_LOGS], &bounds) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, restored.contents[LAYOUT_EVENTS], &bounds) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_text(app, restored.panels[LAYOUT_LOGS], "Blocked") ==
+           CUI_BRIDGE_INVALID_STATE);
+
+    uint8_t edited[1024];
+    memcpy(edited, packet, bytes);
+    edited[9] = 1; /* The reported Item can differ from its pane's selected tab. */
+    assert(cui_bridge_dock_restore_layout_v1(app, dock, edited, bytes) == CUI_BRIDGE_OK);
+    dock_active(app, dock, restored.panels[LAYOUT_OVERVIEW]);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, restored.contents[LAYOUT_PLANS], &bounds) == CUI_BRIDGE_OK);
+    dock_no_change(app);
+    assert(cui_bridge_dock_activate(app, dock, restored.panels[LAYOUT_EVENTS]) == CUI_BRIDGE_OK);
+    char before[1024], after[1024];
+    assert(cui_bridge_dock_serialize(app, dock, before, sizeof before, &needed) == CUI_BRIDGE_OK);
+    assert(strncmp(before, "CUIDOCK 1 ", 10) == 0);
+    memcpy(edited, packet, bytes);
+    edited[10] ^= 0x80; /* The model refers to a saved ID absent from the roster. */
+    assert(cui_bridge_dock_restore_layout_v1(app, dock, edited, bytes) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    memcpy(edited, packet, bytes);
+    edited[20] = 'X'; /* First byte of the first Item key. */
+    assert(cui_bridge_dock_restore_layout_v1(app, dock, edited, bytes) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dock_restore_layout_v1(app, dock, packet, bytes - 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_dock_restore_layout_v1(
+               app, dock, packet, CUI_BRIDGE_DOCK_LAYOUT_LIMIT_V1 + 1) == CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_dock_serialize(app, dock, after, sizeof after, &needed) == CUI_BRIDGE_OK);
+    assert(strcmp(before, after) == 0);
+    dock_active(app, dock, restored.panels[LAYOUT_EVENTS]);
+
+    assert(cui_bridge_dock_restore_layout_v1(app, dock, packet, bytes) == CUI_BRIDGE_OK);
+    cui_bridge_event_ex historical;
+    char text[8];
+    assert(cui_bridge_poll_event_ex(app, &historical, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(historical.type == CUI_BRIDGE_EVENT_CHANGE &&
+           historical.selected.slot == restored.panels[LAYOUT_EVENTS].slot);
+    dock_no_change(app);
+    dock_active(app, dock, restored.panels[LAYOUT_LOGS]);
+    cui_bridge_destroy(app);
+
+    dock_layout_fixture empty = create_dock_layout_fixture(false, 0);
+    assert(cui_bridge_dock_restore_layout_v1(empty.app, empty.dock, packet, bytes) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_step(empty.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_save_layout_v1(empty.app, empty.dock, packet, sizeof packet, &bytes) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_destroy(empty.app);
+    empty = create_dock_layout_fixture(false, 0);
+    assert(cui_bridge_dock_restore_layout_v1(empty.app, empty.dock, packet, bytes) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(empty.app, .016f) == CUI_BRIDGE_OK);
+    dock_active(empty.app, empty.dock, (cui_bridge_node){0});
+    dock_no_change(empty.app);
+    cui_bridge_destroy(empty.app);
+}
+
 static void test_settings(void) {
     cui_bridge_options o = {.struct_size = sizeof o,
                             .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3501,6 +3646,7 @@ int main(void) {
     test_questionnaire();
     test_dock();
     test_live_dock();
+    test_dock_layout();
     test_settings();
     test_model_event_capacity();
     cui_bridge_options o = {.struct_size = sizeof o,

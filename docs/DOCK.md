@@ -165,14 +165,54 @@ above and in [Dock model](DOCK_MODEL.md).
 
 Build and run the [workspace example](../bindings/bridge/examples/dock_workspace.c)
 from the repository root. The default run opens and closes two reports using
-simulated pointer clicks. Pass `--native /path/to/a/font.ttf` to launch it
-manually with a native-enabled build.
+simulated pointer clicks, then restores its split layout in a fresh app. Pass
+`--native /path/to/a/font.ttf` to launch it manually with a native-enabled build.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
 cmake --build build --target bridge_dock_workspace_example
 ./build/bridge_dock_workspace_example
 ```
+
+## Save a retained workspace
+
+After a successful step, use `cui_bridge_dock_save_layout_v1` to capture the
+split tree, ratios, tab order, and selections. Keep the returned bytes as
+binary data. Store the app's open panel roster and contents separately, then
+recreate the same Item keys in the new Dock. Creation order and visible tab
+titles may change. Restore the buffer before the first step to display the
+saved arrangement immediately.
+
+```c
+uint32_t bytes;
+cui_bridge_status status = cui_bridge_dock_save_layout_v1(
+    app, dock, NULL, 0, &bytes);
+uint8_t *layout = NULL;
+if (status == CUI_BRIDGE_CAPACITY) {
+    layout = malloc(bytes);
+    status = layout ? cui_bridge_dock_save_layout_v1(app, dock, layout, bytes, &bytes)
+                    : CUI_BRIDGE_OUT_OF_MEMORY;
+}
+
+/* In an app with the matching Item keys, before or between steps. */
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_dock_restore_layout_v1(next_app, next_dock, layout, bytes);
+free(layout);
+```
+
+Save and restore run on the app's owner thread. The buffer is bounded by
+`CUI_BRIDGE_DOCK_LAYOUT_LIMIT_V1` and remains application-owned. When persisting
+it to a file, use binary mode and preserve exactly the returned byte count.
+Restore rejects malformed data or a mismatched roster without changing the
+current layout. A successful restore preserves live Item handles, resets view
+scroll and zoom, and emits no Change. Per-pane visible tabs and the Item
+reported by `cui_bridge_dock_get_active` are both preserved. The reported Item
+can differ from the visible tab after a cross-pane move.
+
+By default, a successful restore establishes the frozen roster. Call
+`cui_bridge_dock_enable_live_panels_v1` to continue opening, renaming or closing
+Items. `cui_bridge_dock_serialize` still returns model text with session-local
+IDs. The versioned save and restore pair is the retained C cross-session API.
 
 ## Validation
 

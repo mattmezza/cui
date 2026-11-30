@@ -498,6 +498,10 @@ For a retained C Dock with editable panel membership, call
 creation, text and removal operations. Read
 `docs/DOCK.md#open-and-close-panels-in-retained-c` for selection fallback and a
 runnable example. Live panel authoring currently requires the C bridge.
+To reopen the workspace, use `cui_bridge_dock_save_layout_v1` and
+`cui_bridge_dock_restore_layout_v1` with the same Item keys. The app stores
+the binary packet and recreates its panel contents before restore. See
+`docs/DOCK.md#save-a-retained-workspace`.
 
 ## Compose and verify
 

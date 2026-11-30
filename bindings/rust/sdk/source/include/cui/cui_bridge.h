@@ -593,6 +593,21 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_panel_bounds(cui_bridge_app *,
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_serialize(cui_bridge_app *, cui_bridge_node dock,
                                                            char *destination, uint32_t capacity,
                                                            uint32_t *required_capacity);
+#define CUI_BRIDGE_DOCK_LAYOUT_LIMIT_V1 524288u
+/* Save the initialized Dock layout for use in a new app instance. Output is
+ * binary. NULL or short output returns CAPACITY and sets the required bytes. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_save_layout_v1(cui_bridge_app *,
+                                                                cui_bridge_node dock,
+                                                                uint8_t *destination,
+                                                                uint32_t capacity,
+                                                                uint32_t *required_bytes);
+/* Restore between steps, including before first display. Add the same Item
+ * keys first, in any order. Bytes are borrowed for this call only. Failure
+ * leaves the Dock unchanged. Success queues no events and keeps Item handles. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_restore_layout_v1(cui_bridge_app *,
+                                                                   cui_bridge_node dock,
+                                                                   const uint8_t *data,
+                                                                   uint32_t bytes);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_questionnaire_set_question(cui_bridge_app *,
                                                                        cui_bridge_node question,
                                                                        uint32_t required,

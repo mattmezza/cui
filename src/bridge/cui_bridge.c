@@ -2,6 +2,7 @@
 #include "../base/cui_color_hsla_entry_internal.h"
 #include "../base/cui_command_events_private.h"
 #include "../base/cui_dialog_internal.h"
+#include "../base/cui_dock_restore_internal.h"
 #include "../base/cui_kbd_internal.h"
 #include "../base/cui_picker_composition_internal.h"
 #include "../base/cui_picker_observer_internal.h"
@@ -182,7 +183,7 @@ struct bridge_dock_owned {
     cui_dock_panel panels[64];
     uint32_t slots[64], count;
     cui_bridge_node_record *node;
-    bool initialized, live_panels;
+    bool initialized, live_panels, refresh_panels;
 };
 enum { BRIDGE_SETTINGS_CHOICE_LIMIT = 64 };
 typedef struct {
@@ -2137,6 +2138,138 @@ cui_bridge_status cui_bridge_dock_serialize(cui_bridge_app *app, cui_bridge_node
     destination[length] = 0;
     return CUI_BRIDGE_OK;
 }
+
+/* Versioned envelope around the Base model text. Each roster row holds the
+ * session-local panel ID and the exact Item key. Integers are little-endian. */
+static const uint8_t bridge_dock_layout_magic[] = {'C', 'U', 'I', 'D', 'L', 'A', 'Y', 1};
+static const char bridge_dock_layout_model[] = "CUIDOCK 1 ";
+enum {
+    BRIDGE_DOCK_LAYOUT_HEADER = sizeof bridge_dock_layout_magic + 2,
+    BRIDGE_DOCK_LAYOUT_ROW = 10
+};
+
+cui_bridge_status cui_bridge_dock_save_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 uint8_t *destination, uint32_t capacity,
+                                                 uint32_t *required_bytes) {
+    cui_bridge_node_record *dock;
+    cui_bridge_status status = bridge_valid_node(app, handle, &dock);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!required_bytes)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!dock->dock || !dock->dock->initialized)
+        return CUI_BRIDGE_INVALID_STATE;
+
+    size_t prefix = BRIDGE_DOCK_LAYOUT_HEADER, count = 0, selected = 0, model_length;
+    for (uint32_t slot = dock->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        prefix += BRIDGE_DOCK_LAYOUT_ROW + strlen(app->nodes[slot].key);
+        count++;
+        if (slot == (uint32_t)dock->value)
+            selected = count;
+    }
+    if (count && !selected)
+        return CUI_BRIDGE_INVALID_STATE;
+    cui_dock_result result = cui_dock_serialize(dock->dock->model, NULL, 0, &model_length);
+    if (result != CUI_DOCK_OK)
+        return result == CUI_DOCK_CAPACITY ? CUI_BRIDGE_CAPACITY : CUI_BRIDGE_CORE_ERROR;
+    size_t size = prefix + model_length + 1;
+    if (size > CUI_BRIDGE_DOCK_LAYOUT_LIMIT_V1)
+        return CUI_BRIDGE_CAPACITY;
+    *required_bytes = (uint32_t)size;
+    if (!destination || capacity < size)
+        return CUI_BRIDGE_CAPACITY;
+
+    memcpy(destination, bridge_dock_layout_magic, sizeof bridge_dock_layout_magic);
+    destination[BRIDGE_DOCK_LAYOUT_HEADER - 2] = (uint8_t)count;
+    destination[BRIDGE_DOCK_LAYOUT_HEADER - 1] = (uint8_t)selected;
+    uint8_t *row = destination + BRIDGE_DOCK_LAYOUT_HEADER;
+    for (uint32_t slot = dock->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *panel = &app->nodes[slot];
+        size_t key_length = strlen(panel->key);
+        for (unsigned i = 0; i < 8; i++)
+            row[i] = (uint8_t)(panel->id >> (i * 8));
+        row[8] = (uint8_t)key_length;
+        row[9] = (uint8_t)(key_length >> 8);
+        memcpy(row + BRIDGE_DOCK_LAYOUT_ROW, panel->key, key_length);
+        row += BRIDGE_DOCK_LAYOUT_ROW + key_length;
+    }
+    result = cui_dock_serialize(dock->dock->model, (char *)row, size - prefix, NULL);
+    return result == CUI_DOCK_OK ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
+}
+
+cui_bridge_status cui_bridge_dock_restore_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    const uint8_t *data, uint32_t bytes) {
+    cui_bridge_node_record *dock;
+    cui_bridge_status status = bridge_valid_node(app, handle, &dock);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!dock->dock)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (bytes > CUI_BRIDGE_DOCK_LAYOUT_LIMIT_V1)
+        return CUI_BRIDGE_CAPACITY;
+    if (!data || bytes <= BRIDGE_DOCK_LAYOUT_HEADER ||
+        memcmp(data, bridge_dock_layout_magic, sizeof bridge_dock_layout_magic) != 0 ||
+        data[bytes - 1] != 0)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    const size_t count = data[BRIDGE_DOCK_LAYOUT_HEADER - 2];
+    const size_t selected = data[BRIDGE_DOCK_LAYOUT_HEADER - 1];
+    uint32_t slots[64], selected_slot = 0;
+    bool seen[64] = {0};
+    cui_dock_key_remap keys[64];
+    if (count > 64 || selected > count || (count && !selected))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    size_t current_count = 0;
+    for (uint32_t slot = dock->first_child; slot; slot = app->nodes[slot].next_sibling)
+        slots[current_count++] = slot;
+    if (count != current_count)
+        return CUI_BRIDGE_INVALID_STATE;
+
+    size_t offset = BRIDGE_DOCK_LAYOUT_HEADER;
+    for (size_t i = 0; i < count; i++) {
+        if (bytes - offset < BRIDGE_DOCK_LAYOUT_ROW)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        const uint8_t *row = data + offset;
+        uint64_t saved_id = 0;
+        for (unsigned byte = 0; byte < 8; byte++)
+            saved_id |= (uint64_t)row[byte] << (byte * 8);
+        size_t key_length = row[8] | (size_t)row[9] << 8;
+        offset += BRIDGE_DOCK_LAYOUT_ROW;
+        if (!saved_id || !key_length || key_length > bytes - offset)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        size_t index = 0;
+        for (; index < current_count; index++) {
+            const char *key = app->nodes[slots[index]].key;
+            if (strlen(key) == key_length && memcmp(key, data + offset, key_length) == 0)
+                break;
+        }
+        if (index == current_count)
+            return CUI_BRIDGE_INVALID_STATE;
+        if (seen[index])
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        seen[index] = true;
+        keys[i] = (cui_dock_key_remap){saved_id, app->nodes[slots[index]].id};
+        if (i + 1 == selected)
+            selected_slot = slots[index];
+        offset += key_length;
+    }
+    size_t remaining = bytes - offset;
+    if (remaining < sizeof bridge_dock_layout_model ||
+        memcmp(data + offset, bridge_dock_layout_model, sizeof bridge_dock_layout_model - 1) != 0)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    cui_dock_result result = cui_dock_restore_mapped_internal(
+        dock->dock->model, (cui_str){(const char *)data + offset, remaining - 1}, keys, count);
+    if (result != CUI_DOCK_OK)
+        return result == CUI_DOCK_CAPACITY ? CUI_BRIDGE_CAPACITY : CUI_BRIDGE_INVALID_ARGUMENT;
+    dock->value = selected_slot;
+    dock->dock->initialized = true;
+    dock->dock->refresh_panels = true;
+    cui_dock_view_reset(dock->dock->view);
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 static cui_bridge_status bridge_settings_node(cui_bridge_app *app, cui_bridge_node handle,
                                               cui_bridge_node_record **out) {
     cui_bridge_status status = bridge_valid_node(app, handle, out);
@@ -12502,7 +12635,7 @@ static void bridge_render_description_list(cui_bridge_app *app, cui_bridge_node_
 }
 static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
     bridge_dock_owned *owned = node->dock;
-    if (!owned->initialized || owned->live_panels) {
+    if (!owned->initialized || owned->live_panels || owned->refresh_panels) {
         owned->count = 0;
         for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
             if (owned->count == 64) {
@@ -12527,6 +12660,7 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                 node->value = child;
         }
         owned->initialized = true;
+        owned->refresh_panels = false;
     }
     for (uint32_t i = 0; i < owned->count; i++)
         owned->panels[i].disabled = app->nodes[owned->slots[i]].disabled;

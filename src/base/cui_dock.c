@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_dock.h"
+#include "cui_dock_restore_internal.h"
 #include <float.h>
 #include <locale.h>
 #include <math.h>
@@ -1347,6 +1347,8 @@ typedef struct {
     uint32_t generation;
     cui_dock_result error;
     uint64_t version;
+    const cui_dock_key_remap *keys;
+    size_t key_count, keys_read;
 } cui_dock_private_parser;
 static bool cui_dock_private_space(char c) {
     return c == ' ' || c == '\n' || c == '\r' || c == '\t';
@@ -1517,6 +1519,17 @@ static size_t cui_dock_private_read_node(cui_dock_private_parser *p, size_t pare
             uint64_t key;
             if (!cui_dock_private_read_uint(p, &key))
                 return SIZE_MAX;
+            if (p->keys) {
+                size_t index = 0;
+                while (index < p->key_count && p->keys[index].saved != key)
+                    index++;
+                if (index == p->key_count) {
+                    p->error = CUI_DOCK_INVALID;
+                    return SIZE_MAX;
+                }
+                key = p->keys[index].current;
+                p->keys_read++;
+            }
             if (cui_dock_private_find_panel(d, s, key) != SIZE_MAX) {
                 p->error = CUI_DOCK_DUPLICATE_PANEL;
                 return SIZE_MAX;
@@ -1570,15 +1583,16 @@ static size_t cui_dock_private_read_node(cui_dock_private_parser *p, size_t pare
     }
     return n;
 }
-cui_dock_result cui_dock_restore(cui_dock *d, cui_str text) {
+cui_dock_result cui_dock_restore_mapped_internal(cui_dock *d, cui_str text,
+                                                 const cui_dock_key_remap *keys, size_t count) {
     if (!d || !text.data || !text.length)
         return CUI_DOCK_INVALID;
-    if (text.length > d->config.max_serialized_bytes)
+    if (text.length > d->config.max_serialized_bytes || count > d->config.panel_capacity)
         return CUI_DOCK_CAPACITY;
     memset(d->scratch.nodes, 0, d->config.node_capacity * sizeof(*d->scratch.nodes));
     memset(d->scratch.panels, 0, d->config.panel_capacity * sizeof(*d->scratch.panels));
     cui_dock_private_parser p = {
-        .dock = d, .text = text, .generation = d->generation, .error = CUI_DOCK_OK};
+        .dock = d, .text = text, .generation = d->generation, .keys = keys, .key_count = count};
     char magic[64];
     uint64_t version;
     if (!cui_dock_private_token(&p, magic) || strcmp(magic, "CUIDOCK") ||
@@ -1590,7 +1604,7 @@ cui_dock_result cui_dock_restore(cui_dock *d, cui_str text) {
         return p.error == CUI_DOCK_OK ? CUI_DOCK_INVALID : p.error;
     while (p.pos < text.length && cui_dock_private_space(text.data[p.pos]))
         p.pos++;
-    if (p.pos != text.length)
+    if (p.pos != text.length || (keys && p.keys_read != count))
         return CUI_DOCK_INVALID;
     d->scratch.root = root;
     d->scratch.root_split = d->state.root_split;
@@ -1622,6 +1636,10 @@ cui_dock_result cui_dock_restore(cui_dock *d, cui_str text) {
     d->generation = p.generation;
     d->nary_edits = version == 2 || d->state.root_split;
     return CUI_DOCK_OK;
+}
+
+cui_dock_result cui_dock_restore(cui_dock *d, cui_str text) {
+    return cui_dock_restore_mapped_internal(d, text, NULL, 0);
 }
 
 cui_dock_group_constraints cui_dock_group_sealed(void) {

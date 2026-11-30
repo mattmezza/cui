@@ -967,7 +967,7 @@ Additive C six-slot Base/Styled route: `cui/cui_dialog_composition.h` and
 
 **Interaction:** Panel render callbacks compose active content; on_event reports select, close, reorder, move, split and resize; allow_operation may veto structural actions.
 
-**Usage:** Create the model and view once, register stable panel keys, submit cui_dock_view_render each frame and serialize the model between frames. Retained C can opt into opening, renaming and removing Item panels between steps with cui_bridge_dock_enable_live_panels_v1.
+**Usage:** Create the model and view once, register stable panel keys, submit cui_dock_view_render each frame and serialize the model between frames. Retained C can opt into opening, renaming and removing Item panels between steps with cui_bridge_dock_enable_live_panels_v1. Save a retained layout with cui_bridge_dock_save_layout_v1 and restore it with cui_bridge_dock_restore_layout_v1 after recreating the same Item keys.
 
 API: `cui_dock_view_create`, `cui_dock_view_render`, `cui_dock_view_destroy`. [Public header](../include/cui/cui_dock.h); [guide](DOCK.md), [guide](DOCK_MODEL.md).
 

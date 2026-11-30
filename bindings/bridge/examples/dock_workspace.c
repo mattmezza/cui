@@ -150,6 +150,39 @@ static cui_bridge_status test_workspace(workspace *view) {
     return CUI_BRIDGE_OK;
 }
 
+static cui_bridge_status reopen_workspace(workspace *original, const cui_bridge_options *options) {
+    uint32_t bytes;
+    cui_bridge_status status =
+        cui_bridge_dock_save_layout_v1(original->app, original->dock, NULL, 0, &bytes);
+    if (status != CUI_BRIDGE_CAPACITY)
+        return status;
+    uint8_t *layout = malloc(bytes);
+    if (!layout)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    require(cui_bridge_dock_save_layout_v1(original->app, original->dock, layout, bytes, &bytes));
+
+    workspace reopened = {.app = cui_bridge_create(options, &status)};
+    require(status);
+    require(build(&reopened));
+    /* The app has recreated the saved panels. Restore before first paint. */
+    require(cui_bridge_dock_restore_layout_v1(reopened.app, reopened.dock, layout, bytes));
+    free(layout);
+
+    require(cui_bridge_step(reopened.app, .016f));
+    cui_bridge_node active;
+    cui_bridge_rect overview, activity;
+    require(cui_bridge_dock_get_active(reopened.app, reopened.dock, &active));
+    require(
+        cui_bridge_dock_panel_bounds(reopened.app, reopened.dock, reopened.overview, &overview));
+    require(
+        cui_bridge_dock_panel_bounds(reopened.app, reopened.dock, reopened.activity, &activity));
+    cui_bridge_destroy(reopened.app);
+    if (!same(active, reopened.activity) || overview.x >= activity.x)
+        return CUI_BRIDGE_INVALID_STATE;
+    puts("Restored the saved split and active tab in a fresh workspace.");
+    return CUI_BRIDGE_OK;
+}
+
 int main(int argc, char **argv) {
     const char *font = NULL;
     if (argc == 3 && !strcmp(argv[1], "--native"))
@@ -171,8 +204,13 @@ int main(int argc, char **argv) {
     workspace view = {.app = cui_bridge_create(&options, &status)};
     require(status);
     status = build(&view);
-    if (status == CUI_BRIDGE_OK)
-        status = font ? cui_bridge_run(view.app, after_step, &view) : test_workspace(&view);
+    if (status == CUI_BRIDGE_OK && font)
+        status = cui_bridge_run(view.app, after_step, &view);
+    if (status == CUI_BRIDGE_OK && !font) {
+        status = test_workspace(&view);
+        if (status == CUI_BRIDGE_OK)
+            status = reopen_workspace(&view, &options);
+    }
     cui_bridge_destroy(view.app);
     if (status != CUI_BRIDGE_CLOSED)
         require(status);

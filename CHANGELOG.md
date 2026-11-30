@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Dock saves and restores split ratios, tab order and selections
+  across app instances. Restore matches the app's recreated Item keys.
+
 - Retained C Dock can opt into opening, renaming and closing panels between
   steps. A runnable workspace example demonstrates live tabs in a split pane.
 

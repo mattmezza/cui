@@ -16,12 +16,12 @@ use the checklists below to track acceptance and delivery.
 
 | Track | Current status |
 | --- | --- |
-| Public release | **v0.1.0-alpha.18**, with native starter and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.18) |
+| Public release | **v0.1.0-alpha.19**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.19) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.18. The live build reports source `86057823`. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
-| Candidate | **v0.1.0-alpha.19** brings together the post-alpha.18 C work, including retained DataTable cells, Dock and Tree, typed dismissal and picker events, and new Plot and Settings gallery examples. The previous snapshot at `30b7d40d` passed local preflight and installed-consumer checks. The expanded candidate needs its own hosted checks and matching release archives. [Changes](CHANGELOG.md#010-alpha19) · [Earlier preflight](docs/validation/alpha19-integration-preflight.json) · [Earlier staging](docs/validation/alpha19-staging.json) |
+| Public website | Interactive WASM gallery and docs at alpha.19. The release deployment verified source `15647c32` and a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
+| Candidate | Release verification covers the shipped alpha.19 candidate. The next beta milestone is the remaining C component API work. [Release evidence](docs/validation/alpha19-release.json) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
-| Packages | Alpha.18 GitHub assets and a verified public Go module. PyPI, npm and crates.io publication remain open. |
+| Packages | Alpha.19 GitHub assets and a verified public Go module. PyPI, npm and crates.io publication remain open. |
 
 **Implemented ≠ tested ≠ merged ≠ released ≠ deployed.** A gallery entry or green
 feature test does not establish complete component parity.
@@ -34,6 +34,13 @@ feature test does not establish complete component parity.
 - **Released / deployed:** verified published artifacts, tracked separately from source.
 
 ## Release wrap-up
+
+Alpha.19 ships retained C DataTable editing, Dock persistence and lazy Tree.
+It expands typed picker and dismissal events and adds localized DatePicker,
+Plot and Settings examples to the gallery. The Linux native starter and
+five language consumers passed installed checks. The public gallery and
+GitHub release serve the same starter.
+[Release evidence](docs/validation/alpha19-release.json)
 
 Alpha.18 ships focused blinking carets, common edit shortcuts and WASM
 clipboard keyboard actions. Retained DataTable adds grouped headings and
@@ -138,7 +145,7 @@ separate follow-ups.
 | Native starter | Working source switches from a pinned Sidebar to a compact Sheet below MD. Private X11 checks verify intermediate rendering and focused page input across six widths. Headless checks cover navigation focus handoff, pinned account controls, clipped links, held mouse/touch and unsaved edits. Short Settings pages scroll by wheel, touch and form focus. Projects has a resizable list/detail pair and bounded tabs, verified with 48 private-X11 presentations across six widths and headless interaction tests. The extracted alpha.5 starter passes installed checks. Physical drag and other hosts remain open. See the [starter guide](docs/NATIVE_APP_STARTER.md) and [Linux evidence](docs/LINUX_LIVE_RESIZE.md). |
 | Typed Slider | C/Python/JS/TS/Go/Rust authoring is integrated with focused checks. Rust current/legacy, 43 old/provider, four compile-fail and matching default-static checks pass. Go and Rust examples can open SDL windows and have clean-install headless checks for accepted ranges, rejected vertical ranges and a single thumb. Minimum-compiler acceptance for these example modes remains open. Python/JS/TS/Go copied-wire evidence checks passed focused acceptance; the broader inactive-field matrix remains open. Alpha.4 contains the typed model and foreign bridge subsets. The subsequent opt-in Linux C adapter passes native AT-SPI Set Value and headless numeric mailbox checks. Foreign host opt-in, other OS adapters and physical screen-reader acceptance remain open. |
 | Backgrounds, shadows and text | Public C software V2 query/render is integrated with 20 focused headless/freshness checks; released in alpha.4. Shared CPU helpers passed focused acceptance (including a corrected include-order fixture); owned-frame extraction (integrated; 24 headless checks and actual WASM layout compilation pass), SDL integration is now covered by focused checks; the other three adapters and foreign authoring APIs remain open. V2 transforms/owned text support up to 64×; the existing scaled-font API retains its separate 16× limit. |
-| Validation | Alpha.18 passed the hosted matrix, native callbacks, all three browser shards, clean installed packages and isolated native starter checks. GitHub, Pages and the Go proxy were checked after publication. [Release evidence](docs/validation/alpha18-release.json) |
+| Validation | Alpha.19 passed hosted CI, native callbacks, all three browser shards, clean installed packages and isolated native starter checks. GitHub, Pages and the Go proxy were checked after publication. [Release evidence](docs/validation/alpha19-release.json) |
 
 **Resource rule:** reuse existing build directories, serialize heavy builds, and keep automated windows off the desktop. Remove only confirmed disposable artifacts; preserve source and independently landed work.
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Chart can emit copied typed datum activations for mouse, pen
+  and touch. The dashboard shows a summary for the chosen day or flow stage.
+
 - Retained C Chart can copy models for all seven chart variants, including
   additional series for Line, Area and Radar, Candlestick prices, and Sankey
   links. The C dashboard example combines sales trends with a delivery flow.

@@ -59,6 +59,31 @@ With the SDL host configured, pass `--native /path/to/font.ttf` to
 `./build/bridge_chart_workspace_example` to open the dashboard.
 The [native starter guide](NATIVE_APP_STARTER.md) lists host dependencies.
 
+## Open details from a retained chart datum
+
+Call `cui_bridge_chart_capture_activation_v1(app, chart, 1)` to enable
+primary click and tap activation on a model V1 Chart. Once it has painted,
+drain `cui_bridge_poll_collection_notification_v2` with
+`CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2`. The dashboard example handles
+the typed record after each step and writes the chosen day or delivery
+stage to an ordinary Label. The Chart leaves selection state to the app.
+
+Each admitted press and release must hit the same datum in the Chart's
+previous successful geometry. Each record carries a release's actual
+pointer type and frame-local index, the chart kind, the datum index and
+the hit value. A Candlestick reports its close price. A Sankey reports
+node throughput. The FIFO owns a copy of the UTF-8 label until polling
+copies it to your buffer, even if the application has replaced the model.
+After replacement, treat the queued index as historical.
+
+Mouse, pen and touch use the same hit rules. Drag cancellation, a miss
+or a disabled Chart leaves the queue untouched. Data updates are silent.
+The initial and narrow polls skip this opt-in record. Direct C keeps
+`cui_chart_hit_test` for host-managed interaction. Use an ordinary list of
+data or neighboring Buttons to offer a keyboard and accessibility path
+to the same details. The current language builders keep the scalar
+Chart subset.
+
 ## Frozen source method audit
 
 This maps the public builders in the pinned GPUI Kit seven-chart sources to this C adapter. A C datum array replaces source `new`, `x`, `y`, `value`, and OHLC accessor closures. `cui_id` replaces `id`. Every family uses `noninteractive`, `cui_chart_render_animated`/`appear_key`/`disable_appear`, and `tooltip_content` for custom content; `tooltip_format` formats numeric rows. `tooltip_title`, `tooltip_label`, `tooltip_value`, and `tooltip_value_color` customize default hover content independently; `tooltip_content` takes precedence when set. Default tooltip content appears in a measured, at-least-150px portal beside the pointer, flipping horizontally and vertically at the plot midpoint; the portal can extend beyond the chart clip like the source's deferred tooltip. Custom `tooltip_content` can pair with `tooltip_measure` to size the portal from intrinsic content dimensions plus 8px padding on each side, with the source 150px default minimum width. Measurements must be finite and between 0 and 16368 per dimension; invalid or larger results, or no measure callback, use the legacy 150×64 size. The portal uses the source 120ms cubic-bezier enter/exit opacity, retaining the last datum as it fades out, and reduced motion snaps its opacity. Line/Area hover draws a point-aligned crosshair from the chart top to the x-axis gutter (or full height when the axis is hidden), plus per-series halo dots using the same pure point geometry as the raster. Their pointer positions follow a 120ms critically damped spring and their mark opacity enters/exits over the source fast tier; reduced motion snaps immediately. Bar draws an 8%-foreground translucent band across the source value extent (starting at the top for bottom bars or below the axis gutter for top bars) and fades other bars by up to 45% according to distance from its springing center; Pie springs the hovered slice's outer radius outward by 6px and fades other slices by up to 35%; Sankey fades unrelated links by up to 70%, retaining the last node during exit fade. Reduced motion snaps all three to their targets. All hover marks share the source tooltip's cubic fade; custom content must supply its natural size through `tooltip_measure` for a content-sized portal.

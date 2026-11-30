@@ -271,6 +271,7 @@ typedef struct {
     bridge_tabs_owned *tabs;
     uint32_t list_visible_rows;
     bool tree_context_requests;
+    bool chart_capture_activation;
     cui_tree_branch_state tree_branch_state;
     float tree_item_row_height;
 } cui_bridge_node_record;
@@ -333,7 +334,8 @@ struct cui_bridge_app {
     cui_bridge_node_record *nodes;
     uint32_t max_nodes, root;
     uint64_t next_id;
-    uint64_t last_core_frame; /* Actual Core sequence captured inside bridge begin. */
+    uint64_t last_core_frame;        /* Actual Core sequence captured inside bridge begin. */
+    uint64_t last_chart_paint_frame; /* Cleared on a failed step. */
     cui_bridge_event *events;
     cui_bridge_event_payload *event_payloads;
     uint32_t max_events, event_head, event_count;

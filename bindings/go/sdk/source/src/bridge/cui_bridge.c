@@ -177,6 +177,9 @@ struct bridge_chart_owned {
     cui_chart_kind kind;
     bool model_v1;
     unsigned width, height;
+    uint64_t activation_frame;
+    unsigned activation_width, activation_height;
+    cui_chart_sankey_margins activation_margins;
 };
 enum { BRIDGE_SIDEBAR_SIBLING_LIMIT = 64, BRIDGE_SIDEBAR_DEPTH_LIMIT = 32 };
 struct bridge_sidebar_owned {
@@ -4385,6 +4388,25 @@ cui_bridge_status cui_bridge_chart_set_model_v1(cui_bridge_app *app, cui_bridge_
     bridge_chart_publish(app, node, next);
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_chart_capture_activation_v1(cui_bridge_app *app,
+                                                         cui_bridge_node handle, uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_CHART)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->chart_capture_activation != (enabled != 0)) {
+        node->chart_capture_activation = enabled != 0;
+        if (node->chart)
+            node->chart->activation_frame = 0;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
 static bool bridge_data_table_add_bytes(size_t *total, size_t bytes) {
     if (bytes > SIZE_MAX - *total)
         return false;
@@ -12411,7 +12433,7 @@ static void bridge_tree_observe_activation(void *user, const cui_tree_activation
                                  .event_index = evidence.event_index,
                                  .order = order};
 }
-static uint8_t bridge_tree_pointer_type(cui_pointer_type type) {
+static uint8_t bridge_activation_pointer_type(cui_pointer_type type) {
     switch (type) {
     case CUI_POINTER_MOUSE:
         return CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1;
@@ -12559,7 +12581,7 @@ static void bridge_tree_stage_transfer(void *user, const cui_tree_drop_request *
             .notice = {.destination = {slot, app->nodes[slot].generation},
                        .anchor = {anchor, app->nodes[anchor].generation},
                        .event_index = (uint16_t)index,
-                       .pointer_type = bridge_tree_pointer_type(request->release.type),
+                       .pointer_type = bridge_activation_pointer_type(request->release.type),
                        .placement = move}};
     }
 }
@@ -12594,7 +12616,7 @@ static void bridge_tree_observe_context(void *user, const cui_tree_context_reque
     cui_bridge_tree_context_notice_v1 notice = {.flags = (uint8_t)(request->modifiers & 15u)};
     if (pointer) {
         notice.flags |= CUI_BRIDGE_TREE_CONTEXT_POINTER_V1;
-        notice.input.pointer_type = bridge_tree_pointer_type(request->pointer_type);
+        notice.input.pointer_type = bridge_activation_pointer_type(request->pointer_type);
     } else {
         notice.input.key =
             request->key == CUI_KEY_CONTEXT_MENU ? CUI_BRIDGE_KEY_CONTEXT_MENU : CUI_BRIDGE_KEY_F10;
@@ -12632,7 +12654,7 @@ static void bridge_tree_observe_drop(void *user, const cui_tree_drop_request *re
         request->event.event_index < UINT16_MAX)
         index = (uint16_t)request->event.event_index;
     observations->drops[observations->drop_count++] = (bridge_tree_drop){
-        .notice = {.pointer_type = bridge_tree_pointer_type(request->release.type),
+        .notice = {.pointer_type = bridge_activation_pointer_type(request->release.type),
                    .placement = placement,
                    .event_index = index},
         .slot = observations->slots[source],
@@ -13444,6 +13466,68 @@ static void bridge_render_resizable(cui_bridge_app *app, cui_bridge_node_record 
         }
     free(scratch);
 }
+_Static_assert(sizeof(cui_bridge_chart_activation_notice_v1) <=
+                       sizeof(cui_bridge_message_scroll_notice_v1) &&
+                   _Alignof(cui_bridge_chart_activation_notice_v1) <=
+                       _Alignof(cui_bridge_message_scroll_notice_v1),
+               "Chart activation preserves the V1 payload union");
+
+static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                 cui_chart_options painted) {
+    const bridge_chart_owned *chart = node->chart;
+    cui_rect bounds = chart->state.bounds;
+    if (!chart->activation_frame || chart->activation_frame != app->last_chart_paint_frame ||
+        bounds.w <= 0 || bounds.h <= 0)
+        return;
+    painted.width = chart->activation_width;
+    painted.height = chart->activation_height;
+    painted.logical_width = bounds.w;
+    painted.logical_height = bounds.h;
+    painted.sankey_margins = chart->activation_margins;
+    size_t count;
+    const cui_event *events = cui_frame_events(app->ui, &count);
+    for (size_t i = 0; i < count; i++) {
+        cui_activation_snapshot input;
+        if (events[i].type != CUI_EVENT_POINTER_UP || cui_event_consumed(app->ui, i) ||
+            !cui_event_activation_snapshot(app->ui, i, &input) || input.target != node->id ||
+            !input.has_press || !input.has_release || input.release.button != CUI_POINTER_PRIMARY ||
+            (uint32_t)i != i)
+            continue;
+        cui_chart_hit release =
+            cui_chart_hit_test(&painted, input.release.x - bounds.x, input.release.y - bounds.y);
+        if (!release.valid)
+            continue;
+        cui_chart_hit press =
+            cui_chart_hit_test(&painted, input.press.x - bounds.x, input.press.y - bounds.y);
+        if (!press.valid || press.hovered != release.hovered)
+            continue;
+        if (app->event_count == app->max_events) {
+            app->frame_error = CUI_BRIDGE_CAPACITY;
+            return;
+        }
+        char *label = malloc(release.label.length + 1);
+        if (!label) {
+            app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+            return;
+        }
+        memcpy(label, release.label.data, release.label.length + 1);
+        const cui_bridge_chart_activation_notice_v1 notice = {
+            .value = release.value,
+            .datum_index = (uint32_t)release.hovered,
+            .event_index = (uint32_t)i,
+            .chart_kind = (uint8_t)painted.kind,
+            .source = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+            .flags = CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1,
+            .pointer_type = bridge_activation_pointer_type(input.release.type)};
+        bridge_enqueue_click(
+            app, node->own_slot, input.frame_sequence,
+            (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION,
+                                       .notification.chart_activation = notice,
+                                       .text = label,
+                                       .text_length = (uint32_t)release.label.length});
+    }
+}
+
 static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *node) {
     if (!node->chart || !node->chart->count) {
         cui_text(app->ui, cui_string("No data"), app->theme.font_size, app->theme.muted);
@@ -13489,8 +13573,27 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
                                                          : CUI_PLOT_INTERACTION_AUTO};
     options = cui_chart_theme(options, &app->theme);
     cui_str name = cui_string(chart->primary_name[0] ? chart->primary_name : node->key);
-    if (!cui_chart(app->ui, node->id, &chart->state, &options, name))
+    bool capture = chart->model_v1 && node->chart_capture_activation && !node->disabled &&
+                   cui_frame_paint_enabled(app->ui);
+    if (capture && chart->kind == CUI_CHART_SANKEY) {
+        if (cui_chart_measure_sankey_margins(app->ui, &options, &options.sankey_margins) !=
+            CUI_PLOT_OK) {
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+            return;
+        }
+        options.custom_sankey_margins = true;
+    }
+    if (!cui_chart(app->ui, node->id, &chart->state, &options, name)) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        return;
+    }
+    if (capture) {
+        bridge_chart_capture(app, node, options);
+        chart->activation_frame = app->last_core_frame;
+        chart->activation_width = width;
+        chart->activation_height = height;
+        chart->activation_margins = options.sankey_margins;
+    }
 }
 _Static_assert(sizeof(cui_bridge_table_row_style_v1) == 24 &&
                    offsetof(cui_bridge_table_row_style_v1, alternate_rgba) == 20,
@@ -18224,6 +18327,7 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
     if (status == CUI_BRIDGE_OK && popover_secondary_pressed)
         bridge_apply_popover_secondary_presses(app);
 done:
+    app->last_chart_paint_frame = status == CUI_BRIDGE_OK ? app->last_core_frame : 0;
     bridge_data_table_finish_load_more(app, status);
     bridge_slider_finish(app, status);
     bridge_time_finish(app, status);
@@ -18278,7 +18382,8 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP ||
            payload_kind == CUI_BRIDGE_PAYLOAD_TREE_DROP ||
            payload_kind == CUI_BRIDGE_PAYLOAD_TREE_TRANSFER ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL;
+           payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -18509,7 +18614,7 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 | CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 |
     CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 | CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 |
     CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 |
-    CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2;
+    CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 | CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

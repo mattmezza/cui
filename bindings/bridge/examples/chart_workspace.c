@@ -4,6 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node details;
+} dashboard;
+
 static void require(cui_bridge_status status) {
     if (status == CUI_BRIDGE_OK)
         return;
@@ -68,6 +73,28 @@ static void set_pipeline(cui_bridge_app *app, cui_bridge_node chart) {
     require(cui_bridge_chart_set_model_v1(app, chart, &model));
 }
 
+static cui_bridge_status show_datum(void *user) {
+    dashboard *view = user;
+    cui_bridge_collection_notification_v1 event;
+    char label[129];
+    uint32_t text_required, selection_required;
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_collection_notification_v2(
+                view->app, sizeof event, CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2, &event, label,
+                sizeof label, &text_required, NULL, 0, &selection_required, NULL)) ==
+           CUI_BRIDGE_OK) {
+        if (event.notification.payload_kind != CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION)
+            continue;
+        char summary[192];
+        snprintf(summary, sizeof summary, "%s: %.0f", label,
+                 event.notification.payload.chart_activation.value);
+        status = cui_bridge_set_text(view->app, view->details, summary);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
 int main(int argc, char **argv) {
     const char *font = NULL;
     if (argc == 3 && !strcmp(argv[1], "--native"))
@@ -92,17 +119,22 @@ int main(int argc, char **argv) {
     cui_bridge_node title = child(app, root, CUI_BRIDGE_COLUMN, "heading", NULL);
     require(cui_bridge_set_text_defaults_v1(app, title, 24, 0, 0));
     (void)child(app, title, CUI_BRIDGE_LABEL, "title", "Operations dashboard");
+    dashboard view = {.app = app,
+                      .details = child(app, root, CUI_BRIDGE_LABEL, "details",
+                                       "Select a day or delivery stage to see its total.")};
     (void)child(app, root, CUI_BRIDGE_LABEL, "sales-label", "Weekly sales");
     cui_bridge_node sales = child(app, root, CUI_BRIDGE_CHART, "sales", NULL);
     require(cui_bridge_set_visual_size(app, sales, 420, 170));
     set_sales(app, sales);
+    require(cui_bridge_chart_capture_activation_v1(app, sales, 1));
     (void)child(app, root, CUI_BRIDGE_LABEL, "pipeline-label", "Delivery pipeline");
     cui_bridge_node pipeline = child(app, root, CUI_BRIDGE_CHART, "pipeline", NULL);
     require(cui_bridge_set_visual_size(app, pipeline, 420, 170));
     set_pipeline(app, pipeline);
+    require(cui_bridge_chart_capture_activation_v1(app, pipeline, 1));
 
     if (font) {
-        status = cui_bridge_run(app, NULL, NULL);
+        status = cui_bridge_run(app, show_datum, &view);
     } else {
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect sales_bounds, pipeline_bounds;
@@ -110,6 +142,16 @@ int main(int argc, char **argv) {
         require(cui_bridge_node_bounds(app, pipeline, &pipeline_bounds));
         if (sales_bounds.width != 420 || pipeline_bounds.width != 420 ||
             pipeline_bounds.y < sales_bounds.y + sales_bounds.height)
+            status = CUI_BRIDGE_INVALID_STATE;
+        const float x = sales_bounds.x + sales_bounds.width / 2, y = sales_bounds.y + 48;
+        require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
+        require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
+        require(cui_bridge_step(app, .016f));
+        require(show_datum(&view));
+        char label[192];
+        uint32_t required;
+        require(cui_bridge_get_text(app, view.details, label, sizeof label, &required));
+        if (strcmp(label, "Wed: 52"))
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

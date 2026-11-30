@@ -889,6 +889,15 @@ typedef struct {
  * kinds. Select a legacy kind first to use the old data setter on other kinds. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_model_v1(cui_bridge_app *, cui_bridge_node,
                                                                const cui_bridge_chart_model_v1 *);
+/* Enable (1) or disable (0) owning datum activations on a Chart node. Model V1
+ * must paint before capture can start. Legacy scalar models stay hover-only.
+ * Poll the collection FIFO with CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2.
+ * Core must admit a primary pointer release. Its press and release must both
+ * map to the same datum in the last successful step's Chart geometry.
+ * This neither consumes input nor commits a selection. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_capture_activation_v1(cui_bridge_app *,
+                                                                        cui_bridge_node,
+                                                                        uint32_t enabled);
 enum {
     CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 = 1u << 0,
     CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1 = 1u << 1,
@@ -1669,6 +1678,9 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_TREE_DROP 42u
 #define CUI_BRIDGE_PAYLOAD_TREE_TRANSFER 43u
 #define CUI_BRIDGE_PAYLOAD_COMMAND_ACTION 44u
+#define CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION 45u
+#define CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2                                                  \
+    (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION)
 #define CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_COMMAND_ACTION)
 #define CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_TRANSFER)
 #define CUI_BRIDGE_COLLECTION_TREE_DROP_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_DROP)
@@ -2062,6 +2074,15 @@ typedef struct {
     double previous_offset, offset;
     uint8_t previous_following, following, flags, reserved;
 } cui_bridge_message_scroll_notice_v1;
+/* Owning Chart ACTIVATE. Text contains the copied datum label. The hit value
+ * is the primary value, candle close, or Sankey node throughput. Kind uses
+ * CUI_BRIDGE_CHART_*_V1. Index and pointer type refer to the admitted release.
+ * Datum index belongs to the dataset at capture, not a later replacement. */
+typedef struct {
+    double value;
+    uint32_t datum_index, event_index;
+    uint8_t chart_kind, source, flags, pointer_type;
+} cui_bridge_chart_activation_notice_v1;
 /* Gregorian year 1..9999. A zero record denotes an absent endpoint. */
 typedef struct {
     uint16_t year;
@@ -2112,6 +2133,7 @@ typedef union {
     cui_bridge_tabs_reorder_notice_v1 tabs_reorder;
     cui_bridge_popover_dismiss_notice_v1 popover_dismiss;
     cui_bridge_message_scroll_notice_v1 message_scroll;
+    cui_bridge_chart_activation_notice_v1 chart_activation;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;

@@ -251,7 +251,198 @@ static void test_radar_candle_and_sankey(void) {
     cui_bridge_destroy(app);
 }
 
+static void point(cui_bridge_app *app, cui_bridge_node chart, cui_event_type event,
+                  cui_pointer_type pointer, uint64_t contact, float x, float y) {
+    cui_bridge_rect box;
+    assert(cui_bridge_node_bounds(app, chart, &box) == CUI_BRIDGE_OK);
+    assert(cui_queue_event(app->ui, (cui_event){.type = event,
+                                                .x = box.x + x,
+                                                .y = box.y + y,
+                                                .pointer_type = pointer,
+                                                .pointer_id = contact}));
+}
+
+static void tap(cui_bridge_app *app, cui_bridge_node chart, cui_pointer_type pointer,
+                uint64_t contact, float x, float y) {
+    point(app, chart, CUI_EVENT_POINTER_DOWN, pointer, contact, x, y);
+    point(app, chart, CUI_EVENT_POINTER_UP, pointer, contact, x, y);
+}
+
+static cui_bridge_status poll_datum(cui_bridge_app *app, cui_bridge_collection_notification_v1 *out,
+                                    char *label, uint32_t capacity, uint32_t *required) {
+    uint32_t required_selection;
+    return cui_bridge_poll_collection_notification_v2(
+        app, sizeof *out, CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2, out, label, capacity, required,
+        NULL, 0, &required_selection, NULL);
+}
+
+static void expect_datum(cui_bridge_app *app, cui_bridge_node chart, const char *expected_label,
+                         double value, uint32_t kind, uint32_t datum_index, uint32_t pointer_type,
+                         uint32_t event_index) {
+    cui_bridge_collection_notification_v1 out;
+    char label[129];
+    uint32_t required;
+    assert(poll_datum(app, &out, label, sizeof label, &required) == CUI_BRIDGE_OK);
+    assert(out.notification.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           out.notification.payload_kind == CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION &&
+           out.notification.node.slot == chart.slot &&
+           out.notification.node.generation == chart.generation &&
+           out.notification.frame_sequence == app->last_core_frame);
+    cui_bridge_chart_activation_notice_v1 notice = out.notification.payload.chart_activation;
+    assert(notice.flags ==
+           (CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
+    assert(notice.source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 &&
+           notice.pointer_type == pointer_type && notice.event_index == event_index);
+    assert(notice.chart_kind == kind && notice.value == value && notice.datum_index == datum_index);
+    assert(!strcmp(label, expected_label) && required == strlen(expected_label) + 1);
+}
+
+static void expect_no_datum(cui_bridge_app *app) {
+    cui_bridge_collection_notification_v1 out;
+    char label[129];
+    uint32_t required;
+    assert(poll_datum(app, &out, label, sizeof label, &required) == CUI_BRIDGE_EMPTY);
+}
+
+static void test_activation_uses_ordered_release_evidence(void) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2);
+    cui_bridge_chart_datum_v1 data[] = {{.label_utf8 = "January", .value = 9},
+                                        {.label_utf8 = "February", .value = 18},
+                                        {.label_utf8 = "March", .value = 27}};
+    cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                       .schema_version = 1,
+                                       .kind = CUI_BRIDGE_CHART_LINE_V1,
+                                       .datum_count = 3,
+                                       .data = data};
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 32, 60);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 160, 60);
+    point(app, chart, CUI_EVENT_POINTER_MOVE, CUI_POINTER_MOUSE, 0, 288, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bridge_node(app, chart)->chart->state.hovered == 2);
+
+    /* The Chart can replace and free its model while these records wait. */
+    data[0].label_utf8 = "Replacement";
+    data[0].value = 99;
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    char tiny[2] = "X";
+    uint32_t required = 0;
+    cui_bridge_collection_notification_v1 out = {.struct_size = 1};
+    assert(poll_datum(app, &out, tiny, sizeof tiny, &required) == CUI_BRIDGE_CAPACITY);
+    assert(out.struct_size == 1 && tiny[0] == 'X' && required == sizeof "January");
+    expect_datum(app, chart, "January", 9, CUI_BRIDGE_CHART_LINE_V1, 0,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    expect_datum(app, chart, "February", 18, CUI_BRIDGE_CHART_LINE_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 3);
+    expect_no_datum(app);
+
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 32, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_no_datum(app); /* The replacement had not painted. */
+    tap(app, chart, CUI_POINTER_TOUCH, 7, 32, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Replacement", 99, CUI_BRIDGE_CHART_LINE_V1, 0,
+                 CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    tap(app, chart, CUI_POINTER_PEN, 3, 288, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "March", 27, CUI_BRIDGE_CHART_LINE_V1, 2,
+                 CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1, 1);
+
+    point(app, chart, CUI_EVENT_POINTER_DOWN, CUI_POINTER_MOUSE, 0, 32, 60);
+    point(app, chart, CUI_EVENT_POINTER_UP, CUI_POINTER_MOUSE, 0, 160, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_no_datum(app);
+    point(app, chart, CUI_EVENT_POINTER_DOWN, CUI_POINTER_TOUCH, 8, 32, 60);
+    point(app, chart, CUI_EVENT_CANCEL, CUI_POINTER_TOUCH, 8, 32, 60);
+    point(app, chart, CUI_EVENT_POINTER_UP, CUI_POINTER_TOUCH, 8, 32, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_no_datum(app);
+
+    assert(cui_bridge_set_disabled(app, chart, 1) == CUI_BRIDGE_OK);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 32, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_no_datum(app);
+    assert(cui_bridge_set_disabled(app, chart, 0) == CUI_BRIDGE_OK);
+    render_status = CUI_BRIDGE_CORE_ERROR;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    render_status = CUI_BRIDGE_OK;
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 32, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_no_datum(app); /* Previous geometry came from an unpresented step. */
+
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 32, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(app->event_count == 1);
+    cui_bridge_event legacy;
+    assert(cui_bridge_poll_event(app, &legacy) == CUI_BRIDGE_EMPTY);
+    expect_no_datum(app);
+
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 32, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && app->event_count == 1);
+    assert(cui_bridge_node_remove(app, chart) == CUI_BRIDGE_OK);
+    expect_no_datum(app);
+    cui_bridge_destroy(app);
+}
+
+static void test_activation_uses_painted_geometry(void) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    const cui_bridge_chart_datum_v1 data[] = {{.label_utf8 = "Intake", .value = 2},
+                                              {.label_utf8 = "Review", .value = 3},
+                                              {.label_utf8 = "Delivery", .value = 4}};
+    const cui_bridge_chart_link_v1 links[] = {{0, 1, 12, 0}, {1, 2, 9, 0}};
+    cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                       .schema_version = 1,
+                                       .kind = CUI_BRIDGE_CHART_LINE_V1,
+                                       .datum_count = 3,
+                                       .data = data};
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, chart, 160, 160) == CUI_BRIDGE_OK);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 210, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Review", 3, CUI_BRIDGE_CHART_LINE_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+
+    model.kind = CUI_BRIDGE_CHART_SANKEY_V1;
+    model.links = links;
+    model.link_count = 2;
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, chart, 320, 200) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const bridge_chart_owned *state = bridge_node(app, chart)->chart;
+    const cui_chart_options geometry = {.kind = CUI_CHART_SANKEY,
+                                        .width = 320,
+                                        .height = 200,
+                                        .data = state->data,
+                                        .count = state->count,
+                                        .links = state->links,
+                                        .link_count = state->link_count,
+                                        .sankey_margins = state->activation_margins};
+    cui_chart_sankey_node nodes[3];
+    assert(geometry.sankey_margins.left > 0);
+    assert(cui_chart_sankey_layout(&geometry, nodes, 3) == CUI_PLOT_OK);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, (nodes[0].x0 + nodes[0].x1) / 2,
+        (nodes[0].y0 + nodes[0].y1) / 2);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 2, 2);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Intake", 12, CUI_BRIDGE_CHART_SANKEY_V1, 0,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    expect_no_datum(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_series_and_atomic_replacement();
     test_radar_candle_and_sankey();
+    test_activation_uses_ordered_release_evidence();
+    test_activation_uses_painted_geometry();
 }

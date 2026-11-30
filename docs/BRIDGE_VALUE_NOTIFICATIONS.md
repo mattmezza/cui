@@ -2085,3 +2085,8 @@ scalar offset Change and skip following-only records.
 [MessageScroller events](MESSAGE_EVENTS.md#observe-offset-and-following-policy-from-retained-c)
 [Dialog guard example](DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) ·
 [Retained Notification events](NOTIFICATION_COMPOSITION.md#observe-activation-and-completed-close-in-retained-c)
+
+The `CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2` bit receives opt-in Chart
+datum activations with a copied label and value. The existing FIFO preserves
+each admitted release in the Chart's submission order. Legacy polls and
+polls without this bit skip these records. [Dashboard example](CHART.md#open-details-from-a-retained-chart-datum)

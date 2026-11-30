@@ -11144,7 +11144,7 @@
         "Copied typed title/rows and opt-in appearance pass both consumers: rem typography, inherited line boxes, popover roles, mixed/transparent slots, boxed/bare placement and filled sigma-zero outside ring. The gallery exposes choices and copied callback usage. Inset shadows, arbitrary retained current-frame content, source wrapping and mobile long-press remain incomplete.",
         "Value-owned motion and independent pointer clocks pass headless and actual WASM tests. Existing zero/AUTO Chart options retain legacy manual-hover compatibility; explicit CURRENT_FRAME rejects arbitrary layout tooltip callbacks. Legacy composition remains available; this does not certify complete layout/tooltip parity.",
         "Bounded source-derived three-layer boxed-tooltip drop shadows pass both tooltip consumers and all five renderer consumers, including physical fractional clip masks and original corner radii. Uniform physical scales only for shadow frames; inset and native platform shader pixel identity are outside this proof. See docs/DROP_SHADOW.md.",
-        "The retained versioned model has a stock pointer tooltip. Retained point selection, interactive legends, custom tooltip builders and foreign authoring for richer data remain open."
+        "The retained versioned model has a stock pointer tooltip and optional datum activation. Keyboard and accessibility datum navigation, interactive legends, custom tooltip builders and foreign authoring for richer data remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -11165,6 +11165,16 @@
             "docs/CHART.md"
           ],
           "scope": "Atomic bounded replacement, validation, owned strings and arrays, stock pointer hover and legacy scalar readback and downgrade. Headless C only."
+        },
+        {
+          "name": "retained Chart datum activation with copied pointer evidence",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_chart_model.c",
+            "bindings/bridge/examples/chart_workspace.c",
+            "docs/CHART.md"
+          ],
+          "scope": "Headless C verifies mouse, pen and touch events, multiple releases per step, prior geometry during resize, Sankey gutters and throughput, owning label copies and legacy polling. Physical devices and keyboard and accessibility datum activation remain outside this evidence."
         },
         {
           "name": "continuous two-logical-pixel Chart preview strokes across display densities",

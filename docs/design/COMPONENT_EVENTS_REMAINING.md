@@ -106,7 +106,7 @@ full-family verification. Each family links its authoritative public header.
 | [Toolbar](../../include/cui/cui_toolbar.h) | A | [TOOLBAR_EVENTS](../TOOLBAR_EVENTS.md): Aggregate command activation after paint/legacy callback; custom renderer opt-in. |
 | [Tree](../../include/cui/cui_tree.h) | A | [TREE_EVENTS](../TREE_EVENTS.md) covers applied selection, expansion and invocation. Immediate C adds [membership deltas](../TREE_EVENTS.md#observe-selection-membership) for caller-owned multi-selection. Context requests are synchronous in immediate C and opt in to a [queue in retained C](../BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests). Retained C can also queue exact membership changes. |
 | [VirtualList](../../include/cui/cui_virtual_scroll.h) | A | [VIRTUAL_EVENTS](../VIRTUAL_EVENTS.md): Base/Styled aggregate final float-offset observers; deferred rendered window remains result-only and can lag one frame. Rows own item events. |
-| [Chart](../../include/cui/cui_chart.h) | H | Typed hover/result and tooltip/render policy; callbacks may run during layout/prepaint/paint with current-frame borrowed data. The [retained C model](../CHART.md#build-a-retained-chart-with-copied-data) copies data, resets hover on successful replacement, and queues no event. |
+| [Chart](../../include/cui/cui_chart.h) | A | Direct C keeps pure hit testing and paint/tooltip callbacks with borrowed frame data. The retained C model copies chart data and can [queue an opt-in owning datum activation](../CHART.md#open-details-from-a-retained-chart-datum) for each admitted primary release. Model replacement and hover remain silent. Keyboard and accessibility datum navigation stay application-owned. |
 | [Command](../../include/cui/cui_command.h) | A | [COMMAND_EVENTS](../COMMAND_EVENTS.md): Base operations and Styled forwarding implemented. Query-before-old-hook exception preserves borrowed query lifetime; cancel is separate. Immediate C can borrow a host action adapter during submission. Retained C can request the action ID captured on an Item activation after step. |
 | [DataTable](../../include/cui/cui_table.h) | A | [TABLE_EVENTS](../TABLE_EVENTS.md): Sort/selection/set snapshots/columns/actions/ROW requests; viewport/load-edge still result-only. Retained keyed cell Buttons, Boolean controls and single-line Inputs keep their own events. [Boolean cell contract](RETAINED_DATA_TABLE_BOOLEAN_CELLS.md) · [Input cell contract](RETAINED_DATA_TABLE_INPUT_CELLS.md). |
 | [Plot](../../include/cui/cui_plot_view.h) | H | Prepaint appearance callback and hover/result. Deferred resolver/paint resources live through render completion. Direct C offers an optional vertical touch-yield policy that preserves the event target and uses Core contact evidence. [Gesture contract](../PLOT_INTERACTIONS.md#let-vertical-touch-pan-reach-the-page) |
@@ -124,7 +124,7 @@ HoverCard and Tooltip now have final open-model observers. Focus Trap bracketing
 The earlier follow-up plan has landed for Command forwarding, Scrollable,
 HoverCard/Tooltip, VirtualList and MessageScroller. TitleBar and Focus Trap
 retain the documented host and composition exceptions. Current classification
-is A50, N18, H8, T2, G0 across exactly 78 families. This is a
+is A51, N18, H7, T2, G0 across exactly 78 families. This is a
 **disposition count**, not uniform event semantics or complete family parity.
 
 Further work must target demonstrated application needs rather than repeat those

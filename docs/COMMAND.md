@@ -126,6 +126,10 @@ siblings or percentage-width children separated by gaps, Command starts with
 its scaled default width and then uses the last allocation. The row width
 follows layout and a follow-up frame updates custom heights.
 
+Command fits an intrinsically sized composed Dialog when its width is fixed
+or resolves from the dialog's content column. Fixed result widths in that
+case also keep the row paint and hit targets within the list insets.
+
 When heights change, the virtual
 list keeps a previously fully visible selection in view. Scrolling the
 selection out of view leaves the viewport under the user's control, subject
@@ -187,9 +191,9 @@ fill-width authoring are exposed in retained C. The five language builders
 continue to support flat actions and typed records.
 
 The [workspace example](../bindings/bridge/examples/command_workspace.c)
-opens a Reports workspace, filters a grouped action, and displays the last
-action after confirmation. It also has a custom empty state and a Clear
-search button. Run the default headless mode with:
+opens a command palette from a Reports workspace, filters a grouped action,
+and displays the last action after confirmation. It also has a custom empty
+state and a Clear search button. Run the default headless mode with:
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
@@ -233,5 +237,44 @@ Create one Column per role. Remove a Column to restore the default for that
 role. Removing a palette frees all slots and descendants. Slot nodes count
 toward bridge capacity, independently of the 64 action and group slots.
 Python, JavaScript, TypeScript, Go and Rust still use the existing flat
-authoring path. Retained custom result rows and cancellation requests remain
-open.
+authoring path. Retained custom result rows remain open.
+
+## Handle Escape in a retained Command dialog
+
+Configure the composed Dialog with `CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1`.
+When the search field has focus, the first Escape clears a nonempty query.
+Escape on an empty query can request cancellation. The application handles
+that request after step and can keep the Dialog open or schedule closure.
+The same route works for an inline palette whose display is app-owned.
+
+```c
+const cui_bridge_dialog_config_v1 placement = {
+    .flags = CUI_BRIDGE_DIALOG_CENTERED_V1 | CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1,
+    .width = 550,
+};
+require(cui_bridge_dialog_configure_v1(app, dialog, sizeof placement, &placement));
+require(cui_bridge_command_set_cancel_requests_v1(app, command, 1));
+```
+
+Enable `CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2` in
+`cui_bridge_poll_collection_notification_v2`. Probe the bit in
+`cui_bridge_collection_notification_payloads_v2` for an installed provider.
+Combine it with `CUI_BRIDGE_VALUE_COMMAND_V1` to drain query, selection,
+confirmation and cancel records from the same queue.
+
+```c
+/* event points to record.notification after a successful collection poll. */
+if (event->kind == CUI_BRIDGE_NOTIFY_REQUEST &&
+    event->payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL &&
+    event->node.slot == command.slot && event->node.generation == command.generation)
+    require(cui_bridge_dialog_close_v1(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED));
+```
+
+Each admitted empty-query Escape can enqueue a request, including multiple
+key presses in one frame. The record carries the palette handle and keyboard
+evidence, with an empty text buffer. It leaves the key unconsumed. The close
+call takes effect on a subsequent step and uses the normal Dialog lifecycle
+and focus restoration. Disabling request capture keeps any queued records.
+The Reports workspace exercises both Escape presses in its headless mode.
+The Python, JavaScript, TypeScript, Go and Rust builders expose the existing
+query, selection and confirmation paths.

@@ -706,8 +706,9 @@ slot and generation. Query edits that move selection emit Selection, then
 Query. If a query removes selection, its typed related handle is empty even
 when the legacy fields still report the previous Item. Setters do not enqueue
 directly. Changing the query with a setter can produce a programmatic change
-at the next step. An empty-query Escape and model-only selection loss have no
-separate retained record.
+at the next step. Model-only selection loss has no separate retained record.
+Empty-query Escape can produce a [separate opt-in cancel request](COMMAND.md#handle-escape-in-a-retained-command-dialog)
+through the wide collection poll.
 
 The `CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1` and
 `CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1` bits qualify `source` and `event_index`.

@@ -682,6 +682,14 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_command_slot_create_v1(cui_bridge_ap
 CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_loading_v1(cui_bridge_app *,
                                                                    cui_bridge_node command,
                                                                    uint32_t loading);
+/* Opt in to an application-owned cancellation REQUEST on empty-query Escape.
+ * Capture defaults off. Use the COMMAND_CANCEL wide collection capability.
+ * A request neither consumes the key nor closes a host. A composed Dialog can
+ * use NO_ESCAPE_DISMISS and let the app decide after polling. Owner thread,
+ * between steps. Disabling capture leaves already queued requests intact. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_cancel_requests_v1(cui_bridge_app *,
+                                                                           cui_bridge_node command,
+                                                                           uint32_t enabled);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_command_item_bounds(cui_bridge_app *,
                                                                 cui_bridge_node command,
                                                                 cui_bridge_node item,
@@ -1498,6 +1506,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL 38u
 #define CUI_BRIDGE_PAYLOAD_TREE_CONTEXT 39u
 #define CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP 40u
+#define CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL 41u
+#define CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL)
 #define CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP)
 #define CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_CONTEXT)
 #define CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL)
@@ -1639,6 +1649,13 @@ typedef struct {
     uint16_t source, flags;
     uint32_t event_index;
 } cui_bridge_command_notice_v1;
+/* An empty-query Escape requesting cancellation from the Command owner.
+ * The enclosing node is the palette. The text buffer is empty. The usual
+ * CUI_BRIDGE_ACTIVATION_HAS_* flags qualify source and the frame-local index. */
+typedef struct {
+    uint32_t event_index;
+    uint16_t source, flags;
+} cui_bridge_command_cancel_notice_v1;
 enum { CUI_BRIDGE_TREE_SELECTION_V1 = 1, CUI_BRIDGE_TREE_EXPANSION_V1 };
 /* Both reasons are applied, net CHANGE records. For SELECTION the enclosing
  * node is the Tree, legacy.selected is the new Item, and related is the prior
@@ -1881,6 +1898,7 @@ typedef union {
     cui_bridge_time time; /* Hour 0..23, minute and second 0..59 */
     uint32_t color_rgba;  /* RRGGBBAA, red in the high byte */
     cui_bridge_command_notice_v1 command;
+    cui_bridge_command_cancel_notice_v1 command_cancel;
     cui_bridge_tree_notice_v1 tree;
     cui_bridge_tree_activation_notice_v1 tree_activation;
     cui_bridge_tree_context_notice_v1 tree_context;
@@ -2434,7 +2452,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * NOTIFICATION_CLOSE provide typed views of card Click and completed Close.
  * PASSWORD_CHANGE identifies redacted Input and InputGroup changes. Older
  * polls return those changes with empty text and no typed password tag.
- * Older polls skip dismissal proposals, Dock close requests and opt-in
+ * COMMAND_CANCEL yields a Command REQUEST. Older polls skip dismissal
+ * proposals, Command cancel requests, Dock close requests and opt-in
  * Close-control activations. TREE_CONTEXT yields an Item REQUEST. TREE_MEMBERSHIP
  * yields a Tree CHANGE with a historical Item handle. MESSAGE_SCROLL provides an exact
  * typed view of offset changes and additionally delivers following-only changes when enabled.

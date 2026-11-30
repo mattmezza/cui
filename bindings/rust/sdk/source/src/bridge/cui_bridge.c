@@ -3204,6 +3204,21 @@ cui_bridge_status cui_bridge_command_set_loading_v1(cui_bridge_app *app, cui_bri
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_command_set_cancel_requests_v1(cui_bridge_app *app,
+                                                            cui_bridge_node handle,
+                                                            uint32_t enabled) {
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    node->command_cancel_requests = enabled != 0;
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_sidebar_slot_create_v1(cui_bridge_app *app, cui_bridge_node sidebar,
                                                     uint32_t role, const char *key_utf8,
                                                     cui_bridge_node *out_slot) {
@@ -12865,6 +12880,10 @@ _Static_assert(sizeof(cui_bridge_command_notice_v1) <= sizeof(cui_bridge_attachm
                    _Alignof(cui_bridge_command_notice_v1) <=
                        _Alignof(cui_bridge_attachment_action_v1),
                "Command must preserve the V1 payload union");
+_Static_assert(sizeof(cui_bridge_command_cancel_notice_v1) == 8 &&
+                   _Alignof(cui_bridge_command_cancel_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Command cancel must preserve the V1 payload union");
 _Static_assert((unsigned)CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC ==
                    CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1,
                "Command must project the programmatic source");
@@ -12978,6 +12997,22 @@ static void bridge_command_observe_activation(void *user, const cui_command_acti
     bridge_command_annotate(user, &action->event);
 }
 
+static void bridge_command_observe_cancel(void *user, const cui_command_cancel_request *request) {
+    const bridge_command_binding *binding = user;
+    const cui_bridge_node_record *node = binding->node;
+    cui_bridge_app *app = node->owner;
+    uint64_t frame = cui_frame_sequence(app->ui);
+    cui_bridge_command_notice_v1 evidence = {0};
+    bridge_command_evidence(&evidence, frame, &request->event);
+    (void)bridge_enqueue_event(
+        app, node->own_slot, frame, CUI_BRIDGE_EVENT_REQUEST,
+        (cui_bridge_event_payload){
+            .payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL,
+            .notification.command_cancel = {.event_index = evidence.event_index,
+                                            .source = evidence.source,
+                                            .flags = evidence.flags}});
+}
+
 static cui_command_item bridge_command_describe(cui_bridge_node_record *node, uint32_t slot,
                                                 size_t action, cui_command_index path,
                                                 bool group_disabled) {
@@ -13089,10 +13124,12 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
     }
     bridge_command_binding binding = {.node = node};
     options.user = &binding;
-    cui_command_event_handler handler = {.on_selection = bridge_command_observe_selection,
-                                         .on_query = bridge_command_observe_query,
-                                         .on_activate = bridge_command_observe_activation,
-                                         .user = &binding};
+    cui_command_event_handler handler = {
+        .on_selection = bridge_command_observe_selection,
+        .on_query = bridge_command_observe_query,
+        .on_activate = bridge_command_observe_activation,
+        .on_cancel = node->command_cancel_requests ? bridge_command_observe_cancel : NULL,
+        .user = &binding};
     const cui_theme *theme = &app->theme;
     cui_theme scoped;
     if (node->scrollbar_style) {
@@ -15779,7 +15816,8 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_SHEET_DISMISS ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST ||
            payload_kind == CUI_BRIDGE_PAYLOAD_TREE_CONTEXT ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP;
+           payload_kind == CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -16008,7 +16046,7 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |
     CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 | CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 |
     CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 | CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 |
-    CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2;
+    CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 | CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

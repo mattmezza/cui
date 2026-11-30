@@ -107,9 +107,10 @@ callbacks remain separate APIs.
 
 ## Retained Command
 
-The retained C bridge separately exposes opt-in notifications for edits,
-selection and Item confirmation after submission. The C bridge drains its
-existing queue with the same legacy ordering. The immediate callbacks above
-remain synchronous and include the empty-query cancel request. Retained C groups
-reuse the same records and report the actual nested action handle. See
-[retained Command notifications](BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation).
+The retained C bridge queues existing edits, selection and Item confirmations
+after submission. Grouped palettes report the actual nested action handle.
+Retained C can also opt into empty-query cancel requests through the wide
+collection poll. The application decides how to dismiss the host after
+draining that request. Existing Command value polls keep their known reasons.
+[Retained Command notifications](BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
+· [Retained Dialog example](COMMAND.md#handle-escape-in-a-retained-command-dialog)

@@ -548,6 +548,185 @@ static void slots_loading_and_input(void) {
     cui_bridge_destroy(p.app);
 }
 
+static cui_bridge_status poll_cancel(const palette *p, uint64_t extra,
+                                     cui_bridge_notification_v1 *out, const char *expected_text) {
+    cui_bridge_collection_notification_v1 record;
+    char text[4097];
+    uint32_t required, selected;
+    cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
+        p->app, sizeof record, CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 | extra, &record, text,
+        sizeof text, &required, NULL, 0, &selected, NULL);
+    if (status == CUI_BRIDGE_OK) {
+        assert(record.struct_size == sizeof record && record.schema_version == 1);
+        assert(required == strlen(expected_text) + 1 && !strcmp(text, expected_text));
+        assert(!selected);
+        *out = record.notification;
+    }
+    return status;
+}
+
+static cui_bridge_notification_v1 cancel_at(const palette *p, uint32_t index) {
+    cui_bridge_notification_v1 event;
+    assert(poll_cancel(p, CUI_BRIDGE_VALUE_COMMAND_V1, &event, "") == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_REQUEST && event.node_kind == CUI_BRIDGE_COMMAND);
+    assert(event.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL);
+    assert(event.legacy.type == CUI_BRIDGE_EVENT_REQUEST && same(event.legacy.node, p->command));
+    assert(same(event.node, p->command) && !event.legacy.selected.slot && !event.legacy.value);
+    assert(event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && event.frame_sequence &&
+           event.frame_sequence == event.legacy.frame_sequence);
+    assert(event.payload.command_cancel.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+    assert(event.payload.command_cancel.flags ==
+           (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    assert(event.payload.command_cancel.event_index == index);
+    return event;
+}
+
+static void cancel_order_and_compatibility(void) {
+    palette p = create(12);
+    cui_bridge_notification_v1 event;
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2);
+    focus_query(&p);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(poll_cancel(&p, 0, &event, "") == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_command_set_cancel_requests_v1(p.app, p.command, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_set_cancel_requests_v1(p.app, p.second, 1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_set_cancel_requests_v1(p.app, p.command, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node footer = command_slot(&p, CUI_BRIDGE_COMMAND_FOOTER_V1, "Actions");
+    cui_bridge_node help;
+    assert(cui_bridge_node_create(p.app, footer, CUI_BRIDGE_BUTTON, "Help", &help) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, help, "Help") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    cui_focus(p.app->ui, bridge_node(p.app, help)->id);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(poll_cancel(&p, 0, &event, "") == CUI_BRIDGE_EMPTY);
+
+    focus_query(&p);
+    assert(cui_bridge_set_text(p.app, p.command, "open") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "open"), CUI_BRIDGE_COMMAND_QUERY_V1, p.command,
+            p.first, CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1, UINT32_MAX);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_event_consumed(p.app->ui, 0) && !cui_event_consumed(p.app->ui, 1) &&
+           !cui_event_consumed(p.app->ui, 2));
+    assert(cui_bridge_command_set_cancel_requests_v1(p.app, p.command, 0) == CUI_BRIDGE_OK);
+    assert(poll_cancel(&p, CUI_BRIDGE_VALUE_COMMAND_V1, &event, "") == CUI_BRIDGE_OK);
+    payload(event, CUI_BRIDGE_COMMAND_QUERY_V1, p.command, p.first,
+            CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(cancel_at(&p, 1).frame_sequence == event.frame_sequence);
+    assert(cancel_at(&p, 2).frame_sequence == event.frame_sequence);
+    selected_item(&p, p.first);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(poll_cancel(&p, 0, &event, "") == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_command_set_cancel_requests_v1(p.app, p.command, 1) == CUI_BRIDGE_OK);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.first,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 1);
+    assert(poll_cancel(&p, 0, &event, "") == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_set_disabled(p.app, p.command, 1) == CUI_BRIDGE_OK);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(poll_cancel(&p, 0, &event, "") == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(p.app);
+}
+
+static void cancel_capacity_and_stale_origin(void) {
+    palette p = create(1);
+    focus_query(&p);
+    assert(cui_bridge_command_set_cancel_requests_v1(p.app, p.command, 1) == CUI_BRIDGE_OK);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_CAPACITY);
+    (void)cancel_at(&p, 0);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 event;
+    assert(poll_cancel(&p, 0, &event, "") == CUI_BRIDGE_EMPTY);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(p.app, p.command) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_cancel_requests_v1(p.app, p.command, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    assert(poll_cancel(&p, 0, &event, "") == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(p.app);
+}
+
+static void cancel_dialog_policy_and_focus(void) {
+    palette background = create(8);
+    palette modal = {.app = background.app};
+    cui_bridge_app *app = modal.app;
+    cui_bridge_node root = {app->root, app->nodes[app->root].generation};
+    cui_bridge_node trigger, dialog;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_BUTTON, "Search workspace", &trigger) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, trigger, "Search workspace") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DIALOG, "Workspace", &dialog) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_dialog_config_v1 placement = {.flags = CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof placement, &placement) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, dialog, CUI_BRIDGE_COMMAND, "Search", &modal.command) ==
+           CUI_BRIDGE_OK);
+    modal.first = action(&modal, modal.command, "Open");
+    assert(cui_bridge_command_set_cancel_requests_v1(app, modal.command, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_cancel_requests_v1(app, background.command, 1) == CUI_BRIDGE_OK);
+    focus_query(&background);
+    key(&background, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    (void)cancel_at(&background, 0); /* Only the submitted background palette can request. */
+    cui_bridge_notification_v1 event;
+    assert(poll_cancel(&modal, 0, &event, "") == CUI_BRIDGE_EMPTY);
+
+    cui_id opener = bridge_node(app, trigger)->id;
+    cui_focus(app->ui, opener);
+    assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, modal.command, -1, 180) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect row;
+    assert(cui_bridge_command_item_bounds(app, modal.command, modal.first, &row) == CUI_BRIDGE_OK);
+    float wide = row.width;
+    app->width = 352;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_bounds(app, modal.command, modal.first, &row) == CUI_BRIDGE_OK);
+    assert(row.width > 240 && row.width < wide);
+    focus_query(&modal);
+    key(&modal, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    (void)cancel_at(&modal, 0);
+    assert(poll_cancel(&modal, CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1, &event, "") == CUI_BRIDGE_EMPTY);
+    uint32_t open = 0;
+    assert(cui_bridge_get_open(app, dialog, &open) == CUI_BRIDGE_OK && open);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK); /* Decline the first request. */
+    assert(cui_bridge_get_open(app, dialog, &open) == CUI_BRIDGE_OK && open);
+    key(&modal, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    (void)cancel_at(&modal, 0);
+    assert(cui_bridge_dialog_close_v1(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(poll_cancel(&modal, CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1, &event, "") == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE && same(event.node, dialog));
+    assert(event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE);
+    assert(event.payload.dialog_close.result == CUI_BRIDGE_SURFACE_CANCELLED);
+    assert(cui_bridge_get_open(app, dialog, &open) == CUI_BRIDGE_OK && !open);
+    assert(cui_focused(app->ui) == opener);
+    assert(poll_cancel(&modal, 0, &event, "") == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COMMAND_V1);
@@ -559,4 +738,7 @@ int main(void) {
     grouped_user_events_and_layout();
     grouped_capacity();
     slots_loading_and_input();
+    cancel_order_and_compatibility();
+    cancel_capacity_and_stale_origin();
+    cancel_dialog_policy_and_focus();
 }

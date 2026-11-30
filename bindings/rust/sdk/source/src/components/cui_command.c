@@ -292,16 +292,18 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                          font, t->muted);
             cui_end_box(ui);
         }
-        float gutter_remainder = 0;
+        float gutter_remainder = 0, row_width = -1;
         if (s->row_count) {
             /* Very short viewports can have a thinner track. Custom heights were measured
              * with the gutter at max_height. Keep that row width without enlarging the
              * viewport or track. A spacer preserves fractional widths. */
-            float viewport_width = 0;
-            if (custom_measure) {
-                viewport_width = cui_scroll_layout(cui_scroll_resolve(t, scroll)).viewport.width;
+            float viewport_width = cui_scroll_layout(cui_scroll_resolve(t, scroll)).viewport.width;
+            if (custom_measure)
                 gutter_remainder = fmaxf(0, viewport_width - 2 * inset - content);
-            }
+            /* A definite viewport also supports an intrinsic Dialog body,
+             * whose solver requires fixed-size floating descendants. */
+            if (!unresolved_width)
+                row_width = fmaxf(0, viewport_width - 2 * inset - gutter_remainder);
             cui_id allocation = unresolved_width && custom_measure ? cui_command_part_id(id, 3) : 0;
             cui_begin_box(ui, allocation,
                           (cui_box){.width = -1,
@@ -356,7 +358,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             }
             if (r->kind == CUI_COMMAND_ROW_SEPARATOR) {
                 cui_begin_absolute_box(ui, row, (cui_box){.align_y = CUI_ALIGN_CENTER},
-                                       (cui_rect){0, r->offset, -1, r->height});
+                                       (cui_rect){0, r->offset, row_width, r->height});
                 cui_begin_box(ui, 0, (cui_box){.width = -1, .height = 1, .background = t->border});
                 cui_end_box(ui);
                 cui_end_box(ui);
@@ -370,7 +372,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                           .padding = 6 * density,
                           .radius = o.bordered ? fmaxf(0, t->radius_lg - inset - 1) : t->radius,
                           .background = selected ? t->accent : (cui_color){0}},
-                (cui_rect){0, r->offset, -1, r->height});
+                (cui_rect){0, r->offset, row_width, r->height});
             cui_begin_box(ui, 0, (cui_box){.width = 2 * density, .height = 1});
             cui_end_box(ui);
             cui_begin_box(

@@ -1194,6 +1194,7 @@
       "omissions": [
         "The five builders support the built-in command rows and inherit the provider's default matcher. Unicode lowercase matching requires an updated provider. Custom matching, row content and measurement callbacks are available through the immediate C API.",
         "Retained C authors grouped headings, fill-width palettes, owned Header/Footer/Empty content and loading state. The five language builders author flat palettes and do not expose those additions.",
+        "Immediate C has a synchronous cancel observer. Retained C can opt into queued empty-query Escape requests and decide how to dismiss its host. The five language builders do not expose that opt-in or typed cancel payload.",
         "Retained C and all five language builders distinguish Command query edits, selection and confirmation with available input evidence on the shared queue. All five language builders offer separate typed change and confirmation handlers. Retained C uses manual polling. Ordinary Change and Item Click remain available."
       ]
     },

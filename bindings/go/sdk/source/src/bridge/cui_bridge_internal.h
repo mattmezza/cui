@@ -225,7 +225,7 @@ typedef struct {
     uint32_t *command_slots;
     bridge_command_groups *command_groups;
     uint32_t command_content_slots[CUI_BRIDGE_COMMAND_EMPTY_V1];
-    bool command_group, in_command_slot;
+    bool command_group, in_command_slot, command_cancel_requests;
     cui_virtual_list *virtual_list;
     cui_virtual_widget_state virtual_state;
     float virtual_extent;

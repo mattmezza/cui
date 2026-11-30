@@ -683,6 +683,11 @@ In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with
 `cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.
 See `docs/COMMAND.md#compose-header-footer-and-empty-content-in-retained-c`.
+Opt into retained Command cancel requests with
+`cui_bridge_command_set_cancel_requests_v1` and
+`CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2` in the wide poll. For a composed
+Dialog, set `CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1` and decide after the
+request. See `docs/COMMAND.md#handle-escape-in-a-retained-command-dialog`.
 
 Tree typeahead matches Unicode label prefixes and follows
 the normal Tree selection policy. Touch taps select or expand.

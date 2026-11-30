@@ -10943,7 +10943,13 @@
           "name": "retained Header, Footer and Empty content with a busy state",
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md"],
-          "scope": "Retained C mounts ordinary child controls with independent activation and Tab behavior, keeps the search shortcuts on its own input target and exposes loading without hiding existing results. The headless regressions cover capacity, resize, loading, inert controls, removal and legacy events. Retained custom result content, cancellation, and language authoring remain open."
+          "scope": "Retained C mounts ordinary child controls with independent activation and Tab behavior, keeps the search shortcuts on its own input target and exposes loading without hiding existing results. The headless regressions cover capacity, resize, loading, inert controls, removal and legacy events. Retained custom result content and language authoring remain open."
+        },
+        {
+          "name": "opt-in cancellation requests in retained C",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#handle-escape-in-a-retained-command-dialog"],
+          "scope": "Empty-query Escape can enqueue an application-owned request in the wide collection poll. Headless checks cover real keyboard evidence, frame order, multiple requests, legacy projection, capacity, disabled and omitted palettes, authored focus scopes and acceptance or rejection in a composed Dialog. Existing language builders omit the retained cancel request."
         },
         {
           "name": "complete source layout and host Action lifecycle parity",

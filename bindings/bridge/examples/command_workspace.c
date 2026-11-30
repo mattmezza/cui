@@ -6,8 +6,8 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node command, status, clear;
-    unsigned activations;
+    cui_bridge_node trigger, dialog, command, status, clear;
+    unsigned activations, cancel_requests;
 } workspace;
 
 static void require(cui_bridge_status status) {
@@ -26,31 +26,41 @@ static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_brid
     return node;
 }
 
+static int same_node(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
 static cui_bridge_status after_step(void *user) {
     workspace *view = user;
-    cui_bridge_notification_v1 event;
-    uint32_t required;
+    cui_bridge_collection_notification_v1 record;
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 | CUI_BRIDGE_VALUE_COMMAND_V1;
+    uint32_t required, selected_count;
     char query[4097];
     for (;;) {
-        cui_bridge_status status = cui_bridge_poll_value_notification_v1(
-            view->app, sizeof event, CUI_BRIDGE_VALUE_COMMAND_V1, &event, query, sizeof query,
-            &required);
+        cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
+            view->app, sizeof record, mask, &record, query, sizeof query, &required, NULL, 0,
+            &selected_count, NULL);
         if (status == CUI_BRIDGE_EMPTY)
             return CUI_BRIDGE_OK;
         if (status != CUI_BRIDGE_OK)
             return status;
-        if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && event.node.slot == view->clear.slot &&
-            event.node.generation == view->clear.generation) {
-            status = cui_bridge_set_text(view->app, view->command, "");
-            if (status != CUI_BRIDGE_OK)
-                return status;
-            continue;
-        }
-        if (event.payload_kind != CUI_BRIDGE_PAYLOAD_COMMAND ||
-            event.payload.command.reason != CUI_BRIDGE_COMMAND_ACTIVATE_V1)
+        const cui_bridge_notification_v1 *event = &record.notification;
+        if (event->kind == CUI_BRIDGE_NOTIFY_REQUEST &&
+            event->payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL &&
+            same_node(event->node, view->command)) {
+            view->cancel_requests++;
+            require(
+                cui_bridge_dialog_close_v1(view->app, view->dialog, CUI_BRIDGE_SURFACE_CANCELLED));
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+                   same_node(event->node, view->trigger))
+            require(cui_bridge_set_open(view->app, view->dialog, 1));
+        else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event->node, view->clear))
+            require(cui_bridge_set_text(view->app, view->command, ""));
+        if (event->payload_kind != CUI_BRIDGE_PAYLOAD_COMMAND ||
+            event->payload.command.reason != CUI_BRIDGE_COMMAND_ACTIVATE_V1)
             continue;
         char action[48], label[64];
-        status = cui_bridge_get_text(view->app, event.node, action, sizeof action, &required);
+        status = cui_bridge_get_text(view->app, event->node, action, sizeof action, &required);
         if (status != CUI_BRIDGE_OK)
             return status;
         snprintf(label, sizeof label, "Last action: %s", action);
@@ -62,12 +72,21 @@ static cui_bridge_status after_step(void *user) {
     }
 }
 
+static void advance(workspace *view) {
+    require(cui_bridge_step(view->app, .016f));
+    require(after_step(view));
+}
+
 static void click(workspace *view, cui_bridge_rect bounds) {
     float x = bounds.x + .8f * bounds.width, y = bounds.y + .5f * bounds.height;
     require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
     require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
-    require(cui_bridge_step(view->app, .016f));
-    require(after_step(view));
+    advance(view);
+}
+
+static void escape(workspace *view) {
+    require(cui_bridge_queue_key(view->app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0));
+    advance(view);
 }
 
 int main(int argc, char **argv) {
@@ -89,7 +108,16 @@ int main(int argc, char **argv) {
     workspace view = {.app = cui_bridge_create(&options, &status)};
     require(status);
     cui_bridge_node root = add(view.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
-    view.command = add(view.app, root, CUI_BRIDGE_COMMAND, "Workspace actions");
+    view.trigger = add(view.app, root, CUI_BRIDGE_BUTTON, "Open command palette");
+    view.status = add(view.app, root, CUI_BRIDGE_LABEL, "Choose a command to see its result");
+    view.dialog = add(view.app, root, CUI_BRIDGE_DIALOG, "Command palette");
+    require(cui_bridge_set_text(view.app, view.dialog, "Command palette"));
+    const cui_bridge_dialog_config_v1 placement = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1 |
+                                                            CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1,
+                                                   .width = 550};
+    require(cui_bridge_dialog_configure_v1(view.app, view.dialog, sizeof placement, &placement));
+    view.command = add(view.app, view.dialog, CUI_BRIDGE_COMMAND, "Workspace actions");
+    require(cui_bridge_command_set_cancel_requests_v1(view.app, view.command, 1));
     require(cui_bridge_set_visual_size(view.app, view.command, -1, 300));
     cui_bridge_node header, footer, empty;
     require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_HEADER_V1,
@@ -112,26 +140,36 @@ int main(int argc, char **argv) {
     (void)add(view.app, account, CUI_BRIDGE_ITEM, "Open preferences");
     cui_bridge_node billing = add(view.app, account, CUI_BRIDGE_ITEM, "Manage billing");
     require(cui_bridge_set_disabled(view.app, billing, 1));
-    view.status = add(view.app, root, CUI_BRIDGE_LABEL, "Choose a command to see its result");
-
     if (font)
         status = cui_bridge_run(view.app, after_step, &view);
     else {
-        require(cui_bridge_step(view.app, .016f));
-        require(cui_bridge_set_text(view.app, view.command, "csv"));
-        require(cui_bridge_step(view.app, .016f));
-        cui_bridge_rect row;
-        require(cui_bridge_command_item_bounds(view.app, view.command, export, &row));
-        click(&view, row);
-        require(cui_bridge_set_text(view.app, view.command, "no such action"));
-        require(cui_bridge_step(view.app, .016f));
+        advance(&view);
         cui_bridge_rect button;
+        require(cui_bridge_node_bounds(view.app, view.trigger, &button));
+        click(&view, button);
+        require(cui_bridge_set_text(view.app, view.command, "no such action"));
+        advance(&view);
         require(cui_bridge_node_bounds(view.app, view.clear, &button));
         click(&view, button);
         char query[32];
         uint32_t needed;
         require(cui_bridge_get_text(view.app, view.command, query, sizeof query, &needed));
-        if (row.width <= 380 || view.activations != 1 || query[0])
+        if (query[0])
+            require(CUI_BRIDGE_INVALID_STATE);
+        require(cui_bridge_set_text(view.app, view.command, "csv"));
+        advance(&view);
+        cui_bridge_rect row;
+        require(cui_bridge_command_item_bounds(view.app, view.command, export, &row));
+        click(&view, row);
+        escape(&view);
+        uint32_t open;
+        require(cui_bridge_get_open(view.app, view.dialog, &open));
+        if (!open || view.cancel_requests)
+            require(CUI_BRIDGE_INVALID_STATE);
+        escape(&view);
+        advance(&view);
+        require(cui_bridge_get_open(view.app, view.dialog, &open));
+        if (row.width <= 380 || view.activations != 1 || view.cancel_requests != 1 || open)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

@@ -1321,6 +1321,146 @@ static void composing_does_not_mount_offscreen_tree_rows(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void expect_preorder(tree_fixture f, const cui_bridge_node *items, const uint32_t *depths,
+                            size_t count) {
+    const cui_bridge_node_record *tree = bridge_node(f.app, f.tree);
+    uint32_t slot = tree->first_child;
+    for (size_t i = 0; i < count; i++) {
+        assert(slot == items[i].slot);
+        const cui_bridge_node_record *item = bridge_node(f.app, items[i]);
+        assert(item && item->parent == f.tree.slot && item->step_status == depths[i]);
+        slot = item->next_sibling;
+    }
+    assert(!slot && tree->last_child == (count ? items[count - 1].slot : 0));
+}
+
+static void move_subtrees_preserves_handles_and_events(void) {
+    tree_fixture f = create(16);
+    cui_bridge_node notes, content;
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.child, "Notes", &notes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, notes, "Notes") == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_content_create_v1(f.app, notes, "Notes content", &content) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node label = child(f.app, content, CUI_BRIDGE_LABEL, "Notes label");
+    assert(cui_bridge_set_text(f.app, label, "Project notes") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(f.app, f.child, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(f.app, f.tree, notes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cui_id notes_id = part(f, notes, false);
+    assert(cui_queue_accessibility_action(f.app->ui, notes_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.beta, CUI_BRIDGE_TREE_MOVE_INTO_V1) ==
+           CUI_BRIDGE_OK);
+    expect_preorder(f, (cui_bridge_node[]){f.beta, f.leaf, f.alpha, f.child, notes},
+                    (uint32_t[]){0, 1, 1, 2, 3}, 5);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, notes,
+              CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    step(f);
+    empty(f);
+    assert(row_semantic(f, f.alpha)->details.parent == part(f, f.beta, false));
+    assert(row_semantic(f, f.alpha)->details.pos_in_set == 2);
+    assert(row_semantic(f, f.alpha)->details.set_size == 2);
+    const cui_semantic *entry = row_semantic(f, notes);
+    assert(entry && entry->id == notes_id && entry->details.level == 4);
+    assert(entry->details.parent == part(f, f.child, false));
+    assert(row_semantic(f, f.child)->details.expanded);
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(f.app, label, &bounds) == CUI_BRIDGE_OK);
+    retained_selection(f, CUI_BRIDGE_TREE_SINGLE_SELECTION_V1, &notes, 1);
+
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.leaf, CUI_BRIDGE_TREE_MOVE_BEFORE_V1) ==
+           CUI_BRIDGE_OK);
+    expect_preorder(f, (cui_bridge_node[]){f.beta, f.alpha, f.child, notes, f.leaf},
+                    (uint32_t[]){0, 1, 2, 3, 1}, 5);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.beta, CUI_BRIDGE_TREE_MOVE_AFTER_V1) ==
+           CUI_BRIDGE_OK);
+    expect_preorder(f, (cui_bridge_node[]){f.beta, f.leaf, f.alpha, f.child, notes},
+                    (uint32_t[]){0, 1, 0, 1, 2}, 5);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.beta, f.tree, CUI_BRIDGE_TREE_MOVE_INTO_V1) ==
+           CUI_BRIDGE_OK);
+    expect_preorder(f, (cui_bridge_node[]){f.alpha, f.child, notes, f.beta, f.leaf},
+                    (uint32_t[]){0, 1, 2, 0, 1}, 5);
+    /* A move can change hierarchy even when preorder positions stay put. */
+    assert(cui_bridge_tree_item_move_v1(f.app, f.child, f.beta, CUI_BRIDGE_TREE_MOVE_BEFORE_V1) ==
+           CUI_BRIDGE_OK);
+    expect_preorder(f, (cui_bridge_node[]){f.alpha, f.child, notes, f.beta, f.leaf},
+                    (uint32_t[]){0, 0, 1, 0, 1}, 5);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.child, f.alpha, CUI_BRIDGE_TREE_MOVE_INTO_V1) ==
+           CUI_BRIDGE_OK);
+    expect_preorder(f, (cui_bridge_node[]){f.alpha, f.child, notes, f.beta, f.leaf},
+                    (uint32_t[]){0, 1, 2, 0, 1}, 5);
+
+    const uint32_t multi = CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1;
+    const cui_bridge_node selected[] = {f.alpha, notes};
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, selected, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(f.app, f.beta, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.beta, CUI_BRIDGE_TREE_MOVE_INTO_V1) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, f.alpha) && !row_semantic(f, notes));
+    assert(cui_bridge_node_bounds(f.app, label, &bounds) == CUI_BRIDGE_INVALID_STATE);
+    retained_selection(f, multi, selected, 2);
+    assert(!bridge_node(f.app, f.beta)->checked);
+    assert(cui_bridge_tree_reveal_item_v1(f.app, f.tree, notes, CUI_BRIDGE_TREE_REVEAL_CENTER_V1,
+                                          1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, notes) &&
+           cui_bridge_node_bounds(f.app, label, &bounds) == CUI_BRIDGE_OK);
+    assert(bridge_node(f.app, f.beta)->checked);
+    cui_bridge_collection_notification_v1 event;
+    assert(poll_membership(f, &event) == CUI_BRIDGE_EMPTY);
+
+    cui_bridge_node other;
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.beta, "Other", &other) == CUI_BRIDGE_OK);
+    expect_preorder(f, (cui_bridge_node[]){f.beta, f.leaf, f.alpha, f.child, notes, other},
+                    (uint32_t[]){0, 1, 1, 2, 3, 1}, 6);
+    step(f);
+    assert(row_semantic(f, other)->details.pos_in_set == 3);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
+static void move_subtrees_rejects_without_partial_changes(void) {
+    tree_fixture f = create(8);
+    const cui_bridge_node original[] = {f.alpha, f.child, f.beta, f.leaf};
+    const uint32_t levels[] = {0, 1, 0, 1};
+    cui_bridge_node tree = child(f.app, f.root, CUI_BRIDGE_TREE, "Other tree");
+    cui_bridge_node foreign = child(f.app, tree, CUI_BRIDGE_ITEM, "Foreign Item");
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.child, CUI_BRIDGE_TREE_MOVE_INTO_V1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.alpha, CUI_BRIDGE_TREE_MOVE_AFTER_V1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, foreign, CUI_BRIDGE_TREE_MOVE_BEFORE_V1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.tree, CUI_BRIDGE_TREE_MOVE_BEFORE_V1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.beta, UINT32_MAX) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.tree, f.alpha, CUI_BRIDGE_TREE_MOVE_INTO_V1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_remove(f.app, foreign) == CUI_BRIDGE_OK);
+    cui_bridge_node reused = child(f.app, tree, CUI_BRIDGE_ITEM, "Reused Item");
+    assert(reused.slot == foreign.slot && reused.generation != foreign.generation);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, foreign, CUI_BRIDGE_TREE_MOVE_INTO_V1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    expect_preorder(f, original, levels, 4);
+
+    assert(cui_bridge_set_step_status(f.app, f.child, 3) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.beta, CUI_BRIDGE_TREE_MOVE_INTO_V1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    expect_preorder(f, original, (uint32_t[]){0, 3, 0, 1}, 4);
+    assert(cui_bridge_set_step_status(f.app, f.child, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_move_v1(f.app, f.alpha, f.beta, CUI_BRIDGE_TREE_MOVE_BEFORE_V1) ==
+           CUI_BRIDGE_OK);
+    expect_preorder(f, original, levels, 4);
+    step(f);
+    retained_selection(f, CUI_BRIDGE_TREE_SINGLE_SELECTION_V1, &f.alpha, 1);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -1354,4 +1494,6 @@ int main(void) {
     multiple_selection_capacity();
     composed_items_keep_tree_interactions();
     composing_does_not_mount_offscreen_tree_rows();
+    move_subtrees_preserves_handles_and_events();
+    move_subtrees_rejects_without_partial_changes();
 }

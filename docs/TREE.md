@@ -198,6 +198,37 @@ The [runnable file explorer](../bindings/bridge/examples/tree_context_actions.c)
 is built as `bridge_tree_context_example` with `CUI_BUILD_BRIDGE=ON`. Run it
 without arguments for the headless scenario, or use the native launch above.
 
+## Move a retained C subtree
+
+Call `cui_bridge_tree_item_move_v1` after your application decides on a
+destination. The file explorer's **Move to Archive** button takes the Item
+from the context request, moves it, and reveals its new location.
+
+```c
+/* Run on the owner thread between steps, after the button activation. */
+require(cui_bridge_tree_item_move_v1(app, item, archive, CUI_BRIDGE_TREE_MOVE_INTO_V1));
+require(cui_bridge_tree_reveal_item_v1(app, files, item, CUI_BRIDGE_TREE_REVEAL_NEAREST_V1, 1));
+```
+
+Use `CUI_BRIDGE_TREE_MOVE_BEFORE_V1` or
+`CUI_BRIDGE_TREE_MOVE_AFTER_V1` to place the subtree alongside another Item.
+After places it after the anchor and all of the anchor's descendants.
+`CUI_BRIDGE_TREE_MOVE_INTO_V1` appends it as the anchor's last child.
+Pass the containing Tree in place of an Item to append at the root.
+
+The move keeps Item handles, relative depths inside the subtree, decoration,
+checked flags, selection and queued events. It allocates no memory and
+queues no notifications. Stale handles, cross-Tree anchors, destinations in
+the moved subtree and invalid current depths leave the Tree unchanged. An
+Item moved beneath a collapsed folder stays hidden until the folder opens.
+Use Reveal to open ancestors when that suits the action. Focus and accessibility
+relations update with the next layout and use the existing Tree rules.
+
+The [file explorer](../bindings/bridge/examples/tree_context_actions.c)
+exercises this in its headless scenario and in the native window. Pointer
+and touch drag-to-drop, and authoring through the five language builders,
+remain open.
+
 ## Load children on demand
 
 Use `cui_tree_rebuild_branches` to show an expandable folder before its children

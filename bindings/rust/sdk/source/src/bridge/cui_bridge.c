@@ -7255,6 +7255,85 @@ cui_bridge_status cui_bridge_tree_item_append_child_v1(cui_bridge_app *app, cui_
     }
     return status;
 }
+static size_t bridge_tree_subtree_end(const uint32_t *depths, size_t count, size_t root) {
+    size_t end = root + 1;
+    while (end < count && depths[end] > depths[root])
+        ++end;
+    return end;
+}
+
+cui_bridge_status cui_bridge_tree_item_move_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                               cui_bridge_node anchor_handle,
+                                               cui_bridge_tree_move_placement_v1 placement) {
+    if (placement > CUI_BRIDGE_TREE_MOVE_INTO_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_node_record *item, *anchor;
+    cui_bridge_status status = bridge_valid_node(app, handle, &item);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (item->kind != CUI_BRIDGE_ITEM || app->nodes[item->parent].kind != CUI_BRIDGE_TREE)
+        return CUI_BRIDGE_INVALID_STATE;
+    status = bridge_valid_node(app, anchor_handle, &anchor);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    bool at_root = anchor_handle.slot == item->parent;
+    if ((at_root && placement != CUI_BRIDGE_TREE_MOVE_INTO_V1) ||
+        (!at_root && (anchor->kind != CUI_BRIDGE_ITEM || anchor->parent != item->parent)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    cui_bridge_node_record *tree = &app->nodes[item->parent];
+    uint32_t slots[BRIDGE_TREE_ITEM_LIMIT], depths[BRIDGE_TREE_ITEM_LIMIT];
+    size_t count = 0, from = SIZE_MAX, at = SIZE_MAX;
+    for (uint32_t slot = tree->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        uint32_t depth = app->nodes[slot].step_status;
+        if (count == BRIDGE_TREE_ITEM_LIMIT || depth > (count ? depths[count - 1] + 1 : 0) ||
+            depth > 63)
+            return CUI_BRIDGE_INVALID_STATE;
+        if (slot == handle.slot)
+            from = count;
+        if (slot == anchor_handle.slot)
+            at = count;
+        slots[count] = slot;
+        depths[count++] = depth;
+    }
+    if (from == SIZE_MAX || (!at_root && at == SIZE_MAX))
+        return CUI_BRIDGE_INVALID_STATE;
+    size_t end = bridge_tree_subtree_end(depths, count, from);
+    if (at >= from && at < end)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    size_t insert = at_root ? count
+                    : placement == CUI_BRIDGE_TREE_MOVE_BEFORE_V1
+                        ? at
+                        : bridge_tree_subtree_end(depths, count, at);
+    int target_depth = at_root ? 0 : (int)depths[at] + (placement == CUI_BRIDGE_TREE_MOVE_INTO_V1);
+    int delta = target_depth - (int)depths[from];
+    if (!delta && (insert == from || insert == end))
+        return CUI_BRIDGE_OK;
+    for (size_t i = from; i < end; i++)
+        if ((int)depths[i] + delta > 63)
+            return CUI_BRIDGE_CAPACITY;
+
+    /* Build the new preorder from the original insertion boundary, then
+     * commit all links and depth changes together. */
+    uint32_t ordered[BRIDGE_TREE_ITEM_LIMIT];
+    size_t used = 0;
+    for (size_t i = 0; i <= count; i++) {
+        if (i == insert) {
+            memcpy(ordered + used, slots + from, (end - from) * sizeof *slots);
+            used += end - from;
+        }
+        if (i < count && (i < from || i >= end))
+            ordered[used++] = slots[i];
+    }
+    for (size_t i = from; i < end; i++)
+        app->nodes[slots[i]].step_status = (uint32_t)((int)depths[i] + delta);
+    for (size_t i = 0; i < count; i++)
+        app->nodes[ordered[i]].next_sibling = i + 1 < count ? ordered[i + 1] : 0;
+    tree->first_child = ordered[0];
+    tree->last_child = ordered[count - 1];
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
 cui_bridge_status cui_bridge_attachment_set_actions_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                        uint32_t actions) {
     cui_bridge_node_record *node;

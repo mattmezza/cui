@@ -696,6 +696,10 @@ Use `cui_bridge_tree_item_content_create_v1` to attach a passive Row to a
 retained C Tree Item. Use the Item title for the accessible name, filter
 and typeahead. Events still report the Item. See
 `docs/TREE.md#compose-a-retained-c-tree-row`.
+Use `cui_bridge_tree_item_move_v1` between steps to move a complete subtree
+within the same Tree. Handles, selection and queued events survive the move.
+Use Reveal separately to open a collapsed destination.
+See `docs/TREE.md#move-a-retained-c-subtree`.
 
 Tree typeahead matches Unicode label prefixes and follows
 the normal Tree selection policy. Touch taps select or expand.

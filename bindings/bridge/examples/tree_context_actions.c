@@ -7,7 +7,7 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node filter, tree, workspace, readme, actions, dialog, target_label, inspect, status;
-    cui_bridge_node reveal, target, inspected;
+    cui_bridge_node reveal, target, inspected, archive, move, moved;
 } explorer;
 
 static int same(cui_bridge_node a, cui_bridge_node b) {
@@ -77,6 +77,17 @@ static cui_bridge_status handle_events(void *user) {
                                                 ? "Inspected README.md"
                                                 : "Inspected Workspace"));
                 require(cui_bridge_set_open(files->app, files->dialog, 0));
+            } else if (same(event->node, files->move)) {
+                require(cui_bridge_tree_item_move_v1(files->app, files->target, files->archive,
+                                                     CUI_BRIDGE_TREE_MOVE_INTO_V1));
+                require(cui_bridge_tree_reveal_item_v1(files->app, files->tree, files->target,
+                                                       CUI_BRIDGE_TREE_REVEAL_NEAREST_V1, 1));
+                files->moved = files->target;
+                require(cui_bridge_set_text(files->app, files->status,
+                                            same(files->target, files->readme)
+                                                ? "Moved README.md to Archive"
+                                                : "Moved Workspace to Archive"));
+                require(cui_bridge_set_open(files->app, files->dialog, 0));
             }
         }
     }
@@ -134,6 +145,7 @@ int main(int argc, char **argv) {
     cui_bridge_node license;
     require(cui_bridge_tree_item_append_child_v1(app, files.workspace, "license", &license));
     require(cui_bridge_set_text(app, license, "LICENSE"));
+    files.archive = add(app, files.tree, CUI_BRIDGE_ITEM, "archive", "Archive");
     require(cui_bridge_set_selected(app, files.tree, files.workspace));
     require(cui_bridge_tree_set_context_requests_v1(app, files.tree, 1));
     files.actions = add(app, root, CUI_BRIDGE_BUTTON, "actions", "File actions");
@@ -141,6 +153,7 @@ int main(int argc, char **argv) {
     files.dialog = add(app, root, CUI_BRIDGE_DIALOG, "dialog", "File actions");
     files.target_label = add(app, files.dialog, CUI_BRIDGE_LABEL, "target", NULL);
     files.inspect = add(app, files.dialog, CUI_BRIDGE_BUTTON, "inspect", "Inspect entry");
+    files.move = add(app, files.dialog, CUI_BRIDGE_BUTTON, "move", "Move to Archive");
 
     if (font)
         status = cui_bridge_run(app, handle_events, &files);
@@ -164,9 +177,16 @@ int main(int argc, char **argv) {
         click(&files, type, CUI_BRIDGE_POINTER_SECONDARY);
         require(cui_bridge_step(app, .016f));
         click(&files, files.inspect, CUI_BRIDGE_POINTER_PRIMARY);
+        require(cui_bridge_step(app, .016f));
+        click(&files, type, CUI_BRIDGE_POINTER_SECONDARY);
+        require(cui_bridge_step(app, .016f));
+        click(&files, files.move, CUI_BRIDGE_POINTER_PRIMARY);
+        require(cui_bridge_step(app, .016f));
+        require(cui_bridge_node_bounds(app, type, &bounds));
         cui_bridge_node selected;
         require(cui_bridge_get_selected(app, files.tree, &selected));
-        status = same(selected, files.workspace) && same(files.inspected, files.readme)
+        status = same(selected, files.workspace) && same(files.inspected, files.readme) &&
+                         same(files.moved, files.readme)
                      ? CUI_BRIDGE_OK
                      : CUI_BRIDGE_INVALID_STATE;
     }

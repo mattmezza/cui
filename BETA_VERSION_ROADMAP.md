@@ -199,7 +199,11 @@ subsets keep their compatibility checks and documented limitations.
    content. Selection, branch toggles and actions still belong to the Item.
    The file explorer opens its context actions from the type badge.
    [Retained row guide](docs/TREE.md#compose-a-retained-c-tree-row)
-   Drag/drop, variable-height rows and wider language coverage remain open.
+   Retained C can move a whole subtree before, after or into another Item
+   while preserving handles, selection and expansion. The file explorer
+   uses it for Move to Archive. [Subtree moves](docs/TREE.md#move-a-retained-c-subtree)
+   Pointer and touch drag/drop, variable-height rows and wider language
+   coverage remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
    · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder) · [Filtering](docs/TREE.md#filter-file-names) · [Retained Input example](docs/TREE.md#filter-a-retained-tree-from-an-input)

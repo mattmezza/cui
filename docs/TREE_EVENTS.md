@@ -151,7 +151,9 @@ Chromium exercises the gallery mirror, and the opt-in Linux SDL shared provider
 has independent X11 AT-SPI coverage for retained row Click. [Native setup](NATIVE_ACCESSIBILITY.md#retained-sdl-applications)
 
 Move, rename, context-menu, async-load and rejectable expansion are separate
-owner operations. The C bridge and language builders report net changes.
+owner operations. The retained C [subtree move](TREE.md#move-a-retained-c-subtree)
+changes the hierarchy between steps with no interaction notification. The C
+bridge and language builders report net selection and expansion changes.
 Immediate C exposes per-transition callbacks. Retained C can opt into
 queued row activation. [Retained activation](BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation)
 

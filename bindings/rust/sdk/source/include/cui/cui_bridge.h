@@ -2142,6 +2142,23 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_item_append_child_v1(cui_bridge
                                                                       const char *key_utf8,
                                                                       cui_bridge_node *out_child);
 
+typedef uint32_t cui_bridge_tree_move_placement_v1;
+enum {
+    CUI_BRIDGE_TREE_MOVE_BEFORE_V1,
+    CUI_BRIDGE_TREE_MOVE_AFTER_V1,
+    CUI_BRIDGE_TREE_MOVE_INTO_V1
+};
+/* Move one Item and its logical descendants within the same Tree. BEFORE
+ * and AFTER place the block alongside an anchor Item, including its subtree.
+ * INTO appends under an Item or at the end of the Tree's top-level Items.
+ * Stale handles, cyclic moves and invalid authored depth leave the Tree
+ * unchanged. Preserves all Item handles, selection and checked states.
+ * The operation emits no notifications and allocates no memory. Call
+ * between steps on the owner thread. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_tree_item_move_v1(cui_bridge_app *, cui_bridge_node item, cui_bridge_node anchor,
+                             cui_bridge_tree_move_placement_v1 placement);
+
 /* Enable exact DataTable interaction capture between steps on the owner thread.
  * Accepts 0 or 1. Default is off. Requires bound columns. Successful matrix
  * replacement preserves the setting. Disabling leaves queued records readable.

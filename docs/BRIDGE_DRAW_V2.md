@@ -1,0 +1,118 @@
+# Draw V2 in retained C apps
+
+The C bridge can compose its retained tree into Draw V2. SDL apps can let the
+bridge query and present through their SDL_Renderer. Apps that own presentation
+can receive the same frame's draw list from a `CUI_BRIDGE_BACKEND_NONE` app.
+Both entry points are in `<cui/cui_bridge_draw_v2.h>`. Ordinary bridge apps
+start in Draw V1.
+
+## Use Draw V2 in an SDL window
+
+Set the mode after creating the app and before stepping or running it. The
+bridge queries the initialized renderer at enable time and again after polling
+each frame. Passing `0` restores V1. A failed switch preserves the previous
+mode. If the renderer cannot support a selected V2 frame, the bridge returns
+the error and leaves the selection in place for a later retry.
+
+Save this as `retained_v2.c` to try a native window with a Button.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+#include <stdio.h>
+
+static cui_bridge_status on_frame(void *user) {
+    cui_bridge_app *app = user;
+    cui_bridge_event event;
+    while (cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK) {
+        if (event.type == CUI_BRIDGE_EVENT_CLICK)
+            puts("Saved changes");
+    }
+    return CUI_BRIDGE_OK;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 2)
+        return 2;
+    const cui_bridge_options options = {
+        .struct_size = sizeof options,
+        .abi_version = CUI_BRIDGE_ABI_VERSION,
+        .backend = CUI_BRIDGE_BACKEND_SDL,
+        .width = 360,
+        .height = 200,
+        .title_utf8 = "Retained Draw V2",
+        .font_path_utf8 = argv[1],
+    };
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    cui_bridge_node row, save;
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_sdl_draw_v2(app, 1);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "root", &row);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, row, CUI_BRIDGE_BUTTON, "save", &save);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(app, save, "Save changes");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_run(app, on_frame, app);
+    cui_bridge_destroy(app);
+    if (status == CUI_BRIDGE_CLOSED)
+        return 0;
+    fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+    return 1;
+}
+```
+
+On Linux with the native SDL and text dependencies installed, build and run
+from the repository root.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON -DCUI_REQUIRE_NATIVE=ON
+cmake --build build --target cui_bridge
+cc -std=c11 -Iinclude retained_v2.c -Lbuild -Wl,-rpath,"$PWD/build" -lcui_bridge -o retained_v2
+./retained_v2 third_party/inter/Inter-Regular.otf
+```
+
+The SDL route uses a bounded CPU frame and uploads it to the SDL_Renderer
+window backbuffer. Its availability and limits follow the actual renderer,
+output size and display density. [SDL adapter contract](SDL_V2.md)
+
+## Present to a software target you own
+
+Use this after creating a bridge app with `CUI_BRIDGE_BACKEND_NONE`, mounting
+its root and creating a `cui_software` target sized for the app. Re-query the
+target before stepping, including after changes to the target size. The list
+borrows commands and resources from the bridge. Render it synchronously
+before mutating the app or starting another step.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+#include <cui/cui_software.h>
+
+static bool paint(cui_bridge_app *app, cui_software *renderer, float dt) {
+    cui_software_v2_info support = {.size = sizeof support};
+    if (cui_software_query_v2(renderer, &support) != CUI_OK)
+        return false;
+    const cui_frame_v2_options frame = {
+        .size = sizeof frame,
+        .support = support.draw,
+        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS,
+    };
+    cui_draw_list_v2 draw;
+    if (cui_bridge_step_draw_v2(app, dt, &frame, &draw) != CUI_BRIDGE_OK)
+        return false;
+    return cui_software_render_v2(renderer, &draw, (cui_color){0, 0, 0, 255},
+                                  &support.defaults) == CUI_OK;
+}
+```
+
+Give the target a font when the retained tree emits text, and link
+`cui_software` alongside `cui_bridge`. A failed bridge step clears its list.
+An admission failure leaves input queued. Once a frame starts, a later draw
+error can leave events and UI state changes from the admitted frame. Poll the
+ordinary bridge event queue as usual. Drawing or reading the returned list
+does not dispatch events.
+
+Retained per-state gradient authoring and foreign language access to these
+entry points are pending. Immediate C still provides
+the Button gradient APIs. [Immediate Button backgrounds](BUTTON_STYLES.md#set-backgrounds-for-button-states)

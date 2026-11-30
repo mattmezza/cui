@@ -8,6 +8,7 @@
 #include "cui/cui_command.h"
 #include "cui/cui_components.h"
 #include "cui/cui_dock.h"
+#include "cui/cui_draw_v2.h"
 #include "cui/cui_editor.h"
 #include "cui/cui_media.h"
 #include "cui/cui_message.h"
@@ -339,6 +340,9 @@ struct cui_bridge_app {
     cui_notification_entry *notification_entries;
     cui_bridge_backend backend;
     void *native;
+    bool native_draw_v2;
+    cui_bridge_status (*native_draw_v2_options)(cui_bridge_app *, cui_frame_v2_options *);
+    cui_bridge_status (*native_draw_v2_render)(cui_bridge_app *, const cui_draw_list_v2 *);
     bridge_slider_app *slider;                    /* Lazy controlled route; no old node growth. */
     bridge_time_app *time_fields;                 /* Lazy localized kind55 route. */
     bridge_icon_app *icons;                       /* Lazy owned resources; no legacy allocation. */

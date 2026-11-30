@@ -21,6 +21,7 @@
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_text_paint_internal.h"
 #include "../core/cui_virtual_capture_internal.h"
+#include "cui/cui_bridge_draw_v2.h"
 #include "cui/cui_command_events.h"
 #include "cui/cui_date_time_picker.h"
 #include "cui/cui_dialog_composition_styled.h"
@@ -16460,7 +16461,30 @@ cui_bridge_status cui_bridge_run(cui_bridge_app *app, cui_bridge_run_callback ca
     }
     return status;
 }
-cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
+cui_bridge_status cui_bridge_set_sdl_draw_v2(cui_bridge_app *app, uint32_t enabled) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (app->backend != CUI_BRIDGE_BACKEND_SDL || !app->native_draw_v2_options)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    if (enabled) {
+        cui_frame_v2_options options;
+        status = app->native_draw_v2_options(app, &options);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    if (app->native_draw_v2 != (enabled != 0)) {
+        app->native_draw_v2 = enabled != 0;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
+static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
+                                     const cui_frame_v2_options *external_draw,
+                                     cui_draw_list_v2 *out) {
     if (app && app->run_dispatching)
         return CUI_BRIDGE_INVALID_STATE;
     cui_bridge_status status = bridge_ready(app);
@@ -16468,12 +16492,19 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
         return status;
     if (!isfinite(dt) || dt < 0 || dt > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (external_draw && app->backend != CUI_BRIDGE_BACKEND_NONE)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
     if (!app->root)
         return CUI_BRIDGE_INVALID_STATE;
     status = bridge_time_preflight(app);
     if (status != CUI_BRIDGE_OK)
         return status;
-    app->now_seconds += dt;
+    const bool v2 = external_draw || app->native_draw_v2;
+    cui_frame_v2_options native_options;
+    const cui_frame_v2_options *v2_options = external_draw;
+    cui_draw_list_v2 list_v2 = {0};
+    if (!v2)
+        app->now_seconds += dt;
     app->stepping = true;
     app->frame_error = CUI_BRIDGE_OK;
     if (app->icons)
@@ -16483,7 +16514,26 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
         if (status != CUI_BRIDGE_OK)
             goto done;
     }
-    if (!cui_begin_frame(app->ui, app->width, app->height, dt)) {
+    if (app->native_draw_v2) {
+        status = app->native_draw_v2_options(app, &native_options);
+        if (status != CUI_BRIDGE_OK)
+            goto done;
+        v2_options = &native_options;
+    }
+    if (v2) {
+        /* V2 can reject admission before common begin clears diagnostics. */
+        cui_clear_error(app->ui);
+        if (!cui_begin_frame_v2(app->ui, app->width, app->height, dt, v2_options)) {
+            cui_error error = cui_last_error(app->ui);
+            status = CUI_BRIDGE_CORE_ERROR;
+            if (error == CUI_ERROR_CAPACITY)
+                status = CUI_BRIDGE_CAPACITY;
+            else if (external_draw && error == CUI_ERROR_INVALID_ACTION)
+                status = CUI_BRIDGE_INVALID_ARGUMENT;
+            goto done;
+        }
+        app->now_seconds += dt;
+    } else if (!cui_begin_frame(app->ui, app->width, app->height, dt)) {
         status = CUI_BRIDGE_CORE_ERROR;
         goto done;
     }
@@ -16531,8 +16581,15 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
         (void)cui_focus_restore(app->ui, app->dialog_focus_restore);
         app->dialog_focus_restore = 0;
     }
-    cui_draw_list list = cui_end_frame(app->ui);
-    status = cui_last_error(app->ui) == CUI_OK ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
+    cui_draw_list list = {0};
+    if (v2) {
+        if (!cui_end_frame_v2(app->ui, &list_v2))
+            status = list_v2.error == CUI_ERROR_CAPACITY ? CUI_BRIDGE_CAPACITY
+                                                        : CUI_BRIDGE_CORE_ERROR;
+    } else {
+        list = cui_end_frame(app->ui);
+        status = cui_last_error(app->ui) == CUI_OK ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
+    }
     if (status == CUI_BRIDGE_OK) {
         bridge_measure_popover_anchors(app);
         bridge_finish_data_table_selects(app);
@@ -16540,7 +16597,8 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
             bridge_tree_publish_transfers(app);
     }
     if (status == CUI_BRIDGE_OK && app->backend == CUI_BRIDGE_BACKEND_SDL)
-        status = cui_bridge_native_render(app, &list);
+        status = v2 ? app->native_draw_v2_render(app, &list_v2)
+                    : cui_bridge_native_render(app, &list);
     if (status == CUI_BRIDGE_OK)
         status = app->frame_error;
     if (status == CUI_BRIDGE_OK && popover_secondary_pressed)
@@ -16558,7 +16616,24 @@ done:
     app->stepping = false;
     if (status == CUI_BRIDGE_CLOSED)
         app->closed = true;
+    if (status == CUI_BRIDGE_OK && out)
+        *out = list_v2;
     return status;
+}
+
+cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
+    return bridge_step(app, dt, NULL, NULL);
+}
+
+cui_bridge_status cui_bridge_step_draw_v2(cui_bridge_app *app, float dt,
+                                         const cui_frame_v2_options *options,
+                                         cui_draw_list_v2 *out) {
+    if (!out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    *out = (cui_draw_list_v2){0};
+    if (!options)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_step(app, dt, options, out);
 }
 static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
     uint32_t payload_kind = payload->payload_kind;

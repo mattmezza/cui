@@ -21,6 +21,8 @@ in `docs/SOFTWARE_V2.md` and `include/cui/cui_software.h`: query the initialized
 renderer before composition, use its support/defaults, then render V2 explicitly.
 The SDL_Renderer C route is documented in `docs/SDL_V2.md` and
 `include/cui/cui_sdl3.h`; query its actual capability before composition.
+Retained C apps can enable SDL Draw V2 or compose for a caller-owned renderer.
+Use `include/cui/cui_bridge_draw_v2.h` and `docs/BRIDGE_DRAW_V2.md`.
 Use the actual V2 renderer support for frame admission. The Button lesson in
 `docs/WEB_GALLERY.md` shows the limited Canvas preview. SDL_GPU, Sokol, general
 Canvas support and foreign bindings remain pending.

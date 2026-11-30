@@ -1126,7 +1126,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The C bridge exposes opt-in Draw V2 on SDL_Renderer and caller-owned render targets. The five language builders use their existing render path and omit these opt-ins."
+      ]
     },
     {
       "name": "TitleBar",

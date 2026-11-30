@@ -1,5 +1,8 @@
 # C bridge component coverage
 
+Retained C apps can opt into Draw V2 on SDL_Renderer or compose for a
+caller-owned software target. [Retained Draw V2 guide](BRIDGE_DRAW_V2.md)
+
 The bridge ABI remains version 1. Existing numeric enum values, option layout,
 event layout, and functions are unchanged. New kinds are appended.
 

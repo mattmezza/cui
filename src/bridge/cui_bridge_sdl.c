@@ -62,6 +62,37 @@ static bool bridge_set_font_placeholders(void *user, bool enabled) {
         native->font, enabled ? CUI_FONT_MISSING_GLYPH_PLACEHOLDER : CUI_FONT_MISSING_GLYPH_ERROR);
 }
 
+static cui_bridge_status bridge_sdl_draw_v2_options(cui_bridge_app *app,
+                                                    cui_frame_v2_options *out) {
+    bridge_native *native = app->native;
+    if (!native || !native->host)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    cui_sdl3_v2_info info = {.size = sizeof info};
+    cui_error error = cui_sdl3_query_v2(native->host, &info);
+    if (error == CUI_ERROR_CAPACITY)
+        return CUI_BRIDGE_CAPACITY;
+    if (error != CUI_OK || !(info.draw.features & CUI_DRAW_V2_FEATURE_BACKGROUNDS))
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    *out = (cui_frame_v2_options){.size = sizeof *out,
+                                  .support = info.draw,
+                                  .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    return CUI_BRIDGE_OK;
+}
+
+static cui_bridge_status bridge_sdl_draw_v2_render(cui_bridge_app *app,
+                                                   const cui_draw_list_v2 *list) {
+    bridge_native *native = app->native;
+    (void)cui_sdl3_set_cursor(native->host, cui_pointer_cursor(app->ui));
+    cui_error error = cui_sdl3_render_v2(native->host, list, app->theme.background, NULL);
+#ifdef CUI_BRIDGE_WITH_ACCESSKIT
+    if (error == CUI_OK)
+        bridge_accessibility_publish(native, app->ui);
+#endif
+    if (error == CUI_ERROR_CAPACITY)
+        return CUI_BRIDGE_CAPACITY;
+    return error == CUI_OK ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
+}
+
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *title,
                                            const char *font_path, cui_config *config,
                                            bool initially_hidden) {
@@ -79,6 +110,8 @@ cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *titl
         (cui_sdl3_window_options){.initially_hidden = initially_hidden});
     if (!native->host)
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    app->native_draw_v2_options = bridge_sdl_draw_v2_options;
+    app->native_draw_v2_render = bridge_sdl_draw_v2_render;
     app->edit_clipboard = cui_sdl3_clipboard_interface(native->host);
     if (bridge_set_font_placeholders(native, false))
         app->set_font_placeholders = bridge_set_font_placeholders;

@@ -6,6 +6,8 @@ query actual support before composition and consume the V2 list. The Button
 gallery has a bounded Canvas/WASM V2 preview. SDL_GPU, Sokol GLCORE, general
 Canvas wire support and foreign bindings remain open.
 [Browser preview](WEB_GALLERY.md#button-gradient-fills)
+Retained C apps can opt into the same SDL_Renderer route or ask the bridge to
+compose a list for a caller-owned renderer. [Retained C guide](BRIDGE_DRAW_V2.md)
 The [CPU preparation helper](BACKGROUND_PREPARATION.md)
 supplies allocation-free building blocks. Do not pass a V2 list to a V1 renderer,
 cast command arrays or fabricate adapter support. The software guide includes the

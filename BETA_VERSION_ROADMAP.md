@@ -4,11 +4,12 @@ Updated: **2026-12-01** · Status: **working alpha; beta scope unfinished**.
 
 **Goal:** complete and verify all **78 frozen component families**, plus the
 requested native, language-binding, documentation and website capabilities.
-The first beta targets C on Linux and the WASM gallery. Complete C component
-APIs, layout and typography, accessibility and input, and Linux native
-reliability in that order. Broader language binding coverage follows Linux
-reliability. Full macOS and Windows acceptance and registry publication can
-follow the first beta. Keep shipped subsets compatible.
+The first beta targets C on Linux and the WASM gallery. Complete known C
+component API gaps, layout and typography, accessibility and input, and Linux
+native reliability in that order. The full frozen-baseline audit is later
+work under the overall parity goal. Broader language binding coverage follows
+Linux reliability. Full macOS and Windows acceptance and registry publication
+can follow the first beta. Keep shipped subsets compatible.
 No completion percentage or beta date is asserted. Start with **Next milestones**;
 use the checklists below to track acceptance and delivery.
 
@@ -84,9 +85,9 @@ qualification and release delivery still apply to that branch.
   Radar passes local Linux and Chromium checks.
 - **Styling and sizes.** Finish shared sizes, pointer and focus states, cursor
   options, icon overrides, rounding and shadows on applicable nested parts.
-- **Family acceptance.** Compare each family's immediate and retained C APIs
-  with the frozen baseline. Record the verified behavior, documented exceptions,
-  and runnable examples. See [component gaps](#component-gaps-to-close).
+- **Known regressions.** Test each changed immediate and retained C path and
+  verify the reported regressions that fall within the API work. See
+  [component gaps](#component-gaps-to-close).
 
 **Implemented ≠ tested ≠ merged ≠ released ≠ deployed.** A gallery entry or green
 feature test does not establish complete component parity.
@@ -186,11 +187,12 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 
 ## Next milestones, in order
 
-1. **Close C component API gaps.** Reconcile all 78 families with the frozen
-   baseline and reported regressions. Document consistent component events,
-   state and composition in runnable C examples.
-2. **Finish layout and typography.** Verify responsive reflow and text styling
-   in composed C applications and the WASM gallery.
+1. **Close known C component API gaps.** Resolve reported API regressions
+   and document consistent component events, state and composition in runnable
+   C examples. Verify the changed paths.
+2. **Finish layout and typography.** Begin after the known C API work.
+   Verify responsive reflow and text styling in composed C applications and
+   the WASM gallery.
 3. **Verify accessibility and input.** Finish semantic and input acceptance
    before taking on Linux platform reliability. Cover keyboard, IME, touch and
    assistive technology on the supported Linux and browser paths.
@@ -241,7 +243,7 @@ not block source work that can be validated headlessly on Linux.
 The first beta requires evidence for the C API, Linux native support and the
 WASM gallery.
 
-1. **Components.** Audit all 78 families and resolve or justify outstanding behavior and demo regressions.
+1. **Components.** Keep all 78 entries and resolve or document known behavior and demo regressions in the first-beta scope.
 2. **Usable C APIs.** Document and test consistent events, responsive layout, styling and typography.
 3. **Accessibility and input.** Verify semantics, keyboard, touch, IME and assistive technology on the supported Linux and browser paths.
 4. **Reliable Linux host.** Verify window, renderer and media behavior. Label the remaining hardware and platform checks.
@@ -575,7 +577,7 @@ fell by 16.3 MiB. [Allocation measurements](docs/PERFORMANCE.md#retained-bridge-
 
 | Done | Area | Remaining work |
 | --- | --- | --- |
-| [ ] | Component parity | Audit all 78 families against the frozen baseline; complete missing behavior, styling, lifecycle and documented exceptions. See the family breakdown below. |
+| [ ] | C component APIs | Close known immediate and retained API gaps in interaction, styling and composition. Test changed behavior and reported regressions. See the family breakdown below. |
 | [ ] | Responsive layout and speed | Native starter and dashboard pass continuous resize on private X11. The SDL software inbox verifies same-frame hover in 1,000 and 10,000 rows. Single-line Input follows each resolved width for caret, selection and IME. Growing Textarea rewraps during resize in unclipped columns with fixed widths, resolvable percentages or fitting grow caps. Dashboard and starter use fixed and flexible column declarations, and the gallery verifies first-frame Textarea wrapping beside a later details pane and when stacked. Physical input-to-display latency, resize on other hosts, intrinsic sizing, overflow and same-frame multiline rewrap at widths determined by siblings remain open. [Inbox measurements](docs/PERFORMANCE.md#native-datatable-inbox) |
 | [ ] | Shadows and backgrounds | Retained C styles ROOT and POPUP independently for Select, Combobox, Menu and DropdownButton in standard layouts, composed surfaces and Item panels. Keyed DataTable Select and virtualized Settings fields share these roles. [Choice control shadows](docs/BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels) Complete the remaining root, nested-part and popup ownership across C components. Finish gradients and renderer support, clipping, opacity, resource limits and failure behavior. Preserve legacy rendering. Binding expansion follows the C and Linux milestones. |
 | [ ] | Typography and design tokens | Complete font-family/provider, weights/stretch/axes, tracking, line-height, wrapping and alignment coverage. The native C missing-glyph policy is verified with software and SDL software V1/V2. Retained C, Python, JS/TS, Go and Rust can configure it on SDL with bidi text. Verify sizes, spacing, rounding and gradient text across the C and WASM beta paths. Retained C choice and form controls, Form, Settings and both Badge kinds use the shared scale. Toolbar, Tag, DescriptionList and linear Progress also support it. The runnable C preferences view and headless tests cover live resizing, edit preservation and the legacy defaults. [Design sizes](docs/DESIGN_SIZES.md) |
@@ -641,7 +643,7 @@ Check reported regressions against the current gallery as each slice lands.
 | Command | Retained C supports owned header, footer and empty content, loading state, and opt-in Escape requests. A composed Dialog can fit a full-width palette and let the app decide whether to close. Headless checks cover responsive rows, keyboard scope, FIFO ordering and trigger focus return. Retained C can also compose passive result rows with stable Item identity. Immediate C can use app action IDs for typed dispatch and focus-scoped shortcuts with global fallback. Headless C checks input evidence and callback order. The WASM palette applies the same queued demo action from a row or the host shortcut. Retained C can copy a resolved Kbd hint and an app action ID into an Item and dispatch the ID from the existing queue after step. Immediate C measures custom rows at their current width when panes declare their minima and grow weights. The workspace gallery stacks its details pane at narrow widths. A named Dialog Body stays valid with zero-width results and restores their bounds on resize. Intrinsic widths supplied by later siblings still need a follow-up for custom heights. Retained C can hide search, accept app-filtered results, or remove the frame. The workspace example runs both new presentation modes. Headless checks cover retained focus handoff, stale IME and key input, action ordering, and stable Item identity through result refresh. Retained C can insert or remove passive separators between direct results and groups. Headless checks cover collapsed separators after filtering, unchanged action paths, semantic option counts and the shared row cap. Retained C highlights and reveals a suggested Item silently and can focus the query or quick-action palette after layout. Headless checks cover clipped targets, modal focus admission, omitted palettes, virtual scrolling and real input ordering. Immediate C can suppress stale confirmation when a selected action retires the palette owner. The WASM Dialog closes after Command returns. Immediate and retained C use the containing box’s text size and ordinary foreground. The search, caret and result geometry resize together. Remaining source layout, broader inherited styling and language authoring stay open. [Action owner lifetime](docs/COMMAND.md#retire-an-action-owner) [Highlight and focus](docs/COMMAND.md#set-the-highlight-and-focus-in-retained-c) [Result separators](docs/COMMAND.md#divide-retained-command-results) [Presentation modes](docs/COMMAND.md#choose-a-quick-action-or-app-filtered-palette-in-retained-c) [Retained actions](docs/COMMAND.md#dispatch-retained-actions-after-the-step) [Host action guide](docs/COMMAND.md#connect-a-palette-to-your-apps-actions) [Command guide](docs/COMMAND.md#handle-escape-in-a-retained-command-dialog) |
 | Text/editing | TextView parser/plugins/selection/typography and Textarea behavior. Questionnaire batched input and confirmation have native regressions. Its remaining work includes styling, localization, nested-root integration and accessibility. Editor expansion remains lower priority. |
 | Video/audio/speech | Verify physical audio and media lifecycle on advertised hosts, and expand native codec coverage. Keep browser decoding, native dummy audio and physical audio output as separate checks. |
-| Every other family | Audit current code, frozen behavior and limitations even when recorded feature rows are green. Fix outstanding reported demo regressions; do not infer whole-family completion. |
+| Every other family | Track known demo regressions and documented limitations. Full end-to-end comparison with the frozen baseline is deferred. |
 
 For each family, verify applicable state ownership, callbacks/results,
 keyboard/pointer/touch, focus/accessibility, visual states, responsive bounds,
@@ -746,6 +748,7 @@ integrated, released or deployed support.
 
 ## Deferred or lower priority
 
+- **Full family verification:** later, audit all 78 immediate and retained C families against the frozen baseline and record verified behavior and justified exceptions. The full audit stays part of the overall parity goal.
 - **Incremental repainting:** separate exploration in [issue #1](https://github.com/mattmezza/cui/issues/1), not an added beta blocker.
 - **Editor expansion and ColorPicker polish:** lower priority; existing regressions still require fixes.
 - **v1.0:** follows beta acceptance; see [v1 readiness](docs/V1_READINESS.md).

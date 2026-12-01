@@ -70,6 +70,31 @@ projection step to keep its editable viewport, row paint, scrolling and IME
 position consistent. This slice introduces no public API or Textarea
 behavior change.
 
+## Styled Textarea integration slice
+
+Add `cui_textarea_reflow_v1` as an opt-in C facade with the existing
+aggregate change handler. The additional lifetime is explicit. Keep the
+state and line array exclusively available through `cui_end_frame`. Paint
+uses frame-owned text and scalar options captured at submission. The edit
+model and handler remain synchronous.
+
+Use this path for growing, wrapping Styled Textareas whose parent width
+is unresolved at submission. The first slice requires an explicitly hidden
+overlay scrollbar and regular unfolded edit content. The legacy path covers
+visible bars, no-wrap, folds, token content, layout-only submission and
+oversized viewports. Native wheel, touch, keyboard and accessibility events
+keep their existing reducer. Preedit uses the same copied display string
+and row algorithm as committed text.
+
+Register the outer height measurement with a minimum row height. Paint from
+the final clipped viewport and publish its row, scroll and IME geometry
+in the same frame. Preserve the existing caret visibility schedule and
+use the previously painted rows during an ordered pointer resize batch.
+Change callbacks run inside the call, before layout. Deferred geometry
+failures are reported at frame completion. The legacy entry points and
+retained and foreign-language callers keep their current lifetime and
+result behavior.
+
 ## Acceptance
 
 Use independently computed width and line-count oracles on an initial

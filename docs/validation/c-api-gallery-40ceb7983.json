@@ -1,0 +1,27 @@
+{
+  "source_revision": "40ceb7983071440a84ce7bda5eaa83670db7d00b",
+  "scope": "Default WASM gallery and its bundled native starter",
+  "build_profile": "web-default-icons",
+  "build": "python scripts/build_web.py --output build/web-cui-plot-connected",
+  "browser": {
+    "command": "python tests/web/test_browser.py --directory build/web-cui-plot-connected",
+    "mode": "Headless Chromium, with DISPLAY and WAYLAND_DISPLAY unset",
+    "result": "passed",
+    "baseline_components": 78,
+    "extension_stories": 2,
+    "compiled_c_excerpts": 133
+  },
+  "native_download": {
+    "verified_payload_hashes": 508,
+    "component_manifest_matches_source": true,
+    "download_checksum_matches": true
+  },
+  "sha256": {
+    "build-info.json": "7795b9f23f961ae18d9db80453a0a3a75f59ddd2592740a22bdef30f8e5bfbe7",
+    "catalog.json": "8cef1bf3742f5ab6c798b814c454f573cb3f99c3e437b9b749cfe5b21fd1387c",
+    "api-index.json": "95d30273946bd3473f9430f9900cb04a79a629bddeb40d7372c4ef5946b64670",
+    "gallery.js": "ec38785dc790a406171fb80ea68444433766c4f01a6aab225bdb77d65d8ff42b",
+    "gallery.wasm": "e6088f1e8dfdff3dda978d921993e62c210a201674481440a5df88ac092e745a",
+    "downloads/cui-native.tar.gz": "c493f3213dedb9dcb2d509e4bd43a49e3ae1ee58c3c20c0cde334cfd99d209f5"
+  }
+}

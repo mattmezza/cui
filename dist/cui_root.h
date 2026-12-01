@@ -527,6 +527,8 @@ bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
 bool cui_core_keyboard_trapped(const cui_context *);
 /* Is the last published mixed keyboard trap this scope or its descendant? */
 bool cui_core_previous_trap_within(const cui_context *, cui_id scope);
+/* Check the routed target before the enclosing scope submits for this frame. */
+bool cui_core_previous_event_target_in_scope(const cui_context *, size_t event_index, cui_id scope);
 /* Restore an opener when its mixed scope closes before it submits again. */
 bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 /* Select among the current scope's eligible Tab stops submitted at or after

@@ -355,6 +355,14 @@ own trigger ID. Escape targets the open Popover while focus is inside it
 or still on the trigger. If it closes, focus returns to the trigger.
 Another Escape on a subsequent frame can close the enclosing surface.
 
+When one Popover opens another, submit the child during the parent's
+successful begin/end. A primary press routed to a child control can fall
+outside the parent's rectangle. It still counts as inside the parent, so the
+child activates without closing the parent or asking it to dismiss. A press
+that hits an unrelated control or empty space outside follows the parent's
+ordinary outside policy. The same rule applies to retained C parent/child
+nodes and to automatic and guarded parents.
+
 This works for automatic dismissal and for synchronous or retained
 dismissal guards. Declining a request or disabling Escape keeps the
 keypress addressed to the Popover. Multiple events originally addressed

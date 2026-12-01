@@ -40,6 +40,9 @@ qualification and release delivery still apply to that branch.
   Parent dismissal now retires nested retained modals and Sheets. A scrolling
   Sheet reveals newly focused Body controls. Styled Root can replace a mounted
   Sheet and retain focus return to the original opener.
+  Nested Popover controls can extend outside their parent's rectangle in
+  immediate and retained C. Pressing one leaves the parent open, and Escape
+  returns focus to the child opener. [Popover guide](docs/POPOVER_ANCHORS.md#dismiss-a-nested-popover-before-its-parent)
   Retained Notification supports date, date/time and color pickers in Body
   and Actions. Broader child-slot coverage and cross-family focus cases
   remain open. [Root guide](docs/ROOT.md#replace-a-mounted-sheet) · [Notification guide](docs/NOTIFICATION_COMPOSITION.md#choose-an-accent-in-retained-c)
@@ -200,9 +203,9 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 1. **Close known C component API gaps.** Resolve reported API regressions
    and document consistent component events, state and composition in runnable
    C examples. Verify the changed paths.
-2. **Finish layout and typography.** Begin after the known C API work.
-   Verify responsive reflow and text styling in composed C applications and
-   the WASM gallery.
+2. **Finish layout and typography.** Start with same-frame multiline reflow
+   when siblings determine the available width. Verify responsive layout and
+   text styling in composed C applications and the WASM gallery.
 3. **Verify accessibility and input.** Finish semantic and input acceptance
    before taking on Linux platform reliability. Cover keyboard, IME, touch and
    assistive technology on the supported Linux and browser paths.

@@ -6142,6 +6142,14 @@ static size_t cui_core_previous_scope(const cui_context *ui, cui_id scope) {
     return SIZE_MAX;
 }
 
+bool cui_core_previous_event_target_in_scope(const cui_context *ui, size_t index, cui_id scope) {
+    if (!cui_frame_sequence(ui) || !scope || index >= ui->event_count)
+        return false;
+    const size_t previous = cui_core_previous_scope(ui, scope);
+    return previous != SIZE_MAX &&
+           cui_core_previous_scope_owns(ui, previous, ui->event_targets[index]);
+}
+
 bool cui_discard_previous_scope_input(cui_context *ui, cui_id scope) {
     if (!cui_frame_sequence(ui) || !scope || !ui->focus_depth || !cui_core_mutation(ui))
         return false;

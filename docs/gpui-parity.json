@@ -9256,6 +9256,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "pointer routing across nested Popover bounds",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_surface.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/POPOVER_ANCHORS.md"
+          ],
+          "scope": "Base, Styled and retained C exercise an outlying nested Popover control with a real press. Automatic and guarded parents stay open, Escape restores the child opener and a genuine outside press still dismisses or queues a typed request."
+        },
+        {
           "name": "ancestor-owned retained surface teardown",
           "status": "tested",
           "evidence": [

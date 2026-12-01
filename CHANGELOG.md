@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pressing a nested Popover control drawn beyond its parent's panel no longer
+  closes the parent or queues a false dismissal request in C. Escape still
+  closes the child first and returns focus to its trigger.
+
 - Expanded retained Sidebar headers and footers accept DropdownButton.
   The Harbor Workspace separates its Account shortcut from menu commands
   while preserving the compact rail's one-button Menu.

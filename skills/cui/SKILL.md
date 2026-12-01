@@ -192,6 +192,9 @@ Use `cui_focus` only on the accepted opening action inside a successful begin,
 then call `cui_popover_link_trigger` with the current begin result after the panel.
 Use `cui_popover_begin_with_outside_focus` and
 `CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER` to keep a nonmodal outside click's focus.
+Submit a nested Popover under its parent's successful begin/end or retained
+node. A press on a child control can extend beyond the parent's panel without
+dismissing it or requesting dismissal.
 For right-click, call `cui_popover_take_secondary_press` after submitting the trigger.
 For immediate C model-owned open state, use `cui_popover_begin_controlled_v1`.
 Persist accepted dismissal in the model and balance `cui_surface_end` only

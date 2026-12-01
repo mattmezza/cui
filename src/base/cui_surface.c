@@ -616,7 +616,10 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
                    s->overlay.has_bounds && cui_pointer_scope_allowed(ui, s->overlay.id) &&
                    (!s->overlay.modal || cui_event_target(ui, i) == s->overlay.id)) {
             cui_rect b = s->overlay.bounds;
-            if (e.x < b.x || e.y < b.y || e.x >= b.x + b.w || e.y >= b.y + b.h) {
+            const bool outside = e.x < b.x || e.y < b.y || e.x >= b.x + b.w || e.y >= b.y + b.h;
+            /* A descendant portal can own this hit beyond the panel's bounds. */
+            if (outside && (s->overlay.modal ||
+                            !cui_core_previous_event_target_in_scope(ui, i, s->overlay.id))) {
                 reason = CUI_SURFACE_CANCELLED;
                 evidence.cause = CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS;
                 keep_pointer_focus = s->kind == CUI_SURFACE_POPOVER && !s->overlay.modal &&

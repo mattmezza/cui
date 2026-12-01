@@ -394,6 +394,8 @@ bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
 bool cui_core_keyboard_trapped(const cui_context *);
 /* Is the last published mixed keyboard trap this scope or its descendant? */
 bool cui_core_previous_trap_within(const cui_context *, cui_id scope);
+/* Check the routed target before the enclosing scope submits for this frame. */
+bool cui_core_previous_event_target_in_scope(const cui_context *, size_t event_index, cui_id scope);
 /* Restore an opener when its mixed scope closes before it submits again. */
 bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 /* Select among the current scope's eligible Tab stops submitted at or after
@@ -1104,7 +1106,10 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
                    s->overlay.has_bounds && cui_pointer_scope_allowed(ui, s->overlay.id) &&
                    (!s->overlay.modal || cui_event_target(ui, i) == s->overlay.id)) {
             cui_rect b = s->overlay.bounds;
-            if (e.x < b.x || e.y < b.y || e.x >= b.x + b.w || e.y >= b.y + b.h) {
+            const bool outside = e.x < b.x || e.y < b.y || e.x >= b.x + b.w || e.y >= b.y + b.h;
+            /* A descendant portal can own this hit beyond the panel's bounds. */
+            if (outside && (s->overlay.modal ||
+                            !cui_core_previous_event_target_in_scope(ui, i, s->overlay.id))) {
                 reason = CUI_SURFACE_CANCELLED;
                 evidence.cause = CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS;
                 keep_pointer_focus = s->kind == CUI_SURFACE_POPOVER && !s->overlay.modal &&

@@ -1349,6 +1349,73 @@ static void nested_surfaces(void) {
     assert(!parent.overlay.open && cui_focused(ui) == 1);
     cui_destroy(ui);
 }
+static bool nested_popover_scene(cui_context *ui, const cui_theme *theme, cui_surface_state *parent,
+                                 cui_surface_state *child) {
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    cui_begin_box(ui, 900, (cui_box){.width = 600, .height = 400});
+    button(ui, 1, theme, cui_string("Open"), false);
+    bool activated = false;
+    const cui_surface_options parent_options = {.viewport = {0, 0, 600, 400},
+                                                .anchor = {48, 40, 40, 20},
+                                                .side = CUI_POPUP_BELOW,
+                                                .width = 180,
+                                                .height = 156,
+                                                .hide_close = true};
+    if (begin(ui, theme, parent, parent_options)) {
+        button(ui, 20, theme, cui_string("Open child"), false);
+        const cui_surface_options child_options = {.viewport = {0, 0, 600, 400},
+                                                   .anchor = {180, 102, 48, 20},
+                                                   .side = CUI_POPUP_RIGHT,
+                                                   .width = 164,
+                                                   .height = 148,
+                                                   .hide_close = true,
+                                                   .layer = 104};
+        if (begin(ui, theme, child, child_options)) {
+            activated = button(ui, 30, theme, cui_string("Child action"), false);
+            end(ui);
+        }
+        end(ui);
+    }
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return activated;
+}
+
+static void nested_popover_pointer(void) {
+#ifdef CUI_SURFACE_BASE_ONLY
+    cui_theme theme = {0};
+#else
+    cui_theme theme = cui_theme_light();
+#endif
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    cui_surface_state parent, child;
+    cui_surface_init(&parent, 100, CUI_SURFACE_POPOVER);
+    cui_surface_init(&child, 200, CUI_SURFACE_POPOVER);
+    nested_popover_scene(ui, &theme, &parent, &child);
+    cui_surface_open(ui, &parent, 1);
+    nested_popover_scene(ui, &theme, &parent, &child);
+    cui_surface_open(ui, &child, 20);
+    nested_popover_scene(ui, &theme, &parent, &child);
+
+    const cui_rect panel = cui_bounds(ui, 100), action = cui_bounds(ui, 30);
+    assert(action.w > 0 && action.h > 0 && action.x >= panel.x + panel.w);
+    pointer(ui, action.x + action.w / 2, action.y + action.h / 2);
+    assert(nested_popover_scene(ui, &theme, &parent, &child));
+    assert(parent.overlay.open && child.overlay.open && cui_focused(ui) == 30);
+    assert(cui_surface_take_result(&parent) == CUI_SURFACE_NONE);
+
+    key(ui, CUI_KEY_ESCAPE);
+    nested_popover_scene(ui, &theme, &parent, &child);
+    assert(parent.overlay.open && !child.overlay.open && cui_focused(ui) == 20);
+    assert(cui_surface_take_result(&child) == CUI_SURFACE_CANCELLED);
+    pointer(ui, 560, 36);
+    nested_popover_scene(ui, &theme, &parent, &child);
+    assert(!parent.overlay.open && cui_focused(ui) == 1);
+    assert(cui_surface_take_result(&parent) == CUI_SURFACE_CANCELLED);
+    cui_destroy(ui);
+}
+
 static void resize_sheets(void) {
 #ifdef CUI_SURFACE_BASE_ONLY
     cui_theme themes[4] = {0};
@@ -2177,6 +2244,7 @@ int main(void) {
     sheet_events();
     resize_sheets();
     nested_surfaces();
+    nested_popover_pointer();
     nested_escape_routing();
     requested_close();
     sheet_motion();

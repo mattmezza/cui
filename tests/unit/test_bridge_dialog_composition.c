@@ -1645,6 +1645,81 @@ static void test_surface_closes_anchored_child(cui_bridge_kind parent_kind, cui_
     cui_bridge_destroy(app);
 }
 
+static void test_press_in_portaled_popover(bool guarded_parent) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open settings");
+    const cui_bridge_node parent = make_node(app, root, CUI_BRIDGE_POPOVER, "Settings");
+    const cui_bridge_node opener = make_node(app, parent, CUI_BRIDGE_BUTTON, "Edit access");
+    const cui_bridge_node child = make_node(app, parent, CUI_BRIDGE_POPOVER, "Access");
+    const cui_bridge_node action = make_node(app, child, CUI_BRIDGE_BUTTON, "Invite");
+    const cui_bridge_popover_config_v1 parent_config = {
+        .flags = CUI_BRIDGE_POPOVER_HIDE_CLOSE_V1 |
+                 (guarded_parent ? CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1 : 0u),
+        .width = 210,
+        .height = 150};
+    const cui_bridge_popover_config_v1 child_config = {.flags = CUI_BRIDGE_POPOVER_HIDE_CLOSE_V1 |
+                                                                CUI_BRIDGE_POPOVER_CUSTOM_OFFSET_V1,
+                                                       .width = 150,
+                                                       .height = 110,
+                                                       .offset = 164};
+    assert(cui_bridge_set_anchor(app, parent, launch) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_anchor(app, child, opener) == CUI_BRIDGE_OK);
+    assert(cui_bridge_popover_configure_v1(app, parent, sizeof parent_config, &parent_config) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_popover_configure_v1(app, child, sizeof child_config, &child_config) ==
+           CUI_BRIDGE_OK);
+
+    step(app);
+    click(app, launch);
+    next_event(app, launch, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, parent, true);
+    step(app);
+    click(app, opener);
+    next_event(app, opener, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, child, true);
+    step(app);
+    const cui_rect panel = cui_bounds(app->ui, app->nodes[parent.slot].surface_state.overlay.id);
+    const cui_bridge_rect hit = bounds(app, action);
+    assert(panel.h > 0 && hit.width > 0 && hit.height > 0 && hit.y >= panel.y + panel.h);
+
+    click(app, action);
+    assert(is_open(app, parent) && is_open(app, child));
+    assert(cui_focused(app->ui) == app->nodes[action.slot].id);
+    cui_bridge_notification_v1 notice;
+    uint32_t required;
+    char payload[8];
+    const uint32_t mask = CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, payload,
+                                                 sizeof payload, &required) == CUI_BRIDGE_OK);
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(notice.node, action));
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, payload,
+                                                 sizeof payload, &required) == CUI_BRIDGE_EMPTY);
+
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    expect_close(app, child, CUI_BRIDGE_SURFACE_CANCELLED);
+    assert(is_open(app, parent) && cui_focused(app->ui) == app->nodes[opener.slot].id);
+    const float x = app->width - 8, y = app->height - 8;
+    click_at(app, x, y);
+    if (guarded_parent) {
+        assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, payload,
+                                                     sizeof payload, &required) == CUI_BRIDGE_OK);
+        assert(notice.kind == CUI_BRIDGE_NOTIFY_REQUEST && same_node(notice.node, parent) &&
+               notice.payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS);
+        assert(notice.payload.popover_dismiss.cause ==
+                   CUI_BRIDGE_POPOVER_DISMISS_OUTSIDE_PRESS_V1 &&
+               notice.payload.popover_dismiss.source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 &&
+               notice.payload.popover_dismiss.x == x && notice.payload.popover_dismiss.y == y);
+        assert(is_open(app, parent));
+        set_open(app, parent, false);
+    }
+    expect_close(app, parent,
+                 guarded_parent ? CUI_BRIDGE_SURFACE_CLOSED : CUI_BRIDGE_SURFACE_CANCELLED);
+    assert(cui_focused(app->ui) == app->nodes[launch.slot].id);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_sheet_focus_reveal(void) {
     cui_bridge_app *app = create_app(0);
     const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
@@ -1829,6 +1904,8 @@ static void test_parent_close_retires_nested_surface(cui_bridge_kind parent_kind
 }
 
 int main(void) {
+    test_press_in_portaled_popover(false);
+    test_press_in_portaled_popover(true);
     test_sheet_focus_reveal();
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_DIALOG);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_ALERT_DIALOG);

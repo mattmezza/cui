@@ -1586,6 +1586,8 @@ bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
 bool cui_core_keyboard_trapped(const cui_context *);
 /* Is the last published mixed keyboard trap this scope or its descendant? */
 bool cui_core_previous_trap_within(const cui_context *, cui_id scope);
+/* Check the routed target before the enclosing scope submits for this frame. */
+bool cui_core_previous_event_target_in_scope(const cui_context *, size_t event_index, cui_id scope);
 /* Restore an opener when its mixed scope closes before it submits again. */
 bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 /* Select among the current scope's eligible Tab stops submitted at or after
@@ -16283,6 +16285,14 @@ static size_t cui_core_previous_scope(const cui_context *ui, cui_id scope) {
         if (ui->previous_focus_scopes[i].id == scope && ui->previous_focus_scopes[i].active)
             return i;
     return SIZE_MAX;
+}
+
+bool cui_core_previous_event_target_in_scope(const cui_context *ui, size_t index, cui_id scope) {
+    if (!cui_frame_sequence(ui) || !scope || index >= ui->event_count)
+        return false;
+    const size_t previous = cui_core_previous_scope(ui, scope);
+    return previous != SIZE_MAX &&
+           cui_core_previous_scope_owns(ui, previous, ui->event_targets[index]);
 }
 
 bool cui_discard_previous_scope_input(cui_context *ui, cui_id scope) {

@@ -106,3 +106,73 @@ replacement at a distant offset, request invalidation, retry, allocation and
 validation rollback, dense compatibility, and live cell behavior on eviction.
 The supported calls and runnable implementation are in the
 [retained C guide](../BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window).
+
+## Keyboard focus across unloaded rows
+
+### Coverage and proposed contract
+
+The dense reducer owns cursor and scroll state. Arrow and Page keys move to a
+real enabled row, and Home and End use the outer enabled rows in Row mode and
+in the row-number band. Cell and Column modes keep horizontal Home and End.
+With manual selection disabled, a loaded movement can apply selection in
+that input frame. Enter/Space and accessibility actions activate registered
+keys. Row-number focus uses its own target and can propose Row mode.
+
+The current windowed reducer has the same owners, but it can only move within
+resident data. It can skip a hole because the ordinary enabled-row scan sees
+only real keys. A viewport with no enabled data rows has no body cell tab stop.
+Native and WASM semantics carry the logical grid size. They expose only live,
+keyed rows and cells. The retained request is already a copied after-step
+observation. Its current buffering rule does not guarantee that a particular
+visible row will be present when the resident capacity is smaller than the
+viewport.
+
+Enable logical row seeking on indexed sources. Plain Up, Down, PageUp and
+PageDown can seek beyond loaded rows in the body and row-number band. Plain
+Home and End seek the logical ends from the row-number band or Row mode.
+Modified keys retain the current behavior, including atomic Shift range
+rejection. A loaded movement retains the ordinary synchronous selection
+policy. A movement to an unloaded position updates scroll, parks focus on
+the actual Grid and records one logical position and its intended real cell
+column or row-number band. The existing Grid is also a keyboard fallback
+when the viewport has no usable resident row. No real row is fabricated,
+selected or activated for a seek. Subsequent plain navigation can replace
+the position while the Grid has focus.
+
+When the exact enabled row and target column become available, restore focus
+to the keyed target during submission. Restoration is silent. It does not
+reuse the initiating key's frame, apply selection or replay Enter or Space
+pressed during the wait. A new activation follows the existing synchronous
+path with its own current input evidence. A matching disabled row ends the
+seek. Focus leaving the Grid, explicit cancellation, suspension or manual
+scroll out of the target range can also retire the seek. The application can
+cancel it when replacing an immediate source with the same logical size.
+
+Keep the pending record private to the sparse model with a single focused
+grid owner. Immediate C queries the copied logical position after submission
+and can explicitly cancel it between frames. Borrowed row ownership and
+all existing public structs and callbacks stay unchanged. The retained
+bridge copies the private record through a successful response for the same
+source and prioritizes the exact destination within the bounded request.
+A new source or explicit programmatic jump retires that record. Stale claims
+use the existing request ID and successful-frame rules. No new event queue
+category, cross-thread callback, transport contract or dense behavior is
+needed. Foreign builders currently expose dense snapshots and appends.
+
+Publishing placeholder GridCells would assign false accessibility and action
+targets. Automatically selecting on arrival would add delayed user mutations
+and would need synthetic input metadata. A separate callback would duplicate
+the immediate viewport result and retained range claim. Use the existing
+focus and request paths and provide a read-only exact position query.
+
+### Verification slices
+
+1. Base and Styled C seek across holes and cache boundaries. Check loaded
+   keyboard selection, silent pending/resumed focus, batched Enter, real-key
+   activation, Home/End, changed focus, disabled rows and source cancellation.
+   Keep dense and typed-event regressions.
+2. Retained C prioritizes the destination in a short cache and rejects stale
+   responses when the pending target moves. Verify focus handoff with an
+   offline result, preserve selection, and exercise the runnable inbox.
+3. Exercise the immediate contract in a copyable WASM gallery story with
+   a bounded offline source and headless input checks.

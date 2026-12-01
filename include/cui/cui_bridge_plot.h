@@ -201,6 +201,34 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_series_visible_v1(cui_bridg
                                                                        uint8_t series_key,
                                                                        uint32_t visible);
 
+typedef enum {
+    CUI_BRIDGE_PLOT_BARS_OVERLAY_V1,
+    CUI_BRIDGE_PLOT_BARS_GROUPED_V1,
+    CUI_BRIDGE_PLOT_BARS_STACKED_V1
+} cui_bridge_plot_bar_mode_v1;
+typedef struct {
+    uint32_t struct_size, schema_version;
+    cui_bridge_plot_bar_mode_v1 mode;
+    float gap_fraction; /* Grouped gap as a fraction of each slot, from 0 to less than 1. */
+} cui_bridge_plot_bar_layout_v1;
+
+/* Copy a layout for keyed Bar series. NULL restores Overlay. Grouped divides
+ * the ordinary bar thickness into slots in visible series order, along the
+ * cross-axis direction. Hidden and empty series take no slots. Missing
+ * points leave the series slot empty. Stacked uses signed, ordered sums
+ * from a shared baseline. Source values are contributions. A missing cross
+ * coordinate contributes zero. Each series can supply it only once.
+ *
+ * Non-overlay bars of each orientation must share a thickness setting.
+ * Stacked bars of that orientation must also share a baseline. Unmappable
+ * stacked segments are skipped. The setting is silent and atomic and
+ * stays active across compatible series and viewport edits. It applies
+ * only to keyed Bar series and never changes the axis domains or source
+ * values. Paint, hover, focus and pointer picks share the arranged bodies.
+ * Activation retains both source keys and original source coordinates. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_bar_layout_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_plot_bar_layout_v1 *);
+
 /* Window-local data rectangle from the latest successful step. The gutters
  * are outside this rectangle. Returns INVALID_STATE before a matching paint
  * or if omitted, and preserves the caller's output on error. */

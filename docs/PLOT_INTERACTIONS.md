@@ -315,8 +315,8 @@ Keyboard and accessibility browsing keep source order.
 
 Pass NULL to restore dots. Replacing a compatible viewport keeps the copied
 style. Clearing the viewport also clears the style. Style changes leave the
-event queue alone. The bridge draws one point list. Use the immediate Plot
-recipe for custom multi-series or stacked bars.
+event queue alone. The single-list setter draws one point list. For clustered
+or stacked bars on the same viewport, use [keyed series](#group-or-stack-retained-bars).
 
 Run `./build/bridge_plot_viewport_example --categories --bars` to check
 projection, pan, zoom, hover and activation on a named Band axis. Add
@@ -369,8 +369,8 @@ a one-eighth logical pixel flatness tolerance. The retained tessellator has
 a budget of 8,192 path entries and at most 65,536 vertices for a folded fill.
 Extreme projected geometry can exhaust the tessellation budget and return
 `CUI_BRIDGE_CAPACITY` from the step. For several marks on one viewport, use
-[keyed series](#combine-series-in-one-retained-plot). Use immediate Plot for
-custom curves and stacking.
+[keyed series](#combine-series-in-one-retained-plot). Use immediate Plot to
+build custom marks.
 
 Run `./build/bridge_plot_viewport_example --line` or
 `./build/bridge_plot_viewport_example --categories --area --natural`. Add
@@ -442,8 +442,52 @@ uses an Observed series and a Forecast checkbox. Run
 `./build/bridge_plot_viewport_example --categories --series` for its
 headless exercise, or add `--native /path/to/font.ttf` to open the app.
 
-Stacked and automatically grouped bars use the immediate Plot recipes.
-This retained series API is available in C.
+### Group or stack retained bars
+
+After you configure a viewport, use `cui_bridge_plot_set_bar_layout_v1` to
+arrange its [keyed Bar series](#combine-series-in-one-retained-plot).
+
+```c
+#include <cui/cui_bridge_plot.h>
+
+cui_bridge_status arrange_request_bars(cui_bridge_app *app, cui_bridge_node plot,
+                                      bool stacked) {
+    const cui_bridge_plot_bar_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = 1,
+        .mode = stacked ? CUI_BRIDGE_PLOT_BARS_STACKED_V1
+                        : CUI_BRIDGE_PLOT_BARS_GROUPED_V1,
+        .gap_fraction = .2f,
+    };
+    return cui_bridge_plot_set_bar_layout_v1(app, plot, &layout);
+}
+```
+
+- **Grouped** divides the configured thickness into lanes in series order,
+  along the increasing cross axis. Each lane leaves its configured gap before
+  viewport clipping. A missing sample leaves its lane empty. Hiding a series
+  gives the remaining series more room. One visible series uses the whole width.
+- **Stacked** draws signed contributions from a common baseline, in series
+  order at each exact cross-axis coordinate. Missing or hidden samples contribute
+  zero. Each series can supply a coordinate once. Negative contributions can
+  overlap earlier segments. The topmost painted segment wins the pick.
+
+Horizontal and vertical bars are arranged independently. Bars of one
+orientation share a thickness setting. Use zero to follow the Band width on a
+category axis. Stacked bars of one orientation also share a baseline. Log10
+scales skip segments whose cumulative endpoints cannot be projected. The app
+chooses the axis domain, so allow room for the total heights or widths.
+
+Passing NULL restores the default Overlay mode. The copied layout survives
+compatible series and viewport edits. Rejected edits preserve the previous
+layout and data. A tooltip or activation reports the original keyed datum
+and its raw source coordinates in all three modes.
+
+Run `./build/bridge_plot_viewport_example --categories --grouped` or
+`./build/bridge_plot_viewport_example --categories --stacked`. Each example
+uses the forecast Checkbox, current hover targets and typed picks.
+Add `--native /path/to/font.ttf` to run a native window. Retained series and
+bar arrangements are available in C.
 
 ### Show details for a point in retained C
 

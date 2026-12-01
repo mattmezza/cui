@@ -9,6 +9,7 @@ typedef struct {
     cui_bridge_node plot, pan, zoom, reset, readout, detail, forecast;
     unsigned tooltip_count;
     bool categorical, series;
+    cui_bridge_plot_bar_mode_v1 bar_mode;
 } workspace;
 
 static const char *const periods[] = {"Warm-up", "Morning peak", "Midday", "Afternoon", "Handoff"};
@@ -87,23 +88,41 @@ static void setup_series(workspace *view, const cui_bridge_plot_point *samples, 
         .curve = CUI_PLOT_CURVE_NATURAL,
         .show_dots = true,
     };
+    const cui_bridge_plot_bars_v1 observed_bars = {
+        .struct_size = sizeof observed_bars,
+        .schema_version = 1,
+        .thickness = view->categorical ? 0 : 20,
+        .fill = {49, 112, 218, 255},
+    };
+    cui_bridge_plot_bars_v1 forecast_bars = observed_bars;
+    forecast_bars.fill = (cui_color){207, 123, 32, 255};
+    const bool use_bars = view->bar_mode != CUI_BRIDGE_PLOT_BARS_OVERLAY_V1;
     const cui_bridge_plot_series_v1 series[] = {
         {.struct_size = sizeof series[0],
          .schema_version = 1,
          .key = 1,
          .label_utf8 = "Observed",
          .points = observed,
-         .count = count},
+         .count = count,
+         .bars = use_bars ? &observed_bars : NULL},
         {.struct_size = sizeof series[0],
          .schema_version = 1,
          .key = 2,
          .label_utf8 = "Forecast",
          .points = forecast,
          .count = count,
-         .connected = &curve},
+         .bars = use_bars ? &forecast_bars : NULL,
+         .connected = use_bars ? NULL : &curve},
     };
     require(cui_bridge_plot_set_series_v1(view->app, view->plot, series,
                                           sizeof series / sizeof series[0]));
+    if (use_bars) {
+        const cui_bridge_plot_bar_layout_v1 layout = {.struct_size = sizeof layout,
+                                                      .schema_version = 1,
+                                                      .mode = view->bar_mode,
+                                                      .gap_fraction = .2f};
+        require(cui_bridge_plot_set_bar_layout_v1(view->app, view->plot, &layout));
+    }
     const cui_bridge_plot_series_tooltip_v1 tip = {
         .struct_size = sizeof tip,
         .schema_version = 1,
@@ -199,7 +218,7 @@ static void click(workspace *view, cui_bridge_node node) {
 
 int main(int argc, char **argv) {
     const char *font = NULL;
-    enum { DOTS, BARS, LINE, AREA, SERIES } mark = DOTS;
+    enum { DOTS, BARS, LINE, AREA, SERIES, GROUPED, STACKED } mark = DOTS;
     bool categorical = false, natural = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--categories") && !categorical)
@@ -212,16 +231,19 @@ int main(int argc, char **argv) {
             mark = AREA;
         else if (!strcmp(argv[i], "--series") && mark == DOTS)
             mark = SERIES;
+        else if (!strcmp(argv[i], "--grouped") && mark == DOTS)
+            mark = GROUPED;
+        else if (!strcmp(argv[i], "--stacked") && mark == DOTS)
+            mark = STACKED;
         else if (!strcmp(argv[i], "--natural") && !natural)
             natural = true;
         else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
             font = argv[++i];
         else {
-            fprintf(
-                stderr,
-                "Usage: %s [--categories] [--bars|--line|--area|--series] [--natural] [--native "
-                "FONT_PATH]\n",
-                argv[0]);
+            fprintf(stderr,
+                    "Usage: %s [--categories] [--bars|--line|--area|--series|--grouped|--stacked] "
+                    "[--natural] [--native FONT_PATH]\n",
+                    argv[0]);
             return EXIT_FAILURE;
         }
     }
@@ -250,7 +272,10 @@ int main(int argc, char **argv) {
                       categorical ? "Request count by period" : "Request count by minute", NULL),
         .readout = child(app, root, CUI_BRIDGE_LABEL, "range", ""),
         .categorical = categorical,
-        .series = mark == SERIES};
+        .series = mark == SERIES || mark == GROUPED || mark == STACKED,
+        .bar_mode = mark == GROUPED   ? CUI_BRIDGE_PLOT_BARS_GROUPED_V1
+                    : mark == STACKED ? CUI_BRIDGE_PLOT_BARS_STACKED_V1
+                                      : CUI_BRIDGE_PLOT_BARS_OVERLAY_V1};
     require(cui_bridge_set_visual_size(app, view.plot, 420, 220));
     const cui_bridge_plot_point samples[] = {
         {4, 80},   {8, 120},  {14, 100}, {21, 230}, {27, 180},
@@ -262,11 +287,12 @@ int main(int argc, char **argv) {
         categorical ? sizeof by_period / sizeof by_period[0] : sizeof samples / sizeof samples[0];
     if (!view.series)
         require(cui_bridge_plot_set_points(app, view.plot, points, count));
+    const float max_requests = mark == STACKED ? 800 : 400;
     const cui_bridge_plot_viewport_v1 viewport = {
         .struct_size = sizeof viewport,
         .schema_version = 1,
         .x = {CUI_PLOT_LINEAR, 0, 60, false},
-        .y = {CUI_PLOT_LINEAR, 0, 400, true},
+        .y = {CUI_PLOT_LINEAR, 0, max_requests, true},
         .navigation =
             {.enabled = true, .pan_x = true, .pan_y = true, .zoom_x = true, .zoom_y = true},
     };
@@ -357,9 +383,14 @@ int main(int argc, char **argv) {
         cui_bridge_rect plot_bounds;
         require(cui_bridge_plot_get_viewport_bounds_v1(app, view.plot, &plot_bounds));
         double first_point = categorical ? by_period[0].x : samples[0].x;
-        float point_x =
+        const float center_x =
             plot_bounds.x + plot_bounds.width * (float)((first_point - first) / (last - first));
-        float point_y = plot_bounds.y + plot_bounds.height * (mark == BARS ? .9f : .8f);
+        const float cluster_width = categorical ? plot_bounds.width / (float)(last - first) : 20;
+        const float slot_shift = mark == GROUPED ? cluster_width / 4 : 0;
+        const float point_x = center_x - slot_shift;
+        const float picked_requests = mark == BARS || mark == GROUPED || mark == STACKED ? 40 : 80;
+        const float point_y =
+            plot_bounds.y + plot_bounds.height * (1 - picked_requests / max_requests);
         unsigned tooltip_count = view.tooltip_count;
         require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, point_x, point_y));
         require(cui_bridge_step(app, .016f));
@@ -384,13 +415,17 @@ int main(int argc, char **argv) {
         if (view.series) {
             click(&view, view.forecast);
             require(cui_bridge_step(app, .016f));
-            const float forecast_y = plot_bounds.y + plot_bounds.height * .6875f;
-            click_at(&view, point_x, forecast_y);
+            const float forecast_requests = mark == STACKED   ? 142.5f
+                                            : mark == GROUPED ? 102.5f
+                                                              : 125;
+            const float forecast_y =
+                plot_bounds.y + plot_bounds.height * (1 - forecast_requests / max_requests);
+            click_at(&view, center_x + slot_shift, forecast_y);
             require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
             passed = passed && !strcmp(detail, expected);
             click(&view, view.forecast);
             require(cui_bridge_step(app, .016f));
-            click_at(&view, point_x, forecast_y);
+            click_at(&view, center_x + slot_shift, forecast_y);
             require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
             passed = passed && !strcmp(detail, categorical ? "Forecast · Warm-up  Requests 125"
                                                            : "Forecast · Minute 4.0  Requests 125");

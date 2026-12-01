@@ -2251,6 +2251,213 @@ static void test_plot_series(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_grouped_plot_series(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    const cui_bridge_node plot = create_plot(app, root);
+    cui_bridge_plot_viewport_v1 config = configuration();
+    const cui_color blue = {10, 70, 180, 255}, orange = {240, 98, 30, 255};
+    const cui_color surface = app->theme.surface;
+    const cui_bridge_plot_series_point_v1 first[] = {{{0, 20}, 11}, {{1, 25}, 12}};
+    const cui_bridge_plot_series_point_v1 second[] = {{{0, 35}, 21}};
+    cui_bridge_plot_bars_v1 left = {
+        .struct_size = sizeof left,
+        .schema_version = 1,
+        .fill = blue,
+    };
+    cui_bridge_plot_bars_v1 right = left;
+    right.fill = orange;
+    const cui_bridge_plot_series_v1 series[] = {
+        {.struct_size = sizeof series[0],
+         .schema_version = 1,
+         .key = 1,
+         .points = first,
+         .count = 2,
+         .bars = &left},
+        {.struct_size = sizeof series[0],
+         .schema_version = 1,
+         .key = 2,
+         .points = second,
+         .count = 1,
+         .bars = &right},
+        {.struct_size = sizeof series[0], .schema_version = 1, .key = 3, .bars = &left},
+    };
+    const cui_bridge_plot_categories_v1 categories = {
+        .struct_size = sizeof categories,
+        .schema_version = 1,
+        .kind = CUI_BRIDGE_PLOT_CATEGORY_BAND_V1,
+        .count = 2,
+    };
+    cui_bridge_plot_bar_layout_v1 layout = {.struct_size = sizeof layout,
+                                            .schema_version = 1,
+                                            .mode = CUI_BRIDGE_PLOT_BARS_GROUPED_V1,
+                                            .gap_fraction = .2f};
+    assert(cui_bridge_plot_set_bar_layout_v1(app, plot, &layout) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, CUI_BRIDGE_PLOT_X_AXIS_V1,
+                                                  &categories) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_bar_layout_v1(app, plot, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_series_v1(app, plot, series, 3) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 4) == CUI_BRIDGE_OK);
+    /* A failed edit leaves the copied layout and series unchanged. */
+    layout.gap_fraction = NAN;
+    assert(cui_bridge_plot_set_bar_layout_v1(app, plot, &layout) == CUI_BRIDGE_INVALID_ARGUMENT);
+    right.thickness = 10;
+    assert(cui_bridge_plot_set_series_v1(app, plot, series, 3) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+    const cui_bridge_rect area = data_bounds(app, plot);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 25, 75), blue));
+    assert(same_plot_rgb(plot_pixel(area, 75, 50), orange));
+    assert(same_plot_rgb(plot_pixel(area, 50, 75), surface));
+    assert(same_plot_rgb(plot_pixel(area, 125, 75), blue));
+    assert(same_plot_rgb(plot_pixel(area, 175, 75), surface));
+
+    tap(app, area, 75, 50, CUI_POINTER_TOUCH, 0);
+    assert(cui_bridge_plot_set_series_visible_v1(app, plot, 2, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_series_activation(app, plot, 2, 21, 0, 35, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                             CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 75, 75), blue));
+    assert(cui_bridge_plot_set_series_visible_v1(app, plot, 2, 1) == CUI_BRIDGE_OK);
+    assert(scales(app, plot).x.domain_min == -.5 && scales(app, plot).x.domain_max == 1.5);
+
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, -65, 0, 1, (cui_plot_point){.5, .5}) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 10, 55), orange));
+    assert(same_plot_rgb(plot_pixel(area, 35, 55), surface));
+    config.x.reversed = true;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, CUI_BRIDGE_PLOT_X_AXIS_V1,
+                                                  &categories) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 175, 75), blue));
+    assert(same_plot_rgb(plot_pixel(area, 125, 50), orange));
+    assert(same_plot_rgb(plot_pixel(area, 150, 75), surface));
+    cui_bridge_destroy(app);
+}
+
+static void test_stacked_plot_series(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    const cui_bridge_node plot = create_plot(app, root);
+    cui_bridge_plot_viewport_v1 config = configuration();
+    const cui_color blue = {10, 70, 180, 255}, orange = {240, 98, 30, 255};
+    const cui_color surface = app->theme.surface;
+    cui_bridge_plot_series_point_v1 first[] = {{{25, 15}, 11}, {{75, 25}, 12}};
+    cui_bridge_plot_series_point_v1 second[] = {
+        {{75, -10}, 22},
+        {{25, 10}, 21},
+        {{50, 20}, 23},
+    };
+    cui_bridge_plot_bars_v1 base = {
+        .struct_size = sizeof base,
+        .schema_version = 1,
+        .baseline = 5,
+        .thickness = 18,
+        .fill = blue,
+    };
+    cui_bridge_plot_bars_v1 top = base;
+    top.fill = orange;
+    cui_bridge_plot_series_v1 series[] = {
+        {.struct_size = sizeof series[0],
+         .schema_version = 1,
+         .key = 1,
+         .points = first,
+         .count = 2,
+         .bars = &base},
+        {.struct_size = sizeof series[0],
+         .schema_version = 1,
+         .key = 2,
+         .label_utf8 = "Second",
+         .points = second,
+         .count = 3,
+         .bars = &top},
+    };
+    const cui_bridge_plot_bar_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = 1,
+        .mode = CUI_BRIDGE_PLOT_BARS_STACKED_V1,
+    };
+    series_tooltip_probe probe = {.app = app, .plot = plot};
+    const cui_bridge_plot_series_tooltip_v1 tip = {
+        .struct_size = sizeof tip,
+        .schema_version = 1,
+        .build = test_series_tooltip,
+        .user = &probe,
+    };
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_series_v1(app, plot, series, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_bar_layout_v1(app, plot, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_series_tooltip_v1(app, plot, &tip) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 4) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect area = data_bounds(app, plot);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 50, 75), blue));
+    assert(same_plot_rgb(plot_pixel(area, 50, 50), orange));
+    assert(same_plot_rgb(plot_pixel(area, 100, 75), orange));
+    assert(same_plot_rgb(plot_pixel(area, 150, 50), orange));
+    assert(same_plot_rgb(plot_pixel(area, 150, 70), blue));
+
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 50, 50, CUI_POINTER_PEN, 0, 0);
+    step(app);
+    assert(probe.calls == 1 && probe.series_key == 2 && probe.point_key == 21);
+    assert(probe.datum.point.x == 25 && probe.datum.point.y == 10 && plot_tooltip_text("Second"));
+    tap(app, area, 50, 50, CUI_POINTER_TOUCH, 0);
+    assert(cui_bridge_plot_set_series_visible_v1(app, plot, 1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_series_activation(app, plot, 2, 21, 25, 10, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                             CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 50, 50), surface));
+    assert(same_plot_rgb(plot_pixel(area, 50, 80), orange));
+    assert(cui_bridge_plot_set_series_visible_v1(app, plot, 1, 1) == CUI_BRIDGE_OK);
+    top.baseline = 1;
+    assert(cui_bridge_plot_set_series_v1(app, plot, series, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    top.baseline = 5;
+    second[1].point.x = 75;
+    assert(cui_bridge_plot_set_series_v1(app, plot, series, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 50, 50), orange));
+    assert(cui_bridge_plot_set_bar_layout_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 50, 50), surface));
+    assert(same_plot_rgb(plot_pixel(area, 50, 85), orange));
+
+    /* On a horizontal log axis, only project sums with valid endpoints. */
+    config.x.kind = CUI_PLOT_LOG10;
+    config.x.minimum = 1;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_series_point_v1 low[] = {{{9, 25}, 11}, {{9, 40}, 12}};
+    const cui_bridge_plot_series_point_v1 high[] = {{{90, 25}, 21}, {{-20, 40}, 22}};
+    base.horizontal = top.horizontal = true;
+    base.baseline = top.baseline = 1;
+    series[0].points = low;
+    series[1].points = high;
+    series[1].count = 2;
+    assert(cui_bridge_plot_set_series_v1(app, plot, series, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_bar_layout_v1(app, plot, &layout) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 50, 50), blue));
+    assert(same_plot_rgb(plot_pixel(area, 150, 50), orange));
+    assert(same_plot_rgb(plot_pixel(area, 50, 20), blue));
+    assert(same_plot_rgb(plot_pixel(area, 150, 20), surface));
+    tap(app, area, 150, 50, CUI_POINTER_TOUCH, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_series_activation(app, plot, 2, 21, 90, 25, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                             CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_projection_and_owner_actions();
     test_input_and_retirement();
@@ -2270,6 +2477,8 @@ int main(void) {
     test_connected_natural_fold();
     test_connected_missing_segments();
     test_plot_series();
+    test_grouped_plot_series();
+    test_stacked_plot_series();
     test_current_hover();
     test_custom_hover_tooltip();
     test_full_tooltip_budget();

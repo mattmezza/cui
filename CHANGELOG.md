@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Plot can group or stack keyed Bar series. The arranged bodies
+  support hover and picking while preserving source values and keys.
+
 - Retained C Plot combines keyed dots, bars, lines and areas on one viewport.
   Series visibility supports an ordinary Checkbox legend. Pointer, keyboard
   and accessibility activation report copied series and point keys, and

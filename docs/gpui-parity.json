@@ -12561,7 +12561,7 @@
             "bindings/bridge/examples/plot_viewport_workspace.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "One copied point list with fixed or responsive Band thickness, numeric baselines, reversed/log10 domains and viewport clipping. Headless checks verify body picks in paint order, pen hover, copied input evidence, historical mark geometry and typed Core accessibility activation. Stacking, multiple series, physical devices and foreign authoring remain open."
+          "scope": "One copied point list with fixed or responsive Band thickness, numeric baselines, reversed/log10 domains and viewport clipping. Headless checks verify body picks in paint order, pen hover, copied input evidence, historical mark geometry and typed Core accessibility activation. Keyed series layouts have separate evidence. Physical devices and foreign authoring remain open."
         },
         {
           "name": "retained C Linear, Natural and Step After Plot lines and areas",
@@ -12572,7 +12572,7 @@
             "bindings/bridge/examples/plot_viewport_workspace.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "One copied point list with projected paths, clipped connected segments, numeric Area baseline and optional dots. Headless software pixel tests cover offscreen endpoints, pan and zoom, reverse and categorical X, baseline crossings, log-scale gaps and independent source-point events. The Natural curve matches the immediate cubic definition and uses even-odd Area fill across folds, with software pixel checks for reversal, zoom and alpha. Multiple series, stacking, physical input and foreign authoring remain open."
+          "scope": "One copied point list with projected paths, clipped connected segments, numeric Area baseline and optional dots. Headless software pixel tests cover offscreen endpoints, pan and zoom, reverse and categorical X, baseline crossings, log-scale gaps and independent source-point events. The Natural curve matches the immediate cubic definition and uses even-odd Area fill across folds, with software pixel checks for reversal, zoom and alpha. Keyed series have separate evidence. Physical input and foreign authoring remain open."
         },
         {
           "name": "keyed mixed-mark series on one retained C Plot viewport",
@@ -12583,7 +12583,18 @@
             "bindings/bridge/examples/plot_viewport_workspace.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "Copied independent dot, bar, line and area series with shared navigation, keyed visibility and an authored Checkbox legend. Tests verify paint order, pen tooltips, historical touch picks, keyboard and targeted Core accessibility activation, atomic validation and cursor identity across reorder. Retained stacking, grouped bars, other language builders and physical acceptance remain open."
+          "scope": "Copied independent dot, bar, line and area series with shared navigation, keyed visibility and an authored Checkbox legend. Tests verify paint order, pen tooltips, historical touch picks, keyboard and targeted Core accessibility activation, atomic validation and cursor identity across reorder. Grouped and stacked bar layouts have separate evidence. Other language builders and physical acceptance remain open."
+        },
+        {
+          "name": "grouped and signed stacked bars in retained C Plot",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Keyed bars use grouped lanes or signed cumulative segments. Headless checks verify sparse and reversed Band lanes, partial clipping, nonzero baseline, signed overlap, horizontal log scales, atomic invalid edits, owned visibility and tooltip and historical activation keys. Broader legend layouts, foreign authoring and physical input remain open."
         },
         {
           "name": "retained C Band and Point axes for dot plots",

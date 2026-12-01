@@ -9,10 +9,10 @@ display several actions without crowding its separate Close target.
 The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
 shows a status label, a Pin checkbox, a Review split button and an Archive Button.
 The Body has an export format Select. A details panel contains an information
-alert, a three-star rating and a searchable reviewer Combobox. The Actions
-column includes a Menu for additional report actions. The headless example
-activates Review, rates the draft, assigns a reviewer, selects an action and
-verifies the card's eventual close. On an SDL-enabled build, run
+alert, a three-star rating, a searchable reviewer Combobox and a localized
+DatePicker. The Actions column includes a Menu for additional report actions.
+The headless example activates Review, rates the draft, assigns a reviewer,
+chooses a review date, selects an action and verifies the card's eventual close. On an SDL-enabled build, run
 `build/bridge_notification_composition_example --native FONT_PATH` for the
 interactive window.
 
@@ -50,9 +50,9 @@ for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. The controlled Slider model requires Row/Column ancestry.
-The current C provider also admits Menu, DropdownButton, Select and Combobox.
-Their Item children are leaves. Independently managed surfaces such as other
-Notifications and Dialogs need their own placement and focus scopes.
+The current C provider also admits Menu, DropdownButton, Select, Combobox and
+DatePicker. Menu and choice Items are leaves. Independently managed surfaces
+such as other Notifications and Dialogs need their own placement and focus scopes.
 
 Use GroupBox to label a group of related controls and Collapsible to
 show details on demand. Children of a closed Collapsible keep their state
@@ -151,6 +151,44 @@ popup is open also dismisses it. Outside presses dismiss the menu before
 processing stale Item input. Probe the slot capability before composing this
 control with a shared provider. The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
 exercises both halves.
+
+## Choose a review date in retained C
+
+Use the ordinary DatePicker factory under the Body or Actions column. When
+loading a shared provider, check that it admits the kind before mounting.
+
+```c
+if (cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_DATE_PICKER)) {
+    cui_bridge_node date;
+    check(cui_bridge_node_create(app, body, CUI_BRIDGE_DATE_PICKER, "review-date", &date));
+    check(cui_bridge_set_text(app, date, "Review date"));
+    const cui_bridge_date_presentation_v1 display = {
+        .struct_size = sizeof display,
+        .schema_version = CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1,
+        .locale = CUI_BRIDGE_DATE_LOCALE_EN_GB_V1,
+    };
+    check(cui_bridge_set_date_presentation_v1(app, date, &display));
+    check(cui_bridge_set_date(app, date, (cui_bridge_date){2026, 12, 1}));
+    check(cui_bridge_date_picker_set_popup_events_v1(app, date, 1));
+}
+```
+
+Include `CUI_BRIDGE_VALUE_DATE_V1` in the poll mask for copied date changes.
+Use `CUI_BRIDGE_VALUE_DATE_RANGE_V1` for range mode and
+`CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1` to receive the optional popup
+lifecycle. Presets, clear and localized numeric entry use the ordinary
+DatePicker configuration. A value change leaves the Notification open.
+[DatePicker events and configuration](BRIDGE_VALUE_NOTIFICATIONS.md)
+
+The trigger and optional numeric entry fit the slot. The nonmodal Calendar uses
+the host viewport, leaving the published Close target and DatePicker trigger
+reachable. The Calendar scrolls when there is enough room for a scrollable
+panel. Clicking outside dismisses it and keeps the receiving control's input
+and focus. Escape from the Calendar and completing a date return focus to the
+DatePicker. An ending, clipped or omitted card quietly retires its child popup.
+The last applied value survives reopening the card. Headless checks cover
+retained C. DateTimePicker and binding-specific acceptance remain open.
+[Runnable Reports workspace](../bindings/bridge/examples/notification_composition.c)
 
 ## Observe activation and completed close in retained C
 

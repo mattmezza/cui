@@ -1194,7 +1194,8 @@ static bool cui_picker_update_trigger(cui_context *ui, cui_id id, cui_date_picke
     if (s->overlay.open && s->overlay.has_bounds)
         cui_overlay_set_bounds(&s->overlay, cui_bounds(ui, s->overlay.id));
     size_t dismissed = SIZE_MAX;
-    bool closed = cui_overlay_update_event(ui, &s->overlay, popup ? &dismissed : NULL);
+    bool closed = cui_overlay_update_event(ui, &s->overlay, popup ? &dismissed : NULL,
+                                           popup && popup->inline_popup);
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     if (popup && closed)

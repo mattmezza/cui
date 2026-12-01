@@ -1076,6 +1076,193 @@ static void card_shadows(bool source) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_notification_v1 notification_date_event(cui_bridge_app *app, cui_bridge_node date,
+                                                          uint32_t payload_kind) {
+    cui_bridge_notification_v1 event;
+    char text[64];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(
+               app, sizeof event,
+               CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_RANGE_V1 |
+                   CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1,
+               &event, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.node.slot == date.slot && event.node.generation == date.generation &&
+           event.node_kind == CUI_BRIDGE_DATE_PICKER && event.payload_kind == payload_kind);
+    return event;
+}
+
+static void expect_notification_date_popup(cui_bridge_app *app, cui_bridge_node date, bool open,
+                                           uint32_t reason, uint32_t source, uint32_t index) {
+    cui_bridge_notification_v1 event =
+        notification_date_event(app, date, CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP);
+    cui_bridge_date_picker_popup_notice_v1 popup = event.payload.date_picker_popup;
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE && popup.open == open &&
+           popup.reason == reason && popup.source == source && popup.event_index == index &&
+           popup.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+}
+
+static void notification_date_picker(void) {
+    const uint32_t pointer = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
+    const uint32_t keyboard = CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1;
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_DATE_PICKER));
+    cui_bridge_app *app = create(12);
+    app->width = 210;
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node outside = add(app, root, CUI_BRIDGE_BUTTON, "remind", "Remind me");
+    cui_bridge_node card = add(app, root, CUI_BRIDGE_NOTIFICATION, "report", "Review draft");
+    cui_bridge_node body = add_slot(app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1, "body");
+    cui_bridge_node details = add(app, body, CUI_BRIDGE_COLLAPSIBLE, "schedule", "Schedule");
+    cui_bridge_node date = add(app, details, CUI_BRIDGE_DATE_PICKER, "date", "Review date");
+    cui_bridge_node actions = add_slot(app, card, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "actions");
+    const cui_bridge_date_presentation_v1 display = {.struct_size = sizeof display,
+                                                     .schema_version =
+                                                         CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1,
+                                                     .locale = CUI_BRIDGE_DATE_LOCALE_EN_GB_V1};
+    const cui_bridge_date_picker_entry_config_v1 field = {
+        .struct_size = sizeof field, .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1};
+    assert(cui_bridge_set_date_presentation_v1(app, date, &display) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(app, date, (cui_bridge_date){2024, 2, 27}) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, date, 370, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_entry_v1(app, date, &field) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_popup_events_v1(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, details, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+
+    cui_id trigger = id(app, date), close = part(app, card, CUI_NOTIFICATION_PART_CLOSE);
+    cui_rect trigger_box = cui_bounds(app->ui, trigger), close_box = cui_bounds(app->ui, close);
+    cui_bridge_rect entry;
+    assert(cui_bridge_date_picker_entry_bounds_v1(app, date, &entry) == CUI_BRIDGE_OK);
+    assert(entry.width == trigger_box.w && trigger_box.w > 0 &&
+           trigger_box.x + trigger_box.w <= close_box.x);
+
+    tap(app, trigger, CUI_POINTER_TOUCH);
+    step(app);
+    cui_overlay *popup = &app->nodes[date.slot].date_picker_state.overlay;
+    assert(open(app, card) && popup->open && !popup->modal && popup->bounds.w > trigger_box.w);
+    assert(popup->bounds.x >= 0 && popup->bounds.x + popup->bounds.w <= app->width);
+    assert(popup->bounds.y + popup->bounds.h <= close_box.y ||
+           popup->bounds.y >= close_box.y + close_box.h);
+    assert(popup->bounds.y + popup->bounds.h <= trigger_box.y ||
+           popup->bounds.y >= trigger_box.y + trigger_box.h);
+    expect_notification_date_popup(app, date, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                                   pointer, 1);
+    choice_key(app, CUI_BRIDGE_KEY_RIGHT);
+    step(app);
+    choice_key(app, CUI_BRIDGE_KEY_ENTER);
+    step(app);
+    cui_bridge_notification_v1 change = notification_date_event(app, date, CUI_BRIDGE_PAYLOAD_DATE);
+    assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE && change.payload.date.day == 28);
+    expect_notification_date_popup(app, date, false, CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1,
+                                   keyboard, 0);
+    assert(open(app, card) && !popup->open && cui_focused(app->ui) == trigger);
+
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    expect_notification_date_popup(app, date, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                                   pointer, 1);
+    tap(app, id(app, outside), CUI_POINTER_TOUCH);
+    step(app);
+    assert(!popup->open && open(app, card) && cui_focused(app->ui) == id(app, outside));
+    expect_event(app, outside, CUI_BRIDGE_EVENT_CLICK);
+    expect_notification_date_popup(app, date, false, CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1,
+                                   pointer, 0);
+    expect_empty(app);
+
+    assert(cui_bridge_set_open(app, date, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(popup->open);
+    cui_id selected =
+        cui_calendar_day_id(cui_date_picker_calendar_id(trigger), (cui_date){2024, 2, 29});
+    assert(cui_queue_accessibility_action(app->ui, selected, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_open(app, details, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!popup->open && cui_bounds(app->ui, popup->id).w == 0);
+    assert(cui_bridge_get_date(app, date, &change.payload.date) == CUI_BRIDGE_OK &&
+           change.payload.date.day == 28);
+    expect_empty(app);
+    assert(cui_bridge_set_open(app, details, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!popup->open);
+
+    tap(app, trigger, CUI_POINTER_TOUCH);
+    step(app);
+    expect_notification_date_popup(app, date, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                                   pointer, 1);
+    tap(app, close, CUI_POINTER_TOUCH);
+    assert(cui_queue_accessibility_action(app->ui, selected, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    assert(!open(app, card) && !popup->open);
+    expect_notification_date_popup(app, date, false, CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1,
+                                   pointer, 0);
+    step(app);
+    expect_event(app, card, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_bridge_set_open(app, date, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!popup->open);
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(!popup->open && cui_bounds(app->ui, selected).w == 0);
+    assert(cui_bridge_get_date(app, date, &change.payload.date) == CUI_BRIDGE_OK &&
+           change.payload.date.day == 28);
+    expect_empty(app);
+
+    cui_bridge_node range = add(app, actions, CUI_BRIDGE_DATE_PICKER, "range", "Reporting period");
+    const cui_bridge_date_range_v1 empty_range = {0};
+    const cui_bridge_date_picker_preset_v1 preset = {
+        .dates = {.start = {2024, 2, 1}, .end = {2024, 2, 29}},
+        .label = "February",
+        .label_length = sizeof "February" - 1};
+    const cui_bridge_date_picker_actions_config_v1 setup = {
+        .struct_size = sizeof setup,
+        .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+        .preset_count = 1};
+    assert(cui_bridge_set_open(app, details, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_range_v1(app, range, &empty_range) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_actions_v1(app, range, &setup, &preset) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_popup_events_v1(app, range, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    tap(app, id(app, range), CUI_POINTER_TOUCH);
+    step(app);
+    expect_notification_date_popup(app, range, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                                   pointer, 1);
+    cui_id preset_id = app->nodes[range.slot].date_actions->presets[0].id;
+    assert(cui_queue_accessibility_action(app->ui, preset_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    change = notification_date_event(app, range, CUI_BRIDGE_PAYLOAD_DATE_RANGE);
+    assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE && change.payload.date_range.start.day == 1 &&
+           change.payload.date_range.end.day == 29);
+    expect_notification_date_popup(app, range, false, CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1,
+                                   CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    assert(open(app, card) && !open(app, range) && cui_focused(app->ui) == id(app, range));
+    expect_empty(app);
+
+    tap(app, id(app, range), CUI_POINTER_TOUCH);
+    step(app);
+    expect_notification_date_popup(app, range, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                                   pointer, 1);
+    choice_key(app, CUI_BRIDGE_KEY_ESCAPE);
+    step(app);
+    expect_notification_date_popup(app, range, false, CUI_BRIDGE_DATE_PICKER_POPUP_ESCAPE_V1,
+                                   keyboard, 0);
+    assert(open(app, card) && !open(app, range) && cui_focused(app->ui) == id(app, range));
+
+    assert(cui_bridge_date_picker_set_popup_events_v1(app, range, 0) == CUI_BRIDGE_OK);
+    tap(app, id(app, range), CUI_POINTER_MOUSE);
+    step(app);
+    assert(open(app, range));
+    tap(app, id(app, range), CUI_POINTER_MOUSE);
+    step(app);
+    assert(!open(app, range) && open(app, card));
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static const cui_draw_command *find_paint(cui_rect bounds, cui_draw_type type, uint32_t rgba) {
     cui_color color = bridge_rgba_color(rgba);
     for (size_t i = 0; i < submitted.count; ++i) {
@@ -1729,6 +1916,7 @@ int main(void) {
     notification_choices();
     notification_menu();
     notification_dropdown();
+    notification_date_picker();
     card_shadows(false);
     card_shadows(true);
     hidden_card_shadow();

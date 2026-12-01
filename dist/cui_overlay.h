@@ -37,8 +37,10 @@ void cui_overlay_end(cui_context *);
 #ifndef CUI_OVERLAY_INTERNAL_H
 #define CUI_OVERLAY_INTERNAL_H
 
-/* Same dismissal reducer, with the winning input index when it closes. */
-bool cui_overlay_update_event(cui_context *, cui_overlay *, size_t *closed_index);
+/* Report the winning input index. An inline popup leaves the trigger to its
+ * own toggle and preserves the receiving control's focus on outside press. */
+bool cui_overlay_update_event(cui_context *, cui_overlay *, size_t *closed_index,
+                              bool inline_popup);
 #endif
 
 static bool cui_overlay_contains(cui_rect r, float x, float y) {
@@ -71,7 +73,8 @@ void cui_overlay_set_bounds(cui_overlay *overlay, cui_rect bounds) {
         overlay->has_bounds = true;
     }
 }
-bool cui_overlay_update_event(cui_context *ui, cui_overlay *overlay, size_t *closed_index) {
+bool cui_overlay_update_event(cui_context *ui, cui_overlay *overlay, size_t *closed_index,
+                              bool inline_popup) {
     if (!ui || !overlay || !overlay->open)
         return false;
     size_t count = 0;
@@ -85,19 +88,26 @@ bool cui_overlay_update_event(cui_context *ui, cui_overlay *overlay, size_t *clo
                       event.key == CUI_KEY_ESCAPE && !event.repeat && target == overlay->id;
         bool outside = overlay->has_bounds && overlay->dismiss_on_outside &&
                        event.type == CUI_EVENT_POINTER_DOWN &&
+                       (!inline_popup || target != overlay->trigger) &&
                        (!overlay->modal || target == overlay->id) &&
                        !cui_overlay_contains(overlay->bounds, event.x, event.y);
         if (escape || outside) {
             if (closed_index)
                 *closed_index = i;
-            cui_overlay_close(ui, overlay);
+            if (outside && inline_popup) {
+                overlay->open = false;
+                overlay->has_bounds = false;
+                cui_invalidate(ui);
+            } else {
+                cui_overlay_close(ui, overlay);
+            }
             return true;
         }
     }
     return false;
 }
 bool cui_overlay_update(cui_context *ui, cui_overlay *overlay) {
-    return cui_overlay_update_event(ui, overlay, NULL);
+    return cui_overlay_update_event(ui, overlay, NULL, false);
 }
 bool cui_overlay_begin(cui_context *ui, const cui_overlay *overlay) {
     return ui && overlay && overlay->open && cui_begin_focus_scope(ui, overlay->id, overlay->modal);

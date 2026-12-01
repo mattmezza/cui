@@ -206,8 +206,10 @@ bool cui_color_picker(cui_context *, cui_id, const cui_theme *, cui_color_state 
 #ifndef CUI_OVERLAY_INTERNAL_H
 #define CUI_OVERLAY_INTERNAL_H
 
-/* Same dismissal reducer, with the winning input index when it closes. */
-bool cui_overlay_update_event(cui_context *, cui_overlay *, size_t *closed_index);
+/* Report the winning input index. An inline popup leaves the trigger to its
+ * own toggle and preserves the receiving control's focus on outside press. */
+bool cui_overlay_update_event(cui_context *, cui_overlay *, size_t *closed_index,
+                              bool inline_popup);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -237,7 +239,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
-    bool entry_open;
+    bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
                                           cui_date_picker_popup_reason reason, size_t index) {
@@ -1497,7 +1499,8 @@ static bool cui_picker_update_trigger(cui_context *ui, cui_id id, cui_date_picke
     if (s->overlay.open && s->overlay.has_bounds)
         cui_overlay_set_bounds(&s->overlay, cui_bounds(ui, s->overlay.id));
     size_t dismissed = SIZE_MAX;
-    bool closed = cui_overlay_update_event(ui, &s->overlay, popup ? &dismissed : NULL);
+    bool closed = cui_overlay_update_event(ui, &s->overlay, popup ? &dismissed : NULL,
+                                           popup && popup->inline_popup);
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     if (popup && closed)
@@ -2121,7 +2124,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
-    bool entry_open;
+    bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
                                           cui_date_picker_popup_reason reason, size_t index) {

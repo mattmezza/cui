@@ -40,7 +40,7 @@ static cui_bridge_status next_notice(cui_bridge_app *app, cui_bridge_notificatio
     const uint64_t mask = CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
                           CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 |
                           CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
-                          CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
+                          CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1;
     cui_bridge_collection_notification_v1 record;
     char text[4097];
     uint32_t required_text, required_selection;
@@ -59,7 +59,7 @@ static bool same_node(cui_bridge_node a, cui_bridge_node b) {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node heading, card, review, archive;
-    cui_bridge_node format, reviewer, more;
+    cui_bridge_node format, reviewer, date, more;
 } workspace;
 
 static void show_choice(workspace *view, const char *label, cui_bridge_node item) {
@@ -88,6 +88,13 @@ static cui_bridge_status update_workspace(void *user) {
             event.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1 &&
             same_node(event.node, view->reviewer))
             show_choice(view, "Assigned reviewer", event.payload.combobox.selected);
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE && same_node(event.node, view->date)) {
+            cui_bridge_date date = event.payload.date;
+            char summary[64];
+            snprintf(summary, sizeof summary, "Review date: %02u/%02u/%04d", (unsigned)date.day,
+                     (unsigned)date.month, (int)date.year);
+            check(cui_bridge_set_text(view->app, view->heading, summary));
+        }
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND &&
             same_node(event.node, view->more))
             show_choice(view, "Report action", event.payload.menu_command.command);
@@ -200,6 +207,14 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_detail_text(app, reviewer, "Find a reviewer"));
     (void)child(app, reviewer, CUI_BRIDGE_ITEM, "ada", "Ada");
     (void)child(app, reviewer, CUI_BRIDGE_ITEM, "mae", "Mae");
+    cui_bridge_node date =
+        child(app, details, CUI_BRIDGE_DATE_PICKER, "review-date", "Review date");
+    const cui_bridge_date_presentation_v1 date_display = {
+        .struct_size = sizeof date_display,
+        .schema_version = CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1,
+        .locale = CUI_BRIDGE_DATE_LOCALE_EN_GB_V1};
+    check(cui_bridge_set_date_presentation_v1(app, date, &date_display));
+    check(cui_bridge_set_date(app, date, (cui_bridge_date){2026, 12, 1}));
     check(cui_bridge_set_gap(app, actions, 6));
     cui_bridge_node review = child(app, actions, CUI_BRIDGE_DROPDOWN_BUTTON, "review", "Review");
     check(cui_bridge_set_detail_text(app, review, "Review options"));
@@ -213,7 +228,7 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_notification_set_close_activation_v1(app, card, 1));
     check(cui_bridge_set_open(app, card, 1));
-    workspace view = {app, heading, card, review, archive, format, reviewer, more};
+    workspace view = {app, heading, card, review, archive, format, reviewer, date, more};
     if (font) {
         status = cui_bridge_run(app, update_workspace, &view);
         cui_bridge_destroy(app);
@@ -283,6 +298,16 @@ int main(int argc, char **argv) {
     check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
     if (strcmp(heading_text, "Assigned reviewer: Mae"))
         exit(1);
+
+    press(app, date);
+    check(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));
+    check(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+    check(cui_bridge_step(app, .016f));
+    check(update_workspace(&view));
+    check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
+    if (strcmp(heading_text, "Review date: 02/12/2026"))
+        exit(1);
+    puts(heading_text);
 
     press(app, more);
     press(app, history);

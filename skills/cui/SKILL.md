@@ -1483,6 +1483,11 @@ Select or Combobox with a shared provider. Their Items are leaves. The
 nonmodal lists fit their controls. A DropdownButton fills the slot with two
 independent halves. Its primary half emits Click. Poll
 `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after step for Menu and DropdownButton commands.
+The same capability query admits `CUI_BRIDGE_DATE_PICKER` in retained C.
+The localized trigger fits its slot. The nonmodal Calendar preserves outside
+focus, and the card's exit retires it without changing the last date.
+Poll the ordinary typed date and optional popup records after stepping.
+See `docs/NOTIFICATION_COMPOSITION.md#choose-a-review-date-in-retained-c`.
 Python, JavaScript and TypeScript probe
 `app.supports_notification_slots()` and attach `notification_slot(key, role)`
 with `notice.children(...)` before mounting. Go uses

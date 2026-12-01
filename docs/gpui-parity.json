@@ -3206,6 +3206,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "localized DatePicker in retained Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Retained C composes date-only single or range controls in the Body or Actions with existing typed change and optional popup records. Headless tests cover narrow layout, independent Close, outside focus, omission, copied range preset and reopening. DateTimePicker, physical acceptance and foreign authoring are outside this slice."
+        },
+        {
           "name": "bounded typed-ID manager, replacement, auto-hide and exit callbacks",
           "status": "tested",
           "evidence": [
@@ -5843,6 +5853,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "localized DatePicker in retained Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Retained C composes date-only single or range controls in the Body or Actions with existing typed change and optional popup records. Headless tests cover narrow layout, independent Close, outside focus, omission, copied range preset and reopening. DateTimePicker, physical acceptance and foreign authoring are outside this slice."
+        },
         {
           "name": "DatePicker Escape ownership and composed input lifetime",
           "status": "tested",

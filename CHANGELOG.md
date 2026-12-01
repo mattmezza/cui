@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained Notifications can mount a DatePicker in Body or Actions. The
+  localized trigger fits the slot. The nonmodal Calendar keeps the Close
+  target available and preserves outside focus.
+
 - Styled Root can replace a mounted Sheet, complete the outgoing close and
   preserve focus return to the original opener.
 

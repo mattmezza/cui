@@ -205,7 +205,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
-    bool entry_open;
+    bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
                                           cui_date_picker_popup_reason reason, size_t index) {
@@ -787,7 +787,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
-    bool entry_open;
+    bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
                                           cui_date_picker_popup_reason reason, size_t index) {

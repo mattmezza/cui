@@ -633,7 +633,96 @@ static void test_visible_series_projection(void) {
     }
 }
 
+static void test_series_hit(void) {
+    const cui_chart_datum data[] = {
+        {.label = {"Jan", 3}, .value = 12},
+        {.label = {"Feb", 3}, .value = 24},
+        {.label = {"Mar", 3}, .value = 48},
+    };
+    const double plan[] = {100, 150, 48};
+    const cui_chart_series extra = {
+        .name = {"Plan", 4}, .values = plan, .count = 3, .color = {0, 240, 0, 255}};
+    cui_chart_options options = {
+        .kind = CUI_CHART_LINE,
+        .layout_mode = CUI_CHART_LAYOUT_SOURCE_POINT,
+        .width = 160,
+        .height = 120,
+        .logical_width = 80,
+        .logical_height = 120,
+        .data = data,
+        .count = 3,
+        .extra_series = &extra,
+        .extra_series_count = 1,
+        .show_y_axis = true,
+        .value_axis_gutter = 22,
+        .show_dots = true,
+        .series = {{230, 0, 0, 255}},
+    };
+    unsigned char pixels[160 * 120 * 4];
+    cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels, .hovered = SIZE_MAX};
+    for (cui_chart_kind kind = CUI_CHART_LINE; kind <= CUI_CHART_AREA; ++kind) {
+        options.kind = kind;
+        assert(cui_chart_render(&state, &options) == CUI_PLOT_OK);
+        float x, y;
+        assert(cui_chart_point_coordinates(&options, 1, 1, &x, &y) == CUI_PLOT_OK);
+        size_t pixel = ((size_t)y * options.width + (size_t)x) * 4;
+        assert(pixels[pixel + 1] > 150 && pixels[pixel] < 100);
+        x *= .5f;
+        cui_chart_series_hit_v1 hit;
+        assert(cui_chart_hit_series_v1(&options, x, y, 0, &hit) == CUI_PLOT_OK);
+        assert(hit.series_index == 1 && hit.datum_index == 1 && hit.value == 150);
+        assert(hit.label.data == data[1].label.data && hit.label.length == 3);
+        assert(cui_chart_hit_series_v1(&options, x + 3, y, 3, &hit) == CUI_PLOT_OK);
+        assert(cui_chart_hit_series_v1(&options, x + 3, y, 2, &hit) == CUI_PLOT_EMPTY);
+        assert(hit.series_index == 1 && hit.datum_index == 1 && hit.value == 150);
+        cui_chart_hit original = cui_chart_hit_test(&options, x, y);
+        assert(original.valid && original.hovered == 1 && original.value == 24);
+
+        assert(cui_chart_point_coordinates(&options, 2, 0, &x, &y) == CUI_PLOT_OK);
+        assert(cui_chart_hit_series_v1(&options, x * .5f - 1, y, 2, &hit) == CUI_PLOT_OK);
+        assert(hit.series_index == 1 && hit.datum_index == 2 && hit.value == 48);
+        options.reveal_enabled = true;
+        options.reveal_progress = .4f;
+        assert(cui_chart_hit_series_v1(&options, x * .5f - 1, y, 2, &hit) == CUI_PLOT_EMPTY);
+        options.reduced_motion = true;
+        assert(cui_chart_hit_series_v1(&options, x * .5f - 1, y, 2, &hit) == CUI_PLOT_OK);
+        options.reveal_enabled = options.reduced_motion = false;
+    }
+    cui_chart_datum scratch[3];
+    cui_chart_series_view_v1 view;
+    assert(cui_chart_project_series_v1(&options, (cui_str){"Sales", 5}, 1, scratch, 3, &view) ==
+           CUI_PLOT_OK);
+    float x, y;
+    assert(cui_chart_point_coordinates(&view.options, 1, 0, &x, &y) == CUI_PLOT_OK);
+    cui_chart_series_hit_v1 hit;
+    assert(cui_chart_hit_series_v1(&view.options, x * .5f, y, 1, &hit) == CUI_PLOT_OK);
+    assert(hit.series_index == 0 && view.source_series[0] == 1 && hit.value == 150);
+    assert(cui_chart_hit_series_v1(&view.options, NAN, y, 1, &hit) == CUI_PLOT_INVALID);
+    assert(cui_chart_hit_series_v1(&view.options, x, y, -1, &hit) == CUI_PLOT_INVALID);
+    assert(cui_chart_hit_series_v1(&view.options, -1, y, 100, &hit) == CUI_PLOT_EMPTY);
+    assert(hit.value == 150 && hit.datum_index == 1 && hit.series_index == 0);
+
+    options.kind = CUI_CHART_RADAR;
+    options.layout_mode = CUI_CHART_LAYOUT_LEGACY;
+    options.radar_max_value = 150;
+    options.reveal_enabled = true;
+    options.reveal_progress = .5f;
+    assert(cui_chart_render(&state, &options) == CUI_PLOT_OK);
+    assert(cui_chart_radar_vertex(&options, 1, 1, &x, &y) == CUI_PLOT_OK);
+    size_t pixel = ((size_t)y * options.width + (size_t)x) * 4;
+    assert(pixels[pixel + 1] > 150 && pixels[pixel] < 100);
+    assert(cui_chart_hit_series_v1(&options, x * .5f, y, 0, &hit) == CUI_PLOT_OK);
+    assert(hit.series_index == 1 && hit.datum_index == 1 && hit.value == 150);
+    options.reveal_progress = 0;
+    assert(cui_chart_hit_series_v1(&options, 40, 60, 150, &hit) == CUI_PLOT_EMPTY);
+    options.reveal_progress = 1;
+    options.noninteractive = true;
+    assert(cui_chart_hit_series_v1(&options, 40, 60, 150, &hit) == CUI_PLOT_EMPTY);
+    assert(hit.datum_index == 1 && hit.series_index == 1 && hit.value == 150);
+}
+
 int main(void) {
+    test_series_hit();
 #ifndef CUI_CHART_BASE_ONLY
     test_appearance_hover_gate();
 #endif

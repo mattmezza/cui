@@ -702,29 +702,50 @@ static void cui_chart_series_point(const cui_chart_options *o, size_t series, si
     if (*y > bottom)
         *y = bottom;
 }
-cui_plot_result cui_chart_point_coordinates(const cui_chart_options *o, size_t index, size_t series,
-                                            float *x, float *y) {
-    if (!cui_chart_layout_valid(o) || !x || !y || !o->data ||
+typedef struct {
+    double left, right, top, bottom, minimum, maximum;
+} cui_chart_point_projection;
+
+static cui_plot_result cui_chart_point_domain(const cui_chart_options *o,
+                                              cui_chart_point_projection *projection) {
+    if (!cui_chart_layout_valid(o) || !o->data ||
         (o->kind != CUI_CHART_LINE && o->kind != CUI_CHART_AREA) || !o->count ||
-        o->count > CUI_CHART_MAX_ITEMS || index >= o->count || series > o->extra_series_count ||
-        !o->width || !o->height || o->width > 4096 || o->height > 4096 ||
-        !isfinite(o->value_axis_gutter) || o->value_axis_gutter < 0 ||
+        o->count > CUI_CHART_MAX_ITEMS || !o->width || !o->height || o->width > 4096 ||
+        o->height > 4096 || !isfinite(o->value_axis_gutter) || o->value_axis_gutter < 0 ||
         o->value_axis_gutter >= o->width || !isfinite(o->y_padding_top) ||
         !isfinite(o->y_padding_bottom) || o->y_padding_top < 0 || o->y_padding_bottom < 0 ||
         (o->point_count &&
          ((o->layout_mode == CUI_CHART_LAYOUT_LEGACY && o->point_count < o->count) ||
           o->point_count > 1000000)))
         return CUI_PLOT_INVALID;
-    double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
-    double top = o->custom_y_padding ? o->y_padding_top : 10;
-    double bottom = cui_chart_plot_bottom(o);
-    if (right <= left || bottom <= top)
+    projection->left = cui_chart_plot_left(o);
+    projection->right = cui_chart_plot_right(o, projection->left);
+    projection->top = o->custom_y_padding ? o->y_padding_top : 10;
+    projection->bottom = cui_chart_plot_bottom(o);
+    if (projection->right <= projection->left || projection->bottom <= projection->top)
         return CUI_PLOT_EMPTY;
-    double lo, hi;
-    if (!cui_chart_value_domain(o, &lo, &hi))
+    return cui_chart_value_domain(o, &projection->minimum, &projection->maximum) ? CUI_PLOT_OK
+                                                                                 : CUI_PLOT_INVALID;
+}
+
+static void cui_chart_project_point(const cui_chart_options *o,
+                                    const cui_chart_point_projection *projection, size_t index,
+                                    size_t series, double *x, double *y) {
+    cui_chart_series_point(o, series, index, projection->left, projection->right,
+                           projection->minimum, projection->maximum, projection->top,
+                           projection->bottom, x, y);
+}
+
+cui_plot_result cui_chart_point_coordinates(const cui_chart_options *o, size_t index, size_t series,
+                                            float *x, float *y) {
+    if (!o || !x || !y || index >= o->count || series > o->extra_series_count)
         return CUI_PLOT_INVALID;
+    cui_chart_point_projection projection;
+    cui_plot_result status = cui_chart_point_domain(o, &projection);
+    if (status != CUI_PLOT_OK)
+        return status;
     double px, py;
-    cui_chart_series_point(o, series, index, left, right, lo, hi, top, bottom, &px, &py);
+    cui_chart_project_point(o, &projection, index, series, &px, &py);
     if (!isfinite(px) || !isfinite(py))
         return CUI_PLOT_OVERFLOW;
     *x = (float)px;
@@ -1217,10 +1238,9 @@ static void cui_chart_triangle(cui_chart_state *s, const cui_chart_options *o, d
 static double cui_chart_radar_radius(const cui_chart_options *o) {
     return o->radar_outer_radius > 0 ? o->radar_outer_radius : o->height * .4;
 }
-cui_plot_result cui_chart_radar_vertex(const cui_chart_options *o, size_t dimension, size_t series,
-                                       float *x, float *y) {
-    if (!o || !x || !y || o->kind != CUI_CHART_RADAR || !o->data || !o->count || o->count > 256 ||
-        dimension >= o->count || series > o->extra_series_count || o->extra_series_count > 7 ||
+static cui_plot_result cui_chart_radar_domain(const cui_chart_options *o, double *maximum) {
+    if (!o || o->kind != CUI_CHART_RADAR || !o->data || !o->count ||
+        o->count > CUI_CHART_MAX_ITEMS || o->extra_series_count > 7 ||
         (o->extra_series_count && !o->extra_series) || !o->width || !o->height || o->width > 4096 ||
         o->height > 4096 || !isfinite(o->radar_outer_radius) || o->radar_outer_radius < 0 ||
         !isfinite(o->radar_max_value) || o->radar_max_value < 0)
@@ -1238,17 +1258,35 @@ cui_plot_result cui_chart_radar_vertex(const cui_chart_options *o, size_t dimens
             if (!pinned_max && value > max)
                 max = value;
         }
-    double radius = cui_chart_radar_radius(o);
-    if (max <= 0 || radius <= 0)
-        return CUI_PLOT_EMPTY;
-    double value = cui_chart_series_value(o, series, dimension);
+    *maximum = max;
+    return max > 0 ? CUI_PLOT_OK : CUI_PLOT_EMPTY;
+}
+
+static void cui_chart_project_radar(const cui_chart_options *o, size_t dimension, size_t series,
+                                    double maximum, double radius, double progress, double *x,
+                                    double *y) {
+    double ratio = fmax(0, cui_chart_series_value(o, series, dimension)) / maximum;
+    double r = fmin(8192, radius * ratio * progress);
+    double angle = -CUI_CHART_PI / 2 + 2 * CUI_CHART_PI * dimension / o->count;
+    *x = o->width / 2.0 + r * cos(angle);
+    *y = o->height / 2.0 + r * sin(angle);
+}
+
+cui_plot_result cui_chart_radar_vertex(const cui_chart_options *o, size_t dimension, size_t series,
+                                       float *x, float *y) {
+    if (!o || !x || !y || dimension >= o->count || series > o->extra_series_count)
+        return CUI_PLOT_INVALID;
+    double maximum;
+    cui_plot_result status = cui_chart_radar_domain(o, &maximum);
+    if (status != CUI_PLOT_OK)
+        return status;
     double progress = o->reveal_enabled && !o->reduced_motion ? o->reveal_progress : 1;
     if (!isfinite(progress) || progress < 0 || progress > 1)
         return CUI_PLOT_INVALID;
-    double r = fmin(8192, radius * fmax(0, value) / max * progress);
-    double angle = -CUI_CHART_PI / 2 + 2 * CUI_CHART_PI * dimension / o->count;
-    double px = o->width / 2.0 + r * cos(angle);
-    double py = o->height / 2.0 + r * sin(angle);
+    double px, py;
+    /* A zero reveal still has a defined center for existing vertex callers. */
+    cui_chart_project_radar(o, dimension, series, maximum, cui_chart_radar_radius(o), progress, &px,
+                            &py);
     if (!isfinite(px) || !isfinite(py))
         return CUI_PLOT_OVERFLOW;
     *x = (float)px;
@@ -1286,7 +1324,8 @@ static void cui_chart_radar(cui_chart_state *s, const cui_chart_options *o) {
             cui_chart_line(s, o, cx, cy, cx + radius * cos(a), cy + radius * sin(a), grid);
         }
     }
-    if (o->reveal_enabled && !o->reduced_motion && o->reveal_progress <= 0)
+    double progress = o->reveal_enabled && !o->reduced_motion ? o->reveal_progress : 1;
+    if (progress <= 0)
         return;
     for (size_t series = 0; series <= o->extra_series_count; series++) {
         cui_color color = series ? o->extra_series[series - 1].color : o->series[0];
@@ -1298,14 +1337,8 @@ static void cui_chart_radar(cui_chart_state *s, const cui_chart_options *o) {
         if (explicit_fill.a)
             fill = explicit_fill;
         double xs[256], ys[256];
-        for (size_t i = 0; i < o->count; i++) {
-            double a = -CUI_CHART_PI / 2 + 2 * CUI_CHART_PI * i / o->count;
-            double ratio = fmax(0, cui_chart_series_value(o, series, i)) / max;
-            double progress = o->reveal_enabled && !o->reduced_motion ? o->reveal_progress : 1;
-            double r = fmin(8192, radius * ratio * progress);
-            xs[i] = cx + r * cos(a);
-            ys[i] = cy + r * sin(a);
-        }
+        for (size_t i = 0; i < o->count; i++)
+            cui_chart_project_radar(o, i, series, max, radius, progress, &xs[i], &ys[i]);
         for (size_t i = 0; i < o->count; i++) {
             size_t j = (i + 1) % o->count;
             cui_chart_triangle(s, o, cx, cy, xs[i], ys[i], xs[j], ys[j], fill, series);
@@ -1744,6 +1777,66 @@ static size_t cui_chart_band_nearest(const cui_chart_options *o, double position
         candidate = slots - 1;
     return (size_t)candidate;
 }
+cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, float y, float radius,
+                                        cui_chart_series_hit_v1 *out) {
+    if (!cui_chart_layout_valid(o) || !out || !isfinite(x) || !isfinite(y) || !isfinite(radius) ||
+        radius < 0 || !isfinite(o->logical_width) || o->logical_width < 0 ||
+        !isfinite(o->logical_height) || o->logical_height < 0)
+        return CUI_PLOT_INVALID;
+    const bool radar = o->kind == CUI_CHART_RADAR;
+    cui_chart_point_projection projection = {0};
+    double radar_max = 0;
+    cui_plot_result status =
+        radar ? cui_chart_radar_domain(o, &radar_max) : cui_chart_point_domain(o, &projection);
+    if (status != CUI_PLOT_OK)
+        return status;
+    const double progress = o->reveal_enabled && !o->reduced_motion ? o->reveal_progress : 1;
+    if (!isfinite(progress) || progress < 0 || progress > 1)
+        return CUI_PLOT_INVALID;
+    const double width = o->logical_width > 0 ? o->logical_width : o->width;
+    const double height = o->logical_height > 0 ? o->logical_height : o->height;
+    if (o->noninteractive || x < 0 || x >= width || y < 0 || y >= height || progress == 0 ||
+        (radar && o->count < 3))
+        return CUI_PLOT_EMPTY;
+
+    const double x_scale = width / o->width, y_scale = height / o->height;
+    const double reveal_x = projection.left + (projection.right - projection.left) * progress;
+    const double radar_radius = radar ? cui_chart_radar_radius(o) : 0;
+    double best = (double)radius * radius;
+    bool found = false;
+    cui_chart_series_hit_v1 hit = {0};
+    /* Reverse series order preserves the highest painted series on ties. */
+    for (size_t remaining = o->extra_series_count + 1; remaining > 0; --remaining) {
+        const size_t series = remaining - 1;
+        for (size_t index = 0; index < o->count; ++index) {
+            double px, py;
+            if (radar)
+                cui_chart_project_radar(o, index, series, radar_max, radar_radius, progress, &px,
+                                        &py);
+            else
+                cui_chart_project_point(o, &projection, index, series, &px, &py);
+            if (px < 0 || px > o->width || py < 0 || py > o->height ||
+                (!radar && progress < 1 && px >= reveal_x))
+                continue;
+            const double dx = (float)(px * x_scale) - (double)x;
+            const double dy = (float)(py * y_scale) - (double)y;
+            const double distance = dx * dx + dy * dy;
+            if (distance < best || (!found && distance == best)) {
+                found = true;
+                best = distance;
+                hit = (cui_chart_series_hit_v1){.datum_index = index,
+                                                .series_index = series,
+                                                .value = cui_chart_series_value(o, series, index),
+                                                .label = o->data[index].label};
+            }
+        }
+    }
+    if (!found)
+        return CUI_PLOT_EMPTY;
+    *out = hit;
+    return CUI_PLOT_OK;
+}
+
 cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
     cui_chart_hit hit = {0};
     if (!cui_chart_layout_valid(o) || !o->data || !o->count || o->count > CUI_CHART_MAX_ITEMS ||

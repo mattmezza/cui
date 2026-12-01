@@ -11773,6 +11773,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "immediate series-point picking for Line, Area and Radar",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_chart.c",
+            "docs/CHART.md"
+          ],
+          "scope": "Allocation-free C query over the displayed view. Headless tests compare rasterized points with picks and cover display scaling, ties, radius, reveal, borrowed label identity and projected visibility."
+        },
+        {
           "name": "basic seven-family raster rendering and bounded geometry",
           "status": "tested",
           "evidence": [

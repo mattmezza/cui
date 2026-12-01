@@ -434,6 +434,20 @@ cui_plot_result cui_chart_pie_labels(const cui_chart_options *, cui_chart_pie_la
                                      size_t capacity);
 /* Read-only hit geometry over a successfully rendered chart. */
 cui_chart_hit cui_chart_hit_test(const cui_chart_options *, float x, float y);
+typedef struct {
+    size_t datum_index, series_index;
+    double value;
+    cui_str label; /* Borrowed from options->data. */
+} cui_chart_series_hit_v1;
+/* Pick the nearest in-bounds Line, Area or Radar point in the displayed view.
+ * Coordinates and radius use logical units. Radius may be zero. Equal
+ * distances prefer the later series, then the earlier datum. Takes the same
+ * model and geometry as the presentation, including reveal and visibility.
+ * The series index is local to the supplied view. Use source_series on a
+ * projected view to recover its original slot. EMPTY and errors leave out
+ * untouched. This query allocates nothing and does not dispatch input. */
+cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *, float x, float y, float radius,
+                                        cui_chart_series_hit_v1 *out);
 /* Update caller-owned hover selection from chart-local logical coordinates.
  * Invalid/outside coordinates dismiss the active selection but retain visual fade
  * state; noninteractive options also clear the pointer anchor. No raster is needed.

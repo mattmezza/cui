@@ -105,9 +105,12 @@ qualification and release delivery still apply to that branch.
   Retained C Plot draws and picks vertical and horizontal bars. It also draws
   clipped Linear, Natural and Step After lines and areas. Keyed retained
   Plot series share a viewport and support Checkbox legends, grouped bars
-  and signed stacks. Broader legend behavior remains open. Chart and Plot both
-  have data-point interaction gaps. The C Chart series legend for Line, Area and
-  Radar passes local Linux and Chromium checks.
+  and signed stacks. Broader legend behavior remains open. Immediate C Chart
+  now picks the nearest Line, Area or Radar point, including projected visible
+  series. Retained C still reports the category and original primary value.
+  The C Chart series legend for Line, Area and Radar passes local Linux and
+  Chromium checks.
+  [Chart point picking](docs/CHART.md#pick-a-series-point-in-immediate-c)
 - **Styling and sizes.** Finish shared sizes, pointer and focus states, cursor
   options, icon overrides, rounding and shadows on applicable nested parts.
   Retained C shares cursor overrides across Select, Combobox, Menu and

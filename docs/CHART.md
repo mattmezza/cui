@@ -264,6 +264,38 @@ creates both Checkboxes and applies their copied Boolean notifications. In the
 web gallery, enable **Series legend** on Line, Area or Radar to try the same
 interaction. The richer model and visibility controls are available through C.
 
+## Pick a series point in immediate C
+
+Use `cui_chart_hit_series_v1` for a point-level drill-down on Line, Area or
+Radar. Pass the rendered options and chart-local logical coordinates. The
+radius is also in logical units, even if the chart bitmap is larger than
+its displayed rectangle. A miss leaves the output untouched. The query
+chooses the nearer datum and series, with exact ties going to the later
+painted series and then to the earlier datum.
+
+Use the view you actually display when a legend hides series. The example
+maps the selected visible series back to its original slot.
+
+```c
+#include <cui/cui_chart.h>
+
+bool find_series_point(const cui_chart_series_view_v1 *view, float x, float y,
+                       size_t *original_series, cui_chart_series_hit_v1 *hit) {
+    if (cui_chart_hit_series_v1(&view->options, x, y, 12, hit) != CUI_PLOT_OK)
+        return false;
+    *original_series = view->source_series[hit->series_index];
+    return true;
+}
+```
+
+The hit carries the raw value and a borrowed label. Copy the label before
+the source model goes away if the drill-down needs to keep it. Only
+in-bounds point centers participate. For animated charts, supply the
+applied reveal progress with the same layout and scales used for paint.
+You can keep the existing category tooltip and add the series query
+to your accepted click or tap path.
+[Headless example](../tests/unit/test_chart.c)
+
 ## Open details from a retained chart datum
 
 Call `cui_bridge_chart_capture_activation_v1(app, chart, 1)` to enable

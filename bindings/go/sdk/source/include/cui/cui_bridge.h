@@ -2629,6 +2629,7 @@ enum { CUI_BRIDGE_NOTIFICATION_BODY_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1 =
  * DropdownButton fits both halves with a nonmodal list the width of the pair.
  * DatePicker and DateTimePicker fit the slot and use a nonmodal,
  * viewport-bounded Calendar.
+ * ColorPicker accepts the inline HSV control or a nonmodal palette popup.
  * See NOTIFICATION_COMPOSITION.md for descendant and layout rules. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t role, const char *key_utf8,

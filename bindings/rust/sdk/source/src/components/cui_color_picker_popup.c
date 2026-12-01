@@ -64,20 +64,29 @@ static bool cui_color_popup_activation(cui_context *ui, size_t index,
            cui_component_event_from_activation(target, kind, &activation);
 }
 
-static cui_color_picker_popup_open_event cui_color_popup_dismissal(cui_context *ui,
-                                                                   const cui_overlay *overlay) {
+static cui_color_picker_popup_open_event
+cui_color_popup_dismissal(cui_context *ui, const cui_overlay *overlay, bool inline_popup) {
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count; ++i) {
-        if (cui_event_consumed(ui, i) || cui_event_target(ui, i) != overlay->id)
+        if (cui_event_consumed(ui, i))
             continue;
         const cui_event *e = &events[i];
         cui_color_picker_popup_open_event close = {0};
+        cui_id target = cui_event_target(ui, i);
+        if (inline_popup && cui_event_accepted_activation(ui, i) == overlay->trigger &&
+            cui_color_popup_activation(ui, i, &close.event, CUI_COMPONENT_EVENT_LIFECYCLE)) {
+            close.cause = CUI_COLOR_PICKER_POPUP_TRIGGER;
+            (void)cui_consume_event(ui, i);
+            return close;
+        }
         cui_component_event_source source;
-        if (e->type == CUI_EVENT_KEY_DOWN && e->key == CUI_KEY_ESCAPE && !e->repeat) {
+        if (target == overlay->id && e->type == CUI_EVENT_KEY_DOWN && e->key == CUI_KEY_ESCAPE &&
+            !e->repeat) {
             close.cause = CUI_COLOR_PICKER_POPUP_ESCAPE;
             source = CUI_COMPONENT_EVENT_SOURCE_KEYBOARD;
         } else if (e->type == CUI_EVENT_POINTER_DOWN && e->pointer_button == CUI_POINTER_PRIMARY &&
+                   (inline_popup ? target != overlay->trigger : target == overlay->id) &&
                    overlay->has_bounds && isfinite(e->x) && isfinite(e->y)) {
             cui_rect b = overlay->bounds;
             if (e->x >= b.x && e->x < b.x + b.w && e->y >= b.y && e->y < b.y + b.h)
@@ -98,7 +107,8 @@ static cui_color_picker_popup_open_event cui_color_popup_dismissal(cui_context *
         (void)cui_component_event_init(&close.event, CUI_COMPONENT_EVENT_LIFECYCLE, overlay->id,
                                        source);
         (void)cui_component_event_set_frame_index(&close.event, cui_frame_sequence(ui), i);
-        (void)cui_consume_event(ui, i);
+        if (!inline_popup || close.cause != CUI_COLOR_PICKER_POPUP_OUTSIDE)
+            (void)cui_consume_event(ui, i);
         return close;
     }
     return (cui_color_picker_popup_open_event){0};
@@ -693,7 +703,8 @@ cui_color_picker_popup_result cui_color_picker_popup_private(cui_context *ui, cu
                                                              cui_color_picker_popup_state *state,
                                                              cui_color_picker_popup_options options,
                                                              cui_color_picker_popup_handler handler,
-                                                             bool round_bytes) {
+                                                             cui_color_picker_popup_policy policy) {
+    bool round_bytes = policy.round_bytes;
     cui_input_options input = {.design_size = options.design_size,
                                .placeholder = cui_string("#RRGGBB"),
                                .clipboard = options.clipboard,
@@ -724,7 +735,7 @@ cui_color_picker_popup_result cui_color_picker_popup_private(cui_context *ui, cu
         return result;
     }
     if (!state->overlay.id || (state->last_frame && state->last_frame != frame - 1))
-        cui_overlay_init(&state->overlay, panel_id, true);
+        cui_overlay_init(&state->overlay, panel_id, !policy.inline_popup);
     state->last_frame = frame;
 
     if (options.disabled)
@@ -762,14 +773,18 @@ cui_color_picker_popup_result cui_color_picker_popup_private(cui_context *ui, cu
             if (prior.w > 0 && prior.h > 0)
                 cui_overlay_set_bounds(&state->overlay, prior);
             if (cui_pointer_scope_allowed(ui, panel_id))
-                result.transition = cui_color_popup_dismissal(ui, &state->overlay);
+                result.transition =
+                    cui_color_popup_dismissal(ui, &state->overlay, policy.inline_popup);
         }
         if (!result.transition.cause || result.transition.open)
             cui_color_popup_contents(ui, theme, name, state, options, input, metrics, fresh,
                                      &result, round_bytes);
         if (result.transition.cause && !result.transition.open) {
             (void)cui_discard_previous_scope_input(ui, panel_id);
-            (void)cui_dismiss_focus_scope(ui, panel_id, id);
+            if (policy.inline_popup && result.transition.cause == CUI_COLOR_PICKER_POPUP_OUTSIDE)
+                (void)cui_core_withdraw_focus_scope(ui, panel_id);
+            else
+                (void)cui_dismiss_focus_scope(ui, panel_id, id);
             state->overlay.open = false;
             cui_invalidate(ui);
         }
@@ -807,5 +822,6 @@ cui_color_picker_popup_result cui_color_picker_popup(cui_context *ui, cui_id id,
                                                      cui_color_picker_popup_state *state,
                                                      cui_color_picker_popup_options options,
                                                      cui_color_picker_popup_handler handler) {
-    return cui_color_picker_popup_private(ui, id, theme, name, state, options, handler, false);
+    return cui_color_picker_popup_private(ui, id, theme, name, state, options, handler,
+                                          (cui_color_picker_popup_policy){0});
 }

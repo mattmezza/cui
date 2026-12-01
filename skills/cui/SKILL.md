@@ -1490,6 +1490,11 @@ reachable. The card's exit retains the last applied value and retires the popup
 and any unfinished time digits. Poll the ordinary typed date or date/time
 and optional popup records after stepping. For runnable C see
 `docs/NOTIFICATION_COMPOSITION.md#schedule-a-review-in-retained-c`.
+Retained C accepts `CUI_BRIDGE_COLOR_PICKER` in both slots. Add the normal
+popup configuration for a compact palette. Outside presses preserve the
+receiving control's input and focus. Poll the normal RGBA and optional
+popup records after step. Card exit keeps the applied color and retires the
+draft. See `docs/NOTIFICATION_COMPOSITION.md#choose-an-accent-in-retained-c`.
 Python, JavaScript and TypeScript probe
 `app.supports_notification_slots()` and attach `notification_slot(key, role)`
 with `notice.children(...)` before mounting. Go uses

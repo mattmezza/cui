@@ -79,6 +79,7 @@ _Static_assert(sizeof(cui_bridge_color_picker_popup_notice_v1) <=
 struct bridge_color_popup {
     cui_color_picker_popup_state state;
     cui_color_hsla palette[CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1];
+    cui_rect slot_anchor, slot_viewport;
     uint32_t palette_count, flags;
 };
 
@@ -1166,6 +1167,8 @@ static bool bridge_calendar_popup_kind(cui_bridge_kind kind) {
 }
 
 static cui_overlay *bridge_popup_overlay(cui_bridge_node_record *node) {
+    if (node->color_popup)
+        return &node->color_popup->state.overlay;
     if (node->date_time)
         return &node->date_time->state.actions.picker.overlay;
     if (node->kind == CUI_BRIDGE_DATE_PICKER)
@@ -1327,13 +1330,17 @@ static void bridge_dock_toolbar_relayout(cui_bridge_node_record *node) {
 
 static const cui_bridge_node_record *
 bridge_notification_popup_owner(const cui_bridge_app *app, const cui_bridge_node_record *node) {
-    if (!bridge_bounded_popup_kind(node->kind) && !bridge_calendar_popup_kind(node->kind))
+    if (!bridge_bounded_popup_kind(node->kind) && !bridge_calendar_popup_kind(node->kind) &&
+        node->kind != CUI_BRIDGE_COLOR_PICKER)
         return NULL;
     for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent)
         if (app->nodes[ancestor].notification_slot_role)
             return &app->nodes[app->nodes[ancestor].parent];
     return NULL;
 }
+
+static cui_rect bridge_notification_popup_viewport(cui_bridge_app *, const cui_bridge_node_record *,
+                                                   cui_id trigger, cui_id clear, cui_rect host);
 
 static bool bridge_passive_content_kind(uint32_t kind) {
     switch (kind) {
@@ -1393,6 +1400,7 @@ uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     case CUI_BRIDGE_COMBOBOX:
     case CUI_BRIDGE_DATE_PICKER:
     case CUI_BRIDGE_DATE_TIME_PICKER:
+    case CUI_BRIDGE_COLOR_PICKER:
     case CUI_BRIDGE_ITEM:
         return 1;
     default:
@@ -10530,7 +10538,10 @@ cui_bridge_color_picker_set_popup_v1(cui_bridge_app *app, cui_bridge_node handle
     bridge_color_popup *popup = node->color_popup;
     if (!config) {
         if (popup) {
-            cui_overlay_close(app->ui, &popup->state.overlay);
+            if (bridge_notification_popup_owner(app, node))
+                bridge_retire_bounded_popup(app, node);
+            else
+                cui_overlay_close(app->ui, &popup->state.overlay);
             bridge_free_color_popup(popup);
             node->color_popup = NULL;
             cui_invalidate(app->ui);
@@ -16616,6 +16627,11 @@ static void bridge_render_data_table_select(cui_bridge_app *app, cui_bridge_node
     }
 }
 
+static bool bridge_popup_bounds_changed(cui_rect previous, cui_rect current) {
+    return previous.x != current.x || previous.y != current.y || previous.w != current.w ||
+           previous.h != current.h;
+}
+
 static void bridge_finish_bounded_choices(cui_bridge_app *app) {
     if (!app->bounded_choice_open)
         return;
@@ -16634,10 +16650,10 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
             node->kind == CUI_BRIDGE_MENU || bridge_bounded_choice_kind(node->kind)
                 ? bridge_sidebar_slot(app, node)
                 : NULL;
-        bool notification_popup = bridge_notification_popup_owner(app, node) != NULL;
+        const cui_bridge_node_record *notification = bridge_notification_popup_owner(app, node);
         bool toolbar_choice = bridge_dock_toolbar_choice(node);
         bool table_choice = bridge_data_table_choice(app, node);
-        if (!pinned && !table_choice && !bridge_description_choice(node) && !notification_popup &&
+        if (!pinned && !table_choice && !bridge_description_choice(node) && !notification &&
             !toolbar_choice)
             continue;
         cui_id trigger_id = bridge_popup_trigger(node);
@@ -16656,7 +16672,7 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
             popup = cui_core_completed_box_bounds(app->ui, overlay->id, &bounds);
         }
         if (!trigger || trigger->disabled || !popup ||
-            ((pinned || notification_popup || toolbar_choice ||
+            ((pinned || notification || toolbar_choice ||
               (table_choice && bridge_command_popup_kind(node->kind))) &&
              !cui_core_previous_pointer_region(app->ui, trigger_id))) {
             bridge_retire_bounded_popup(app, node);
@@ -16666,6 +16682,15 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
         /* Calendar presenters watch their anchors and resolve their own viewport. */
         if (calendar)
             continue;
+        if (node->color_popup && notification) {
+            cui_rect host = {0, 0, app->width, app->height};
+            cui_rect viewport =
+                bridge_notification_popup_viewport(app, notification, trigger_id, 0, host);
+            if (bridge_popup_bounds_changed(node->color_popup->slot_anchor, trigger->bounds) ||
+                bridge_popup_bounds_changed(node->color_popup->slot_viewport, viewport))
+                cui_invalidate(app->ui);
+            continue;
+        }
         cui_rect bounds = overlay->bounds;
         cui_rect anchor = dropdown ? cui_bounds(app->ui, node->id) : trigger->bounds;
         cui_popup_result next = cui_popup_place(anchor, (cui_size){bounds.w, bounds.h},
@@ -21029,32 +21054,62 @@ static void bridge_color_popup_notice(cui_bridge_app *app, uint32_t slot,
 static void bridge_render_color_picker(cui_bridge_app *app, uint32_t slot,
                                        cui_bridge_node_record *node) {
     float width = node->visual_width > 0 ? node->visual_width : 240;
+    const cui_bridge_node_record *card = bridge_notification_popup_owner(app, node);
+    const bool disabled = node->disabled || (card && app->notification_slot_ending);
+    float slot_width = card ? bridge_notification_popup_width(app, 0) : 0;
     bridge_color_popup *popup = node->color_popup;
+    if (card && slot_width <= 0) {
+        if (popup && popup->state.overlay.open)
+            bridge_retire_bounded_popup(app, node);
+        return;
+    }
     if (!popup) {
-        if (cui_color_picker(app->ui, node->id, &app->theme, &node->color_state, &node->color,
-                             (cui_color_picker_options){
-                                 .alpha = true, .disabled = node->disabled, .width = width})) {
+        if (card) {
+            width = fmaxf(120, fminf(width, slot_width - 2 * app->theme.padding));
+            cui_begin_box(app->ui, 0,
+                          (cui_box){.width = slot_width, .fixed_width = true, .clip = true});
+        }
+        if (cui_color_picker(
+                app->ui, node->id, &app->theme, &node->color_state, &node->color,
+                (cui_color_picker_options){.alpha = true, .disabled = disabled, .width = width})) {
             node->value = bridge_pack_color(node->color);
             bridge_change(app, slot);
         }
+        if (card)
+            cui_end_box(app->ui);
         return;
     }
 
     /* The shared popup requires room for its panel. Keep the closed trigger
      * available to layout while the host is smaller than this minimum. */
-    bool too_small = app->width < 28 || app->height < 28;
+    cui_rect viewport = {0, 0, app->width, app->height};
+    if (card) {
+        viewport = bridge_notification_popup_viewport(app, card, node->id, 0, viewport);
+        width = fminf(width, slot_width);
+        popup->slot_viewport = viewport;
+        popup->slot_anchor = cui_bounds(app->ui, node->id);
+    }
+    bool too_small = viewport.w < 28 || viewport.h < 28;
+    if (card && popup->state.overlay.open &&
+        (disabled || too_small || !cui_core_previous_pointer_region(app->ui, node->id)))
+        bridge_retire_bounded_popup(app, node);
+    viewport.w = fmaxf(28, viewport.w);
+    viewport.h = fmaxf(28, viewport.h);
     cui_color_picker_popup_options options = {
-        .viewport = {0, 0, fmaxf(28, app->width), fmaxf(28, app->height)},
+        .viewport = viewport,
         .palette = popup->palette_count ? popup->palette : NULL,
         .palette_count = popup->palette_count,
         .clipboard = &app->edit_clipboard,
         .width = fminf(width, app->width),
         .design_size = (cui_design_size)node->size,
-        .disabled = node->disabled || too_small,
+        .disabled = disabled || too_small,
         .hsla_tab = (popup->flags & CUI_BRIDGE_COLOR_PICKER_POPUP_HSLA_V1) != 0};
     cui_color_picker_popup_result result = cui_color_picker_popup_private(
         app->ui, node->id, &app->theme, cui_string(node->text[0] ? node->text : node->key),
-        &popup->state, options, (cui_color_picker_popup_handler){0}, true);
+        &popup->state, options, (cui_color_picker_popup_handler){0},
+        (cui_color_picker_popup_policy){.round_bytes = true, .inline_popup = card != NULL});
+    if (card && result.open)
+        app->bounded_choice_open = true;
     if (result.outcome == CUI_COLOR_HSLA_ENTRY_ALLOCATION_FAILED)
         app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
     else if (result.outcome != CUI_COLOR_HSLA_ENTRY_OK || result.edit_error != CUI_EDIT_OK)
@@ -21111,9 +21166,10 @@ static void bridge_render_date_entry(cui_bridge_app *app, cui_bridge_node_record
         cui_calendar_init(&node->date_picker_state.calendar, node->date_selection.start);
 }
 
-static cui_rect bridge_notification_date_viewport(cui_bridge_app *app,
-                                                  const cui_bridge_node_record *card,
-                                                  cui_id trigger, cui_id clear, cui_rect viewport) {
+static cui_rect bridge_notification_popup_viewport(cui_bridge_app *app,
+                                                   const cui_bridge_node_record *card,
+                                                   cui_id trigger, cui_id clear,
+                                                   cui_rect viewport) {
     cui_id close = cui_notification_part_id(
         BRIDGE_NOTIFICATION_SCOPE, (cui_notification_id){1, card->id}, CUI_NOTIFICATION_PART_CLOSE);
     cui_rect reserved[] = {cui_bounds(app->ui, close), cui_bounds(app->ui, trigger)};
@@ -21163,7 +21219,7 @@ static bool bridge_prepare_notification_calendar(cui_bridge_app *app, cui_bridge
         bridge_retire_bounded_popup(app, node);
     options->width = bridge_notification_popup_width(app, options->width);
     options->viewport =
-        bridge_notification_date_viewport(app, card, node->id, clear, options->viewport);
+        bridge_notification_popup_viewport(app, card, node->id, clear, options->viewport);
     return true;
 }
 

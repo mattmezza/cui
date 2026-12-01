@@ -51,8 +51,9 @@ before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. The controlled Slider model requires Row/Column ancestry.
 The current C provider also admits Menu, DropdownButton, Select, Combobox,
-DatePicker and DateTimePicker. Menu and choice Items are leaves. Independently managed surfaces
-such as other Notifications and Dialogs need their own placement and focus scopes.
+DatePicker, DateTimePicker and ColorPicker. Menu and choice Items are leaves.
+Independently managed surfaces such as other Notifications and Dialogs need
+their own placement and focus scopes.
 
 Use GroupBox to label a group of related controls and Collapsible to
 show details on demand. Children of a closed Collapsible keep their state
@@ -233,6 +234,50 @@ cmake --build build --target bridge_date_time_appointment_example
 
 This composition is verified in retained C. Language builder coverage remains
 open. [Full appointment example](../bindings/bridge/examples/date_time_appointment.c)
+
+## Choose an accent in retained C
+
+Mount a ColorPicker in Body or Actions. In a short card, enable the palette
+popup to put the palette and hex entry behind a compact trigger.
+
+```c
+if (cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_COLOR_PICKER)) {
+    cui_bridge_node accent;
+    check(cui_bridge_node_create(app, actions, CUI_BRIDGE_COLOR_PICKER, "accent", &accent));
+    check(cui_bridge_set_text(app, accent, "Workspace accent"));
+    check(cui_bridge_set_color_rgba(app, accent, UINT32_C(0x228866ff)));
+    const cui_bridge_color_picker_popup_config_v1 palette = {
+        .struct_size = sizeof palette,
+        .flags = CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1,
+        .palette_count = 2,
+        .palette_rgba = {UINT32_C(0x228866ff), UINT32_C(0x9e63f680)},
+    };
+    check(cui_bridge_color_picker_set_popup_v1(app, accent, &palette));
+}
+```
+
+The nonmodal palette fits the available window space around its trigger and
+the card's Close button. An outside press dismisses it and leaves the input
+and focus with the receiving control. Activating the trigger again toggles
+the palette. Escape inside the palette, a swatch, and valid hex followed by
+Enter close it and return focus to the trigger.
+
+Use the ordinary RGBA and popup event masks. A changed confirmation reports
+Change, Lifecycle, then Commit. HSLA changes apply live when enabled. An
+ending or omitted card quietly retires the popup. Reopening starts from the
+last applied color. The inline variant keeps its ordinary color events and
+clips to the slot if it needs more than the available width.
+[ColorPicker event guide](COLOR_PICKER_POPUP.md#add-a-palette-popup-in-retained-c)
+
+Build the [Appearance preferences example](../bindings/bridge/examples/color_picker_preferences.c)
+and run it with `--notification` to see the Actions slot. Pass a font path as
+the second argument for an SDL window, or omit it for a headless edit.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_color_picker_preferences_example
+./build/bridge_color_picker_preferences_example --notification
+```
 
 ## Observe activation and completed close in retained C
 

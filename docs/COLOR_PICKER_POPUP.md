@@ -163,10 +163,16 @@ cmake --build build --target bridge_color_picker_preferences_example
 ./build/bridge_color_picker_preferences_example
 ```
 
+Pass `--notification` to run the example with a ColorPicker in a retained
+Notification Actions slot. This palette is nonmodal and fits around the
+picker trigger and the card's independent Close. Outside presses preserve
+the receiving control's input and focus.
+[Notification composition](NOTIFICATION_COMPOSITION.md#choose-an-accent-in-retained-c)
+
 For an interactive window, configure the [SDL native backend](NATIVE_APP_STARTER.md)
 and pass a font path, such as `third_party/inter/Inter-Regular.otf`, as the
-example's first argument. The five language builders continue to offer the
-inline picker. Screen sampling remains a host integration, including the
+example's first argument, or after `--notification`. The five language builders
+continue to offer the inline picker. Screen sampling remains a host integration, including the
 gallery's browser eyedropper.
 
 [Immediate public header](../include/cui/cui_color_picker_popup.h) ·

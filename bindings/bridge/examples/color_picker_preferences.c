@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct {
     cui_bridge_app *app;
@@ -67,11 +68,13 @@ static bool simulate_confirmation(appearance *view) {
     } while (0)
 
 int main(int argc, char **argv) {
-    if (argc > 2) {
-        fprintf(stderr, "Usage: %s [font.ttf]\n", argv[0]);
+    bool notification = argc > 1 && !strcmp(argv[1], "--notification");
+    int font_index = notification ? 2 : 1;
+    if (argc > font_index + 1) {
+        fprintf(stderr, "Usage: %s [--notification] [font.ttf]\n", argv[0]);
         return EXIT_FAILURE;
     }
-    const char *font = argc == 2 ? argv[1] : NULL;
+    const char *font = argc > font_index ? argv[font_index] : NULL;
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
                                   .backend =
@@ -89,8 +92,20 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "preview", &view.preview) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(view.app, view.preview, "Preview accent #228866FF") == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_COLOR_PICKER, "accent", &view.picker) ==
-          CUI_BRIDGE_OK);
+    cui_bridge_node picker_parent = root, card = {0};
+    if (notification) {
+        CHECK(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_COLOR_PICKER));
+        CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_NOTIFICATION, "accent-notice",
+                                     &card) == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_text(view.app, card, "Choose an accent for this workspace") ==
+              CUI_BRIDGE_OK);
+        CHECK(cui_bridge_notification_slot_create_v1(
+                  view.app, card, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "appearance-actions",
+                  &picker_parent) == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_open(view.app, card, 1) == CUI_BRIDGE_OK);
+    }
+    CHECK(cui_bridge_node_create(view.app, picker_parent, CUI_BRIDGE_COLOR_PICKER, "accent",
+                                 &view.picker) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(view.app, view.picker, "Accent color") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_color_rgba(view.app, view.picker, UINT32_C(0x228866ff)) == CUI_BRIDGE_OK);
     const cui_bridge_color_picker_popup_config_v1 popup = {
@@ -103,7 +118,15 @@ int main(int argc, char **argv) {
         status = cui_bridge_run(view.app, after_frame, &view);
         CHECK(status == CUI_BRIDGE_OK || status == CUI_BRIDGE_CLOSED);
     } else {
+        if (notification) {
+            CHECK(cui_bridge_step(view.app, .4f) == CUI_BRIDGE_OK);
+            CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
+        }
         CHECK(simulate_confirmation(&view));
+        if (notification) {
+            uint32_t card_open;
+            CHECK(cui_bridge_get_open(view.app, card, &card_open) == CUI_BRIDGE_OK && card_open);
+        }
     }
     cui_bridge_destroy(view.app);
     return EXIT_SUCCESS;

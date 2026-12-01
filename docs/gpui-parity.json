@@ -3192,7 +3192,8 @@
         "bindings/node/test/notification-auto-hide.test.cjs",
         "bindings/node/test/notification-auto-hide.types.ts",
         "bindings/go/cui/notification_auto_hide_test.go",
-        "bindings/rust/tests/notification_auto_hide.rs"
+        "bindings/rust/tests/notification_auto_hide.rs",
+        "tests/unit/test_bridge_color_picker_popup.c"
       ],
       "status": "tested",
       "platforms": {
@@ -3472,6 +3473,16 @@
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
           "scope": "The inline Calendar leaves Close and Clear reachable and preserves outside focus. Headless checks cover touch, counted time text, typed value before popup Clear, stale edits during omission and exit, and applied civil time after reopening. The Appointment example exercises the Actions slot. Language builder coverage remains open."
+        },
+        {
+          "name": "retained C ColorPicker in Notification Body and Actions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_color_picker_popup.c",
+            "bindings/bridge/examples/color_picker_preferences.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Retained C fits inline HSV and a nonmodal palette in card slots. Headless checks cover narrow placement and scrolling, touch outside with preserved focus and input, trigger toggle, accessible swatch confirmation and stale hex during omission or exit. The Appearance example confirms hex from Actions. Language slot acceptance and popup authoring remain open."
         }
       ],
       "upstream_doc": {
@@ -5581,6 +5592,16 @@
             "docs/COLOR_PICKER_POPUP.md"
           ],
           "scope": "Closing a containing retained surface withdraws the palette popup silently and preserves its applied RGBA. Headless C tests reject stale option clicks and preserve normal Escape notifications and focus restoration after reopening."
+        },
+        {
+          "name": "retained C ColorPicker in Notification Body and Actions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_color_picker_popup.c",
+            "bindings/bridge/examples/color_picker_preferences.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Retained C fits inline HSV and a nonmodal palette in card slots. Headless checks cover narrow placement and scrolling, touch outside with preserved focus and input, trigger toggle, accessible swatch confirmation and stale hex during omission or exit. The Appearance example confirms hex from Actions. Language slot acceptance and popup authoring remain open."
         }
       ],
       "upstream_doc": {

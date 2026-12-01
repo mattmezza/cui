@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Notifications can mount an inline or palette ColorPicker in
+  Body or Actions. Outside clicks keep their input and focus, and the card's
+  Close stays available while the palette is open.
+
 - Retained Notifications can mount a DateTimePicker in Body or Actions. Clear
   stays reachable, and card exit discards pending time digits while keeping the
   last applied value. Segmented time editing accepts bridge text input.

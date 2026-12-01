@@ -249,10 +249,13 @@ weight and line height. Native tests exercise nested resets, explicit text,
 rich label colors and tracked glyph advances. Styled Textarea uses these
 defaults for row layout, hit testing, selection, drawing and IME geometry,
 including the sibling-dependent reflow facade. Headless C checks a click and
-edit during a family and line-height change. Input and Command typography
-and retained authoring of the broader scope remain open.
+edit during a family and line-height change. Integrated single-line Input
+uses the scope for measured and shaped hit testing, alignment, selection,
+horizontal scroll, IME geometry and masked bullets. Command, the dedicated
+composite reducers and retained authoring of the broader scope remain open.
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·
-[Textarea](docs/TEXTAREA.md#share-a-writing-style-with-the-containing-box)
+[Textarea](docs/TEXTAREA.md#share-a-writing-style-with-the-containing-box) ·
+[Input](docs/INPUT.md#use-the-boxs-typography)
 
 | Work | Landed evidence / next requirement |
 | --- | --- |

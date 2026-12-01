@@ -1013,9 +1013,8 @@ size_t cui_base_input_hit_test(void *user, cui_str text, float x, float y) {
     }
     return cui_base_input_measured_hit_test(user, text, x, y);
 }
-size_t cui_base_input_measured_hit_test(void *user, cui_str text, float x, float y) {
-    (void)y;
-    cui_input_hit_geometry *hit = user;
+size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *hit, cui_str text, float x,
+                                               cui_text_style style) {
     if (!hit || !hit->ui || !isfinite(x) || !isfinite(hit->font_size) || hit->font_size <= 0 ||
         !cui_edit_valid_utf8(text))
         return SIZE_MAX;
@@ -1030,7 +1029,8 @@ size_t cui_base_input_measured_hit_test(void *user, cui_str text, float x, float
         size_t next = middle + 1;
         while (next < text.length && ((unsigned char)text.data[next] & 0xc0) == 0x80)
             next++;
-        float width = cui_measure_text(hit->ui, (cui_str){text.data, next}, hit->font_size).width;
+        float width =
+            cui_measure_text_ex(hit->ui, (cui_str){text.data, next}, hit->font_size, style).width;
         if (width <= target)
             low = next;
         else
@@ -1041,9 +1041,16 @@ size_t cui_base_input_measured_hit_test(void *user, cui_str text, float x, float
     size_t next = low + 1;
     while (next < text.length && ((unsigned char)text.data[next] & 0xc0) == 0x80)
         next++;
-    float left = cui_measure_text(hit->ui, (cui_str){text.data, low}, hit->font_size).width;
-    float right = cui_measure_text(hit->ui, (cui_str){text.data, next}, hit->font_size).width;
+    float left =
+        cui_measure_text_ex(hit->ui, (cui_str){text.data, low}, hit->font_size, style).width;
+    float right =
+        cui_measure_text_ex(hit->ui, (cui_str){text.data, next}, hit->font_size, style).width;
     return target < (left + right) * .5f ? low : next;
+}
+
+size_t cui_base_input_measured_hit_test(void *user, cui_str text, float x, float y) {
+    (void)y;
+    return cui_base_input_measured_hit_test_styled(user, text, x, (cui_text_style){0});
 }
 
 bool cui_progress_circle_measure(cui_progress_geometry progress, float diameter,

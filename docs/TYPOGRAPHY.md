@@ -111,15 +111,17 @@ field inherits from the parent, and an empty descriptor restores the parent.
 Use the older size-and-color setter to change just those two properties
 without discarding other style refinements on the same box.
 
-Both Label APIs, plain typed Kbd hints and Styled Textarea use the full scope. Rich Label
+Both Label APIs, plain typed Kbd hints, integrated single-line Input and
+Styled Textarea use the full scope. Rich Label
 options override the corresponding inherited defaults when they supply
 nonzero size, line height, family, weight or tracking, or enable italic or
 monospace. For a local reset to regular or natural style, use a nested scope.
 A rich label keeps its secondary and highlight colors. Nonzero tracking
 requires a provider with the letter-spacing capability. Independently
-painted gradients use the explicit text paint APIs. A Textarea's
-[scope precedence](TEXTAREA.md#share-a-writing-style-with-the-containing-box)
-also accounts for its component size and editable geometry.
+painted gradients use the explicit text paint APIs. Input and Textarea resolve
+their component sizes before applying a scope to edit geometry.
+[Input](INPUT.md#use-the-boxs-typography) ·
+[Textarea](TEXTAREA.md#share-a-writing-style-with-the-containing-box)
 [Letter spacing](LETTER_SPACING.md) · [Gradient text](TEXT_GRADIENT.md)
 
 The Theme gallery's regular typography sample uses this scope on a Label.

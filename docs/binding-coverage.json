@@ -788,7 +788,7 @@
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust builders do not expose the native C cui_input_scroll_x query. Built-in Settings fields use their own layout.",
+        "Python, JavaScript, TypeScript, Go and Rust builders do not expose the native C cui_input_scroll_x query. Built-in Settings fields use their own layout. Integrated single-line Input inherits the existing retained box size and color. Full scoped typography authoring uses immediate C.",
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
         "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies.",
         "Retained C accepts the shared setter and the V1 layout size for one field. Configure and read the same size through the existing Input layout APIs. Settings-owned fields use the Settings owner size.",

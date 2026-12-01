@@ -596,16 +596,19 @@ typedef struct {
     cui_edit_workspace format_workspace; /* Caller-owned final formatted value + NUL. */
     cui_text_match matcher; /* Optional synchronous whole-value regex/provider policy. */
 } cui_input_options;
+/* Measures the preset and explicit refinements before box typography. */
 bool cui_input_measure(cui_input_options, float root_font_size, cui_input_metrics *);
 cui_id cui_input_viewport_id(cui_id);
 /* Actual horizontal scroll of a growing single-line Input after a completed
  * frame. Returns false during submission or if that viewport did not resolve. */
 bool cui_input_scroll_x(const cui_context *, cui_id input, float *out);
-/* Paint only: compose with a reducer without applying the event stream twice. */
+/* Paint only: uses explicit Input options for a caller-supplied reducer. */
 /* Input's framed/clipped paint root uses caller id. The public viewport ID
  * addresses inner text layout and is not an alias for that surface. */
 void cui_input_paint(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
                      cui_input_state *, cui_input_options);
+/* Integrated single-line Input uses the enclosing box's text defaults for both
+ * events and paint. An explicit non-Medium or design size keeps its font size. */
 cui_input_result cui_input_ex(cui_context *, cui_id, const cui_theme *, cui_str name, cui_edit *,
                               cui_input_state *, cui_input_options);
 /* CHANGE/SUBMIT observers follow Base Input timing and lifetime rules. Secure text

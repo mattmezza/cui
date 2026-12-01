@@ -699,7 +699,11 @@ its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside
 the viewport. Growing single-line Input uses the current layout width. Set
 `width = -1` in a sized parent and query the actual offset with
-`cui_input_scroll_x` after a completed frame. The query is C-only. Textarea
+`cui_input_scroll_x` after a completed frame. The query is C-only. Integrated
+single-line Input inherits `cui_set_text_defaults_v2` for typography and
+foreground. Wrap it in a box to style its hit tests, caret and painted text
+together. Explicit component sizes keep their font size. See
+`docs/INPUT.md#use-the-boxs-typography`. Textarea
 rewraps in the same frame with an explicit width or with `width = -1` inside
 an unclipped column with a fixed or resolvable percentage width. Percentage
 widths can use the viewport or a fixed ancestor across nested columns and

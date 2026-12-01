@@ -667,7 +667,8 @@ static void size_metrics_and_centering(void) {
 typedef struct {
     unsigned creates, releases;
     int mode;
-    const char *editor_buffer;
+    const char *editor_buffer, *secret;
+    cui_text_style style;
 } visual_host;
 typedef struct {
     visual_host *host;
@@ -741,19 +742,30 @@ static void host_release(void *user) {
     free(session->text);
     free(session);
 }
+static float scoped_advance(float size, cui_text_style style) {
+    return size * (style.family == 3 ? 1 : .5f) + style.letter_spacing;
+}
+static cui_size scoped_measure(void *user, cui_str text, float size, cui_text_style style) {
+    const visual_host *host = user;
+    assert(!host->secret || text.length != strlen(host->secret) ||
+           memcmp(text.data, host->secret, text.length));
+    return (cui_size){text.length * scoped_advance(size, style), 20};
+}
 static cui_text_layout_status host_factory(void *user, cui_str text, float size,
                                            cui_text_style style, cui_text_geometry *out) {
     visual_host *host = user;
     ++host->creates;
     if (host->editor_buffer)
         assert(text.data != host->editor_buffer);
-    assert(style.weight == CUI_TEXT_WEIGHT_NORMAL && !style.italic && !style.family);
+    assert(!host->secret || text.length != strlen(host->secret) ||
+           memcmp(text.data, host->secret, text.length));
+    host->style = style;
     static const cui_text_geometry_ops ops = {host_carets, host_hit, host_selection, host_release};
     visual_session *session = calloc(1, sizeof *session);
     assert(session);
     session->host = host;
     session->length = text.length;
-    session->unit = size * .5f;
+    session->unit = scoped_advance(size, style);
     session->text = malloc(text.length + 1);
     assert(session->text);
     if (text.length)
@@ -817,6 +829,8 @@ static void visual_host_contract(void) {
                    .error == CUI_EDIT_OK);
         cui_end_frame(ui);
         assert(host.creates == previous + 1 && host.releases + 1 == host.creates);
+        assert(host.style.weight == CUI_TEXT_WEIGHT_NORMAL && !host.style.italic &&
+               !host.style.family);
         if (frame) {
             cui_rect ime, viewport = cui_bounds(ui, cui_input_viewport_id(1));
             assert(cui_text_input_rect(ui, &ime));
@@ -878,6 +892,166 @@ static void visual_host_contract(void) {
     cui_destroy(ui);
     assert(host.creates == host.releases);
 }
+static cui_text_layout_status scoped_line_factory(void *user, cui_text_line_source source,
+                                                  float size, cui_text_style style,
+                                                  cui_text_geometry *out) {
+    return host_factory(user, source.paragraph, size, style, out);
+}
+static cui_draw_list scoped_input_frame(cui_context *ui, const cui_theme *theme, cui_edit *edit,
+                                        cui_input_state *state, cui_input_options options,
+                                        cui_text_defaults_v2 scope, float parent_width) {
+    assert(cui_begin_frame(ui, 400, 200, .016f));
+    cui_begin_box(ui, 8, (cui_box){.width = parent_width, .fixed_width = true});
+    assert(cui_set_text_defaults_v2(ui, scope));
+    assert(cui_input_ex(ui, 1, theme, cui_string("Search"), edit, state, options).error ==
+           CUI_EDIT_OK);
+    cui_end_box(ui);
+    cui_draw_list list = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return list;
+}
+static const cui_text_defaults_v2 input_scope = {
+    .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR | CUI_TEXT_DEFAULT_FAMILY |
+              CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+              CUI_TEXT_DEFAULT_LETTER_SPACING,
+    .font_size = 20,
+    .line_height = 28,
+    .style = {.family = 3, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true, .letter_spacing = 2},
+    .color = {29, 46, 70, 255}};
+static void scoped_input_typography(void) {
+    const cui_theme theme = cui_theme_light();
+    const float advance = scoped_advance(input_scope.font_size, input_scope.style);
+    for (int shaped = 0; shaped <= 1; ++shaped) {
+        visual_host host = {0};
+        cui_context *ui =
+            cui_create((cui_config){.measure_styled = scoped_measure,
+                                    .measure_user = &host,
+                                    .text_geometry = shaped ? host_factory : NULL,
+                                    .text_geometry_line = scoped_line_factory,
+                                    .text_capabilities = CUI_TEXT_CAP_LETTER_SPACING});
+        char buffer[32] = "abcd";
+        cui_edit *edit =
+            cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+        assert(ui && edit);
+        cui_set_reduced_motion(ui, true);
+        cui_input_state state = {0};
+        const cui_id vp_id = cui_input_viewport_id(1);
+        cui_input_options options = {.width = -1, .text_align = CUI_ALIGN_END};
+        cui_draw_list list =
+            scoped_input_frame(ui, &theme, edit, &state, options, input_scope, 240);
+        cui_rect vp = cui_bounds(ui, vp_id);
+        assert(vp.w == 218 && vp.h == 28 && cui_bounds(ui, 1).h == 40);
+        cui_rect value = text_bounds(list, "abcd");
+        assert(value.x == vp.x + vp.w - 4 * advance && value.w == 4 * advance);
+        cui_focus(ui, 1);
+        pointer(ui, CUI_EVENT_POINTER_DOWN, value.x + advance + 1, vp.y + 2, 0);
+        pointer(ui, CUI_EVENT_POINTER_UP, value.x + advance + 1, vp.y + 2, 0);
+        key(ui, CUI_KEY_RIGHT, CUI_MOD_SHIFT);
+        list = scoped_input_frame(ui, &theme, edit, &state, options, input_scope, 240);
+        const size_t clicked = shaped ? 3 : 1;
+        cui_edit_state selected = cui_edit_get_state(edit);
+        assert(selected.anchor == clicked && selected.cursor == clicked + 1);
+        bool painted_value = false, painted_selection = false;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command *cmd = &list.commands[i];
+            if (cmd->type == CUI_DRAW_TEXT) {
+                assert(cmd->font_size == 20 && cmd->text_style.family == 3 &&
+                       cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD &&
+                       cmd->text_style.italic && cmd->text_style.letter_spacing == 2);
+                assert(!memcmp(&cmd->color, &input_scope.color, sizeof cmd->color));
+                painted_value = true;
+            }
+            if (cmd->type == CUI_DRAW_RECT &&
+                !memcmp(&cmd->color, &theme.selection, sizeof cmd->color)) {
+                assert(cmd->bounds.w == advance && cmd->bounds.h == vp.h);
+                assert(cmd->bounds.x == value.x + (shaped ? 0 : advance));
+                painted_selection = true;
+            }
+        }
+        assert(painted_value && painted_selection);
+        cui_rect caret;
+        assert(cui_text_input_rect(ui, &caret) && caret.h == vp.h);
+        assert(caret.x == value.x + (shaped ? 0 : 2 * advance));
+        if (shaped)
+            assert(host.style.family == 3 && host.style.letter_spacing == 2);
+
+        assert(cui_edit_select_atomic(edit, shaped ? 0 : 4, shaped ? 0 : 4) == CUI_EDIT_OK);
+        (void)scoped_input_frame(ui, &theme, edit, &state, options, input_scope, 70);
+        float scroll;
+        vp = cui_bounds(ui, vp_id);
+        assert(cui_input_scroll_x(ui, 1, &scroll) && scroll > 0);
+        assert(cui_text_input_rect(ui, &caret) && caret.x + caret.w == vp.x + vp.w);
+
+        cui_text_defaults_v2 nested = input_scope;
+        nested.line_height = 0;
+        options.design_size = CUI_DESIGN_SM;
+        options.height = 41;
+        options.disabled = true;
+        list = scoped_input_frame(ui, &theme, edit, &state, options, nested, 240);
+        cui_design_metrics design;
+        assert(cui_design_measure(CUI_DESIGN_SM, 1, &design));
+        assert(cui_bounds(ui, vp_id).h == 20 && cui_bounds(ui, 1).h == 41);
+        painted_value = false;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command *cmd = &list.commands[i];
+            if (cmd->type == CUI_DRAW_TEXT) {
+                assert(cmd->font_size == design.font_size && cmd->text_style.family == 3);
+                assert(cmd->color.r == theme.muted.r &&
+                       cmd->color.a == (uint8_t)lroundf(theme.muted.a * .5f));
+                painted_value = true;
+            }
+        }
+        assert(painted_value);
+
+        assert(cui_edit_select_atomic(edit, 0, strlen(buffer)) == CUI_EDIT_OK);
+        assert(cui_edit_delete(edit) == CUI_EDIT_OK);
+        options.placeholder = cui_string("Search");
+        list = scoped_input_frame(ui, &theme, edit, &state, options, nested, 240);
+        vp = cui_bounds(ui, vp_id);
+        cui_rect placeholder = text_bounds(list, "Search");
+        assert(placeholder.w == 6 * scoped_advance(design.font_size, nested.style));
+        assert(placeholder.x + placeholder.w == vp.x + vp.w);
+        cui_edit_destroy(edit);
+        cui_destroy(ui);
+        assert(host.creates == host.releases);
+    }
+}
+
+static void scoped_masked_input_typography(void) {
+    visual_host host = {.secret = "key"};
+    cui_context *ui = cui_create((cui_config){.measure_styled = scoped_measure,
+                                              .measure_user = &host,
+                                              .text_geometry = host_factory,
+                                              .text_geometry_line = scoped_line_factory,
+                                              .text_capabilities = CUI_TEXT_CAP_LETTER_SPACING});
+    char buffer[32] = "key";
+    host.editor_buffer = buffer;
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    assert(ui && edit);
+    cui_input_state state = {0};
+    const cui_input_options options = {.width = 180, .masked = true};
+    const cui_theme theme = cui_theme_light();
+    cui_text_defaults_v2 scope = input_scope;
+    scope.style.family = 0;
+    const char mask[] = "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2";
+    cui_draw_list list = scoped_input_frame(ui, &theme, edit, &state, options, scope, 240);
+    assert(text_bounds(list, mask).w == 9 * scoped_advance(scope.font_size, scope.style));
+    assert(host.style.family == 0);
+    unsigned prior = host.creates;
+    scope.style.family = 3;
+    cui_focus(ui, 1);
+    list = scoped_input_frame(ui, &theme, edit, &state, options, scope, 240);
+    assert(text_bounds(list, mask).w == 9 * scoped_advance(scope.font_size, scope.style));
+    assert(host.style.family == 3 && host.creates > prior && !strcmp(buffer, "key"));
+    for (size_t i = 0; i < list.count; ++i)
+        if (list.commands[i].type == CUI_DRAW_TEXT)
+            assert(list.commands[i].text.length == sizeof mask - 1 &&
+                   !memcmp(list.commands[i].text.data, mask, sizeof mask - 1));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+    assert(host.creates == host.releases);
+}
 #endif
 int main(void) {
     override_keyboard_shortcut();
@@ -896,6 +1070,8 @@ int main(void) {
     paint_only_reduction();
     styled_selection();
     visual_host_contract();
+    scoped_input_typography();
+    scoped_masked_input_typography();
 #endif
     return 0;
 }

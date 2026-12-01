@@ -363,7 +363,7 @@ fn main() -> Result<(), Error> {
 
 ## Source sizes and fixed-height centering
 
-`cui_input_options.size` defaults to `CUI_INPUT_MEDIUM` (zero), with SMALL, LARGE, XSMALL and CUSTOM choices. `cui_input_measure` exposes the exact renderer metrics before layout. Presets use `density` when positive, otherwise `theme.font_size / 16`:
+`cui_input_options.size` defaults to `CUI_INPUT_MEDIUM` (zero), with SMALL, LARGE, XSMALL and CUSTOM choices. `cui_input_measure` exposes the preset and explicit refinements before box typography. Presets use `density` when positive, otherwise `theme.font_size / 16`:
 
 | Size | Height | Font | Horizontal padding | Vertical padding | Line box |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -387,6 +387,48 @@ Growing single-line fields (`width = -1`) constrain long populated values to the
 resolved frame width on the first frame and after parent resizing. The outer and
 text-viewport clips remain active; InputGroup prefix/suffix segments retain their
 widths. An extra internal layout row provides this containment.
+
+### Use the box's typography
+
+Give an integrated single-line field the same typography as the rest of
+its form. This example uses a family ID registered by the host and grows
+with its parent.
+
+```c
+cui_begin_box(ui, search_panel, (cui_box){.width = -1, .gap = 8});
+if (cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_WEIGHT,
+        .font_size = 18,
+        .line_height = 26,
+        .style = {.family = body_family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}
+    })) {
+    cui_label(ui, &theme, cui_string("Search"));
+    cui_input_ex(ui, input_id, &theme, cui_string("Search"), edit, &state,
+                 (cui_input_options){.width = -1,
+                                     .placeholder = cui_string("Search projects")});
+}
+cui_end_box(ui);
+```
+
+The default Medium field takes a positive scoped font size and scales its
+preset line height proportionally. Other legacy sizes and explicit
+`design_size` values keep their font size. A scoped line height applies to
+any preset. Set it to zero for the provider's natural line height.
+The automatic frame height grows with a taller line. Explicit heights
+and each preset's horizontal padding still apply. Scoped foreground colors
+the enabled value. The placeholder and disabled value retain the theme's
+muted colors. Selection, caret, and focus colors remain theme-controlled.
+
+`cui_input`, `cui_input_ex`, and `cui_input_events` sample the box scope when
+the field is submitted. The same type drives pointer hit testing, scrolling,
+selection, IME positioning and paint. A masked field shapes its bullet display
+with the scoped style. The box scope leaves its edit and redaction contracts
+intact. `cui_input_paint` with a separately supplied reducer uses explicit
+metrics. Compound controls with their own reducer follow their own typography
+rules. Retained standalone fields can inherit the existing Row and Column
+size and color defaults. For the full scope and local resets, see the
+[typography guide](TYPOGRAPHY.md#share-typography-with-a-box).
 
 ### Follow the current parent width
 

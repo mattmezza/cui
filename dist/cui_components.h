@@ -597,16 +597,19 @@ typedef struct {
     cui_edit_workspace format_workspace; /* Caller-owned final formatted value + NUL. */
     cui_text_match matcher; /* Optional synchronous whole-value regex/provider policy. */
 } cui_input_options;
+/* Measures the preset and explicit refinements before box typography. */
 bool cui_input_measure(cui_input_options, float root_font_size, cui_input_metrics *);
 cui_id cui_input_viewport_id(cui_id);
 /* Actual horizontal scroll of a growing single-line Input after a completed
  * frame. Returns false during submission or if that viewport did not resolve. */
 bool cui_input_scroll_x(const cui_context *, cui_id input, float *out);
-/* Paint only: compose with a reducer without applying the event stream twice. */
+/* Paint only: uses explicit Input options for a caller-supplied reducer. */
 /* Input's framed/clipped paint root uses caller id. The public viewport ID
  * addresses inner text layout and is not an alias for that surface. */
 void cui_input_paint(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
                      cui_input_state *, cui_input_options);
+/* Integrated single-line Input uses the enclosing box's text defaults for both
+ * events and paint. An explicit non-Medium or design size keeps its font size. */
 cui_input_result cui_input_ex(cui_context *, cui_id, const cui_theme *, cui_str name, cui_edit *,
                               cui_input_state *, cui_input_options);
 /* CHANGE/SUBMIT observers follow Base Input timing and lifetime rules. Secure text
@@ -985,6 +988,10 @@ cui_input_event_result cui_base_input_events_until(cui_context *, cui_id, cui_st
                                                    cui_base_input_options,
                                                    cui_component_text_handler,
                                                    const size_t *end_index);
+
+/* Styled Input uses the same measured fallback with its effective font. */
+size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str, float x,
+                                               cui_text_style);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1489,6 +1496,43 @@ cui_state_background_for_control(cui_context *ui, cui_id id,
     cui_interaction state = cui_interaction_state(ui, id);
     state.focus_visible &= !hide_focus;
     return cui_state_background_for_state(backgrounds, state, checked, disabled);
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
 }
 #endif
 
@@ -4402,6 +4446,32 @@ bool cui_input_measure(cui_input_options options, float root_font_size,
                             gap * d};
     return true;
 }
+typedef struct {
+    cui_text_style style;
+    cui_color foreground;
+} cui_input_typography;
+
+static cui_input_typography cui_input_resolve_typography(cui_context *ui, const cui_theme *theme,
+                                                         cui_input_options options,
+                                                         cui_input_metrics *metrics) {
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    float line_height = metrics->line_height;
+    const float previous_line_height = line_height;
+    if (options.design_size == CUI_DESIGN_INHERIT && options.size == CUI_INPUT_MEDIUM &&
+        defaults.font_size > 0 && metrics->font_size > 0) {
+        line_height *= defaults.font_size / metrics->font_size;
+        metrics->font_size = defaults.font_size;
+    }
+    line_height =
+        cui_text_default_line_height(ui, defaults, metrics->font_size, defaults.style, line_height);
+    if (!options.custom_height && !options.height)
+        metrics->height += fmaxf(0, line_height - previous_line_height);
+    metrics->line_height = line_height;
+    return (cui_input_typography){
+        .style = defaults.style,
+        .foreground = defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color : theme->text};
+}
+
 cui_id cui_input_viewport_id(cui_id id) {
     return id ^ UINT64_C(0xb1642b97583fbd63);
 }
@@ -4416,6 +4486,7 @@ typedef struct {
     char *text;
     size_t length;
     float size;
+    cui_text_style style;
     bool attempted, valid;
     const cui_edit *model;
     uint64_t revision;
@@ -4449,10 +4520,12 @@ static void cui_input_visual_bind(cui_input_visual_cache *cache, const cui_edit 
     cache->revision = revision;
 }
 static bool cui_input_visual_acquire_impl(cui_input_visual_cache *cache, cui_context *ui,
-                                          cui_str text, float size, bool staged_mask) {
+                                          cui_str text, float size, cui_text_style style,
+                                          bool staged_mask) {
     if (!cache || text.length == SIZE_MAX)
         return false;
     if (cache->attempted && cache->size == size && cache->length == text.length &&
+        cui_text_style_matches(cache->style, style) &&
         (!text.length || !memcmp(cache->text, text.data, text.length)))
         return cache->valid;
     if (!staged_mask && text.length > 65535)
@@ -4466,25 +4539,27 @@ static bool cui_input_visual_acquire_impl(cui_input_visual_cache *cache, cui_con
     cache->text[text.length] = 0;
     cache->length = text.length;
     cache->size = size;
+    cache->style = style;
     cache->attempted = true;
-    cache->valid =
-        cui_get_text_geometry(ui, (cui_str){cache->text, text.length}, size, (cui_text_style){0},
-                              &cache->geometry) == CUI_TEXT_LAYOUT_OK;
+    cache->valid = cui_get_text_geometry(ui, (cui_str){cache->text, text.length}, size, style,
+                                         &cache->geometry) == CUI_TEXT_LAYOUT_OK;
     return cache->valid;
 }
 static bool cui_input_visual_acquire(cui_input_visual_cache *cache, cui_context *ui, cui_str text,
-                                     float size) {
-    return cui_input_visual_acquire_impl(cache, ui, text, size, false);
+                                     float size, cui_text_style style) {
+    return cui_input_visual_acquire_impl(cache, ui, text, size, style, false);
 }
 typedef struct {
     cui_input_hit_geometry measured;
     cui_input_visual_cache *cache;
+    cui_text_style style;
 } cui_input_cached_hit;
 static size_t cui_input_cached_hit_test(void *payload, cui_str text, float x, float y) {
     cui_input_cached_hit *hit = payload;
     if (hit->cache && hit->cache->model)
         cui_input_visual_bind(hit->cache, hit->cache->model);
-    if (cui_input_visual_acquire(hit->cache, hit->measured.ui, text, hit->measured.font_size)) {
+    if (cui_input_visual_acquire(hit->cache, hit->measured.ui, text, hit->measured.font_size,
+                                 hit->style)) {
         cui_input_visual_hit_geometry visual = {hit->measured, &hit->cache->geometry,
                                                 &hit->cache->affinity};
         size_t byte = cui_base_input_visual_hit_test(&visual, text, x, y);
@@ -4494,7 +4569,7 @@ static size_t cui_input_cached_hit_test(void *payload, cui_str text, float x, fl
             return byte;
         }
     }
-    return cui_base_input_measured_hit_test(&hit->measured, text, x, y);
+    return cui_base_input_measured_hit_test_styled(&hit->measured, text, x, hit->style);
 }
 static bool cui_input_visual_caret(const cui_text_geometry *geometry, size_t byte,
                                    cui_text_affinity preferred, float *x) {
@@ -4558,6 +4633,7 @@ typedef struct {
     bool valid, pending_provisional;
     cui_context *ui;
     float font_size, bound_font_size;
+    cui_text_style style, bound_style;
     uintptr_t model;
     uint64_t revision, font_revision;
     cui_input_mask_storage *storage;
@@ -4625,10 +4701,10 @@ static cui_edit_result cui_input_mask_prepare(void *payload, cui_str candidate, 
     if (slot->font_revision != font_revision)
         cui_input_visual_clear(&slot->visual);
     if (cui_has_text_geometry(m->ui) &&
-        !cui_input_visual_acquire_impl(&slot->visual, m->ui, display, m->font_size, true))
+        !cui_input_visual_acquire_impl(&slot->visual, m->ui, display, m->font_size, m->style, true))
         return CUI_EDIT_PRESENTATION;
     if (!cui_has_text_geometry(m->ui)) {
-        float width = cui_measure_text(m->ui, display, m->font_size).width;
+        float width = cui_measure_text_ex(m->ui, display, m->font_size, m->style).width;
         if (!isfinite(width) || width < 0)
             return CUI_EDIT_PRESENTATION;
     }
@@ -4661,7 +4737,7 @@ static cui_edit_presentation cui_input_mask_presentation(cui_input_mask_cache *m
 }
 static cui_edit_result cui_input_mask_bind(cui_input_mask_cache *m, cui_context *ui, cui_edit *edit,
                                            cui_edit_composition *composition, cui_input_options o,
-                                           float size, bool reset) {
+                                           float size, cui_text_style style, bool reset) {
     if (!m || (!!o.mask_allocator.allocate != !!o.mask_allocator.release))
         return CUI_EDIT_INVALID_ARGUMENT;
     bool rebind = reset || m->model != (uintptr_t)edit || m->storage != o.mask_storage ||
@@ -4691,13 +4767,11 @@ static cui_edit_result cui_input_mask_bind(cui_input_mask_cache *m, cui_context 
     }
     m->ui = ui;
     m->font_size = size;
+    m->style = style;
     uint64_t revision = cui_edit_get_state(edit).revision,
              font_revision = cui_text_metrics_revision(ui);
     if (m->valid && m->revision == revision && m->font_revision == font_revision &&
-        m->bound_font_size == size && (composition && composition->active))
-        return CUI_EDIT_OK;
-    if (m->valid && m->revision == revision && m->font_revision == font_revision &&
-        m->bound_font_size == size) {
+        m->bound_font_size == size && cui_text_style_matches(m->bound_style, style)) {
         if (!composition || !composition->active)
             m->visible = m->committed;
         return CUI_EDIT_OK;
@@ -4723,6 +4797,7 @@ static cui_edit_result cui_input_mask_bind(cui_input_mask_cache *m, cui_context 
     m->revision = revision;
     m->font_revision = font_revision;
     m->bound_font_size = size;
+    m->bound_style = style;
     return CUI_EDIT_OK;
 }
 typedef struct {
@@ -4743,20 +4818,15 @@ static size_t cui_input_mask_hit_test(void *payload, cui_str actual, float x, fl
 }
 static void cui_input_paint_resolved(cui_context *ui, cui_id id, const cui_theme *t, cui_edit *edit,
                                      cui_input_state *state, cui_input_options options,
-                                     const cui_input_metrics *query_metrics) {
-    cui_input_metrics metrics;
-    if (!ui || !id || !t || !edit || !state ||
-        (!query_metrics && !cui_input_measure(options, t->font_size, &metrics)) ||
-        !isfinite(options.width) || options.text_align < CUI_ALIGN_START ||
-        options.text_align > CUI_ALIGN_END)
+                                     cui_input_metrics metrics, cui_input_typography type) {
+    if (!id)
         return;
-    if (query_metrics)
-        metrics = *query_metrics;
     cui_edit_state committed = cui_edit_get_state(edit);
     bool multiline = committed.multiline;
     bool focused = cui_focused(ui) == id && !options.disabled;
     float border = options.no_appearance || options.no_border ? 0 : 1;
-    cui_color background = t->input_background, foreground = options.disabled ? t->muted : t->text;
+    cui_color background = t->input_background,
+              foreground = options.disabled ? t->muted : type.foreground;
     if (options.disabled) {
         background = t->input;
         background.a = (uint8_t)lroundf(background.a * .2f);
@@ -4823,7 +4893,7 @@ static void cui_input_paint_resolved(cui_context *ui, cui_id id, const cui_theme
     size_t visual_count = 0, composition_count = 0;
     size_t first = selection.anchor < selection.cursor ? selection.anchor : selection.cursor;
     size_t last = selection.anchor > selection.cursor ? selection.anchor : selection.cursor;
-    bool visual = cui_input_visual_acquire(cache, ui, text, metrics.font_size);
+    bool visual = cui_input_visual_acquire(cache, ui, text, metrics.font_size, type.style);
     if (visual)
         visual =
             cui_input_visual_caret(&cache->geometry, selection.cursor,
@@ -4853,9 +4923,10 @@ static void cui_input_paint_resolved(cui_context *ui, cui_id id, const cui_theme
         free(visual_composition);
         visual_composition = NULL;
         composition_count = 0;
-        text_width = cui_measure_text(ui, text, metrics.font_size).width;
-        caret =
-            cui_measure_text(ui, (cui_str){text.data, selection.cursor}, metrics.font_size).width;
+        text_width = cui_measure_text_ex(ui, text, metrics.font_size, type.style).width;
+        caret = cui_measure_text_ex(ui, (cui_str){text.data, selection.cursor}, metrics.font_size,
+                                    type.style)
+                    .width;
     }
 
     float seed = cui_core_prior_scroll_x(ui, viewport_id, state->scroll_x);
@@ -4900,16 +4971,22 @@ static void cui_input_paint_resolved(cui_context *ui, cui_id id, const cui_theme
             (void)cui_edit_mask_offset(actual, marked_start, &marked_start);
             (void)cui_edit_mask_offset(actual, marked_end, &marked_end);
         }
-        float left =
-            cui_measure_text(ui, (cui_str){text.data, marked_start}, metrics.font_size).width;
+        float left = cui_measure_text_ex(ui, (cui_str){text.data, marked_start}, metrics.font_size,
+                                         type.style)
+                         .width;
         float right =
-            cui_measure_text(ui, (cui_str){text.data, marked_end}, metrics.font_size).width;
+            cui_measure_text_ex(ui, (cui_str){text.data, marked_end}, metrics.font_size, type.style)
+                .width;
         cui_set_underlay(ui, (cui_rect){left, metrics.line_height - 1, right - left, 1}, t->caret,
                          (cui_corner_radii){0});
     }
     if (!visual && focused && first != last) {
-        float left = cui_measure_text(ui, (cui_str){text.data, first}, metrics.font_size).width;
-        float right = cui_measure_text(ui, (cui_str){text.data, last}, metrics.font_size).width;
+        float left =
+            cui_measure_text_ex(ui, (cui_str){text.data, first}, metrics.font_size, type.style)
+                .width;
+        float right =
+            cui_measure_text_ex(ui, (cui_str){text.data, last}, metrics.font_size, type.style)
+                .width;
         cui_set_underlay(ui, (cui_rect){left, 0, right - left, metrics.line_height}, t->selection,
                          (cui_corner_radii){0});
     }
@@ -4934,15 +5011,15 @@ static void cui_input_paint_resolved(cui_context *ui, cui_id id, const cui_theme
     cui_id placeholder_id = 0;
     float placeholder_width = 0;
     if (text.length) {
-        cui_text_line(ui, text, metrics.font_size, foreground, metrics.line_height,
-                      (cui_text_style){0});
+        cui_text_line(ui, text, metrics.font_size, foreground, metrics.line_height, type.style);
     } else if (options.placeholder.length) {
         cui_color placeholder = t->muted;
         if (options.disabled)
             placeholder.a = (uint8_t)lroundf(placeholder.a * .5f);
         /* Align the placeholder by its own width while the empty text box
          * continues to anchor the caret and hit testing. */
-        placeholder_width = cui_measure_text(ui, options.placeholder, metrics.font_size).width;
+        placeholder_width =
+            cui_measure_text_ex(ui, options.placeholder, metrics.font_size, type.style).width;
         if (width < 0)
             placeholder_id = id ^ UINT64_C(0x15ec01bfa32a54c8);
         float placeholder_x =
@@ -4952,7 +5029,7 @@ static void cui_input_paint_resolved(cui_context *ui, cui_id id, const cui_theme
             ui, placeholder_id, (cui_box){0},
             (cui_rect){placeholder_x, 0, placeholder_width, metrics.line_height});
         cui_text_line(ui, options.placeholder, metrics.font_size, placeholder, metrics.line_height,
-                      (cui_text_style){0});
+                      type.style);
         cui_end_box(ui);
     }
     if (focused) {
@@ -5002,7 +5079,13 @@ static void cui_input_paint_resolved(cui_context *ui, cui_id id, const cui_theme
 void cui_input_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, cui_edit *edit,
                      cui_input_state *state, cui_input_options options) {
     (void)name;
-    cui_input_paint_resolved(ui, id, t, edit, state, options, NULL);
+    cui_input_metrics metrics;
+    if (!ui || !id || !t || !edit || !state ||
+        !cui_input_measure(options, t->font_size, &metrics) || !isfinite(options.width) ||
+        options.text_align < CUI_ALIGN_START || options.text_align > CUI_ALIGN_END)
+        return;
+    cui_input_paint_resolved(ui, id, t, edit, state, options, metrics,
+                             (cui_input_typography){.foreground = t->text});
 }
 static cui_input_result
 cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, cui_edit *edit,
@@ -5025,10 +5108,11 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
         return (cui_input_result){.error = CUI_EDIT_INVALID_ARGUMENT};
     if (query_metrics)
         metrics = *query_metrics;
+    const bool multiline = cui_edit_get_state(edit).multiline;
     if (options.content_type < CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED ||
         options.content_type > CUI_TEXT_INPUT_PURPOSE_NEW_PASSWORD ||
         ((options.masked || options.content_type != CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED) &&
-         (cui_edit_get_state(edit).multiline || cui_edit_get_content(edit).token_count)))
+         (multiline || cui_edit_get_content(edit).token_count)))
         return (cui_input_result){.error = CUI_EDIT_INVALID_ARGUMENT};
     if (overrides && options.masked &&
         (overrides->presentation.prepare || overrides->presentation_complete)) {
@@ -5061,6 +5145,9 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
         if (error != CUI_EDIT_OK)
             return (cui_input_result){.error = error};
     }
+    cui_input_typography type = {.foreground = t->text};
+    if (paint && !query_metrics && !multiline)
+        type = cui_input_resolve_typography(ui, t, options, &metrics);
     cui_input_mask_cache *mask = NULL;
     if (options.masked) {
         cui_input_visual_cache *plain = cui_input_visual_resource(ui, id);
@@ -5071,7 +5158,7 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
             cui_base_composition(ui, id, behavior->composition, &behavior->composition_owned);
         cui_edit_result prepared =
             cui_input_mask_bind(mask, ui, edit, behavior->composition, options, metrics.font_size,
-                                !behavior->focus_initialized);
+                                type.style, !behavior->focus_initialized);
         if (prepared != CUI_EDIT_OK) {
             (void)cui_interact(ui, id, CUI_ROLE_TEXTBOX, name, true, false, 0);
             cui_set_semantic_details(
@@ -5082,7 +5169,7 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
                                        .invalid = true,
                                        .readonly = true});
             if (paint)
-                cui_input_paint(ui, id, t, name, edit, state, options);
+                cui_input_paint_resolved(ui, id, t, edit, state, options, metrics, type);
             return (cui_input_result){.error = prepared};
         }
     }
@@ -5090,9 +5177,8 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
     cui_input_hit_geometry hit = {ui, overrides ? viewport : cui_bounds(ui, viewport_id),
                                   metrics.font_size,
                                   cui_core_prior_scroll_x(ui, viewport_id, state->scroll_x)};
-    bool multiline = cui_edit_get_state(edit).multiline;
     cui_input_cached_hit cached_hit = {
-        hit, (multiline || options.masked) ? NULL : cui_input_visual_resource(ui, id)};
+        hit, (multiline || options.masked) ? NULL : cui_input_visual_resource(ui, id), type.style};
     cui_input_visual_bind(cached_hit.cache, edit);
     cui_str committed = cui_edit_get_text(edit);
     if (options.masked) {
@@ -5100,9 +5186,10 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
         committed = (cui_str){slot->bytes, slot->length};
         cached_hit.cache = slot->visual.valid ? &slot->visual : NULL;
     }
-    float text_width = cui_input_visual_acquire(cached_hit.cache, ui, committed, metrics.font_size)
-                           ? cached_hit.cache->geometry.width
-                           : cui_measure_text(ui, committed, metrics.font_size).width;
+    float text_width =
+        cui_input_visual_acquire(cached_hit.cache, ui, committed, metrics.font_size, type.style)
+            ? cached_hit.cache->geometry.width
+            : cui_measure_text_ex(ui, committed, metrics.font_size, type.style).width;
     cached_hit.measured.viewport.x +=
         cui_core_scroll_x_alignment(hit.viewport.w, fmaxf(1, text_width), options.text_align);
     behavior->composition =
@@ -5170,7 +5257,7 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
     if (final_options)
         *final_options = options;
     if (paint)
-        cui_input_paint_resolved(ui, id, t, edit, state, options, query_metrics);
+        cui_input_paint_resolved(ui, id, t, edit, state, options, metrics, type);
     return result;
 }
 

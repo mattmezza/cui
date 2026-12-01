@@ -124,6 +124,13 @@ their component sizes before applying a scope to edit geometry.
 [Textarea](TEXTAREA.md#share-a-writing-style-with-the-containing-box) ·
 [Input Group](FORMS.md#share-typography-across-the-field-and-addons) ·
 [Command](COMMAND.md#inherit-size-and-foreground-from-the-containing-box)
+
+TextView inherits the font face and lets its theme-based style inherit size,
+line height and ordinary foreground. Markdown and HTML still apply markup
+styles, and code uses the default monospace face. TextView retains natural
+glyph advances for selection and hit testing.
+[TextView reading pane](TEXT_VIEW.md#apply-typography-to-a-reading-pane)
+
 [Letter spacing](LETTER_SPACING.md) · [Gradient text](TEXT_GRADIENT.md)
 
 The Theme gallery's regular typography sample uses this scope on a Label.

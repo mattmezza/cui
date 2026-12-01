@@ -12,6 +12,37 @@ import threading
 from playwright.sync_api import sync_playwright
 
 
+def text_view_typography(page):
+    page.evaluate('location.hash="TextView"')
+    page.wait_for_function('cuiGallery.renderedComponent==="TextView"')
+    matches_type = '''([fragment, family, size, mono]) => {
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            const length = e.gallery_command_length(i);
+            if (!length) continue;
+            const text = decoder.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_command_text(i), length));
+            if (text.startsWith(fragment) && e.gallery_command_family(i) === family &&
+                (size === null || e.gallery_command(i, 11) === size) &&
+                e.gallery_command(i, 24) === mono) return true;
+        }
+        return false;
+    }'''
+    toggle = page.locator('#text-view-reading-type')
+    page.wait_for_function(matches_type, arg=['Project notes', 0, None, 0])
+    toggle.check()
+    page.wait_for_function(matches_type, arg=['Project notes', 2, 36, 0])
+    page.wait_for_function(matches_type, arg=['A ', 2, 18, 0])
+    page.wait_for_function(matches_type, arg=['cui_text_view(', 0, None, 1])
+    snippet = page.locator('#snippet').inner_text()
+    assert 'void reading_pane(' in snippet and 'cui_set_text_defaults_v2' in snippet
+    page.locator('#copy-snippet').click()
+    page.wait_for_function('async (text) => (await navigator.clipboard.readText()) === text',
+                           arg=snippet)
+    toggle.uncheck()
+    page.wait_for_function(matches_type, arg=['Project notes', 0, None, 0])
+
+
 def text_view_link_events(page):
     page.evaluate('location.hash="TextView"')
     page.wait_for_function('cuiGallery.renderedComponent==="TextView"')
@@ -66,9 +97,10 @@ def main():
             page.goto(f'http://127.0.0.1:{server.server_port}/cui/')
             page.wait_for_function('window.cuiGallery?.catalog.components.length===78')
             if args.text_view_only:
+                text_view_typography(page)
                 text_view_link_events(page)
                 assert not errors, errors
-                print('PASS: TextView link pointer, keyboard, secondary and accessibility routes')
+                print('PASS: TextView typography and link pointer, keyboard, secondary and accessibility routes')
                 return
             page.locator('#home-page a[href="#docs/native-app-starter"]').first.click()
             page.wait_for_function('document.querySelector("#docs-title").textContent==="Build your first native CUI app"')
@@ -106,6 +138,7 @@ def main():
             change('effect-blur',0)
             change('effect-angle',90)
             assert page.evaluate('cuiGallery.exports.gallery_effect_pixel(0,0,0)')==12
+            text_view_typography(page)
             text_view_link_events(page)
             change('motion-duration',.7)
             change('motion-stagger',.08)

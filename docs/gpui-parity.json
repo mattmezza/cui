@@ -13362,6 +13362,16 @@
           ]
         },
         {
+          "name": "scoped font and current-width reading layout",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/web/test_site_extensions.py"
+          ],
+          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width. Letter spacing and unresolved intrinsic widths remain open."
+        },
+        {
           "name": "complete source parser, plugins, shared selection and typography parity",
           "status": "not_started",
           "evidence": []

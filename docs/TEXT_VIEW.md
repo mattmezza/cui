@@ -15,9 +15,52 @@ capacity and malformed UTF-8 leave the previous document intact.
 Initialize with `cui_text_view_init`, update with `cui_text_view_set_text`, and render
 with `cui_text_view(ui, id, theme, &state, cui_text_view_default())`. The defaults
 select text, fit content without a scrollbar, use theme text/link/selection/code
-colors, and leave streaming fades disabled. Set a positive width for deterministic
-first-frame wrapping. Grow dimensions use retained bounds and a first-frame
-estimate (320 by 240); bounds changes schedule a follow-up measurement frame.
+colors, and leave streaming fades disabled. Set a positive width or place the
+default growing view in an unclipped column with a resolvable width for wrapping
+on the first frame and during resize. When the current width depends on
+unresolved sibling measurements, the view measures with retained bounds or a
+320-pixel first-frame estimate. A bounds change schedules follow-up measurement.
+
+## Apply typography to a reading pane
+
+Set text defaults on a containing box. The family must be registered with the
+host's font provider. For example, submit this function each frame with a
+document initialized in persistent application state.
+
+<!-- text-view-reading-pane-begin -->
+```c
+#include "cui/cui_text_view.h"
+
+void reading_pane(cui_context *ui, cui_id pane, cui_id document,
+                  const cui_theme *theme, cui_text_view_state *state,
+                  uint32_t reading_family, float width) {
+    cui_begin_box(ui, pane, (cui_box){.width = width, .fixed_width = true});
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = reading_family, .weight = CUI_TEXT_WEIGHT_MEDIUM},
+        .font_size = 18, .line_height = 28
+    });
+    (void)cui_text_view(ui, document, theme, state, cui_text_view_default());
+    cui_end_box(ui);
+}
+```
+<!-- text-view-reading-pane-end -->
+
+The document uses the inherited family, weight, italic and monospace flags in
+both measurement and drawing. Markup preserves the relative scale and minimum
+weight of headings, bold and italic spans, and the default monospace face for
+code. Inherited size, line height and ordinary foreground refine the theme
+defaults. When `custom_style` is enabled, its sizes and colors take precedence.
+Links and secondary ink keep their own colors. Document letter spacing still
+uses the provider's natural glyph advances.
+
+In retained C, use `cui_bridge_set_text_defaults_v2` on a Row or Column that
+contains the TextView. The gallery's **Reading typography** control switches
+between a serif reading scope and the theme defaults.
+[Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
+
+## Document format and interaction
 
 Markdown handles headings, emphasis, strikethrough, inline/fenced code, links,
 entities, escaped punctuation, bounded nested lists and passive task checkboxes with source starting numbers and consecutive numbering, rules, pipe tables and block images. Soft paragraph breaks join with spaces; two-space hard breaks retain line breaks.

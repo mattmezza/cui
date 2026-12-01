@@ -3544,6 +3544,104 @@ static void test_styled_selection(void) {
     (void)cui_end_frame(ui);
     cui_destroy(ui);
 }
+
+static cui_size scoped_view_measure(void *unused, cui_str value, float size, cui_text_style face) {
+    (void)unused;
+    const float advance = size * (face.family == 7 ? .75f : .5f);
+    return (cui_size){value.length * advance, size};
+}
+
+static void test_scoped_typography_and_definite_width(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(
+               &f.state, text("## Heading\n\nOrdinary body text that wraps in the smaller view.\n\n"
+                              "1. **Bold** *em* `code`\n\n[Guide](https://example.com)")) ==
+           CUI_TEXT_VIEW_OK);
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_text_defaults_v2 typography = {
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_MEDIUM},
+        .font_size = 18,
+        .line_height = 28,
+        .color = {61, 20, 110, 255}};
+    const float widths[] = {260, 122, 260, 260};
+    float wide_height = 0;
+    cui_text_view_options options = cui_text_view_default();
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        const bool explicit_style = i == 3;
+        if (explicit_style) {
+            options.custom_style = true;
+            options.style = cui_text_view_style_from_theme(&theme);
+            options.style.font_size = 12;
+            options.style.line_height = 19;
+            options.style.foreground = (cui_color){90, 20, 110, 255};
+        }
+        assert(cui_begin_frame(ui, 400, 430, .016f));
+        cui_begin_box(ui, 75, (cui_box){.width = widths[i], .fixed_width = true});
+        assert(cui_set_text_defaults_v2(ui, typography));
+        assert(cui_text_view(ui, 77, &theme, &f.state, options));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && f.state.width == widths[i]);
+        assert(f.state.viewport.w == widths[i] && f.blocks[1].bounds.w == widths[i]);
+        const float size = explicit_style ? 12 : 18;
+        const float line = explicit_style ? 19 : 28;
+        assert(f.blocks[1].bounds.h >= line);
+        if (!i)
+            wide_height = f.blocks[1].bounds.h;
+        if (i == 1)
+            assert(f.blocks[1].bounds.h > wide_height);
+        if (i == 2)
+            assert(f.blocks[1].bounds.h == wide_height);
+        const cui_text_view_glyph *body = NULL;
+        for (size_t j = 0; j < f.state.glyph_count; ++j)
+            if (f.glyphs[j].block == 1) {
+                body = &f.glyphs[j];
+                break;
+            }
+        assert(body && body->font_size == size && body->bounds.w == size * .75f);
+        assert(body->line_height == line);
+        assert(cui_text_view_hit(&f.state, body->bounds.x + 1, body->bounds.y + 1) ==
+               body->text.begin);
+        if (i == 1)
+            continue;
+        bool heading = false, strong = false, italic = false, code = false, prefix = false;
+        bool link = false, body_paint = false;
+        for (size_t j = 0; j < draw.count; ++j) {
+            const cui_draw_command *command = &draw.commands[j];
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            const cui_str painted = command->text;
+            const cui_text_style face = command->text_style;
+            if (painted.length == 4 && !memcmp(painted.data, "code", 4)) {
+                code = face.monospace && face.family == 0;
+                continue;
+            }
+            assert(face.family == 7);
+            if (painted.length == 7 && !memcmp(painted.data, "Heading", 7))
+                heading =
+                    command->font_size == size * 1.5f && face.weight == CUI_TEXT_WEIGHT_SEMIBOLD;
+            if (painted.length == 4 && !memcmp(painted.data, "Bold", 4))
+                strong = face.weight == CUI_TEXT_WEIGHT_BOLD;
+            if (painted.length == 2 && !memcmp(painted.data, "em", 2))
+                italic = face.italic && face.weight == CUI_TEXT_WEIGHT_MEDIUM;
+            if (painted.length == 3 && !memcmp(painted.data, "1. ", 3))
+                prefix = command->font_size == size && face.weight == CUI_TEXT_WEIGHT_MEDIUM;
+            if (painted.length == 5 && !memcmp(painted.data, "Guide", 5))
+                link = command->color.r == theme.primary.r;
+            if (painted.length >= 8 && !memcmp(painted.data, "Ordinary", 8))
+                body_paint =
+                    command->font_size == size && command->color.r == (explicit_style ? 90 : 61);
+        }
+        assert(heading && strong && italic && code && prefix && link && body_paint);
+    }
+    cui_destroy(ui);
+}
 #endif
 int main(void) {
     test_multi_click_ranges();
@@ -3589,6 +3687,7 @@ int main(void) {
 #ifndef CUI_TEXT_VIEW_BASE_ONLY
     test_styled_stream_motion();
     test_styled_selection();
+    test_scoped_typography_and_definite_width();
     test_styled_multi_click();
     test_document_plain_clipboard();
     test_shared_disjoint_cells_paint();

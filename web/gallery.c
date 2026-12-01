@@ -511,6 +511,7 @@ static cui_text_view_block text_view_blocks[256];
 static cui_text_view_glyph text_view_glyphs[4096];
 static cui_text_view_highlight text_view_highlights[32];
 static int text_view_format, text_view_scrollable, text_view_fade;
+static bool text_view_reading_type;
 static cui_text_view_motion text_view_motion = {.duration = .35f};
 static int text_view_links;
 static const char *text_view_link_feedback = "Activate the guide link.";
@@ -4170,7 +4171,7 @@ static void gallery_text_view_link(const cui_text_view_link_event *event, void *
     ++text_view_links;
     cui_invalidate(context);
 }
-void gallery_text_view_options(int format, int scrollable, int fade) {
+void gallery_text_view_options(int format, int scrollable, int fade, int reading_type) {
     if (format < 0 || format > 2)
         format = 0;
     if (format != text_view_format) {
@@ -4180,6 +4181,7 @@ void gallery_text_view_options(int format, int scrollable, int fade) {
     }
     text_view_scrollable = scrollable != 0;
     text_view_fade = fade != 0;
+    text_view_reading_type = reading_type != 0;
     redraw = true;
 }
 void gallery_text_view_motion(float duration, float stagger, int easing) {
@@ -5892,8 +5894,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_label(ui, &t, feedback);
         cui_end_box(ui);
         cui_end_box(ui);
+        cui_begin_box(ui, 0, (cui_box){.width = width - 48, .fixed_width = true});
+        if (text_view_reading_type)
+            cui_set_text_defaults_v2(ui,
+                                     (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY |
+                                                                      CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                                      CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                                            .style = {.family = 2},
+                                                            .font_size = 18,
+                                                            .line_height = 28});
         cui_text_view_options options = cui_text_view_default();
-        options.width = width - 48;
         options.height = text_view_scrollable ? 320 : -1;
         options.dt = host_dt;
         options.scrollable = text_view_scrollable != 0;
@@ -5907,6 +5917,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         (void)cui_text_view_with_link_events(
             ui, cui_id_from(ui, "text-view-preview"), &t, &text_view_state, options,
             (cui_text_view_link_handler){.fn = gallery_text_view_link, .user = ui});
+        cui_end_box(ui);
         break;
     }
     case 77: {

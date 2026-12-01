@@ -641,6 +641,48 @@ static void test_text_view_escape(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_text_view_typography(void) {
+    cui_bridge_app *app = create_app(0);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "reading-pane");
+    cui_bridge_node view = make_node(app, root, CUI_BRIDGE_TEXT_VIEW, "reading-document");
+    const cui_str body = cui_string("Reader body");
+    assert(cui_bridge_set_text(app, view, body.data) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, 240, 100) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 defaults = {
+        .struct_size = sizeof defaults,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = 7,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_MEDIUM,
+        .font_size = 18,
+        .line_height = 26};
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        assert(cui_bridge_set_text_defaults_v2(app, root, pass ? NULL : &defaults) ==
+               CUI_BRIDGE_OK);
+        step(app);
+        const cui_text_view_state *state = &app->nodes[view.slot].text_view->state;
+        assert(state->glyph_count == body.length);
+        assert(pass ? state->workspace.glyphs[0].line_height < 26
+                    : state->workspace.glyphs[0].line_height == 26);
+        bool found = false;
+        for (size_t i = 0; i < submitted.count; ++i) {
+            const cui_draw_command *d = &submitted.commands[i];
+            if (d->type != CUI_DRAW_TEXT || d->text.length != body.length ||
+                memcmp(d->text.data, body.data, body.length))
+                continue;
+            found = true;
+            assert(d->text_style.family == (pass ? 0 : 7));
+            assert(d->text_style.weight ==
+                   (pass ? CUI_TEXT_WEIGHT_NORMAL : CUI_TEXT_WEIGHT_MEDIUM));
+            assert(pass ? d->font_size < 18 : d->font_size == 18);
+        }
+        assert(found);
+        expect_empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void expect_panel_style(cui_bridge_rect panel, cui_color fill, cui_color border,
                                float radius, float stroke, size_t shadows) {
     bool painted = false, edged = false;
@@ -1913,6 +1955,7 @@ int main(void) {
     test_parent_close_retires_nested_surface(CUI_BRIDGE_SHEET, CUI_BRIDGE_DIALOG);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_POPOVER, CUI_BRIDGE_DIALOG);
     test_text_view_escape();
+    test_text_view_typography();
     test_composed_choice_shadows();
     test_surface_closes_child_popup(CUI_BRIDGE_DIALOG, CUI_BRIDGE_SELECT, false);
     test_surface_closes_child_popup(CUI_BRIDGE_ALERT_DIALOG, CUI_BRIDGE_COMBOBOX, false);

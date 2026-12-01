@@ -143,6 +143,12 @@ def main():
     if not group_example:
         raise SystemExit('Missing the Input Group typography example in docs/FORMS.md')
     javascript = javascript.replace("'__CUI_INPUT_GROUP_TYPOGRAPHY__'", json.dumps(group_example[1]))
+    text_view_guide = (ROOT / 'docs/TEXT_VIEW.md').read_text(encoding='utf-8')
+    reading_example = re.search(r'<!-- text-view-reading-pane-begin -->\n```c\n(.*?)\n```\n'
+                                r'<!-- text-view-reading-pane-end -->', text_view_guide, re.S)
+    if not reading_example:
+        raise SystemExit('Missing the TextView reading pane example in docs/TEXT_VIEW.md')
+    javascript = javascript.replace("'__CUI_TEXT_VIEW_READING_PANE__'", json.dumps(reading_example[1]))
     settings_example = (ROOT / 'examples/settings_recipes/alert_description.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_SETTINGS_ALERT_DESCRIPTION__'", json.dumps(settings_example))
     model = (ROOT / 'examples/settings_recipes/workspace_pages.h').read_text(encoding='utf-8')

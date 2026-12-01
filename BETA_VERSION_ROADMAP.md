@@ -278,6 +278,15 @@ Other compound fields and broader language authoring remain open.
 [Input](docs/INPUT.md#use-the-boxs-typography) ·
 [Input Group](docs/FORMS.md#share-typography-across-the-field-and-addons)
 
+Styled and retained C TextView use the reading pane's typography for both
+measurement and paint. The gallery demonstrates a serif reading pane with
+monospace code. A growing view wraps on the same frame in a definite column.
+Unresolved intrinsic widths still use follow-up measurement. In Command,
+a width change can change which virtual rows call the application's synchronous
+measure and content callbacks. Same-frame layout for those rows needs a
+submission-time width or an explicit prepared-row contract.
+[Reading pane example](docs/TEXT_VIEW.md#apply-typography-to-a-reading-pane)
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

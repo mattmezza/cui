@@ -1110,7 +1110,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C supports expanded and compact pinned Columns with nonmodal Menus, single-line Input and choices in expanded slots, decorative Item Icons, and nested Items with separate selection and typed caret disclosure. The language builders expose flat Sidebar Items and ordinary standalone Menus. Targeted row Activate and Focus come from the host semantic provider. Retained C also supports per-Sidebar scrollbar styling. Dedicated pinned-region, artwork, hierarchy and scrollbar authoring in the language builders and physical assistive-technology acceptance remain open."
+        "Retained C supports expanded and compact pinned Columns with nonmodal Menus, single-line Input, choices and split DropdownButton in expanded slots, decorative Item Icons, and nested Items with separate selection and typed caret disclosure. The language builders expose flat Sidebar Items and ordinary standalone Menus. Targeted row Activate and Focus come from the host semantic provider. Retained C also supports per-Sidebar scrollbar styling. Dedicated pinned-region, artwork, hierarchy and scrollbar authoring in the language builders and physical assistive-technology acceptance remain open."
       ]
     },
     {

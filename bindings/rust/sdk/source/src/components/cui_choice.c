@@ -2984,7 +2984,11 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
         trigger_width = fminf(metrics.height, combined_width * .5f);
         options.width = combined_width - trigger_width;
         options.menu.popup.width = combined_width;
-        options.anchor = CUI_DROPDOWN_ANCHOR_TOP_LEFT;
+        /* Match the left edge of the fitted control on either vertical side. */
+        options.anchor = options.anchor == CUI_DROPDOWN_ANCHOR_BOTTOM_LEFT ||
+                                 options.anchor == CUI_DROPDOWN_ANCHOR_BOTTOM_RIGHT
+                             ? CUI_DROPDOWN_ANCHOR_BOTTOM_LEFT
+                             : CUI_DROPDOWN_ANCHOR_TOP_LEFT;
     }
     state->drag_scroll = options.menu.drag_scroll;
     /* Register the published role before Core validates routed accessibility actions. */

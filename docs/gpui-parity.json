@@ -10257,7 +10257,7 @@
         "linux_x11": "tested_partial"
       },
       "limitations": [
-        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style, nonmodal pinned Menus in both rail modes, and pinned Input, Select and Combobox in expanded mode. Immediate and retained C support targeted accessibility activation of enabled rows. The browser semantic mirror forwards it. Language-specific helpers and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
+        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style, nonmodal pinned Menus in both rail modes, and pinned Input, Select, Combobox and DropdownButton in expanded mode. Immediate and retained C support targeted accessibility activation of enabled rows. The browser semantic mirror forwards it. Language-specific helpers and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10323,6 +10323,16 @@
             "docs/SIDEBAR.md"
           ],
           "scope": "Expanded and compact slots can own ordinary flat Menus. Headless C verifies placement on both sides of the trigger, reanchoring on resize, independent body scrolling and route selection, pointer, touch, keyboard and accessibility commands, focus return, and popup retirement on disable and omission. The sample keeps a local demo sign-in state. Physical assistive technology and language builder authoring remain open."
+        },
+        {
+          "name": "retained C split actions in expanded Sidebar sections",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_sidebar_slots.c",
+            "bindings/bridge/examples/sidebar_workspace.c",
+            "docs/SIDEBAR.md"
+          ],
+          "scope": "Expanded retained slots mount DropdownButton with independent primary Click and copied Item commands. Headless C verifies header and footer placement at authored and default widths, touch opening, Escape, Core accessibility activation, body scrolling, route independence, disabling and omission. Compact rails keep one-button Menus."
         },
         {
           "name": "retained C workspace pickers and editing in expanded Sidebar slots",

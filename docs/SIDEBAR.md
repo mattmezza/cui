@@ -219,8 +219,8 @@ Create the Sidebar and its navigation Items normally. Use
 `cui_bridge_sidebar_slot_create_v1` to add one optional Column at each pinned
 edge. The slots use the app's normal node and key ownership and sit outside the
 64 top-level body Items. Author Row, Column, Label, Icon, Avatar, Button or Menu
-descendants. The expanded slots also accept Input, Select and Combobox.
-Menu and choice Items are leaves and belong to their control.
+descendants. Expanded slots also accept Input, Select, Combobox and
+DropdownButton. Menu and choice Items are leaves and belong to their control.
 
 ```c
 cui_bridge_node footer, account;
@@ -280,6 +280,41 @@ Collapsing the rail retires the expanded popup and leaves the Menu and its
 last confirmed Item available for reuse when the rail expands. Menu commands
 do not change the current Sidebar route. Disable the slot or the Sidebar to
 disable its Menu.
+
+### Pair a primary account action with a menu
+
+Create a DropdownButton in the expanded header or footer. Use the primary
+half to open the Account page and the caret half to offer other commands.
+The example fits a 152-pixel split button beside an Avatar. Leave the width
+at zero to fill the lane when the split button sits on its own.
+
+```c
+cui_bridge_node profile, signout;
+cui_bridge_status status = cui_bridge_node_create(
+    app, footer, CUI_BRIDGE_DROPDOWN_BUTTON, "profile", &profile);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, profile, "Alex Morgan");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_detail_text(app, profile, "Account actions");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_design_size(app, profile, CUI_BRIDGE_SIZE_SM);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_visual_size(app, profile, 152, 0);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, profile, CUI_BRIDGE_ITEM, "signout", &signout);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, signout, "Sign out");
+```
+
+Poll with `CUI_BRIDGE_VALUE_MENU_COMMAND_V1`. The primary half sends the
+ordinary Click. A command sends an activation with the copied Item handle in
+`payload.menu_command.command`. Both are independent of Sidebar route
+selection. The popup spans the two halves. A header prefers below and a footer
+prefers above. Escape returns focus to the caret. Body scrolling remains
+available outside the popup. Disabling or hiding its anchor closes the popup
+and keeps the control's last selected Item. Use a single Menu in the compact
+footer. The [Harbor Workspace](../bindings/bridge/examples/sidebar_workspace.c)
+exercises both modes.
 
 ### Add a workspace picker or search box
 

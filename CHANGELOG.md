@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Expanded retained Sidebar headers and footers accept DropdownButton.
+  The Harbor Workspace separates its Account shortcut from menu commands
+  while preserving the compact rail's one-button Menu.
+
 - Sparse DataTables in C can seek to unloaded rows with the keyboard.
   Focus transfers to the keyed row when it arrives, preserving selection.
   The WASM gallery's **Indexed inbox** demonstrates delayed loading,

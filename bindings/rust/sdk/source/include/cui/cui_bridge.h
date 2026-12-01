@@ -820,11 +820,11 @@ enum {
 };
 /* Create one pinned Column per role in an existing Sidebar. Add Row, Column,
  * Label, Icon, Avatar, Button or Menu descendants. Expanded slots also accept
- * single-line Input, Select and Combobox. A Menu or choice owns direct Item
- * leaves. Controls keep their ordinary events. Footers prefer to open popups
- * upward. An omitted slot closes its popup and keeps committed control values.
- * A pinned Input or choice fills the content width by default. Use Input layout
- * or set_visual_size on a choice for a smaller width.
+ * single-line Input, Select, Combobox and DropdownButton. Menus and choices
+ * own direct Item leaves. Controls keep their ordinary events. Footers prefer
+ * to open popups upward. Omitted slots close popups and keep committed values.
+ * Pinned editors, choices and split buttons fill the content width by default.
+ * Use Input layout or set_visual_size on a choice or split button to fit siblings.
  * Slots have their own handles and
  * do not count toward the 64 top-level Items. Icon collapse uses the compact
  * roles. Empty and inactive slots are omitted and keep their live handles.

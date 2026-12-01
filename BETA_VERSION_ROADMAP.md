@@ -53,8 +53,12 @@ qualification and release delivery still apply to that branch.
   Dock toolbars now mount DatePicker and DateTimePicker with ordinary
   typed notices and safe retirement when moving or hiding a panel.
   [Dock toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar)
-  Finish remaining Dock and Sidebar composition and Command source
-  layout and inherited styling. Keyed DataTable cells now mount DatePicker,
+  Expanded Sidebar headers and footers mount DropdownButton. The Harbor
+  Workspace opens Account from the primary half and dispatches typed menu
+  commands from the caret. Compact mode keeps its single Menu button.
+  [Sidebar account actions](docs/SIDEBAR.md#pair-a-primary-account-action-with-a-menu)
+  Finish remaining workspace composition and Command source layout and
+  inherited styling. Keyed DataTable cells now mount DatePicker,
   DateTimePicker and palette ColorPicker with ordinary value and lifecycle
   notices. [Calendar cell guide](docs/BRIDGE_COMPONENTS.md#schedule-a-date-in-a-keyed-datatable-cell)
   · [ColorPicker cell guide](docs/BRIDGE_COMPONENTS.md#edit-a-color-in-a-keyed-datatable-cell)

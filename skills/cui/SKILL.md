@@ -355,8 +355,11 @@ Items for expandable branches and use the same selected-item API for all
 descendants. Carets queue disclosure changes and pinned Buttons keep ordinary
 Click records. A pinned Menu owns its action Items and queues the usual
 Menu Change independently of Sidebar selection. Expanded retained C slots
-also accept Input, Select and Combobox. Use the ordinary typed polls for text,
-submit, selection, and query or committed choice. The language builders
+also accept Input, Select, Combobox and DropdownButton. Use the ordinary typed
+polls for text, submit, choice and copied menu commands. The expanded account
+split button keeps its primary Click independent of the route and commands.
+See [Sidebar account actions](docs/SIDEBAR.md#pair-a-primary-account-action-with-a-menu).
+The language builders
 expose flat Sidebar Items and standalone Menus.
 In a composed Dialog, use a positive Sidebar height or use zero to fill a
 direct fixed-height Row in immediate C. Percentage and grow widths also work
@@ -1592,7 +1595,7 @@ Pass a `scrollbar_style` to configure the lane. In retained C, check
 `docs/SCROLLBAR_APPEARANCE.md` for supported kinds. See `docs/SIDEBAR.md` for scroll,
 focus and virtualization behavior. In retained C, create pinned Columns with
 `cui_bridge_sidebar_slot_create_v1`. Match pinned control records after
-stepping. Expanded slots accept Input, Select and Combobox. Footer popups
+stepping. Expanded slots accept Input, Select, Combobox and DropdownButton. Footer popups
 prefer to open upward. Switching rail modes retains pinned node
 handles and closes omitted popups. See the
 `bindings/bridge/examples/sidebar_workspace.c` workspace and its build commands

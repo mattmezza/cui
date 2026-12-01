@@ -57,19 +57,23 @@ static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_br
     return result;
 }
 
-static void account_menu(workspace *view, cui_bridge_node parent, bool compact) {
+static void build_account_control(workspace *view, cui_bridge_node parent, bool compact) {
     cui_bridge_app *app = view->app;
-    cui_bridge_node menu =
-        child(app, parent, CUI_BRIDGE_MENU, compact ? "account-compact" : "account-menu",
-              compact ? "AM" : "Alex Morgan");
+    cui_bridge_kind kind = compact ? CUI_BRIDGE_MENU : CUI_BRIDGE_DROPDOWN_BUTTON;
+    cui_bridge_node menu = child(app, parent, kind, compact ? "account-compact" : "account-menu",
+                                 compact ? "AM" : "Alex Morgan");
     view->account[compact] = menu;
     view->account_settings[compact] =
         child(app, menu, CUI_BRIDGE_ITEM, compact ? "compact-settings" : "account-settings",
               "Account settings");
     view->session_action[compact] = child(
         app, menu, CUI_BRIDGE_ITEM, compact ? "compact-session" : "account-session", "Sign out");
-    if (compact)
-        require(cui_bridge_set_design_size(app, menu, CUI_BRIDGE_SIZE_XS));
+    require(
+        cui_bridge_set_design_size(app, menu, compact ? CUI_BRIDGE_SIZE_XS : CUI_BRIDGE_SIZE_SM));
+    if (!compact) {
+        require(cui_bridge_set_detail_text(app, menu, "Account actions"));
+        require(cui_bridge_set_visual_size(app, menu, 152, 0));
+    }
 }
 
 static void build_workspace(workspace *view) {
@@ -129,11 +133,11 @@ static void build_workspace(workspace *view) {
     cui_bridge_node avatar =
         child(app, profile, CUI_BRIDGE_AVATAR, "profile-avatar", "Alex Morgan");
     require(cui_bridge_set_visual_size(app, avatar, 32, 32));
-    account_menu(view, profile, false);
+    build_account_control(view, profile, false);
     require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar,
                                               CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1,
                                               "compact-footer", &compact_footer));
-    account_menu(view, compact_footer, true);
+    build_account_control(view, compact_footer, true);
 
     cui_bridge_node content = child(app, body, CUI_BRIDGE_COLUMN, "page", NULL);
     require(cui_bridge_set_gap(app, content, 10));
@@ -182,8 +186,9 @@ static cui_bridge_status after_frame(void *user) {
     uint32_t required;
     cui_bridge_status status;
     while ((status = cui_bridge_poll_value_notification_v1(
-                view->app, sizeof notice, CUI_BRIDGE_VALUE_COMBOBOX_V1, &notice, text, sizeof text,
-                &required)) == CUI_BRIDGE_OK) {
+                view->app, sizeof notice,
+                CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1, &notice, text,
+                sizeof text, &required)) == CUI_BRIDGE_OK) {
         cui_bridge_event_ex event = notice.legacy;
         if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
             same_node(notice.node, view->workspace_picker)) {
@@ -208,10 +213,16 @@ static cui_bridge_status after_frame(void *user) {
         } else if (same_node(event.node, view->account[0]) ||
                    same_node(event.node, view->account[1])) {
             size_t mode = same_node(event.node, view->account[1]);
-            if (same_node(event.selected, view->account_settings[mode]))
+            if (notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+                notice.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) {
+                cui_bridge_node command = notice.payload.menu_command.command;
+                if (same_node(command, view->account_settings[mode]))
+                    status = open_page(view, ACCOUNT_PAGE);
+                else if (same_node(command, view->session_action[mode]))
+                    status = change_session(view);
+            } else if (!mode && event.type == CUI_BRIDGE_EVENT_CLICK) {
                 status = open_page(view, ACCOUNT_PAGE);
-            else if (same_node(event.selected, view->session_action[mode]))
-                status = change_session(view);
+            }
         } else {
             for (size_t i = 0; i < PAGE_COUNT; i++)
                 if (same_node(event.node, view->pages[i])) {
@@ -225,14 +236,18 @@ static cui_bridge_status after_frame(void *user) {
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
 }
 
-static void headless_click(workspace *view, cui_bridge_node node) {
-    cui_bridge_rect rect;
-    require(cui_bridge_node_bounds(view->app, node, &rect));
+static void headless_click_bounds(workspace *view, cui_bridge_rect rect) {
     float x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
     require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
     require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
     require(cui_bridge_step(view->app, .016f));
     require(after_frame(view));
+}
+
+static void headless_click(workspace *view, cui_bridge_node node) {
+    cui_bridge_rect rect;
+    require(cui_bridge_node_bounds(view->app, node, &rect));
+    headless_click_bounds(view, rect);
 }
 
 int main(int argc, char **argv) {
@@ -263,13 +278,15 @@ int main(int argc, char **argv) {
         headless_click(&view, view.pages[ACTIVITY_PAGE]);
         if (view.current != ACTIVITY_PAGE)
             status = CUI_BRIDGE_INVALID_STATE;
-        headless_click(&view, view.account[0]);
-        headless_click(&view, view.account_settings[0]);
+        cui_bridge_rect profile, actions;
+        require(cui_bridge_dropdown_part_bounds(view.app, view.account[0], 0, &profile));
+        require(cui_bridge_dropdown_part_bounds(view.app, view.account[0], 1, &actions));
+        headless_click_bounds(&view, profile);
         cui_bridge_node selected;
         require(cui_bridge_get_selected(view.app, view.sidebar, &selected));
         if (view.current != ACCOUNT_PAGE || !same_node(selected, view.pages[ACTIVITY_PAGE]))
             status = CUI_BRIDGE_INVALID_STATE;
-        headless_click(&view, view.account[0]);
+        headless_click_bounds(&view, actions);
         headless_click(&view, view.session_action[0]);
         if (view.signed_in)
             status = CUI_BRIDGE_INVALID_STATE;

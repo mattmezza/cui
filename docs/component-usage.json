@@ -697,7 +697,9 @@
         "cui_kbd_binding_stroke",
         "cui_kbd_styled",
         "cui_kbd_label_styled",
-        "cui_set_text_defaults"
+        "cui_set_text_defaults",
+        "cui_set_text_defaults_v2",
+        "cui_get_text_defaults_v2"
       ],
       "state_types": [
         "cui_kbd_stroke",
@@ -708,7 +710,7 @@
       ],
       "state_ownership": "Caller owns keymap, shortcut text and optional formatting buffer.",
       "interaction": "Presentation only; shortcut dispatch belongs to the application.",
-      "usage": "Submit typed single-stroke hints with Unicode first-scalar uppercase or supply a literal. Read the first stroke of a resolved host binding in C. Plain typed hints inherit scoped size and solid color. Style a keycap's width, wrapping, typography and text paint in immediate C or through the optional retained API.",
+      "usage": "Submit typed single-stroke hints with Unicode first-scalar uppercase or supply a literal. Read the first stroke of a resolved host binding in C. Plain typed hints inherit scoped typography and solid color. Style a keycap's width, wrapping, typography and text paint in immediate C or through the optional retained API.",
       "docs": [
         "docs/CONTENT.md",
         "docs/KBD.md"
@@ -729,12 +731,14 @@
         "cui_label_source",
         "cui_label_prepare",
         "cui_set_text_defaults",
+        "cui_set_text_defaults_v2",
+        "cui_get_text_defaults_v2",
         "cui_bridge_set_text_defaults_v1"
       ],
       "state_types": [],
       "state_ownership": "Caller owns label text.",
       "interaction": "Optional semantic control association; presentation has no action callback.",
-      "usage": "Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes can share scoped size and solid color with an Icon. Native C and retained SDL apps can opt into missing-glyph placeholders with bidi text.",
+      "usage": "Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes inherit scoped typography. Label and Icon can share size and solid color. Native C and retained SDL apps can opt into missing-glyph placeholders with bidi text.",
       "docs": [
         "docs/COMPONENTS.md",
         "docs/TYPOGRAPHY.md",

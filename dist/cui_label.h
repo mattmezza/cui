@@ -28,7 +28,8 @@ typedef struct {
 bool cui_label_prepare(const cui_theme *, cui_label_options, char *text, size_t text_capacity,
                        cui_text_color_span *spans, size_t span_capacity, cui_label_prepared *);
 /* Copies prepared display bytes into frame storage. No retained secret text.
- * Absent a scoped size, zero line height uses 20 logical px. */
+ * Default-valued style fields inherit the active typography defaults. A zero
+ * line height uses the scoped height, or natural with scoped size, or 20 px. */
 bool cui_label_source(cui_context *, const cui_theme *, cui_label_options);
 #ifdef __cplusplus
 }
@@ -951,11 +952,24 @@ bool cui_label_source(cui_context *ui, const cui_theme *theme, cui_label_options
     if (!ui || !theme || o.primary.length > SIZE_MAX / 3 - 1 ||
         o.secondary.length > SIZE_MAX / 3 - 1 - o.primary.length)
         return false;
-    cui_text_defaults defaults = cui_get_text_defaults(ui);
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     bool inherited_size = !o.font_size && defaults.font_size > 0;
     float font = o.font_size ? o.font_size : inherited_size ? defaults.font_size : theme->font_size;
-    float line_height = o.line_height ? o.line_height : inherited_size ? 0 : 20;
-    if (!o.custom_color && defaults.custom_color) {
+    float line_height = inherited_size ? 0 : 20;
+    if (defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT)
+        line_height = defaults.line_height;
+    if (o.line_height)
+        line_height = o.line_height;
+    cui_text_style style = o.style;
+    if (!style.family)
+        style.family = defaults.style.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.style.weight;
+    style.italic |= defaults.style.italic;
+    style.monospace |= defaults.style.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.style.letter_spacing;
+    if (!o.custom_color && (defaults.fields & CUI_TEXT_DEFAULT_COLOR)) {
         o.custom_color = true;
         o.color = defaults.color;
     }
@@ -975,11 +989,11 @@ bool cui_label_source(cui_context *ui, const cui_theme *theme, cui_label_options
         cui_begin_box(ui, o.semantic_id,
                       (cui_box){.width = o.alignment == CUI_TEXT_ALIGN_LEFT ? 0 : -1});
     if (o.alignment == CUI_TEXT_ALIGN_LEFT)
-        ok = cui_text_paragraph_colored(ui, display, font, color, line_height, o.style, !o.no_wrap,
+        ok = cui_text_paragraph_colored(ui, display, font, color, line_height, style, !o.no_wrap,
                                         spans, prepared.span_count);
     else
         ok =
-            cui_text_paragraph_colored_aligned(ui, display, font, color, line_height, o.style,
+            cui_text_paragraph_colored_aligned(ui, display, font, color, line_height, style,
                                                !o.no_wrap, spans, prepared.span_count, o.alignment);
     if (ok && o.semantic_id) {
         (void)cui_interact(ui, o.semantic_id, CUI_ROLE_LABEL, display, false, false, 0);

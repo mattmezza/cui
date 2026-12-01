@@ -831,6 +831,32 @@ typedef struct {
 bool cui_set_text_defaults(cui_context *, cui_text_defaults);
 /* Returns the resolved defaults or zero when no valid submission box is open. */
 cui_text_defaults cui_get_text_defaults(const cui_context *);
+/* Box-scoped refinements for style-aware components. A listed field overrides
+ * the parent, including family zero, regular weight, false, natural tracking
+ * and natural line height. Unlisted fields inherit. A listed zero font size
+ * lets the component pick its own size. The tint may be transparent. */
+enum {
+    CUI_TEXT_DEFAULT_FONT_SIZE = 1u << 0,
+    CUI_TEXT_DEFAULT_COLOR = 1u << 1,
+    CUI_TEXT_DEFAULT_FAMILY = 1u << 2,
+    CUI_TEXT_DEFAULT_WEIGHT = 1u << 3,
+    CUI_TEXT_DEFAULT_ITALIC = 1u << 4,
+    CUI_TEXT_DEFAULT_MONOSPACE = 1u << 5,
+    CUI_TEXT_DEFAULT_LETTER_SPACING = 1u << 6,
+    CUI_TEXT_DEFAULT_LINE_HEIGHT = 1u << 7
+};
+typedef struct {
+    uint32_t fields;
+    float font_size, line_height;
+    cui_text_style style;
+    cui_color color;
+} cui_text_defaults_v2;
+/* Replaces this box's refinements, copied by value. Invalid fields, sizes
+ * outside [0,4096], line height outside [0,65535], and unsupported tracking
+ * leave the scope unchanged. The v1 setter only adjusts size and color. */
+bool cui_set_text_defaults_v2(cui_context *, cui_text_defaults_v2);
+/* Returns the resolved fields or zero outside a valid submission box. */
+cui_text_defaults_v2 cui_get_text_defaults_v2(const cui_context *);
 void cui_text(cui_context *ui, cui_str text, float font_size, cui_color color);
 /* Explicit logical line height; zero selects the measured natural line height. */
 void cui_text_with_line_height(cui_context *, cui_str, float font_size, cui_color,
@@ -9022,7 +9048,7 @@ struct cui_context {
     bool reporting_diagnostic, layout_debug, layout_debug_ready;
     cui_error error;
     bool in_frame, focus_visible, dirty;
-    cui_text_defaults text_defaults[CUI_CORE_STACK_MAX];
+    cui_text_defaults_v2 text_defaults[CUI_CORE_STACK_MAX];
     cui_id submitted_focus_request;
 };
 #if defined(__cplusplus)
@@ -11554,7 +11580,7 @@ static void cui_core_begin_box(cui_context *ui, cui_id id, cui_box b, const cui_
         return;
     }
     ui->text_defaults[ui->depth - 1] =
-        ui->depth > 1 ? ui->text_defaults[ui->depth - 2] : (cui_text_defaults){0};
+        ui->depth > 1 ? ui->text_defaults[ui->depth - 2] : (cui_text_defaults_v2){0};
     ui->element_count++;
     if (slot)
         *slot = internal_id;
@@ -12197,24 +12223,73 @@ static bool cui_core_text_defaults_available(const cui_context *ui) {
     return cui_frame_is_submitting(ui) && ui->depth && !ui->overflow_depth &&
            ui->opened[ui->depth - 1];
 }
+static cui_text_defaults_v2 cui_core_parent_text_defaults(const cui_context *ui) {
+    return ui->depth > 1 ? ui->text_defaults[ui->depth - 2] : (cui_text_defaults_v2){0};
+}
 bool cui_set_text_defaults(cui_context *ui, cui_text_defaults defaults) {
     if (!cui_core_mutation(ui) || !cui_core_text_defaults_available(ui) ||
         !isfinite(defaults.font_size) || defaults.font_size < 0 || defaults.font_size > 4096)
         return false;
-    cui_text_defaults resolved =
-        ui->depth > 1 ? ui->text_defaults[ui->depth - 2] : (cui_text_defaults){0};
-    if (defaults.font_size > 0)
-        resolved.font_size = defaults.font_size;
-    if (defaults.custom_color) {
-        resolved.custom_color = true;
-        resolved.color = defaults.color;
+    const uint32_t legacy = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR;
+    cui_text_defaults_v2 parent = cui_core_parent_text_defaults(ui);
+    cui_text_defaults_v2 *current = &ui->text_defaults[ui->depth - 1];
+    current->fields = (current->fields & ~legacy) | (parent.fields & legacy);
+    current->font_size = parent.font_size;
+    current->color = parent.color;
+    if (defaults.font_size > 0) {
+        current->fields |= CUI_TEXT_DEFAULT_FONT_SIZE;
+        current->font_size = defaults.font_size;
     }
-    ui->text_defaults[ui->depth - 1] = resolved;
+    if (defaults.custom_color) {
+        current->fields |= CUI_TEXT_DEFAULT_COLOR;
+        current->color = defaults.color;
+    }
     return true;
 }
 cui_text_defaults cui_get_text_defaults(const cui_context *ui) {
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    return (cui_text_defaults){.font_size = defaults.font_size,
+                               .color = defaults.color,
+                               .custom_color = (defaults.fields & CUI_TEXT_DEFAULT_COLOR) != 0};
+}
+bool cui_set_text_defaults_v2(cui_context *ui, cui_text_defaults_v2 o) {
+    const uint32_t known = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR |
+                           CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                           CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_MONOSPACE |
+                           CUI_TEXT_DEFAULT_LETTER_SPACING | CUI_TEXT_DEFAULT_LINE_HEIGHT;
+    if (!cui_core_mutation(ui) || !cui_core_text_defaults_available(ui) || (o.fields & ~known) ||
+        ((o.fields & CUI_TEXT_DEFAULT_FONT_SIZE) && !(o.font_size >= 0 && o.font_size <= 4096)) ||
+        ((o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) &&
+         !(o.line_height >= 0 && o.line_height <= 65535)) ||
+        ((o.fields & CUI_TEXT_DEFAULT_WEIGHT) &&
+         (o.style.weight < CUI_TEXT_WEIGHT_NORMAL || o.style.weight > CUI_TEXT_WEIGHT_BOLD)) ||
+        ((o.fields & CUI_TEXT_DEFAULT_LETTER_SPACING) &&
+         (!isfinite(o.style.letter_spacing) || !cui_core_tracking_supported(ui, o.style))))
+        return false;
+    cui_text_defaults_v2 resolved = cui_core_parent_text_defaults(ui);
+    resolved.fields |= o.fields;
+    if (o.fields & CUI_TEXT_DEFAULT_FONT_SIZE)
+        resolved.font_size = o.font_size;
+    if (o.fields & CUI_TEXT_DEFAULT_COLOR)
+        resolved.color = o.color;
+    if (o.fields & CUI_TEXT_DEFAULT_FAMILY)
+        resolved.style.family = o.style.family;
+    if (o.fields & CUI_TEXT_DEFAULT_WEIGHT)
+        resolved.style.weight = o.style.weight;
+    if (o.fields & CUI_TEXT_DEFAULT_ITALIC)
+        resolved.style.italic = o.style.italic;
+    if (o.fields & CUI_TEXT_DEFAULT_MONOSPACE)
+        resolved.style.monospace = o.style.monospace;
+    if (o.fields & CUI_TEXT_DEFAULT_LETTER_SPACING)
+        resolved.style.letter_spacing = o.style.letter_spacing;
+    if (o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT)
+        resolved.line_height = o.line_height;
+    ui->text_defaults[ui->depth - 1] = resolved;
+    return true;
+}
+cui_text_defaults_v2 cui_get_text_defaults_v2(const cui_context *ui) {
     return cui_core_text_defaults_available(ui) ? ui->text_defaults[ui->depth - 1]
-                                                : (cui_text_defaults){0};
+                                                : (cui_text_defaults_v2){0};
 }
 static cui_str cui_core_copy_string(cui_context *ui, cui_str s) {
     if (!s.length)

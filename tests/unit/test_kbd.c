@@ -425,8 +425,14 @@ static void resolved_hint(void) {
     CHECK(cui_begin_frame(ui, 320, 160, .016f));
     cui_begin_box(ui, 11, (cui_box){.row = true});
     cui_color tint = {18, 50, 90, 255};
-    CHECK(cui_set_text_defaults(
-        ui, (cui_text_defaults){.font_size = 26, .color = tint, .custom_color = true}));
+    CHECK(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR |
+                                             CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                             CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                   .font_size = 26,
+                                   .line_height = 33,
+                                   .style = {.family = 12, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                                   .color = tint}));
     CHECK(cui_kbd_binding_stroke(source, queries[0], &output));
     CHECK(cui_kbd_ex(ui, 12, &theme, output, (cui_kbd_options){.plain = true}));
     key[0] = 'x'; /* Host bytes can change after submission. */
@@ -441,6 +447,11 @@ static void resolved_hint(void) {
             continue;
         bool first = count++ == 0;
         CHECK(text->font_size == (first ? 26 : theme.font_size * .75f));
+        CHECK(text->text_style.family == (first ? 12u : 0u));
+        CHECK(text->text_style.weight ==
+              (first ? CUI_TEXT_WEIGHT_SEMIBOLD : CUI_TEXT_WEIGHT_NORMAL));
+        if (first)
+            CHECK(text->bounds.h == 33);
         CHECK(text->text.length == 7 && !memcmp(text->text.data, first ? "Shift+K" : "Shift+X", 7));
         CHECK(!memcmp(&text->color, first ? &tint : &theme.muted, sizeof tint));
     }

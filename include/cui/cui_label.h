@@ -27,7 +27,8 @@ typedef struct {
 bool cui_label_prepare(const cui_theme *, cui_label_options, char *text, size_t text_capacity,
                        cui_text_color_span *spans, size_t span_capacity, cui_label_prepared *);
 /* Copies prepared display bytes into frame storage. No retained secret text.
- * Absent a scoped size, zero line height uses 20 logical px. */
+ * Default-valued style fields inherit the active typography defaults. A zero
+ * line height uses the scoped height, or natural with scoped size, or 20 px. */
 bool cui_label_source(cui_context *, const cui_theme *, cui_label_options);
 #ifdef __cplusplus
 }

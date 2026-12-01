@@ -390,9 +390,9 @@ API: `cui_image`. [Public header](../include/cui/cui_media.h); [guide](MEDIA.md)
 
 **Interaction:** Presentation only; shortcut dispatch belongs to the application.
 
-**Usage:** Submit typed single-stroke hints with Unicode first-scalar uppercase or supply a literal. Read the first stroke of a resolved host binding in C. Plain typed hints inherit scoped size and solid color. Style a keycap's width, wrapping, typography and text paint in immediate C or through the optional retained API.
+**Usage:** Submit typed single-stroke hints with Unicode first-scalar uppercase or supply a literal. Read the first stroke of a resolved host binding in C. Plain typed hints inherit scoped typography and solid color. Style a keycap's width, wrapping, typography and text paint in immediate C or through the optional retained API.
 
-API: `cui_kbd`, `cui_kbd_format`, `cui_kbd_ex`, `cui_kbd_format_stroke`, `cui_kbd_styled`, `cui_kbd_label_styled`. [Public header](../include/cui/cui_content.h) · [Typed hints](../include/cui/cui_kbd.h) · [Guide](KBD.md)
+API: `cui_kbd`, `cui_kbd_format`, `cui_kbd_ex`, `cui_kbd_format_stroke`, `cui_kbd_styled`, `cui_kbd_label_styled`, `cui_set_text_defaults_v2`. [Public header](../include/cui/cui_content.h) · [Typed hints](../include/cui/cui_kbd.h) · [Guide](KBD.md)
 
 ## Label
 
@@ -402,9 +402,9 @@ API: `cui_kbd`, `cui_kbd_format`, `cui_kbd_ex`, `cui_kbd_format_stroke`, `cui_kb
 
 **Interaction:** Optional semantic control association; presentation has no action callback.
 
-**Usage:** Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes can share scoped size and solid color with an Icon. Native C and retained SDL apps can opt into missing-glyph placeholders with bidi text.
+**Usage:** Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes inherit scoped typography. Label and Icon can share size and solid color. Native C and retained SDL apps can opt into missing-glyph placeholders with bidi text.
 
-API: `cui_label`, `cui_label_source`, `cui_label_prepare`. [Public header](../include/cui/cui_components.h); [guide](COMPONENTS.md); [guide](TYPOGRAPHY.md); [guide](LABEL.md).
+API: `cui_label`, `cui_label_source`, `cui_label_prepare`, `cui_set_text_defaults_v2`. [Public header](../include/cui/cui_components.h); [guide](COMPONENTS.md); [guide](TYPOGRAPHY.md); [guide](LABEL.md).
 
 ## Marker
 

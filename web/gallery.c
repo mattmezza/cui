@@ -7349,8 +7349,15 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                         .stops = stops,
                                                         .stop_count = 2});
         } else {
-            cui_text_ex(ui, cui_string("WiiW: Build with CUI"), typography_size, t.text,
-                        typography_size * 1.25f, typography_style);
+            cui_set_text_defaults_v2(
+                ui, (cui_text_defaults_v2){
+                        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+                                  CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
+                                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                        .font_size = typography_size,
+                        .line_height = typography_size * 1.25f,
+                        .style = typography_style});
+            cui_label(ui, &t, cui_string("WiiW: Build with CUI"));
         }
         cui_end_box(ui);
 

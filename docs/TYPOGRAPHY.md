@@ -70,8 +70,58 @@ the current box's refinements. Core copies the values during submission,
 including for nested absolute boxes and portals, and closing the box restores
 the surrounding defaults. Use `cui_get_text_defaults` to opt a custom component
 into the same behavior. The setter accepts finite logical sizes from 0 to 4096.
-Explicit `cui_text` calls take their arguments directly. Font families, weights
-and gradients remain explicit.
+Explicit `cui_text` calls take their arguments directly.
+
+## Share typography with a box
+
+Use `cui_set_text_defaults_v2` to set a font family, weight, italic or
+monospace mode, letter spacing, or line height on the same scope. Include
+each field you set in `fields`. This allows a child box to override weight
+while inheriting family and line height from its parent.
+
+```c
+cui_begin_box(ui, heading_id, (cui_box){.width = -1, .gap = 8});
+bool styled = cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = heading_family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    .font_size = 24, .line_height = 32
+});
+(void)styled;
+cui_label(ui, &theme, cui_string("Recent projects"));
+
+cui_begin_box(ui, note_id, (cui_box){.width = -1});
+bool regular = cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_WEIGHT,
+    .style = {.weight = CUI_TEXT_WEIGHT_NORMAL}
+});
+(void)regular;
+cui_label(ui, &theme, cui_string("Updated just now"));
+cui_end_box(ui);
+cui_end_box(ui);
+```
+
+Register `heading_family` with the host font provider before the frame.
+Check the setter's result when constructing a scope from application input.
+Family zero selects the default family. A listed zero font size restores
+the component's default size. A listed zero line height selects the natural
+height. A listed false italic or monospace value resets that style. The
+setter copies the values and replaces this box's refinements. An omitted
+field inherits from the parent, and an empty descriptor restores the parent.
+Use the older size-and-color setter to change just those two properties
+without discarding other style refinements on the same box.
+
+Both Label APIs and plain typed Kbd hints use the full scope. Rich Label
+options override the corresponding inherited defaults when they supply
+nonzero size, line height, family, weight or tracking, or enable italic or
+monospace. For a local reset to regular or natural style, use a nested scope.
+A rich label keeps its secondary and highlight colors. Nonzero tracking
+requires a provider with the letter-spacing capability. Independently
+painted gradients use the explicit text paint APIs.
+[Letter spacing](LETTER_SPACING.md) · [Gradient text](TEXT_GRADIENT.md)
+
+The Theme gallery's regular typography sample uses this scope on a Label.
+The text-family choices there are mapped by the Canvas host.
 
 ### Share defaults in a retained UI
 

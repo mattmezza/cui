@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui_components.h"
 #include "cui/cui_label.h"
 #include <assert.h>
+#include <math.h>
 #include <string.h>
 static cui_theme theme;
 static char text[256];
@@ -168,6 +170,128 @@ static void wrapping(void) {
     assert(list.count == 1 && list.commands[0].text.length == 8);
     cui_destroy(ui);
 }
+static cui_size scoped_measure(void *user, cui_str value, float size, cui_text_style style) {
+    (void)user;
+    float advance = size * .5f + style.family + style.weight;
+    return (cui_size){value.length * advance, 12};
+}
+
+static const cui_draw_command *scoped_text(cui_draw_list draw, const char *name) {
+    size_t length = strlen(name);
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *c = &draw.commands[i];
+        if (c->type == CUI_DRAW_TEXT && c->text.length == length &&
+            !memcmp(c->text.data, name, length))
+            return c;
+    }
+    assert(!"Missing text command");
+    return NULL;
+}
+
+static void typography_scope(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = scoped_measure});
+    assert(ui);
+    cui_text_defaults_v2 defaults = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR | CUI_TEXT_DEFAULT_FAMILY |
+                  CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 24,
+        .line_height = 34,
+        .style = {.family = 4, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+        .color = theme.info,
+    };
+    assert(!cui_set_text_defaults_v2(ui, defaults));
+    assert(cui_begin_frame(ui, 460, 420, 0));
+    assert(!cui_set_text_defaults_v2(ui, defaults));
+    cui_begin_box(ui, 110, (cui_box){.width = 450});
+    assert(cui_set_text_defaults_v2(ui, defaults));
+    assert(!cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){.fields = UINT32_MAX}));
+    assert(!cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_LINE_HEIGHT, .line_height = NAN}));
+    assert(!cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_WEIGHT,
+                                   .style = {.weight = (cui_text_weight)9}}));
+    assert(!cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_LETTER_SPACING,
+                                   .style = {.letter_spacing = .5f}}));
+    assert(cui_get_text_defaults_v2(ui).fields == defaults.fields);
+    defaults.style.family = 9;
+    cui_label(ui, &theme, cui_string("Parent"));
+
+    cui_begin_box(ui, 111, (cui_box){.width = -1});
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC,
+                                   .style = {.weight = CUI_TEXT_WEIGHT_BOLD}}));
+    /* Legacy setters change size and foreground on this box only. */
+    assert(cui_set_text_defaults(ui, (cui_text_defaults){.font_size = 20}));
+    assert(cui_get_text_defaults(ui).custom_color);
+    assert(cui_get_text_defaults_v2(ui).style.family == 4 &&
+           cui_get_text_defaults_v2(ui).style.weight == CUI_TEXT_WEIGHT_BOLD &&
+           !cui_get_text_defaults_v2(ui).style.italic);
+    cui_label(ui, &theme, cui_string("Child"));
+    assert(cui_label_source(
+        ui, &theme,
+        (cui_label_options){.primary = cui_string("Status"),
+                            .secondary = cui_string("Ready"),
+                            .has_secondary = true,
+                            .no_wrap = true,
+                            .style = {.weight = CUI_TEXT_WEIGHT_MEDIUM, .monospace = true},
+                            .line_height = 30,
+                            .semantic_id = 115}));
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
+                                             CUI_TEXT_DEFAULT_LINE_HEIGHT}));
+    cui_label(ui, &theme, cui_string("Reset"));
+    cui_text(ui, cui_string("Explicit"), 14, theme.danger);
+    cui_end_box(ui);
+
+    cui_begin_absolute_box(ui, 112, (cui_box){0}, (cui_rect){180, 20, 160, 50});
+    assert(cui_get_text_defaults_v2(ui).style.family == 4);
+    cui_end_box(ui);
+    cui_begin_portal(ui, 113, (cui_box){0}, (cui_rect){190, 180, 160, 50}, 1);
+    assert(cui_get_text_defaults_v2(ui).line_height == 34);
+    cui_label(ui, &theme, cui_string("Portal"));
+    cui_end_box(ui);
+    cui_label(ui, &theme, cui_string("Sibling"));
+    cui_end_box(ui);
+    cui_begin_box(ui, 114, (cui_box){0});
+    assert(cui_get_text_defaults_v2(ui).fields == 0);
+    cui_label(ui, &theme, cui_string("Unscoped"));
+    cui_end_box(ui);
+
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(!cui_get_text_defaults_v2(ui).fields && cui_last_error(ui) == CUI_OK);
+    const char *same[] = {"Parent", "Portal", "Sibling"};
+    for (size_t i = 0; i < sizeof same / sizeof same[0]; ++i) {
+        const cui_draw_command *c = scoped_text(draw, same[i]);
+        assert(c->text_style.family == 4 && c->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD &&
+               c->text_style.italic);
+        assert(c->font_size == 24 && c->bounds.h == 34 && c->bounds.w == c->text.length * 18);
+        equal_color(c->color, theme.info);
+    }
+    const cui_draw_command *child = scoped_text(draw, "Child");
+    assert(child->font_size == 20 && child->bounds.w == 85 && child->bounds.h == 34);
+    assert(child->text_style.family == 4 && child->text_style.weight == CUI_TEXT_WEIGHT_BOLD &&
+           !child->text_style.italic);
+    const cui_draw_command *rich = scoped_text(draw, "Status Ready");
+    assert(rich->text_style.family == 4 && rich->text_style.weight == CUI_TEXT_WEIGHT_MEDIUM &&
+           rich->text_style.monospace && !rich->text_style.italic);
+    assert(rich->bounds.h == 30 && rich->text_color_count == 2);
+    equal_color(rich->text_colors[0].color, theme.info);
+    equal_color(rich->text_colors[1].color, theme.muted);
+    const cui_draw_command *reset = scoped_text(draw, "Reset");
+    assert(reset->font_size == theme.font_size && reset->bounds.h == 12 &&
+           reset->text_style.family == 0 && reset->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+    const cui_draw_command *explicit = scoped_text(draw, "Explicit");
+    assert(explicit->font_size == 14 && explicit->text_style.family == 0 &&
+           explicit->text_style.weight == CUI_TEXT_WEIGHT_NORMAL);
+    equal_color(explicit->color, theme.danger);
+    const cui_draw_command *unscoped = scoped_text(draw, "Unscoped");
+    assert(unscoped->font_size == theme.font_size && unscoped->text_style.family == 0 &&
+           unscoped->text_style.weight == CUI_TEXT_WEIGHT_NORMAL);
+    equal_color(unscoped->color, theme.text);
+    cui_destroy(ui);
+}
+
 int main(void) {
     theme = (cui_theme){.text = {1, 0, 0, 255},
                         .muted = {2, 0, 0, 255},
@@ -256,5 +380,6 @@ int main(void) {
     cui_destroy(ui);
     wrapping();
     caller_foreground();
+    typography_scope();
     return 0;
 }

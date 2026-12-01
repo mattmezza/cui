@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../../src/core/cui_text_paint_internal.h"
+#include "cui/cui_components.h"
 #include "cui/cui_software.h"
 #include "cui/cui_textarea.h"
 #include "cui/cui_typography.h"
@@ -145,6 +146,34 @@ static void wrapping(cui_font *font) {
     (void)cui_end_frame(ui);
     cui_destroy(ui);
 }
+static void scoped_label(cui_font *font) {
+    cui_context *ui = cui_create(config(font));
+    assert(ui && cui_begin_frame(ui, 400, 200, 0));
+    const cui_theme theme = cui_theme_light();
+    cui_str label = cui_string("AB");
+    cui_begin_box(ui, 90, (cui_box){.width = -1});
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_LETTER_SPACING |
+                                             CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                   .style = {.letter_spacing = 3},
+                                   .line_height = 24}));
+    cui_label(ui, &theme, label);
+    cui_begin_box(ui, 91, (cui_box){.width = -1});
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_LETTER_SPACING}));
+    cui_label(ui, &theme, label);
+    cui_end_box(ui);
+    cui_end_box(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && draw.count == 2);
+    const cui_draw_command *tracked = &draw.commands[0], *natural = &draw.commands[1];
+    assert(tracked->type == CUI_DRAW_TEXT && natural->type == CUI_DRAW_TEXT);
+    assert(tracked->text_style.letter_spacing == 3 && !natural->text_style.letter_spacing);
+    assert(tracked->bounds.h == 24 && natural->bounds.h == 24);
+    assert(fabsf(tracked->bounds.w - natural->bounds.w - 3) < .02f);
+    cui_destroy(ui);
+}
+
 /* The same frame queries both tracking values: retained row geometry must
  * not reuse the first style's cached shape. No edit revision changes. */
 static void retained(cui_font *font) {
@@ -268,6 +297,7 @@ int main(int argc, char **argv) {
     assert(sentinel == (void *)1);
     unsupported(font);
     wrapping(font);
+    scoped_label(font);
     retained(font);
     pixels(font);
     cui_font_close(font);

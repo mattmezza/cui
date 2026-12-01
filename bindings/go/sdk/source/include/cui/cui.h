@@ -830,6 +830,32 @@ typedef struct {
 bool cui_set_text_defaults(cui_context *, cui_text_defaults);
 /* Returns the resolved defaults or zero when no valid submission box is open. */
 cui_text_defaults cui_get_text_defaults(const cui_context *);
+/* Box-scoped refinements for style-aware components. A listed field overrides
+ * the parent, including family zero, regular weight, false, natural tracking
+ * and natural line height. Unlisted fields inherit. A listed zero font size
+ * lets the component pick its own size. The tint may be transparent. */
+enum {
+    CUI_TEXT_DEFAULT_FONT_SIZE = 1u << 0,
+    CUI_TEXT_DEFAULT_COLOR = 1u << 1,
+    CUI_TEXT_DEFAULT_FAMILY = 1u << 2,
+    CUI_TEXT_DEFAULT_WEIGHT = 1u << 3,
+    CUI_TEXT_DEFAULT_ITALIC = 1u << 4,
+    CUI_TEXT_DEFAULT_MONOSPACE = 1u << 5,
+    CUI_TEXT_DEFAULT_LETTER_SPACING = 1u << 6,
+    CUI_TEXT_DEFAULT_LINE_HEIGHT = 1u << 7
+};
+typedef struct {
+    uint32_t fields;
+    float font_size, line_height;
+    cui_text_style style;
+    cui_color color;
+} cui_text_defaults_v2;
+/* Replaces this box's refinements, copied by value. Invalid fields, sizes
+ * outside [0,4096], line height outside [0,65535], and unsupported tracking
+ * leave the scope unchanged. The v1 setter only adjusts size and color. */
+bool cui_set_text_defaults_v2(cui_context *, cui_text_defaults_v2);
+/* Returns the resolved fields or zero outside a valid submission box. */
+cui_text_defaults_v2 cui_get_text_defaults_v2(const cui_context *);
 void cui_text(cui_context *ui, cui_str text, float font_size, cui_color color);
 /* Explicit logical line height; zero selects the measured natural line height. */
 void cui_text_with_line_height(cui_context *, cui_str, float font_size, cui_color,

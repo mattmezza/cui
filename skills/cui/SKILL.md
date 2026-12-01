@@ -668,6 +668,12 @@ height and finite `style.letter_spacing`. Check
 nonzero value.
 See `docs/TYPOGRAPHY_TOKENS.md` at the matching revision.
 
+Use `cui_set_text_defaults_v2` on an open box so ordinary and rich Labels
+and plain typed Kbd hints inherit field-specific typography. Set each
+override bit in `fields`. An explicit zero weight or line height resets
+that property to regular weight or natural height. Retained box defaults
+cover size and foreground. See `docs/TYPOGRAPHY.md`.
+
 Input, Textarea and Editor default to Ctrl/Command+A, Ctrl/Alt+Left/Right word
 movement, Home/End and Shift selection. Immediate C can consume a targeted key
 before submitting the field. Retained C uses

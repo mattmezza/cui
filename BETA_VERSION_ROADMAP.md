@@ -243,6 +243,12 @@ headless checks exercise a tracked heading through wide, narrow and wide
 layouts. The same token carries font family, weight and line height.
 [Typography tokens](docs/TYPOGRAPHY_TOKENS.md#add-tracking-to-a-typography-role)
 
+Box-scoped C typography now lets child boxes override individual style
+fields. Ordinary and rich Labels and plain typed Kbd hints inherit family,
+weight and line height. Native tests exercise nested resets, explicit text,
+rich label colors and tracked glyph advances. Editable controls and retained
+typography scopes remain open.
+[Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box)
 
 | Work | Landed evidence / next requirement |
 | --- | --- |

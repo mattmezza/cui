@@ -1277,7 +1277,7 @@ cui_kbd_stroke first;
 if (cui_kbd_binding_stroke(binding_source,
         (cui_kbd_binding_query){.action = refresh_action}, &first))
     cui_kbd_ex(ui, hint_id, &theme, first, (cui_kbd_options){0});`,
- Theme:'cui_theme theme = cui_theme_dark();\ncui_button(ui, id, &theme,\n    cui_string("Primary action"), false);',
+ Theme:'cui_theme theme = cui_theme_dark();\ncui_begin_box(ui, id, (cui_box){.width = -1});\ncui_set_text_defaults_v2(ui, (cui_text_defaults_v2){\n    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |\n              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,\n    .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},\n    .font_size = 24, .line_height = 32});\ncui_label(ui, &theme, cui_string("Build with CUI"));\ncui_end_box(ui);',
  Image:'cui_image(ui, id, &state, source, loader, user, options);\n/* The host loader supplies borrowed RGBA8 frames. */',
  Attachment:'cui_attachment_child labels[] = {\n  {.kind = CUI_ATTACHMENT_TITLE, .text = cui_string("Workspace delivery review.pdf")},\n  {.kind = CUI_ATTACHMENT_DESCRIPTION, .text = cui_string("PDF document · 12.8 MB")},\n};\noptions = cui_attachment_options_default();\noptions.name = cui_string("Delivery review");\noptions.model.width = 240;\noptions.children = labels;\noptions.child_count = sizeof labels / sizeof *labels;\ncui_attachment_with_metadata(ui, id, &theme, &state, options,\n                             (cui_attachment_metadata_style){0});',
  DescriptionList:'cui_description_list(ui, id, &theme, items, count, options);',

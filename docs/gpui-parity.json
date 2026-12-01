@@ -2558,7 +2558,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Typed single-stroke hints are available in immediate C, retained C and all five language bindings. Retained C and all five language bindings offer optional width constraints, wrapping, padding, border, rounding, typography and solid or block-linear text paint. The C binding lookup accepts a host resolver; application action identity, context predicates, focus history and dispatch remain host responsibilities. Plain hints inherit scoped size and solid color; further inheritance is open."
+        "Typed single-stroke hints are available in immediate C, retained C and all five language bindings. Retained C and all five language bindings offer optional width constraints, wrapping, padding, border, rounding, typography and solid or block-linear text paint. The C binding lookup accepts a host resolver; application action identity, context predicates, focus history and dispatch remain host responsibilities. In immediate C, plain typed hints inherit scoped typography and solid color. The retained box-level scope covers size and solid color."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2702,7 +2702,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Secondary text, Unicode lowercase highlighting, scalar masking, control association, copied colored wrapping and left/center/right alignment have scoped tests. Immediate and retained Label use box-scoped size and foreground when supplied. Full inherited typography and platform visual acceptance remain open."
+        "Secondary text, Unicode lowercase highlighting, scalar masking, control association, copied colored wrapping and left/center/right alignment have scoped tests. Immediate plain and rich Labels support scoped family, weight, italic, monospace, letter spacing and line height in addition to size and foreground. Retained authors can scope size and foreground. Broader platform visual acceptance remains open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,

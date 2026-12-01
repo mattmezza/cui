@@ -97,6 +97,15 @@ preflight failures. With `CUI_TEST_WRAP_RENDERER` it additionally renders colore
 wrapped text through the real software font renderer and verifies a copied draw
 snapshot after frame invalidation.
 
+## Inherit typography from the container
+
+Ordinary and rich Labels inherit the current box's size, solid foreground,
+family, weight, italic, monospace, tracking and line height. Rich Labels can
+refine those defaults with their own presentation options and keep the
+secondary and highlight colors. Set a nested box's fields explicitly to
+restore regular weight or the natural line height.
+[Scoped typography](TYPOGRAPHY.md#share-typography-with-a-box)
+
 ## Pinned Unicode provenance
 
 Generated tables in `src/components/cui_label.c` derive from official Unicode 17:

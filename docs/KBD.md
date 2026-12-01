@@ -57,9 +57,10 @@ Zero options draw the source-shaped muted pill: muted foreground/background,
 12-unit text at16-unit rem, horizontal padding4, vertical padding2, minimum
 width20 and half theme radius. Outline adds a1-unit border and uses the theme
 background. `plain=true` wins over outline and renders text using the enclosing
-box's scoped size and solid color, falling back to the theme per field. Plain
-hints have no pill padding, border or minimum width. CUI maps rem to
+box's scoped typography and solid color, falling back to the theme per field.
+Plain hints have no pill padding, border or minimum width. CUI maps rem to
 `theme.font_size/16`; the font must be finite(0,512], radius finite/nonnegative.
+[Share typography with a box](TYPOGRAPHY.md#share-typography-with-a-box)
 
 Hints are noninteractive LABEL semantics, excluded from tab traversal. The
 accessible name defaults to formatted text; an explicit name overrides it.

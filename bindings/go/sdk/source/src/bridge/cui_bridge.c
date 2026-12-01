@@ -593,7 +593,7 @@ struct bridge_data_table_owned {
     cui_bridge_data_table_window_request_v1 window_view, window_claim;
     uint64_t page_id;
     bridge_data_table_owned *next_load_more;
-    uint32_t load_more_threshold;
+    uint32_t load_more_threshold, window_need_begin, window_need_end;
     bool load_more_enabled, load_more_staged, interaction_capture, column_event_capture;
     bool selection_set_capture, row_header_event_capture, loading, keyed, windowed, window_paused;
 };
@@ -5440,6 +5440,8 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
         next->row_header_event_capture = old->row_header_event_capture;
         if (preserve)
             bridge_data_table_restore(node, next, reset, response);
+        if (response)
+            cui_table_copy_window_focus_internal(next->model, old->model);
         bridge_data_table_restore_selection(old, next, preserve_columns && !reset, response);
         if (preserve_columns) {
             next->groups = old->groups;
@@ -5842,6 +5844,7 @@ cui_bridge_status cui_bridge_data_table_set_loading_v1(cui_bridge_app *app, cui_
     bridge_data_table_clear_load_more(table);
     bridge_data_table_clear_window_demand(table);
     if (table->loading) {
+        cui_table_cancel_window_focus_v1(table->model);
         table->state.resizing = 0;
         table->state.dragging = 0;
         table->state.drag_active = false;
@@ -6320,11 +6323,7 @@ static bool bridge_data_table_window_ready(const cui_bridge_app *app,
 
 static bool bridge_data_table_window_covers(const bridge_data_table_owned *table, uint32_t first,
                                             uint32_t count) {
-    const cui_bridge_data_table_window_request_v1 *view = &table->window_view;
-    uint32_t visible_end = view->visible_end;
-    if (visible_end - view->visible_begin > table->row_capacity)
-        visible_end = view->visible_begin + table->row_capacity;
-    return first <= view->visible_begin && first + count >= visible_end;
+    return first <= table->window_need_begin && first + count >= table->window_need_end;
 }
 
 cui_bridge_status cui_bridge_data_table_reveal_index_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -6343,7 +6342,10 @@ cui_bridge_status cui_bridge_data_table_reveal_index_v1(cui_bridge_app *app, cui
     float offset = cui_table_viewport(table->model, (float)index * options.row_height, height,
                                       options.row_height, 0)
                        .scroll;
-    if (offset != table->state.scroll_y) {
+    size_t pending;
+    if (offset != table->state.scroll_y ||
+        cui_table_window_focus_index_v1(table->model, &pending)) {
+        cui_table_cancel_window_focus_v1(table->model);
         table->state.scroll_y = offset;
         table->state.scrollbar.dragging_y = false;
         bridge_data_table_clear_window_demand(table);
@@ -9672,6 +9674,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
     if (node->disabled && node->data_table) {
         bridge_data_table_clear_load_more(node->data_table);
         bridge_data_table_clear_window_demand(node->data_table);
+        cui_table_cancel_window_focus_v1(node->data_table->model);
     }
     return CUI_BRIDGE_OK;
 }
@@ -17494,24 +17497,45 @@ static void bridge_data_table_column_move(void *user, const cui_table_column_mov
             .value.move = {(uint32_t)change->previous_index, (uint32_t)change->index}});
 }
 
-static void bridge_data_table_observe_window(cui_bridge_app *app, bridge_data_table_owned *table,
-                                             cui_table_view rows) {
+static bool bridge_data_table_focused_row(cui_bridge_app *app, cui_id id,
+                                          bridge_data_table_owned *table, size_t *index) {
+    const cui_id row = table->state.cursor_row;
+    const cui_id focus = cui_focused(app->ui);
+    return row &&
+           (focus == cui_table_row_header_id(id, row) ||
+            focus == cui_table_cell_id(id, row, table->state.cursor_column)) &&
+           cui_table_row_index(table->model, row, index);
+}
+
+static void bridge_data_table_observe_window(cui_bridge_app *app, cui_id id,
+                                             bridge_data_table_owned *table, cui_table_view rows) {
     uint64_t frame = cui_frame_sequence(app->ui);
     if (!frame)
         return;
     if (table->window_view.frame != frame && !bridge_data_table_window_ready(app, table))
         bridge_data_table_clear_window_demand(table);
-    if (rows.begin != table->window_view.visible_begin ||
-        rows.end != table->window_view.visible_end)
-        table->window_paused = false;
-
     uint32_t total = (uint32_t)cui_table_rows(table->model);
     uint32_t count = total < table->row_capacity ? total : table->row_capacity;
     uint32_t visible = (uint32_t)(rows.end - rows.begin);
     uint32_t margin = count > visible ? (count - visible) / 2 : 0;
     uint32_t first = rows.begin > margin ? (uint32_t)rows.begin - margin : 0;
+    uint32_t needed = visible < count ? visible : count;
+    uint32_t need_begin = (uint32_t)rows.begin;
+    size_t focus;
+    if (needed && count < visible &&
+        (cui_table_window_focus_index_v1(table->model, &focus) ||
+         bridge_data_table_focused_row(app, id, table, &focus)) &&
+        focus >= rows.begin + count && focus < rows.end) {
+        need_begin = (uint32_t)focus + 1 - count;
+        first = need_begin;
+    }
     if (first > total - count)
         first = total - count;
+    if (rows.begin != table->window_view.visible_begin ||
+        rows.end != table->window_view.visible_end || need_begin != table->window_need_begin)
+        table->window_paused = false;
+    table->window_need_begin = need_begin;
+    table->window_need_end = need_begin + needed;
     table->window_view = (cui_bridge_data_table_window_request_v1){
         .frame = frame,
         .logical_count = total,
@@ -17638,7 +17662,7 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
         if (options.disabled || options.loading)
             bridge_data_table_clear_window_demand(table);
         else
-            bridge_data_table_observe_window(app, table, result.rows);
+            bridge_data_table_observe_window(app, node->id, table, result.rows);
     }
     table->viewport_width = options.width;
     table->viewport_height = options.height;

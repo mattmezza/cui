@@ -1249,7 +1249,8 @@ the exact size of `cui_bridge_data_table_window_request_v1`. A request
 contains the zero-based offset `first`, `count`, a unique `id` and the
 visible half-open interval `[visible_begin, visible_end)`. CUI includes
 nearby rows when capacity allows. If the visible interval is taller than
-capacity, CUI requests its leading rows. `CUI_BRIDGE_EMPTY` means there is
+capacity, CUI requests the leading rows and shifts the range when needed
+to include a current or pending keyboard destination. `CUI_BRIDGE_EMPTY` means there is
 no demand to claim. Use `cui_bridge_data_table_reveal_index_v1` between
 steps for jumps or deep links.
 
@@ -1281,9 +1282,10 @@ keys stable within the result set. CUI copies the data before returning.
 CUI preserves the vertical offset and applied keyed selection when a new
 window evicts the previous one. Loaded keyed cells keep their ordinary
 input and notification APIs. Reads and bounds queries for unloaded positions
-return `CUI_BRIDGE_EMPTY`. Keyboard navigation and Shift selection operate
-on loaded data. Use the scroll position or app navigation to visit unloaded
-ranges.
+return `CUI_BRIDGE_EMPTY`. [Plain row navigation](TABLE.md#reach-unloaded-rows-from-the-keyboard)
+can scroll into a missing range. Delivery moves focus to the real row
+without selecting it or replaying activation. Shift selection still requires
+loaded data throughout the range.
 
 An allocation or payload error preserves the current rows and the claim.
 A successful scroll beyond a claimed range, a changed programmatic jump,
@@ -1291,7 +1293,7 @@ a disabled or loading table, an omitted or failed step, or source
 replacement can retire a pending claim. Discard `CUI_BRIDGE_STALE_HANDLE`.
 Use `cui_bridge_data_table_cancel_window_v1` with `retry=1` to make another
 claim for the current viewport, or `retry=0` to wait for a new visible
-range. Cancellation retires the logical request. The application owns I/O
+range or keyboard destination. Cancellation retires the logical request. The application owns I/O
 and transport cancellation. Use a new indexed source when the total or sort
 order changes. This clears selection and returns the viewport to the top.
 Use dense page appends for a server cursor that only advances forward.
@@ -1299,7 +1301,8 @@ Language builders currently expose dense snapshots and page appends.
 
 Build and run the [offline inbox](../bindings/bridge/examples/data_table_window.c).
 Pass a path to a font on an SDL-enabled build to open its native window.
-Omit the argument for the headless replay.
+Deliver the initial rows, focus a cell and press End to request the
+bottom of the inbox. Omit the argument for the headless replay.
 
 ```sh
 cmake --build build --target bridge_data_table_window_example

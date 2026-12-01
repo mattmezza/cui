@@ -1242,7 +1242,8 @@ See `docs/RUST_BUILDERS.md` and
 `bindings/rust/examples/data_table_live.rs`.
 For a known logical count with a bounded borrowed window, immediate C can use
 `cui_table_bind_window_v1`. Fetch missing positions using the reported viewport.
-Only loaded rows expose actions and keyboard selection. See
+Prioritize `cui_table_window_focus_index_v1` after a keyboard seek.
+Delivery restores focus without selecting or activating a row. See
 `docs/TABLE.md#show-a-bounded-window-of-remote-rows`.
 Retained C uses `cui_bridge_data_table_set_window_source_v1`, then claims missing
 rows after a successful step and completes a copied range on the UI thread.

@@ -65,6 +65,13 @@ typedef struct {
  * old model active. A dense bind restores the original behavior. */
 cui_table_error cui_table_bind_window_v1(cui_table_model *, cui_table_row_window_v1,
                                          cui_table_column *, size_t columns);
+/* After submitting an indexed grid, report its pending keyboard focus
+ * destination. The copied index is zero-based; false leaves out untouched.
+ * Fetch a window containing that index. Arrival restores focus without
+ * selecting or activating the row. The model holds one pending grid focus.
+ * Cancel between frames when replacing the source without changing its count. */
+bool cui_table_window_focus_index_v1(const cui_table_model *, size_t *out);
+void cui_table_cancel_window_focus_v1(cui_table_model *);
 /* Number of logical rows, regardless of how many are loaded. */
 size_t cui_table_rows(const cui_table_model *);
 size_t cui_table_columns(const cui_table_model *);

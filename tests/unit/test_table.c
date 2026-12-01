@@ -401,6 +401,113 @@ static void sparse_row_window(void) {
     cui_destroy(ui);
     cui_table_destroy(model);
 }
+static void window_focus_at(cui_table_model *model, size_t expected) {
+    size_t index = SIZE_MAX;
+    assert(cui_table_window_focus_index_v1(model, &index) == (expected != SIZE_MAX));
+    assert(index == expected);
+}
+
+static void sparse_keyboard_focus(void) {
+    enum { total = 100000, first = 62001 };
+    cui_table_model *model = cui_table_create(3);
+    cui_context *ui = cui_create((cui_config){.max_elements = 128, .max_commands = 256});
+    assert(ui && model);
+    cui_table_column col = {.key = 20, .width = 120};
+    cui_table_row rows[] = {{.key = 41}, {0}, {.key = 43}};
+    const cui_table_row_window_v1 window = {rows, total, first, 3};
+    assert(cui_table_bind_window_v1(model, window, &col, 1) == CUI_TABLE_OK);
+    const cui_id grid = 10;
+    const cui_id start = cui_table_cell_id(grid, 41, 20);
+    const cui_id destination = cui_table_cell_id(grid, 42, 20);
+    cui_table_state state = {.row = 41, .scroll_y = (float)first * 32};
+    cui_table_options o = {.width = 200, .height = 160, .row_height = 32, .row_header = true};
+    scene(ui, model, &state, o);
+    cui_focus(ui, start);
+    key(ui, CUI_KEY_DOWN, 0);
+    key(ui, CUI_KEY_ENTER, 0);
+    cui_table_result result = scene(ui, model, &state, o);
+    window_focus_at(model, first + 1);
+    assert(cui_focused(ui) == grid);
+    assert(result.rows.begin == first + 1);
+    assert(!result.selection_changed && !result.activated_row && state.row == 41);
+    key(ui, CUI_KEY_ENTER, 0);
+    result = scene(ui, model, &state, o);
+    assert(cui_focused(ui) == grid && !result.activated_row);
+    window_focus_at(model, first + 1);
+
+    rows[1] = (cui_table_row){.key = 42};
+    assert(cui_table_bind_window_v1(model, window, &col, 1) == CUI_TABLE_OK);
+    key(ui, CUI_KEY_ENTER, 0);
+    result = scene(ui, model, &state, o);
+    assert(cui_focused(ui) == destination && state.cursor_row == 42 && state.row == 41);
+    assert(!result.selection_changed && !result.activated_row);
+    window_focus_at(model, SIZE_MAX);
+    key(ui, CUI_KEY_ENTER, 0);
+    result = scene(ui, model, &state, o);
+    assert(result.activated_row == 42 && result.selection_changed && state.row == 42);
+    key(ui, CUI_KEY_DOWN, 0);
+    result = scene(ui, model, &state, o);
+    assert(result.selection_changed && state.row == 43);
+
+    key(ui, CUI_KEY_END, 0);
+    result = scene(ui, model, &state, o);
+    assert(result.rows.end == total && cui_focused(ui) == grid && state.row == 43);
+    window_focus_at(model, total - 1);
+    key(ui, CUI_KEY_HOME, 0);
+    result = scene(ui, model, &state, o);
+    assert(result.rows.begin == 0 && !result.selection_changed && state.row == 43);
+    window_focus_at(model, 0);
+    key(ui, CUI_KEY_ESCAPE, 0);
+    result = scene(ui, model, &state, o);
+    assert(!result.selection_changed && state.row == 43);
+    window_focus_at(model, SIZE_MAX);
+
+    key(ui, CUI_KEY_DOWN, 0);
+    scene(ui, model, &state, o);
+    window_focus_at(model, 0);
+    cui_table_row disabled = {.key = 77, .disabled = true};
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){&disabled, total, 0, 1}, &col,
+                                    1) == CUI_TABLE_OK);
+    result = scene(ui, model, &state, o);
+    assert(!result.selection_changed && !result.activated_row && cui_focused(ui) == grid);
+    window_focus_at(model, SIZE_MAX);
+    key(ui, CUI_KEY_DOWN, 0);
+    scene(ui, model, &state, o);
+    window_focus_at(model, 1);
+    cui_focus(ui, 0);
+    scene(ui, model, &state, o);
+    window_focus_at(model, SIZE_MAX);
+    key(ui, CUI_KEY_TAB, 0);
+    scene(ui, model, &state, o);
+    assert(cui_focused(ui) == grid);
+    key(ui, CUI_KEY_END, 0);
+    scene(ui, model, &state, o);
+    window_focus_at(model, total - 1);
+    cui_table_cancel_window_focus_v1(model);
+    window_focus_at(model, SIZE_MAX);
+
+    assert(cui_table_bind_window_v1(model, window, &col, 1) == CUI_TABLE_OK);
+    state.scroll_y = (float)first * 32;
+    scene(ui, model, &state, o);
+    cui_focus(ui, cui_table_row_header_id(grid, 41));
+    key(ui, CUI_KEY_PAGEDOWN, 0);
+    scene(ui, model, &state, o);
+    const size_t page_index = first + 5;
+    window_focus_at(model, page_index);
+    const cui_table_row page = {.key = 45};
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){&page, total, page_index, 1},
+                                    &col, 1) == CUI_TABLE_OK);
+    result = scene(ui, model, &state, o);
+    assert(cui_focused(ui) == cui_table_row_header_id(grid, 45) && !result.selection_changed &&
+           !result.selection_mode_requested && state.row == 43);
+    key(ui, CUI_KEY_ENTER, 0);
+    result = scene(ui, model, &state, o);
+    assert(result.activated_row == 45 && result.selection_changed &&
+           result.selection_mode_requested && state.row == 45);
+    cui_destroy(ui);
+    cui_table_destroy(model);
+}
+
 static void events(void) {
     cui_table_model *m = cui_table_create(10);
     cui_table_row rows[] = {{1, {"One", 3}, false},
@@ -1326,6 +1433,7 @@ int main(void) {
     models();
     row_anchors();
     sparse_row_window();
+    sparse_keyboard_focus();
     spans();
     columns_and_loading();
     events();

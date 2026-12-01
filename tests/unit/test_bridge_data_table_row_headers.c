@@ -2833,6 +2833,72 @@ static void sparse_windows(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void sparse_window_keyboard_focus(void) {
+    fixture f = create(16);
+    enum { total = 100000, last = total - 1, first_key = 10, last_key = 9999 };
+    assert(cui_bridge_data_table_set_window_source_v1(f.app, f.table, columns, 3, total, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_selection_mode(f.app, f.table, CUI_TABLE_SELECT_ROW) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_data_table_window_request_v1 request, old, middle;
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK && request.first == 0 && request.count == 1);
+    const uint32_t first_keys[] = {first_key}, last_keys[] = {last_key};
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, request.id, 3, cells,
+                                                    first_keys, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_rect area;
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, 0, 0, &area) == CUI_BRIDGE_OK);
+    click(f, area, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    selected(f, first_key, 0);
+    cui_bridge_notification_v1 notice;
+    while (poll(f, full_mask, &notice) == CUI_BRIDGE_OK) {
+    }
+
+    key(f, CUI_BRIDGE_KEY_END);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    assert(cui_focused(f.app->ui) == f.id);
+    assert(claim_window(f, &old) == CUI_BRIDGE_OK && old.first == last && old.count == 1 &&
+           old.visible_begin < old.first && old.visible_end == total);
+    selected(f, first_key, 0);
+    empty(f);
+    key(f, CUI_BRIDGE_KEY_UP_ARROW);
+    step(f);
+    assert(claim_window(f, &middle) == CUI_BRIDGE_OK && middle.first == last - 1 &&
+           middle.id != old.id);
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, old.id, 3, cells, last_keys,
+                                                    1) == CUI_BRIDGE_STALE_HANDLE);
+    key(f, CUI_BRIDGE_KEY_END);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK && request.first == last &&
+           request.id != old.id && request.id != middle.id);
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, request.id, 3, cells, last_keys,
+                                                    1) == CUI_BRIDGE_OK);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    assert(cui_focused(f.app->ui) == cui_table_cell_id(f.id, last_key, 1));
+    assert(claim_window(f, &request) == CUI_BRIDGE_EMPTY);
+    selected(f, first_key, 0);
+    empty(f);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    selected(f, last_key, 0);
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION &&
+           notice.payload.data_table_interaction.value.selection.row == last_key);
+    assert(
+        poll(f, full_mask, &notice) == CUI_BRIDGE_OK && notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+        notice.payload.data_table_interaction.value.target.row == last_key &&
+        notice.payload.data_table_interaction.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 static void sparse_window_failed_or_omitted_step(void) {
     fixture f = create(1);
     const cui_bridge_node root = {f.app->root, f.app->nodes[f.app->root].generation};
@@ -2906,5 +2972,6 @@ int main(void) {
     live_cell_date_picker();
     live_cell_date_time_picker();
     sparse_windows();
+    sparse_window_keyboard_focus();
     sparse_window_failed_or_omitted_step();
 }

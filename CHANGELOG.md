@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Sparse DataTables in C can seek to unloaded rows with the keyboard.
+  Focus transfers to the keyed row when it arrives, preserving selection.
+
 - Retained C DataTable can request and copy bounded row windows for a known
   logical count of up to 100,000. The offline inbox demonstrates far jumps,
   delayed delivery, stale response rejection and retry.

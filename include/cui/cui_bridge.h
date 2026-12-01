@@ -1365,14 +1365,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_window_source_v1(
     cui_bridge_app *, cui_bridge_node table, const char *const *headers, uint32_t column_count,
     uint32_t logical_count, uint32_t resident_capacity);
 /* Scroll an indexed source to a zero-based logical position, clamped to
- * the last viewport. A changed position retires the old window request. */
+ * the last viewport. A changed offset or pending keyboard destination
+ * retires the old window request. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_reveal_index_v1(cui_bridge_app *,
                                                                        cui_bridge_node table,
                                                                        uint32_t index);
 /* Claim missing rows from the latest eligible successful step. The record
  * contains a buffered [first, first + count) and the original visible range.
- * At most one claim is current. EMPTY or error leaves out unchanged. Pass
- * the exact record size. An uncovered viewport retires an old claim. */
+ * A small window prioritizes the current or pending focused row. At most one
+ * claim is current. EMPTY or error leaves out unchanged. Pass the exact
+ * record size. A newly required range retires a claim that cannot cover it. */
 CUI_BRIDGE_API cui_bridge_status
 cui_bridge_data_table_claim_window_v1(cui_bridge_app *, cui_bridge_node table, uint32_t out_size,
                                       cui_bridge_data_table_window_request_v1 *out);
@@ -1385,9 +1387,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_complete_window_v1(
     cui_bridge_app *, cui_bridge_node table, uint64_t request_id, uint32_t column_count,
     const char *const *cells, const uint32_t *row_keys, uint32_t row_count);
 /* Retire the matching receipt. Retry=1 allows an immediate fresh claim;
- * retry=0 suppresses demand until the visible range changes. These calls
- * are owner-thread only. Request records can be copied to a worker. The
- * host owns transport and cancellation. */
+ * retry=0 suppresses demand until the visible or required range changes.
+ * These calls are owner-thread only. Request records can be copied to a
+ * worker. The host owns transport and cancellation. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cancel_window_v1(cui_bridge_app *,
                                                                         cui_bridge_node table,
                                                                         uint64_t request_id,

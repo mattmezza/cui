@@ -507,12 +507,31 @@ Represent a missing item within the window with a zeroed `cui_table_row`.
 Unloaded positions occupy the same vertical space as data rows and have no
 interactive or accessible row targets. Labels and render callbacks receive
 zero-based logical positions for loaded rows. Loaded rows keep their real
-keys, and applied selection survives eviction. Arrow and Page navigation
-operate on loaded enabled rows. A Shift selection spanning a hole or an
-evicted anchor leaves the applied selection intact. Use the scroll position
-or an app navigation control to reach an unloaded range. Near-end append
+keys, and applied selection survives eviction. A Shift selection spanning
+a hole or an evicted anchor leaves the applied selection intact. Near-end append
 `load_more` is for dense binds. A keyed row anchor requires a loaded row;
 retain the numeric scroll offset when the top position is unloaded.
+
+#### Reach unloaded rows from the keyboard
+
+From a body cell or row-number heading, plain Up, Down, PageUp and
+PageDown seek across holes and window edges. Home and End jump to the
+logical ends in Row mode and from a row-number heading. Cell and Column
+modes keep horizontal Home and End. A movement
+to an unloaded index scrolls it into view and leaves focus on the actual
+grid. Read `cui_table_window_focus_index_v1` after submission and prioritize
+that exact position when you fetch. The viewport's first visible row may
+be earlier, particularly at the end of the result set.
+
+Delivery transfers focus to the real cell or row-number heading on the
+next submission. Existing selection stays applied and Enter or Space
+pressed during the wait does not activate the arriving row. A new Enter
+or Space uses the ordinary activation and event records. Navigation that
+reaches a row already present uses ordinary selection policy. Escape
+cancels the pending destination. Focus leaving the grid, a disabled
+target, scrolling away, or changing the logical count can also cancel it.
+For a new source with the same count, call
+`cui_table_cancel_window_focus_v1` before rebinding.
 
 Retained C has a [copied window and request API](BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window).
 Language builders continue to use the dense snapshot and page-append APIs.

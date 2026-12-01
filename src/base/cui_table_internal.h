@@ -10,6 +10,9 @@ size_t cui_table_model_allocation_size_internal(size_t capacity);
 
 /* Skip unloaded positions within a logical half-open interval. */
 size_t cui_table_next_loaded_row_internal(const cui_table_model *, size_t begin, size_t end);
+/* Keep the focus request when an owned cache replaces its rows in the same source. */
+void cui_table_copy_window_focus_internal(cui_table_model *destination,
+                                          const cui_table_model *source);
 
 bool cui_table_column_padding_valid_internal(cui_border_edges);
 size_t cui_table_column_padding_allocation_size_internal(void);

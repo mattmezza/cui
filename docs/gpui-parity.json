@@ -12316,7 +12316,7 @@
             "tests/unit/test_table_events.c",
             "docs/TABLE.md#show-a-bounded-window-of-remote-rows"
           ],
-          "scope": "A borrowed C row window bounds descriptor storage and key indexing independently of the logical row count. The Styled table reserves unloaded height without publishing synthetic cells. Headless checks cover far-offset layout and logical indices, wheel input through unloaded space, actual-key activation and exact selection notices, stale targets, and atomic Shift selection across missing data. Full-range keyboard navigation and a gallery example remain open."
+          "scope": "A borrowed C row window bounds descriptor storage and key indexing independently of the logical row count. The Styled table reserves unloaded height without publishing synthetic cells. Headless checks cover far-offset layout and logical indices, wheel input through unloaded space, actual-key activation and exact selection notices, stale targets, and atomic Shift selection across missing data. Keyboard navigation seeks missing logical rows and silently hands focus to the loaded key. A gallery example remains open."
         },
         {
           "name": "retained C sparse row windows with copied range demand",
@@ -12327,7 +12327,7 @@
             "bindings/bridge/examples/data_table_window.c",
             "docs/BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window"
           ],
-          "scope": "Retained C claims missing ranges after an eligible successful frame and copies one window under the existing byte budget. It rejects obsolete responses and preserves the previous rows on failure. Restored keys retain applied selection and keyed child identity. Transport, full-range keyboard navigation, a gallery profile and foreign-language authoring are separate."
+          "scope": "Retained C claims missing ranges after an eligible successful frame and copies one window under the existing byte budget. It rejects obsolete responses and preserves the previous rows on failure. Restored keys retain applied selection and keyed child identity. Keyboard navigation prioritizes a pending or focused row when the cache is shorter than the viewport. Headless tests verify an exact tail seek, obsolete receipts and silent focus. Transport, a gallery profile and foreign-language authoring are separate."
         },
         {
           "name": "row-key viewport anchoring across caller-owned rebinds",

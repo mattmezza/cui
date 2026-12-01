@@ -14,5 +14,7 @@ float cui_core_inherited_width_limit(cui_context *);
  * query text metrics but must not issue UI mutations. The submitted fixed
  * height is a positive lower bound for the measured height. */
 typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+/* Copy data for sharing between a private layout hook and a paint hook. */
+void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
 bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
 #endif

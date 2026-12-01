@@ -694,9 +694,12 @@ rows with zero gap. A grow column whose width cap fits also resolves, as does
 a grow clipping ancestor inside a known, unclipped column when padding fits.
 During a width-only resize, Textarea resolves pointer
 selection against the displayed rows before reflowing. No-wrap Textarea reuses
-plain-text row measurements across width changes. If layout still needs
-to allocate width, Textarea visual rows and Command custom heights update on
-the following redraw. Width zero
+plain-text row measurements across width changes. For sibling allocation,
+`cui_textarea_reflow_v1` can wrap a growing plain-text field in the same
+frame with hidden bars. Keep its state and row array available through
+`cui_end_frame`; handle changes synchronously and check frame errors after
+layout. Legacy unresolved Textarea and Command custom heights can need a
+following redraw. Width zero
 rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and

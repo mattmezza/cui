@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui_multiline_events.h"
 #include "cui/cui_scroll.h"
 #include "cui/cui_textarea.h"
 #include <assert.h>
@@ -582,6 +583,225 @@ static void test_flexible_row_keeps_submitted_text(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+typedef struct {
+    cui_context *ui;
+    size_t calls;
+} reflow_observer;
+
+static void observe_reflow(void *user, const cui_component_text_event *event) {
+    reflow_observer *observer = user;
+    assert(cui_frame_is_submitting(observer->ui));
+    assert(event->event.kind == CUI_COMPONENT_EVENT_CHANGE && event->event.target == 10);
+    assert(event->after.revision != event->before.revision);
+    ++observer->calls;
+}
+
+static const cui_scrollbar_style reflow_hidden = {.visibility = CUI_SCROLLBAR_HIDDEN};
+static void begin_reflow_row(cui_context *ui) {
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    cui_begin_box(ui, 21, (cui_box){.width = 300, .fixed_width = true, .gap = 4});
+    cui_begin_box(ui, 20, (cui_box){.row = true, .width = 300, .fixed_width = true, .gap = 6});
+}
+static void end_reflow_row(cui_context *ui, float sibling_width) {
+    cui_begin_box(ui, 30, (cui_box){.width = sibling_width, .fixed_width = true});
+    cui_end_box(ui);
+    cui_end_box(ui);
+    cui_begin_box(ui, 31, (cui_box){.width = 100, .height = 12});
+    cui_end_box(ui);
+    cui_end_box(ui);
+    drawing = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static void test_opt_in_reflow(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    cui_theme theme = cui_theme_light();
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+    const cui_textarea_options options = {
+        .width = -1, .auto_grow = true, .scrollbar_style = &reflow_hidden};
+    cui_set_reduced_motion(ui, true);
+
+    const float siblings[] = {140, 40, 140};
+    for (size_t i = 0; i < sizeof siblings / sizeof siblings[0]; ++i) {
+        const size_t expected_rows = i == 1 ? 1 : 2;
+        const float expected_width = 300 - 6 - siblings[i] - 22;
+        if (i == 1) {
+            cui_focus(ui, 10);
+            assert(cui_edit_select(edit, 0, 20) == CUI_EDIT_OK);
+        }
+        begin_reflow_row(ui);
+        assert(cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                      (cui_component_text_handler){0})
+                   .control.error == CUI_TEXTAREA_OK);
+        end_reflow_row(ui, siblings[i]);
+        assert(state.wrap_width == expected_width && state.viewport.w == expected_width);
+        assert(state.count == expected_rows && state.viewport.h == expected_rows * 20);
+        cui_rect outer = cui_bounds(ui, 10);
+        assert(outer.h == expected_rows * 20 + 18);
+        assert(cui_bounds(ui, 31).y == outer.y + outer.h + 4);
+        assert_visible_line(&state, expected_rows == 1 ? "01234567890123456789" : "0123456789012");
+        size_t painted = 0, selections = 0, carets = 0;
+        for (size_t j = 0; j < drawing.count; ++j) {
+            const cui_draw_command *cmd = &drawing.commands[j];
+            if (cmd->type == CUI_DRAW_TEXT) {
+                assert(painted < state.count);
+                assert(cmd->bounds.x == state.viewport.x &&
+                       cmd->bounds.y == state.viewport.y + painted * 20);
+                assert(cmd->text.length == lines[painted].end - lines[painted].start);
+                assert(memcmp(cmd->text.data, buffer + lines[painted].start, cmd->text.length) ==
+                       0);
+                assert(cmd->text_source.paragraph.length == 20);
+                ++painted;
+            }
+            if (cmd->type == CUI_DRAW_RECT &&
+                !memcmp(&cmd->color, &theme.selection, sizeof(cui_color)))
+                ++selections;
+            if (cmd->type == CUI_DRAW_RECT && !memcmp(&cmd->color, &theme.caret, sizeof(cui_color)))
+                ++carets;
+        }
+        assert(painted == expected_rows);
+        if (i > 0) {
+            cui_rect ime;
+            assert(cui_text_input_rect(ui, &ime));
+            assert(ime.y == state.viewport.y + (expected_rows - 1) * 20);
+            assert(ime.x >= state.viewport.x && ime.x + 1 <= state.viewport.x + state.viewport.w);
+            assert(selections == expected_rows && carets == 1);
+        }
+    }
+
+    /* Read a click using the second row of the last painted frame, then
+     * publish the resulting edit at the new single-row width. */
+    cui_event pointer = {.type = CUI_EVENT_POINTER_DOWN,
+                         .x = state.viewport.x + 1,
+                         .y = state.viewport.y + 21,
+                         .pointer_button = CUI_POINTER_PRIMARY};
+    assert(cui_queue_event(ui, pointer));
+    pointer.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, pointer));
+    text(ui, "X");
+    reflow_observer observer = {.ui = ui};
+    begin_reflow_row(ui);
+    cui_multiline_event_result change =
+        cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                               (cui_component_text_handler){observe_reflow, &observer});
+    assert(change.control.error == CUI_TEXTAREA_OK && change.control.changed);
+    assert(change.change_count == 1 && observer.calls == 1);
+    assert(!strcmp(buffer, "0123456789012X3456789"));
+    assert(cui_edit_select(edit, 0, 21) == CUI_EDIT_OK);
+    assert(cui_edit_insert(edit, cui_string("later edit")) == CUI_EDIT_OK);
+    end_reflow_row(ui, 40);
+    assert(state.count == 1 && observer.calls == 1);
+    assert_visible_line(&state, "0123456789012X3456789");
+    assert(!strcmp(buffer, "later edit"));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
+static void test_reflow_scroll_and_preedit(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    const cui_theme theme = cui_theme_light();
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+    const cui_textarea_options options = {
+        .width = -1, .rows = 1, .scrollbar_style = &reflow_hidden};
+
+    begin_reflow_row(ui);
+    assert(cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                  (cui_component_text_handler){0})
+               .control.error == CUI_TEXTAREA_OK);
+    end_reflow_row(ui, 140);
+    assert(state.count == 2 && state.maximum_y == 20 && state.scroll_y == 0);
+    assert(cui_bounds(ui, 10).h == 38);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                           .x = state.viewport.x + 4,
+                                           .y = state.viewport.y + 4,
+                                           .dy = -24,
+                                           .scroll_precise = true}));
+    begin_reflow_row(ui);
+    (void)cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                 (cui_component_text_handler){0});
+    end_reflow_row(ui, 140);
+    assert(state.maximum_y == 20 && state.scroll_y == 20);
+    size_t nodes = 0;
+    const cui_semantic *semantics = cui_semantics(ui, &nodes);
+    assert(nodes == 1 && semantics[0].details.scroll_y == 20 &&
+           semantics[0].details.scroll_max_y == 20);
+
+    /* A preedit extends the laid-out display text but leaves the document
+     * and aggregate callback untouched. Keep its caret in the clipped row. */
+    cui_focus(ui, 10);
+    assert(cui_edit_select(edit, 20, 20) == CUI_EDIT_OK);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_COMPOSITION_START}));
+    cui_event preedit = {
+        .type = CUI_EVENT_COMPOSITION_UPDATE, .composition_cursor = 4, .composition_anchor = 4};
+    memcpy(preedit.text, "IME!", 5);
+    assert(cui_queue_event(ui, preedit));
+    reflow_observer observer = {.ui = ui};
+    begin_reflow_row(ui);
+    cui_multiline_event_result result =
+        cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                               (cui_component_text_handler){observe_reflow, &observer});
+    assert(result.control.error == CUI_TEXTAREA_OK && !result.control.changed);
+    end_reflow_row(ui, 160);
+    assert(observer.calls == 0 && !strcmp(buffer, "01234567890123456789"));
+    assert(state.count == 3 && state.cursor == 24 && state.scroll_y == 40);
+    size_t visible = 0;
+    for (size_t i = 0; i < drawing.count; ++i) {
+        const cui_draw_command *cmd = &drawing.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT) {
+            assert(cmd->text.length == 2 && memcmp(cmd->text.data, "E!", 2) == 0);
+            ++visible;
+        }
+    }
+    assert(visible == 1);
+    cui_rect ime;
+    assert(cui_text_input_rect(ui, &ime) && ime.y == state.viewport.y);
+    assert(ime.x == state.viewport.x + 20);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
+static void test_reflow_exhausts_rows_at_resolved_width(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    const cui_theme theme = cui_theme_light();
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[2];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 2));
+    const cui_textarea_options options = {
+        .width = -1, .rows = 1, .scrollbar_style = &reflow_hidden};
+
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    cui_begin_box(ui, 20, (cui_box){.row = true, .width = 300, .fixed_width = true});
+    assert(cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                  (cui_component_text_handler){0})
+               .control.error == CUI_TEXTAREA_OK);
+    cui_begin_box(ui, 30, (cui_box){.width = 240, .fixed_width = true});
+    cui_end_box(ui);
+    cui_end_box(ui);
+    assert(cui_end_frame(ui).count == 0);
+    assert(cui_last_error(ui) == CUI_ERROR_LAYOUT && state.error == CUI_TEXTAREA_CAPACITY);
+    assert(!state.initialized && !strcmp(buffer, "01234567890123456789"));
+
+    cui_clear_error(ui);
+    begin_reflow_row(ui);
+    assert(cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                  (cui_component_text_handler){0})
+               .control.error == CUI_TEXTAREA_OK);
+    end_reflow_row(ui, 40);
+    assert(state.initialized && state.count == 1 && state.maximum_y == 0);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void test_capped_grow_column_rewrap(void) {
     cui_context *ui = cui_create((cui_config){.measure = exact_width});
     const cui_theme theme = cui_theme_light();
@@ -1691,6 +1911,9 @@ int main(void) {
     test_resolved_viewport_width();
     test_flexible_row_rewrap();
     test_flexible_row_keeps_submitted_text();
+    test_opt_in_reflow();
+    test_reflow_scroll_and_preedit();
+    test_reflow_exhausts_rows_at_resolved_width();
     test_capped_grow_column_rewrap();
     test_grow_clipped_ancestor_rewrap();
     test_percentage_column_rewrap();

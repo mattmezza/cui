@@ -69,6 +69,11 @@ Legacy Textarea and Editor tests remain required. Native test execution uses the
 private-display `scripts/test_local.py` wrapper. No browser/binding parity is claimed.
 
 
+Use [`cui_textarea_reflow_v1`](TEXTAREA.md#wrap-at-the-width-allocated-by-a-sibling)
+for the same synchronous handler with opt-in resolved-width layout. Its state
+and line array stay borrowed through frame completion. The handler remains
+callback-local and layout does not replay edits or dispatch a second event.
+
 ## Editor observers
 
 Include `cui/cui_editor_events.h` for `cui_base_editor_events` and

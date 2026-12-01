@@ -202,8 +202,8 @@ ancestor](RESPONSIVE_LAYOUT.md). Visual rows, auto-grow height, selection,
 caret and IME position update in the same frame as the width.
 For a row with a sidebar and a gap, declare
 [fixed and flexible columns](RESPONSIVE_LAYOUT.md#fixed-and-flexible-columns)
-and pass the Textarea pane's planned width. The gallery's **With details panel**
-layout uses this approach and stacks when the panes cannot fit side by side.
+and pass the Textarea pane's planned width when other children also need the
+width during submission. Alternatively, let the row allocate it during layout.
 
 When a primary click or drag arrives during a width change, Textarea resolves
 that input against the rows on screen before the resize. The ordered batch
@@ -220,6 +220,53 @@ first submission. A changed viewport requests another frame through
 `cui_needs_redraw`. That frame uses the tracked width. Hosts that render on
 demand should honor the redraw request during resize.
 [Responsive layout guide](RESPONSIVE_LAYOUT.md)
+
+### Wrap at the width allocated by a sibling
+
+Use `cui_textarea_reflow_v1` from `cui/cui_multiline_events.h` to opt into
+same-frame wrapping inside a growing pane. The fixed-width Details pane
+below is submitted after Textarea. Layout allocates the widths, then
+Textarea wraps and sizes its height before layout positions later content.
+The WASM gallery uses this path for the wrapping **With details panel**
+preview when the panes sit side by side.
+
+```c
+const cui_scrollbar_style hidden = {.visibility = CUI_SCROLLBAR_HIDDEN};
+cui_begin_box(ui, row_id, (cui_box){
+    .width = row_width, .fixed_width = true, .row = true, .gap = 12
+});
+cui_multiline_event_result result = cui_textarea_reflow_v1(
+    ui, notes_id, &theme, cui_string("Notes"), edit, &notes,
+    (cui_textarea_options){
+        .width = -1, .auto_grow = true, .min_rows = 2, .max_rows = 8,
+        .scrollbar_style = &hidden
+    },
+    (cui_component_text_handler){0});
+cui_begin_box(ui, details_id, (cui_box){.width = 144, .fixed_width = true});
+cui_label(ui, &theme, cui_string("Details"));
+cui_end_box(ui);
+cui_end_box(ui);
+```
+
+Keep the Textarea state and row array exclusively available through
+`cui_end_frame`. Read the resolved row count, viewport and scroll offset after
+frame completion. The facade copies the display text and paint options for
+layout, so the edit buffer, theme, and handler do not carry an additional
+borrow. The optional change handler still runs synchronously within the
+call. `result.control` describes synchronous interaction. Check
+`cui_last_error` after frame completion for deferred layout and paint errors.
+Provide enough row workspace for the narrowest expected width, and enough
+frame bytes and draw commands to hold the copied display and visible paint.
+If resolved wrapping exhausts the row array, the frame fails with
+`CUI_ERROR_LAYOUT` and the state reports `CUI_TEXTAREA_CAPACITY`. Clear the
+frame error before retrying with more row space or a wider field.
+
+This path supports plain wrapped text, preedit, one-line placeholders, fixed
+height and auto-grow. The viewport may show up to 32 line heights. A hidden
+scrollbar still permits normal scrolling. Visible scrollbars, horizontal
+scrolling, folds, inline tokens, and larger viewports take the existing
+`cui_textarea_events` path. Retained C and the language builders currently
+use the existing layout policy.
 
 In no-wrap mode, resizing reuses plain-text row measurements while the font
 and other text metrics stay the same. It recalculates scroll limits for the

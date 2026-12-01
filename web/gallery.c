@@ -42,6 +42,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_kbd.h"
 #include "cui/cui_media.h"
 #include "cui/cui_message.h"
+#include "cui/cui_multiline_events.h"
 #include "cui/cui_numeric.h"
 #include "cui/cui_otp.h"
 #include "cui/cui_picker.h"
@@ -5526,25 +5527,38 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             cui_begin_box(
                 ui, cui_id_from(ui, "notes-workspace"),
                 (cui_box){.width = available, .fixed_width = true, .row = row, .gap = gap});
+        bool deferred_wrap = row && !textarea_no_wrap;
         bool fill = !textarea_details && width > 48 && width <= 430;
         float panel = textarea_details ? (row ? panes[0] : available) : width > 430 ? 380 : 1;
-        cui_begin_box(ui, cui_id_from(ui, "textarea-panel"),
-                      (cui_box){.width = panel, .width_percent = fill});
-        textarea_result = cui_textarea(
-            ui, cui_id_from(ui, "textarea-preview"), &t, cui_string("Project notes"), textarea_edit,
-            &textarea_state,
-            (cui_textarea_options){.size = (cui_textarea_size)gallery_xsmall_second_size(),
-                                   .design_size = design_size,
-                                   .width = -1,
-                                   .rows = (size_t)textarea_rows,
-                                   .auto_grow = textarea_auto_grow != 0,
-                                   .max_rows = 8,
-                                   .no_wrap = textarea_no_wrap != 0,
-                                   .readonly = textarea_readonly != 0,
-                                   .disabled = disabled != 0,
-                                   .placeholder = cui_string("Write project notes"),
-                                   .clipboard = &gallery_edit_clipboard});
-        cui_end_box(ui);
+        cui_id notes_id = cui_id_from(ui, "textarea-preview");
+        cui_str name = cui_string("Project notes");
+        const cui_scrollbar_style hidden = {.visibility = CUI_SCROLLBAR_HIDDEN};
+        cui_textarea_options options = {
+            .size = (cui_textarea_size)gallery_xsmall_second_size(),
+            .design_size = design_size,
+            .width = -1,
+            .rows = (size_t)textarea_rows,
+            .auto_grow = textarea_auto_grow != 0,
+            .max_rows = 8,
+            .no_wrap = textarea_no_wrap != 0,
+            .readonly = textarea_readonly != 0,
+            .disabled = disabled != 0,
+            .placeholder = cui_string("Write project notes"),
+            .clipboard = &gallery_edit_clipboard,
+        };
+        if (deferred_wrap) {
+            options.scrollbar_style = &hidden;
+            textarea_result =
+                cui_textarea_reflow_v1(ui, notes_id, &t, name, textarea_edit, &textarea_state,
+                                       options, (cui_component_text_handler){0})
+                    .control;
+        } else {
+            cui_begin_box(ui, cui_id_from(ui, "textarea-panel"),
+                          (cui_box){.width = panel, .width_percent = fill});
+            textarea_result =
+                cui_textarea(ui, notes_id, &t, name, textarea_edit, &textarea_state, options);
+            cui_end_box(ui);
+        }
         if (textarea_details) {
             cui_begin_box(ui, cui_id_from(ui, "notes-details"),
                           (cui_box){.width = row ? panes[1] : available,

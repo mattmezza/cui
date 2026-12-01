@@ -278,7 +278,7 @@ def check_textarea_details_layout(page):
         return stat(2) === stat(0) && stat(0) > 100;
     }""")
     page.locator('#textarea-layout').select_option('1')
-    assert 'cui_responsive_columns' in page.locator('#snippet').text_content()
+    assert 'cui_textarea_reflow_v1' in page.locator('#snippet').text_content()
     samples = page.evaluate("""() => {
         const canvas = document.querySelector('canvas');
         const previousWidth = canvas.style.width;

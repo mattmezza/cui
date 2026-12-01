@@ -4324,6 +4324,12 @@ static void *cui_core_frame_copy_parts(cui_context *ui, const void *data, size_t
 static void *cui_core_frame_copy(cui_context *ui, const void *data, size_t bytes) {
     return cui_core_frame_copy_parts(ui, data, bytes, NULL, 0);
 }
+void *cui_core_copy_layout_payload(cui_context *ui, const void *data, size_t bytes,
+                                   const void *tail, size_t tail_bytes) {
+    if (!cui_frame_is_submitting(ui) || (bytes && !data) || (tail_bytes && !tail))
+        return NULL;
+    return cui_core_frame_copy_parts(ui, data, bytes, tail, tail_bytes);
+}
 bool cui_core_measure_box_height(cui_context *ui, cui_width_height_fn measure, const void *payload,
                                  size_t size) {
     if (!cui_frame_is_submitting(ui) || !measure || (size && !payload) || !ui->depth ||
@@ -4529,8 +4535,8 @@ bool cui_prepaint_drop_shadow(cui_prepaint_writer *writer, const cui_drop_shadow
     cui_draw_command command = {.type = CUI_DRAW_DROP_SHADOW, .shadow = *paint};
     return cui_prepaint_emit(writer, &command, deferred);
 }
-bool cui_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_command *command,
-                       bool deferred) {
+static bool cui_core_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_command *command,
+                                   bool deferred, bool frame_text) {
     if (!cui_core_writer(writer))
         return false;
     cui_context *ui = writer->ui;
@@ -4559,7 +4565,8 @@ bool cui_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_command *comm
     }
     if (c.type == CUI_DRAW_TEXT) {
         if (c.text_source.paragraph.length) {
-            c.text_source.paragraph = cui_core_copy_string(ui, c.text_source.paragraph);
+            if (!frame_text)
+                c.text_source.paragraph = cui_core_copy_string(ui, c.text_source.paragraph);
             if (ui->prepaint_failed)
                 return false;
             c.text = (cui_str){c.text_source.paragraph.data + c.text_source.byte_start,
@@ -4570,7 +4577,7 @@ bool cui_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_command *comm
                 if (!c.text_colors)
                     return false;
             }
-        } else {
+        } else if (!frame_text) {
             c.text = cui_core_copy_string(ui, c.text);
             if (ui->prepaint_failed)
                 return false;
@@ -4580,6 +4587,37 @@ bool cui_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_command *comm
     ui->prepaint_deferred[p->offset + p->count] = deferred;
     p->count++;
     return true;
+}
+bool cui_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_command *command,
+                       bool deferred) {
+    return cui_core_prepaint_emit(writer, command, deferred, false);
+}
+bool cui_core_prepaint_frame_text(cui_prepaint_writer *writer, const cui_draw_command *command) {
+    if (!cui_core_writer(writer) || !command || command->type != CUI_DRAW_TEXT ||
+        command->text_color_count)
+        return false;
+    cui_context *ui = writer->ui;
+    cui_str text =
+        command->text_source.paragraph.length ? command->text_source.paragraph : command->text;
+    uintptr_t start = (uintptr_t)ui->strings, data = (uintptr_t)text.data;
+    if (data < start || data - start > ui->string_used ||
+        text.length > ui->string_used - (size_t)(data - start))
+        return false;
+    return cui_core_prepaint_emit(writer, command, false, true);
+}
+void cui_core_prepaint_text_scroll(cui_prepaint_writer *writer, cui_id owner, float offset,
+                                   float maximum) {
+    if (!cui_core_writer(writer))
+        return;
+    cui_context *ui = writer->ui;
+    for (size_t i = 0; i < ui->semantic_count; ++i) {
+        cui_semantic *node = &ui->semantics[i];
+        if (node->id == owner && node->details.multiline && node->details.scrollable) {
+            node->details.scroll_y = offset;
+            node->details.scroll_max_y = maximum;
+            return;
+        }
+    }
 }
 cui_size cui_prepaint_measure(cui_prepaint_writer *writer, cui_str text, float size,
                               cui_text_style style) {
@@ -4873,6 +4911,20 @@ void cui_core_mark_edit_caret(cui_context *ui, cui_id owner, cui_edit_caret_acti
     }
     if (started)
         *started = ui->edit_caret.started;
+}
+
+bool cui_core_prepaint_edit_caret(cui_prepaint_writer *writer, cui_id owner, cui_rect bounds) {
+    if (!cui_core_writer(writer) || !cui_core_prepaint_rect(bounds))
+        return false;
+    cui_context *ui = writer->ui;
+    const cui_core_prepaint *p = &ui->prepaints[writer->registration];
+    if (!owner || ui->focus != owner || p->info.inert || !p->info.modal_allowed)
+        return false;
+    ui->text_input_owner = owner;
+    ui->text_input_bounds = bounds;
+    ui->text_geometry_ime_owner = 0;
+    return ui->nodes[p->node].edit_caret_owner == owner && cui_core_edit_caret_current(ui) &&
+           ui->edit_caret.visible;
 }
 
 static cui_draw_list cui_core_end_frame(cui_context *ui) {

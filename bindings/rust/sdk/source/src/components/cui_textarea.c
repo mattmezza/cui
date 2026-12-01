@@ -3,10 +3,12 @@
 #include "../base/cui_textarea_geometry.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_edit_caret_internal.h"
+#include "../core/cui_prepaint_bounds_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
 #include "cui/cui_scroll.h"
 #include <math.h>
+#include <string.h>
 static cui_id cui_textarea_child(cui_id id, size_t row, unsigned part) {
     return id ^ UINT64_C(0x7cf5d0e25db29861) ^
            ((uint64_t)(row + 1) * UINT64_C(0x9e3779b97f4a7c15)) ^ part;
@@ -24,10 +26,142 @@ static float cui_textarea_prefix(cui_context *ui, cui_str text, cui_textarea_lin
                                  size_t offset, float font, cui_text_style style) {
     return cui_textarea_visual_x(ui, text, line, offset, font, style, CUI_TEXT_DOWNSTREAM);
 }
-static cui_textarea_result
-cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
-                    cui_edit *edit, cui_textarea_state *state, cui_textarea_options options,
-                    cui_component_text_handler handler, cui_multiline_event_result *events) {
+typedef struct {
+    cui_context *ui;
+    cui_id id;
+    cui_textarea_state *state;
+    cui_str text;
+    size_t first, last, preedit_start, preedit_end, min_rows, max_rows;
+    cui_color foreground, muted, selection, caret;
+    float px, py, fixed_height;
+    cui_size previous_viewport;
+    bool placeholder, focused, reveal, keep_caret;
+} cui_textarea_reflow;
+
+enum { CUI_TEXTAREA_REFLOW_ROWS = 32 };
+
+static float cui_textarea_measure_reflow(cui_context *ui, float width, const void *payload) {
+    cui_textarea_reflow *flow = *(cui_textarea_reflow *const *)payload;
+    cui_textarea_state *state = flow->state;
+    if (cui_textarea_project_wrap(ui, state, flow->placeholder ? (cui_str){0} : flow->text,
+                                  fmaxf(1, width - 2 * flow->px)) != CUI_TEXTAREA_OK)
+        return NAN;
+    size_t rows = state->count < flow->min_rows ? flow->min_rows : state->count;
+    if (rows > flow->max_rows)
+        rows = flow->max_rows;
+    return flow->fixed_height > 0 ? flow->fixed_height : rows * state->line_height + 2 * flow->py;
+}
+
+static bool cui_textarea_reflow_rect(cui_prepaint_writer *writer, cui_rect bounds,
+                                     cui_color color) {
+    return bounds.w <= 0 || bounds.h <= 0 ||
+           cui_prepaint_emit(
+               writer, &(cui_draw_command){.type = CUI_DRAW_RECT, .bounds = bounds, .color = color},
+               false);
+}
+
+static bool cui_textarea_reflow_range(cui_prepaint_writer *writer, const cui_textarea_reflow *flow,
+                                      cui_textarea_line line, size_t first, size_t last,
+                                      cui_rect band, cui_color color, bool selected) {
+    const float font = flow->state->font_size;
+    const cui_text_style style = flow->state->text_style;
+    if (first >= last || first >= line.next || last <= line.start)
+        return true;
+    cui_text_selection_rect rects[CUI_TEXTAREA_SELECTION_RECTS];
+    size_t count = 0;
+    if (cui_textarea_visual_selection(flow->ui, flow->text, line, first, last, font, style, rects,
+                                      &count)) {
+        for (size_t i = 0; i < count; ++i) {
+            cui_rect rect = {band.x + rects[i].bounds.x, band.y, rects[i].bounds.w, band.h};
+            if (!cui_textarea_reflow_rect(writer, rect, color))
+                return false;
+        }
+        return true;
+    }
+    float left = cui_textarea_prefix(flow->ui, flow->text, line, first, font, style);
+    float right = cui_textarea_prefix(flow->ui, flow->text, line, last, font, style);
+    if (selected && line.hard_break && last > line.end)
+        right += cui_prepaint_measure(writer, cui_string(" "), font, style).width;
+    return cui_textarea_reflow_rect(writer, (cui_rect){band.x + left, band.y, right - left, band.h},
+                                    color);
+}
+
+static bool cui_textarea_paint_reflow(const cui_prepaint_info *info, const void *payload,
+                                      cui_prepaint_writer *writer) {
+    const cui_textarea_reflow *flow = *(cui_textarea_reflow *const *)payload;
+    cui_textarea_state *state = flow->state;
+    const float line_height = state->line_height;
+    bool resized = info->bounds.w != flow->previous_viewport.width ||
+                   info->bounds.h != flow->previous_viewport.height;
+    cui_textarea_project_viewport(state, info->bounds,
+                                  flow->reveal || (resized && flow->keep_caret));
+    cui_core_prepaint_text_scroll(writer, flow->id, state->scroll_y, state->maximum_y);
+    float x = info->bounds.x, y = info->bounds.y - state->scroll_y;
+    cui_rect caret = {0};
+    bool draw_caret = false;
+    if (flow->focused && info->bounds.w > 0 && info->bounds.h > 0) {
+        cui_text_affinity affinity =
+            state->visual_affinity_valid && state->visual_caret_byte == state->cursor
+                ? state->visual_affinity
+                : CUI_TEXT_DOWNSTREAM;
+        float offset =
+            cui_textarea_visual_x(flow->ui, flow->placeholder ? (cui_str){0} : flow->text,
+                                  state->lines[state->caret_line], state->cursor, state->font_size,
+                                  state->text_style, affinity);
+        caret = (cui_rect){x + fminf(offset, fmaxf(0, info->bounds.w - 1)),
+                           y + state->caret_line * line_height, 1, line_height};
+        draw_caret = cui_core_prepaint_edit_caret(writer, flow->id, caret);
+    }
+    if (info->visible_bounds.w <= 0 || info->visible_bounds.h <= 0)
+        return true;
+    size_t start = (size_t)fmaxf(0, floorf((info->visible_bounds.y - y) / line_height));
+    float bottom = info->visible_bounds.y + info->visible_bounds.h;
+    for (size_t row = start; row < state->count && y + row * line_height < bottom; ++row) {
+        cui_rect band = {x, y + row * line_height, info->bounds.w, line_height};
+        cui_textarea_line line = state->lines[row];
+        if (!cui_textarea_reflow_range(writer, flow, line, flow->first, flow->last, band,
+                                       flow->selection, true))
+            return false;
+        if (flow->placeholder || line.end > line.start) {
+            cui_str visible = flow->placeholder
+                                  ? flow->text
+                                  : (cui_str){flow->text.data + line.start, line.end - line.start};
+            cui_text_line_source source = flow->placeholder
+                                              ? (cui_text_line_source){0}
+                                              : cui_textarea_line_source(flow->text, line);
+            if (source.paragraph.length && !cui_text_line_source_valid(source))
+                source = (cui_text_line_source){0};
+            cui_size natural =
+                cui_prepaint_measure(writer, visible, state->font_size, state->text_style);
+            cui_draw_command command = {
+                .type = CUI_DRAW_TEXT,
+                .bounds = {x, band.y + (line_height - natural.height) * .5f, natural.width,
+                           line_height},
+                .color = flow->placeholder ? flow->muted : flow->foreground,
+                .font_size = state->font_size,
+                .text_style = state->text_style,
+                .text = visible,
+                .text_source = source,
+            };
+            if (!cui_core_prepaint_frame_text(writer, &command))
+                return false;
+        }
+        cui_rect underline = {x, band.y + line_height - 1, band.w, 1};
+        if (!cui_textarea_reflow_range(writer, flow, line, flow->preedit_start, flow->preedit_end,
+                                       underline, flow->caret, false) ||
+            (draw_caret && row == state->caret_line &&
+             !cui_textarea_reflow_rect(writer, caret, flow->caret)))
+            return false;
+    }
+    return true;
+}
+
+static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme,
+                                               cui_str name, cui_edit *edit,
+                                               cui_textarea_state *state,
+                                               cui_textarea_options options,
+                                               cui_component_text_handler handler,
+                                               cui_multiline_event_result *events, bool reflow) {
     cui_textarea_result result = {.error = CUI_TEXTAREA_INVALID};
     cui_textarea_metrics metrics;
     if (!ui || !id || !theme || !edit || !state ||
@@ -47,6 +181,7 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
     }
     float border = !options.no_appearance && !options.no_border ? 1 : 0;
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
+    const cui_size previous_viewport = {state->viewport.w, state->viewport.h};
     const float default_width = 280;
     float outer_width = options.width != 0 ? options.width : default_width;
     float available_width =
@@ -65,9 +200,10 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
         cui_base_composition(ui, id, state->composition, &state->composition_owned);
     if (state->composition && state->composition_owned)
         state->composition->grow_view = true;
-    cui_multiline_event_result input =
-        cui_base_textarea_events_in_viewport(ui, id, name, edit, state, options, metrics, handler,
-                                             (cui_size){width, fmaxf(0, height - 2 * py)});
+    cui_textarea_view_intent intent = CUI_TEXTAREA_KEEP_VISIBLE_CARET;
+    cui_multiline_event_result input = cui_base_textarea_events_in_viewport(
+        ui, id, name, edit, state, options, metrics, handler,
+        (cui_size){width, fmaxf(0, height - 2 * py)}, reflow ? &intent : NULL);
     if (events)
         *events = input;
     result = input.control;
@@ -108,6 +244,64 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
         background.a = (uint8_t)(background.a * .2f);
     }
     cui_color foreground = options.disabled ? theme->muted : theme->text;
+    size_t min_rows = cui_textarea_visible_rows(options, 0);
+    size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
+    float max_visible = options.height > 0 ? fmaxf(0, options.height - 2 * py) / metrics.line_height
+                                           : (float)max_rows;
+    reflow = reflow && outer_width < 0 && available_width == 0 && !options.no_wrap &&
+             cui_frame_paint_enabled(ui) && bars.hide_scrollbars && !state->fold_count &&
+             !cui_edit_get_content(edit).token_count && max_visible <= CUI_TEXTAREA_REFLOW_ROWS;
+    cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
+    bool placeholder = !display.length && options.placeholder.length;
+    reflow = reflow && (!placeholder ||
+                        (!memchr(options.placeholder.data, '\r', options.placeholder.length) &&
+                         !memchr(options.placeholder.data, '\n', options.placeholder.length)));
+    cui_textarea_reflow *flow = NULL;
+    size_t paint_budget = 0;
+    if (reflow) {
+        cui_edit_state selection = cui_edit_composition_selection(edit, state->composition);
+        const float caret_y = state->caret_line * metrics.line_height - state->scroll_y;
+        cui_textarea_reflow snapshot = {
+            .ui = ui,
+            .id = id,
+            .state = state,
+            .first = selection.anchor < selection.cursor ? selection.anchor : selection.cursor,
+            .last = selection.anchor < selection.cursor ? selection.cursor : selection.anchor,
+            .min_rows = min_rows,
+            .max_rows = max_rows,
+            .foreground = foreground,
+            .muted = theme->muted,
+            .selection = theme->selection,
+            .caret = theme->caret,
+            .px = px,
+            .py = py,
+            .fixed_height = options.height,
+            .previous_viewport = previous_viewport,
+            .placeholder = placeholder,
+            .focused = focused,
+            .reveal = focused && intent == CUI_TEXTAREA_REVEAL_CARET,
+            .keep_caret = focused && intent == CUI_TEXTAREA_KEEP_VISIBLE_CARET &&
+                          caret_y < state->viewport.h && caret_y + metrics.line_height > 0,
+        };
+        if (caret.composing) {
+            snapshot.preedit_start = state->composition->start;
+            snapshot.preedit_end = state->composition->start + state->composition->length;
+        }
+        cui_str bytes = placeholder ? options.placeholder : display;
+        flow =
+            cui_core_copy_layout_payload(ui, &snapshot, sizeof snapshot, bytes.data, bytes.length);
+        if (!flow)
+            return (cui_textarea_result){.error = CUI_TEXTAREA_CAPACITY};
+        flow->text = (cui_str){(const char *)(flow + 1), bytes.length};
+        const size_t rows = (size_t)ceilf(max_visible) + 1;
+        size_t per_row = 1;
+        if (snapshot.first != snapshot.last)
+            per_row += CUI_TEXTAREA_SELECTION_RECTS;
+        if (snapshot.preedit_start != snapshot.preedit_end)
+            per_row += CUI_TEXTAREA_SELECTION_RECTS;
+        paint_budget = rows * per_row + 3;
+        height = options.height > 0 ? options.height : min_rows * metrics.line_height + 2 * py;
+    }
     cui_begin_box(ui, id,
                   (cui_box){.width = outer_width,
                             .height = height,
@@ -119,6 +313,10 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
                                       : focused       ? theme->focus
                                                       : theme->input,
                             .border_width = border});
+    if (flow && !cui_core_measure_box_height(ui, cui_textarea_measure_reflow, &flow, sizeof flow)) {
+        cui_end_box(ui);
+        return (cui_textarea_result){.error = CUI_TEXTAREA_INVALID};
+    }
     cui_begin_box(ui, cui_textarea_child(id, 0, 1), (cui_box){.height = py, .fixed_height = true});
     cui_end_box(ui);
     /* Bound the viewport to the actual frame even if the text was wrapped at
@@ -127,130 +325,141 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
                   (cui_box){.width = 1,
                             .width_percent = true,
                             .row = true,
-                            .height = state->viewport.h,
-                            .fixed_height = true});
+                            .height = flow ? -1 : state->viewport.h,
+                            .fixed_height = !flow});
     cui_begin_box(ui, cui_textarea_child(id, 0, 3), (cui_box){.width = px, .fixed_width = true});
     cui_end_box(ui);
     cui_begin_box(ui, cui_textarea_viewport_id(id),
                   (cui_box){.width = -1,
-                            .height = state->viewport.h,
-                            .fixed_height = true,
+                            .height = flow ? -1 : state->viewport.h,
+                            .fixed_height = !flow,
                             .clip = true,
                             .offset_x = -state->scroll_x,
-                            .offset_y = -state->scroll_y});
-    cui_track_bounds(ui, cui_textarea_viewport_id(id), &state->viewport);
-    float content_width = width + state->maximum_x;
-    cui_begin_box(ui, cui_textarea_child(id, 0, 4),
-                  (cui_box){.width = content_width,
-                            .fixed_width = true,
-                            .height = state->count * metrics.line_height,
-                            .fixed_height = true});
-    cui_str text = cui_edit_composition_view(edit, state->composition);
-    cui_edit_state selection = cui_edit_composition_selection(edit, state->composition);
-    size_t first = selection.anchor < selection.cursor ? selection.anchor : selection.cursor;
-    size_t last = selection.anchor > selection.cursor ? selection.anchor : selection.cursor;
-    float caret_x = 0;
-    if (focused && state->count) {
-        cui_textarea_line caret_row = state->lines[state->caret_line];
-        caret_x = cui_textarea_visual_x(
-            ui, text, caret_row, selection.cursor, metrics.font_size, options.text_style,
-            state->visual_affinity_valid && state->visual_caret_byte == selection.cursor
-                ? state->visual_affinity
-                : CUI_TEXT_DOWNSTREAM);
-        /* A full-width wrapped row has no horizontal scroll space for the caret. */
-        if (!options.no_wrap)
-            caret_x = fminf(caret_x, state->viewport.w - 1);
-        cui_set_text_input_rect(ui, id,
-                                (cui_rect){state->viewport.x + caret_x - state->scroll_x,
-                                           state->viewport.y +
-                                               state->caret_line * metrics.line_height -
-                                               state->scroll_y,
-                                           1, metrics.line_height});
-    }
-    size_t begin = (size_t)floorf(state->scroll_y / metrics.line_height);
-    if (begin >= state->count)
-        begin = state->count - 1;
-    size_t visible = (size_t)ceilf(state->viewport.h / metrics.line_height) + 2;
-    size_t end = visible > state->count - begin ? state->count : begin + visible;
-    if (begin) {
-        cui_begin_box(ui, cui_textarea_child(id, begin, 5),
-                      (cui_box){.height = begin * metrics.line_height, .fixed_height = true});
-        cui_end_box(ui);
-    }
-    for (size_t row = begin; row < end; row++) {
-        cui_textarea_line line = state->lines[row];
-        cui_text_geometry owned_geometry = {0};
-        const cui_text_geometry *line_geometry = NULL;
-        cui_text_layout_status visual_status = cui_textarea_visual_geometry(
-            ui, text, line, metrics.font_size, options.text_style, &owned_geometry, &line_geometry);
-        if (visual_status != CUI_TEXT_LAYOUT_OK && result.visual_error == CUI_TEXT_LAYOUT_OK)
-            result.visual_error = visual_status;
-        cui_release_text_geometry(&owned_geometry);
-        cui_begin_box(ui, cui_textarea_child(id, row, 10),
+                            .offset_y = flow ? 0 : -state->scroll_y});
+    if (flow) {
+        if (focused && !options.readonly)
+            cui_core_mark_edit_caret(ui, id, caret, &state->blink_started);
+        if (!cui_set_prepaint(ui, (cui_prepaint_options){.callback = cui_textarea_paint_reflow,
+                                                         .payload = &flow,
+                                                         .payload_bytes = sizeof flow,
+                                                         .command_budget = paint_budget}))
+            result.error = CUI_TEXTAREA_CAPACITY;
+    } else {
+        cui_track_bounds(ui, cui_textarea_viewport_id(id), &state->viewport);
+        float content_width = width + state->maximum_x;
+        cui_begin_box(ui, cui_textarea_child(id, 0, 4),
                       (cui_box){.width = content_width,
                                 .fixed_width = true,
-                                .height = metrics.line_height,
+                                .height = state->count * metrics.line_height,
                                 .fixed_height = true});
-        if (first < line.next && last > line.start &&
-            !cui_textarea_visual_paint_range(ui, cui_textarea_child(id, row, 61), text, line, first,
-                                             last, metrics.font_size, options.text_style,
-                                             theme->selection, 0, metrics.line_height)) {
-            float left =
-                cui_textarea_prefix(ui, text, line, first, metrics.font_size, options.text_style);
-            float right =
-                cui_textarea_prefix(ui, text, line, last, metrics.font_size, options.text_style);
-            if (line.hard_break && last > line.end)
-                right +=
-                    cui_measure_text_ex(ui, cui_string(" "), metrics.font_size, options.text_style)
-                        .width;
-            if (right > left)
-                cui_set_underlay(ui, (cui_rect){left, 0, right - left, metrics.line_height},
-                                 theme->selection, (cui_corner_radii){0});
+        cui_str text = cui_edit_composition_view(edit, state->composition);
+        cui_edit_state selection = cui_edit_composition_selection(edit, state->composition);
+        size_t first = selection.anchor < selection.cursor ? selection.anchor : selection.cursor;
+        size_t last = selection.anchor > selection.cursor ? selection.anchor : selection.cursor;
+        float caret_x = 0;
+        if (focused && state->count) {
+            cui_textarea_line caret_row = state->lines[state->caret_line];
+            caret_x = cui_textarea_visual_x(
+                ui, text, caret_row, selection.cursor, metrics.font_size, options.text_style,
+                state->visual_affinity_valid && state->visual_caret_byte == selection.cursor
+                    ? state->visual_affinity
+                    : CUI_TEXT_DOWNSTREAM);
+            /* A full-width wrapped row has no horizontal scroll space for the caret. */
+            if (!options.no_wrap)
+                caret_x = fminf(caret_x, state->viewport.w - 1);
+            cui_set_text_input_rect(ui, id,
+                                    (cui_rect){state->viewport.x + caret_x - state->scroll_x,
+                                               state->viewport.y +
+                                                   state->caret_line * metrics.line_height -
+                                                   state->scroll_y,
+                                               1, metrics.line_height});
         }
-        if (!text.length && options.placeholder.length)
-            cui_text_line(ui, options.placeholder, metrics.font_size, theme->muted,
-                          metrics.line_height, options.text_style);
-        else if (line.end > line.start)
-            cui_text_context_line(ui, cui_textarea_line_source(text, line), metrics.font_size,
-                                  foreground, metrics.line_height, options.text_style);
-        if (state->composition && state->composition->active) {
-            cui_edit_composition *c = state->composition;
-            size_t a = c->start > line.start ? c->start : line.start;
-            size_t b = c->start + c->length < line.end ? c->start + c->length : line.end;
-            if (a < b &&
-                !cui_textarea_visual_paint_range(ui, cui_textarea_child(id, row, 62), text, line, a,
-                                                 b, metrics.font_size, options.text_style,
-                                                 theme->caret, metrics.line_height - 1, 1)) {
-                float left =
-                    cui_textarea_prefix(ui, text, line, a, metrics.font_size, options.text_style);
-                float right =
-                    cui_textarea_prefix(ui, text, line, b, metrics.font_size, options.text_style);
-                cui_set_underlay(ui, (cui_rect){left, metrics.line_height - 1, right - left, 1},
-                                 theme->caret, (cui_corner_radii){0});
+        size_t begin = (size_t)floorf(state->scroll_y / metrics.line_height);
+        if (begin >= state->count)
+            begin = state->count - 1;
+        size_t visible = (size_t)ceilf(state->viewport.h / metrics.line_height) + 2;
+        size_t end = visible > state->count - begin ? state->count : begin + visible;
+        if (begin) {
+            cui_begin_box(ui, cui_textarea_child(id, begin, 5),
+                          (cui_box){.height = begin * metrics.line_height, .fixed_height = true});
+            cui_end_box(ui);
+        }
+        for (size_t row = begin; row < end; row++) {
+            cui_textarea_line line = state->lines[row];
+            cui_text_geometry owned_geometry = {0};
+            const cui_text_geometry *line_geometry = NULL;
+            cui_text_layout_status visual_status =
+                cui_textarea_visual_geometry(ui, text, line, metrics.font_size, options.text_style,
+                                             &owned_geometry, &line_geometry);
+            if (visual_status != CUI_TEXT_LAYOUT_OK && result.visual_error == CUI_TEXT_LAYOUT_OK)
+                result.visual_error = visual_status;
+            cui_release_text_geometry(&owned_geometry);
+            cui_begin_box(ui, cui_textarea_child(id, row, 10),
+                          (cui_box){.width = content_width,
+                                    .fixed_width = true,
+                                    .height = metrics.line_height,
+                                    .fixed_height = true});
+            if (first < line.next && last > line.start &&
+                !cui_textarea_visual_paint_range(ui, cui_textarea_child(id, row, 61), text, line,
+                                                 first, last, metrics.font_size, options.text_style,
+                                                 theme->selection, 0, metrics.line_height)) {
+                float left = cui_textarea_prefix(ui, text, line, first, metrics.font_size,
+                                                 options.text_style);
+                float right = cui_textarea_prefix(ui, text, line, last, metrics.font_size,
+                                                  options.text_style);
+                if (line.hard_break && last > line.end)
+                    right += cui_measure_text_ex(ui, cui_string(" "), metrics.font_size,
+                                                 options.text_style)
+                                 .width;
+                if (right > left)
+                    cui_set_underlay(ui, (cui_rect){left, 0, right - left, metrics.line_height},
+                                     theme->selection, (cui_corner_radii){0});
             }
+            if (!text.length && options.placeholder.length)
+                cui_text_line(ui, options.placeholder, metrics.font_size, theme->muted,
+                              metrics.line_height, options.text_style);
+            else if (line.end > line.start)
+                cui_text_context_line(ui, cui_textarea_line_source(text, line), metrics.font_size,
+                                      foreground, metrics.line_height, options.text_style);
+            if (state->composition && state->composition->active) {
+                cui_edit_composition *c = state->composition;
+                size_t a = c->start > line.start ? c->start : line.start;
+                size_t b = c->start + c->length < line.end ? c->start + c->length : line.end;
+                if (a < b && !cui_textarea_visual_paint_range(ui, cui_textarea_child(id, row, 62),
+                                                              text, line, a, b, metrics.font_size,
+                                                              options.text_style, theme->caret,
+                                                              metrics.line_height - 1, 1)) {
+                    float left = cui_textarea_prefix(ui, text, line, a, metrics.font_size,
+                                                     options.text_style);
+                    float right = cui_textarea_prefix(ui, text, line, b, metrics.font_size,
+                                                      options.text_style);
+                    cui_set_underlay(ui, (cui_rect){left, metrics.line_height - 1, right - left, 1},
+                                     theme->caret, (cui_corner_radii){0});
+                }
+            }
+            if (focused && row == state->caret_line) {
+                cui_begin_absolute_box(
+                    ui, cui_textarea_child(id, row, 11),
+                    (cui_box){.background = options.readonly ? (cui_color){0} : theme->caret},
+                    (cui_rect){caret_x, 0, 1, metrics.line_height});
+                if (!options.readonly)
+                    cui_core_mark_edit_caret(ui, id, caret, &state->blink_started);
+                cui_set_text_input_geometry_rect(ui, id, cui_textarea_child(id, row, 11),
+                                                 metrics.line_height);
+                cui_end_box(ui);
+            }
+            cui_end_box(ui);
         }
-        if (focused && row == state->caret_line) {
-            cui_begin_absolute_box(
-                ui, cui_textarea_child(id, row, 11),
-                (cui_box){.background = options.readonly ? (cui_color){0} : theme->caret},
-                (cui_rect){caret_x, 0, 1, metrics.line_height});
-            if (!options.readonly)
-                cui_core_mark_edit_caret(ui, id, caret, &state->blink_started);
-            cui_set_text_input_geometry_rect(ui, id, cui_textarea_child(id, row, 11),
-                                             metrics.line_height);
+        if (end < state->count) {
+            cui_begin_box(ui, cui_textarea_child(id, end, 12),
+                          (cui_box){.height = (state->count - end) * metrics.line_height,
+                                    .fixed_height = true});
             cui_end_box(ui);
         }
         cui_end_box(ui);
+        cui_scrollbar_overlay_paint(ui, id, theme, state->scroll_x, state->scroll_y, bar_viewport,
+                                    bar_content, bars);
     }
-    if (end < state->count) {
-        cui_begin_box(
-            ui, cui_textarea_child(id, end, 12),
-            (cui_box){.height = (state->count - end) * metrics.line_height, .fixed_height = true});
-        cui_end_box(ui);
-    }
-    cui_end_box(ui);
-    cui_scrollbar_overlay_paint(ui, id, theme, state->scroll_x, state->scroll_y, bar_viewport,
-                                bar_content, bars);
     cui_end_box(ui);
     cui_begin_box(ui, cui_textarea_child(id, 0, 6), (cui_box){.width = px, .fixed_width = true});
     cui_end_box(ui);
@@ -265,7 +474,7 @@ cui_textarea_result cui_textarea(cui_context *ui, cui_id id, const cui_theme *th
                                  cui_edit *edit, cui_textarea_state *state,
                                  cui_textarea_options options) {
     return cui_textarea_common(ui, id, theme, name, edit, state, options,
-                               (cui_component_text_handler){0}, NULL);
+                               (cui_component_text_handler){0}, NULL, false);
 }
 cui_multiline_event_result cui_textarea_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                                cui_str name, cui_edit *edit,
@@ -274,6 +483,17 @@ cui_multiline_event_result cui_textarea_events(cui_context *ui, cui_id id, const
                                                cui_component_text_handler handler) {
     cui_multiline_event_result result = {0};
     result.control =
-        cui_textarea_common(ui, id, theme, name, edit, state, options, handler, &result);
+        cui_textarea_common(ui, id, theme, name, edit, state, options, handler, &result, false);
+    return result;
+}
+
+cui_multiline_event_result cui_textarea_reflow_v1(cui_context *ui, cui_id id,
+                                                  const cui_theme *theme, cui_str name,
+                                                  cui_edit *edit, cui_textarea_state *state,
+                                                  cui_textarea_options options,
+                                                  cui_component_text_handler handler) {
+    cui_multiline_event_result result = {0};
+    result.control =
+        cui_textarea_common(ui, id, theme, name, edit, state, options, handler, &result, true);
     return result;
 }

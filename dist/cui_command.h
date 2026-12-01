@@ -1762,6 +1762,8 @@ float cui_core_inherited_width_limit(cui_context *);
  * query text metrics but must not issue UI mutations. The submitted fixed
  * height is a positive lower bound for the measured height. */
 typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+/* Copy data for sharing between a private layout hook and a paint hook. */
+void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
 bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
 #endif
 
@@ -1773,6 +1775,11 @@ bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void 
 bool cui_core_prepaint_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
 /* Read-only layout observation across layers for positioned portals. */
 bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
+/* Reuse immutable text captured in the frame arena. Text color spans are
+ * unsupported here. The public writer still copies application text. */
+bool cui_core_prepaint_frame_text(cui_prepaint_writer *, const cui_draw_command *);
+/* Publish a textbox's current scroll range after resolving its viewport. */
+void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, float offset, float maximum);
 #endif
 
 

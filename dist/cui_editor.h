@@ -233,17 +233,32 @@ static inline bool cui_edit_meta_line_edge(cui_event event) {
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+typedef enum {
+    CUI_TEXTAREA_KEEP_VISIBLE_CARET,
+    CUI_TEXTAREA_REVEAL_CARET,
+    CUI_TEXTAREA_PRESERVE_SCROLL
+} cui_textarea_view_intent;
+
 /* Reduce input for a styled viewport, then publish rows at the requested size.
  * A zero width keeps the caller's Base viewport. */
-cui_multiline_event_result cui_base_textarea_events_in_viewport(
-    cui_context *, cui_id, cui_str, cui_edit *, cui_textarea_state *, cui_textarea_options,
-    cui_textarea_metrics, cui_component_text_handler, cui_size viewport);
+cui_multiline_event_result
+cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
+                                     cui_textarea_state *, cui_textarea_options,
+                                     cui_textarea_metrics, cui_component_text_handler,
+                                     cui_size viewport, cui_textarea_view_intent *);
+/* Rebuild plain wrapped rows from an owned display snapshot. The caller
+ * already ran the synchronous reducer and owns the row workspace. */
+cui_textarea_error cui_textarea_project_wrap(cui_context *, cui_textarea_state *, cui_str, float);
+void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,
                                                     const cui_text_geometry **out);
 float cui_textarea_visual_x(cui_context *, cui_str, cui_textarea_line, size_t, float,
                             cui_text_style, cui_text_affinity);
+enum { CUI_TEXTAREA_SELECTION_RECTS = 64 };
+bool cui_textarea_visual_selection(cui_context *, cui_str, cui_textarea_line, size_t, size_t, float,
+                                   cui_text_style, cui_text_selection_rect *, size_t *);
 bool cui_textarea_visual_paint_range(cui_context *, cui_id, cui_str, cui_textarea_line, size_t,
                                      size_t, float, cui_text_style, cui_color, float, float);
 #endif
@@ -1835,17 +1850,32 @@ cui_multiline_event_result cui_base_editor_events(cui_context *ui, cui_id id, cu
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+typedef enum {
+    CUI_TEXTAREA_KEEP_VISIBLE_CARET,
+    CUI_TEXTAREA_REVEAL_CARET,
+    CUI_TEXTAREA_PRESERVE_SCROLL
+} cui_textarea_view_intent;
+
 /* Reduce input for a styled viewport, then publish rows at the requested size.
  * A zero width keeps the caller's Base viewport. */
-cui_multiline_event_result cui_base_textarea_events_in_viewport(
-    cui_context *, cui_id, cui_str, cui_edit *, cui_textarea_state *, cui_textarea_options,
-    cui_textarea_metrics, cui_component_text_handler, cui_size viewport);
+cui_multiline_event_result
+cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
+                                     cui_textarea_state *, cui_textarea_options,
+                                     cui_textarea_metrics, cui_component_text_handler,
+                                     cui_size viewport, cui_textarea_view_intent *);
+/* Rebuild plain wrapped rows from an owned display snapshot. The caller
+ * already ran the synchronous reducer and owns the row workspace. */
+cui_textarea_error cui_textarea_project_wrap(cui_context *, cui_textarea_state *, cui_str, float);
+void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,
                                                     const cui_text_geometry **out);
 float cui_textarea_visual_x(cui_context *, cui_str, cui_textarea_line, size_t, float,
                             cui_text_style, cui_text_affinity);
+enum { CUI_TEXTAREA_SELECTION_RECTS = 64 };
+bool cui_textarea_visual_selection(cui_context *, cui_str, cui_textarea_line, size_t, size_t, float,
+                                   cui_text_style, cui_text_selection_rect *, size_t *);
 bool cui_textarea_visual_paint_range(cui_context *, cui_id, cui_str, cui_textarea_line, size_t,
                                      size_t, float, cui_text_style, cui_color, float, float);
 #endif
@@ -1864,6 +1894,10 @@ typedef struct {
 /* Mark the currently open rectangle as an insertion caret. Its bounds remain
  * available for the IME even in the hidden phase. */
 void cui_core_mark_edit_caret(cui_context *, cui_id, cui_edit_caret_activity, double *);
+
+/* Publish resolved geometry from the viewport that marked the caret. A
+ * read-only viewport can publish its anchor without scheduling caret paint. */
+bool cui_core_prepaint_edit_caret(cui_prepaint_writer *, cui_id, cui_rect);
 
 /* Hosts can suspend caret paint while window input is inactive without clearing
  * the selected field or its IME geometry. Resuming starts a new visible phase. */

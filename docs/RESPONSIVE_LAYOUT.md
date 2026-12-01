@@ -124,8 +124,11 @@ storage. Invalid inputs or a row narrower than its combined gaps and minima
 leave the output untouched, so the app can stack the panes or open a drawer.
 Use the same gap for the calculation and the row. `cui_box.gap` uses whole
 logical units. The widths are available during submission, so Textarea can
-wrap and choose its height before the details pane is submitted. Pick
-**With details panel** in the Textarea gallery to see both layouts.
+wrap and choose its height before the details pane is submitted. When the
+field can wait for the final allocation, use
+[`cui_textarea_reflow_v1`](TEXTAREA.md#wrap-at-the-width-allocated-by-a-sibling)
+with a growing width and a hidden scrollbar. The Textarea gallery's
+**With details panel** example uses that path beside its fixed-width pane.
 
 ## Compose fixed and flexible panes
 

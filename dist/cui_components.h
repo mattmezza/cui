@@ -1012,6 +1012,8 @@ float cui_core_inherited_width_limit(cui_context *);
  * query text metrics but must not issue UI mutations. The submitted fixed
  * height is a positive lower bound for the measured height. */
 typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+/* Copy data for sharing between a private layout hook and a paint hook. */
+void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
 bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
 #endif
 
@@ -1029,6 +1031,10 @@ typedef struct {
 /* Mark the currently open rectangle as an insertion caret. Its bounds remain
  * available for the IME even in the hidden phase. */
 void cui_core_mark_edit_caret(cui_context *, cui_id, cui_edit_caret_activity, double *);
+
+/* Publish resolved geometry from the viewport that marked the caret. A
+ * read-only viewport can publish its anchor without scheduling caret paint. */
+bool cui_core_prepaint_edit_caret(cui_prepaint_writer *, cui_id, cui_rect);
 
 /* Hosts can suspend caret paint while window input is inactive without clearing
  * the selected field or its IME geometry. Resuming starts a new visible phase. */

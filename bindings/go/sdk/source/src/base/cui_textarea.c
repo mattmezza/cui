@@ -347,6 +347,29 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
     return CUI_TEXTAREA_OK;
 }
 
+cui_textarea_error cui_textarea_project_wrap(cui_context *ui, cui_textarea_state *state,
+                                             cui_str text, float width) {
+    if (state->wrap_width != width) {
+        state->wrap_width = width;
+        state->error = cui_textarea_build_rows(ui, state, (cui_edit_content){.text = text}, 0, 0);
+        if (state->error != CUI_TEXTAREA_OK)
+            state->initialized = false;
+        else
+            state->caret_line = cui_textarea_cursor_line(state, state->cursor);
+    }
+    return state->error;
+}
+
+void cui_textarea_project_viewport(cui_textarea_state *state, cui_rect bounds, bool reveal_caret) {
+    state->viewport = bounds;
+    cui_textarea_update_scroll_limits(state);
+    if (reveal_caret) {
+        const float y = state->caret_line * state->line_height;
+        const float next = fmaxf(y + state->line_height - bounds.h, fminf(state->scroll_y, y));
+        state->scroll_y = fminf(state->maximum_y, fmaxf(0, next));
+    }
+}
+
 cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
                                           cui_textarea_state *state, cui_textarea_metrics metrics,
                                           float width, bool wrap, cui_text_style style) {
@@ -527,7 +550,7 @@ cui_text_layout_status cui_textarea_visual_geometry(cui_context *ui, cui_str tex
         return CUI_TEXT_LAYOUT_INVALID;
     if (!cui_has_text_geometry_line(ui))
         return CUI_TEXT_LAYOUT_UNAVAILABLE;
-    if (!cui_frame_active(ui)) {
+    if (!cui_frame_is_submitting(ui)) {
         cui_text_layout_status status = cui_get_text_geometry_line(ui, source, size, style, owned);
         if (status == CUI_TEXT_LAYOUT_OK)
             *out = owned;
@@ -797,7 +820,8 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
                                                          cui_edit *edit, cui_textarea_state *state,
                                                          cui_textarea_options options,
                                                          cui_textarea_metrics metrics,
-                                                         cui_size viewport) {
+                                                         cui_size viewport,
+                                                         cui_textarea_view_intent *intent) {
     cui_textarea_result result = {0};
     if (!ui || !id || !edit || !state || (name.length && !name.data)) {
         result.error = CUI_TEXTAREA_INVALID;
@@ -879,6 +903,7 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
     float old_x = state->scroll_x, old_y = state->scroll_y;
     bool old_affinity = state->upstream_affinity;
     size_t old_row = state->caret_line;
+    bool explicit_scroll = false;
     bool reveal = (external || keep_caret) && cui_focused(ui) == id && !options.disabled;
     size_t count = 0;
     const cui_event *events = cui_frame_events(ui, &count);
@@ -943,6 +968,7 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
                                    event.dy * (event.scroll_precise ? 1 : metrics.line_height)));
             /* Explicit viewport movement wins over an earlier caret-reveal request. */
             reveal = false;
+            explicit_scroll = true;
             handled = state->scroll_x != old_x || state->scroll_y != old_y;
         } else if (primary && (event.type == CUI_EVENT_POINTER_DOWN ||
                                ((state->dragging || interaction.pressed) &&
@@ -1105,6 +1131,10 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         result.error = cui_textarea_layout_ex(ui, edit, state, metrics, viewport.width,
                                               !options.no_wrap, options.text_style);
     }
+    if (intent)
+        *intent = reveal            ? CUI_TEXTAREA_REVEAL_CARET
+                  : explicit_scroll ? CUI_TEXTAREA_PRESERVE_SCROLL
+                                    : CUI_TEXTAREA_KEEP_VISIBLE_CARET;
     if (result.error == CUI_TEXTAREA_OK && reveal)
         cui_textarea_reveal(ui, edit, state);
     cui_edit_state after = cui_edit_get_state(edit);
@@ -1136,20 +1166,19 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
 cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
                                       cui_textarea_state *state, cui_textarea_options options,
                                       cui_textarea_metrics metrics) {
-    return cui_base_textarea_in_viewport(ui, id, name, edit, state, options, metrics,
-                                         (cui_size){0});
+    return cui_base_textarea_in_viewport(ui, id, name, edit, state, options, metrics, (cui_size){0},
+                                         NULL);
 }
 
-cui_multiline_event_result
-cui_base_textarea_events_in_viewport(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
-                                     cui_textarea_state *state, cui_textarea_options options,
-                                     cui_textarea_metrics metrics,
-                                     cui_component_text_handler handler, cui_size viewport) {
+cui_multiline_event_result cui_base_textarea_events_in_viewport(
+    cui_context *ui, cui_id id, cui_str name, cui_edit *edit, cui_textarea_state *state,
+    cui_textarea_options options, cui_textarea_metrics metrics, cui_component_text_handler handler,
+    cui_size viewport, cui_textarea_view_intent *intent) {
     cui_multiline_event_result result = {0};
     bool notify = ui && edit && handler.callback;
     cui_edit_state before = notify ? cui_edit_get_state(edit) : (cui_edit_state){0};
-    result.control =
-        cui_base_textarea_in_viewport(ui, id, name, edit, state, options, metrics, viewport);
+    result.control = cui_base_textarea_in_viewport(ui, id, name, edit, state, options, metrics,
+                                                   viewport, intent);
     cui_edit_state after = notify ? cui_edit_get_state(edit) : (cui_edit_state){0};
     if (notify && before.revision != after.revision) {
         cui_component_text_event event = {.event = {.kind = CUI_COMPONENT_EVENT_CHANGE,
@@ -1173,12 +1202,12 @@ cui_multiline_event_result cui_base_textarea_events(cui_context *ui, cui_id id, 
                                                     cui_textarea_metrics metrics,
                                                     cui_component_text_handler handler) {
     return cui_base_textarea_events_in_viewport(ui, id, name, edit, state, options, metrics,
-                                                handler, (cui_size){0});
+                                                handler, (cui_size){0}, NULL);
 }
 
-bool cui_textarea_visual_paint_range(cui_context *ui, cui_id id, cui_str text,
-                                     cui_textarea_line line, size_t first, size_t last, float size,
-                                     cui_text_style style, cui_color color, float y, float height) {
+bool cui_textarea_visual_selection(cui_context *ui, cui_str text, cui_textarea_line line,
+                                   size_t first, size_t last, float size, cui_text_style style,
+                                   cui_text_selection_rect *rects, size_t *count) {
     if (first < line.start)
         first = line.start;
     if (last > line.end)
@@ -1187,22 +1216,28 @@ bool cui_textarea_visual_paint_range(cui_context *ui, cui_id id, cui_str text,
         return false;
     cui_text_geometry owned = {0};
     const cui_text_geometry *geometry = NULL;
-    cui_text_selection_rect rects[64];
-    size_t count = 0;
     size_t base = cui_textarea_paragraph_base(line);
-    if (cui_textarea_visual_geometry(ui, text, line, size, style, &owned, &geometry) !=
-            CUI_TEXT_LAYOUT_OK ||
-        geometry->ops->selection(geometry->session, first - base, last - base, rects, 64, &count) !=
-            CUI_TEXT_LAYOUT_OK) {
-        cui_release_text_geometry(&owned);
+    bool valid =
+        cui_textarea_visual_geometry(ui, text, line, size, style, &owned, &geometry) ==
+            CUI_TEXT_LAYOUT_OK &&
+        geometry->ops->selection(geometry->session, first - base, last - base, rects,
+                                 CUI_TEXTAREA_SELECTION_RECTS, count) == CUI_TEXT_LAYOUT_OK;
+    cui_release_text_geometry(&owned);
+    return valid;
+}
+
+bool cui_textarea_visual_paint_range(cui_context *ui, cui_id id, cui_str text,
+                                     cui_textarea_line line, size_t first, size_t last, float size,
+                                     cui_text_style style, cui_color color, float y, float height) {
+    cui_text_selection_rect rects[CUI_TEXTAREA_SELECTION_RECTS];
+    size_t count = 0;
+    if (!cui_textarea_visual_selection(ui, text, line, first, last, size, style, rects, &count))
         return false;
-    }
     for (size_t i = 0; i < count; i++) {
         cui_begin_absolute_box(ui, id ^ ((i + 1) * UINT64_C(0xdcd85d8e00cda997)),
                                (cui_box){.background = color},
                                (cui_rect){rects[i].bounds.x, y, rects[i].bounds.w, height});
         cui_end_box(ui);
     }
-    cui_release_text_geometry(&owned);
     return true;
 }

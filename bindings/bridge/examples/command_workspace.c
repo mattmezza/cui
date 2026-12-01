@@ -1,12 +1,15 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+typedef enum { WORKSPACE_SEARCH, WORKSPACE_QUICK_ACTIONS, WORKSPACE_APP_FILTERED } workspace_mode;
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node trigger, dialog, command, status, clear;
+    cui_bridge_node trigger, dialog, command, status, clear, suggestion;
+    workspace_mode mode;
     unsigned activations, exports, cancel_requests;
 } workspace;
 enum { OPEN_DASHBOARD = 1, EXPORT_MONTHLY_REPORT };
@@ -31,6 +34,19 @@ static int same_node(cui_bridge_node a, cui_bridge_node b) {
     return a.slot == b.slot && a.generation == b.generation;
 }
 
+static void update_suggestion(workspace *view, bool show) {
+    if (show && !view->suggestion.slot) {
+        /* An application alias, unrelated to the displayed result's label. */
+        view->suggestion =
+            add(view->app, view->command, CUI_BRIDGE_ITEM, "Download the latest report");
+        require(cui_bridge_command_item_set_action_v1(view->app, view->suggestion,
+                                                      EXPORT_MONTHLY_REPORT, 0, 0, NULL, 0));
+    } else if (!show && view->suggestion.slot) {
+        require(cui_bridge_node_remove(view->app, view->suggestion));
+        view->suggestion = (cui_bridge_node){0};
+    }
+}
+
 static cui_bridge_status after_step(void *user) {
     workspace *view = user;
     cui_bridge_collection_notification_v1 record;
@@ -38,15 +54,25 @@ static cui_bridge_status after_step(void *user) {
                           CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 | CUI_BRIDGE_VALUE_COMMAND_V1;
     uint32_t required, selected_count;
     char query[4097];
+    bool query_changed = false, suggest_export = false;
     for (;;) {
         cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
             view->app, sizeof record, mask, &record, query, sizeof query, &required, NULL, 0,
             &selected_count, NULL);
-        if (status == CUI_BRIDGE_EMPTY)
+        if (status == CUI_BRIDGE_EMPTY) {
+            if (query_changed)
+                update_suggestion(view, suggest_export);
             return CUI_BRIDGE_OK;
+        }
         if (status != CUI_BRIDGE_OK)
             return status;
         const cui_bridge_notification_v1 *event = &record.notification;
+        if (view->mode == WORKSPACE_APP_FILTERED &&
+            event->payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND &&
+            event->payload.command.reason == CUI_BRIDGE_COMMAND_QUERY_V1) {
+            query_changed = true;
+            suggest_export = !strcmp(query, "month-end");
+        }
         if (event->kind == CUI_BRIDGE_NOTIFY_REQUEST &&
             event->payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL &&
             same_node(event->node, view->command)) {
@@ -111,10 +137,17 @@ static void escape(workspace *view) {
 
 int main(int argc, char **argv) {
     const char *font = NULL;
-    if (argc == 3 && !strcmp(argv[1], "--native"))
-        font = argv[2];
-    else if (argc != 1)
-        return EXIT_FAILURE;
+    workspace_mode mode = WORKSPACE_SEARCH;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
+            font = argv[++i];
+        else if (!strcmp(argv[i], "--quick-actions") && mode == WORKSPACE_SEARCH)
+            mode = WORKSPACE_QUICK_ACTIONS;
+        else if (!strcmp(argv[i], "--app-filtered") && mode == WORKSPACE_SEARCH)
+            mode = WORKSPACE_APP_FILTERED;
+        else
+            return EXIT_FAILURE;
+    }
     const cui_bridge_options options = {
         .struct_size = sizeof options,
         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -125,7 +158,7 @@ int main(int argc, char **argv) {
         .height = 480,
     };
     cui_bridge_status status;
-    workspace view = {.app = cui_bridge_create(&options, &status)};
+    workspace view = {.app = cui_bridge_create(&options, &status), .mode = mode};
     require(status);
     cui_bridge_node root = add(view.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
     view.trigger = add(view.app, root, CUI_BRIDGE_BUTTON, "Open command palette");
@@ -139,13 +172,26 @@ int main(int argc, char **argv) {
     view.command = add(view.app, view.dialog, CUI_BRIDGE_COMMAND, "Workspace actions");
     require(cui_bridge_command_set_cancel_requests_v1(view.app, view.command, 1));
     require(cui_bridge_set_visual_size(view.app, view.command, -1, 300));
+    if (mode == WORKSPACE_QUICK_ACTIONS)
+        require(cui_bridge_command_set_presentation_v1(view.app, view.command,
+                                                       CUI_BRIDGE_COMMAND_HIDE_SEARCH_V1 |
+                                                           CUI_BRIDGE_COMMAND_BORDERLESS_V1));
+    else if (mode == WORKSPACE_APP_FILTERED)
+        require(cui_bridge_command_set_presentation_v1(view.app, view.command,
+                                                       CUI_BRIDGE_COMMAND_DISABLE_FILTER_V1));
     cui_bridge_node header, footer, empty;
     require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_HEADER_V1,
                                               "Workspace header", &header));
-    (void)add(view.app, header, CUI_BRIDGE_LABEL, "Find a workspace action");
-    require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_FOOTER_V1,
-                                              "Search tools", &footer));
-    view.clear = add(view.app, footer, CUI_BRIDGE_BUTTON, "Clear search");
+    const char *hint = mode == WORKSPACE_QUICK_ACTIONS ? "Choose a workspace action"
+                       : mode == WORKSPACE_APP_FILTERED
+                           ? "Search for month-end to see a suggested action"
+                           : "Find a workspace action";
+    (void)add(view.app, header, CUI_BRIDGE_LABEL, hint);
+    if (mode != WORKSPACE_QUICK_ACTIONS) {
+        require(cui_bridge_command_slot_create_v1(
+            view.app, view.command, CUI_BRIDGE_COMMAND_FOOTER_V1, "Search tools", &footer));
+        view.clear = add(view.app, footer, CUI_BRIDGE_BUTTON, "Clear search");
+    }
     require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_EMPTY_V1,
                                               "Empty results", &empty));
     (void)add(view.app, empty, CUI_BRIDGE_LABEL, "Try searching for reports or preferences.");
@@ -183,26 +229,39 @@ int main(int argc, char **argv) {
         cui_bridge_rect button;
         require(cui_bridge_node_bounds(view.app, view.trigger, &button));
         click(&view, button);
-        require(cui_bridge_set_text(view.app, view.command, "no such action"));
         advance(&view);
-        require(cui_bridge_node_bounds(view.app, view.clear, &button));
-        click(&view, button);
-        char query[32];
-        uint32_t needed;
-        require(cui_bridge_get_text(view.app, view.command, query, sizeof query, &needed));
-        if (query[0])
-            require(CUI_BRIDGE_INVALID_STATE);
-        require(cui_bridge_set_text(view.app, view.command, "csv"));
-        advance(&view);
+        if (mode == WORKSPACE_SEARCH) {
+            require(cui_bridge_set_text(view.app, view.command, "no such action"));
+            advance(&view);
+            require(cui_bridge_node_bounds(view.app, view.clear, &button));
+            click(&view, button);
+            char query[32];
+            uint32_t needed;
+            require(cui_bridge_get_text(view.app, view.command, query, sizeof query, &needed));
+            if (query[0])
+                require(CUI_BRIDGE_INVALID_STATE);
+            require(cui_bridge_set_text(view.app, view.command, "csv"));
+            advance(&view);
+        } else if (mode == WORKSPACE_APP_FILTERED) {
+            require(cui_bridge_set_text(view.app, view.command, "month-end"));
+            advance(&view);
+            advance(&view);
+        }
         cui_bridge_rect row;
         require(cui_bridge_command_item_bounds(view.app, view.command, export, &row));
-        require(cui_bridge_node_bounds(view.app, format, &button));
+        if (mode == WORKSPACE_APP_FILTERED)
+            require(
+                cui_bridge_command_item_bounds(view.app, view.command, view.suggestion, &button));
+        else
+            require(cui_bridge_node_bounds(view.app, format, &button));
         click(&view, button);
-        escape(&view);
         uint32_t open;
-        require(cui_bridge_get_open(view.app, view.dialog, &open));
-        if (!open || view.cancel_requests)
-            require(CUI_BRIDGE_INVALID_STATE);
+        if (mode != WORKSPACE_QUICK_ACTIONS) {
+            escape(&view);
+            require(cui_bridge_get_open(view.app, view.dialog, &open));
+            if (!open || view.cancel_requests || view.suggestion.slot)
+                require(CUI_BRIDGE_INVALID_STATE);
+        }
         escape(&view);
         advance(&view);
         require(cui_bridge_get_open(view.app, view.dialog, &open));

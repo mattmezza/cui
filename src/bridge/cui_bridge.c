@@ -1243,10 +1243,14 @@ static size_t bridge_command_model_size(const cui_bridge_app *app,
     return count;
 }
 
+static bool bridge_command_stable_rows(const cui_bridge_node_record *command) {
+    return command->command_groups || command->command_use_item_ids;
+}
+
 static void bridge_command_invalidate_model(cui_bridge_app *app, cui_bridge_node_record *node) {
     cui_bridge_node_record *command =
         node->kind == CUI_BRIDGE_COMMAND ? node : bridge_command_owner(app, node);
-    if (command && (command->command_groups || node->item_content))
+    if (command && (bridge_command_stable_rows(command) || node->item_content))
         cui_invalidate(app->ui);
 }
 
@@ -4023,6 +4027,30 @@ cui_bridge_status cui_bridge_command_set_loading_v1(cui_bridge_app *app, cui_bri
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_command_set_presentation_v1(cui_bridge_app *app,
+                                                         cui_bridge_node handle, uint32_t flags) {
+    const uint32_t supported = CUI_BRIDGE_COMMAND_HIDE_SEARCH_V1 |
+                               CUI_BRIDGE_COMMAND_DISABLE_FILTER_V1 |
+                               CUI_BRIDGE_COMMAND_BORDERLESS_V1;
+    if (flags & ~supported)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (node->command_presentation != flags) {
+        node->command_presentation = (uint8_t)flags;
+        /* App-filtered palettes replace rows between steps. Keep Item-based
+         * identity once enabled, also when the app returns to local filtering. */
+        if (flags & CUI_BRIDGE_COMMAND_DISABLE_FILTER_V1)
+            node->command_use_item_ids = true;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_command_set_cancel_requests_v1(cui_bridge_app *app,
                                                             cui_bridge_node handle,
                                                             uint32_t enabled) {
@@ -4223,7 +4251,7 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
         }
     }
     cui_bridge_node_record *command = bridge_command_owner(app, node);
-    if (command && command->command_groups) {
+    if (command && bridge_command_stable_rows(command)) {
         uint32_t selected = (uint32_t)command->value;
         if (selected == handle.slot ||
             (node->command_group && selected && app->nodes[selected].parent == handle.slot)) {
@@ -6224,7 +6252,7 @@ cui_bridge_status cui_bridge_command_item_bounds(cui_bridge_app *app, cui_bridge
         return status;
     if (!out_bounds || !bridge_is_selected_item(app, node, item.slot))
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (node->command_groups) {
+    if (bridge_command_stable_rows(node)) {
         cui_rect rect;
         if (!cui_core_completed_box_bounds(app->ui, child->id, &rect) || rect.w <= 0 || rect.h <= 0)
             return CUI_BRIDGE_INVALID_STATE;
@@ -18895,19 +18923,19 @@ static size_t bridge_command_entries(cui_bridge_app *app, cui_bridge_node_record
                 .item = bridge_command_describe(node, child, action++,
                                                 (cui_command_index){0, direct++}, false)};
     }
-    if (groups) {
+    if (groups)
         groups->action_count = action;
-        cui_command_state *state = &node->command_state;
-        if (cui_command_selected(state, NULL)) {
-            /* Preserve the old model's highlight by handle as the rebuilt
-             * model's paths shift. Other old rows are replaced by rebuild. */
-            for (size_t i = 0; i < action; ++i)
-                if ((uint32_t)node->value == node->command_slots[i]) {
-                    state->rows[state->selected].index = groups->paths[i];
-                    return count;
-                }
-            state->selected = SIZE_MAX;
-        }
+    cui_command_state *state = &node->command_state;
+    if (bridge_command_stable_rows(node) && cui_command_selected(state, NULL)) {
+        /* Preserve the old model's highlight by handle as the rebuilt
+         * model's paths shift. Other old rows are replaced by rebuild. */
+        for (size_t i = 0; i < action; ++i)
+            if ((uint32_t)node->value == node->command_slots[i]) {
+                state->rows[state->selected].index =
+                    groups ? groups->paths[i] : (cui_command_index){0, i};
+                return count;
+            }
+        state->selected = SIZE_MAX;
     }
     return count;
 }
@@ -18944,6 +18972,11 @@ static void bridge_render_command_content(cui_context *ui, const cui_theme *them
 static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *node) {
     size_t count = bridge_command_entries(app, node);
     cui_command_options options = cui_command_default();
+    const uint8_t presentation = node->command_presentation;
+    const bool hide_search = (presentation & CUI_BRIDGE_COMMAND_HIDE_SEARCH_V1) != 0;
+    options.searchable = !hide_search;
+    options.filterable = (presentation & CUI_BRIDGE_COMMAND_DISABLE_FILTER_V1) == 0;
+    options.bordered = (presentation & CUI_BRIDGE_COMMAND_BORDERLESS_V1) == 0;
     options.width = node->visual_width != 0 ? node->visual_width : 380;
     options.max_height = node->visual_height > 0 ? node->visual_height : 300;
     options.disabled = node->disabled;
@@ -18981,12 +19014,20 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         scoped.scrollbar = *node->scrollbar_style;
         theme = &scoped;
     }
+    bool active = cui_frame_sequence(app->ui) != 0;
+    cui_command_render_policy policy = {
+        .search_keys_only = header || footer || empty,
+        .replace_search = active && hide_search != node->command_search_hidden,
+        .silent_query_sync = hide_search || node->command_search_hidden,
+    };
     if (!cui_command_events_private_render(
              app->ui, node->id, theme, &node->command_state, node->command_entries, count, options,
-             handler, node->command_groups ? bridge_command_row_identity : NULL,
-             bridge_command_row_binding, header || footer || empty)
+             handler, bridge_command_stable_rows(node) ? bridge_command_row_identity : NULL,
+             bridge_command_row_binding, policy)
              .control)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    else if (active)
+        node->command_search_hidden = hide_search;
     cui_command_index selected;
     if (cui_command_selected(&node->command_state, &selected))
         node->value = bridge_command_item(node, selected).slot;

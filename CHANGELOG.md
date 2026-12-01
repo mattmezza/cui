@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Command can show quick actions without a search field, keep the
+  field with app-supplied results, or remove the frame. It reuses the existing
+  query, activation and cancellation queue.
+
 - Retained C Notifications can mount an inline or palette ColorPicker in
   Body or Actions. Outside clicks keep their input and focus, and the card's
   Close stays available while the palette is open.

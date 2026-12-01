@@ -150,11 +150,16 @@ bool cui_command_events_private_confirm(cui_command_state *, cui_command_options
 typedef cui_id (*cui_command_row_identity_fn)(const cui_command_item *);
 typedef bool (*cui_command_row_binding_fn)(const cui_command_item *, cui_kbd_stroke *,
                                            cui_kbd_options *);
+typedef struct {
+    bool search_keys_only;
+    bool replace_search;
+    bool silent_query_sync;
+} cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,
                                   const cui_command_entry *, size_t, cui_command_options,
                                   cui_command_event_handler, cui_command_row_identity_fn,
-                                  cui_command_row_binding_fn, bool search_keys_only);
+                                  cui_command_row_binding_fn, cui_command_render_policy);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1679,11 +1684,16 @@ bool cui_command_events_private_confirm(cui_command_state *, cui_command_options
 typedef cui_id (*cui_command_row_identity_fn)(const cui_command_item *);
 typedef bool (*cui_command_row_binding_fn)(const cui_command_item *, cui_kbd_stroke *,
                                            cui_kbd_options *);
+typedef struct {
+    bool search_keys_only;
+    bool replace_search;
+    bool silent_query_sync;
+} cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,
                                   const cui_command_entry *, size_t, cui_command_options,
                                   cui_command_event_handler, cui_command_row_identity_fn,
-                                  cui_command_row_binding_fn, bool search_keys_only);
+                                  cui_command_row_binding_fn, cui_command_render_policy);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1905,14 +1915,14 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                              cui_command_events_private_observer *observer,
                                              cui_command_row_identity_fn row_identity,
                                              cui_command_row_binding_fn row_binding,
-                                             bool search_keys_only) {
+                                             cui_command_render_policy policy) {
 
     if (!ui || !id || !t || !s || !s->query || !isfinite(o.width) || !isfinite(o.max_height) ||
         o.max_height <= 0 || o.width == 0)
         return false;
     cui_str q = cui_edit_get_text(s->query);
     uint64_t hash = cui_command_hash(q);
-    bool changed = s->initialized && hash != s->query_hash;
+    bool changed = s->initialized && hash != s->query_hash && !policy.silent_query_sync;
     bool grow_width = o.width < 0;
     cui_id list = cui_command_list_id(id);
     cui_command_index previous_selection = {0};
@@ -1977,6 +1987,16 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                             .border = t->border,
                             .border_width = o.bordered ? 1 : 0,
                             .radius = o.bordered ? t->radius_lg : 0});
+    const cui_id query_id = cui_command_input_id(id);
+    if (policy.replace_search) {
+        if (!o.searchable) {
+            /* The omitted editor no longer borrows its Core preedit resource. */
+            s->input = (cui_input_behavior_state){0};
+        }
+        cui_id outgoing = o.searchable ? id : query_id;
+        if (!o.disabled && cui_focused(ui) == outgoing)
+            cui_command_focus(ui, id, o);
+    }
     if (o.header)
         o.header(ui, t, s, o.header_user);
     if (o.searchable) {
@@ -1999,7 +2019,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                          t->muted);
         cui_input_state input = {.behavior = s->input, .scroll_x = s->input_scroll_x};
         cui_input_result result = cui_input_list_query(
-            ui, cui_command_input_id(id), t, o.label, s->query, &input,
+            ui, query_id, t, o.label, s->query, &input,
             (cui_input_options){.width = -1,
                                 .placeholder = o.placeholder.length
                                                    ? o.placeholder
@@ -2181,9 +2201,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                       : (cui_str){0};
                 if (binding.length)
                     cui_kbd(ui, hint, t, binding);
-                else if (!cui_command_draw_binding(
-                             ui, hint, o.searchable ? cui_command_input_id(id) : id, t, r,
-                             observer ? observer->host : NULL, row_binding) &&
+                else if (!cui_command_draw_binding(ui, hint, o.searchable ? query_id : id, t, r,
+                                                   observer ? observer->host : NULL, row_binding) &&
                          r->item->checked)
                     cui_command_icon(ui, cui_command_part_id(row, 6), t, cui_string("check"),
                                      12 * density, color);
@@ -2232,9 +2251,11 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             const cui_event *e = &events[i];
             if (cui_event_consumed(ui, i) || e->type != CUI_EVENT_KEY_DOWN || e->modifiers)
                 continue;
-            if (search_keys_only) {
+            if (policy.search_keys_only || policy.replace_search) {
                 cui_id target = cui_event_target(ui, i);
-                if (target != id && target != cui_command_input_id(id))
+                bool palette_target = target == id || target == query_id;
+                if ((policy.search_keys_only && !palette_target) ||
+                    (policy.replace_search && palette_target))
                     continue;
             }
             cui_component_event_metadata cause = cui_command_styled_events_frame(ui, id);
@@ -2284,17 +2305,17 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
 bool cui_command(cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
                  const cui_command_entry *entries, size_t count, cui_command_options options) {
     return cui_command_styled_events_common(ui, id, theme, state, entries, count, options, NULL,
-                                            NULL, NULL, false);
+                                            NULL, NULL, (cui_command_render_policy){0});
 }
 cui_command_event_result cui_command_events_private_render(
     cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
     const cui_command_entry *entries, size_t count, cui_command_options options,
     cui_command_event_handler handler, cui_command_row_identity_fn row_identity,
-    cui_command_row_binding_fn row_binding, bool search_keys_only) {
+    cui_command_row_binding_fn row_binding, cui_command_render_policy policy) {
     cui_command_events_private_observer observer = {.target = id, .handler = handler};
     observer.result.control =
         cui_command_styled_events_common(ui, id, theme, state, entries, count, options, &observer,
-                                         row_identity, row_binding, search_keys_only);
+                                         row_identity, row_binding, policy);
     return observer.result;
 }
 cui_command_event_result cui_command_events(cui_context *ui, cui_id id, const cui_theme *theme,
@@ -2310,8 +2331,9 @@ cui_command_event_result cui_command_with_actions_v1(
     const cui_command_entry *entries, size_t count, cui_command_options options,
     cui_command_event_handler handler, const cui_command_action_host_v1 *host) {
     cui_command_events_private_observer observer = {.target = id, .handler = handler, .host = host};
-    observer.result.control = cui_command_styled_events_common(
-        ui, id, theme, state, entries, count, options, &observer, NULL, NULL, false);
+    observer.result.control =
+        cui_command_styled_events_common(ui, id, theme, state, entries, count, options, &observer,
+                                         NULL, NULL, (cui_command_render_policy){0});
     return observer.result;
 }
 

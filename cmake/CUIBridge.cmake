@@ -209,6 +209,10 @@ add_executable(bridge_command_workspace_example
 target_link_libraries(bridge_command_workspace_example PRIVATE cui_bridge)
 cui_warnings(bridge_command_workspace_example)
 add_test(NAME bridge_command_workspace_example COMMAND bridge_command_workspace_example)
+add_test(NAME bridge_command_workspace_quick_actions
+ COMMAND bridge_command_workspace_example --quick-actions)
+add_test(NAME bridge_command_workspace_app_filtered
+ COMMAND bridge_command_workspace_example --app-filtered)
 add_executable(bridge_dock_workspace_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/dock_workspace.c)
 target_link_libraries(bridge_dock_workspace_example PRIVATE cui_bridge)

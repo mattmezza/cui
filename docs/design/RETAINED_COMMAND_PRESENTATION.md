@@ -25,6 +25,12 @@ and writable. It has no effect on the list and emits no query or selection
 record. A result that remains eligible keeps its selection across presentation
 changes. A reconciliation caused by configuration is silent.
 
+App-filtered result refreshes also need stable identity when a flat Item
+changes position. On first opt-in, flat action rows start using the same
+handle-derived identity as grouped rows. This persists after local filtering
+returns. Apps that never opt in keep the legacy flat row IDs. Item removal
+cannot redirect a previously targeted activation to the row that takes its place.
+
 Search visibility swaps the input route between the textbox and the Command
 group. Focus is handed over when the outgoing route owns focus and the new
 route is enabled. Focus in a header/footer control or elsewhere is unaffected.

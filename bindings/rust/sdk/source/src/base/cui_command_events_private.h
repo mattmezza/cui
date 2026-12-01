@@ -31,9 +31,14 @@ bool cui_command_events_private_confirm(cui_command_state *, cui_command_options
 typedef cui_id (*cui_command_row_identity_fn)(const cui_command_item *);
 typedef bool (*cui_command_row_binding_fn)(const cui_command_item *, cui_kbd_stroke *,
                                            cui_kbd_options *);
+typedef struct {
+    bool search_keys_only;
+    bool replace_search;
+    bool silent_query_sync;
+} cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,
                                   const cui_command_entry *, size_t, cui_command_options,
                                   cui_command_event_handler, cui_command_row_identity_fn,
-                                  cui_command_row_binding_fn, bool search_keys_only);
+                                  cui_command_row_binding_fn, cui_command_render_policy);
 #endif

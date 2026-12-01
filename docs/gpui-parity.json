@@ -11815,7 +11815,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Sibling-determined allocations take a follow-up, including collapse and reopen. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Retained C copies action IDs and resolved shortcut hints and exposes the same queued activation with the captured ID. Native window lifecycle, language authoring and source layout remain open; see docs/COMMAND.md."
+        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Sibling-determined allocations take a follow-up, including collapse and reopen. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Retained C copies action IDs and resolved shortcut hints and exposes the same queued activation with the captured ID. Retained C also supports a hidden query field, app-provided filtering and a borderless frame. Native window lifecycle, language authoring and source layout remain open; see docs/COMMAND.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -11919,6 +11919,12 @@
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#dispatch-retained-actions-after-the-step"],
           "scope": "Retained C copies a resolved first stroke and app action ID on flat and grouped Items. The existing confirmation carries the ID as it stood when queued, even after reconfiguration. Native headless checks exercise keyboard, pointer and accessibility activation, custom results, UTF-8, failed updates, capacity and prior poll views. The app owns keymap registration and post-step dispatch."
+        },
+        {
+          "name": "quick-action, app-filtered and borderless palettes in retained C",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#choose-a-quick-action-or-app-filtered-palette-in-retained-c"],
+          "scope": "Flags independently control search, local filtering and the frame. Headless checks cover silent configuration, visible query notifications, field and palette focus handoff, stale input, stable Item identity through result refresh, and ordered action or cancel records. Other language builders retain the defaults."
         },
         {
           "name": "complete source layout and host Action lifecycle parity",

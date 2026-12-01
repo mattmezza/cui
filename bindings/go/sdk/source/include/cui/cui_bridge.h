@@ -762,6 +762,19 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_command_item_content_create_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_loading_v1(cui_bridge_app *,
                                                                    cui_bridge_node command,
                                                                    uint32_t loading);
+enum {
+    CUI_BRIDGE_COMMAND_HIDE_SEARCH_V1 = 1u << 0,
+    CUI_BRIDGE_COMMAND_DISABLE_FILTER_V1 = 1u << 1,
+    CUI_BRIDGE_COMMAND_BORDERLESS_V1 = 1u << 2
+};
+/* Set presentation between steps. Zero restores the searchable, locally
+ * filtered, bordered default. Hidden search keeps the query for later reuse
+ * and shows all supplied results. DISABLE_FILTER keeps the editor and its
+ * ordinary query notifications so the app can supply results. Presentation
+ * changes emit no notifications by themselves. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_presentation_v1(cui_bridge_app *,
+                                                                        cui_bridge_node command,
+                                                                        uint32_t flags);
 /* Opt in to an application-owned cancellation REQUEST on empty-query Escape.
  * Capture defaults off. Use the COMMAND_CANCEL wide collection capability.
  * A request neither consumes the key nor closes a host. A composed Dialog can

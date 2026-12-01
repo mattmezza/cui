@@ -130,6 +130,14 @@ record across a poll-buffer capacity retry. A full queue reports capacity
 during step. Dispatch application effects after step. This API stores
 no application callback or userdata.
 
+Retained C presentation changes preserve the existing FIFO. Without local
+filtering, the editor still reports queries and keeps its existing query-driven
+selection rules. Without the editor, owner writes to the hidden query are
+silent, and Escape can request cancellation even while the stored query is
+nonempty. A configuration-only selection reconciliation is silent. Input
+addressed to the outgoing palette route cannot confirm or request cancellation
+through its replacement. See the [retained presentation guide](COMMAND.md#choose-a-quick-action-or-app-filtered-palette-in-retained-c).
+
 ## Hosted action dispatch
 
 `cui_command_with_actions_v1` and `cui_command_confirm_with_actions_v1` accept

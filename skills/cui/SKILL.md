@@ -784,6 +784,11 @@ and optional resolved key. Drain `CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2`
 with the wide poll after step for the captured ID. Language builders keep
 the ordinary Item activation. See
 `docs/COMMAND.md#dispatch-retained-actions-after-the-step`.
+Use `cui_bridge_command_set_presentation_v1` in retained C to hide search,
+accept app-filtered results, or remove the frame. The workspace example runs
+with `--quick-actions` or `--app-filtered`. Existing language builders keep
+the default presentation. See
+`docs/COMMAND.md#choose-a-quick-action-or-app-filtered-palette-in-retained-c`.
 In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with
 `cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.

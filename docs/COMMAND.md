@@ -332,6 +332,53 @@ uses that ID to handle Export after the step. The ordinary typed Command poll
 still gets an Item activation from the same record. Choose one poll path for
 each effect. [Retained event contract](COMMAND_EVENTS.md#retained-command)
 
+## Choose a quick-action or app-filtered palette in retained C
+
+Use the same Command Items and action IDs for a quick-action list. Hide the
+editor and optionally remove the outer frame.
+
+```c
+require(cui_bridge_command_set_presentation_v1(
+    app, command, CUI_BRIDGE_COMMAND_HIDE_SEARCH_V1 | CUI_BRIDGE_COMMAND_BORDERLESS_V1));
+```
+
+In this mode, Up and Down move the highlight and Enter confirms when the
+palette has focus. Clicking an Item also confirms it. If the palette has
+focus, Escape requests cancellation when capture is enabled. The stored
+query stays readable and writable. It does not filter results or emit query
+notifications while the editor is hidden.
+
+To keep the editor and provide your own results, use
+`CUI_BRIDGE_COMMAND_DISABLE_FILTER_V1`. Every supplied Item can appear
+regardless of its label. Read `CUI_BRIDGE_COMMAND_QUERY_V1` from the existing
+queue and reconcile your Items after draining the step. The workspace example
+uses the application alias `month-end` to add a suggested report action
+alongside the pinned actions. Activations use the usual Item and action ID
+records. A result refresh preserves the surviving selected Item and routes
+input by Item identity even when a row moves. Once enabled, Item identity
+also stays stable when the app returns to local filtering.
+
+These settings are independent. Pass zero to restore the bordered palette
+with editable search and the built-in matcher. Apply settings on the owner
+thread between steps. Reconfiguration does not enqueue a record. Hiding or
+restoring the editor moves its palette focus to the new route when eligible.
+Independent slot controls keep their focus. Keys queued for the previous
+palette route do not activate the new one. The restored search uses the
+stored query.
+
+Build and run the [workspace example](../bindings/bridge/examples/command_workspace.c)
+in either mode. It runs headlessly by default. Append `--native /path/to/font.ttf`
+to open a window.
+
+```sh
+cmake --build build --target bridge_command_workspace_example
+./build/bridge_command_workspace_example --quick-actions
+./build/bridge_command_workspace_example --app-filtered
+```
+
+These presentation flags are exposed in retained C. The current Python,
+JavaScript, TypeScript, Go and Rust builders keep the default presentation.
+
 ## Compose header, footer and empty content in retained C
 
 Create a Column with `cui_bridge_command_slot_create_v1` for each role you

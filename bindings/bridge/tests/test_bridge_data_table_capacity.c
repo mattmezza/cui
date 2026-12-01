@@ -531,6 +531,71 @@ static void test_append_allocation_failures(void) {
     fail_at = calls = 0;
 }
 
+static void test_window_allocation_failures(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = make_app(&root);
+    cui_bridge_node table = make_table(app, root, "window faults");
+    const char *headers[] = {"Subject"};
+    const char *cells[] = {"First", "Later", "Next", "Last"};
+    uint32_t keys[] = {1, 2, 3, 4};
+    fail_at = calls = 0;
+    capture = true;
+    assert(cui_bridge_data_table_set_window_source_v1(app, table, headers, 1, 40, 4) ==
+           CUI_BRIDGE_OK);
+    capture = false;
+    const size_t empty_bytes = live;
+    capture = true;
+    assert(cui_bridge_data_table_set_window_source_v1(app, table, headers, 1, 100000, 4) ==
+           CUI_BRIDGE_OK);
+    capture = false;
+    assert(live == empty_bytes && live == app->data_table_capacity_bytes);
+    step(app);
+    cui_bridge_data_table_window_request_v1 request;
+    assert(cui_bridge_data_table_claim_window_v1(app, table, sizeof request, &request) ==
+           CUI_BRIDGE_OK);
+    assert(request.first == 0 && request.count == 4);
+    capture = true;
+    assert(cui_bridge_data_table_complete_window_v1(app, table, request.id, 1, cells, keys, 4) ==
+           CUI_BRIDGE_OK);
+    capture = false;
+    const size_t initial = live;
+    assert(initial > empty_bytes && initial == app->data_table_capacity_bytes);
+
+    assert(cui_bridge_data_table_reveal_index_v1(app, table, 92000) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_data_table_claim_window_v1(app, table, sizeof request, &request) ==
+           CUI_BRIDGE_OK);
+    assert(request.first == 92000 && request.count == 4);
+    for (size_t n = 0; n < 4; ++n)
+        keys[n] += request.first;
+    for (fail_at = 1;; ++fail_at) {
+        assert(fail_at < 20);
+        calls = 0;
+        capture = true;
+        cui_bridge_status status =
+            cui_bridge_data_table_complete_window_v1(app, table, request.id, 1, cells, keys, 4);
+        capture = false;
+        if (status == CUI_BRIDGE_OK) {
+            assert(fail_at == calls + 1 && calls > 5);
+            break;
+        }
+        assert(status == CUI_BRIDGE_OUT_OF_MEMORY && calls >= fail_at);
+        assert(live == initial && live == app->data_table_capacity_bytes);
+        assert(app->nodes[table.slot].data_table->window_claim.id == request.id);
+        char text[12];
+        uint32_t required;
+        assert(cui_bridge_data_table_get_cell(app, table, 0, 0, text, sizeof text, &required) ==
+               CUI_BRIDGE_OK);
+        assert(strcmp(text, "First") == 0);
+        assert(cui_bridge_data_table_get_cell(app, table, request.first, 0, text, sizeof text,
+                                              &required) == CUI_BRIDGE_EMPTY);
+    }
+    assert(live == initial && live == app->data_table_capacity_bytes);
+    cui_bridge_destroy(app);
+    assert(!live);
+    fail_at = calls = 0;
+}
+
 static void measure(uint32_t rows, uint32_t columns, bool legacy) {
     matrix data;
     make_matrix(&data, rows, columns);
@@ -573,6 +638,7 @@ int main(void) {
 #ifdef CUI_TEST_DATA_TABLE_ALLOCATIONS
     test_allocation_failures();
     test_append_allocation_failures();
+    test_window_allocation_failures();
     if (getenv("CUI_TEST_DATA_TABLE_BENCHMARK")) {
         for (uint32_t columns = 2; columns <= 16; columns *= 8) {
             measure(32, columns, true);

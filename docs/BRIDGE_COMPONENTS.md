@@ -1233,6 +1233,80 @@ Set a custom height with `cui_bridge_pagination_set_custom_size(app, pager, 52.5
 
 The existing scalar `CUI_BRIDGE_EVENT_CHANGE` delivers the final page via the normal bridge queue. Configuring, opening or dismissing a jump menu does not add an event. A committed jump uses the same queue and value as a Next action. The frame API's synchronous typed callback remains available through [immediate C submission](NUMERIC_SELECTION_EVENTS.md). Python, JS/TS, Go and Rust expose the V1 configuration with their existing page-change callbacks.
 
+### Load a retained DataTable row window
+
+Use an indexed source for a result with a known count and random access
+by position. `cui_bridge_data_table_set_window_source_v1` copies the
+headers and opens an empty window. The full count determines scroll
+extent and accessible row positions, up to
+`CUI_BRIDGE_DATA_TABLE_WINDOW_ROW_LIMIT_V1` (100,000). The resident capacity
+is a separate row limit. It must be between 1 and
+`cui_bridge_data_table_max_row_capacity_v1()`. CUI holds one copied window
+within the app-wide 32 MiB DataTable budget.
+
+After a successful step, call `cui_bridge_data_table_claim_window_v1` with
+the exact size of `cui_bridge_data_table_window_request_v1`. A request
+contains the zero-based offset `first`, `count`, a unique `id` and the
+visible half-open interval `[visible_begin, visible_end)`. CUI includes
+nearby rows when capacity allows. If the visible interval is taller than
+capacity, CUI requests its leading rows. `CUI_BRIDGE_EMPTY` means there is
+no demand to claim. Use `cui_bridge_data_table_reveal_index_v1` between
+steps for jumps or deep links.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status open_inbox(cui_bridge_app *app, cui_bridge_node table) {
+    const char *const headers[] = {"Subject", "Status"};
+    cui_bridge_status status = cui_bridge_data_table_set_window_source_v1(
+        app, table, headers, 2, 100000, 24);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_data_table_reveal_index_v1(app, table, 75000);
+}
+
+/* Invoke on the UI thread with worker-owned response data after a successful
+   step. Use exactly request.count rows in the original source column order. */
+cui_bridge_status apply_inbox_window(cui_bridge_app *app, cui_bridge_node table,
+                                    cui_bridge_data_table_window_request_v1 request,
+                                    const char *const *cells, const uint32_t *keys) {
+    return cui_bridge_data_table_complete_window_v1(app, table, request.id, 2,
+                                                     cells, keys, request.count);
+}
+```
+
+Pass the copied claim to your worker. On completion, return the entire
+requested interval with row-major cells and unique nonzero row keys. Keep
+keys stable within the result set. CUI copies the data before returning.
+CUI preserves the vertical offset and applied keyed selection when a new
+window evicts the previous one. Loaded keyed cells keep their ordinary
+input and notification APIs. Reads and bounds queries for unloaded positions
+return `CUI_BRIDGE_EMPTY`. Keyboard navigation and Shift selection operate
+on loaded data. Use the scroll position or app navigation to visit unloaded
+ranges.
+
+An allocation or payload error preserves the current rows and the claim.
+A successful scroll beyond a claimed range, a changed programmatic jump,
+a disabled or loading table, an omitted or failed step, or source
+replacement can retire a pending claim. Discard `CUI_BRIDGE_STALE_HANDLE`.
+Use `cui_bridge_data_table_cancel_window_v1` with `retry=1` to make another
+claim for the current viewport, or `retry=0` to wait for a new visible
+range. Cancellation retires the logical request. The application owns I/O
+and transport cancellation. Use a new indexed source when the total or sort
+order changes. This clears selection and returns the viewport to the top.
+Use dense page appends for a server cursor that only advances forward.
+Language builders currently expose dense snapshots and page appends.
+
+Build and run the [offline inbox](../bindings/bridge/examples/data_table_window.c).
+Pass a path to a font on an SDL-enabled build to open its native window.
+Omit the argument for the headless replay.
+
+```sh
+cmake --build build --target bridge_data_table_window_example
+./build/bridge_data_table_window_example
+./build/bridge_data_table_window_example /path/to/font.ttf
+```
+
 ### Observe each DataTable interaction in C
 
 After binding columns and rows, call

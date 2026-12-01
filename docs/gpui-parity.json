@@ -12316,7 +12316,18 @@
             "tests/unit/test_table_events.c",
             "docs/TABLE.md#show-a-bounded-window-of-remote-rows"
           ],
-          "scope": "A borrowed C row window bounds descriptor storage and key indexing independently of the logical row count. The Styled table reserves unloaded height without publishing synthetic cells. Headless checks cover far-offset layout and logical indices, wheel input through unloaded space, actual-key activation and exact selection notices, stale targets, and atomic Shift selection across missing data. Retained copied windows, host demand and full-range keyboard navigation remain open."
+          "scope": "A borrowed C row window bounds descriptor storage and key indexing independently of the logical row count. The Styled table reserves unloaded height without publishing synthetic cells. Headless checks cover far-offset layout and logical indices, wheel input through unloaded space, actual-key activation and exact selection notices, stale targets, and atomic Shift selection across missing data. Full-range keyboard navigation and a gallery example remain open."
+        },
+        {
+          "name": "retained C sparse row windows with copied range demand",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/bridge/tests/test_bridge_data_table_capacity.c",
+            "bindings/bridge/examples/data_table_window.c",
+            "docs/BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window"
+          ],
+          "scope": "Retained C claims missing ranges after an eligible successful frame and copies one window under the existing byte budget. It rejects obsolete responses and preserves the previous rows on failure. Restored keys retain applied selection and keyed child identity. Transport, full-range keyboard navigation, a gallery profile and foreign-language authoring are separate."
         },
         {
           "name": "row-key viewport anchoring across caller-owned rebinds",
@@ -12522,7 +12533,7 @@
             "bindings/bridge/examples/data_table_paging.c"
           ],
           "limitations": [
-            "The retained C bridge covers bounded page appends. The host owns I/O, server cursors and sort, query replacement and data limits. Sparse remote row ownership and higher-level binding helpers remain open."
+            "The retained C bridge covers bounded page appends and copied sparse row windows. The host owns I/O, server cursors and sort, query replacement and data limits. Higher-level binding helpers remain open."
           ]
         },
         {

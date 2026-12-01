@@ -1350,6 +1350,50 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cancel_page_v1(cui_bridge
                                                                       cui_bridge_node table,
                                                                       uint64_t request_id,
                                                                       uint32_t retry);
+
+#define CUI_BRIDGE_DATA_TABLE_WINDOW_ROW_LIMIT_V1 100000u
+typedef struct {
+    uint64_t id, frame;
+    uint32_t logical_count, first, count, visible_begin, visible_end, reserved;
+} cui_bridge_data_table_window_request_v1;
+/* Start a new indexed source with no resident rows. Copy headers and keep
+ * compatible column configuration. Reset vertical position and selection.
+ * The logical count is independent of resident_capacity (1..max_row_capacity).
+ * A zero logical count is empty. The window uses the DataTable byte budget.
+ * Call between steps on the owner thread. Failure preserves the old source. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_window_source_v1(
+    cui_bridge_app *, cui_bridge_node table, const char *const *headers, uint32_t column_count,
+    uint32_t logical_count, uint32_t resident_capacity);
+/* Scroll an indexed source to a zero-based logical position, clamped to
+ * the last viewport. A changed position retires the old window request. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_reveal_index_v1(cui_bridge_app *,
+                                                                       cui_bridge_node table,
+                                                                       uint32_t index);
+/* Claim missing rows from the latest eligible successful step. The record
+ * contains a buffered [first, first + count) and the original visible range.
+ * At most one claim is current. EMPTY or error leaves out unchanged. Pass
+ * the exact record size. An uncovered viewport retires an old claim. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_data_table_claim_window_v1(cui_bridge_app *, cui_bridge_node table, uint32_t out_size,
+                                      cui_bridge_data_table_window_request_v1 *out);
+/* Copy a complete contiguous response in requested order and current source
+ * column order. Pass exactly the claimed row count with distinct nonzero keys.
+ * The app keeps keys stable for an item. Success replaces resident rows
+ * silently and keeps selection and scroll. Input and allocation errors leave
+ * the claim intact. A retired or foreign receipt returns STALE_HANDLE. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_complete_window_v1(
+    cui_bridge_app *, cui_bridge_node table, uint64_t request_id, uint32_t column_count,
+    const char *const *cells, const uint32_t *row_keys, uint32_t row_count);
+/* Retire the matching receipt. Retry=1 allows an immediate fresh claim;
+ * retry=0 suppresses demand until the visible range changes. These calls
+ * are owner-thread only. Request records can be copied to a worker. The
+ * host owns transport and cancellation. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cancel_window_v1(cui_bridge_app *,
+                                                                        cui_bridge_node table,
+                                                                        uint64_t request_id,
+                                                                        uint32_t retry);
+/* Rows are zero-based logical positions. A hole returns EMPTY without
+ * changing destination or required_capacity. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_get_cell(cui_bridge_app *, cui_bridge_node,
                                                                 uint32_t row, uint32_t column,
                                                                 char *destination,
@@ -1361,6 +1405,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_get_state(cui_bridge_app 
                                                                  uint32_t *sort_direction);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_selection_mode(
     cui_bridge_app *, cui_bridge_node, uint32_t mode); /* 0 row, 1 column, 2 cell */
+/* A hole in an indexed source returns EMPTY without changing out_bounds. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_bounds(cui_bridge_app *,
                                                                    cui_bridge_node, uint32_t row,
                                                                    uint32_t column,

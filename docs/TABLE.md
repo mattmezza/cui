@@ -514,8 +514,8 @@ or an app navigation control to reach an unloaded range. Near-end append
 `load_more` is for dense binds. A keyed row anchor requires a loaded row;
 retain the numeric scroll offset when the top position is unloaded.
 
-Direct Base and Styled C support this window. Retained C and language
-builders continue to use their dense snapshots and page-append APIs.
+Retained C has a [copied window and request API](BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window).
+Language builders continue to use the dense snapshot and page-append APIs.
 
 ### Set padding on one DataTable column
 

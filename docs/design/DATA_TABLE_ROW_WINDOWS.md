@@ -67,7 +67,7 @@ response lifetime separately when the retained API is implemented.
 
 The retained C bridge will replace a table's source with an empty sparse
 window and a known logical count. The owner chooses a resident capacity up
-to the existing retained row limit. Source replacement clears row selection,
+to the existing retained row limit. Source replacement clears selection,
 resets vertical position and retires outstanding requests. Compatible column
 geometry, sort indicators and event configuration survive. A dense bind can
 replace the sparse source. The resident rows, strings and key index share the
@@ -104,3 +104,5 @@ viewport and accepts data only against its matching current claim. The first
 retained version caches one contiguous range. Test delayed arrival, window
 replacement at a distant offset, request invalidation, retry, allocation and
 validation rollback, dense compatibility, and live cell behavior on eviction.
+The supported calls and runnable implementation are in the
+[retained C guide](../BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window).

@@ -2637,6 +2637,253 @@ static void live_cell_date_time_picker(void) {
     cui_bridge_destroy(f.app);
 }
 
+static cui_bridge_status claim_window(fixture f, cui_bridge_data_table_window_request_v1 *out) {
+    return cui_bridge_data_table_claim_window_v1(f.app, f.table, sizeof *out, out);
+}
+
+static void missing_cell(fixture f, uint32_t row) {
+    char text[8] = "before";
+    uint32_t required = 99;
+    cui_bridge_rect rect = {1, 2, 3, 4};
+    assert(cui_bridge_data_table_get_cell(f.app, f.table, row, 0, text, sizeof text, &required) ==
+           CUI_BRIDGE_EMPTY);
+    assert(required == 99 && strcmp(text, "before") == 0);
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, row, 0, &rect) == CUI_BRIDGE_EMPTY);
+    assert(rect.x == 1 && rect.y == 2 && rect.width == 3 && rect.height == 4);
+}
+
+static void selected_window_key(fixture f, uint32_t key) {
+    selected(f, key, 0);
+    cui_bridge_data_table_selection_pair_v1 pair;
+    uint32_t count;
+    assert(cui_bridge_data_table_get_selection_set_v1(f.app, f.table, &pair, 1, &count) ==
+           CUI_BRIDGE_OK);
+    assert(count == (key ? 1u : 0u));
+    if (count)
+        assert(pair.row == key && !pair.column);
+}
+
+static void sparse_windows(void) {
+    fixture f = create(16);
+    enum { count = 100000, capacity = 8, far = 70000 };
+    cui_bridge_data_table_window_request_v1 request = {.id = 77}, current;
+    assert(claim_window(f, &request) == CUI_BRIDGE_INVALID_STATE && request.id == 77);
+    assert(cui_bridge_data_table_set_window_source_v1(f.app, f.table, columns, 3, count,
+                                                      capacity) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_selection_mode(f.app, f.table, CUI_TABLE_SELECT_ROW) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_multi_selection_v1(f.app, f.table, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_load_more_v1(f.app, f.table, 1, 0) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_reveal_index_v1(f.app, f.table, far) == CUI_BRIDGE_OK);
+    assert(claim_window(f, &request) == CUI_BRIDGE_EMPTY && request.id == 77);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK);
+    assert(request.frame == f.app->last_paint_frame && request.logical_count == count &&
+           request.visible_begin == far && request.visible_end > far && request.first < far &&
+           request.count == capacity && request.first + capacity >= request.visible_end &&
+           request.reserved == 0);
+    const cui_semantic *grid = semantic(f, f.id);
+    assert(grid && grid->role == CUI_ROLE_GRID && grid->details.row_count == count);
+    missing_cell(f, far);
+    assert(claim_window(f, &current) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_cancel_window_v1(f.app, f.table, request.id, 1) == CUI_BRIDGE_OK);
+    assert(claim_window(f, &current) == CUI_BRIDGE_OK && current.id != request.id);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_EMPTY);
+
+    char subject[24] = "Server report";
+    const char *response[capacity * 3];
+    uint32_t row_keys[capacity];
+    for (uint32_t i = 0; i < capacity; ++i) {
+        response[3 * i] = subject;
+        response[3 * i + 1] = "Ready";
+        response[3 * i + 2] = "Sam";
+        row_keys[i] = current.first + i + 10;
+    }
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, request.id, 3, response,
+                                                    row_keys, capacity) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, current.id, 3, response,
+                                                    row_keys,
+                                                    capacity - 1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, current.id, 2, response,
+                                                    row_keys,
+                                                    capacity) == CUI_BRIDGE_INVALID_ARGUMENT);
+    const uint32_t first_key = row_keys[0];
+    row_keys[0] = 0;
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, current.id, 3, response,
+                                                    row_keys,
+                                                    capacity) == CUI_BRIDGE_INVALID_ARGUMENT);
+    row_keys[0] = row_keys[1];
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, current.id, 3, response,
+                                                    row_keys,
+                                                    capacity) == CUI_BRIDGE_INVALID_ARGUMENT);
+    row_keys[0] = first_key;
+    missing_cell(f, far);
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, current.id, 3, response,
+                                                    row_keys, capacity) == CUI_BRIDGE_OK);
+    subject[0] = 'X';
+    char copied[24];
+    uint32_t required;
+    assert(cui_bridge_data_table_get_cell(f.app, f.table, far, 0, copied, sizeof copied,
+                                          &required) == CUI_BRIDGE_OK);
+    assert(strcmp(copied, "Server report") == 0 && required == sizeof "Server report");
+    const uint32_t selected_key = row_keys[far - current.first];
+    cui_bridge_node button;
+    assert(cui_bridge_data_table_cell_button_create_v1(f.app, f.table, selected_key, 1, "review",
+                                                       &button) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, button, "Review") == CUI_BRIDGE_OK);
+    const cui_id button_id = bridge_node(f.app, button)->id;
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_EMPTY);
+    empty(f);
+    const cui_semantic *item = semantic(f, button_id);
+    assert(item && item->role == CUI_ROLE_BUTTON &&
+           cui_semantic_parent(f.app->ui, button_id) == cui_table_cell_id(f.id, selected_key, 2));
+    assert(cui_queue_accessibility_action(f.app->ui, button_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    cui_bridge_notification_v1 notice;
+    const uint32_t mask = full_mask | CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1;
+    assert(poll(f, mask, &notice) == CUI_BRIDGE_OK &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON &&
+           notice.payload.data_table_cell_button.row == selected_key &&
+           notice.payload.data_table_cell_button.column == 2 &&
+           notice.payload.data_table_cell_button.source ==
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    assert(poll(f, mask, &notice) == CUI_BRIDGE_EMPTY);
+    cui_bridge_rect rect;
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, far, 0, &rect) == CUI_BRIDGE_OK);
+    click(f, rect, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    selected_window_key(f, selected_key);
+    while (poll(f, mask, &notice) == CUI_BRIDGE_OK) {
+    }
+
+    assert(cui_bridge_queue_scroll(f.app, rect.x + 10, rect.y + 10, 0, -14) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK);
+    assert(request.visible_begin > current.first + capacity && !semantic(f, button_id));
+    check_control_address(f, button, selected_key, 1);
+    assert(cui_bridge_queue_scroll(f.app, rect.x + 10, rect.y + 10, 0, -14) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, request.id, 3, response,
+                                                    row_keys, capacity) == CUI_BRIDGE_STALE_HANDLE);
+    const cui_bridge_data_table_window_request_v1 loaded = current;
+    assert(claim_window(f, &current) == CUI_BRIDGE_OK && current.id != request.id &&
+           current.visible_begin > request.visible_end);
+    for (uint32_t i = 0; i < capacity; ++i)
+        row_keys[i] = current.first + i + 10;
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, current.id, 3, response,
+                                                    row_keys, capacity) == CUI_BRIDGE_OK);
+    missing_cell(f, far);
+    selected_window_key(f, selected_key);
+
+    assert(cui_bridge_data_table_reveal_index_v1(f.app, f.table, far) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK && request.first == loaded.first);
+    for (uint32_t i = 0; i < capacity; ++i)
+        row_keys[i] = request.first + i + 10;
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, request.id, 3, response,
+                                                    row_keys, capacity) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, button_id));
+    selected_window_key(f, selected_key);
+    assert(poll(f, mask, &notice) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_data_table_set_window_source_v1(f.app, f.table, columns, 3, count, 2) ==
+           CUI_BRIDGE_OK);
+    selected_window_key(f, 0);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK && request.first == 0 &&
+           request.visible_begin == 0 && request.visible_end > request.count && request.count == 2);
+    assert(cui_bridge_data_table_cancel_window_v1(f.app, f.table, request.id, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_queue_scroll(f.app, rect.x + 10, rect.y + 10, 0, -14) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK && request.first > 0);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cancel_window_v1(f.app, f.table, request.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cancel_window_v1(f.app, f.table, request.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_disabled(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_complete_window_v1(f.app, f.table, request.id, 3, response,
+                                                    row_keys, 2) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_EMPTY);
+    missing_cell(f, request.first + 2);
+    assert(cui_bridge_data_table_set_window_source_v1(f.app, f.table, columns, 3, 0, capacity) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &request) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_reveal_index_v1(f.app, f.table, 0) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, keys, 12) ==
+           CUI_BRIDGE_OK);
+    assert(claim_window(f, &request) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_destroy(f.app);
+}
+
+static void sparse_window_failed_or_omitted_step(void) {
+    fixture f = create(1);
+    const cui_bridge_node root = {f.app->root, f.app->nodes[f.app->root].generation};
+    cui_bridge_node group, trigger, other;
+    assert(cui_bridge_node_remove(f.app, f.table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, root, CUI_BRIDGE_BUTTON, "button", &trigger) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, trigger, "One") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, root, CUI_BRIDGE_BUTTON, "other", &other) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, other, "Two") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, root, CUI_BRIDGE_COLLAPSIBLE, "group", &group) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, group, CUI_BRIDGE_DATA_TABLE, "inbox", &f.table) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, f.table, 205, 96) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_window_source_v1(f.app, f.table, columns, 3, 1000, 8) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(f.app, group, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_data_table_window_request_v1 hidden, aborted, fresh;
+    assert(claim_window(f, &hidden) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(f.app, group, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &fresh) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_cancel_window_v1(f.app, f.table, hidden.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_open(f.app, group, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &aborted) == CUI_BRIDGE_OK && aborted.id != hidden.id);
+
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(f.app, trigger, &bounds) == CUI_BRIDGE_OK);
+    click(f, bounds, CUI_BRIDGE_POINTER_PRIMARY);
+    assert(cui_bridge_node_bounds(f.app, other, &bounds) == CUI_BRIDGE_OK);
+    click(f, bounds, CUI_BRIDGE_POINTER_PRIMARY);
+    assert(cui_bridge_step(f.app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(claim_window(f, &fresh) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_cancel_window_v1(f.app, f.table, aborted.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(f.app, &event) == CUI_BRIDGE_OK);
+    step(f);
+    assert(claim_window(f, &fresh) == CUI_BRIDGE_OK && fresh.id != aborted.id &&
+           fresh.first == aborted.first);
+    assert(cui_bridge_node_remove(f.app, f.table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cancel_window_v1(f.app, f.table, fresh.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     geometry_and_input();
     compatibility_and_capacity();
@@ -2658,4 +2905,6 @@ int main(void) {
     live_cell_menus();
     live_cell_date_picker();
     live_cell_date_time_picker();
+    sparse_windows();
+    sparse_window_failed_or_omitted_step();
 }

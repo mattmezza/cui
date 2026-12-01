@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C DataTable can request and copy bounded row windows for a known
+  logical count of up to 100,000. The offline inbox demonstrates far jumps,
+  delayed delivery, stale response rejection and retry.
+
 - Base and Styled C DataTable can bind a bounded borrowed row window at any
   position in a known result set. Scrolling and semantic indices use the full
   count. Unloaded positions keep their height and expose no selectable cells.

@@ -554,6 +554,10 @@ _Static_assert(sizeof(cui_bridge_data_table_load_more_v1) == 32 &&
 _Static_assert(sizeof(cui_bridge_data_table_page_request_v1) == 40 &&
                    offsetof(cui_bridge_data_table_page_request_v1, viewport) == 8,
                "DataTable page request V1 ABI");
+_Static_assert(sizeof(cui_bridge_data_table_window_request_v1) == 40 &&
+                   offsetof(cui_bridge_data_table_window_request_v1, logical_count) == 16 &&
+                   CUI_BRIDGE_DATA_TABLE_WINDOW_ROW_LIMIT_V1 == CUI_TABLE_WINDOW_ROW_LIMIT_V1,
+               "DataTable window request V1 ABI");
 static atomic_flag bridge_page_id_gate = ATOMIC_FLAG_INIT;
 static uint64_t bridge_next_page_id = 1;
 
@@ -582,16 +586,25 @@ struct bridge_data_table_owned {
     cui_str *cells;
     char *strings;
     size_t charged_bytes;
-    uint32_t row_count, column_count, row_capacity;
+    uint32_t row_count, column_count, row_capacity, first_row;
     float viewport_width, viewport_height;
     float row_header_width;
     cui_bridge_data_table_load_more_v1 load_more;
+    cui_bridge_data_table_window_request_v1 window_view, window_claim;
     uint64_t page_id;
     bridge_data_table_owned *next_load_more;
     uint32_t load_more_threshold;
     bool load_more_enabled, load_more_staged, interaction_capture, column_event_capture;
-    bool selection_set_capture, row_header_event_capture, loading, keyed;
+    bool selection_set_capture, row_header_event_capture, loading, keyed, windowed, window_paused;
 };
+static void bridge_data_table_clear_window_demand(bridge_data_table_owned *table) {
+    table->window_view.frame = 0;
+    table->window_claim.id = 0;
+    table->window_paused = false;
+}
+static bool bridge_data_table_has_row(const bridge_data_table_owned *table, size_t index) {
+    return index >= table->first_row && index - table->first_row < table->row_count;
+}
 static void bridge_data_table_clear_load_more(bridge_data_table_owned *table) {
     table->load_more.frame = 0;
     table->state.load_pending = false;
@@ -5188,22 +5201,23 @@ static cui_table_options bridge_data_table_options(const cui_bridge_node_record 
 }
 
 static void bridge_data_table_restore(const cui_bridge_node_record *node,
-                                      bridge_data_table_owned *next) {
+                                      bridge_data_table_owned *next, bool reset, bool keep_window) {
     const bridge_data_table_owned *old = node->data_table;
     const cui_table_state *previous = &old->state;
     cui_table_state *state = &next->state;
     size_t index;
     bool valid_column = previous->column > 0 && previous->column <= next->column_count;
-    if ((node->table_selection_mode == CUI_TABLE_SELECT_ROW || valid_column) &&
-        cui_table_row_index(next->model, previous->row, &index))
+    if (!reset && (node->table_selection_mode == CUI_TABLE_SELECT_ROW || valid_column) &&
+        (keep_window || cui_table_row_index(next->model, previous->row, &index)))
         state->row = previous->row;
-    if (valid_column && (node->table_selection_mode == CUI_TABLE_SELECT_COLUMN || state->row))
+    if (!reset && valid_column &&
+        (node->table_selection_mode == CUI_TABLE_SELECT_COLUMN || state->row))
         state->column = previous->column;
     if (previous->sort_column <= next->column_count) {
         state->sort_column = previous->sort_column;
         state->sort = previous->sort;
     }
-    state->cursor_row = previous->cursor_row;
+    state->cursor_row = reset ? 0 : previous->cursor_row;
     state->cursor_column = previous->cursor_column;
     state->header_cursor = previous->header_cursor;
     state->scroll_x = previous->scroll_x;
@@ -5215,7 +5229,11 @@ static void bridge_data_table_restore(const cui_bridge_node_record *node,
         state->drag_x = previous->drag_x;
         state->drag_active = previous->drag_active;
     }
-    if (old->viewport_height > 0) {
+    if (keep_window) {
+        state->scroll_y = previous->scroll_y;
+        next->viewport_width = old->viewport_width;
+        next->viewport_height = old->viewport_height;
+    } else if (!reset && old->viewport_height > 0) {
         cui_table_options options = bridge_data_table_options(node);
         cui_table_options prior = options;
         prior.width = old->viewport_width;
@@ -5231,7 +5249,8 @@ static void bridge_data_table_restore(const cui_bridge_node_record *node,
 /* Called after the replacement model binds successfully. Move ownership
  * without allocating again or touching historical queue snapshots. */
 static void bridge_data_table_restore_selection(bridge_data_table_owned *old,
-                                                bridge_data_table_owned *next, bool preserve) {
+                                                bridge_data_table_owned *next, bool preserve,
+                                                bool keep_window) {
     if (!old->state.selection)
         return;
     cui_table_state *state = &next->state;
@@ -5247,12 +5266,13 @@ static void bridge_data_table_restore_selection(bridge_data_table_owned *old,
     for (size_t i = 0; i < previous->selection_count; ++i) {
         cui_table_selection pair = state->selection[i];
         size_t index;
-        if (!pair.row || cui_table_row_index(next->model, pair.row, &index))
+        if (keep_window || !pair.row || cui_table_row_index(next->model, pair.row, &index))
             state->selection[state->selection_count++] = pair;
     }
     size_t index;
     if (previous->anchor_column &&
-        (!previous->anchor_row || cui_table_row_index(next->model, previous->anchor_row, &index))) {
+        (keep_window || !previous->anchor_row ||
+         cui_table_row_index(next->model, previous->anchor_row, &index))) {
         state->anchor_column = previous->anchor_column;
         state->anchor_row = previous->anchor_row;
     }
@@ -5262,8 +5282,14 @@ typedef enum {
     BRIDGE_DATA_TABLE_POSITIONAL,
     BRIDGE_DATA_TABLE_KEYED,
     BRIDGE_DATA_TABLE_KEYED_CAPACITY,
-    BRIDGE_DATA_TABLE_APPEND_PAGE
+    BRIDGE_DATA_TABLE_APPEND_PAGE,
+    BRIDGE_DATA_TABLE_WINDOW_SOURCE,
+    BRIDGE_DATA_TABLE_WINDOW_RESPONSE
 } bridge_data_table_mode;
+
+typedef struct {
+    uint32_t first, total;
+} bridge_data_table_window;
 
 static cui_table_column bridge_data_table_default_column(cui_id key, cui_str label) {
     cui_table_column column = cui_table_column_default(key, label);
@@ -5277,7 +5303,8 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
                                                const char *const *headers, uint32_t column_count,
                                                const char *const *cells, const uint32_t *row_keys,
                                                uint32_t row_count, uint32_t row_capacity,
-                                               bridge_data_table_mode mode) {
+                                               bridge_data_table_mode mode,
+                                               bridge_data_table_window window) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
@@ -5287,15 +5314,20 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
     bridge_data_table_owned *old = node->data_table;
     const bool preserve = mode != BRIDGE_DATA_TABLE_POSITIONAL;
     const bool append = mode == BRIDGE_DATA_TABLE_APPEND_PAGE;
-    if (append && (!old || old->column_count != column_count || old->row_capacity != row_capacity))
+    const bool reset = mode == BRIDGE_DATA_TABLE_WINDOW_SOURCE;
+    const bool response = mode == BRIDGE_DATA_TABLE_WINDOW_RESPONSE;
+    const bool reuse_headers = append || response;
+    if (reuse_headers && (!old || old->column_count != column_count ||
+                          old->row_capacity != row_capacity || old->windowed != response))
         return CUI_BRIDGE_INVALID_STATE;
-    const bool extended =
-        mode == BRIDGE_DATA_TABLE_KEYED_CAPACITY || (append && old->charged_bytes);
+    const bool extended = mode == BRIDGE_DATA_TABLE_KEYED_CAPACITY || reset || response ||
+                          (append && old->charged_bytes);
     if (!column_count || column_count > BRIDGE_DATA_TABLE_MAX_COLUMNS || !row_capacity ||
-        row_count > row_capacity || (!append && !headers) ||
+        row_count > row_capacity || (!reuse_headers && !headers) ||
         (row_count && (!cells || (preserve && !row_keys))))
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (row_capacity > BRIDGE_DATA_TABLE_MAX_ROWS)
+    if (row_capacity > BRIDGE_DATA_TABLE_MAX_ROWS ||
+        window.total > CUI_BRIDGE_DATA_TABLE_WINDOW_ROW_LIMIT_V1)
         return CUI_BRIDGE_CAPACITY;
 
     const uint32_t prior_rows = append ? old->row_count : 0;
@@ -5308,7 +5340,7 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
         return CUI_BRIDGE_CAPACITY;
     const size_t cell_count = rows * columns;
     size_t string_bytes = 0;
-    if (append) {
+    if (reuse_headers) {
         /* These spans are owned, NUL-terminated and bounded by the existing
          * row and column limits. Only the supplied page needs validation. */
         for (size_t i = 0; i < columns; ++i)
@@ -5359,14 +5391,16 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
     next->row_count = row_count;
     next->column_count = column_count;
     next->row_capacity = row_capacity;
+    next->first_row = window.first;
     next->keyed = preserve;
+    next->windowed = reset || response;
     char *cursor = next->strings;
     for (uint32_t c = 0; c < column_count; c++) {
         cui_table_column column = preserve_columns
                                       ? old->columns[c]
                                       : bridge_data_table_default_column(c + 1, (cui_str){0});
-        column.label =
-            bridge_data_table_pack(&cursor, append ? column.label.data : headers[column.key - 1]);
+        column.label = bridge_data_table_pack(&cursor, reuse_headers ? column.label.data
+                                                                     : headers[column.key - 1]);
         next->columns[c] = column;
     }
     for (size_t i = 0; i < prior_cells; ++i)
@@ -5384,7 +5418,12 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
         goto fail;
     }
     cui_table_error bound =
-        cui_table_bind(next->model, next->rows, row_count, next->columns, column_count);
+        next->windowed
+            ? cui_table_bind_window_v1(
+                  next->model,
+                  (cui_table_row_window_v1){next->rows, window.total, window.first, row_count},
+                  next->columns, column_count)
+            : cui_table_bind(next->model, next->rows, row_count, next->columns, column_count);
     if (bound != CUI_TABLE_OK) {
         status = bound == CUI_TABLE_INVALID || bound == CUI_TABLE_DUPLICATE_KEY
                      ? CUI_BRIDGE_INVALID_ARGUMENT
@@ -5392,7 +5431,7 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
         goto fail;
     }
     if (old) {
-        next->load_more_enabled = old->load_more_enabled;
+        next->load_more_enabled = !next->windowed && old->load_more_enabled;
         next->load_more_threshold = old->load_more_threshold;
         next->loading = old->loading;
         next->interaction_capture = old->interaction_capture;
@@ -5400,8 +5439,8 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
         next->row_header_width = old->row_header_width;
         next->row_header_event_capture = old->row_header_event_capture;
         if (preserve)
-            bridge_data_table_restore(node, next);
-        bridge_data_table_restore_selection(old, next, preserve_columns);
+            bridge_data_table_restore(node, next, reset, response);
+        bridge_data_table_restore_selection(old, next, preserve_columns && !reset, response);
         if (preserve_columns) {
             next->groups = old->groups;
             old->groups = NULL;
@@ -5414,7 +5453,7 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
     node->data_table = next;
     node->value = (double)next->state.row;
     node->checked = (uint32_t)next->state.column;
-    if (node->first_child || had_groups || old_padding)
+    if (reset || response || node->first_child || had_groups || old_padding)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 fail:
@@ -5425,7 +5464,8 @@ cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *app, cui_bridge_node
                                             const char *const *headers, uint32_t column_count,
                                             const char *const *cells, uint32_t row_count) {
     return bridge_data_table_set(app, handle, headers, column_count, cells, NULL, row_count,
-                                 BRIDGE_DATA_TABLE_LEGACY_ROWS, BRIDGE_DATA_TABLE_POSITIONAL);
+                                 BRIDGE_DATA_TABLE_LEGACY_ROWS, BRIDGE_DATA_TABLE_POSITIONAL,
+                                 (bridge_data_table_window){0});
 }
 
 cui_bridge_status cui_bridge_data_table_set_keyed(cui_bridge_app *app, cui_bridge_node handle,
@@ -5433,7 +5473,8 @@ cui_bridge_status cui_bridge_data_table_set_keyed(cui_bridge_app *app, cui_bridg
                                                   const char *const *cells,
                                                   const uint32_t *row_keys, uint32_t row_count) {
     return bridge_data_table_set(app, handle, headers, column_count, cells, row_keys, row_count,
-                                 BRIDGE_DATA_TABLE_LEGACY_ROWS, BRIDGE_DATA_TABLE_KEYED);
+                                 BRIDGE_DATA_TABLE_LEGACY_ROWS, BRIDGE_DATA_TABLE_KEYED,
+                                 (bridge_data_table_window){0});
 }
 
 uint32_t cui_bridge_data_table_max_row_capacity_v1(void) {
@@ -5444,7 +5485,17 @@ cui_bridge_status cui_bridge_data_table_set_keyed_capacity_v1(
     cui_bridge_app *app, cui_bridge_node handle, const char *const *headers, uint32_t column_count,
     const char *const *cells, const uint32_t *row_keys, uint32_t row_count, uint32_t row_capacity) {
     return bridge_data_table_set(app, handle, headers, column_count, cells, row_keys, row_count,
-                                 row_capacity, BRIDGE_DATA_TABLE_KEYED_CAPACITY);
+                                 row_capacity, BRIDGE_DATA_TABLE_KEYED_CAPACITY,
+                                 (bridge_data_table_window){0});
+}
+
+cui_bridge_status
+cui_bridge_data_table_set_window_source_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                           const char *const *headers, uint32_t column_count,
+                                           uint32_t logical_count, uint32_t resident_capacity) {
+    return bridge_data_table_set(app, handle, headers, column_count, NULL, NULL, 0,
+                                 resident_capacity, BRIDGE_DATA_TABLE_WINDOW_SOURCE,
+                                 (bridge_data_table_window){.total = logical_count});
 }
 
 uint32_t cui_bridge_data_table_load_more_size_v1(void) {
@@ -5462,7 +5513,7 @@ cui_bridge_status cui_bridge_data_table_configure_load_more_v1(cui_bridge_app *a
     if (status != CUI_BRIDGE_OK)
         return status;
     bridge_data_table_owned *table = node->data_table;
-    if (!table)
+    if (!table || table->windowed)
         return CUI_BRIDGE_INVALID_STATE;
     if (table->load_more_enabled != (enabled != 0) || table->load_more_threshold != threshold) {
         table->page_id = 0;
@@ -5789,6 +5840,7 @@ cui_bridge_status cui_bridge_data_table_set_loading_v1(cui_bridge_app *app, cui_
         return status;
     table->loading = loading != 0;
     bridge_data_table_clear_load_more(table);
+    bridge_data_table_clear_window_demand(table);
     if (table->loading) {
         table->state.resizing = 0;
         table->state.dragging = 0;
@@ -5898,10 +5950,12 @@ cui_bridge_data_table_replace_selection_set_v1(cui_bridge_app *app, cui_bridge_n
     for (uint32_t i = 0; i < count; ++i) {
         cui_bridge_data_table_selection_pair_v1 entry = items[i];
         size_t row;
+        cui_table_row model_row;
         if (uses_rows != (entry.row != 0) || uses_columns != (entry.column != 0) ||
             entry.column > table->column_count ||
             (uses_rows &&
-             (!cui_table_row_index(table->model, entry.row, &row) || table->rows[row].disabled)))
+             (!cui_table_row_index(table->model, entry.row, &row) ||
+              !cui_table_get_row(table->model, row, &model_row) || model_row.disabled)))
             return CUI_BRIDGE_INVALID_ARGUMENT;
         scratch[i] = (cui_table_selection){entry.row, entry.column};
     }
@@ -6177,7 +6231,7 @@ cui_bridge_status cui_bridge_data_table_poll_load_more_v1(cui_bridge_app *app,
     if (status != CUI_BRIDGE_OK)
         return status;
     bridge_data_table_owned *table = node->data_table;
-    if (!table)
+    if (!table || table->windowed)
         return CUI_BRIDGE_INVALID_STATE;
     if (!table->load_more.frame)
         return CUI_BRIDGE_EMPTY;
@@ -6195,7 +6249,7 @@ cui_bridge_status cui_bridge_data_table_claim_page_v1(cui_bridge_app *app, cui_b
     cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (!table->keyed)
+    if (!table->keyed || table->windowed)
         return CUI_BRIDGE_INVALID_STATE;
     if (table->page_id || !table->load_more.frame)
         return CUI_BRIDGE_EMPTY;
@@ -6233,7 +6287,8 @@ cui_bridge_status cui_bridge_data_table_append_page_v1(cui_bridge_app *app, cui_
         return CUI_BRIDGE_CAPACITY;
     if (row_count) {
         status = bridge_data_table_set(app, handle, NULL, column_count, cells, row_keys, row_count,
-                                       table->row_capacity, BRIDGE_DATA_TABLE_APPEND_PAGE);
+                                       table->row_capacity, BRIDGE_DATA_TABLE_APPEND_PAGE,
+                                       (bridge_data_table_window){0});
         if (status != CUI_BRIDGE_OK)
             return status;
         table = app->nodes[handle.slot].data_table;
@@ -6258,6 +6313,105 @@ cui_bridge_status cui_bridge_data_table_cancel_page_v1(cui_bridge_app *app, cui_
     return CUI_BRIDGE_OK;
 }
 
+static bool bridge_data_table_window_ready(const cui_bridge_app *app,
+                                           const bridge_data_table_owned *table) {
+    return table->window_view.frame && table->window_view.frame == app->last_paint_frame;
+}
+
+static bool bridge_data_table_window_covers(const bridge_data_table_owned *table, uint32_t first,
+                                            uint32_t count) {
+    const cui_bridge_data_table_window_request_v1 *view = &table->window_view;
+    uint32_t visible_end = view->visible_end;
+    if (visible_end - view->visible_begin > table->row_capacity)
+        visible_end = view->visible_begin + table->row_capacity;
+    return first <= view->visible_begin && first + count >= visible_end;
+}
+
+cui_bridge_status cui_bridge_data_table_reveal_index_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        uint32_t index) {
+    bridge_data_table_owned *table;
+    cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!table->windowed)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (index >= cui_table_rows(table->model))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const cui_bridge_node_record *node = &app->nodes[handle.slot];
+    cui_table_options options = bridge_data_table_options(node);
+    float height = cui_table_scroll_layout(table->model, options).viewport.height;
+    float offset = cui_table_viewport(table->model, (float)index * options.row_height, height,
+                                      options.row_height, 0)
+                       .scroll;
+    if (offset != table->state.scroll_y) {
+        table->state.scroll_y = offset;
+        table->state.scrollbar.dragging_y = false;
+        bridge_data_table_clear_window_demand(table);
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status
+cui_bridge_data_table_claim_window_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                      uint32_t out_size,
+                                      cui_bridge_data_table_window_request_v1 *out) {
+    if (!out || out_size != sizeof *out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_data_table_owned *table;
+    cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!table->windowed)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!bridge_data_table_window_ready(app, table) || !table->window_view.count ||
+        table->window_paused || table->window_claim.id ||
+        bridge_data_table_window_covers(table, table->first_row, table->row_count))
+        return CUI_BRIDGE_EMPTY;
+    const uint64_t id = bridge_data_table_page_id();
+    if (!id)
+        return CUI_BRIDGE_CAPACITY;
+    table->window_claim = table->window_view;
+    table->window_claim.id = id;
+    *out = table->window_claim;
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_data_table_complete_window_v1(
+    cui_bridge_app *app, cui_bridge_node handle, uint64_t request_id, uint32_t column_count,
+    const char *const *cells, const uint32_t *row_keys, uint32_t row_count) {
+    if (!request_id)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_data_table_owned *table;
+    cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_data_table_window_request_v1 claim = table->window_claim;
+    if (claim.id != request_id || !bridge_data_table_window_ready(app, table))
+        return CUI_BRIDGE_STALE_HANDLE;
+    if (row_count != claim.count || column_count != table->column_count)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_data_table_set(app, handle, NULL, column_count, cells, row_keys, row_count,
+                                 table->row_capacity, BRIDGE_DATA_TABLE_WINDOW_RESPONSE,
+                                 (bridge_data_table_window){claim.first, claim.logical_count});
+}
+
+cui_bridge_status cui_bridge_data_table_cancel_window_v1(cui_bridge_app *app,
+                                                         cui_bridge_node handle,
+                                                         uint64_t request_id, uint32_t retry) {
+    if (!request_id || retry > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_data_table_owned *table;
+    cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (table->window_claim.id != request_id || !bridge_data_table_window_ready(app, table))
+        return CUI_BRIDGE_STALE_HANDLE;
+    table->window_claim.id = 0;
+    table->window_paused = !retry;
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_data_table_get_cell(cui_bridge_app *app, cui_bridge_node handle,
                                                  uint32_t row, uint32_t column, char *destination,
                                                  uint32_t capacity, uint32_t *required_capacity) {
@@ -6268,9 +6422,12 @@ cui_bridge_status cui_bridge_data_table_get_cell(cui_bridge_app *app, cui_bridge
     if (node->kind != CUI_BRIDGE_DATA_TABLE)
         return CUI_BRIDGE_INVALID_STATE;
     bridge_data_table_owned *table = node->data_table;
-    if (!table || row >= table->row_count || column >= table->column_count || !required_capacity)
+    if (!table || row >= cui_table_rows(table->model) || column >= table->column_count ||
+        !required_capacity)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    cui_str source = table->cells[(size_t)row * table->column_count + column];
+    if (!bridge_data_table_has_row(table, row))
+        return CUI_BRIDGE_EMPTY;
+    cui_str source = table->cells[(size_t)(row - table->first_row) * table->column_count + column];
     size_t required = source.length + 1;
     *required_capacity = (uint32_t)required;
     if (!destination || capacity < required)
@@ -6320,10 +6477,13 @@ cui_bridge_status cui_bridge_data_table_cell_bounds(cui_bridge_app *app, cui_bri
     if (node->kind != CUI_BRIDGE_DATA_TABLE)
         return CUI_BRIDGE_INVALID_STATE;
     bridge_data_table_owned *table = node->data_table;
-    if (!table || row >= table->row_count || column >= table->column_count || !out_bounds)
+    if (!table || row >= cui_table_rows(table->model) || column >= table->column_count ||
+        !out_bounds)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    cui_rect rect =
-        cui_bounds(app->ui, cui_table_cell_id(node->id, table->rows[row].key, column + 1));
+    if (!bridge_data_table_has_row(table, row))
+        return CUI_BRIDGE_EMPTY;
+    cui_id key = table->rows[row - table->first_row].key;
+    cui_rect rect = cui_bounds(app->ui, cui_table_cell_id(node->id, key, column + 1));
     *out_bounds = (cui_bridge_rect){rect.x, rect.y, rect.w, rect.h};
     return rect.w > 0 && rect.h > 0 ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
 }
@@ -9509,8 +9669,10 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
              BRIDGE_SETTINGS_DESCRIPTION_LIVE) ||
         node->kind == CUI_BRIDGE_COMMAND || node->in_dock_toolbar || bridge_in_message(node))
         cui_invalidate(app->ui);
-    if (node->disabled && node->data_table)
+    if (node->disabled && node->data_table) {
         bridge_data_table_clear_load_more(node->data_table);
+        bridge_data_table_clear_window_demand(node->data_table);
+    }
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_set_total(cui_bridge_app *app, cui_bridge_node handle,
@@ -16649,7 +16811,7 @@ static void bridge_data_table_collect_content(bridge_data_table_presentation *pr
             presentation->custom_cells |= row != 0;
             presentation->custom_headers |= row == 0;
         } else if (region == BRIDGE_DATA_TABLE_EMPTY_CONTENT) {
-            if (table->loading || table->row_count)
+            if (table->loading || cui_table_rows(table->model))
                 continue;
             presentation->custom_empty = true;
         } else if (region == BRIDGE_DATA_TABLE_LOADING_CONTENT) {
@@ -16671,9 +16833,9 @@ static void bridge_data_table_collect_content(bridge_data_table_presentation *pr
 
 static cui_str bridge_data_table_label(void *user, size_t row, cui_id column) {
     const bridge_data_table_owned *table = ((const bridge_data_table_presentation *)user)->table;
-    if (row >= table->row_count || !column || column > table->column_count)
+    if (!bridge_data_table_has_row(table, row) || !column || column > table->column_count)
         return cui_string("");
-    return table->cells[row * table->column_count + (size_t)column - 1];
+    return table->cells[(row - table->first_row) * table->column_count + (size_t)column - 1];
 }
 
 static const cui_table_column *bridge_data_table_column(const bridge_data_table_owned *table,
@@ -17076,9 +17238,9 @@ static void bridge_data_table_paint_cell(cui_context *ui, const cui_theme *theme
     const bridge_data_table_presentation *presentation = user;
     const bridge_data_table_owned *table = presentation->table;
     const cui_table_column *column = bridge_data_table_column(table, key);
-    if (!column || row_index >= table->row_count)
+    if (!column || !bridge_data_table_has_row(table, row_index))
         return;
-    const cui_table_row *row = &table->rows[row_index];
+    const cui_table_row *row = &table->rows[row_index - table->first_row];
     cui_table_options options = presentation->options;
     bool disabled = options.disabled || row->disabled || column->disabled;
     bool selected = (options.selection_mode == CUI_TABLE_SELECT_ROW || !column->nonselectable) &&
@@ -17092,7 +17254,8 @@ static void bridge_data_table_paint_cell(cui_context *ui, const cui_theme *theme
 static void bridge_data_table_paint_row_heading(cui_context *ui, const cui_theme *theme, void *user,
                                                 size_t row_index) {
     const bridge_data_table_presentation *presentation = user;
-    const cui_table_row *row = presentation->table->rows + row_index;
+    const bridge_data_table_owned *table = presentation->table;
+    const cui_table_row *row = &table->rows[row_index - table->first_row];
     char number[32];
     snprintf(number, sizeof number, "%zu", row_index + 1);
     bridge_data_table_paint_content(
@@ -17331,6 +17494,38 @@ static void bridge_data_table_column_move(void *user, const cui_table_column_mov
             .value.move = {(uint32_t)change->previous_index, (uint32_t)change->index}});
 }
 
+static void bridge_data_table_observe_window(cui_bridge_app *app, bridge_data_table_owned *table,
+                                             cui_table_view rows) {
+    uint64_t frame = cui_frame_sequence(app->ui);
+    if (!frame)
+        return;
+    if (table->window_view.frame != frame && !bridge_data_table_window_ready(app, table))
+        bridge_data_table_clear_window_demand(table);
+    if (rows.begin != table->window_view.visible_begin ||
+        rows.end != table->window_view.visible_end)
+        table->window_paused = false;
+
+    uint32_t total = (uint32_t)cui_table_rows(table->model);
+    uint32_t count = total < table->row_capacity ? total : table->row_capacity;
+    uint32_t visible = (uint32_t)(rows.end - rows.begin);
+    uint32_t margin = count > visible ? (count - visible) / 2 : 0;
+    uint32_t first = rows.begin > margin ? (uint32_t)rows.begin - margin : 0;
+    if (first > total - count)
+        first = total - count;
+    table->window_view = (cui_bridge_data_table_window_request_v1){
+        .frame = frame,
+        .logical_count = total,
+        .first = first,
+        .count = visible ? count : 0,
+        .visible_begin = (uint32_t)rows.begin,
+        .visible_end = (uint32_t)rows.end,
+    };
+    if (table->window_claim.id &&
+        (!visible || !bridge_data_table_window_covers(table, table->window_claim.first,
+                                                      table->window_claim.count)))
+        table->window_claim.id = 0;
+}
+
 static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
                                      cui_bridge_node_record *node) {
     bridge_data_table_owned *table = node->data_table;
@@ -17438,6 +17633,12 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
     } else if (result.error != CUI_TABLE_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
+    }
+    if (table->windowed) {
+        if (options.disabled || options.loading)
+            bridge_data_table_clear_window_demand(table);
+        else
+            bridge_data_table_observe_window(app, table, result.rows);
     }
     table->viewport_width = options.width;
     table->viewport_height = options.height;

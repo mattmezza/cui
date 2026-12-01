@@ -43,10 +43,12 @@ qualification and release delivery still apply to that branch.
   Retained Notification supports date, date/time and color pickers in Body
   and Actions. Broader child-slot coverage and cross-family focus cases
   remain open. [Root guide](docs/ROOT.md#replace-a-mounted-sheet) · [Notification guide](docs/NOTIFICATION_COMPOSITION.md#choose-an-accent-in-retained-c)
-- **Data-heavy and workspace components.** Retained C still needs copied
-  sparse DataTable windows and range requests. Immediate Base and Styled C
-  can bind borrowed windows with real keys and logical positions.
-  [Row windows](docs/TABLE.md#show-a-bounded-window-of-remote-rows)
+- **Data-heavy and workspace components.** Retained C can claim and copy
+  bounded DataTable row windows, preserving selection through eviction.
+  Immediate Base and Styled C can bind borrowed windows with real keys and
+  logical positions. Keyboard navigation across unloaded rows and a gallery
+  example remain open.
+  [Retained row windows](docs/BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window)
   Finish remaining Dock and Sidebar composition and Command source
   layout and inherited styling. Keyed DataTable cells now mount DatePicker,
   DateTimePicker and palette ColorPicker with ordinary value and lifecycle
@@ -681,9 +683,9 @@ that every listed defect still reproduces.
 
 ## Validation and delivery gates
 
-- [ ] All 78 C families reconciled with [the feature ledger](docs/gpui-parity.json)
-  and current limitations. Record shipped subsets and omissions in
-  [binding coverage](docs/binding-coverage.json).
+- [ ] Keep all 78 entries in [the feature ledger](docs/gpui-parity.json)
+  and record the behavior and limits of changed APIs. Record shipped subsets
+  and omissions in [binding coverage](docs/binding-coverage.json).
 - [ ] Warnings, meaningful regressions, legacy compatibility, capacity/failure/
   lifetime tests and applicable CI checks pass on the integrated revision.
 - [ ] Generated distributions, source metadata and consumer skill are fresh.
@@ -734,7 +736,8 @@ Historical source evidence and remaining acceptance:
 | Retained DataTable cell commands | All 49 focused Linux checks pass across two private-Xvfb runs after a strict build. Tests verify a fitted Menu and DropdownButton, copied Item commands, independent primary activation, touch and Core accessibility input, Escape focus return, and stale input after a visible keyed reorder, horizontal scroll or loading. The runnable inbox and strict C guide excerpt pass. [Fixture](tests/unit/test_bridge_data_table_row_headers.c) · [Guide](docs/BRIDGE_COMPONENTS.md#put-a-command-menu-in-a-keyed-datatable-cell) | Dedicated gallery, foreign builders and physical input or accessibility acceptance remain open. |
 | Retained DataTable calendar pickers | Private Linux checks verify typed date and time changes, touch opening, Escape focus return, outside activation, and stale input after scrolling, loading, disabling and keyed row movement. A composed Dialog retires the nested calendar on close and restores focus. The runnable appointment example edits a civil time without selecting its row. [C fixture](tests/unit/test_bridge_data_table_row_headers.c) · [Guide](docs/BRIDGE_COMPONENTS.md#schedule-a-date-in-a-keyed-datatable-cell) | Physical assistive technology and input, language authoring and hosted qualification remain open. |
 | Retained DataTable ColorPicker | Private Linux checks verify the theme and custom palettes, touch opening, Escape focus return, outside activation, typed swatch confirmation and stale input after scrolling, loading, disabling, keyed movement and palette replacement. A composed Dialog retires the palette and restores opener focus. The workspace example confirms a hex color without selecting the row. [C fixture](tests/unit/test_bridge_color_picker_popup.c) · [Guide](docs/BRIDGE_COMPONENTS.md#edit-a-color-in-a-keyed-datatable-cell) | Physical assistive technology and input, language authoring and hosted qualification remain open. |
-| Immediate DataTable row windows | Base and Styled C retain only the caller's current window descriptors in the index. Headless checks cover an offset past row 62,000, visual gaps, wheel movement through an unloaded viewport, atomic range selection, exact typed activation and stale target retirement. [Guide](docs/TABLE.md#show-a-bounded-window-of-remote-rows) | Retained ownership and demand, full-range keyboard navigation and a gallery scenario remain open. |
+| Immediate DataTable row windows | Base and Styled C retain only the caller's current window descriptors in the index. Headless checks cover an offset past row 62,000, visual gaps, wheel movement through an unloaded viewport, atomic range selection, exact typed activation and stale target retirement. [Guide](docs/TABLE.md#show-a-bounded-window-of-remote-rows) | Full-range keyboard navigation and a gallery scenario remain open. |
+| Retained DataTable row windows | Private-display C covers far offsets, copied responses, keyed selection and control remount after eviction, stale replies after fast scrolling, failed or hidden frames, and allocation rollback. The offline inbox runs a jump, a delivery failure and a retry through the ordinary UI controls. [Guide](docs/BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window) | Full-range keyboard navigation, a gallery scenario and language authoring remain open. |
 | Combined Linux regression | Alpha.4 `8597916f`: strict 1,214-step build; 606/607 checks pass, zero CTest skips (619.03s); sole generated-summary repair passes six affected checks | Preserve the original failed run; do not report a single607/607 run. Exact-revision hosted/platform/delivery checks remain. |
 | Dialog composition | `ef893a34` idle fix; focused native checks and full browser gate on artifact `f728908e` pass | Broader lifecycle. Alpha.5 deploys the focused behavior and nested-touch checks pass. |
 | Localized TimeField | Integrated `49267cc4`; native/source/ABI checks and keyboard gallery gates pass. Working source covers ordered IME and formatted semantic values. Chromium AX and Linux AT-SPI verify the current time, discrete values and segment focus. Released language artifacts pass headless examples. | Physical IME, assistive-technology editing and screen-reader qualification, and interactive native binding acceptance. |

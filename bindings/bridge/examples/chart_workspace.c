@@ -120,8 +120,10 @@ static cui_bridge_status show_datum(void *user) {
     uint32_t text_required, selection_required;
     cui_bridge_status status;
     while ((status = cui_bridge_poll_collection_notification_v2(
-                view->app, sizeof event, CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2, &event, label,
-                sizeof label, &text_required, NULL, 0, &selection_required, NULL)) ==
+                view->app, sizeof event,
+                CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2 |
+                    CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2,
+                &event, label, sizeof label, &text_required, NULL, 0, &selection_required, NULL)) ==
            CUI_BRIDGE_OK) {
         if (event.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
             event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN) {
@@ -141,11 +143,18 @@ static cui_bridge_status show_datum(void *user) {
                 }
             }
         }
-        if (event.notification.payload_kind != CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION)
-            continue;
         char summary[192];
-        snprintf(summary, sizeof summary, "%s: %.0f", label,
-                 event.notification.payload.chart_activation.value);
+        if (event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION) {
+            const cui_bridge_chart_series_activation_notice_v1 pick =
+                event.notification.payload.chart_series_activation;
+            snprintf(summary, sizeof summary, "%s / %s: %.0f", label,
+                     pick.series_index == 0 ? "Sales" : "Target", pick.value);
+        } else if (event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION) {
+            snprintf(summary, sizeof summary, "%s: %.0f", label,
+                     event.notification.payload.chart_activation.value);
+        } else {
+            continue;
+        }
         status = cui_bridge_set_text(view->app, view->details, summary);
         if (status != CUI_BRIDGE_OK)
             return status;
@@ -220,6 +229,7 @@ int main(int argc, char **argv) {
     require(cui_bridge_chart_set_datum_navigation_v1(app, pipeline, 1));
 
     if (font) {
+        require(cui_bridge_chart_set_series_activation_v1(app, sales, 1));
         status = cui_bridge_run(app, show_datum, &view);
     } else {
         require(cui_bridge_step(app, .016f));
@@ -246,6 +256,15 @@ int main(int argc, char **argv) {
         require(show_datum(&view));
         require(cui_bridge_get_text(app, view.details, label, sizeof label, &required));
         if (strcmp(label, "Tue: 57"))
+            status = CUI_BRIDGE_INVALID_STATE;
+        require(cui_bridge_chart_set_series_activation_v1(app, sales, 1));
+        require(cui_bridge_step(app, .016f));
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_DOWN_ARROW, 0, 0));
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+        require(cui_bridge_step(app, .016f));
+        require(show_datum(&view));
+        require(cui_bridge_get_text(app, view.details, label, sizeof label, &required));
+        if (strcmp(label, "Tue / Target: 52"))
             status = CUI_BRIDGE_INVALID_STATE;
         cui_bridge_rect legend_bounds;
         require(cui_bridge_node_bounds(app, view.legend[0], &legend_bounds));

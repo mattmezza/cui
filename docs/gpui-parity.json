@@ -11782,6 +11782,16 @@
           "scope": "Allocation-free C query over the displayed view. Headless tests compare rasterized points with picks and cover display scaling, ties, radius, reveal, borrowed label identity and projected visibility."
         },
         {
+          "name": "retained series-point activation for Line, Area and Radar",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_chart_model.c",
+            "bindings/bridge/examples/chart_workspace.c",
+            "docs/CHART.md"
+          ],
+          "scope": "Opt-in retained C reports the original source series slot, datum, raw value and copied label through the existing wide FIFO. Headless tests cover pointer, keyboard and targeted Core accessibility Activate, replacement and visibility changes. Existing category activation is the default."
+        },
+        {
           "name": "basic seven-family raster rendering and bounded geometry",
           "status": "tested",
           "evidence": [

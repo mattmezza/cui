@@ -296,6 +296,56 @@ You can keep the existing category tooltip and add the series query
 to your accepted click or tap path.
 [Headless example](../tests/unit/test_chart.c)
 
+## Activate a retained series point
+
+Install a Line, Area or Radar Model V1, then enable the routes you need
+between steps. Use the wide collection poll after each step.
+
+```c
+#include <cui/cui_bridge_chart.h>
+
+cui_bridge_status enable_chart_drilldown(cui_bridge_app *app, cui_bridge_node chart) {
+    cui_bridge_status status = cui_bridge_chart_set_series_activation_v1(app, chart, 1);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_chart_capture_activation_v1(app, chart, 1);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_chart_set_datum_navigation_v1(app, chart, 1);
+    return status;
+}
+
+cui_bridge_status poll_chart_drilldown(cui_bridge_app *app,
+                                      cui_bridge_collection_notification_v1 *event,
+                                      char *text, uint32_t capacity, uint32_t *required) {
+    uint32_t selected_count;
+    return cui_bridge_poll_collection_notification_v2(
+        app, sizeof *event, CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2,
+        event, text, capacity, required, NULL, 0, &selected_count, NULL);
+}
+```
+
+Check `event->notification.payload_kind == CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION`
+before reading `event->notification.payload.chart_series_activation`. The
+record contains the datum index, original series slot and raw value. Slot
+zero is the authored primary series, even when the legend hides it. The
+separate text buffer receives the copied datum label. Copy or store the
+returned record and text if you need them after polling again. Drain all
+relevant payloads through one poll loop and use the originating node to
+route each event. The bridge leaves selection and drill-down state to the
+app.
+
+On mouse, pen or touch, the primary press and release must resolve to the
+same point within 12 logical pixels. Each uses the last successfully
+presented geometry. A visibility edit retires an in-progress press. Keyboard
+focus uses Left/Right and Home/End for datums and Up/Down for visible series.
+Enter, Space and targeted accessibility Activate report the inspected point.
+When the inspected series is hidden, browsing resumes at the first visible
+series. A fully hidden Chart has no activation target.
+
+The existing datum mode is the default. Installing a replacement model
+restores it, so re-enable series activation after installing a new model.
+Already queued records retain their old label and value. The five language
+builders use the scalar subset. [Runnable C dashboard](../bindings/bridge/examples/chart_workspace.c)
+
 ## Open details from a retained chart datum
 
 Call `cui_bridge_chart_capture_activation_v1(app, chart, 1)` to enable

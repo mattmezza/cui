@@ -347,6 +347,13 @@ typedef struct {
     cui_chart_datum *scratch;
 } bridge_chart_visibility_owned;
 
+typedef struct {
+    cui_pointer_activation_sample sample;
+    uint32_t datum_index;
+    uint8_t series_index;
+    bool active;
+} bridge_chart_series_press;
+
 struct bridge_chart_owned {
     cui_chart_state state;
     cui_chart_datum data[CUI_BRIDGE_CHART_MAX_DATA_V1];
@@ -363,8 +370,11 @@ struct bridge_chart_owned {
     unsigned width, height;
     uint64_t activation_frame, navigation_frame;
     uint32_t navigation_index;
+    uint8_t navigation_series;
+    bool series_activation;
+    bridge_chart_series_press series_press;
     cui_chart_focus_readout focus_readout;
-    char focus_text[BRIDGE_CHART_LABEL_BYTES + 48];
+    char focus_text[2 * BRIDGE_CHART_LABEL_BYTES + 48];
     unsigned activation_width, activation_height;
     cui_chart_sankey_margins activation_margins;
     cui_bridge_chart_axes_v1 axes, activation_axes;
@@ -660,7 +670,8 @@ static void bridge_chart_clear_rich(bridge_chart_owned *chart) {
     chart->series_count = chart->link_count = 0;
     chart->primary_name[0] = '\0';
     chart->primary_color = (cui_color){0};
-    chart->model_v1 = false;
+    chart->model_v1 = chart->series_activation = false;
+    chart->series_press.active = false;
 }
 
 static void bridge_chart_free(bridge_chart_owned *chart) {
@@ -5082,6 +5093,18 @@ cui_bridge_status cui_bridge_chart_set_axes_v1(cui_bridge_app *app, cui_bridge_n
     return CUI_BRIDGE_OK;
 }
 
+static bool bridge_chart_supports_series(const cui_bridge_node_record *node) {
+    const bridge_chart_owned *chart = node->chart;
+    return node->kind == CUI_BRIDGE_CHART && chart && chart->model_v1 && chart->count &&
+           (chart->kind == CUI_CHART_LINE || chart->kind == CUI_CHART_AREA ||
+            chart->kind == CUI_CHART_RADAR);
+}
+
+static void bridge_chart_retire_series_input(bridge_chart_owned *chart) {
+    chart->activation_frame = chart->navigation_frame = 0;
+    chart->series_press.active = false;
+}
+
 cui_bridge_status
 cui_bridge_chart_set_series_visibility_v1(cui_bridge_app *app, cui_bridge_node handle,
                                           const cui_bridge_chart_series_visibility_v1 *config) {
@@ -5089,11 +5112,9 @@ cui_bridge_chart_set_series_visibility_v1(cui_bridge_app *app, cui_bridge_node h
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    bridge_chart_owned *chart = node->chart;
-    if (node->kind != CUI_BRIDGE_CHART || !chart || !chart->model_v1 || !chart->count ||
-        (chart->kind != CUI_CHART_LINE && chart->kind != CUI_CHART_AREA &&
-         chart->kind != CUI_CHART_RADAR))
+    if (!bridge_chart_supports_series(node))
         return CUI_BRIDGE_INVALID_STATE;
+    bridge_chart_owned *chart = node->chart;
     uint32_t available = (1u << (chart->series_count + 1)) - 1;
     if (config && (config->struct_size != sizeof *config || config->schema_version != 1 ||
                    (config->hidden_series & ~available)))
@@ -5118,6 +5139,8 @@ cui_bridge_chart_set_series_visibility_v1(cui_bridge_app *app, cui_bridge_node h
             return CUI_BRIDGE_OUT_OF_MEMORY;
         }
     }
+    if (chart->series_activation && owned->hidden_series != hidden)
+        bridge_chart_retire_series_input(chart);
     owned->hidden_series = hidden;
     owned->hide_text_legend = hide_legend;
     chart->visibility = owned;
@@ -5179,8 +5202,10 @@ cui_bridge_status cui_bridge_chart_capture_activation_v1(cui_bridge_app *app,
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (node->chart_capture_activation != (enabled != 0)) {
         node->chart_capture_activation = enabled != 0;
-        if (node->chart)
+        if (node->chart) {
             node->chart->activation_frame = 0;
+            node->chart->series_press.active = false;
+        }
         cui_invalidate(app->ui);
     }
     return CUI_BRIDGE_OK;
@@ -5201,6 +5226,27 @@ cui_bridge_status cui_bridge_chart_set_datum_navigation_v1(cui_bridge_app *app,
         node->chart_datum_navigation = enabled != 0;
         if (node->chart)
             node->chart->navigation_frame = 0;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_chart_set_series_activation_v1(cui_bridge_app *app,
+                                                            cui_bridge_node handle,
+                                                            uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_chart_supports_series(node))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_chart_owned *chart = node->chart;
+    if (chart->series_activation != (enabled != 0)) {
+        chart->series_activation = enabled != 0;
+        chart->navigation_series = 0;
+        bridge_chart_retire_series_input(chart);
         cui_invalidate(app->ui);
     }
     return CUI_BRIDGE_OK;
@@ -15898,9 +15944,16 @@ _Static_assert(sizeof(cui_bridge_chart_activation_notice_v1) <=
                        _Alignof(cui_bridge_message_scroll_notice_v1),
                "Chart activation preserves the V1 payload union");
 
+_Static_assert(sizeof(cui_bridge_chart_series_activation_notice_v1) <=
+                       sizeof(cui_bridge_message_scroll_notice_v1) &&
+                   _Alignof(cui_bridge_chart_series_activation_notice_v1) <=
+                       _Alignof(cui_bridge_message_scroll_notice_v1),
+               "Chart series activation preserves the V1 payload union");
+
 static bool bridge_chart_enqueue(cui_bridge_app *app, const cui_bridge_node_record *node,
                                  const cui_activation_snapshot *input, cui_str text,
-                                 cui_bridge_chart_activation_notice_v1 notice) {
+                                 cui_bridge_chart_activation_notice_v1 notice,
+                                 uint8_t series_index) {
     if (app->event_count == app->max_events) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
         return false;
@@ -15914,12 +15967,23 @@ static bool bridge_chart_enqueue(cui_bridge_app *app, const cui_bridge_node_reco
     notice.event_index = (uint32_t)input->event_index;
     notice.chart_kind = (uint8_t)node->chart->kind;
     notice.flags = CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
-    bridge_enqueue_click(
-        app, node->own_slot, input->frame_sequence,
-        (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION,
-                                   .notification.chart_activation = notice,
-                                   .text = label,
-                                   .text_length = (uint32_t)text.length});
+    cui_bridge_event_payload payload = {.text = label, .text_length = (uint32_t)text.length};
+    if (node->chart->series_activation) {
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION;
+        payload.notification.chart_series_activation =
+            (cui_bridge_chart_series_activation_notice_v1){.value = notice.value,
+                                                           .datum_index = notice.datum_index,
+                                                           .event_index = notice.event_index,
+                                                           .chart_kind = notice.chart_kind,
+                                                           .series_index = series_index,
+                                                           .source = notice.source,
+                                                           .pointer_type = notice.pointer_type,
+                                                           .flags = notice.flags};
+    } else {
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION;
+        payload.notification.chart_activation = notice;
+    }
+    bridge_enqueue_click(app, node->own_slot, input->frame_sequence, payload);
     return true;
 }
 
@@ -16006,8 +16070,62 @@ static void bridge_chart_apply_axes(cui_chart_options *options,
     options->grid_columns = axes->grid_columns;
 }
 
+static uint8_t bridge_chart_source_series(const uint8_t *slots, size_t visible_index) {
+    return slots ? slots[visible_index] : (uint8_t)visible_index;
+}
+
+static double bridge_chart_series_value(const bridge_chart_owned *chart, uint32_t datum,
+                                        uint8_t series) {
+    return series ? chart->series->values[series - 1][datum] : chart->data[datum].value;
+}
+
+static void bridge_chart_begin_series_press(bridge_chart_owned *chart,
+                                            const cui_chart_options *painted, const uint8_t *slots,
+                                            cui_rect bounds, const cui_event *event) {
+    cui_chart_series_hit_v1 hit;
+    chart->series_press.active = false;
+    if (cui_chart_hit_series_v1(painted, event->x - bounds.x, event->y - bounds.y, 12, &hit) !=
+        CUI_PLOT_OK)
+        return;
+    chart->series_press = (bridge_chart_series_press){
+        .sample = {.x = event->x,
+                   .y = event->y,
+                   .type = event->pointer_type,
+                   .contact = event->pointer_id,
+                   .device = event->pointer_device},
+        .datum_index = (uint32_t)hit.datum_index,
+        .series_index = bridge_chart_source_series(slots, hit.series_index),
+        .active = true};
+}
+
+static bool bridge_chart_release_series(bridge_chart_owned *chart, const cui_chart_options *painted,
+                                        const uint8_t *slots, cui_rect bounds,
+                                        const cui_activation_snapshot *input,
+                                        cui_chart_series_hit_v1 *hit, uint8_t *series_index) {
+    bridge_chart_series_press press = chart->series_press;
+    chart->series_press.active = false;
+    if (!press.active || press.sample.type != input->press.type ||
+        press.sample.contact != input->press.contact ||
+        press.sample.device != input->press.device || press.sample.x != input->press.x ||
+        press.sample.y != input->press.y ||
+        cui_chart_hit_series_v1(painted, input->release.x - bounds.x, input->release.y - bounds.y,
+                                12, hit) != CUI_PLOT_OK)
+        return false;
+    *series_index = bridge_chart_source_series(slots, hit->series_index);
+    return press.datum_index == hit->datum_index && press.series_index == *series_index;
+}
+
+static uint32_t bridge_chart_visible_series(const uint8_t *slots, uint32_t count,
+                                            uint8_t source_index) {
+    for (uint32_t i = 0; i < count; i++)
+        if (bridge_chart_source_series(slots, i) == source_index)
+            return i;
+    return 0;
+}
+
 static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                 cui_chart_options painted, bool pointer, bool navigation) {
+                                 cui_chart_options painted, const uint8_t *slots, bool pointer,
+                                 bool navigation) {
     bridge_chart_owned *chart = node->chart;
     cui_rect bounds = chart->state.bounds;
     pointer = pointer && chart->activation_frame &&
@@ -16015,6 +16133,14 @@ static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_reco
     navigation = navigation && chart->navigation_frame &&
                  chart->navigation_frame == app->last_paint_frame &&
                  cui_core_previous_pointer_region(app->ui, node->id);
+    if (!pointer)
+        chart->series_press.active = false;
+    const uint32_t series_count = (uint32_t)painted.extra_series_count + 1;
+    uint32_t visible_series = 0;
+    if (chart->series_activation) {
+        visible_series = bridge_chart_visible_series(slots, series_count, chart->navigation_series);
+        chart->navigation_series = bridge_chart_source_series(slots, visible_series);
+    }
     if (!pointer && !navigation)
         return;
     painted.width = chart->activation_width;
@@ -16031,19 +16157,51 @@ static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_reco
         if (cui_event_consumed(app->ui, i))
             continue;
         const cui_event *event = &events[i];
-        if (navigation && bridge_datum_navigation_key(app->ui, node->id, chart->count,
-                                                      &chart->navigation_index, event, i))
-            continue;
+        if (chart->series_activation && pointer) {
+            if (event->type == CUI_EVENT_POINTER_DOWN &&
+                event->pointer_button == CUI_POINTER_PRIMARY &&
+                cui_event_target(app->ui, i) == node->id) {
+                bridge_chart_begin_series_press(chart, &painted, slots, bounds, event);
+                continue;
+            }
+            if (event->type == CUI_EVENT_CANCEL)
+                chart->series_press.active = false;
+        }
+        if (navigation) {
+            bool vertical = chart->series_activation &&
+                            (event->key == CUI_KEY_UP || event->key == CUI_KEY_DOWN);
+            if (vertical && bridge_datum_navigation_key(app->ui, node->id, series_count,
+                                                        &visible_series, event, i)) {
+                chart->navigation_series = bridge_chart_source_series(slots, visible_series);
+                continue;
+            }
+            if (!vertical && bridge_datum_navigation_key(app->ui, node->id, chart->count,
+                                                         &chart->navigation_index, event, i))
+                continue;
+        }
         if (!queue_ready || (uint32_t)i != i)
             continue;
         cui_activation_snapshot input;
         uint8_t source = bridge_datum_activation_source(app->ui, node->id, event, i, pointer,
                                                         navigation, &input);
-        if (!source)
+        if (!source) {
+            if (event->type == CUI_EVENT_POINTER_UP && event->pointer_button == CUI_POINTER_PRIMARY)
+                chart->series_press.active = false;
             continue;
+        }
         cui_bridge_chart_activation_notice_v1 notice = {.source = source};
+        uint8_t series_index = chart->navigation_series;
         cui_str label;
-        if (source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1) {
+        if (source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 && chart->series_activation) {
+            cui_chart_series_hit_v1 hit;
+            if (!bridge_chart_release_series(chart, &painted, slots, bounds, &input, &hit,
+                                             &series_index))
+                continue;
+            notice.value = hit.value;
+            notice.datum_index = (uint32_t)hit.datum_index;
+            notice.pointer_type = bridge_activation_pointer_type(input.release.type);
+            label = hit.label;
+        } else if (source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1) {
             cui_chart_hit hit = cui_chart_hit_test(&painted, input.release.x - bounds.x,
                                                    input.release.y - bounds.y);
             if (!hit.valid)
@@ -16058,10 +16216,12 @@ static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_reco
             label = hit.label;
         } else {
             notice.datum_index = chart->navigation_index;
-            notice.value = bridge_chart_navigation_value(chart, notice.datum_index);
+            notice.value = chart->series_activation
+                               ? bridge_chart_series_value(chart, notice.datum_index, series_index)
+                               : bridge_chart_navigation_value(chart, notice.datum_index);
             label = chart->data[notice.datum_index].label;
         }
-        queue_ready = bridge_chart_enqueue(app, node, &input, label, notice);
+        queue_ready = bridge_chart_enqueue(app, node, &input, label, notice, series_index);
     }
 }
 
@@ -16070,10 +16230,20 @@ static void bridge_chart_describe_navigation(cui_bridge_app *app,
                                              const cui_chart_datum *visible) {
     bridge_chart_owned *chart = node->chart;
     uint32_t index = chart->navigation_index;
-    snprintf(chart->focus_text, sizeof chart->focus_text, "%u/%u  %s: %.9g", (unsigned)(index + 1),
-             (unsigned)chart->count, chart->labels[index],
-             visible == chart->data ? bridge_chart_navigation_value(chart, index)
-                                    : visible[index].value);
+    if (chart->series_activation) {
+        uint8_t series = chart->navigation_series;
+        const char *name = series ? chart->series->names[series - 1] : chart->primary_name;
+        if (!*name)
+            name = series ? "Series" : "Primary";
+        snprintf(chart->focus_text, sizeof chart->focus_text, "%u/%u  %s / %s: %.9g",
+                 (unsigned)(index + 1), (unsigned)chart->count, chart->labels[index], name,
+                 bridge_chart_series_value(chart, index, series));
+    } else {
+        snprintf(chart->focus_text, sizeof chart->focus_text, "%u/%u  %s: %.9g",
+                 (unsigned)(index + 1), (unsigned)chart->count, chart->labels[index],
+                 visible == chart->data ? bridge_chart_navigation_value(chart, index)
+                                        : visible[index].value);
+    }
     chart->focus_readout = (cui_chart_focus_readout){.text = cui_string(chart->focus_text),
                                                      .visible = cui_focused(app->ui) == node->id,
                                                      .outline = app->theme.focus};
@@ -16132,6 +16302,9 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
     bool interactive = chart->model_v1 && !node->disabled && cui_frame_paint_enabled(app->ui);
     const bool capture = interactive && node->chart_capture_activation;
     const bool navigation = interactive && node->chart_datum_navigation;
+    if (!capture)
+        chart->series_press.active = false;
+    const uint8_t *visible_slots = NULL;
     bridge_chart_visibility_owned *visibility = chart->visibility;
     if (visibility) {
         options.hide_legend = visibility->hide_text_legend;
@@ -16140,7 +16313,7 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
                 cui_chart_project_series_v1(&options, name, visibility->hidden_series,
                                             visibility->scratch, chart->count, &visibility->view);
             if (result == CUI_PLOT_EMPTY) {
-                chart->activation_frame = chart->navigation_frame = 0;
+                bridge_chart_retire_series_input(chart);
                 cui_begin_box(app->ui, node->id,
                               (cui_box){.width = (float)width,
                                         .height = (float)height,
@@ -16159,6 +16332,7 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
                 return;
             }
             options = visibility->view.options;
+            visible_slots = visibility->view.source_series;
             options.data_revision = 1u + visibility->hidden_series;
             name = visibility->view.primary_name;
         }
@@ -16210,9 +16384,11 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
-    if (capture || navigation)
-        bridge_chart_capture(app, node, visibility && visibility->hidden_series ? source : options,
+    if (capture || navigation) {
+        const bool legacy_projection = visible_slots && !chart->series_activation;
+        bridge_chart_capture(app, node, legacy_projection ? source : options, visible_slots,
                              capture, navigation);
+    }
     if (navigation) {
         bridge_chart_describe_navigation(app, node, options.data);
         chart->navigation_frame = app->last_core_frame;
@@ -23031,7 +23207,8 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL ||
            payload_kind == CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION ||
            payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION;
+           payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -23266,7 +23443,8 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 | CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 |
     CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 |
     CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 | CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2 |
-    CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 | CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2;
+    CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 | CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2 |
+    CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

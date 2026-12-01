@@ -41,8 +41,10 @@ the value domain once and visits each candidate once. Borrowed immediate
 labels are valid as long as the caller's supplied data. Retained polling
 copies text and the inline record, owns no caller callback, and uses the
 existing frame sequencing and FIFO limits. Changes to model or interaction
-configuration invalidate old admission. A fully hidden chart has no active
-target. Programmatic visibility edits are silent.
+configuration invalidate old admission. A model replacement restores category
+mode and a visibility edit retires an in-progress press in series mode. A
+fully hidden chart has no active target. Programmatic visibility edits are
+silent.
 
 Considered changing V1 to always report the nearest visible series. That
 would change the value and hit region of existing category drill-downs.

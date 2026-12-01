@@ -977,6 +977,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_capture_activation_v1(cui_brid
 CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_datum_navigation_v1(cui_bridge_app *,
                                                                           cui_bridge_node,
                                                                           uint32_t enabled);
+/* Opt a nonempty Line, Area or Radar Model V1 Chart into individual series
+ * activations. Pointer capture and datum navigation are enabled separately.
+ * Primary press and release must identify the same point within 12 logical
+ * pixels. Left/Right and Home/End browse datums, Up/Down browse visible series.
+ * Poll COLLECTION_CHART_SERIES_ACTIVATION_V2 for copied source data.
+ * Model replacement restores category mode. Set between steps on the owner
+ * thread. Unsupported models return INVALID_STATE. Enabled must be 0 or 1. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_series_activation_v1(cui_bridge_app *,
+                                                                           cui_bridge_node,
+                                                                           uint32_t enabled);
 enum {
     CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 = 1u << 0,
     CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1 = 1u << 1,
@@ -1814,6 +1824,9 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION 45u
 #define CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION 46u
 #define CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION 47u
+#define CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION 48u
+#define CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2                                           \
+    (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION)
 #define CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2                                            \
     (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION)
 #define CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION)
@@ -2226,6 +2239,16 @@ typedef struct {
     uint32_t datum_index, event_index;
     uint8_t chart_kind, source, flags, pointer_type;
 } cui_bridge_chart_activation_notice_v1;
+/* Owning Chart point ACTIVATE. Text contains the copied datum label.
+ * series_index is the original model slot (0 is primary), including any
+ * hidden slots. Datum, series and raw value are captured before polling.
+ * CUI_BRIDGE_ACTIVATION_HAS_* qualify source and the frame-local event index.
+ * Pointer type is UNKNOWN for keyboard and accessibility. Reserved is zero. */
+typedef struct {
+    double value;
+    uint32_t datum_index, event_index;
+    uint8_t chart_kind, series_index, source, pointer_type, flags, reserved[3];
+} cui_bridge_chart_series_activation_notice_v1;
 /* Owning Plot point ACTIVATE. Coordinates are the captured data values.
  * Point index belongs to the point array in the last presented Plot.
  * CUI_BRIDGE_ACTIVATION_HAS_* qualify source and the frame-local event index.
@@ -2295,6 +2318,7 @@ typedef union {
     cui_bridge_popover_dismiss_notice_v1 popover_dismiss;
     cui_bridge_message_scroll_notice_v1 message_scroll;
     cui_bridge_chart_activation_notice_v1 chart_activation;
+    cui_bridge_chart_series_activation_notice_v1 chart_series_activation;
     cui_bridge_plot_activation_notice_v1 plot_activation;
     cui_bridge_plot_series_activation_notice_v1 plot_series_activation;
 } cui_bridge_notification_value_v1;
@@ -2967,8 +2991,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * yields a Tree CHANGE with a historical Item handle. TREE_DROP yields an Item
  * REQUEST and its historical owner and anchor handles. MESSAGE_SCROLL provides an exact
  * typed view of offset changes and additionally delivers following-only changes when enabled.
- * PLOT_ACTIVATION and PLOT_SERIES_ACTIVATION yield optional ACTIVATE records
- * with copied source data. Older polls skip them.
+ * CHART_ACTIVATION, CHART_SERIES_ACTIVATION, PLOT_ACTIVATION and
+ * PLOT_SERIES_ACTIVATION yield optional ACTIVATE records with copied source
+ * data. Older polls skip them.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v2(

@@ -1045,6 +1045,210 @@ static void test_series_visibility(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_status poll_series_point(cui_bridge_app *app,
+                                           cui_bridge_collection_notification_v1 *out, char *label,
+                                           uint32_t capacity, uint32_t *required) {
+    uint32_t selected;
+    return cui_bridge_poll_collection_notification_v2(
+        app, sizeof *out,
+        CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2 |
+            CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2,
+        out, label, capacity, required, NULL, 0, &selected, NULL);
+}
+
+static void expect_no_series_point(cui_bridge_app *app) {
+    cui_bridge_collection_notification_v1 out;
+    char label[129];
+    uint32_t required;
+    assert(poll_series_point(app, &out, label, sizeof label, &required) == CUI_BRIDGE_EMPTY);
+}
+
+static void expect_series_point(cui_bridge_app *app, cui_bridge_node chart, uint32_t kind,
+                                const char *label, uint32_t datum, uint32_t series, double value,
+                                uint32_t event_index, uint8_t source, uint8_t pointer) {
+    cui_bridge_collection_notification_v1 out;
+    char actual[129];
+    uint32_t required;
+    const uint32_t queued = app->event_count;
+    assert(poll_series_point(app, &out, actual, 1, &required) == CUI_BRIDGE_CAPACITY);
+    assert(app->event_count == queued && required == strlen(label) + 1);
+    assert(poll_series_point(app, &out, actual, sizeof actual, &required) == CUI_BRIDGE_OK);
+    assert(out.notification.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           out.notification.payload_kind == CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION &&
+           out.notification.node.slot == chart.slot &&
+           out.notification.node.generation == chart.generation &&
+           out.notification.frame_sequence == app->last_paint_frame);
+    const cui_bridge_chart_series_activation_notice_v1 pick =
+        out.notification.payload.chart_series_activation;
+    assert(pick.chart_kind == kind && pick.datum_index == datum && pick.series_index == series &&
+           pick.value == value && pick.event_index == event_index && pick.source == source &&
+           pick.pointer_type == pointer);
+    assert(pick.flags ==
+           (CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
+    assert(!pick.reserved[0] && !pick.reserved[1] && !pick.reserved[2] && !strcmp(actual, label));
+}
+
+static void painted_series_point(const bridge_chart_owned *chart, size_t datum, size_t series,
+                                 float *x, float *y) {
+    const bridge_chart_visibility_owned *visibility = chart->visibility;
+    cui_chart_options options = {.kind = chart->kind,
+                                 .data = chart->data,
+                                 .count = chart->count,
+                                 .extra_series = chart->series->views,
+                                 .extra_series_count = chart->series_count};
+    if (visibility && visibility->hidden_series)
+        options = visibility->view.options;
+    options.width = chart->activation_width;
+    options.height = chart->activation_height;
+    options.logical_width = chart->state.bounds.w;
+    options.logical_height = chart->state.bounds.h;
+    bridge_chart_apply_axes(&options, &chart->activation_axes);
+    options.value_axis_gutter = chart->activation_value_axis_gutter;
+    cui_plot_result result = chart->kind == CUI_CHART_RADAR
+                                 ? cui_chart_radar_vertex(&options, datum, series, x, y)
+                                 : cui_chart_point_coordinates(&options, datum, series, x, y);
+    assert(result == CUI_PLOT_OK);
+    *x *= options.logical_width / options.width;
+    *y *= options.logical_height / options.height;
+}
+
+static void test_series_activation(uint32_t kind) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    const cui_id id = bridge_node(app, chart)->id;
+    assert(cui_bridge_chart_set_series_activation_v1(app, chart, 1) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_chart_datum_v1 data[] = {
+        {.label_utf8 = "Jan", .value = 10},
+        {.label_utf8 = "Feb", .value = 20},
+        {.label_utf8 = "Mar", .value = 30},
+    };
+    const double plan[] = {100, 150, 200}, forecast[] = {25, 42, 35};
+    const cui_bridge_chart_series_v1 series[] = {{"Plan", plan, 3, 0, 0},
+                                                 {"Forecast", forecast, 3, 0, 0}};
+    const cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                             .schema_version = 1,
+                                             .kind = kind,
+                                             .datum_count = 3,
+                                             .extra_series_count = 2,
+                                             .primary_name_utf8 = "Sales",
+                                             .data = data,
+                                             .extra_series = series};
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    const cui_bridge_chart_axes_v1 axes = {.struct_size = sizeof axes,
+                                           .schema_version = 1,
+                                           .flags = CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1};
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_series_activation_v1(app, chart, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_chart_set_series_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    step(app);
+    float plan_x, plan_y, sales_x, sales_y;
+    painted_series_point(bridge_node(app, chart)->chart, 1, 1, &plan_x, &plan_y);
+    painted_series_point(bridge_node(app, chart)->chart, 1, 0, &sales_x, &sales_y);
+    point(app, chart, CUI_EVENT_POINTER_DOWN, CUI_POINTER_MOUSE, 0, sales_x, sales_y);
+    point(app, chart, CUI_EVENT_POINTER_UP, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    step(app);
+    expect_no_series_point(app);
+
+    point(app, chart, CUI_EVENT_POINTER_DOWN, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    step(app);
+    expect_no_series_point(app);
+    point(app, chart, CUI_EVENT_POINTER_UP, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_series_point(app, chart, kind, "Feb", 1, 1, 150, 0,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1);
+    assert(!cui_event_consumed(app->ui, 0));
+    expect_no_series_point(app);
+
+    tap(app, chart, CUI_POINTER_PEN, 7, plan_x, plan_y);
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_DOWN, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_DOWN, false, 0);
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_UP, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_SPACE, false, 0);
+    chart_key(app, CUI_EVENT_KEY_UP, CUI_KEY_SPACE, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_chart_focus(app, id, "2/3  Feb / Plan: 150");
+    expect_series_point(app, chart, kind, "Feb", 1, 1, 150, 1,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1);
+    expect_series_point(app, chart, kind, "Feb", 1, 1, 150, 5,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    expect_series_point(app, chart, kind, "Feb", 1, 2, 42, 7,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    expect_series_point(app, chart, kind, "Feb", 1, 1, 150, 10,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    expect_no_series_point(app);
+
+    point(app, chart, CUI_EVENT_POINTER_DOWN, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    step(app);
+    cui_bridge_chart_series_visibility_v1 visibility = {
+        .struct_size = sizeof visibility, .schema_version = 1, .hidden_series = 1};
+    assert(cui_bridge_chart_set_series_visibility_v1(app, chart, &visibility) == CUI_BRIDGE_OK);
+    step(app);
+    painted_series_point(bridge_node(app, chart)->chart, 1, 0, &plan_x, &plan_y);
+    point(app, chart, CUI_EVENT_POINTER_UP, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    step(app);
+    expect_no_series_point(app);
+    expect_chart_focus(app, id, "2/3  Feb / Plan: 150");
+    tap(app, chart, CUI_POINTER_TOUCH, 42, plan_x, plan_y);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    data[1].label_utf8 = "Replaced";
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    expect_series_point(app, chart, kind, "Feb", 1, 1, 150, 1,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1);
+    expect_no_series_point(app);
+
+    step(app);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum_source(app, chart, "Replaced", 20, kind, 1,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0, 1);
+    assert(cui_bridge_chart_set_series_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    step(app);
+    painted_series_point(bridge_node(app, chart)->chart, 1, 1, &plan_x, &plan_y);
+    assert(cui_bridge_set_disabled(app, chart, 1) == CUI_BRIDGE_OK);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    step(app);
+    expect_no_series_point(app);
+    assert(cui_bridge_set_disabled(app, chart, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, chart, 0) == CUI_BRIDGE_OK);
+    step(app);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_series_point(app, chart, kind, "Replaced", 1, 1, 150, 1,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1);
+    expect_no_series_point(app);
+
+    point(app, chart, CUI_EVENT_POINTER_DOWN, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    step(app);
+    render_status = CUI_BRIDGE_CORE_ERROR;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    render_status = CUI_BRIDGE_OK;
+    point(app, chart, CUI_EVENT_POINTER_UP, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    step(app);
+    expect_no_series_point(app);
+
+    visibility.hidden_series = 7;
+    assert(cui_bridge_chart_set_series_visibility_v1(app, chart, &visibility) == CUI_BRIDGE_OK);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, plan_x, plan_y);
+    step(app);
+    expect_no_series_point(app);
+    assert(has_text("No visible series"));
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_series_and_atomic_replacement();
     test_radar_candle_and_sankey();
@@ -1054,4 +1258,7 @@ int main(void) {
     test_retained_axes();
     test_chart_datum_navigation();
     test_series_visibility();
+    test_series_activation(CUI_BRIDGE_CHART_LINE_V1);
+    test_series_activation(CUI_BRIDGE_CHART_AREA_V1);
+    test_series_activation(CUI_BRIDGE_CHART_RADAR_V1);
 }

@@ -27,6 +27,11 @@ Retire the staged time digits with the session, and use Core's existing
 focus and input ownership retirement. Programmatic open follows the same
 visibility constraints. No generated binding authoring surface is added.
 
+A keyed live cell fills its fixed-height row directly. This lets a composed
+Dialog Body measure the DataTable without relying on a percentage height
+inside the row. When a containing surface closes, it owns focus return and
+retires the nested calendar session before stale input can reach it.
+
 ## Alternatives and verification
 
 Adding picker-specific cell factories would duplicate composition and prevent

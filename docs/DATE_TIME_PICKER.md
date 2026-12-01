@@ -79,6 +79,10 @@ Pass `--notification` to run the same example with the DateTimePicker in a
 Notification Actions slot. Its calendar is nonmodal and leaves the card's
 Close target available. [Retained Notification guide](NOTIFICATION_COMPOSITION.md#schedule-a-review-in-retained-c)
 
+Pass `--datatable` to edit the Design team's appointment in a live keyed
+DataTable cell. The example uses the same civil value and popup notices and
+checks that the row selection stays independent. [DataTable guide](BRIDGE_COMPONENTS.md#schedule-a-date-in-a-keyed-datatable-cell)
+
 ## Keep date and time accessible in a short window
 
 For immediate Styled C, call `cui_date_time_picker_present_scrollable_v1` with

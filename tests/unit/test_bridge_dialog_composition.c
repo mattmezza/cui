@@ -1342,7 +1342,7 @@ static void expect_picker_popup(cui_bridge_app *app, cui_bridge_node picker, boo
 }
 
 static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool animated,
-                                                  bool date_actions) {
+                                                  bool date_actions, bool data_table) {
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
     cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open preferences");
@@ -1363,7 +1363,22 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
                CUI_BRIDGE_OK);
         parent = make_slot(app, surface, CUI_BRIDGE_DIALOG_BODY_V1, "Pick a value");
     }
+    if (data_table) {
+        const char *headers[] = {"Review time"};
+        const char *cells[] = {"Team review"};
+        const uint32_t rows[] = {7};
+        cui_bridge_node table = make_node(app, parent, CUI_BRIDGE_DATA_TABLE, "Schedule");
+        assert(cui_bridge_set_visual_size(app, table, 300, 90) == CUI_BRIDGE_OK);
+        assert(cui_bridge_data_table_set_keyed(app, table, headers, 1, cells, rows, 1) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_data_table_cell_live_content_create_v1(app, table, rows[0], 0, "Review",
+                                                                 &parent) == CUI_BRIDGE_OK);
+    }
     cui_bridge_node picker = make_node(app, parent, control, "Preference");
+    if (data_table) {
+        assert(cui_bridge_set_visual_size(app, picker, 120, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_design_size(app, picker, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    }
     cui_bridge_node_record *node = &app->nodes[picker.slot];
     const uint32_t original_color = UINT32_C(0x1f6c3eff);
     const cui_bridge_date_time_v1 original_date = {{2026, 5, 10}, {7, 25, 0}};
@@ -1423,9 +1438,13 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
     }
     cui_rect old = cui_bounds(app->ui, stale);
     assert(stale && old.w > 0 && old.h > 0);
+    if (data_table)
+        assert(node->date_time->state.time_submitted_frame);
     assert(cui_bridge_set_open(app, surface, 0) == CUI_BRIDGE_OK);
     click_at(app, old.x + old.w / 2, old.y + old.h / 2);
     assert(!popup->open && !popup->has_bounds);
+    if (data_table)
+        assert(!node->date_time->state.time_submitted_frame);
     if (control != CUI_BRIDGE_COLOR_PICKER)
         assert(!is_open(app, picker));
     if (animated) {
@@ -1823,10 +1842,11 @@ int main(void) {
     test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_DROPDOWN_BUTTON, false);
     test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_MENU, true);
     test_surface_closes_child_popup(CUI_BRIDGE_POPOVER, CUI_BRIDGE_MENU, false);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, false);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, true);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, true, false);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, true, false);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, false, false);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, true, false);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, true, false, false);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, false, false, true);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, true, false, false);
     test_surface_closes_anchored_child(CUI_BRIDGE_DIALOG, CUI_BRIDGE_POPOVER);
     test_surface_closes_anchored_child(CUI_BRIDGE_SHEET, CUI_BRIDGE_POPOVER);
     test_surface_closes_anchored_child(CUI_BRIDGE_POPOVER, CUI_BRIDGE_POPOVER);

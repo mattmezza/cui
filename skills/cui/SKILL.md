@@ -1816,6 +1816,9 @@ A keyed cell Row can also mount Menu or DropdownButton with leaf Items.
 Poll `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` and resolve the row address before
 removing the control. A moved cell retires old popup targets. See
 `docs/BRIDGE_COMPONENTS.md#put-a-command-menu-in-a-keyed-datatable-cell`.
+DatePicker and DateTimePicker use the same live C cell Row. Their nonmodal
+calendars close on cell movement or suspension. Poll the usual date/time and
+popup records. See `docs/BRIDGE_COMPONENTS.md#schedule-a-date-in-a-keyed-datatable-cell`.
 For passive retained DataTable content in C, use
 `cui_bridge_data_table_content_create_v1` after binding. A nonzero row key
 addresses a body cell and zero addresses a column heading. The zero-based

@@ -1228,11 +1228,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_select_create_v1(
     const char *key_utf8, cui_bridge_node *out_select);
 /* Create a live retained Row in an existing keyed body cell. It shares the
  * address and capacity limits with the passive slot and dedicated controls.
- * The Row accepts live static Table cell children plus Select, Combobox, Menu
- * and DropdownButton with leaf Items. Children keep their own focus and events.
- * Popups can extend beyond the table and close when their trigger is suspended.
- * Command menus also close on cell movement. The transition suppresses input
- * directed at the previous row or column position.
+ * The Row accepts live static Table cell children, Select, Combobox, Menu and
+ * DropdownButton with leaf Items, and DatePicker and DateTimePicker. Children
+ * keep their own focus and events. Popups can extend beyond the table and
+ * close when their trigger is suspended. Command menus and calendars also
+ * close on cell movement. The transition suppresses input directed at the
+ * previous row or column position.
  * The slot is omitted when the cell is fully hidden or unavailable.
  * Completely clipped descendants leave the completed semantic snapshot.
  * Empty content restores the matrix label. Failure leaves the output unchanged.

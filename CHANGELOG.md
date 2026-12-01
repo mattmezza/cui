@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C DataTable cells can mount DatePicker and DateTimePicker. The
+  nonmodal calendar preserves outside focus and retires when its cell moves
+  or is hidden. The appointment example adds a `--datatable` mode.
+
 - Command can style the frame, Search bar and action rows in immediate and
   retained C. Each part accepts a solid fill, physical border widths and
   individual corners. Draw V2 adds Search brushes for normal, focused and

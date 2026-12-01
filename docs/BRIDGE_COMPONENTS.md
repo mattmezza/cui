@@ -2032,6 +2032,61 @@ With the SDL backend enabled, run
 `./build/bridge_data_table_interactions_example --cell-layout --native /path/to/font.ttf`
 to try it in a window.
 
+### Schedule a date in a keyed DataTable cell
+
+Bind keyed rows and create a live cell Row. Mount a DatePicker or
+DateTimePicker with the ordinary retained node builder. For example, put an
+editable review date in source column 1 of an incident inbox.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status add_review_date(cui_bridge_app *app, cui_bridge_node inbox,
+                                  uint32_t incident_key) {
+    cui_bridge_node cell, picker;
+    cui_bridge_status status = cui_bridge_data_table_cell_live_content_create_v1(
+        app, inbox, incident_key, 1, "Review controls", &cell);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if ((status = cui_bridge_node_create(app, cell, CUI_BRIDGE_DATE_PICKER,
+                                         "Review date", &picker)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, picker, "Review date")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, picker, 138, 0)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, picker, CUI_BRIDGE_SIZE_XS)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_date_picker_set_popup_events_v1(app, picker, 1)) != CUI_BRIDGE_OK)
+        (void)cui_bridge_node_remove(app, cell);
+    return status;
+}
+```
+
+Choose a trigger width and size that fit the cell. Give any optional text
+entry or Clear control room inside the cell. The nonmodal calendar can open
+beyond the table and keeps the trigger and Clear reachable. Escape returns
+focus to the opener. An outside press can activate its own target. Moving the
+cell through sorting or scrolling, clipping the trigger, disabling it, or
+loading the table retires the popup without changing the saved value.
+A containing Dialog also retires the calendar on close and returns focus to
+the Dialog opener. Wait for the picker's first visible layout before opening
+it programmatically.
+
+After each step, use the same poll as other retained controls. Request
+`CUI_BRIDGE_VALUE_DATE_V1`, `CUI_BRIDGE_VALUE_DATE_RANGE_V1`, or
+`CUI_BRIDGE_VALUE_DATE_TIME_V1` for the model you mounted. Request
+`CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1` for user-driven popup changes.
+Resolve the stable row key from the picker handle with
+`cui_bridge_data_table_cell_control_address_v1`. The table's own selection
+stays independent. This composition is available in retained C.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_date_time_appointment_example
+./build/bridge_date_time_appointment_example --datatable
+```
+
+Pass a font after `--datatable` to open the [team appointments example](../bindings/bridge/examples/date_time_appointment.c)
+with an SDL-enabled bridge.
+
 ### Put a command menu in a keyed DataTable cell
 
 Use an existing live cell Row. A Menu dispatches a leaf command.

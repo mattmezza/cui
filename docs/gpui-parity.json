@@ -12559,6 +12559,17 @@
           "scope": "Compose Menu or DropdownButton in a live keyed body cell. Linux headless checks cover focus return, typed copied Item identity, independent primary activation, touch, Core accessibility and input retirement on keyed reorder, scroll and loading. The inbox example resolves its stable row key and leaves selection alone. Dedicated gallery, foreign builders and physical input remain open."
         },
         {
+          "name": "retained keyed DataTable cells with calendar pickers",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/date_time_appointment.c",
+            "docs/BRIDGE_COMPONENTS.md#schedule-a-date-in-a-keyed-datatable-cell"
+          ],
+          "scope": "A retained C keyed live cell composes DatePicker or DateTimePicker. The nonmodal responsive calendar preserves outside press and focus and keeps the trigger and optional Clear available. Tests verify touch opening, Escape, Core accessibility selection, copied dates and times, and silent retirement when disabled, loading, moved, clipped or closed with a containing Dialog. Language authoring, physical accessibility and hosted qualification remain open."
+        },
+        {
           "name": "retained live summary footer",
           "status": "tested",
           "evidence": [

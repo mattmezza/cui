@@ -2426,6 +2426,217 @@ static void live_cell_combobox(void) {
     cui_bridge_destroy(f.app);
 }
 
+static const uint32_t calendar_notice_mask =
+    CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_TIME_V1 |
+    CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1;
+
+static cui_bridge_notification_v1 cell_calendar_notice(fixture f, cui_bridge_node picker,
+                                                       uint32_t payload) {
+    cui_bridge_notification_v1 event;
+    assert(poll(f, calendar_notice_mask, &event) == CUI_BRIDGE_OK);
+    assert(event.node.slot == picker.slot && event.node.generation == picker.generation);
+    assert(event.payload_kind == payload);
+    return event;
+}
+
+static void cell_calendar_edge(fixture f, cui_bridge_node picker, bool open, uint32_t reason,
+                               uint32_t source, uint32_t index) {
+    const cui_bridge_notification_v1 event =
+        cell_calendar_notice(f, picker, CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP);
+    const cui_bridge_date_picker_popup_notice_v1 edge = event.payload.date_picker_popup;
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE && edge.open == open &&
+           edge.reason == reason && edge.source == source && edge.event_index == index &&
+           edge.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+}
+
+static cui_bridge_node live_cell_calendar(fixture f, uint32_t row, cui_bridge_kind kind) {
+    const cui_bridge_data_table_column_layout_v1 widths[] = {
+        {100, 20, 0, 0}, {210, 20, 0, 0}, {200, 20, 0, 0}};
+    assert(cui_bridge_set_visual_size(f.app, f.table, 322, 128) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, widths, 3, sizeof *widths) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node slot, column, picker;
+    assert(cui_bridge_data_table_cell_live_content_create_v1(f.app, f.table, row, 1, "Schedule",
+                                                             &slot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, slot, CUI_BRIDGE_COLUMN, "Schedule controls", &column) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, column, kind, "Review appointment", &picker) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, picker, "Review appointment") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, picker, 122, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(f.app, picker, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_popup_events_v1(f.app, picker, 1) == CUI_BRIDGE_OK);
+    return picker;
+}
+
+static void live_cell_date_picker(void) {
+    fixture f = create(16);
+    const uint32_t pointer = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
+    const uint32_t keyboard = CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1;
+    const uint32_t accessible = CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1;
+    const cui_bridge_node picker = live_cell_calendar(f, keys[0], CUI_BRIDGE_DATE_PICKER);
+    const cui_bridge_date_picker_actions_config_v1 setup = {
+        .struct_size = sizeof setup,
+        .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+        .cleanable = 1};
+    assert(cui_bridge_date_picker_set_actions_v1(f.app, picker, &setup, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(f.app, picker, (cui_bridge_date){2026, 12, 1}) == CUI_BRIDGE_OK);
+    const cui_bridge_node root = {f.app->root, f.app->nodes[f.app->root].generation};
+    cui_bridge_node outside;
+    assert(cui_bridge_node_create(f.app, root, CUI_BRIDGE_BUTTON, "Inbox", &outside) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, outside, "Inbox") == CUI_BRIDGE_OK);
+    step(f);
+    empty(f);
+    check_control_address(f, picker, keys[0], 1);
+
+    cui_bridge_node_record *record = bridge_node(f.app, picker);
+    const cui_id trigger = record->id, clear = record->date_actions->clear_id;
+    cui_overlay *popup = &record->date_picker_state.overlay;
+    cui_bridge_rect field, table, other;
+    assert(cui_bridge_node_bounds(f.app, picker, &field) == CUI_BRIDGE_OK && field.width == 122);
+    assert(cui_bridge_node_bounds(f.app, f.table, &table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(f.app, outside, &other) == CUI_BRIDGE_OK);
+    assert(cui_semantic_parent(f.app->ui, trigger) == cui_table_cell_id(f.id, keys[0], 2));
+    assert(cui_core_previous_pointer_region(f.app->ui, clear));
+
+    cell_button_touch(f, CUI_EVENT_POINTER_DOWN, field.x + 12, field.y + field.height / 2);
+    cell_button_touch(f, CUI_EVENT_POINTER_UP, field.x + 12, field.y + field.height / 2);
+    step(f);
+    cell_calendar_edge(f, picker, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer, 1);
+    assert(popup->open && !popup->modal &&
+           popup->bounds.x + popup->bounds.w > table.x + table.width);
+    assert(popup->bounds.y >= field.y + field.height &&
+           popup->bounds.y >= cui_bounds(f.app->ui, clear).y + cui_bounds(f.app->ui, clear).h);
+    key(f, CUI_BRIDGE_KEY_ESCAPE);
+    step(f);
+    cell_calendar_edge(f, picker, false, CUI_BRIDGE_DATE_PICKER_POPUP_ESCAPE_V1, keyboard, 0);
+    assert(!popup->open && cui_focused(f.app->ui) == trigger);
+
+    click(f, field, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cell_calendar_edge(f, picker, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer, 1);
+    click(f, other, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cell_calendar_edge(f, picker, false, CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1, pointer, 0);
+    cui_bridge_notification_v1 activation;
+    assert(poll(f, calendar_notice_mask, &activation) == CUI_BRIDGE_OK &&
+           activation.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && activation.node.slot == outside.slot);
+    assert(!popup->open && cui_focused(f.app->ui) == bridge_node(f.app, outside)->id);
+
+    assert(cui_bridge_set_open(f.app, picker, 1) == CUI_BRIDGE_OK);
+    step(f);
+    const cui_id calendar = cui_date_picker_calendar_id(trigger);
+    const cui_id first_day = cui_calendar_day_id(calendar, (cui_date){2026, 12, 2});
+    assert(popup->open && semantic(f, first_day));
+    assert(cui_queue_accessibility_action(f.app->ui, first_day, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    const cui_bridge_notification_v1 date =
+        cell_calendar_notice(f, picker, CUI_BRIDGE_PAYLOAD_DATE);
+    assert(date.kind == CUI_BRIDGE_NOTIFY_CHANGE && date.payload.date.year == 2026 &&
+           date.payload.date.month == 12 && date.payload.date.day == 2);
+    cell_calendar_edge(f, picker, false, CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1, accessible, 0);
+    assert(!popup->open && cui_focused(f.app->ui) == trigger);
+    selected(f, 0, 0);
+
+    assert(cui_bridge_set_open(f.app, picker, 1) == CUI_BRIDGE_OK);
+    step(f);
+    const cui_id stale = cui_calendar_day_id(calendar, (cui_date){2026, 12, 3});
+    assert(popup->open && semantic(f, stale));
+    assert(cui_queue_accessibility_action(f.app->ui, stale, CUI_ACCESSIBILITY_ACTIVATE));
+    const uint32_t reordered[] = {keys[1], keys[0], keys[2]};
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, reordered, 3) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(!popup->open && !semantic(f, stale));
+    assert(poll(f, calendar_notice_mask, &activation) == CUI_BRIDGE_EMPTY);
+    step(f);
+    assert(cui_core_previous_pointer_region(f.app->ui, trigger));
+    check_control_address(f, picker, keys[0], 1);
+    cui_bridge_date value;
+    assert(cui_bridge_get_date(f.app, picker, &value) == CUI_BRIDGE_OK && value.day == 2);
+
+    assert(cui_bridge_set_open(f.app, picker, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(popup->open && semantic(f, stale));
+    assert(cui_queue_accessibility_action(f.app->ui, stale, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(f.app, picker, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!popup->open && semantic(f, trigger)->disabled && !semantic(f, stale));
+    assert(poll(f, calendar_notice_mask, &activation) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_get_date(f.app, picker, &value) == CUI_BRIDGE_OK && value.day == 2);
+    cui_bridge_destroy(f.app);
+}
+
+static void live_cell_date_time_picker(void) {
+    fixture f = create(16);
+    f.app->height = 512;
+    const cui_bridge_node picker = live_cell_calendar(f, keys[0], CUI_BRIDGE_DATE_TIME_PICKER);
+    const cui_bridge_date_time_v1 initial = {.date = {2026, 12, 1}, .time = {9, 30, 0}};
+    assert(cui_bridge_date_time_picker_set_value_v1(f.app, picker, &initial) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_node_record *record = bridge_node(f.app, picker);
+    const cui_id trigger = record->id;
+    cui_overlay *popup = &record->date_time->state.actions.picker.overlay;
+    const cui_id hour = cui_time_segment_id(cui_date_time_picker_time_id(trigger), 0);
+    cui_bridge_rect field, table;
+    assert(cui_bridge_node_bounds(f.app, picker, &field) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(f.app, f.table, &table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(f.app, picker, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(popup->open && !popup->modal && cui_core_previous_pointer_region(f.app->ui, hour));
+    assert(cui_queue_accessibility_action(f.app->ui, hour, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    assert(cui_focused(f.app->ui) == hour);
+    assert(cui_bridge_queue_text(f.app, "1") == CUI_BRIDGE_OK);
+    step(f);
+    const cui_bridge_notification_v1 time =
+        cell_calendar_notice(f, picker, CUI_BRIDGE_PAYLOAD_DATE_TIME);
+    assert(time.kind == CUI_BRIDGE_NOTIFY_CHANGE && time.payload.date_time.time.hour == 1 &&
+           time.payload.date_time.time.minute == 30 && time.payload.date_time.date.day == 1);
+    assert(record->date_time->state.time_field.digit_count == 1);
+
+    assert(cui_bridge_queue_text(f.app, "2") == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_scroll(f.app, table.x + 8, field.y + 4, -5, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!popup->open && !semantic(f, trigger) && !semantic(f, hour));
+    assert(!record->date_time->state.time_field.digit_count &&
+           !record->date_time->state.time_submitted_frame);
+    cui_bridge_date_time_v1 value;
+    assert(cui_bridge_date_time_picker_get_value_v1(f.app, picker, &value) == CUI_BRIDGE_OK &&
+           value.time.hour == 1);
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, calendar_notice_mask, &notice) == CUI_BRIDGE_EMPTY);
+    assert(semantic(f, cui_table_cell_id(f.id, keys[0], 2)));
+    step(f);
+    step(f);
+    assert(!cui_needs_redraw(f.app->ui));
+    assert(cui_bridge_set_open(f.app, picker, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!popup->open && !semantic(f, hour));
+    assert(poll(f, calendar_notice_mask, &notice) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_queue_scroll(f.app, table.x + 8, field.y + 4, 5, 0) == CUI_BRIDGE_OK);
+    step(f);
+    step(f);
+    check_control_address(f, picker, keys[0], 1);
+    assert(cui_core_previous_pointer_region(f.app->ui, trigger));
+    assert(cui_bridge_set_open(f.app, picker, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(popup->open && cui_core_previous_pointer_region(f.app->ui, hour));
+    assert(cui_bridge_queue_text(f.app, "3") == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!popup->open && !semantic(f, trigger) && !semantic(f, hour));
+    assert(cui_bridge_date_time_picker_get_value_v1(f.app, picker, &value) == CUI_BRIDGE_OK &&
+           value.time.hour == 1);
+    assert(poll(f, calendar_notice_mask, &notice) == CUI_BRIDGE_EMPTY);
+    selected(f, 0, 0);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     geometry_and_input();
     compatibility_and_capacity();
@@ -2445,4 +2656,6 @@ int main(void) {
     live_cell_select();
     live_cell_combobox();
     live_cell_menus();
+    live_cell_date_picker();
+    live_cell_date_time_picker();
 }

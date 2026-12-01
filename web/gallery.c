@@ -9130,9 +9130,19 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             if (result.action_activated)
                 clicks++;
             invoked = result.menu_activated;
+            gallery_apply_control_cursor(cui_id_from(ui, "split-action"));
+            gallery_apply_control_cursor(cui_id_from(ui, "split-trigger"));
         } else
             invoked = cui_menu_tree(ui, cui_id_from(ui, "menu"), &t, cui_string("Actions"), entries,
                                     9, &menu_action, &menu_tree, options);
+        if (story != 47) {
+            if (story == 32)
+                gallery_apply_control_cursor(cui_id_from(ui, "menu"));
+            for (size_t i = 0; i < sizeof entries / sizeof *entries; ++i)
+                gallery_apply_control_cursor(entries[i].id);
+            for (size_t i = 0; i < sizeof children / sizeof *children; ++i)
+                gallery_apply_control_cursor(children[i].id);
+        }
         if (invoked)
             menu_invocations++;
         char text[64];
@@ -9181,6 +9191,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         else if (cui_menu(ui, cui_id_from(ui, "menu"), &t, cui_string("Actions"), items, 3,
                           &menu_action, &menu_popup, options))
             menu_invocations++;
+        if (story == 31) {
+            gallery_apply_control_cursor(cui_id_from(ui, "select"));
+            for (size_t i = 0; i < sizeof items / sizeof *items; ++i)
+                gallery_apply_control_cursor(items[i].id);
+        }
         if (story == 32) {
             char text[64];
             snprintf(text, sizeof(text), "Actions invoked: %d", menu_invocations);
@@ -9354,6 +9369,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 cui_combobox(ui, cui_id_from(ui, "combobox"), &t, cui_string("Find a fruit"), query,
                              items, GALLERY_COMBOBOX_ITEM_COUNT, filtered,
                              GALLERY_COMBOBOX_ITEM_COUNT, &combo_selection, &combo_popup, options);
+        gallery_apply_control_cursor(cui_id_from(ui, "combobox"));
+        for (size_t i = 0; i < GALLERY_COMBOBOX_ITEM_COUNT; ++i)
+            gallery_apply_control_cursor(items[i].id);
         char text[64];
         snprintf(text, sizeof(text), "%zu matching options", result.matching_count);
         cui_label(ui, &t, cui_string(text));

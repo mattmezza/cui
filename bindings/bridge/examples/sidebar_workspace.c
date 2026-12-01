@@ -68,6 +68,11 @@ static void build_account_control(workspace *view, cui_bridge_node parent, bool 
               "Account settings");
     view->session_action[compact] = child(
         app, menu, CUI_BRIDGE_ITEM, compact ? "compact-session" : "account-session", "Sign out");
+    require(cui_bridge_set_control_cursor_v1(app, menu, CUI_BRIDGE_CURSOR_POINTER_V1));
+    require(cui_bridge_set_control_cursor_v1(app, view->account_settings[compact],
+                                             CUI_BRIDGE_CURSOR_POINTER_V1));
+    require(cui_bridge_set_control_cursor_v1(app, view->session_action[compact],
+                                             CUI_BRIDGE_CURSOR_POINTER_V1));
     require(
         cui_bridge_set_design_size(app, menu, compact ? CUI_BRIDGE_SIZE_XS : CUI_BRIDGE_SIZE_SM));
     if (!compact) {

@@ -1112,6 +1112,10 @@ static void cell_select_actions(void) {
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_set_selected(f.app, control, ready) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_detail_text(f.app, control, "Choose status") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(f.app, control, CUI_BRIDGE_CURSOR_HELP_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(f.app, approved, CUI_BRIDGE_CURSOR_POINTER_V1) ==
+           CUI_BRIDGE_OK);
     step(f);
     empty(f);
     cui_bridge_node_record *record = bridge_node(f.app, control);
@@ -1126,6 +1130,10 @@ static void cell_select_actions(void) {
     check_control_address(f, control, keys[0], 1);
     cui_bridge_rect rect;
     assert(cui_bridge_node_bounds(f.app, control, &rect) == CUI_BRIDGE_OK && rect.width > 65);
+    assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_MOVE, rect.x + rect.width * .5f,
+                                    rect.y + rect.height * .5f) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_pointer_cursor(f.app->ui) == CUI_CURSOR_HELP);
     click(f, rect, CUI_BRIDGE_POINTER_PRIMARY);
     step(f);
     empty(f);
@@ -1142,6 +1150,10 @@ static void cell_select_actions(void) {
         5;
     const float option_y = option.y + option.height * .5f;
     assert(outside_x > table.x + table.width);
+    assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_MOVE, outside_x, option_y) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_pointer_cursor(f.app->ui) == CUI_CURSOR_POINTER);
     assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_DOWN, outside_x, option_y) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_UP, outside_x, option_y) ==

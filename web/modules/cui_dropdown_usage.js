@@ -1,5 +1,10 @@
 /* SPDX-License-Identifier: MIT */
-export function dropdownUsage(policy, shadow, names=0, order=0, skip=0, toggle=0) {
+export function dropdownUsage(policy, shadow, names=0, order=0, skip=0, toggle=0, cursor='') {
+ const cursorCalls=cursor?`
+    (void)cui_set_cursor(ui, primary, CUI_CURSOR_${cursor});
+    (void)cui_set_cursor(ui, trigger, CUI_CURSOR_${cursor});
+    for (size_t row = 0; row < count; ++row)
+        (void)cui_set_cursor(ui, entries[row].id, CUI_CURSOR_${cursor});`:'';
  return `#include "cui/cui_dropdown_button_styles.h"
 #include "cui/cui_dropdown_button_metadata.h"
 
@@ -30,11 +35,13 @@ cui_dropdown_button_result draw_export(
      * Names are immutable borrowed UTF-8 through submission.
      * Shadow requires BUTTON policy, CUSTOM variant and an enabled half.
      * Callback refinements are optional; see DropdownButton styles docs. */
-    return cui_dropdown_button_with_metadata_ex(
-        ui, cui_id_from(ui, "export"), cui_id_from(ui, "export-action"),
-        cui_id_from(ui, "export-menu"), theme, cui_string("Export workspace"),
+    const cui_id primary = cui_id_from(ui, "export-action");
+    const cui_id trigger = cui_id_from(ui, "export-menu");
+    cui_dropdown_button_result result = cui_dropdown_button_with_metadata_ex(
+        ui, cui_id_from(ui, "export"), primary, trigger, theme, cui_string("Export workspace"),
         cui_string("Export options"), entries, count, menu_action, menu,
-        options, &styles, &metadata);
+        options, &styles, &metadata);${cursorCalls}
+    return result;
 }
 `;
 }

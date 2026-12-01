@@ -28,7 +28,8 @@ controlShadowInput.id='control-shadows';controlShadowInput.type='checkbox';
 controlShadowInput.addEventListener('change',requestFrame);
 controlShadowLabel.append(controlShadowInput,' Surface shadows');
 $('control-size').after(controlShadowLabel);
-const controlCursorStories=new Set(['Button','Checkbox','Switch','Toggle','Radio']);
+const choiceCursorStories=new Set(['Select','Combobox','Menu','DropdownButton']);
+const controlCursorStories=new Set(['Button','Checkbox','Switch','Toggle','Radio',...choiceCursorStories]);
 const controlCursorChoices=[
  [-1,'Component cursor',''],[0,'Arrow cursor','DEFAULT'],[1,'Pointer cursor','POINTER'],
  [7,'Crosshair cursor','CROSSHAIR'],[8,'Grab cursor','GRAB'],[12,'Wait cursor','WAIT'],
@@ -357,7 +358,14 @@ void apply_workspace_tab_move(cui_tabs_reorder_request_v1 move,
     items[to] = moved;
 }`;
 
-function choiceDialogUsage(select,multiple){
+function choiceCursorUsage(cursor,id,items,count,indent=''){
+ return cursor?`
+${indent}(void)cui_set_cursor(ui, ${id}, CUI_CURSOR_${cursor});
+${indent}for (size_t row = 0; row < ${count}; ++row)
+${indent}    (void)cui_set_cursor(ui, ${items}[row].id, CUI_CURSOR_${cursor});`:'';
+}
+
+function choiceDialogUsage(select,multiple,cursor=''){
  const selection=multiple?'bool *selected':'cui_id *selected';
  const present=select?`popup->overlay.modal = false;
     ${multiple?'cui_select_multi':'cui_select'}(ui, field, theme, cui_string("Delivery"),
@@ -399,7 +407,7 @@ void ${select?'service_chooser':'fruit_chooser'}(cui_context *ui, const cui_them
 ${select?'':'    cui_choice_item filtered[3];\n'}    cui_choice_popup_options options = {.viewport = viewport, .width = 260};
     if (options.width > dialog_width - 2 * theme->padding)
         options.width = dialog_width - 2 * theme->padding;
-    ${present}
+    ${present}${choiceCursorUsage(cursor,'field','items','3','    ')}
     cui_surface_end(ui);
 }`;
 }
@@ -2142,11 +2150,13 @@ function render(){
   for(const k of ['density','icons','design'])$('stepper-'+k).parentElement.hidden=$('stepper-mode').value==='0';
   $('snippet').textContent=stepperUsage(...stepperValues(),$('disabled').checked);
  }
- if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
+ const cursor=controlCursor.hidden?'':controlCursorChoices.find(([value])=>value===Number(controlCursor.value))[2];
+ if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)),cursor);
  if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)));
  if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(datePickerDesignSize());
- if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1');
- else if(selected.name==='Combobox')$('snippet').textContent=snippets.Combobox;
+ if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1',cursor);
+ else if(selected.name==='Select'||selected.name==='Combobox')$('snippet').textContent=snippets[selected.name]+choiceCursorUsage(cursor,'id','items',selected.name==='Select'?'3':'4');
+ else if(selected.name==='Menu')$('snippet').textContent=snippets.Menu+choiceCursorUsage(cursor,'id','entries','count');
  if(selected.name==='Questionnaire')$('snippet').textContent=questionnairePresentationUsage(Number(questionnairePresentationControl.value))||questionnaireProgressUsage(Number($('questionnaire-progress').value))||snippets.Questionnaire;
  if(selected.name==='Popover'){
   if($('popover-modal').checked&&!wasm.gallery_surface_open(0))$('popover-modal').checked=false;
@@ -2158,9 +2168,8 @@ function render(){
   $('attachment-status').value=String(wasm.gallery_attachment_stats(9));
   $('snippet').textContent=attachmentComposed?attachmentSlotsUsage:snippets.Attachment;
  }
- if(!controlCursor.hidden){
-  const cursor=controlCursorChoices.find(([value])=>value===Number(controlCursor.value))[2];
-  if(cursor)$('snippet').textContent+=`
+ if(cursor&&!choiceCursorStories.has(selected.name)){
+  $('snippet').textContent+=`
 /* After submitting the control, using its semantic ID:
  * cui_set_cursor(ui, control_id, CUI_CURSOR_${cursor});
  */`;

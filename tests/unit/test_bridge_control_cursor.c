@@ -41,6 +41,87 @@ static void expect_hover(cui_bridge_app *app, cui_bridge_node node, cui_cursor c
     assert(cui_pointer_cursor(app->ui) == cursor);
 }
 
+static cui_bridge_rect choice_trigger(cui_bridge_app *app, cui_bridge_node node, bool menu_part) {
+    if (bridge_node(app, node)->kind != CUI_BRIDGE_DROPDOWN_BUTTON)
+        return bounds(app, node);
+    cui_bridge_rect rect;
+    assert(cui_bridge_dropdown_part_bounds(app, node, menu_part, &rect) == CUI_BRIDGE_OK);
+    assert(rect.width > 0 && rect.height > 0);
+    return rect;
+}
+
+static void test_choice_cursors(cui_bridge_kind kind) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 480,
+                                        .height = 360};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node choice = create(app, root, kind, "Export");
+    if (kind == CUI_BRIDGE_COMBOBOX)
+        assert(cui_bridge_set_text(app, choice, "") == CUI_BRIDGE_OK);
+    cui_bridge_node item = create(app, choice, CUI_BRIDGE_ITEM, "Report");
+    cui_bridge_node unavailable = create(app, choice, CUI_BRIDGE_ITEM, "Unavailable");
+    assert(cui_bridge_set_disabled(app, unavailable, 1) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect trigger = choice_trigger(app, choice, true);
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, trigger);
+    cui_cursor inherited = cui_pointer_cursor(app->ui);
+    assert(cui_bridge_set_control_cursor_v1(app, choice, CUI_BRIDGE_CURSOR_CROSSHAIR_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(app, item, CUI_BRIDGE_CURSOR_HELP_V1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(app, unavailable, CUI_BRIDGE_CURSOR_WAIT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    if (kind == CUI_BRIDGE_DROPDOWN_BUTTON) {
+        mouse(app, CUI_BRIDGE_POINTER_MOVE, choice_trigger(app, choice, false));
+        assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+        mouse(app, CUI_BRIDGE_POINTER_MOVE, trigger);
+        assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    }
+    mouse(app, CUI_BRIDGE_POINTER_DOWN, trigger);
+    mouse(app, CUI_BRIDGE_POINTER_UP, trigger);
+    if (kind == CUI_BRIDGE_COMBOBOX) {
+        assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_DOWN_ARROW, 0, 0) ==
+               CUI_BRIDGE_OK);
+        step(app);
+    }
+    step(app);
+    expect_hover(app, unavailable, CUI_CURSOR_DEFAULT);
+    expect_hover(app, item, CUI_CURSOR_HELP);
+    assert(cui_bridge_set_control_cursor_v1(app, item, CUI_BRIDGE_CURSOR_DEFAULT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_control_cursor_v1(app, item, CUI_BRIDGE_CURSOR_HELP_V1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_HELP);
+    cui_bridge_rect target = bounds(app, item);
+    mouse(app, CUI_BRIDGE_POINTER_DOWN, target);
+    mouse(app, CUI_BRIDGE_POINTER_UP, target);
+    assert(cui_pointer_cursor(app->ui) != CUI_CURSOR_HELP);
+    cui_bridge_event_ex event;
+    char copy[64];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &event, copy, sizeof copy, &required) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == choice.slot &&
+           event.selected.slot == item.slot);
+    assert(cui_bridge_poll_event_ex(app, &event, copy, sizeof copy, &required) == CUI_BRIDGE_EMPTY);
+
+    trigger = choice_trigger(app, choice, true);
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, trigger);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    assert(cui_bridge_set_control_cursor_v1(app, choice, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == inherited);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     cui_bridge_status status;
     cui_bridge_app *app =
@@ -141,4 +222,9 @@ int main(void) {
     step(app);
     expect_hover(app, replacement, CUI_CURSOR_DEFAULT);
     cui_bridge_destroy(app);
+
+    test_choice_cursors(CUI_BRIDGE_SELECT);
+    test_choice_cursors(CUI_BRIDGE_COMBOBOX);
+    test_choice_cursors(CUI_BRIDGE_MENU);
+    test_choice_cursors(CUI_BRIDGE_DROPDOWN_BUTTON);
 }

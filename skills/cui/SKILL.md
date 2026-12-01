@@ -559,9 +559,11 @@ shadows. See `docs/BUTTON_GROUP.md#wrap-a-group-inside-its-container`.
 
 For cursors, immediate C uses `cui_set_cursor` after submitting the control.
 Retained C uses `cui_bridge_set_control_cursor_v1` for Buttons, Checkbox,
-Switch, Toggle, Radio and RadioGroup items. DEFAULT chooses an arrow.
-INHERIT restores the component policy. The foreign builders omit the
-setter. See `docs/INTERACTION.md#customize-a-control-cursor-in-c`.
+Switch, Toggle, Radio, RadioGroup items and the MessageScroller jump Button.
+The same setter supports Select, Combobox, Menu and DropdownButton triggers
+and Items. DEFAULT chooses an arrow. INHERIT restores the component policy.
+The foreign builders omit the setter. See
+`docs/INTERACTION.md#customize-a-control-cursor-in-c`.
 
 Typed builder root shadows cover only Row, Column, Label, Button, Badge and
 Input. Read `docs/BRIDGE_SHADOWS.md` and the owning `include/cui/cui_bridge.h`

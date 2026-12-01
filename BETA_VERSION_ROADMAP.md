@@ -103,6 +103,9 @@ qualification and release delivery still apply to that branch.
   Radar passes local Linux and Chromium checks.
 - **Styling and sizes.** Finish shared sizes, pointer and focus states, cursor
   options, icon overrides, rounding and shadows on applicable nested parts.
+  Retained C shares cursor overrides across Select, Combobox, Menu and
+  DropdownButton triggers and individual Items. The WASM previews expose the
+  same Core cursor hook. [Choice cursor guide](docs/CHOICE.md#set-cursors-on-triggers-and-items)
 - **Known regressions.** Test each changed immediate and retained C path and
   verify the reported regressions that fall within the API work. See
   [component gaps](#component-gaps-to-close).
@@ -480,8 +483,9 @@ subsets keep their compatibility checks and documented limitations.
    support the same fill phases. General Canvas Draw V2 support and language
    bindings for these fills remain open. [Retained Draw V2](docs/BRIDGE_DRAW_V2.md)
    [Button backgrounds](docs/BUTTON_STYLES.md#set-backgrounds-for-button-states)
-   Retained C can set a cursor on Button, Checkbox, Switch, Toggle and Radio,
-   including joined Buttons, keyed DataTable controls and RadioGroup items.
+   Retained C can set a cursor on Button, Checkbox, Switch, Toggle, Radio
+   and the MessageScroller jump Button. The same setter covers joined Buttons,
+   RadioGroup items, choice triggers and Items, including keyed DataTable controls.
    The matching WASM previews exercise per-control cursor overrides.
    [Cursor guide](docs/INTERACTION.md#customize-a-control-cursor-in-c)
    Typed Dialog Footer actions are in C and all five
@@ -691,7 +695,7 @@ fell by 16.3 MiB. [Allocation measurements](docs/PERFORMANCE.md#retained-bridge-
 | [ ] | Shadows and backgrounds | Retained C styles ROOT and POPUP independently for Select, Combobox, Menu and DropdownButton in standard layouts, composed surfaces and Item panels. Keyed DataTable Select and virtualized Settings fields share these roles. [Choice control shadows](docs/BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels) Complete the remaining root, nested-part and popup ownership across C components. Finish gradients and renderer support, clipping, opacity, resource limits and failure behavior. Preserve legacy rendering. Binding expansion follows the C and Linux milestones. |
 | [ ] | Typography and design tokens | Complete font-family/provider, weights/stretch/axes, tracking, line-height, wrapping and alignment coverage. The native C missing-glyph policy is verified with software and SDL software V1/V2. Retained C, Python, JS/TS, Go and Rust can configure it on SDL with bidi text. Verify sizes, spacing, rounding and gradient text across the C and WASM beta paths. Retained C choice and form controls, Form, Settings and both Badge kinds use the shared scale. Toolbar, Tag, DescriptionList and linear Progress also support it. The runnable C preferences view and headless tests cover live resizing, edit preservation and the legacy defaults. [Design sizes](docs/DESIGN_SIZES.md) |
 | [ ] | Events and async UX | All 78 C families have a documented event disposition and compatibility contract. The optional Linux async example has offline worker and transport tests. Extend C interaction and accessibility coverage within those contracts. Schedule new binding helpers after Linux acceptance. [Event coverage](docs/design/COMPONENT_EVENTS_REMAINING.md) · [Async example](examples/async_fetch/README.md) |
-| [ ] | Touch, states and scrollbars | One retained C API styles the scrollbar on 23 bounded owners. Tabs supports both axes, manual activation and an overflow menu. List supports a visible-row limit. Headless tests cover focus, selection and hidden scrolling. Menu bars reach the final row in each overflowing level with pointer drag and End. Retained C supports cursor overrides on six control kinds or roles. Physical touch, pan/pinch, cursor coverage on additional parts and host-specific states remain open where applicable. Language helpers are follow-up. [Scrollbar guide](docs/SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport) · [Bounded Tabs and List](docs/CHOICE.md#bounded-tabs-and-list-in-retained-c) |
+| [ ] | Touch, states and scrollbars | One retained C API styles the scrollbar on 23 bounded owners. Tabs supports both axes, manual activation and an overflow menu. List supports a visible-row limit. Headless tests cover focus, selection and hidden scrolling. Menu bars reach the final row in each overflowing level with pointer drag and End. Retained C supports cursor overrides for basic controls and for popup triggers and Items. Physical touch, pan/pinch, cursor coverage on additional parts and host-specific states remain open where applicable. Language helpers are follow-up. [Scrollbar guide](docs/SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport) · [Bounded Tabs and List](docs/CHOICE.md#bounded-tabs-and-list-in-retained-c) |
 | [ ] | Accessibility and preferences | Complete semantic/adapter gaps and native system theme/contrast/reduced-motion observation. Real assistive-technology acceptance remains separate from semantic snapshot tests. |
 | [ ] | Native windows and platforms | Verify Linux host lifecycle, DPI, hidden startup, renderer recovery and installed consumers for the first beta. Track macOS and Windows acceptance as follow-up and preserve Retina and static-linking work. |
 | [ ] | Language authoring | After accessibility, input and Linux reliability. Finish component, styling and event coverage in Python, JS/TS, Go and Rust with runnable authored UIs, callbacks and explicit omissions. |

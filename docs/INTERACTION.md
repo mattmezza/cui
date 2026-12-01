@@ -158,12 +158,15 @@ bool draw_pin(cui_context *ui, cui_id id, const cui_theme *theme, bool *pinned) 
 Button options can also specify `.custom_cursor = true` and `.cursor`.
 After the frame ends, a custom host reads `cui_pointer_cursor`. The SDL
 bridge and the WASM gallery already apply that result. The Button, Checkbox,
-Switch, Toggle and Radio previews have a **Pointer cursor** control.
+Switch, Toggle, Radio, Select, Combobox, Menu and DropdownButton previews have
+a **Pointer cursor** control.
 
 In retained C, call `cui_bridge_set_control_cursor_v1` between steps.
 It applies to Button, Checkbox, Switch, Toggle, standalone Radio and Items
 owned by a RadioGroup. Set it on a grouped Button or on the Button itself in a
-Dialog, Notification or keyed DataTable cell.
+Dialog, Notification or keyed DataTable cell. The same API covers the
+MessageScroller jump Button, popup triggers and individual menu and choice
+Items in retained C. [Choice cursors](CHOICE.md#set-cursors-on-triggers-and-items)
 
 ```c
 cui_bridge_status set_watch_cursor(cui_bridge_app *app, cui_bridge_node watch) {
@@ -177,8 +180,7 @@ A setting survives temporary omission and follows the existing clipped
 hit regions and modal scopes. Disabled and inert controls do not publish an
 active override. The setter leaves focus, clicks and change notifications
 under the existing control contract. Python, JavaScript, TypeScript, Go and
-Rust builders omit this retained setter. Compound parts use their existing
-cursor policies.
+Rust builders omit this retained setter.
 
 The [C inbox](#example-with-retained-controls) gives its **Review draft**
 button and **Watch changes** switch pointer cursors.

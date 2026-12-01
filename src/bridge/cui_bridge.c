@@ -8737,8 +8737,10 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
         return status;
     if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_RADIO &&
         node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && !bridge_binary_control_kind(node->kind) &&
+        !bridge_bounded_popup_kind(node->kind) &&
         !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
-          app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP))
+          (app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP ||
+           bridge_bounded_popup_kind(app->nodes[node->parent].kind))))
         return CUI_BRIDGE_INVALID_STATE;
     if (cursor != CUI_BRIDGE_CURSOR_INHERIT_V1 && cursor > CUI_BRIDGE_CURSOR_HELP_V1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -8752,6 +8754,20 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
 static void bridge_apply_control_cursor(cui_context *ui, const cui_bridge_node_record *node) {
     if (node->control_cursor)
         (void)cui_set_cursor(ui, node->id, (cui_cursor)(node->control_cursor - 1));
+}
+
+static void bridge_apply_choice_cursors(cui_bridge_app *app, const cui_bridge_node_record *node) {
+    if (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON) {
+        if (node->control_cursor) {
+            cui_cursor cursor = (cui_cursor)(node->control_cursor - 1);
+            (void)cui_set_cursor(app->ui, bridge_dropdown_part_id(node->id, false), cursor);
+            (void)cui_set_cursor(app->ui, bridge_dropdown_part_id(node->id, true), cursor);
+        }
+    } else {
+        bridge_apply_control_cursor(app->ui, node);
+    }
+    for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
+        bridge_apply_control_cursor(app->ui, &app->nodes[child]);
 }
 
 uint32_t cui_bridge_notification_close_style_v1_size(void) {
@@ -14482,11 +14498,13 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             }
         }
     }
-    if (bridge_bounded_popup_kind(node->kind))
+    if (bridge_bounded_popup_kind(node->kind)) {
+        bridge_apply_choice_cursors(app, node);
         bridge_apply_choice_shadows(app, node, node->id,
                                     node->kind == CUI_BRIDGE_DROPDOWN_BUTTON
                                         ? node->menu_state.overlay.id
                                         : node->choice_popup.overlay.id);
+    }
     free(scratch);
 }
 static void bridge_render_chrome(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
@@ -17191,6 +17209,7 @@ static void bridge_render_data_table_select(cui_bridge_app *app, cui_bridge_node
     bool changed = cui_select_sized_internal(app->ui, node->id, theme, cui_string(node->key),
                                              cui_string(node->detail), items, count, &selected,
                                              &node->choice_popup, options, size);
+    bridge_apply_choice_cursors(app, node);
     bridge_apply_choice_shadows(app, node, node->id, node->choice_popup.overlay.id);
     app->bounded_choice_open |= node->choice_popup.overlay.open;
     if (changed) {

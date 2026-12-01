@@ -428,6 +428,36 @@ panels. ROOT addresses the control box, while POPUP independently follows
 the painted list or menu. See the
 [style and runnable inbox](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels).
 
+## Set cursors on triggers and items
+
+Use the same retained C setter for Select, Combobox, Menu and DropdownButton.
+Set it on the owner for the trigger or on an Item for that row. For
+DropdownButton the owner setting covers the primary Button and the menu
+trigger. A Combobox owner setting applies to the text field.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status style_account_menu(cui_bridge_app *app, cui_bridge_node menu,
+                                      cui_bridge_node settings) {
+    cui_bridge_status result =
+        cui_bridge_set_control_cursor_v1(app, menu, CUI_BRIDGE_CURSOR_POINTER_V1);
+    if (result != CUI_BRIDGE_OK)
+        return result;
+    return cui_bridge_set_control_cursor_v1(app, settings, CUI_BRIDGE_CURSOR_HELP_V1);
+}
+```
+
+Call between steps. Each Item with an override uses it whenever that enabled
+row is mounted and hit, including after reopening the popup. Rows without
+settings keep their own cursors. Disabled rows and dismissed popups stop
+contributing cursor overrides. Use `CUI_BRIDGE_CURSOR_INHERIT_V1` to restore
+the component cursor. Choose **Pointer cursor** in the four gallery previews
+to try the same mechanism in immediate C, where each cursor is set by ID
+after submitting the control.
+[Shared cursor contract](INTERACTION.md#customize-a-control-cursor-in-c) ·
+[Runnable Harbor Workspace](../bindings/bridge/examples/sidebar_workspace.c)
+
 ## Multiple selection
 
 `cui_base_list_multi`, `cui_list_multi`, `cui_select_multi`,

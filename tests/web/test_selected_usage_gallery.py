@@ -39,6 +39,7 @@ def nested_choices(page, url):
         page.goto(f'{url}/#{family}')
         page.wait_for_function('name=>window.cuiGallery?.renderedComponent===name', arg=family)
         page.locator('#combobox-dialog').check()
+        page.locator('#control-cursor').select_option('13')
         select = family == 'Select'
         opener = 'Choose a service in a dialog' if select else 'Choose fruit in a dialog'
         dialog = 'Service selection' if select else 'Fruit selection'
@@ -49,7 +50,8 @@ def nested_choices(page, url):
             page.locator('#selection-mode').select_option(str(int(multiple)))
             page.wait_for_function("""call=>{
                 const code=document.querySelector('#snippet').textContent;
-                return code.includes(call) && code.includes('cui_surface_begin(');
+                return code.includes(call) && code.includes('cui_surface_begin(') &&
+                       code.includes('cui_set_cursor(ui, field, CUI_CURSOR_HELP)');
             }""", arg=call)
             compile_usage(page.locator('#snippet').text_content())
             activate(opener, 1)

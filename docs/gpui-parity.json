@@ -1800,6 +1800,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "custom pointer cursors on triggers and items",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/web/test_control_surface_shadow_gallery.py"
+          ],
+          "scope": "Retained C sets the trigger and each Item cursor independently. Immediate C gallery previews set the same hints by semantic ID. Disabled and dismissed rows keep normal hit routing. The retained trigger override applies to both split halves."
+        },
+        {
           "name": "retained choice control and popup shadow targets",
           "status": "tested",
           "evidence": [
@@ -5695,6 +5704,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "custom pointer cursors on triggers and items",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/web/test_control_surface_shadow_gallery.py"
+          ],
+          "scope": "Retained C sets the trigger and each Item cursor independently. Immediate C gallery previews set the same hints by semantic ID. Disabled and dismissed rows keep normal hit routing."
+        },
+        {
           "name": "retained choice control and popup shadow targets",
           "status": "tested",
           "evidence": [
@@ -7365,6 +7383,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "custom pointer cursors on triggers and items",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "tests/web/test_control_surface_shadow_gallery.py"
+          ],
+          "scope": "Retained C sets the trigger and each Item cursor independently. Immediate C gallery previews set the same hints by semantic ID. Disabled and dismissed rows keep normal hit routing."
+        },
         {
           "name": "retained shadows in composed views",
           "status": "tested",
@@ -9140,6 +9168,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "custom pointer cursors on triggers and items",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/web/test_control_surface_shadow_gallery.py"
+          ],
+          "scope": "Retained C sets the trigger and each Item cursor independently. Immediate C gallery previews set the same hints by semantic ID. Disabled and dismissed rows keep normal hit routing."
+        },
         {
           "name": "retained pane-aware shadow targets",
           "status": "tested",

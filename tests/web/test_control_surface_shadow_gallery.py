@@ -316,7 +316,7 @@ def check_progress_gradients(a, compile_usage):
     page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
 
 
-def check_control_cursors(a):
+def check_control_cursors(a, compile_usage=False):
     page = a.page
     selector = page.get_by_role('combobox', name='Pointer cursor')
     canvas = page.locator('canvas')
@@ -377,12 +377,54 @@ def check_control_cursors(a):
     page.mouse.move(1, 1)
     a.route('Slider')
     assert not selector.is_visible() and canvas.evaluate('el => el.style.cursor') == 'default'
+
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    for story, trigger, item in (('Select', 'Delivery', 'Priority'),
+                                 ('Combobox', 'Find a fruit', 'Apple'),
+                                 ('Menu', 'Actions', 'Priority'),
+                                 ('DropdownButton', 'Export options', 'Priority')):
+        a.route(story)
+        a.configure('disabled', False)
+        selector.select_option('7')
+        if story == 'DropdownButton':
+            hover('Export workspace')
+            cursor('crosshair')
+        point = hover(trigger)
+        cursor('crosshair')
+        page.mouse.click(point['x'], point['y'])
+        page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+        hover('Unavailable')
+        cursor('default')
+        point = hover(item)
+        cursor('crosshair')
+        selector.select_option('13')
+        cursor('help')
+        code = page.locator('#snippet').text_content()
+        assert code.count('CUI_CURSOR_HELP') == (3 if story == 'DropdownButton' else 2)
+        assert 'CUI_CURSOR_CROSSHAIR' not in code
+        if story == 'DropdownButton' and compile_usage:
+            check_copyable_c(page, 'cui_set_cursor')
+        page.mouse.click(point['x'], point['y'])
+        page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
+        cursor('default')
+        page.locator('#copy-snippet').click()
+        page.wait_for_function('document.getElementById("copy-snippet").textContent==="Copied"')
+        assert page.evaluate('navigator.clipboard.readText()') == code
+        hover(trigger)
+        cursor('help')
+        a.configure('disabled', True)
+        cursor('default')
+        a.configure('disabled', False)
+        cursor('help')
+        selector.select_option('-1')
+        page.wait_for_function('!document.getElementById("snippet").textContent.includes("CUI_CURSOR_HELP")')
     assert not a.errors, a.errors
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--directory', type=Path, required=True)
+    p.add_argument('--chromium')
     p.add_argument('--report', type=Path)
     p.add_argument('--compile-usage', action='store_true', help='Requires an allocated compiler slot')
     args = p.parse_args()
@@ -393,7 +435,8 @@ def main():
     results = []
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            browser = pw.chromium.launch(headless=True,
+                **({'executable_path': args.chromium} if args.chromium else {}))
             for width, dpr in ((1280, 1), (390, 2)):
                 page = browser.new_page(viewport={'width': width, 'height': 1000}, device_scale_factor=dpr)
                 a = Audit.__new__(Audit)
@@ -534,7 +577,7 @@ def main():
                 results.append({'name': 'Progress part fills and motion', 'width': width, 'dpr': dpr})
                 if width == 1280:
                     check_switch_gradients(a, args.compile_usage)
-                    check_control_cursors(a)
+                    check_control_cursors(a, args.compile_usage)
                 page.close()
             browser.close()
     finally:

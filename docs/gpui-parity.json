@@ -10129,6 +10129,17 @@
           "scope": "Base and Styled C cover all three input policies, focus in both directions, accessibility Focus, first settled focus, pinned controls, nested scroller ownership and manual scrolling. Retained C verifies a long Body with fixed rows and ordinary activation. Headless Chromium verifies focus reveal with settings in WASM. Simultaneous reflow uses measured geometry and physical acceptance remains open."
         },
         {
+          "name": "scoped typography for the built-in Sheet heading and description",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_surface.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/web/test_site_extensions.py",
+            "docs/SURFACES.md#reflow-a-sheet-heading-with-scoped-typography"
+          ],
+          "scope": "Styled and retained C use the scoped face, size and line height with current-width wrapping. Immediate C verifies same-frame reflow and the accessible caption and Close geometry. Retained C verifies an unchanged queued Close outcome. The WASM gallery verifies the wider and narrower heading, body and fixed footer."
+        },
+        {
           "name": "ancestor-owned retained surface teardown",
           "status": "tested",
           "evidence": [

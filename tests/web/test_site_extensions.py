@@ -137,6 +137,67 @@ def dialog_typography(page):
             page.locator('#dialog-large-type').uncheck()
 
 
+def sheet_typography(page):
+    page.evaluate('location.hash = "Sheet"')
+    page.wait_for_function('cuiGallery.renderedComponent === "Sheet"')
+    page.emulate_media(reduced_motion='reduce')
+    page.locator('#sheet-large-type').check()
+    page.locator('#snippet').filter(has_text='cui_set_text_defaults_v2').wait_for(state='attached')
+    measure = '''width => {
+        document.querySelector('canvas').style.width = width;
+        cuiGallery.render();
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        const decode = (pointer, size) => decoder.decode(new Uint8Array(e.memory.buffer, pointer, size));
+        function bounds(role, name) {
+            for (let i = 0; i < e.gallery_semantic_count(); ++i) {
+                const label = decode(e.gallery_semantic_name(i), e.gallery_semantic_length(i));
+                if (role === e.gallery_semantic(i, 0) && (!name || name === label))
+                    return Array.from({length: 4}, (_, n) => e.gallery_semantic(i, n + 1));
+            }
+            return null;
+        }
+        const title = bounds(7, 'Workspace settings'), close = bounds(1, 'Close');
+        const preference = bounds(2), footer = bounds(1, 'Apply changes');
+        const panel = bounds(17, 'Workspace settings');
+        const heading = [], description = [];
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            if (e.gallery_command(i, 0) !== 2 || e.gallery_command_family(i) !== 2) continue;
+            const box = Array.from({length: 4}, (_, n) => e.gallery_command(i, n + 1));
+            const text = decode(e.gallery_command_text(i), e.gallery_command_length(i)).trim();
+            const size = e.gallery_command(i, 11);
+            if (Math.abs(size - 22) < .01 && box[1] < title[1] + title[3])
+                heading.push({text, box});
+            if (size === 20 && box[1] >= title[1] + title[3] && box[1] < preference[1])
+                description.push({text, box});
+        }
+        return {title, close, preference, footer, panel, heading, description};
+    }'''
+    canvas = page.locator('canvas')
+    open_sheet = page.locator('#accessible').get_by_role('button', name='Open settings sheet', exact=True)
+    open_sheet.evaluate('(node) => node.click()')
+    page.wait_for_function('cuiGallery.exports.gallery_surface_open(2) === 1')
+    try:
+        wide = page.evaluate(measure, '680px')
+        narrow = page.evaluate(measure, '226px')
+        for sample in (wide, narrow):
+            assert ' '.join(line['text'] for line in sample['heading']) == 'Workspace settings', sample
+            assert ' '.join(line['text'] for line in sample['description']) == 'Review notification channels.', sample
+            assert all(line['box'][0] + line['box'][2] <= sample['close'][0] - 7.8 and
+                       line['box'][3] == 29 for line in sample['heading']), sample
+            assert sample['footer'][1] > sample['preference'][1], sample
+            with_padding = sample['footer'][1] + sample['footer'][3] + 10
+            assert abs(with_padding - sample['panel'][1] - sample['panel'][3]) < .1, sample
+        assert len(narrow['heading']) > len(wide['heading']), narrow
+        assert len(narrow['description']) > len(wide['description']), narrow
+        assert abs(narrow['footer'][1] - wide['footer'][1]) < .1, (wide, narrow)
+        page.locator('#accessible').get_by_role('button', name='Close', exact=True).evaluate('(node) => node.click()')
+        page.wait_for_function('cuiGallery.exports.gallery_surface_open(2) === 0')
+    finally:
+        canvas.evaluate('(canvas) => {canvas.style.width=""; cuiGallery.render()}')
+        page.locator('#sheet-large-type').uncheck()
+        page.emulate_media(reduced_motion='no-preference')
+
+
 def form_typography(page):
     page.evaluate('location.hash = "Form"')
     page.wait_for_function('cuiGallery.renderedComponent === "Form"')
@@ -199,6 +260,7 @@ def main():
     parser.add_argument('--chromium')
     parser.add_argument('--text-view-only', action='store_true')
     parser.add_argument('--dialog-only', action='store_true')
+    parser.add_argument('--sheet-only', action='store_true')
     parser.add_argument('--form-only', action='store_true')
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
     args = parser.parse_args()
@@ -217,6 +279,11 @@ def main():
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/cui/')
             page.wait_for_function('window.cuiGallery?.catalog.components.length===78')
+            if args.sheet_only:
+                sheet_typography(page)
+                assert not errors, errors
+                print('PASS: Sheet typography, responsive pinned content and dismissal')
+                return
             if args.form_only:
                 form_typography(page)
                 assert not errors, errors
@@ -270,6 +337,7 @@ def main():
             change('effect-angle',90)
             assert page.evaluate('cuiGallery.exports.gallery_effect_pixel(0,0,0)')==12
             dialog_typography(page)
+            sheet_typography(page)
             form_typography(page)
             text_view_typography(page)
             text_view_link_events(page)

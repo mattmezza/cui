@@ -141,6 +141,10 @@ Description. Explicit slot size and foreground take precedence. AUTO
 layout updates before placement when the copy wraps.
 [Composed dialog typography](DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog)
 
+The built-in captions in Styled Sheet and the simpler Styled surfaces reflow
+at the current panel width when typography is scoped. Close has a separate
+lane. [Responsive Sheet heading](SURFACES.md#reflow-a-sheet-heading-with-scoped-typography)
+
 Form labels, required marks, help and validation use the current face and line
 height. Form keeps its role colors and sizes the supporting copy relative to
 the scoped base size.
@@ -156,7 +160,7 @@ The text-family choices there are mapped by the Canvas host.
 Set defaults on a retained **Row** or **Column**. The app copies the
 settings and applies them on the next step. Nested containers inherit fields
 they leave unspecified. Label, plain typed Kbd hints, Input, Textarea,
-single-line Input Group, Form and Command use the typography they support in a
+single-line Input Group, Form, Sheet and Command use the typography they support in a
 submission box. Icon reads size and tint. Both Spinner presentations follow
 the tint and keep their own size. Per-Icon size and tint options and rotating
 Spinner's explicit tint still take priority. A Badge indicator keeps its

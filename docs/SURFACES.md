@@ -83,6 +83,40 @@ or inset shadows, target `sheet.overlay.id` with the ordinary
 `cui_element_set_box_shadows` API after a successful begin. Match the caster's
 corner radii to the panel radius. [Shadow guide](DROP_SHADOW.md)
 
+### Reflow a Sheet heading with scoped typography
+
+Set box typography around Sheet submission. The built-in title and description
+wrap at the panel's current inner width. Close keeps a separate lane even as the
+title wraps. The body lays out below the text in the same frame, and a fixed
+footer stays at the trailing edge.
+
+```c
+/* options contains the current viewport and the retained Sheet state is open. */
+cui_begin_box(ui, 0, (cui_box){0});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .font_size = 20,
+    .style = {.family = serif_family}, /* Register the family with your host. */
+    .line_height = 29,
+});
+if (cui_sheet_present_v1(ui, &theme, &sheet, cui_string("Workspace settings"),
+                         cui_string("Review notification channels."), options,
+                         (cui_sheet_presentation_v1){0})) {
+    draw_preferences(ui, &theme, draft);
+    cui_surface_end(ui);
+}
+cui_end_box(ui);
+```
+
+The built-in title uses 110% of the scoped size and the panel foreground.
+The description uses the scoped size and the theme's muted color. A custom
+header callback supplies its own title and layout. Retained C can set the
+same typography on the parent Row or Column with `cui_bridge_set_text_defaults_v2`.
+The simpler Styled Dialog, AlertDialog and Popover entry points share this
+presentation. The intrinsic Dialog composition API has its own slot sizing.
+The Sheet gallery demonstrates the wrapped heading under **Larger type**.
+
 ### Reserve space for window chrome
 
 Use logical insets when the panel needs to fit below a title bar or inside a

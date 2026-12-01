@@ -306,6 +306,12 @@ from the current container width while preserving focus, edits and semantics.
 The WASM gallery demonstrates both layouts with larger type.
 [Responsive form example](docs/FORMS.md#reflow-a-form-and-share-its-typography)
 
+Styled Sheet and the simpler Styled surfaces use box typography for built-in
+titles and descriptions. Sheet reflows at the current width, keeps Close
+clear of the title, and keeps the fixed footer pinned in the WASM gallery.
+Retained C verifies the inherited text and queued Close.
+[Sheet heading guide](docs/SURFACES.md#reflow-a-sheet-heading-with-scoped-typography)
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

@@ -298,6 +298,13 @@ sheetHeader.setAttribute('aria-label','Sheet header');
 sheetHeader.append(new Option('Text title','0'),new Option('Title and Reset','1'));
 sheetHeader.addEventListener('change',requestFrame);
 sheetInput.after(sheetHeader);
+const sheetTypeControl=document.createElement('label');
+sheetTypeControl.hidden=true;
+const sheetLargeType=document.createElement('input');
+sheetLargeType.id='sheet-large-type';sheetLargeType.type='checkbox';
+sheetLargeType.addEventListener('change',requestFrame);
+sheetTypeControl.append(sheetLargeType,' Larger type');
+sheetHeader.after(sheetTypeControl);
 function popoverValues(){return [Number($('popover-mode').value),Number($('popover-anchor').value),
  Number($('popover-custom-offset').checked),Number($('popover-offset').value),Number($('popover-arrow').checked),
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
@@ -1811,6 +1818,7 @@ function render(){
   height=Math.max(height,360+arrowHeight+markerRows*marker+(markerRows-1)*4);
  }
  if(orderedTime)height=Math.max(360,2*timeFieldHeight+224);
+ if(selected.name==='Sheet'&&sheetLargeType.checked)height=440;
  if(pagination){
   const controlHeight=paginationHeight,gap=paginationCustom?6*paginationCustom/32:gaps[designScale];
   const items=paginationNumbered?paginationPages+(paginationMode===3?4:6):paginationMode===2?2:5;
@@ -1839,8 +1847,8 @@ function render(){
  const sheetEdge=Number($('surface-variant').value),sheetStyle=Number(sheetAppearance.value);
  const sheetInset=sheetPlacement.value==='1';
  const inputMode=Number(sheetInput.value),customSheetHeader=sheetHeader.value==='1';
- wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),inputMode,Number(customSheetHeader));
- if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,inputMode,customSheetHeader);
+ wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),inputMode,Number(customSheetHeader),Number(sheetLargeType.checked));
+ if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,inputMode,customSheetHeader,sheetLargeType.checked);
  const backdrop=Number(dialogBackdrop.value);
  wasm.gallery_dialog_options(Number(dialogLongBody.checked),backdrop,Number(dialogLargeType.checked));
  if(!dialogBackdrop.hidden)$('snippet').textContent=dialogUsage(selected.name==='AlertDialog',backdrop,dialogLargeType.checked);
@@ -2490,6 +2498,7 @@ function selectComponent(){
  sheetPlacement.hidden=selected.name!=='Sheet';sheetPlacement.value='0';
  sheetInput.hidden=selected.name!=='Sheet';sheetInput.value='0';
  sheetHeader.hidden=selected.name!=='Sheet';sheetHeader.value='0';
+ sheetTypeControl.hidden=sheetHeader.hidden;sheetLargeType.checked=false;
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
  dialogBackdrop.hidden=!['Dialog','AlertDialog'].includes(selected.name);dialogBackdrop.value='0';
  dialogTypeControl.hidden=dialogBackdrop.hidden;dialogLargeType.checked=false;

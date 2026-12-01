@@ -1374,6 +1374,33 @@ void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_sta
                                cui_dialog_close_evidence *);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_COLUMN_WIDTH_INTERNAL_H
+#define CUI_COLUMN_WIDTH_INTERNAL_H
+
+/* Inner width of the open, unclipped column when its width can be resolved
+ * before all children are submitted. Zero when the allocation is unknown. */
+float cui_core_definite_column_inner_width(cui_context *);
+/* Upper bound from the open layout, including padding on intrinsic ancestors.
+ * Sibling allocations in a Row are outside this bound. Zero means unknown. */
+float cui_core_inherited_width_limit(cui_context *);
+/* Internal measurement for the open named in-flow fixed-height box. Copies
+ * the payload into the frame arena. The callback runs during layout and may
+ * query text metrics but must not issue UI mutations. The submitted fixed
+ * height is a positive lower bound for the measured height. */
+typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+/* Copy data for sharing between a private layout hook and a paint hook. */
+void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
+bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
+/* Resolve an already-submitted scrollbar overlay from a width/height measure.
+ * Track and thumb are floating children of the viewport and track respectively.
+ * Rectangles are relative to those parents. A zero-length track is omitted from
+ * the completed hit map and semantics. No input is processed during layout. */
+bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical);
+#endif
+
 
 
 /* SPDX-License-Identifier: MIT */
@@ -1649,6 +1676,58 @@ static void cui_surface_body_begin(cui_context *ui, cui_surface_state *s, bool c
     cui_begin_box(ui, cui_surface_part_id(s->overlay.id, 7),
                   (cui_box){.width = width, .fixed_width = true, .gap = gap});
 }
+static void cui_surface_caption(cui_context *ui, cui_str text, float width, float size,
+                                cui_color color, cui_text_defaults_v2 type) {
+    if (!text.length || width <= 0)
+        return;
+    /* The outer clip bounds even an overwide cluster. An unclipped inner
+     * column lets the paragraph wrap at its fixed width. */
+    cui_begin_box(ui, 0, (cui_box){.width = width, .clip = true});
+    cui_begin_box(ui, 0, (cui_box){.width = width});
+    (void)cui_text_paragraph_colored(ui, text, size, color, type.line_height, type.style, true,
+                                     NULL, 0);
+    cui_end_box(ui);
+    cui_end_box(ui);
+}
+static void cui_surface_header(cui_context *ui, const cui_theme *t, const cui_surface_state *s,
+                               cui_str title, cui_str description, float gap, cui_color foreground,
+                               bool close, cui_sheet_composition_v2 composition) {
+    const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
+    const float available =
+        type.fields & ~CUI_TEXT_DEFAULT_COLOR ? cui_core_definite_column_inner_width(ui) : 0;
+    const bool bound_title = available > 0 && !composition.header;
+    const float size = type.font_size > 0 ? type.font_size : t->font_size;
+    cui_button_options button = {.variant = CUI_BUTTON_GHOST,
+                                 .size = CUI_CONTROL_SMALL,
+                                 .icon = {"close", 5},
+                                 .icon_only = true};
+    float title_width = available;
+    if (bound_title && close) {
+        /* An icon-only small Button uses its height as its width. Supply the
+         * same width explicitly so layout and its hit target share the lane. */
+        const float density = isfinite(t->font_size) && t->font_size > 0 ? t->font_size / 16 : 1;
+        button.width = fminf(available, 24 * density);
+        gap = floorf(fminf(fmaxf(0, gap), fminf(65535, available - button.width)));
+        title_width -= button.width + gap;
+    }
+    cui_begin_box(ui, 0, (cui_box){.width = -1, .row = true, .gap = gap});
+    cui_begin_box(ui, composition.header ? 0 : cui_surface_part_id(s->overlay.id, 4),
+                  (cui_box){.width = bound_title ? title_width : -1, .fixed_width = bound_title});
+    if (composition.header)
+        composition.header(ui, t, composition.header_user);
+    else if (bound_title)
+        cui_surface_caption(ui, title, title_width, size * 1.1f, foreground, type);
+    else
+        cui_text(ui, title, t->font_size * 1.1f, foreground);
+    cui_end_box(ui);
+    if (close)
+        cui_button_ex(ui, cui_surface_part_id(s->overlay.id, 1), t, cui_string("Close"), button);
+    cui_end_box(ui);
+    if (available > 0)
+        cui_surface_caption(ui, description, available, size, t->muted, type);
+    else if (description.length)
+        cui_text(ui, description, t->font_size, t->muted);
+}
 static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                        cui_str title, cui_str description, cui_surface_options o,
                                        const cui_rect *positioned, const cui_popover_paint *arrow,
@@ -1768,23 +1847,8 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
     float body_width = fmaxf(0, bounds.w - 2 * fmaxf(0, style.padding));
     if (centered)
         cui_surface_body_begin(ui, s, true, body_width, gap);
-    cui_begin_box(ui, 0, (cui_box){.width = -1, .row = true, .gap = gap});
-    cui_begin_box(ui, composition.header ? 0 : cui_surface_part_id(s->overlay.id, 4),
-                  (cui_box){.width = -1});
-    if (composition.header)
-        composition.header(ui, t, composition.header_user);
-    else
-        cui_text(ui, title, t->font_size * 1.1f, style.foreground);
-    cui_end_box(ui);
-    if (!o.hide_close && (s->kind != CUI_SURFACE_ALERT || o.show_alert_close))
-        cui_button_ex(ui, cui_surface_part_id(s->overlay.id, 1), t, cui_string("Close"),
-                      (cui_button_options){.variant = CUI_BUTTON_GHOST,
-                                           .size = CUI_CONTROL_SMALL,
-                                           .icon = {"close", 5},
-                                           .icon_only = true});
-    cui_end_box(ui);
-    if (description.length)
-        cui_text(ui, description, t->font_size, t->muted);
+    const bool close = !o.hide_close && (!centered || o.show_alert_close);
+    cui_surface_header(ui, t, s, title, description, gap, style.foreground, close, composition);
     if (!centered)
         cui_surface_body_begin(ui, s, false, body_width, gap);
     cui_overlay_set_bounds(&s->overlay, bounds);

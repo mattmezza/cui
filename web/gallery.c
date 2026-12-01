@@ -3443,7 +3443,7 @@ static cui_surface_state dialog_surface, alert_dialog_surface, sheet_surface, po
 static cui_dialog_layout_v1 dialog_layout, alert_dialog_layout, nested_dialog_layout;
 static int surface_variant, sheet_appearance, alert_attempts, dialog_backdrop;
 static bool dialog_large_type;
-static bool sheet_inset, sheet_custom_header;
+static bool sheet_inset, sheet_custom_header, sheet_large_type;
 static cui_sheet_input_v1 sheet_input_option, sheet_input;
 static bool sheet_project_ids;
 static bool dialog_updates = true, popover_updates;
@@ -8753,8 +8753,20 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         if (sheet_inset)
             composition.presentation.insets =
                 (cui_sheet_insets_v1){.top = 48, .right = 12, .left = 12};
+        if (sheet_large_type) {
+            cui_begin_box(ui, 0, (cui_box){0});
+            (void)cui_set_text_defaults_v2(
+                ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                     CUI_TEXT_DEFAULT_FAMILY |
+                                                     CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                           .font_size = 20,
+                                           .line_height = 29,
+                                           .style = {.family = 2}});
+        }
+        cui_str description =
+            sheet_large_type ? cui_string("Review notification channels.") : (cui_str){0};
         if (cui_sheet_begin_composed_v2(ui, &t, &sheet_surface, cui_string("Workspace settings"),
-                                        (cui_str){0}, options, composition)) {
+                                        description, options, composition)) {
             if (sheet_appearance == 1)
                 (void)cui_element_set_shadow_preset(ui, sheet_surface.overlay.id, CUI_SHADOW_XL,
                                                     (cui_corner_radii){18, 18, 18, 18});
@@ -8771,6 +8783,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             }
             cui_surface_end(ui);
         }
+        if (sheet_large_type)
+            cui_end_box(ui);
         break;
     }
     case 51: {
@@ -10616,7 +10630,8 @@ void gallery_dialog_options(int long_body, int backdrop, int large_type) {
     dialog_long_body = long_body != 0;
     dialog_backdrop = backdrop == 1 || backdrop == 2 ? backdrop : 0;
 }
-void gallery_surface_variant(int variant, int appearance, int inset, int input, int header) {
+void gallery_surface_variant(int variant, int appearance, int inset, int input, int header,
+                             int typography) {
     if (surface_variant != variant)
         sheet_surface.sheet_size = 0;
     surface_variant = variant;
@@ -10626,6 +10641,7 @@ void gallery_surface_variant(int variant, int appearance, int inset, int input, 
                          : input == 2 ? CUI_SHEET_INPUT_TRAPPED_FOCUS_V1
                                       : CUI_SHEET_INPUT_MODAL_V1;
     sheet_custom_header = header != 0;
+    sheet_large_type = typography != 0;
 }
 int gallery_surface_open(int surface) {
     const cui_surface_state *states[] = {&dialog_surface, &alert_dialog_surface, &sheet_surface,

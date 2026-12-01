@@ -87,7 +87,7 @@ cui_progress_result paint_download(cui_context *ui, const cui_theme *theme,
 }`;
 }
 
-export function sheetUsage(edge=0,appearance=0,inset=false,input=0,header=false){
+export function sheetUsage(edge=0,appearance=0,inset=false,input=0,header=false,largeType=false){
  const nonmodal=Boolean(input), trapped=input===2;
  const edges=['CUI_SHEET_LEFT','CUI_SHEET_RIGHT','CUI_SHEET_TOP','CUI_SHEET_BOTTOM'];
  const style=appearance===1?`{
@@ -126,6 +126,15 @@ cui_label(ui, &theme, cui_string(show_project_ids ? "PRJ-104 · Northstar" : "No
 `:'';
  const open=header?`    preferences->draft = preferences->saved;
 `:'';
+ const type=largeType?`cui_begin_box(ui, 0, (cui_box){0});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .font_size = 20, .line_height = 29,
+    .style = {.family = 2}, /* Use a family registered with your host. */
+});
+`:'';
+ const description=largeType?'Review notification channels.':'Review view preferences.';
  const example=`/* Retain and initialize the Sheet (CUI_SURFACE_SHEET) before the first frame. */
 cui_id trigger = cui_id_from(ui, "open-settings");
 if (cui_button(ui, trigger, &theme, cui_string("Open settings sheet"), false) &&
@@ -141,8 +150,8 @@ cui_sheet_style_v1 style = ${style};
 cui_sheet_presentation_v1 presentation = {
     .style = style,
 ${insets}};
-${composition}if (${begin}(ui, &theme, ${sheetArg}, cui_string("Workspace settings"),
-              cui_string("Review view preferences."), options, ${header||trapped?'composition':'presentation'})) {
+${composition}${type}if (${begin}(ui, &theme, ${sheetArg}, cui_string("Workspace settings"),
+              cui_string("${description}"), options, ${header||trapped?'composition':'presentation'})) {
 ${shadow}    cui_checkbox(ui, cui_id_from(ui, "updates"), &theme,
                  cui_string("Automatic updates"), ${draft}, false);
     cui_surface_footer_begin(ui, &theme);
@@ -151,7 +160,7 @@ ${shadow}    cui_checkbox(ui, cui_id_from(ui, "updates"), &theme,
 ${save}        cui_surface_close(ui, ${sheetArg}, CUI_SURFACE_ACCEPTED);
     }
     cui_surface_end(ui);
-}`;
+}${largeType?'\ncui_end_box(ui);':''}`;
  if(!header)return example;
  return `#include "cui/cui_components.h"
 

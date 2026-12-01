@@ -1496,6 +1496,11 @@ See `docs/TEXT_VIEW.md#escape-inside-a-surface`.
 Composed Dialog and AlertDialog use box typography for built-in title and
 description. Explicit slot size and foreground win. See
 `docs/DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog`.
+Styled Sheet and the simpler Styled surface entry points wrap the built-in
+title and description at the current width under a box typography scope.
+Retained C Sheet inherits the scope from a Row or Column. A custom header
+lays out its own content. See
+`docs/SURFACES.md#reflow-a-sheet-heading-with-scoped-typography`.
 Use `cui_responsive_fits` with the current inner width to choose `horizontal_labels`
 in immediate C Form. Keep the field IDs and editors across resize. Built-in
 labels, markers, help and errors use scoped typography and keep theme role

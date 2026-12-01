@@ -769,6 +769,48 @@ static void test_modal_typography(cui_bridge_kind kind) {
     cui_bridge_destroy(app);
 }
 
+static void test_sheet_typography(void) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node sheet = make_node(app, root, CUI_BRIDGE_SHEET, "Settings");
+    assert(cui_bridge_set_detail_text(app, sheet, "Review draft.") == CUI_BRIDGE_OK);
+    const cui_bridge_sheet_config_v1 config = {.thickness = 300, .edge = CUI_SHEET_RIGHT};
+    assert(cui_bridge_sheet_configure_v1(app, sheet, sizeof config, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE,
+                                              .family = 7,
+                                              .font_size = 20,
+                                              .line_height = 31};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    set_open(app, sheet, true);
+    const cui_id panel = app->nodes[sheet.slot].surface_state.overlay.id;
+    const cui_rect close = cui_bounds(app->ui, cui_surface_part_id(panel, 1));
+    assert(close.w > 0);
+    unsigned text_commands = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT)
+            continue;
+        assert(cmd->text_style.family == 7 && cmd->bounds.h == 31);
+        if (cmd->text.length == 8 && !memcmp(cmd->text.data, "Settings", 8))
+            assert(fabsf(cmd->font_size - 22) < .01f && cmd->bounds.x + cmd->bounds.w < close.x);
+        else
+            assert(cmd->text.length == 13 && !memcmp(cmd->text.data, "Review draft.", 13) &&
+                   cmd->font_size == 20);
+        ++text_commands;
+    }
+    assert(text_commands == 2);
+    expect_empty(app);
+    click_at(app, close.x + close.w / 2, close.y + close.h / 2);
+    assert(!is_open(app, sheet));
+    expect_close(app, sheet, CUI_BRIDGE_SURFACE_CLOSED);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static bool has_modal_backdrop(cui_color color) {
     for (size_t i = 0; i < submitted.count; ++i) {
         const cui_draw_command *cmd = &submitted.commands[i];
@@ -1994,6 +2036,7 @@ static void test_parent_close_retires_nested_surface(cui_bridge_kind parent_kind
 int main(void) {
     test_modal_typography(CUI_BRIDGE_DIALOG);
     test_modal_typography(CUI_BRIDGE_ALERT_DIALOG);
+    test_sheet_typography();
     test_press_in_portaled_popover(false);
     test_press_in_portaled_popover(true);
     test_sheet_focus_reveal();

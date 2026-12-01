@@ -2022,6 +2022,91 @@ static bool same_color(cui_color a, cui_color b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
 
+static cui_size measure_surface_type(void *user, cui_str text, float size, cui_text_style face) {
+    (void)user;
+    return (cui_size){text.length * size * (face.family == 2 ? .5f : .4f), 20};
+}
+
+static void scoped_surface_header(cui_surface_kind kind) {
+    const cui_theme theme = cui_theme_light();
+    const cui_str title = cui_string("Workspace notification settings");
+    const cui_str description = cui_string("Review the channels that can send updates");
+    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                 CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .font_size = 20,
+                                       .line_height = 31,
+                                       .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}};
+    const cui_color accent = {31, 54, 79, 255};
+    cui_surface_state state;
+    cui_surface_init(&state, 100, kind);
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_surface_type});
+    assert(ui);
+    cui_surface_open(ui, &state, 0);
+    const cui_id title_id = cui_surface_part_id(state.overlay.id, 4);
+    const cui_id close_id = cui_surface_part_id(state.overlay.id, 1);
+    cui_surface_options options = {.viewport = {0, 0, 650, 500},
+                                   .anchor = {20, 0, 20, 28},
+                                   .height = 440,
+                                   .edge = CUI_SHEET_RIGHT,
+                                   .side = CUI_POPUP_BELOW,
+                                   .no_sheet_resize = true,
+                                   .show_alert_close = true};
+    const float widths[] = {480, 210, 480};
+    for (size_t frame = 0; frame < sizeof widths / sizeof *widths; ++frame) {
+        options.width = widths[frame];
+        if (frame == 1)
+            cui_focus(ui, close_id);
+        assert(cui_begin_frame(ui, 650, 500, .016f));
+        cui_begin_box(ui, 900, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, type));
+        bool admitted =
+            kind == CUI_SURFACE_SHEET
+                ? cui_sheet_begin_v1(ui, &theme, &state, title, description, options,
+                                     (cui_sheet_style_v1){.fields = CUI_SHEET_STYLE_FOREGROUND_V1,
+                                                          .foreground = accent})
+                : cui_surface_begin(ui, &theme, &state, title, description, options);
+        assert(admitted);
+        assert(!cui_button(ui, 20, &theme, cui_string("Continue"), false));
+        cui_surface_end(ui);
+        cui_end_box(ui);
+        const cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_rect heading = cui_bounds(ui, title_id), close = cui_bounds(ui, close_id);
+        const cui_rect panel = cui_bounds(ui, state.overlay.id), action = cui_bounds(ui, 20);
+        assert(heading.x >= panel.x && heading.y == close.y && heading.x + heading.w < close.x &&
+               close.x + close.w <= panel.x + panel.w);
+        if (frame > 0)
+            assert(cui_focused(ui) == close_id);
+        unsigned heading_lines = 0, description_lines = 0;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command *cmd = &list.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT || cmd->text_style.family != 2)
+                continue;
+            assert(cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD && cmd->bounds.h == 31);
+            if (cmd->bounds.y < heading.y + heading.h) {
+                assert(fabsf(cmd->font_size - 22) < .01f && cmd->bounds.x == heading.x &&
+                       cmd->bounds.x + cmd->bounds.w <= close.x - theme.gap + .1f);
+                assert(same_color(cmd->color, kind == CUI_SURFACE_SHEET ? accent : theme.text));
+                ++heading_lines;
+            } else {
+                assert(cmd->font_size == 20 && cmd->bounds.x == heading.x &&
+                       cmd->bounds.y + 26 <= action.y + .1f);
+                assert(same_color(cmd->color, theme.muted));
+                ++description_lines;
+            }
+        }
+        assert(frame == 1 ? heading_lines > 1 && description_lines > 1
+                          : heading_lines == 1 && description_lines == 1);
+        const cui_semantic *caption = find_semantic(ui, title_id);
+        const cui_semantic *owner = find_semantic(ui, state.overlay.id);
+        assert(caption && caption->role == CUI_ROLE_LABEL && caption->name.length == title.length);
+        assert(owner && owner->details.labelled_by == title_id &&
+               owner->details.description.length == description.length);
+    }
+    cui_destroy(ui);
+}
+
 static cui_draw_list sheet_style_scene(cui_context *ui, cui_surface_state *state,
                                        const cui_sheet_style_v1 *style,
                                        bool *background_activated) {
@@ -2223,6 +2308,10 @@ int main(void) {
 #ifndef CUI_SURFACE_BASE_ONLY
     style_sheet();
     compose_sheet_header();
+    scoped_surface_header(CUI_SURFACE_SHEET);
+    scoped_surface_header(CUI_SURFACE_DIALOG);
+    scoped_surface_header(CUI_SURFACE_ALERT);
+    scoped_surface_header(CUI_SURFACE_POPOVER);
     alert_fits_measured_content();
 #endif
 #ifndef CUI_SURFACE_BASE_ONLY

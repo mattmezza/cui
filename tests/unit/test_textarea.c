@@ -597,10 +597,13 @@ static void observe_reflow(void *user, const cui_component_text_event *event) {
 }
 
 static const cui_scrollbar_style reflow_hidden = {.visibility = CUI_SCROLLBAR_HIDDEN};
-static void begin_reflow_row(cui_context *ui) {
-    assert(cui_begin_frame(ui, 400, 300, .016f));
+static void begin_reflow_row_at_height(cui_context *ui, float height) {
+    assert(cui_begin_frame(ui, 400, height, .016f));
     cui_begin_box(ui, 21, (cui_box){.width = 300, .fixed_width = true, .gap = 4});
     cui_begin_box(ui, 20, (cui_box){.row = true, .width = 300, .fixed_width = true, .gap = 6});
+}
+static void begin_reflow_row(cui_context *ui) {
+    begin_reflow_row_at_height(ui, 300);
 }
 static void end_reflow_row(cui_context *ui, float sibling_width) {
     cui_begin_box(ui, 30, (cui_box){.width = sibling_width, .fixed_width = true});
@@ -764,6 +767,71 @@ static void test_reflow_scroll_and_preedit(void) {
     cui_rect ime;
     assert(cui_text_input_rect(ui, &ime) && ime.y == state.viewport.y);
     assert(ime.x == state.viewport.x + 20);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
+static void test_tall_reflow_viewport(void) {
+    enum { LOGICAL_ROWS = 40, ROW_BYTES = 21 };
+    char buffer[LOGICAL_ROWS * ROW_BYTES];
+    for (size_t row = 0; row < LOGICAL_ROWS; ++row)
+        memcpy(buffer + row * ROW_BYTES, "01234567890123456789\n", ROW_BYTES);
+    buffer[sizeof buffer - 1] = 0;
+    cui_context *ui = cui_create((cui_config){.measure = exact_width, .max_commands = 128});
+    assert(ui);
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_theme theme = cui_theme_light();
+    cui_textarea_line lines[96];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 96));
+    const cui_scrollbar_style scrollbar = {.visibility = CUI_SCROLLBAR_VISIBLE, .thickness = 8};
+    const cui_textarea_options options = {
+        .width = -1, .auto_grow = true, .max_rows = 50, .scrollbar_style = &scrollbar};
+    cui_set_reduced_motion(ui, true);
+
+    const float siblings[] = {40, 140, 40};
+    for (size_t i = 0; i < sizeof siblings / sizeof *siblings; ++i) {
+        const size_t visible_rows = i == 1 ? 50 : LOGICAL_ROWS;
+        if (i == 1) {
+            cui_focus(ui, 10);
+            assert(cui_edit_select(edit, 0, sizeof buffer - 1) == CUI_EDIT_OK);
+        }
+        begin_reflow_row_at_height(ui, 1200);
+        cui_multiline_event_result result =
+            cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                   (cui_component_text_handler){0});
+        assert(result.control.error == CUI_TEXTAREA_OK && !result.control.changed);
+        end_reflow_row(ui, siblings[i]);
+
+        const float width = 300 - 6 - siblings[i] - 22, height = visible_rows * 20;
+        assert(state.viewport.w == width && state.wrap_width == width);
+        assert(state.count == (i == 1 ? LOGICAL_ROWS * 2 : LOGICAL_ROWS));
+        assert(state.viewport.h == height && cui_bounds(ui, 10).h == height + 18);
+        assert(cui_bounds(ui, 31).y == height + 18 + 4);
+        const float maximum = i == 1 ? 600 : 0;
+        assert(state.maximum_y == maximum && state.scroll_y == maximum);
+
+        size_t text_count = 0, selection_count = 0;
+        for (size_t j = 0; j < drawing.count; ++j) {
+            const cui_draw_command *cmd = &drawing.commands[j];
+            if (cmd->type == CUI_DRAW_TEXT)
+                ++text_count;
+            if (cmd->type == CUI_DRAW_RECT &&
+                !memcmp(&cmd->color, &theme.selection, sizeof(cui_color)))
+                ++selection_count;
+        }
+        assert(text_count == visible_rows);
+        assert(selection_count == (i ? visible_rows : 0));
+        size_t semantic_count;
+        const cui_semantic *semantics = cui_semantics(ui, &semantic_count);
+        assert(semantic_count == (i == 1 ? 2 : 1));
+        assert(semantics[0].details.scroll_max_y == maximum);
+        if (i) {
+            cui_rect ime;
+            assert(cui_text_input_rect(ui, &ime));
+            assert(ime.y == state.viewport.y + height - 20);
+        }
+    }
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
@@ -2013,6 +2081,7 @@ int main(void) {
     test_flexible_row_keeps_submitted_text();
     test_opt_in_reflow();
     test_reflow_scroll_and_preedit();
+    test_tall_reflow_viewport();
     test_reflow_exhausts_rows_at_resolved_width();
     test_capped_grow_column_rewrap();
     test_grow_clipped_ancestor_rewrap();

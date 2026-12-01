@@ -416,7 +416,7 @@ static void test_textarea_sibling_reflow(void) {
                                                  .width = -1,
                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
                                                  .min_rows = 1,
-                                                 .max_rows = 8};
+                                                 .max_rows = 96};
     cui_bridge_input_layout_v1 details = input_layout();
     assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
     assert(cui_bridge_textarea_configure_layout_v1(app, field, &notes) == CUI_BRIDGE_OK);

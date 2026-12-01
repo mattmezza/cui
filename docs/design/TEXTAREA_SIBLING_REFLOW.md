@@ -98,8 +98,10 @@ for eligible growing fields. The default theme policy, which draws no
 overlay, also qualifies alongside explicitly hidden scrollbars. A follow-up
 uses the existing scrollbar reducer against the previous track and projects
 visible and auto-hide tracks during the text height measurement. The final
-track and thumb use the ordinary layout, paint and semantic paths. See the
-[retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
+track and thumb use the ordinary layout, paint and semantic paths. Tall
+viewports use the bounded prepaint commands left after fixed reservations.
+The renderer charges for the visible rows and their clip commands as they
+are emitted. See the [retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
 
 ## Acceptance
 

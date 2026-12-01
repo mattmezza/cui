@@ -1562,6 +1562,11 @@ void cui_core_set_edit_caret_suspended(cui_context *, bool);
 #ifndef CUI_PREPAINT_BOUNDS_INTERNAL_H
 #define CUI_PREPAINT_BOUNDS_INTERNAL_H
 
+/* Register an internal painter whose visible output is only known after layout.
+ * These painters share the command capacity left by fixed reservations. The
+ * payload follows the usual frame-copy rules. Capacity errors discard the frame. */
+bool cui_core_set_prepaint_shared(cui_context *, cui_prepaint_fn, const void *, size_t);
+
 /* Current, unclipped named box bounds within the paint owner's layer. */
 bool cui_core_prepaint_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
 /* Read-only layout observation across layers for positioned portals. */
@@ -1659,8 +1664,6 @@ typedef struct {
     bool scrollbar_visible, start_scrollbar_idle, disabled;
     bool placeholder, focused, reveal, keep_caret;
 } cui_textarea_reflow;
-
-enum { CUI_TEXTAREA_REFLOW_ROWS = 32 };
 
 static void cui_textarea_reflow_viewport(const cui_textarea_reflow *flow, cui_rect bounds) {
     const bool resized =
@@ -1763,7 +1766,10 @@ static bool cui_textarea_paint_reflow(const cui_prepaint_info *info, const void 
     }
     if (info->visible_bounds.w <= 0 || info->visible_bounds.h <= 0)
         return true;
-    size_t start = (size_t)fmaxf(0, floorf((info->visible_bounds.y - y) / line_height));
+    double first_row = fmax(0, floor(((double)info->visible_bounds.y - y) / line_height));
+    if (first_row >= (double)state->count)
+        return true;
+    size_t start = (size_t)first_row;
     float bottom = info->visible_bounds.y + info->visible_bounds.h;
     for (size_t row = start; row < state->count && y + row * line_height < bottom; ++row) {
         cui_rect band = {x, y + row * line_height, info->bounds.w, line_height};
@@ -1903,11 +1909,9 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
                                                                       : theme->text;
     size_t min_rows = cui_textarea_visible_rows(options, 0);
     size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
-    float max_visible = options.height > 0 ? fmaxf(0, options.height - 2 * py) / metrics.line_height
-                                           : (float)max_rows;
     reflow = reflow && outer_width < 0 && available_width == 0 && !options.no_wrap &&
              cui_frame_paint_enabled(ui) && !state->fold_count &&
-             !cui_edit_get_content(edit).token_count && max_visible <= CUI_TEXTAREA_REFLOW_ROWS;
+             !cui_edit_get_content(edit).token_count;
     cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
     bool placeholder = !display.length && options.placeholder.length;
     reflow = reflow && (!placeholder ||
@@ -1928,7 +1932,6 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     bool focused = cui_focused(ui) == id && !options.disabled;
     state->focused = focused;
     cui_textarea_reflow *flow = NULL;
-    size_t paint_budget = 0;
     if (reflow) {
         cui_edit_state selection = cui_edit_composition_selection(edit, state->composition);
         const float caret_y = state->caret_line * metrics.line_height - state->scroll_y;
@@ -1973,13 +1976,6 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
         if (!flow)
             return (cui_textarea_result){.error = CUI_TEXTAREA_CAPACITY};
         flow->text = (cui_str){(const char *)(flow + 1), bytes.length};
-        const size_t rows = (size_t)ceilf(max_visible) + 1;
-        size_t per_row = 1;
-        if (snapshot.first != snapshot.last)
-            per_row += CUI_TEXTAREA_SELECTION_RECTS;
-        if (snapshot.preedit_start != snapshot.preedit_end)
-            per_row += CUI_TEXTAREA_SELECTION_RECTS;
-        paint_budget = rows * per_row + 3;
         height = options.height > 0 ? options.height : min_rows * metrics.line_height + 2 * py;
     }
     cui_begin_box(ui, id,
@@ -2019,10 +2015,7 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     if (flow) {
         if (focused && !options.readonly)
             cui_core_mark_edit_caret(ui, id, caret, &state->blink_started);
-        if (!cui_set_prepaint(ui, (cui_prepaint_options){.callback = cui_textarea_paint_reflow,
-                                                         .payload = &flow,
-                                                         .payload_bytes = sizeof flow,
-                                                         .command_budget = paint_budget}))
+        if (!cui_core_set_prepaint_shared(ui, cui_textarea_paint_reflow, &flow, sizeof flow))
             result.error = CUI_TEXTAREA_CAPACITY;
         if (project_scrollbar)
             cui_scroll_private_projected_vertical(ui, id, flow->scrollbar_thumb, theme, bars,

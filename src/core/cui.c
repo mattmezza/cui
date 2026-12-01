@@ -90,7 +90,7 @@ typedef struct {
     size_t node, offset, count, budget;
     cui_prepaint_options options;
     cui_prepaint_info info;
-    bool done, deferred_done;
+    bool done, deferred_done, emitted_local, emitted_late;
 } cui_core_prepaint;
 typedef struct {
     cui_rect bounds, clip, visible;
@@ -4427,13 +4427,13 @@ bool cui_set_hover_hitbox(cui_context *ui, bool enabled) {
 bool cui_set_prepaint(cui_context *ui, cui_prepaint_options options) {
     return cui_set_prepaint_parts(ui, options, NULL, 0);
 }
-bool cui_set_prepaint_parts(cui_context *ui, cui_prepaint_options options, const void *tail,
-                            size_t tail_bytes) {
+static bool cui_core_add_prepaint(cui_context *ui, cui_prepaint_options options, const void *tail,
+                                  size_t tail_bytes, bool shared) {
     if (!cui_core_active(ui) || !ui->depth || ui->overflow_depth || !ui->opened[ui->depth - 1])
         return false;
     size_t n = ui->node_stack[ui->depth - 1];
     cui_core_box_node *node = &ui->nodes[n];
-    if (!node->id || !options.callback || !options.command_budget ||
+    if (!node->id || !options.callback || (!shared && !options.command_budget) ||
         (options.payload_bytes && !options.payload) || (tail_bytes && !tail))
         return false;
     if (node->prepaint != SIZE_MAX) {
@@ -4480,6 +4480,17 @@ bool cui_set_prepaint_parts(cui_context *ui, cui_prepaint_options options, const
     ui->prepaint_reserved += options.command_budget;
     Clay__GetOpenLayoutElement()->config.custom.customData = node;
     return true;
+}
+bool cui_set_prepaint_parts(cui_context *ui, cui_prepaint_options options, const void *tail,
+                            size_t tail_bytes) {
+    return cui_core_add_prepaint(ui, options, tail, tail_bytes, false);
+}
+bool cui_core_set_prepaint_shared(cui_context *ui, cui_prepaint_fn callback, const void *payload,
+                                  size_t bytes) {
+    return cui_core_add_prepaint(
+        ui,
+        (cui_prepaint_options){.callback = callback, .payload = payload, .payload_bytes = bytes},
+        NULL, 0, true);
 }
 static bool cui_core_writer(cui_prepaint_writer *writer) {
     return writer && writer->ui && writer->ui->prepainting &&
@@ -4600,13 +4611,9 @@ static bool cui_core_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_c
         cui_core_fail(ui, CUI_ERROR_LAYOUT);
         return false;
     }
-    bool local = false, late = false;
-    for (size_t i = 0; i < p->count; i++)
-        if (ui->prepaint_deferred[p->offset + i])
-            late = true;
-        else
-            local = true;
-    size_t needed = p->count + 1 + 2 * ((local || !deferred) + (late || deferred));
+    bool local = p->emitted_local || !deferred;
+    bool late = p->emitted_late || deferred;
+    size_t needed = p->count + 1 + 2 * (local + late);
     if (needed > p->budget) {
         cui_core_capacity(ui, "prepaint writer commands", ui->nodes[p->node].id, p->count,
                           needed - p->count, p->budget);
@@ -4635,6 +4642,8 @@ static bool cui_core_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_c
     ui->prepaint_commands[p->offset + p->count] = c;
     ui->prepaint_deferred[p->offset + p->count] = deferred;
     p->count++;
+    p->emitted_local = local;
+    p->emitted_late = late;
     return true;
 }
 bool cui_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_command *command,
@@ -4784,6 +4793,7 @@ static void cui_core_prepaint_prepare(cui_context *ui, Clay_RenderCommandArray c
             p->info.pointer_inside && p->info.modal_allowed && !p->info.inert && hit == p->node;
     }
     (void)commands;
+    size_t shared_offset = ui->prepaint_reserved;
     for (size_t iteration = 0; iteration < ui->prepaint_count; iteration++) {
         size_t selected = SIZE_MAX;
         for (size_t i = 0; i < ui->prepaint_count; i++)
@@ -4797,6 +4807,11 @@ static void cui_core_prepaint_prepare(cui_context *ui, Clay_RenderCommandArray c
         p->done = true;
         if (ui->nodes[p->node].layout_only)
             continue;
+        bool shared = p->options.command_budget == 0;
+        if (shared) {
+            p->offset = shared_offset;
+            p->budget = ui->config.max_commands - shared_offset;
+        }
         size_t bytes = ui->string_used;
         cui_prepaint_writer writer = {ui, selected};
         ui->prepaint_writer = &writer;
@@ -4812,18 +4827,24 @@ static void cui_core_prepaint_prepare(cui_context *ui, Clay_RenderCommandArray c
         cui_core_select_context(ui);
         if (ui->prepaint_failed) {
             p->count = 0;
+            p->emitted_local = p->emitted_late = false;
             ui->string_used = bytes;
+        } else if (shared) {
+            shared_offset += p->count + 2 * (p->emitted_local + p->emitted_late);
         }
         if (ui->prepaint_capacity)
             break;
     }
 }
 static bool cui_core_prepaint_output(cui_context *ui, cui_core_prepaint *p, bool deferred) {
-    size_t count = 0;
-    for (size_t i = 0; i < p->count; i++)
-        count += ui->prepaint_deferred[p->offset + i] == deferred;
-    if (!count)
+    if (!(deferred ? p->emitted_late : p->emitted_local))
         return true;
+    size_t count = p->count;
+    if (p->emitted_local && p->emitted_late) {
+        count = 0;
+        for (size_t i = 0; i < p->count; i++)
+            count += ui->prepaint_deferred[p->offset + i] == deferred;
+    }
     if (count + 2 > cui_core_command_limit(ui) - ui->count) {
         cui_core_capacity(ui, "prepaint output commands", 0, ui->count, count + 2,
                           cui_core_command_limit(ui));

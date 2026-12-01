@@ -2160,6 +2160,11 @@ void cui_picker_time_submit(cui_context *, cui_id, cui_str, cui_time_state *, cu
 #ifndef CUI_PREPAINT_BOUNDS_INTERNAL_H
 #define CUI_PREPAINT_BOUNDS_INTERNAL_H
 
+/* Register an internal painter whose visible output is only known after layout.
+ * These painters share the command capacity left by fixed reservations. The
+ * payload follows the usual frame-copy rules. Capacity errors discard the frame. */
+bool cui_core_set_prepaint_shared(cui_context *, cui_prepaint_fn, const void *, size_t);
+
 /* Current, unclipped named box bounds within the paint owner's layer. */
 bool cui_core_prepaint_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
 /* Read-only layout observation across layers for positioned portals. */

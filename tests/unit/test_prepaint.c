@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../../src/core/cui_prepaint_bounds_internal.h"
 #include "cui/cui.h"
 #include <assert.h>
 #include <math.h>
@@ -172,7 +173,80 @@ static void balanced(cui_draw_list draw) {
     }
     assert(!depth);
 }
+typedef struct {
+    uint8_t red;
+    bool defer, reject;
+} shared_paint;
+
+static bool paint_shared(const cui_prepaint_info *info, const void *copied,
+                         cui_prepaint_writer *writer) {
+    const shared_paint *part = copied;
+    cui_draw_command command = {
+        .type = CUI_DRAW_RECT, .bounds = info->bounds, .color = {part->red, 0, 0, 255}};
+    if (!cui_prepaint_emit(writer, &command, false))
+        return false;
+    if (part->defer) {
+        command.color.r++;
+        if (!cui_prepaint_emit(writer, &command, true))
+            return false;
+    }
+    return !part->reject;
+}
+
+static void submit_shared(cui_context *ui, cui_id id, shared_paint part, size_t fixed_budget) {
+    cui_begin_box(ui, id, (cui_box){.width = 40, .height = 20});
+    if (fixed_budget)
+        assert(cui_set_prepaint(ui, (cui_prepaint_options){.callback = paint_shared,
+                                                           .payload = &part,
+                                                           .payload_bytes = sizeof part,
+                                                           .command_budget = fixed_budget}));
+    else
+        assert(cui_core_set_prepaint_shared(ui, paint_shared, &part, sizeof part));
+    cui_end_box(ui);
+}
+
+static void test_shared_prepaint(void) {
+    for (size_t limit = 11; limit <= 12; ++limit) {
+        cui_context *ui = create(limit, 4096);
+        assert(cui_begin_frame(ui, 300, 200, .016f));
+        submit_shared(ui, 1, (shared_paint){.red = 17, .defer = true}, 0);
+        submit_shared(ui, 2, (shared_paint){.red = 41}, 3);
+        submit_shared(ui, 3, (shared_paint){.red = 63}, 0);
+        cui_draw_list draw = cui_end_frame(ui);
+        if (limit == 12) {
+            assert(cui_last_error(ui) == CUI_OK && draw.count == 12);
+            assert(color_index(draw, 17) < color_index(draw, 41));
+            assert(color_index(draw, 41) < color_index(draw, 63));
+            assert(color_index(draw, 63) < color_index(draw, 18));
+            assert(color_index(draw, 18) < draw.count);
+            balanced(draw);
+        } else {
+            assert(cui_last_error(ui) == CUI_ERROR_CAPACITY && draw.count == 0);
+            cui_clear_error(ui);
+            assert(cui_begin_frame(ui, 300, 200, .016f));
+            submit_shared(ui, 1, (shared_paint){.red = 17}, 0);
+            draw = cui_end_frame(ui);
+            assert(cui_last_error(ui) == CUI_OK && draw.count == 3);
+            assert(color_index(draw, 17) < draw.count);
+        }
+        cui_destroy(ui);
+    }
+
+    cui_context *ui = create(6, 4096);
+    assert(cui_begin_frame(ui, 300, 200, .016f));
+    submit_shared(ui, 1, (shared_paint){.red = 17, .reject = true}, 0);
+    submit_shared(ui, 2, (shared_paint){.red = 41}, 3);
+    submit_shared(ui, 3, (shared_paint){.red = 63}, 0);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_ERROR_LAYOUT && draw.count == 6);
+    assert(color_index(draw, 17) == SIZE_MAX && color_index(draw, 41) < color_index(draw, 63));
+    assert(color_index(draw, 63) < draw.count);
+    balanced(draw);
+    cui_destroy(ui);
+}
+
 int main(void) {
+    test_shared_prepaint();
     cui_context *ui = create(128, 4096);
     cui_prepaint_info info = {0};
     unsigned calls = 0;

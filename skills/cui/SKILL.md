@@ -728,8 +728,9 @@ frame. Vertical overlays use the resolved viewport. Keep its state and
 row array available through `cui_end_frame`, handle changes synchronously
 and check frame errors after layout. Retained C applies this automatically
 when `cui_bridge_textarea_configure_layout_v1` sets a growing width and
-the field has plain wrapped content and at most 32 visible lines. Folds,
-inline tokens, legacy unresolved Textarea and Command custom heights can
+the field has plain wrapped content. Tall viewports use the shared frame
+command capacity for visible paint. Folds, inline tokens, legacy
+unresolved Textarea and Command custom heights can
 need a following redraw. Width zero
 rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and

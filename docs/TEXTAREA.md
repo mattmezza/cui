@@ -299,19 +299,23 @@ call. `result.control` describes synchronous interaction. Check
 `cui_last_error` after frame completion for deferred layout and paint errors.
 Provide enough row workspace for the narrowest expected width, and enough
 frame bytes and draw commands to hold the copied display and visible paint.
+Textarea spends the shared command budget on the rows it actually paints,
+including selection, preedit and caret. A tall field clipped by its parent
+uses commands for the visible portion. If visible paint exceeds the available
+commands, frame completion reports `CUI_ERROR_CAPACITY`.
+
 If resolved wrapping exhausts the row array, the frame fails with
 `CUI_ERROR_LAYOUT` and the state reports `CUI_TEXTAREA_CAPACITY`. Clear the
 frame error before retrying with more row space or a wider field.
 
 This path supports plain wrapped text, preedit, one-line placeholders, fixed
-height and auto-grow. The viewport may show up to 32 line heights. The
-default theme draws no overlay scrollbar. Visible and auto-hide overlays
+height and auto-grow. The viewport height follows `height`, `rows` or the
+auto-grow limits as usual. Visible and auto-hide overlays
 place their track, thumb and accessible scroll range at the new size in the
 same frame. A drag or keyboard scroll uses the track and range displayed
 before the input, then clamps the result to the new range. The overlay
 disappears when the text fits. Hidden overlays still allow scrolling.
-No-wrap mode, folds, inline tokens and larger viewports use the existing
-Textarea layout path.
+No-wrap mode, folds and inline tokens use the existing Textarea layout path.
 
 In no-wrap mode, resizing reuses plain-text row measurements while the font
 and other text metrics stay the same. It recalculates scroll limits for the
@@ -349,7 +353,7 @@ provider and growing Textarea option inherit this behavior.
 Pointer hit testing and caret placement can use host-provided text geometry. Complete bidi caret and selection behavior, automatic wrapping context, multiple cursors, language features, rich paste interception and native context menus remain open. Numeric Tab ordering and external accessibility IDs require shared APIs.
 
 Fields whose width depends on a sibling still need deferred layout support
-for folds, inline tokens and taller viewports. Placeholder painting uses
+for folds and inline tokens. Placeholder painting uses
 the core text renderer. A dedicated per-field line-height option and a
 configurable focus shadow remain open. Box typography can set line height.
 

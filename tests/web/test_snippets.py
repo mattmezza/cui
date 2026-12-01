@@ -41,6 +41,7 @@ const standalone = {
     ColorPicker: [snippets.ColorPicker, colorPickerPopupUsage('CUI_DESIGN_2XL')],
     Notification: [snippets.Notification],
     TextView: [snippets.TextView],
+    Command: [snippets.Command],
     Attachment: [readFileSync(join(dirname(process.argv[1]), 'attachment_slots_example.h'), 'utf8')],
     Plot: [readFileSync(join(dirname(process.argv[1]), '../examples/plot_recipes/weekly_deployments.h'), 'utf8')],
     Settings: [readFileSync(join(dirname(process.argv[1]), '../examples/settings_recipes/alert_description.h'), 'utf8')],
@@ -63,6 +64,7 @@ delete snippets.Carousel;
 delete snippets.ColorPicker;
 delete snippets.Notification;
 delete snippets.TextView;
+delete snippets.Command;
 delete snippets.Pagination;
 process.stdout.write(JSON.stringify({stories, snippets, standalone, inline}));
 '''
@@ -185,7 +187,6 @@ def main():
         'TitleBar': 'cui_title_bar_state state = {0}; cui_chrome_item items[1] = {0}; size_t count = 1; cui_title_bar_options options = {0};',
         'Sidebar': 'cui_sidebar_state state = {0}; cui_sidebar_entry entries[1] = {0}; size_t count = 1; cui_sidebar_options options = {0};',
         'Settings': 'cui_settings_state state = {0}; cui_settings_page_state page_workspace[2] = {0}; cui_edit *search = 0; cui_setting_page pages[2] = {0};',
-        'Command': 'cui_command_state state = {0}; cui_command_row rows[32] = {0}; cui_edit *query = 0; cui_command_entry entries[1] = {0}; size_t count = 1; cui_command_options options = {0};',
         'Questionnaire': 'cui_questionnaire_state state = {0}; cui_questionnaire_options options = {0}; cui_id root_id = 0, progress_id = 0, item_id = 0, heading_id = 0, group_id = 0, choice_id = 0; size_t item = 0, choice = 0; cui_questionnaire_choice_render_fn draw_choice_content = 0;',
         'Speech': 'cui_speech_state state = {0}; cui_speech_workspace workspace = {0}; cui_speech_recognizer recognizer = {0}; cui_speech_input input = {0}; cui_speech_event_fn on_event = 0; cui_speech_button_options options = {0}; cui_speech_waveform_options waveform = {0}; cui_id waveform_id = 0; double now = 0;',
         'Chart': 'cui_chart_options config = {0}; cui_chart_state state = {0};',

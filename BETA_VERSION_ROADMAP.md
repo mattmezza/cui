@@ -227,6 +227,12 @@ separate follow-ups.
 
 ### Active work and acceptance gaps
 
+Layout and typography have started with the
+[sibling-dependent Textarea reflow checkpoint](docs/design/TEXTAREA_SIBLING_REFLOW.md).
+The current regression shows a new viewport with the previous wrap width.
+The first slice prepares the shared row calculation for same-frame
+presentation while preserving synchronous input and callbacks.
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

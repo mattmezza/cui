@@ -1,0 +1,64 @@
+# Textarea reflow after sibling width allocation
+
+## Current paths
+
+| Path | Width and timing | Ownership |
+| --- | --- | --- |
+| Styled Textarea with an explicit width or a resolvable column | Input reduces synchronously. On a pointer resize batch it uses the last painted rows. The presentation then wraps at the current width. | The app owns the edit model, state and line workspace. The viewport bounds destination lives through frame completion. |
+| Styled Textarea with width allocated by a later sibling | Clay computes the field width in the current frame. Styled Textarea measures its lines against the previous viewport or the default estimate. The computed viewport requests another frame. | The bindings and the Styled event facade use this same path. |
+| Base Textarea and Editor | Base takes the caller's viewport. Editor has its own composition, gutters and row painting. | These entry points preserve their current timing and may adopt shared geometry independently. |
+
+The existing flexible-row regression in `tests/unit/test_textarea.c` measures a
+300-pixel row with a fixed-width sibling submitted after a growing Textarea.
+At the wider sidebar size the field has 132 pixels for text. It still uses
+232 pixels for wrapping until the next frame.
+
+## Direction
+
+Separate visual-row construction from edit-model inspection and mutation.
+Keep one line algorithm for wrapping, grapheme boundaries, hard breaks,
+token boundaries, folds and reused prefixes. Start by extracting that
+computation and verifying that existing geometry and legacy event traces
+remain unchanged.
+
+For a first same-frame presentation slice, use the private Core hook that
+runs after horizontal sizing and before height propagation. Core already
+uses it to project Input scrolling. Explore the fixed-height, wrapping
+Textarea first. Resolve row geometry from an owned snapshot captured
+after synchronous input. Translate component paint from the resolved
+viewport and preserve painter order and clipping. Reuse the existing
+prepaint command path where it meets context-text, geometry and command
+capacity requirements. Auto-grow can subsequently feed its resolved height
+into vertical propagation at the same phase; it needs separate checks for
+inner and outer scroll constraints and following siblings.
+
+Keep input and callbacks in submission. Pointer hit-testing and navigation
+during the transition continue to use the layout from the last presented
+frame. Copy the bytes and scalar style, selection and composition inputs
+needed for deferred work. The callback, app theme, temporary options and
+edit buffer are not retained across the call. If a later variant needs to
+borrow more caller state through end_frame, specify that on an opt-in API
+before changing any lifetime contract. Frame-owned snapshots and row and
+command budgets must stay bounded. Keep the existing settling path until
+the new geometry, scroll state and paint can be committed together.
+Inspect styled text, active preedit, folds, inert and layout-only scopes,
+and failure recovery before promising coverage for each path.
+
+The explicit pane declarations remain useful when an application also needs
+the allocated width during child submission. Replaying application
+composition after layout can repeat events and mutations. A prepaint-only
+rewrap can fix visible lines but cannot alone update surrounding height
+or agree with caret and scroll state. A global second input pass would
+change dispatch timing.
+
+## Acceptance
+
+Use independently computed width and line-count oracles on an initial
+frame and on consecutive grow and shrink frames. Compare painted row
+slices, selection, caret, IME geometry, and clipping to the new width.
+Exercise a pointer-then-text batch at the old rows and verify one
+synchronous edit notice. Test a later sibling with intrinsic content,
+vertical scroll clamping, overflow and capacity fallback. Auto-grow
+must position the following sibling in that same frame. Add a headless
+browser resize witness for the changed gallery path. Existing immediate,
+retained and host input behavior stays under regression coverage.

@@ -185,43 +185,64 @@ that follow-up. A stable pane stops requesting layout frames even if its
 insets or scrollbar extend beyond the clip. Measurement callbacks should
 accept zero width and return a positive outer height.
 
-The same rules apply in the named Body of a composed Dialog. If you give
-the palette a positive width and its scrollbar and insets leave no room for
-rows, custom measurement receives zero on that frame. Widening it restores
-the result bounds. Resizing alone emits neither selection nor confirmation.
+The same rules apply in the named Body of a composed Dialog. When a positive
+palette width is explicit or resolves from a known column, custom measurement
+receives zero on the current frame if the scrollbar and insets leave no room
+for rows. Widening it restores the result bounds. Resizing alone emits neither
+selection nor confirmation.
 
-If your app knows the width of a row before submission, use
-`cui_responsive_columns` to assign each pane explicitly. The palette can
-measure custom rows on the first frame beside a details pane, and stack
-when the combined minima and gap exceed the available space. Include
-`cui/cui_responsive.h` and pass the current width after outer padding:
+## Put a palette beside a flexible panel
 
+Pass the current available width and both pane declarations to
+`cui_responsive_panes`. A growing Command measures its custom result rows at
+the width allocated for that frame. The details panel stacks below the palette
+when the combined minima and gap exceed the available space. Use the same
+palette state and IDs at each size. Pick **Details panel** in the gallery to
+try it with a result that changes height.
+
+<!-- command-panes-example-begin -->
 ```c
-static void command_workspace(cui_context *ui, const cui_theme *theme,
-                              cui_command_state *state, const cui_command_entry *entries,
-                              size_t entry_count, float inner_width) {
-    if (inner_width <= 0)
-        return;
-    const float gap = 12;
-    const cui_responsive_column columns[] = {
-        {.minimum = 160, .grow = 1},
-        {.minimum = 180},
-    };
-    float widths[2];
-    bool beside = cui_responsive_columns(cui_responsive_query(inner_width, NULL),
-                                         columns, 2, gap, widths);
+#include <cui/cui_command.h>
+#include <cui/cui_responsive_panes.h>
+
+typedef struct {
+    const cui_theme *theme;
+    cui_command_state *state;
+    const cui_command_entry *entries;
+    size_t count;
+} command_workspace;
+
+static void draw_results(cui_context *ui, float width, void *user) {
+    (void)width;
+    command_workspace *work = user;
     cui_command_options options = cui_command_default();
-    options.width = beside ? widths[0] : inner_width;
-    cui_begin_box(ui, cui_id_from(ui, "workspace"),
-                  (cui_box){.width = inner_width, .row = beside, .gap = gap});
-    cui_command(ui, cui_id_from(ui, "palette"), theme, state, entries, entry_count, options);
-    cui_begin_box(ui, cui_id_from(ui, "details"),
-                  (cui_box){.width = beside ? widths[1] : inner_width, .padding = 12});
-    cui_label(ui, theme, cui_string("Details"));
-    cui_end_box(ui);
+    options.width = -1;
+    (void)cui_command(ui, cui_id_from(ui, "palette"), work->theme, work->state,
+                      work->entries, work->count, options);
+}
+
+static void draw_details(cui_context *ui, float width, void *user) {
+    (void)width;
+    const command_workspace *work = user;
+    cui_begin_box(ui, 0, (cui_box){.width = -1, .padding = 12,
+                                  .background = work->theme->muted_background});
+    cui_text(ui, cui_string("Workspace details"), work->theme->font_size, work->theme->text);
     cui_end_box(ui);
 }
+
+bool draw_command_workspace(cui_context *ui, float available_width, command_workspace *work) {
+    const cui_responsive_pane panes[] = {
+        {cui_id_from(ui, "results-pane"), {235, 1}, draw_results, work},
+        {cui_id_from(ui, "details-pane"), {156, 0}, draw_details, work},
+    };
+    return cui_responsive_panes(ui, cui_id_from(ui, "workspace"), available_width,
+                                12, panes, 2);
+}
 ```
+<!-- command-panes-example-end -->
+
+Use the [responsive panes contract](RESPONSIVE_LAYOUT.md#compose-fixed-and-flexible-panes)
+to nest this workspace or supply its width from a window resize callback.
 
 Command fits an intrinsically sized composed Dialog when its width is fixed
 or resolves from the dialog's content column. Fixed result widths in that

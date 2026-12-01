@@ -11939,6 +11939,12 @@
           "scope": "Retained C silently reveals a current action Item or clears the highlight and can focus the search field or quick-action palette after layout. Headless checks cover motion and stable identity, filtering, omitted and disabled palettes, ancestor clipping and modal keyboard scope, and previous input and queue behavior. The five language builders keep their existing APIs."
         },
         {
+          "name": "first-frame custom result measurement in declared responsive panes",
+          "status": "tested",
+          "evidence": ["tests/unit/test_command.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#put-a-palette-beside-a-flexible-panel"],
+          "scope": "Immediate C computes fixed and flexible pane widths before submission and stacks them when their minima and gap do not fit. Custom rows use the current width on open and resize, including zero result width at a known narrow allocation. Measurement and input callbacks keep their existing timing."
+        },
+        {
           "name": "complete source layout and host Action lifecycle parity",
           "status": "not_started",
           "evidence": []
@@ -11952,7 +11958,7 @@
             "docs/COMMAND.md"
           ],
           "limitations": [
-            "Built-in row widths follow current layout. Dependent allocations, such as a later sibling sharing horizontal space, use a follow-up for custom heights."
+            "Built-in row widths follow current layout. A later sibling with an intrinsic width still needs a follow-up for custom heights. Explicit responsive pane declarations resolve those widths up front."
           ]
         },
         {

@@ -126,6 +126,12 @@ def main():
     if not legend_example:
         raise SystemExit('Missing the Chart series legend example in docs/CHART.md')
     javascript = javascript.replace("'__CUI_CHART_SERIES_LEGEND__'", json.dumps(legend_example[1]))
+    command_guide = (ROOT / 'docs/COMMAND.md').read_text(encoding='utf-8')
+    command_panes = re.search(r'<!-- command-panes-example-begin -->\n```c\n(.*?)\n```\n'
+                              r'<!-- command-panes-example-end -->', command_guide, re.S)
+    if not command_panes:
+        raise SystemExit('Missing the Command workspace example in docs/COMMAND.md')
+    javascript = javascript.replace("'__CUI_COMMAND_PANES__'", json.dumps(command_panes[1]))
     settings_example = (ROOT / 'examples/settings_recipes/alert_description.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_SETTINGS_ALERT_DESCRIPTION__'", json.dumps(settings_example))
     model = (ROOT / 'examples/settings_recipes/workspace_pages.h').read_text(encoding='utf-8')

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Immediate C can submit fixed and flexible responsive panes with their final
+  widths in the same frame. The Command gallery uses the helper to measure
+  custom results beside a details pane or above it on narrow screens.
+
 - Retained C Command can highlight and reveal an app-suggested result and
   request focus on a newly opened palette. Existing query and activation
   events keep their order and input evidence.

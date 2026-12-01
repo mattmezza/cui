@@ -228,9 +228,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     float inset = truncf(4 * density), font = 14 * density;
     float frame_border = o.bordered ? 2 : 0;
     float parent_width = grow_width ? cui_core_definite_column_inner_width(ui) : 0;
-    /* Below this width, the existing GROW layout can clip the row's insets
-     * and scrollbar. Leave that layout to Core. */
-    bool definite_width = parent_width >= frame_border + 2 * inset + 1;
+    /* A narrow known column can leave zero room for a row after the insets. */
+    bool definite_width = parent_width > 0;
     float fallback_width = 380 * density;
     float width = definite_width ? parent_width
                   : grow_width   ? cui_command_allocated_width(cui_bounds(ui, id), fallback_width)

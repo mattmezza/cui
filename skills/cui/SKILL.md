@@ -336,8 +336,10 @@ section of `docs/NATIVE_ACCESSIBILITY.md` and `include/cui/cui_accessibility.h`.
 Use the opt-in adapter and keep numeric requests separate from confirmed values.
 For responsive UI, derive available space from the host. Use
 `cui_responsive_columns` for fixed and flexible column widths before submission,
-including gaps. Pass the resulting width to controls that need to wrap during
-submission, such as Textarea. See `docs/RESPONSIVE_LAYOUT.md` and the native starter in
+including gaps. Use `cui_responsive_panes` to submit panes side by side or
+stacked, with each callback receiving its current width. Pass that width to
+controls that wrap during submission, such as Textarea. See
+`docs/RESPONSIVE_LAYOUT.md` and the native starter in
 `docs/NATIVE_APP_STARTER.md` for a sidebar that becomes a compact drawer while
 preserving page, account and edit state. Use distinct IDs for controls in
 alternate navigation layouts and transfer focus to a visible counterpart when
@@ -398,7 +400,7 @@ For a Command palette inside a dialog, set `cui_command_options.width = -1` to f
 the body. Custom rows measure at the current width in an unclipped column
 with a resolvable allocation, including fixed and percentage widths and a
 grow column whose cap fits. Resolve side-by-side panes up front with
-`cui_responsive_columns` for first-frame heights. Sibling-determined widths
+`cui_responsive_panes` for first-frame heights. Intrinsic sibling widths
 otherwise settle on a follow-up. In a composed Dialog Body, a narrow
 positive palette width can leave zero width for its result rows. Row
 measurement must accept zero and return a positive height. Reflow keeps a

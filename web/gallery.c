@@ -53,6 +53,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_radio_group.h"
 #include "cui/cui_resizable.h"
 #include "cui/cui_responsive.h"
+#include "cui/cui_responsive_panes.h"
 #include "cui/cui_root.h"
 #include "cui/cui_scroll.h"
 #include "cui/cui_settings.h"
@@ -496,6 +497,7 @@ static cui_command_row command_rows[32];
 static cui_command_state command_state;
 static cui_surface_state command_surface;
 static int command_modal, command_loading, command_filterable = 1;
+static bool command_details;
 static unsigned command_actions, command_confirms, command_cancels;
 static unsigned command_open_pending;
 static cui_command_index command_last;
@@ -1111,10 +1113,89 @@ static void gallery_command_cancel(void *user) {
         cui_surface_request_close(ui, &command_surface, CUI_SURFACE_CANCELLED);
     redraw = true;
 }
-void gallery_command_palette_options(int modal, int loading, int filterable) {
+typedef struct {
+    bool compact;
+    float font;
+} gallery_workspace_result;
+
+static float gallery_workspace_result_measure(float width, float font, void *user) {
+    gallery_workspace_result *row = user;
+    row->compact = width < (360.0f / 14) * font;
+    row->font = font;
+    return (row->compact ? 5.0f : 3.75f) * font;
+}
+
+static void gallery_workspace_result_content(cui_context *ctx, const cui_theme *theme,
+                                             const cui_command_state *state, void *user) {
+    const gallery_workspace_result *row = user;
+    cui_command_index selection;
+    bool selected = cui_command_selected(state, &selection) &&
+                    cui_command_index_equal(selection, (cui_command_index){1, 0});
+    cui_color text = selected ? theme->accent_foreground : theme->popover_foreground;
+    const float line = 1.25f * row->font;
+    cui_begin_box(ctx, 0, (cui_box){.width = -1, .clip = true});
+    cui_text_line(ctx, cui_string("Switch workspace"), row->font, text, line, (cui_text_style){0});
+    cui_text_line(ctx,
+                  cui_string(row->compact ? "Move to another" : "Move to another project quickly."),
+                  row->font * .875f, text, line, (cui_text_style){0});
+    if (row->compact)
+        cui_text_line(ctx, cui_string("project quickly."), row->font * .875f, text, line,
+                      (cui_text_style){0});
+    cui_end_box(ctx);
+}
+
+typedef struct {
+    cui_id id;
+    const cui_theme *theme;
+    const cui_command_entry *entries;
+    size_t count;
+    cui_command_options options;
+    const cui_command_action_host_v1 *host;
+} gallery_command_workspace;
+
+static void gallery_command_results(cui_context *ctx, float width, void *user) {
+    (void)width;
+    const gallery_command_workspace *work = user;
+    cui_command_with_actions_v1(ctx, work->id, work->theme, &command_state, work->entries,
+                                work->count, work->options, (cui_command_event_handler){0},
+                                work->host);
+}
+
+static void gallery_command_details(cui_context *ctx, float width, void *user) {
+    (void)width;
+    const gallery_command_workspace *work = user;
+    const cui_theme *theme = work->theme;
+    const cui_id id = cui_id_from(ctx, "command-details");
+    (void)cui_interact(ctx, id, CUI_ROLE_GROUP, cui_string("Workspace details"), false, false, 0);
+    cui_begin_box(ctx, id,
+                  (cui_box){.width = -1,
+                            .padding = 12,
+                            .gap = 4,
+                            .radius = theme->radius,
+                            .background = theme->muted_background});
+    cui_label(ctx, theme, cui_string("Workspace details"));
+    cui_text(ctx, cui_string("Project Atlas"), theme->font_size * .875f, theme->muted);
+    cui_end_box(ctx);
+}
+
+static void gallery_submit_command(gallery_command_workspace *work, float width) {
+    if (!command_details) {
+        gallery_command_results(ui, width, work);
+        return;
+    }
+    work->options.width = -1;
+    const cui_responsive_pane panes[] = {
+        {cui_id_from(ui, "command-results-pane"), {235, 1}, gallery_command_results, work},
+        {cui_id_from(ui, "command-details-pane"), {156, 0}, gallery_command_details, work},
+    };
+    (void)cui_responsive_panes(ui, cui_id_from(ui, "command-workspace"), width, 12, panes, 2);
+}
+
+void gallery_command_palette_options(int modal, int loading, int filterable, int details) {
     command_modal = modal != 0;
     command_loading = loading != 0;
     command_filterable = filterable != 0;
+    command_details = details != 0;
 }
 float gallery_command_palette_stats(int field) {
     return field == 0   ? (float)command_state.row_count
@@ -5476,6 +5557,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 74: {
+        gallery_workspace_result result = {0};
         cui_str copy_keywords[] = {cui_string(u8"Copier le chemin d'acc\u00e8s")};
         cui_command_item workspace[] = {
             {.label = cui_string("Switch workspace"), .icon = cui_string("folder")},
@@ -5483,6 +5565,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
              .icon = cui_string("copy"),
              .keywords = copy_keywords,
              .keyword_count = 1}};
+        if (command_details) {
+            workspace[0].measure = gallery_workspace_result_measure;
+            workspace[0].content = gallery_workspace_result_content;
+            workspace[0].content_user = &result;
+        }
         cui_command_entry entries[] = {
             {.kind = CUI_COMMAND_ITEM,
              .item = {.label = cui_string("Open file"), .icon = cui_string("folder-open")}},
@@ -5511,6 +5598,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                  .dispatch = gallery_command_dispatch,
                                                  .bindings = {gallery_command_binding, &palette}};
         const size_t count = sizeof entries / sizeof *entries;
+        gallery_command_workspace work = {palette, &t, entries, count, options, &host};
         command_state.loading = command_loading != 0;
         if (command_modal) {
             cui_id trigger = cui_id_from(ui, "command-trigger");
@@ -5518,19 +5606,20 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 cui_surface_open(ui, &command_surface, trigger);
                 command_focus_pending = true;
             }
+            const cui_surface_options placement = {.viewport = {0, 0, width, height},
+                                                   .width = fminf(width - 32, 600),
+                                                   .height = 400,
+                                                   .margin = 16,
+                                                   .no_escape_dismiss = true,
+                                                   .hide_close = true};
             if (cui_surface_begin(ui, &t, &command_surface, cui_string("Command palette"),
-                                  cui_string("Search workspace actions."),
-                                  (cui_surface_options){.viewport = {0, 0, width, height},
-                                                        .width = fminf(width - 32, 600),
-                                                        .height = 400,
-                                                        .margin = 16,
-                                                        .no_escape_dismiss = true,
-                                                        .hide_close = true})) {
-                options.width = -1;
-                cui_command_with_actions_v1(ui, palette, &t, &command_state, entries, count,
-                                            options, (cui_command_event_handler){0}, &host);
+                                  cui_string("Search workspace actions."), placement)) {
+                work.options.width = -1;
+                const float pane_width =
+                    cui_surface_geometry(CUI_SURFACE_DIALOG, placement).w - 2 * t.padding;
+                gallery_submit_command(&work, fmaxf(1, pane_width));
                 if (command_focus_pending) {
-                    cui_command_focus(ui, palette, options);
+                    cui_command_focus(ui, palette, work.options);
                     command_focus_pending = false;
                 }
                 if (!disabled)
@@ -5538,8 +5627,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 cui_surface_end(ui);
             }
         } else {
-            cui_command_with_actions_v1(ui, palette, &t, &command_state, entries, count, options,
-                                        (cui_command_event_handler){0}, &host);
+            gallery_submit_command(&work, fmaxf(1, fminf(width - 64, 680)));
             if (!disabled)
                 gallery_command_shortcut(palette, host.bindings);
         }

@@ -196,6 +196,7 @@
       "src/components/cui_text_overflow.c"
     ],
     "cui_responsive": [],
+    "cui_responsive_panes": [],
     "cui_typography": [],
     "cui_video_controls": [
       "src/components/cui_video_controls.c"

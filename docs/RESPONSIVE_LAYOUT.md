@@ -127,6 +127,30 @@ logical units. The widths are available during submission, so Textarea can
 wrap and choose its height before the details pane is submitted. Pick
 **With details panel** in the Textarea gallery to see both layouts.
 
+## Compose fixed and flexible panes
+
+Include `cui/cui_responsive_panes.h` to submit panes without writing the row and
+each column wrapper yourself. Supply the available outer width in logical units,
+the gap as whole logical units, and one declaration for each pane. Set a minimum
+and a grow weight on each. `cui_responsive_panes` picks a row when the gaps and
+minima fit. Otherwise it stacks the panes, allocating the same full width to each.
+Keep the pane IDs stable across reflow. Inside a pane you can use `width = -1`
+for components that fill their parent, or use the allocated width passed to your
+callback. Author padding and background inside the pane.
+
+The presenter accepts one to 32 panes and a positive finite width. Pane IDs and
+the group ID must be unique and nonzero. An invalid declaration returns false
+before it submits any pane. Call it during normal frame composition. Callbacks
+run synchronously in declaration order, with the original input routing. Each
+callback balances its own scopes. Descriptors and userdata are borrowed for the
+call. The presenter reports declaration and Core errors. Component return values
+inside a void pane callback remain the application's responsibility.
+
+The [Command workspace](COMMAND.md#put-a-palette-beside-a-flexible-panel) shows
+results and a details pane using the same model at both sizes. For general rows
+whose sibling widths depend on intrinsic content submitted later, use the
+ordinary box layout and follow the component's width-settling contract.
+
 ## Build and run
 
 Portable assertions, including repeated resizing without a window:

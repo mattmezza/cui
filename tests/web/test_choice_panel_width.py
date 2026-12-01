@@ -255,6 +255,71 @@ def command(audit, touch):
     audit.page.keyboard.press('Escape')
     audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(8)===0')
     drawn_label(audit, 'Demo file opened')
+    command_panes(audit, touch)
+
+
+def command_panes(audit, touch):
+    page = audit.page
+    initial_viewport = page.viewport_size
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    audit.configure('command-modal', False)
+    stats = 'cuiGallery.exports.gallery_command_palette_stats(2)'
+    confirmations = page.evaluate(stats)
+
+    def first_layout(side_by_side, update, dialog=False):
+        # Dimensions are not reflected in the mirror attributes. Observe its
+        # synchronous update and read the C semantics from that same frame.
+        page.evaluate(f'''([sideBySide,dialog])=>{{
+            window.commandPaneLayout=null;
+            const observer=new MutationObserver(()=>{{
+                const nodes=({SNAPSHOT})();
+                if(dialog && !nodes.some(node=>node.f[0]===17))return;
+                const row=nodes.find(node=>node.f[0]===14 && node.name==='Switch workspace');
+                const list=nodes.find(node=>node.f[0]===13);
+                const details=nodes.find(node=>node.f[0]===9 && node.name==='Workspace details');
+                if(!row||!list||!details)return;
+                const beside=details.f[1]>list.f[1]+list.f[3];
+                if(beside!==sideBySide)return;
+                window.commandPaneLayout={{row:row.f,list:list.f,details:details.f}};
+                observer.disconnect();
+            }});
+            observer.observe(document.querySelector('#accessible'),
+                             {{attributes:true,childList:true,subtree:true}});
+        }}''', [side_by_side, dialog])
+        update()
+        page.wait_for_function('window.commandPaneLayout !== null')
+        return page.evaluate('window.commandPaneLayout')
+
+    wide = first_layout(True, lambda: audit.configure('command-details', True))
+    drawn_label(audit, 'Workspace details')
+    if not touch:
+        snippet = page.locator('#snippet').inner_text()
+        assert 'cui_responsive_panes' in snippet
+        compile_usage(snippet)
+    narrow = first_layout(False, lambda: page.set_viewport_size({'width': 390, 'height': 844}))
+    assert narrow['row'][4] > 1.2 * wide['row'][4], (wide, narrow)
+    assert narrow['details'][2] >= narrow['list'][2] + narrow['list'][4], narrow
+    # The List owns the inner geometry and the details card owns its outer box.
+    list_inset = narrow['list'][1] - narrow['details'][1]
+    assert 0 <= list_inset <= 2, narrow
+    assert abs(narrow['details'][3] - narrow['list'][3] - 2 * list_inset) < 1, narrow
+    assert page.evaluate(stats) == confirmations
+    press(audit, audit.target('Switch workspace', 14), touch, rx=.85)
+    page.wait_for_function(f'({stats})==={confirmations + 1}')
+    restored = first_layout(True, lambda: page.set_viewport_size({'width': 1280, 'height': 900}))
+    assert restored['row'][3:5] == wide['row'][3:5], (wide, restored)
+    assert page.evaluate(stats) == confirmations + 1
+    audit.configure('command-modal', True)
+    trigger = audit.target('Open command palette', 1)
+    opened = first_layout(True, lambda: press(audit, trigger, touch), dialog=True)
+    dialog = audit.target('Command palette', 17)
+    assert opened['row'][4] == wide['row'][4], (wide, opened)
+    assert opened['details'][1] + opened['details'][3] < dialog['f'][1] + dialog['f'][3], opened
+    page.keyboard.press('Escape')
+    page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(8)===0')
+    audit.configure('command-details', False)
+    audit.configure('command-modal', False)
+    page.set_viewport_size(initial_viewport)
 
 
 def tabs_accessibility(audit):
@@ -835,7 +900,8 @@ def main():
                         command(audit, touch)
                         assert not audit.errors, audit.errors
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                        print(f'PASS scoped Command hints and hosted actions touch={touch}', flush=True)
+                        print(f'PASS Command hints, hosted actions and responsive panes touch={touch}',
+                              flush=True)
                         audit.page.context.close()
                         continue
                     if not args.tabs_only:

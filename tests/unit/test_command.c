@@ -4,6 +4,7 @@
 #include "cui/cui_components.h"
 #include "cui/cui_dialog_composition.h"
 #include "cui/cui_responsive.h"
+#include "cui/cui_responsive_panes.h"
 #include "cui/cui_surface.h"
 #endif
 #include <assert.h>
@@ -588,6 +589,95 @@ static void test_grow_custom_measure(void) {
     cui_destroy(ui);
 }
 
+typedef struct {
+    cui_command_state state;
+    cui_command_entry entry;
+    cui_command_options options;
+    cui_theme theme;
+    float measured_width;
+    unsigned rendered;
+} responsive_palette;
+
+static void responsive_results(cui_context *ui, float width, void *user) {
+    responsive_palette *fixture = user;
+    assert(fixture->rendered++ == 0 && width > 0);
+    assert(cui_command(ui, 42, &fixture->theme, &fixture->state, &fixture->entry, 1,
+                       fixture->options));
+}
+
+static void responsive_details(cui_context *ui, float width, void *user) {
+    responsive_palette *fixture = user;
+    assert(fixture->rendered++ == 1 && width > 0);
+    cui_begin_box(ui, 44, (cui_box){.width = -1, .height = 40});
+    cui_end_box(ui);
+}
+
+static void test_responsive_panes_measure_current_width(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    char buffer[32] = {0};
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_row row_storage[4];
+    responsive_palette fixture = {.theme = cui_theme_light(), .options = cui_command_default()};
+    fixture.options.width = -1;
+    fixture.options.searchable = false;
+    fixture.options.on_confirm = confirm;
+    fixture.options.user = order;
+    fixture.entry = (cui_command_entry){.kind = CUI_COMMAND_ITEM,
+                                        .item = {.label = cui_string("Wrapped entry"),
+                                                 .measure = measure_width,
+                                                 .content_user = &fixture.measured_width}};
+    const cui_responsive_pane panes[] = {{45, {160, 1}, responsive_results, &fixture},
+                                         {46, {180, 0}, responsive_details, &fixture}};
+    const cui_id row_id = cui_command_row_id(42, (cui_command_index){0, 0});
+    assert(ui && edit && cui_command_init(&fixture.state, row_storage, 4, edit));
+    assert(!cui_responsive_panes(ui, 41, 500, 12, panes, 2));
+    order_count = 0;
+    const float widths[] = {720, 420, 352, 351, 6, 351, 720};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        const float width = widths[i];
+        const bool beside = width >= 352;
+        const float palette_width = beside ? width - 192 : width;
+        fixture.rendered = 0;
+        fixture.measured_width = -1;
+        assert(cui_begin_frame(ui, 740, 400, .016f));
+        cui_responsive_pane invalid[] = {panes[0], panes[1]};
+        invalid[1].id = invalid[0].id;
+        assert(!cui_responsive_panes(ui, 41, width, 12, invalid, 2));
+        invalid[1] = panes[1];
+        invalid[1].width.grow = NAN;
+        assert(!cui_responsive_panes(ui, 41, width, 12, invalid, 2));
+        assert(!fixture.rendered && cui_last_error(ui) == CUI_OK);
+        assert(cui_responsive_panes(ui, 41, width, 12, panes, 2));
+        assert(fixture.rendered == 2);
+        (void)cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && !cui_needs_redraw(ui) && !order_count);
+        cui_rect palette = cui_bounds(ui, 42), details = cui_bounds(ui, 44);
+        cui_rect item = cui_bounds(ui, row_id);
+        assert(palette.w == palette_width && item.w == fixture.measured_width);
+        assert(row_storage[0].height == (palette_width < 320 ? 60 : 32));
+        if (width == 6)
+            assert(item.w == 0);
+        else
+            assert(item.h == row_storage[0].height && semantic(ui, row_id));
+        if (beside)
+            assert(details.x == palette.x + palette.w + 12 && details.y == palette.y);
+        else
+            assert(details.x == palette.x && details.y == palette.y + palette.h + 12);
+    }
+    const cui_rect row = cui_bounds(ui, row_id);
+    cui_event tap = {.type = CUI_EVENT_POINTER_DOWN, .x = row.x + 10, .y = row.y + row.h / 2};
+    assert(cui_queue_event(ui, tap));
+    tap.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, tap));
+    fixture.rendered = 0;
+    assert(cui_begin_frame(ui, 740, 400, .016f));
+    assert(cui_responsive_panes(ui, 41, 720, 12, panes, 2));
+    assert(order_count == 1 && order[0] == 4);
+    (void)cui_end_frame(ui);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static float measure_short_row(float width, float font, void *user) {
     (void)font;
     *(float *)user = width;
@@ -1121,6 +1211,7 @@ int main(void) {
     test_panel_width();
     test_grow_panel_width();
     test_grow_custom_measure();
+    test_responsive_panes_measure_current_width();
     test_short_custom_row_matches_measurement();
     test_custom_height_reflow_keeps_visible_selection();
     test_custom_height_with_later_sibling(false);

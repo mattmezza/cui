@@ -37,17 +37,32 @@ static cui_bridge_node row(cui_bridge_app *app, cui_bridge_node table, const cha
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node review, caption;
-    bool reviewed;
+    cui_bridge_node review, approve, caption;
+    bool reviewed, approved;
 } review_actions;
 
 static cui_bridge_status handle_actions(void *user) {
     review_actions *actions = user;
-    cui_bridge_event event;
+    cui_bridge_notification_v1 notice;
+    char text[64];
+    uint32_t required;
     cui_bridge_status status;
-    while ((status = cui_bridge_poll_event(actions->app, &event)) == CUI_BRIDGE_OK) {
-        if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == actions->review.slot &&
-            event.node.generation == actions->review.generation) {
+    while ((status = cui_bridge_poll_value_notification_v1(
+                actions->app, sizeof notice, CUI_BRIDGE_VALUE_MENU_COMMAND_V1, &notice, text,
+                sizeof text, &required)) == CUI_BRIDGE_OK) {
+        if (notice.node.slot != actions->review.slot ||
+            notice.node.generation != actions->review.generation)
+            continue;
+        if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) {
+            const cui_bridge_node item = notice.payload.menu_command.command;
+            actions->approved = item.slot == actions->approve.slot &&
+                                item.generation == actions->approve.generation;
+            status =
+                cui_bridge_set_text(actions->app, actions->caption,
+                                    actions->approved ? "Draft approved" : "Changes requested");
+            if (status != CUI_BRIDGE_OK)
+                return status;
+        } else if (notice.legacy.type == CUI_BRIDGE_EVENT_CLICK) {
             status = cui_bridge_set_text(actions->app, actions->caption, "Review queued");
             if (status != CUI_BRIDGE_OK)
                 return status;
@@ -150,9 +165,12 @@ int main(int argc, char **argv) {
     (void)child(app, summary_content, CUI_BRIDGE_LABEL, "summary-label", "1 of 3 files approved");
 
     cui_bridge_node review =
-        child(app, summary_content, CUI_BRIDGE_BUTTON, "review", "Review files");
+        child(app, summary_content, CUI_BRIDGE_DROPDOWN_BUTTON, "review", "Review files");
     require(cui_bridge_set_design_size(app, review, CUI_BRIDGE_SIZE_XS));
-    review_actions actions = {.app = app, .review = review, .caption = caption};
+    require(cui_bridge_set_visual_size(app, review, 132, 0));
+    const cui_bridge_node approve = child(app, review, CUI_BRIDGE_ITEM, "approve", "Approve draft");
+    (void)child(app, review, CUI_BRIDGE_ITEM, "changes", "Request changes");
+    review_actions actions = {.app = app, .review = review, .approve = approve, .caption = caption};
     if (font)
         status = cui_bridge_run(app, handle_actions, &actions);
     else {
@@ -164,7 +182,7 @@ int main(int argc, char **argv) {
         require(cui_bridge_node_bounds(app, message, &merged));
         require(cui_bridge_node_bounds(app, summary_content, &content));
         require(cui_bridge_node_bounds(app, caption, &footnote));
-        require(cui_bridge_node_bounds(app, review, &button));
+        require(cui_bridge_dropdown_part_bounds(app, review, 0, &button));
         if (bounds.height != 40 || merged.width != 480 || content.width != 460 ||
             footnote.y < merged.y + merged.height || button.width <= 0 ||
             button.x + button.width > content.x + content.width)
@@ -176,6 +194,24 @@ int main(int argc, char **argv) {
             require(cui_bridge_step(app, .016f));
             status = handle_actions(&actions);
             if (status == CUI_BRIDGE_OK && !actions.reviewed)
+                status = CUI_BRIDGE_INVALID_STATE;
+        }
+        if (status == CUI_BRIDGE_OK) {
+            require(cui_bridge_dropdown_part_bounds(app, review, 1, &button));
+            float x = button.x + button.width / 2, y = button.y + button.height / 2;
+            require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
+            require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
+            require(cui_bridge_step(app, .016f));
+            require(cui_bridge_node_bounds(app, approve, &button));
+            if (button.width <= 0 || button.height <= 0)
+                require(CUI_BRIDGE_INVALID_STATE);
+            x = button.x + button.width / 2;
+            y = button.y + button.height / 2;
+            require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
+            require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
+            require(cui_bridge_step(app, .016f));
+            status = handle_actions(&actions);
+            if (status == CUI_BRIDGE_OK && !actions.approved)
                 status = CUI_BRIDGE_INVALID_STATE;
         }
     }

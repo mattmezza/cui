@@ -1662,6 +1662,9 @@ label. See `docs/TABLE.md#compose-a-heading-or-body-cell`.
 For interactive children use `cui_bridge_table_cell_live_content_create_v1`.
 Create supported in-flow controls in the Row and poll each child's normal
 events. A cell accepts one slot. See `docs/TABLE.md#put-live-controls-in-a-cell`.
+Retained C also accepts Select, Combobox, Menu and DropdownButton with Item
+children. Poll ordinary selection, query or command records. Moving a cell's
+Scrollable retires open menus. See `docs/TABLE.md#put-a-choice-menu-in-a-retained-table-cell`.
 
 Use `cui_bridge_table_section_create_v1` and
 `cui_bridge_table_caption_create_v1` to make a grouped retained Table with a

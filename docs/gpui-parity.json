@@ -13063,7 +13063,7 @@
         "Real themed rows/cells, static header/body/footer sections, captions and validated spans plus associated data-table behavior tested. Exhaustive alignment/sizing/style composition and complete upstream scope remain pending.",
         "Named and indexed Table parts, semantic column spans, cell-level paint and physical insets, and all 14 design row/cell sizes are tested. Immediate child typography remains host-owned. Dedicated Table palette tokens, per-cell flex refinements and expanded retained composition remain open. See TABLE_BEHAVIOR.md.",
         "Static Table is passive in the frozen scope. Interactive selection, sorting, column management and intrinsic keyboard navigation belong to DataTable.",
-        "Retained C supports fixed widths, weighted growth, bounded column spans, and copied paints and insets on cell Items. Retained C also supports inert heading and body cell composition with caller-supplied accessible names. Retained C supports explicit Header, Body and Footer groups and a text-only caption below the grid. Immediate and retained C support part paint. Retained C accepts a scoped set of live in-flow controls in cells. Popup children, nested viewports and physical assistive-technology acceptance remain open."
+        "Retained C supports fixed widths, weighted growth, bounded column spans, and copied paints and insets on cell Items. Retained C also supports inert heading and body cell composition with caller-supplied accessible names. Retained C supports explicit Header, Body and Footer groups and a text-only caption below the grid. Immediate and retained C support part paint. Retained C accepts a scoped set of live controls in cells, including Select, Combobox, Menu and DropdownButton. Calendar and palette children, nested viewports and physical assistive-technology acceptance remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -13111,6 +13111,16 @@
             "bindings/bridge/examples/table_summary.c"
           ],
           "scope": "Static head and body cells offer one live retained content Row. The cell keeps its name, indices and span. Headless tests verify standard Button, Checkbox and Input events, nested child ancestry, omission at the cell clip and focus and label fallback. The browser footer shows immediate C Button composition with touch and directed accessibility activation."
+        },
+        {
+          "name": "choice popups in retained C cells",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_table_row_style.c",
+            "bindings/bridge/examples/table_summary.c",
+            "docs/TABLE.md"
+          ],
+          "scope": "Retained C clips the triggers for Select, Combobox, Menu and DropdownButton to their cell and opens nonmodal popups outside it. Tests cover ordinary typed query, selection and command records, independent Click, Escape and outside focus, retirement on scroll or resize, and rejection of stale queued selection. The C review queue uses a split Button and typed menu commands in its footer."
         },
         {
           "name": "independent cell edge styles",

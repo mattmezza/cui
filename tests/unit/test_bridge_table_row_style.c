@@ -627,11 +627,14 @@ static void table_key(cui_bridge_app *app, cui_bridge_key key) {
     assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, key, 0, 0) == CUI_BRIDGE_OK);
 }
 
-static void table_pointer(cui_bridge_app *app, cui_bridge_node target) {
-    const cui_bridge_rect rect = bounds(app, target);
-    const float x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+static void table_pointer_at(cui_bridge_app *app, float x, float y) {
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+}
+
+static void table_pointer(cui_bridge_app *app, cui_bridge_node target) {
+    const cui_bridge_rect rect = bounds(app, target);
+    table_pointer_at(app, rect.x + rect.width / 2, rect.y + rect.height / 2);
 }
 
 static cui_bridge_status table_notice(cui_bridge_app *app, cui_bridge_notification_v1 *notice) {
@@ -680,7 +683,7 @@ static void check_live_cells(cui_bridge_app *app, cui_bridge_node root) {
            CUI_BRIDGE_OK);
     assert(cui_bridge_table_cell_content_create_v1(app, cell, "inert-duplicate", &extra) ==
            CUI_BRIDGE_INVALID_STATE);
-    assert(cui_bridge_node_create(app, slot, CUI_BRIDGE_SELECT, "unsupported-popup", &extra) ==
+    assert(cui_bridge_node_create(app, slot, CUI_BRIDGE_DATE_PICKER, "unsupported-popup", &extra) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(extra.slot == unchanged.slot && extra.generation == unchanged.generation);
     step(app);
@@ -780,6 +783,192 @@ static void check_live_cells(cui_bridge_app *app, cui_bridge_node root) {
     assert(cui_bridge_set_disabled(app, checkbox, 0) == CUI_BRIDGE_STALE_HANDLE);
     assert(table_notice(app, &notice) == CUI_BRIDGE_EMPTY);
     assert(cui_bridge_node_remove(app, table) == CUI_BRIDGE_OK);
+}
+
+static void check_live_cell_choice(cui_bridge_app *app, cui_bridge_node root,
+                                   cui_bridge_kind kind) {
+    const bool split = kind == CUI_BRIDGE_DROPDOWN_BUTTON;
+    const bool combo = kind == CUI_BRIDGE_COMBOBOX;
+    const bool command = split || kind == CUI_BRIDGE_MENU;
+    cui_bridge_node outside =
+        create(app, root, CUI_BRIDGE_BUTTON, "other-action", "View all files");
+    cui_bridge_node pane = create(app, root, CUI_BRIDGE_SCROLLABLE, "choice-pane", NULL);
+    assert(cui_bridge_set_visual_size(app, pane, 268, 60) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, pane, 268, 480) == CUI_BRIDGE_OK);
+    cui_bridge_node table = create(app, pane, CUI_BRIDGE_TABLE, "choice-table", NULL);
+    assert(cui_bridge_set_visual_size(app, table, 115, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, table, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    cui_bridge_node row = create(app, table, CUI_BRIDGE_ITEM, "choice-row", NULL);
+    cui_bridge_node cell = create(app, row, CUI_BRIDGE_ITEM, "choice-cell", "Review status");
+    cui_bridge_node content;
+    assert(cui_bridge_table_cell_live_content_create_v1(app, cell, "choices", &content) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node wrap = create(app, content, CUI_BRIDGE_COLUMN, "choice-column", NULL);
+    cui_bridge_node control = create(app, wrap, kind, "review", combo ? "" : "Review");
+    assert(cui_bridge_set_detail_text(app, control, "Choose status") ==
+           (kind == CUI_BRIDGE_MENU ? CUI_BRIDGE_INVALID_STATE : CUI_BRIDGE_OK));
+    assert(cui_bridge_set_design_size(app, control, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, control, 220, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node draft = create(app, control, CUI_BRIDGE_ITEM, "draft", "Draft");
+    cui_bridge_node approved = create(app, control, CUI_BRIDGE_ITEM, "approved", "Approved");
+    cui_bridge_node rejected = {0};
+    assert(cui_bridge_node_create(app, approved, CUI_BRIDGE_BUTTON, "item-action", &rejected) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, control, CUI_BRIDGE_LABEL, "choice-label", &rejected) ==
+           CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    step(app);
+    cui_bridge_node_record *record = bridge_node(app, control);
+    cui_overlay *popup = bridge_popup_overlay(record);
+    const cui_id trigger = bridge_popup_trigger(record);
+    const cui_rect trigger_box = cui_bounds(app->ui, trigger);
+    const cui_bridge_rect cell_box = bounds(app, cell);
+    const cui_bridge_rect control_box = bounds(app, control);
+    assert(cui_semantic_parent(app->ui, trigger) == semantic(app, cell)->id);
+    assert(control_box.width > 0 && control_box.width < 220 &&
+           control_box.x + control_box.width <= cell_box.x + cell_box.width);
+    assert(trigger_box.w > 0 && trigger_box.h > 0);
+    const float x = trigger_box.x + trigger_box.w / 2, y = trigger_box.y + trigger_box.h / 2;
+    table_pointer_at(app, x, y);
+    step(app);
+    assert(popup->open && !popup->modal && popup->bounds.w + .01f >= control_box.width);
+    table_key(app, CUI_BRIDGE_KEY_ESCAPE);
+    step(app);
+    assert(!popup->open && cui_focused(app->ui) == trigger);
+
+    /* The split primary action and the unrelated Button keep ordinary Click. */
+    if (split) {
+        table_pointer_at(app, x, y);
+        step(app);
+        cui_bridge_rect action;
+        assert(cui_bridge_dropdown_part_bounds(app, control, 0, &action) == CUI_BRIDGE_OK);
+        table_pointer_at(app, action.x + action.width / 2, action.y + action.height / 2);
+        step(app);
+        assert_table_notice(app, control, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+        assert(!popup->open);
+    }
+    table_pointer_at(app, x, y);
+    step(app);
+    assert(popup->open);
+    table_pointer(app, outside);
+    step(app);
+    assert_table_notice(app, outside, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    assert(!popup->open && cui_focused(app->ui) == bridge_node(app, outside)->id);
+
+    table_pointer_at(app, x, y);
+    step(app);
+    if (combo) {
+        assert(cui_bridge_queue_text(app, "App") == CUI_BRIDGE_OK);
+        step(app);
+    }
+    cui_bridge_notification_v1 notice;
+    char text[32];
+    uint32_t required;
+    const uint32_t mask = CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
+                          CUI_BRIDGE_VALUE_COMBOBOX_V1;
+    if (combo) {
+        assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, text,
+                                                     sizeof text, &required) == CUI_BRIDGE_OK);
+        assert(notice.node.slot == control.slot &&
+               notice.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
+               notice.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_QUERY_V1 &&
+               !strcmp(text, "App"));
+    }
+    assert(popup->open);
+    const cui_bridge_rect option = bounds(app, approved);
+    assert(option.width > 0 && option.height > 0 &&
+           option.y + option.height / 2 >= cell_box.y + cell_box.height);
+    if (!combo) {
+        const cui_bridge_rect viewport = bounds(app, pane);
+        assert(option.y + option.height / 2 > viewport.y + viewport.height);
+    }
+    table_pointer(app, approved);
+    step(app);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(notice.node.slot == control.slot && notice.legacy.selected.slot == approved.slot &&
+           notice.legacy.selected.generation == approved.generation);
+    if (command)
+        assert(notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+               notice.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND &&
+               notice.payload.menu_command.command.slot == approved.slot &&
+               notice.payload.menu_command.source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    else if (combo)
+        assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
+               notice.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1);
+    else
+        assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION);
+    assert(!popup->open && cui_focused(app->ui) == trigger);
+    assert(table_notice(app, &notice) == CUI_BRIDGE_EMPTY);
+
+    if (kind == CUI_BRIDGE_MENU) {
+        table_key(app, CUI_BRIDGE_KEY_ENTER);
+        step(app);
+        assert(popup->open);
+        table_key(app, CUI_BRIDGE_KEY_ENTER);
+        step(app);
+        assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, text,
+                                                     sizeof text, &required) == CUI_BRIDGE_OK);
+        assert(notice.node.slot == control.slot &&
+               notice.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND &&
+               notice.payload.menu_command.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+        assert(!popup->open && cui_focused(app->ui) == trigger);
+        assert(table_notice(app, &notice) == CUI_BRIDGE_EMPTY);
+    }
+
+    if (kind == CUI_BRIDGE_SELECT) {
+        const cui_id draft_id = bridge_node(app, draft)->id;
+        table_key(app, CUI_BRIDGE_KEY_ENTER);
+        step(app);
+        assert(popup->open);
+        const cui_bridge_rect viewport = bounds(app, pane);
+        assert(cui_bridge_queue_scroll(app, viewport.x + 190, viewport.y + 15, 0, -5) ==
+               CUI_BRIDGE_OK);
+        assert(cui_queue_accessibility_action(app->ui, draft_id, CUI_ACCESSIBILITY_ACTIVATE));
+        step(app);
+        assert(!popup->open && !semantic(app, control));
+        assert(!cui_accessibility_action_supported(app->ui, draft_id, CUI_ACCESSIBILITY_ACTIVATE));
+        assert(table_notice(app, &notice) == CUI_BRIDGE_OK && notice.node.slot == pane.slot);
+        assert(table_notice(app, &notice) == CUI_BRIDGE_EMPTY);
+        cui_bridge_node selected;
+        assert(cui_bridge_get_selected(app, control, &selected) == CUI_BRIDGE_OK &&
+               selected.slot == approved.slot);
+
+        assert(cui_bridge_queue_scroll(app, viewport.x + 190, viewport.y + 15, 0, 5) ==
+               CUI_BRIDGE_OK);
+        step(app);
+        assert(table_notice(app, &notice) == CUI_BRIDGE_OK && notice.node.slot == pane.slot);
+        step(app);
+        assert(semantic(app, control) && !popup->open);
+        table_pointer_at(app, x, y);
+        step(app);
+        assert(popup->open);
+        assert(cui_queue_accessibility_action(app->ui, draft_id, CUI_ACCESSIBILITY_ACTIVATE));
+        assert(cui_bridge_set_visual_size(app, table, 190, 0) == CUI_BRIDGE_OK);
+        step(app);
+        assert(!popup->open && table_notice(app, &notice) == CUI_BRIDGE_EMPTY);
+        step(app);
+        table_pointer_at(app, x, y);
+        step(app);
+        assert(popup->open);
+        assert(cui_queue_accessibility_action(app->ui, draft_id, CUI_ACCESSIBILITY_ACTIVATE));
+        assert(cui_bridge_set_disabled(app, control, 1) == CUI_BRIDGE_OK);
+        step(app);
+        assert(!popup->open && table_notice(app, &notice) == CUI_BRIDGE_EMPTY &&
+               semantic(app, control)->disabled);
+    }
+    const cui_id retired_item = bridge_node(app, draft)->id;
+    if (split) {
+        table_pointer_at(app, x, y);
+        step(app);
+        assert(popup->open);
+        assert(cui_queue_accessibility_action(app->ui, retired_item, CUI_ACCESSIBILITY_ACTIVATE));
+    }
+    assert(cui_bridge_node_remove(app, pane) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, outside) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_accessibility_action_supported(app->ui, retired_item, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(table_notice(app, &notice) == CUI_BRIDGE_EMPTY);
 }
 
 static void check_proportional_grid(cui_bridge_app *app, cui_bridge_node root) {
@@ -1040,6 +1229,10 @@ int main(void) {
     assert(cui_bridge_table_set_row_style_v1(app, table, &style) == CUI_BRIDGE_STALE_HANDLE);
     check_sections(app, root);
     check_live_cells(app, root);
+    check_live_cell_choice(app, root, CUI_BRIDGE_SELECT);
+    check_live_cell_choice(app, root, CUI_BRIDGE_COMBOBOX);
+    check_live_cell_choice(app, root, CUI_BRIDGE_MENU);
+    check_live_cell_choice(app, root, CUI_BRIDGE_DROPDOWN_BUTTON);
     check_proportional_grid(app, root);
     cui_bridge_destroy(app);
 }

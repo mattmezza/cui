@@ -1275,7 +1275,7 @@
       },
       "omissions": [
         "Retained C sets copied header, body and alternate backgrounds and uses the shared size setter. The Rust generic size setter delegates to C. The language builders omit the new palette helpers, and Python, JS/TS and Go omit the added Table sizing.",
-        "Retained C exposes fixed and flexible column widths, independent heading and body alignment, spans, per-cell insets and paint, passive heading and body cell content, explicit Header/Body/Footer groups, captions and copied paint and inherited text color for individual parts. It also supports live in-flow controls in heading and body cells and proportional shared tracks with fit or minimum-preserving overflow. Dedicated language helpers remain open."
+        "Retained C exposes fixed and flexible column widths, independent heading and body alignment, spans, per-cell insets and paint, passive heading and body cell content, explicit Header/Body/Footer groups, captions and copied paint and inherited text color for individual parts. It also supports live controls in heading and body cells and proportional shared tracks with fit or minimum-preserving overflow. C live cells also admit Select, Combobox, Menu and DropdownButton with their ordinary typed events. The five language builders omit these Table cell authoring helpers."
       ]
     },
     {

@@ -378,6 +378,7 @@ struct cui_bridge_app {
     cui_id dialog_focus_restore;
     double presentation_wake_seconds;
     bool popover_anchor_requested, bounded_choice_open;
+    bool static_table_cell, static_table_cell_resized, scrollable_moved;
     const struct cui_settings_description_pane_internal *settings_description_pane;
     cui_button_group_surface_workspace *button_group_workspace;
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */

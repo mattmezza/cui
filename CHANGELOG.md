@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Table cells accept Select, Combobox, Menu and DropdownButton.
+  The review queue example exercises the split button's primary Click and
+  typed Item command. Scrolling or resizing a cell retires its open choice.
+
 - Pressing a nested Popover control drawn beyond its parent's panel no longer
   closes the parent or queues a false dismissal request in C. Escape still
   closes the child first and returns focus to its trigger.

@@ -1107,8 +1107,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_table_cell_content_create_v1(cui_bri
                                                                          cui_bridge_node *out_slot);
 /* Create a live retained Row in a static Table cell. One passive or live
  * slot is permitted. The passive display kinds, Button, Checkbox, Switch,
- * Toggle, Slider, Input, NumberInput and Rating may be placed in the slot
- * or nested Rows and Columns. Children own their ordinary events and values.
+ * Toggle, Slider, Input, NumberInput, Rating, Select, Combobox, Menu and
+ * DropdownButton may be placed in the slot or nested Rows and Columns.
+ * Choices take Item children and fit their triggers to the cell. Their
+ * nonmodal popups can extend beyond the cell and retire when the anchor
+ * becomes unavailable. Children own their ordinary events and values.
  * The cell keeps its name and grid coordinates. Fully clipped controls leave
  * the completed focus and accessibility snapshot. Ownership, fallback and
  * failure rules match the passive factory. */

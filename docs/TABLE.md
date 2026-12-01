@@ -297,10 +297,11 @@ cmake --build build --target bridge_table_summary_example
 ./build/bridge_table_summary_example --native third_party/inter/Inter-Regular.otf
 ```
 
-The first run checks geometry headlessly. The native command opens a review
-queue with mixed column widths, a custom header, alternating rows and a
-caption. Its Footer has a styled summary cell that spans the full width
-and contains a Badge, a Label and a live Review files Button.
+The first run checks geometry and both review actions headlessly. The native
+command opens a review queue with mixed column widths, a custom header,
+alternating rows and a caption. Its Footer has a styled summary cell that
+spans the full width and contains a Badge, a Label and a live Review files
+DropdownButton.
 [C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
 
 ### Compose a heading or body cell
@@ -349,20 +350,37 @@ require(cui_bridge_set_design_size(app, review, CUI_BRIDGE_SIZE_XS));
 ```
 
 After each step, poll the Button's activation by its own handle. The
-[review queue](../bindings/bridge/examples/table_summary.c) updates the
-caption after the Button receives a click. It also runs without a display
-and exercises the same action. The WASM Table preview shows the equivalent
-immediate C composition.
+WASM Table preview shows this composition in immediate C.
 
 The live slot accepts the display kinds listed above plus Button, Checkbox,
-Switch, Toggle, Slider, Input, NumberInput and Rating. The slot or its nested
-Rows and Columns lay out controls within the cell's padding and alignment.
+Switch, Toggle, Slider, Input, NumberInput, Rating, Select, Combobox, Menu
+and DropdownButton. The slot or its nested Rows and Columns lay out
+controls within the cell's padding and alignment.
 An Item supplies the cell name and any visible controls have their own
 names and focus stops. A control fully clipped by the cell leaves the
 completed focus and accessibility snapshot. Queued input uses the previous
 painted geometry, following the normal frame contract. Each cell accepts
-one live or passive slot. These helpers are available in C. Popups and
-nested viewports remain outside the retained cell contract.
+one live or passive slot. These helpers are available in C. Calendar and
+color pickers and nested viewports are outside the retained cell contract.
+
+### Put a choice menu in a retained Table cell
+
+Create Items directly under Select, Combobox, Menu or DropdownButton.
+Each trigger fits the available cell width. Its popup opens in the host,
+so an option can be picked beyond the cell or its enclosing scroll panel.
+Escape returns focus to the trigger and an outside press can still activate
+the control it hits. Disabling, removing or fully clipping the anchor
+retires the popup. A queued selection or command is discarded when an
+enclosing Scrollable moves or the cell changes size in that step. After
+layout settles, the control can reopen with its existing value.
+
+For a DropdownButton, poll the primary Click and opt into
+`CUI_BRIDGE_VALUE_MENU_COMMAND_V1` to receive the caret menu's typed Item
+command. Both records identify the DropdownButton. The table keeps its
+accessible cell name and grid position, and introduces no table selection.
+The [runnable review queue](../bindings/bridge/examples/table_summary.c)
+sets the caption to **Review queued** after a primary Click or **Draft
+approved** after a menu command. The headless invocation exercises both.
 
 ## Virtual DataTable
 

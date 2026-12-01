@@ -224,6 +224,21 @@ static cui_draw_list draw(cui_context *ui, cui_command_state *s, const cui_comma
     assert(cui_last_error(ui) == CUI_OK);
     return result;
 }
+static void expect_selected_option(cui_context *ui, cui_id palette, cui_id selected) {
+    size_t count, matches = 0;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        const cui_semantic *option = &nodes[i];
+        if (option->role == CUI_ROLE_OPTION &&
+            option->details.parent == cui_command_list_id(palette) && option->details.selected) {
+            assert(option->id == selected && !option->disabled);
+            assert(option->details.pos_in_set && option->details.set_size &&
+                   option->details.pointer_activatable);
+            ++matches;
+        }
+    }
+    assert(matches == (selected ? 1u : 0u));
+}
 static void test_separator_before_heading(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     assert(ui);
@@ -283,6 +298,9 @@ static void test_render(void) {
     o.on_confirm = confirm;
     o.user = order;
     draw(ui, &s, e, 3, o);
+    const cui_id first = cui_command_row_id(42, (cui_command_index){0, 0});
+    const cui_id last_id = cui_command_row_id(42, (cui_command_index){0, 2});
+    expect_selected_option(ui, 42, first);
     cui_rect input_bounds = cui_bounds(ui, cui_command_input_id(42));
     cui_rect input_view = cui_bounds(ui, cui_input_viewport_id(cui_command_input_id(42)));
     assert(fabsf(input_bounds.x - 37) < .01f && fabsf(input_view.x - input_bounds.x) < .01f);
@@ -294,6 +312,7 @@ static void test_render(void) {
     draw(ui, &s, e, 3, o);
     cui_command_index index;
     assert(cui_command_selected(&s, &index) && index.row == 2);
+    expect_selected_option(ui, 42, last_id);
     order_count = 0;
     event.key = CUI_KEY_ENTER;
     assert(cui_queue_event(ui, event));
@@ -302,6 +321,7 @@ static void test_render(void) {
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "Fir"}));
     draw(ui, &s, e, 3, o);
     assert(s.matched_count == 1);
+    expect_selected_option(ui, 42, first);
     assert(cui_edit_get_text(edit).length == 3);
     event.key = CUI_KEY_ESCAPE;
     assert(cui_queue_event(ui, event));
@@ -317,9 +337,11 @@ static void test_render(void) {
         ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = last.x + 10, .y = last.y + 10}));
     draw(ui, &s, e, 3, o);
     assert(cui_command_selected(&s, &index) && index.row == 2);
+    expect_selected_option(ui, 42, last_id);
     event.key = CUI_KEY_UP;
     assert(cui_queue_event(ui, event));
     draw(ui, &s, e, 3, o);
+    expect_selected_option(ui, 42, first);
     draw(ui, &s, e, 3, o);
     assert(cui_command_selected(&s, &index) && index.row == 0); /* stationary hover */
     order_count = 0;
@@ -336,6 +358,7 @@ static void test_render(void) {
     draw(ui, &s, e, 3, o);
     assert(order_count == 2);
     assert(cui_focused(ui) == cui_command_input_id(42));
+    expect_selected_option(ui, 42, last_id);
     o.searchable = false;
     draw(ui, &s, e, 3, o);
     cui_command_focus(ui, 42, o);
@@ -351,6 +374,7 @@ static void test_render(void) {
     assert(cui_queue_event(ui, event));
     draw(ui, &s, e, 3, o);
     assert(!cui_event_consumed(ui, 0));
+    expect_selected_option(ui, 42, 0);
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
@@ -1046,6 +1070,9 @@ static void test_virtual_geometry(void) {
     const cui_semantic *option = semantic(ui, cui_command_row_id(42, (cui_command_index){0, 0}));
     assert(option && option->role == CUI_ROLE_OPTION && option->checked);
     assert(!semantic(ui, cui_command_row_id(42, (cui_command_index){0, 49})));
+    assert(cui_command_select(&s, (cui_command_index){0, 49}, false, o));
+    draw(ui, &s, &e, 1, o);
+    expect_selected_option(ui, 42, 0);
     cui_rect viewport = cui_bounds(ui, cui_command_list_id(42));
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
                                            .x = viewport.x + 20,
@@ -1054,10 +1081,12 @@ static void test_virtual_geometry(void) {
                                            .scroll_precise = true}));
     draw(ui, &s, &e, 1, o);
     assert(fabsf(s.scroll.y - 45) < .01f && cui_event_consumed(ui, 0));
+    cui_command_clear_selection(&s);
     assert(cui_command_select(&s, (cui_command_index){0, 49}, true, o));
     draw(ui, &s, &e, 1, o);
     assert(s.scroll.y > 1800);
     assert(semantic(ui, cui_command_row_id(42, (cui_command_index){0, 49})));
+    expect_selected_option(ui, 42, cui_command_row_id(42, (cui_command_index){0, 49}));
     assert(!semantic(ui, cui_command_row_id(42, (cui_command_index){0, 0})));
     height = NAN;
     assert(cui_begin_frame(ui, 500, 400, .016f));

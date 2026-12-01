@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Command exposes its current submitted highlight as the selected result in
+  the WASM accessibility mirror and the optional Linux AccessKit adapter.
+
 - Command supports independently styled frame and result fills in immediate
   and retained C. Retained Command and its action Items accept shared shadow
   targets. The WASM gallery previews the gradient frame and selection.

@@ -806,6 +806,9 @@ Use `cui_bridge_command_set_highlight_v1` to reveal an app-suggested Item or
 clear with an empty handle. It is silent. Request `cui_bridge_command_request_focus_v1`
 when opening the palette. Focus applies after input and layout for that step.
 See `docs/COMMAND.md#set-the-highlight-and-focus-in-retained-c`.
+Command publishes the final highlight on its submitted Option after input.
+An offscreen virtual result is exposed once revealed. See
+`docs/COMMAND.md#expose-the-highlighted-result` for browser and Linux scope.
 Use `cui_command_with_backgrounds_v1` in a Draw V2 frame for palette and
 result brushes. The retained C setter copies one phase onto a Command or
 action Item. ROOT or MAIN shadows target the same boxes. The language

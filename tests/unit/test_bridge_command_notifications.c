@@ -1508,12 +1508,20 @@ static void owner_highlight_on_rebuilt_results(void) {
     payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "report"), CUI_BRIDGE_COMMAND_QUERY_V1, p.command,
             export, CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1, UINT32_MAX);
     selected_item(&p, publish);
+    const cui_id publish_id = bridge_node(app, publish)->id;
+    const cui_id export_id = bridge_node(app, export)->id;
+    const cui_semantic *selected = command_semantic(&p, publish_id);
+    const cui_semantic *other_option = command_semantic(&p, export_id);
+    assert(selected && selected->details.selected && selected->details.pos_in_set == 2 &&
+           selected->details.set_size == 2 && other_option && !other_option->details.selected);
     empty(&p);
 
     assert(cui_bridge_command_set_highlight_v1(app, p.command, (cui_bridge_node){0}) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     selected_item(&p, (cui_bridge_node){0});
+    assert(!command_semantic(&p, publish_id)->details.selected);
+    assert(!command_semantic(&p, export_id)->details.selected);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     selected_item(&p, (cui_bridge_node){0});
     assert(cui_bridge_command_set_highlight_v1(app, p.command, p.first) == CUI_BRIDGE_OK);
@@ -1524,6 +1532,8 @@ static void owner_highlight_on_rebuilt_results(void) {
     assert(cui_bridge_set_disabled(app, group, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     selected_item(&p, (cui_bridge_node){0});
+    assert(command_semantic(&p, export_id)->disabled &&
+           !command_semantic(&p, export_id)->details.selected);
     assert(cui_bridge_set_disabled(app, group, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_disabled(app, p.command, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_command_set_highlight_v1(app, p.command, publish) == CUI_BRIDGE_OK);

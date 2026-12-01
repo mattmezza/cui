@@ -98,6 +98,17 @@ keybinding presentation, and checked custom items still receive the source's
 trailing check. Application scope/keymap registration and platform-specific
 Action dispatch remain host responsibilities.
 
+### Expose the highlighted result
+
+The completed semantic snapshot marks the current submitted result
+`selected` after Command handles the frame's input and synchronous callbacks.
+Browser options expose the same value as `aria-selected`. Native Linux
+AccessKit supplies the selected state to AT-SPI. Moving the highlight leaves
+focus in the search field when the field owns keyboard navigation. Explicitly
+cleared highlights and results outside the submitted window leave all current
+options unselected. A requested reveal publishes the option when its row is
+submitted. [Native accessibility guide](NATIVE_ACCESSIBILITY.md#command-result-selection)
+
 ## Connect a palette to your app's actions
 
 Use `cui_command_with_actions_v1` with `cui/cui_command_events.h` if the

@@ -162,6 +162,15 @@ until the last activation/action/deactivation handler drops, then releases it on
 on that thread. Callers may destroy Core/window/wake userdata after public destroy
 returns. No process-lifetime tombstone pool or dangling frame strings are used.
 
+## Command result selection
+
+Command publishes the submitted result it currently highlights as a selected
+option in its list box. The private X11 AT-SPI test reads the initial selection,
+invokes Click on another result and observes selection move to that result.
+The typed activation carries accessibility input evidence and the palette
+returns focus to its query. Disabled results remain unselected.
+[Command guide](COMMAND.md#expose-the-highlighted-result)
+
 ## Numeric Slider actions
 
 Create the optional adapter with numeric mode enabled. Submit a typed Base or

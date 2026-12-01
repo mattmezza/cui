@@ -495,6 +495,14 @@ static void styled_cases(void) {
         styled_frame(&b, 0, true);
         styled_compare(&a, &b);
         assert(b.result.activation_count == 1 && b.confirmed.row == (redirect ? 2u : 1u));
+        size_t count, selected = 0;
+        const cui_semantic *nodes = cui_semantics(b.ui, &count);
+        for (size_t i = 0; i < count; ++i)
+            if (nodes[i].role == CUI_ROLE_OPTION && nodes[i].details.selected) {
+                assert(nodes[i].id == cui_command_row_id(90, b.confirmed));
+                ++selected;
+            }
+        assert(selected == 1);
         cui_component_event_metadata copied = b.events[b.calls - 1];
         assert(copied.source == CUI_COMPONENT_EVENT_SOURCE_POINTER &&
                (copied.flags & CUI_COMPONENT_EVENT_HAS_INDEX));

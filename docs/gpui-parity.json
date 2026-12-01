@@ -11807,11 +11807,13 @@
       "tests": [
         "tests/unit/test_command.c",
         "tests/unit/test_bridge_command_notifications.c",
-        "tests/web/test_choice_panel_width.py"
+        "tests/web/test_choice_panel_width.py",
+        "tests/integration/test_accessibility_native.c"
       ],
       "status": "tested",
       "platforms": {
         "headless": "tested_partial",
+        "linux_x11": "tested_partial",
         "wasm_browser": "tested_partial"
       },
       "limitations": [
@@ -11961,6 +11963,12 @@
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "tests/unit/test_bridge_command_notifications.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#style-the-frame-and-results"],
           "scope": "Immediate C snapshots the normal and disabled frame brushes and the normal, selected and disabled result brushes before callbacks. Retained C copies them per Command or action Item and uses existing ROOT and MAIN shadow targets. The WASM example verifies custom paint with pointer and touch. Frame corner and border refinement, search surface and full inherited typography remain open."
+        },
+        {
+          "name": "selected Command result semantics",
+          "status": "tested",
+          "evidence": ["tests/unit/test_command.c", "tests/unit/test_command_events.c", "tests/unit/test_bridge_command_notifications.c", "tests/integration/test_accessibility_native.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#expose-the-highlighted-result"],
+          "scope": "Immediate and retained C publish the final highlight on the submitted Option after interactions. Headless checks cover disabled and omitted rows, virtual reveal, retained Item identity, explicit clear and legacy callback retargeting. The WASM mirror publishes aria-selected. Private X11 AT-SPI verifies selected state and Click without changing the existing event contract. Active-descendant and physical screen-reader acceptance remain open."
         },
         {
           "name": "complete source layout and inherited styling parity",

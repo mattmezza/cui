@@ -259,6 +259,7 @@ def command(audit, touch):
     command_owner_lifetime(audit, touch)
     command_scoped_text(audit, touch)
     command_surface_style(audit, touch)
+    command_selection_semantics(audit, touch)
 
 
 def command_panes(audit, touch):
@@ -410,7 +411,7 @@ def command_surface_style(audit, touch):
             .map(i=>[1,2,3,4].map(f=>e.gallery_command(i,f)));
     }''')
     assert page.evaluate('cuiGallery.exports.gallery_draw_version()') == 2, audit.errors
-    highlighted = audit.target(role=14, predicate=lambda s: s['f'][6])['f'][1:5]
+    highlighted = audit.target(role=14, predicate=lambda s: s['f'][11])['f'][1:5]
     assert len(fills) == 2 and any(
         all(abs(a - b) < .5 for a, b in zip(box, highlighted)) for box in fills
     ), (fills, highlighted, audit.errors)
@@ -429,6 +430,43 @@ def command_surface_style(audit, touch):
     audit.configure('command-surface-style', False)
     assert page.evaluate('cuiGallery.exports.gallery_draw_version()') == 1
     assert audit.target('Open file', 14)['f'][1:5] == before
+
+
+def command_selection_semantics(audit, touch):
+    page = audit.page
+    mirror = page.locator('#accessible')
+    first = mirror.get_by_role('option', name='Open file', exact=True)
+    second = mirror.get_by_role('option', name='Save file', exact=True)
+    disabled = mirror.get_by_role('option', name='Disabled action', exact=True)
+    selected = mirror.locator('[role="option"][aria-selected="true"]')
+    expect(first).to_have_attribute('aria-selected', 'true')
+    press(audit, audit.target('Command palette', 6), touch)
+    page.keyboard.press('ArrowDown')
+    expect(second).to_have_attribute('aria-selected', 'true')
+    expect(first).to_have_attribute('aria-selected', 'false')
+    expect(disabled).to_have_attribute('aria-selected', 'false')
+    expect(selected).to_have_count(1)
+    assert audit.target('Command palette', 6)['f'][7] == 1
+
+    stats = 'cuiGallery.exports.gallery_command_palette_stats(2)'
+    confirms = page.evaluate(stats)
+    row = audit.target('Open file', 14)
+    if touch:
+        press(audit, row, True)
+        page.wait_for_function(f'({stats})==={confirms + 1}')
+    else:
+        point = audit.point(row, rx=.25)
+        page.mouse.move(point['x'], point['y'])
+    expect(first).to_have_attribute('aria-selected', 'true')
+    expect(second).to_have_attribute('aria-selected', 'false')
+    expect(selected).to_have_count(1)
+    assert page.evaluate(stats) == confirms + int(touch)
+
+    page.keyboard.type('sw')
+    expect(first).to_have_count(0)
+    match = mirror.get_by_role('option', name='Switch workspace', exact=True)
+    expect(match).to_have_attribute('aria-selected', 'true')
+    expect(selected).to_have_count(1)
 
 
 def tabs_accessibility(audit):

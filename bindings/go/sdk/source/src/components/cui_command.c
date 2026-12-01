@@ -87,6 +87,30 @@ static bool cui_command_pending_row_activation(cui_context *ui, cui_command_stat
     }
     return false;
 }
+
+static void cui_command_publish_selection(cui_context *ui, cui_id id, cui_id list,
+                                          const cui_command_state *state,
+                                          cui_command_row_identity_fn identity, size_t first,
+                                          size_t past_end) {
+    if (first == past_end || !cui_command_selected(state, NULL))
+        return;
+    const cui_command_row *selected = &state->rows[state->selected];
+    if (!selected->item || selected->item->disabled)
+        return;
+    const cui_id row =
+        identity ? identity(selected->item) : cui_command_row_id(id, selected->index);
+    const cui_semantic *nodes = cui_semantics(ui, NULL);
+    for (size_t i = past_end; i > first; --i) {
+        const cui_semantic *option = &nodes[i - 1];
+        if (option->id != row || option->role != CUI_ROLE_OPTION ||
+            option->details.parent != list || option->disabled)
+            continue;
+        cui_semantic_details details = option->details;
+        details.selected = true;
+        cui_set_semantic_details(ui, row, details);
+        break;
+    }
+}
 typedef struct {
     float font, line_height, heading_font, heading_line_height;
     bool inherited_size;
@@ -402,6 +426,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     bool list_open = unresolved_width
                          ? cui_scroll_private_begin_vertical_grow(ui, list, t, &s->scroll, scroll)
                          : cui_scrollable_begin(ui, list, t, &s->scroll, scroll);
+    size_t first_result = 0, past_results = 0;
     if (list_open) {
         (void)cui_set_semantic_role(ui, list, CUI_ROLE_LISTBOX);
         if (!s->row_count && !s->loading) {
@@ -450,6 +475,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         }
         cui_id hovered = 0;
         size_t position = 0;
+        (void)cui_semantics(ui, &first_result);
         for (size_t i = 0; i < s->row_count; ++i) {
             cui_command_row *r = &s->rows[i];
             if (r->item)
@@ -572,6 +598,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 cui_command_focus(ui, id, o);
             }
         }
+        (void)cui_semantics(ui, &past_results);
         s->hovered_row = policy.suppress_hover_highlight ? 0 : hovered;
         if (s->row_count) {
             cui_end_box(ui);
@@ -645,6 +672,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 }
             }
         }
+    /* Confirmation and late keyboard events can both change the final highlight. */
+    if (!o.disabled)
+        cui_command_publish_selection(ui, id, list, s, row_identity, first_result, past_results);
     cui_end_box(ui);
     cui_end_focus_scope(ui);
     return true;

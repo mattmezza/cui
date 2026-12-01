@@ -5,6 +5,7 @@
 #include "cui/cui_base_slider_model.h"
 #ifdef CUI_A11Y_TEST_CHOICES
 #include "cui/cui_choice.h"
+#include "cui/cui_command_events.h"
 #endif
 #include "cui/cui_sdl3.h"
 #include "cui_accessibility_test.h"
@@ -33,7 +34,7 @@ typedef struct {
 #ifdef CUI_A11Y_TEST_CHOICES
     cui_id selected_option, menu_command, selected_tab;
     cui_component_event_source command_source;
-    unsigned commands, primary_actions;
+    unsigned commands, primary_actions, palette_activations;
 #endif
 } report;
 typedef struct {
@@ -102,7 +103,8 @@ enum {
     DROPDOWN_COMMAND,
     TABS,
     TAB_FIRST,
-    TAB_SECOND
+    TAB_SECOND,
+    PALETTE
 };
 typedef struct {
     cui_choice_popup select, menu;
@@ -150,6 +152,32 @@ static void render_choices(cui_context *ui, choice_controls *choices, report *st
              (cui_tabs_options){.manual_activation = true}, NULL, NULL);
     cui_end_box(ui);
 }
+
+static void record_palette_activation(void *user, const cui_command_activation *event) {
+    report *state = user;
+    assert(event->value.section == 0 && event->value.row == 1);
+    assert(event->event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(event->event.flags & CUI_COMPONENT_EVENT_HAS_SOURCE);
+    ++state->palette_activations;
+}
+
+static void render_palette(cui_context *ui, cui_command_state *palette, report *state) {
+    static const cui_command_entry entries[] = {
+        {.item = {.label = {"Native open file", 16}}},
+        {.item = {.label = {"Native save file", 16}}},
+        {.item = {.label = {"Native unavailable action", 25}, .disabled = true}}};
+    const cui_theme theme = cui_theme_light();
+    cui_command_options options = cui_command_default();
+    options.width = 280;
+    options.max_height = 112;
+    options.label = cui_string("Native command palette");
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){20, 204, 280, 150});
+    cui_command_event_result result = cui_command_events(
+        ui, PALETTE, &theme, palette, entries, sizeof entries / sizeof *entries, options,
+        (cui_command_event_handler){.on_activate = record_palette_activation, .user = state});
+    assert(result.control);
+    cui_end_box(ui);
+}
 #endif
 
 static int provider(int commands, int output) {
@@ -182,6 +210,13 @@ static int provider(int commands, int output) {
     cui_choice_popup_init(&choices.select, 710);
     cui_choice_popup_init(&choices.menu, 711);
     cui_menu_tree_init(&choices.dropdown, 712);
+    char query_text[64] = {0};
+    cui_edit *query =
+        cui_edit_create((cui_edit_config){.buffer = query_text, .capacity = sizeof query_text});
+    cui_command_state palette;
+    cui_command_row results[3];
+    assert(query && cui_command_init(&palette, results, 3, query));
+    bool show_palette = false;
 #endif
     cui_slider_model_state_v1 slider;
     assert(cui_slider_model_state_init_v1(sizeof(slider), &slider));
@@ -192,6 +227,10 @@ static int provider(int commands, int output) {
     for (unsigned frame = 0; running && frame < 3000; ++frame) {
         char cmd;
         while (read(commands, &cmd, 1) == 1) {
+#ifdef CUI_A11Y_TEST_CHOICES
+            if (cmd == 'p')
+                show_palette = true;
+#endif
             if (cmd == 'h')
                 hold = true;
             if (cmd == 'q')
@@ -271,7 +310,10 @@ static int provider(int commands, int output) {
         assert(cui_set_semantic_text_value_v1(ui, DEPARTURE_MINUTE, cui_string("٣٠")));
         cui_core_ordered_publish(ui, DEPARTURE);
 #ifdef CUI_A11Y_TEST_CHOICES
-        render_choices(ui, &choices, &state);
+        if (show_palette)
+            render_palette(ui, &palette, &state);
+        else
+            render_choices(ui, &choices, &state);
 #endif
         cui_end_box(ui);
         cui_end_frame(ui);
@@ -291,6 +333,9 @@ static int provider(int commands, int output) {
     }
     assert(atomic_load(&probe.calls) >= 7 && state.pending == 1);
     cui_accessibility_destroy(bridge);
+#ifdef CUI_A11Y_TEST_CHOICES
+    cui_edit_destroy(query);
+#endif
     cui_destroy(ui);
     cui_sdl3_destroy(backend);
     SDL_Quit();
@@ -459,6 +504,33 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(state.focus == TAB_SECOND && state.selected_tab == TAB_SECOND);
     g_object_unref(tab);
 }
+
+static bool native_option_selected(AtspiAccessible *option) {
+    atspi_accessible_clear_cache_single(option);
+    AtspiStateSet *states = atspi_accessible_get_state_set(option);
+    assert(states);
+    bool selected = atspi_state_set_contains(states, ATSPI_STATE_SELECTED);
+    g_object_unref(states);
+    return selected;
+}
+
+static void test_command_palette(AtspiAccessible *desktop, int commands, int output) {
+    assert(write(commands, "p", 1) == 1);
+    AtspiAccessible *first = wait_for_choice(desktop, "Native open file");
+    AtspiAccessible *second = wait_for_choice(desktop, "Native save file");
+    AtspiAccessible *disabled = wait_for_choice(desktop, "Native unavailable action");
+    assert(native_option_selected(first) && !native_option_selected(second) &&
+           !native_option_selected(disabled));
+    click(second);
+    sleep_ms(150);
+    report state = latest(output);
+    assert(state.palette_activations == 1 && state.focus == cui_command_input_id(PALETTE));
+    assert(!native_option_selected(first) && native_option_selected(second) &&
+           !native_option_selected(disabled));
+    g_object_unref(disabled);
+    g_object_unref(second);
+    g_object_unref(first);
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -591,6 +663,7 @@ int main(int argc, char **argv) {
     g_object_unref(time);
 #ifdef CUI_A11Y_TEST_CHOICES
     test_choice_controls(desktop, output[0]);
+    test_command_palette(desktop, command[1], output[0]);
 #endif
     assert(write(command[1], "d", 1) == 1);
     sleep_ms(150);

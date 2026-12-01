@@ -51,6 +51,24 @@ rewrap can fix visible lines but cannot alone update surrounding height
 or agree with caret and scroll state. A global second input pass would
 change dispatch timing.
 
+## Core measurement slice
+
+A named fixed-height box can register an internal height measurement for
+its width after Clay finishes horizontal allocation. Vertical layout sees
+the measured height before propagating ancestor sizes or positioning later
+siblings. Registration copies a bounded measurement record to the frame
+arena. The seed height still defines the submitted tree before allocation.
+Returning zero or an invalid height fails the frame; a width of zero is
+valid and the measurement decides how to handle it.
+
+The private callback receives the copied record and the current width. It
+can measure text but cannot submit boxes, consume input, or dispatch events.
+Repeated layout passes at the same width reuse the resolved height. The
+initial primitive measures a single flow box. Textarea needs a subsequent
+projection step to keep its editable viewport, row paint, scrolling and IME
+position consistent. This slice introduces no public API or Textarea
+behavior change.
+
 ## Acceptance
 
 Use independently computed width and line-count oracles on an initial

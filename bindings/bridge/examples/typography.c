@@ -128,10 +128,38 @@ static void check_native(workspace *view, const char *regular, const char *alter
     verify(bounds(view, view->title).width == updated.width,
            "A rejected font replacement changed the active face.");
 
-    for (uint32_t family = 100; family < 163; ++family)
+    require(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_THIN,
+                                             0, 0, regular));
+    require(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE,
+                                             CUI_BRIDGE_FONT_WEIGHT_NORMAL, 1, 0, alternate));
+    cui_bridge_text_defaults_v2 weight = {
+        .struct_size = sizeof weight,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = HEADLINE_FACE,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_THIN,
+        .font_size = 24,
+        .line_height = 32};
+    require(cui_bridge_set_text_defaults_v2(view->app, view->header, &weight));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).width == initial.width, "Thin selected the wrong face.");
+    weight.fields |= CUI_BRIDGE_TEXT_DEFAULT_ITALIC;
+    weight.weight = CUI_BRIDGE_FONT_WEIGHT_NORMAL;
+    weight.italic = 1;
+    require(cui_bridge_set_text_defaults_v2(view->app, view->header, &weight));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).width == updated.width, "Italic selected the wrong face.");
+    weight.weight = CUI_BRIDGE_FONT_WEIGHT_COUNT;
+    verify(cui_bridge_set_text_defaults_v2(view->app, view->header, &weight) ==
+               CUI_BRIDGE_INVALID_ARGUMENT,
+           "An invalid weight was accepted.");
+    require(set_heading(view));
+
+    for (uint32_t family = 100; family < 161; ++family)
         require(cui_bridge_register_font_face_v1(view->app, family, CUI_BRIDGE_FONT_WEIGHT_BOLD, 0,
                                                  0, regular));
-    verify(cui_bridge_register_font_face_v1(view->app, 163, CUI_BRIDGE_FONT_WEIGHT_BOLD, 0, 0,
+    verify(cui_bridge_register_font_face_v1(view->app, 161, CUI_BRIDGE_FONT_WEIGHT_BOLD, 0, 0,
                                             regular) == CUI_BRIDGE_CAPACITY,
            "The retained font registry exceeded its limit.");
     require(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE,

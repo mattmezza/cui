@@ -225,12 +225,20 @@ static void register_matching_font_styles(cui_font *font, const char *path) {
      * CUI_FONT_PATH keeps regular fallback unless it names this known face. */
     if (!font || !path || strcmp(path, "/usr/share/fonts/noto/NotoSans-Regular.ttf"))
         return;
-    (void)cui_font_register_style(font, (cui_text_style){.weight = CUI_TEXT_WEIGHT_MEDIUM},
-                                  "/usr/share/fonts/noto/NotoSans-Medium.ttf");
-    (void)cui_font_register_style(font, (cui_text_style){.weight = CUI_TEXT_WEIGHT_SEMIBOLD},
-                                  "/usr/share/fonts/noto/NotoSans-SemiBold.ttf");
-    (void)cui_font_register_style(font, (cui_text_style){.weight = CUI_TEXT_WEIGHT_BOLD},
-                                  "/usr/share/fonts/noto/NotoSans-Bold.ttf");
+    static const struct {
+        cui_text_weight weight;
+        const char *path;
+    } weights[] = {{CUI_TEXT_WEIGHT_THIN, "/usr/share/fonts/noto/NotoSans-Thin.ttf"},
+                   {CUI_TEXT_WEIGHT_EXTRA_LIGHT, "/usr/share/fonts/noto/NotoSans-ExtraLight.ttf"},
+                   {CUI_TEXT_WEIGHT_LIGHT, "/usr/share/fonts/noto/NotoSans-Light.ttf"},
+                   {CUI_TEXT_WEIGHT_MEDIUM, "/usr/share/fonts/noto/NotoSans-Medium.ttf"},
+                   {CUI_TEXT_WEIGHT_SEMIBOLD, "/usr/share/fonts/noto/NotoSans-SemiBold.ttf"},
+                   {CUI_TEXT_WEIGHT_BOLD, "/usr/share/fonts/noto/NotoSans-Bold.ttf"},
+                   {CUI_TEXT_WEIGHT_EXTRA_BOLD, "/usr/share/fonts/noto/NotoSans-ExtraBold.ttf"},
+                   {CUI_TEXT_WEIGHT_BLACK, "/usr/share/fonts/noto/NotoSans-Black.ttf"}};
+    for (size_t i = 0; i < sizeof weights / sizeof *weights; ++i)
+        (void)cui_font_register_style(font, (cui_text_style){.weight = weights[i].weight},
+                                      weights[i].path);
     (void)cui_font_register_style(font, (cui_text_style){.italic = true},
                                   "/usr/share/fonts/noto/NotoSans-Italic.ttf");
     (void)cui_font_register_style(font, (cui_text_style){.monospace = true},

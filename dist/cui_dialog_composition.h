@@ -596,7 +596,8 @@ static void cui_dialog_callback(cui_dialog_frame *f, unsigned kind,
         cui_str text = kind == CUI_DIALOG_TITLE ? c->name : c->description;
         const cui_text_defaults_v2 type = f->resolved->typography;
         cui_text_style face = type.style;
-        if (kind == CUI_DIALOG_TITLE && face.weight < CUI_TEXT_WEIGHT_SEMIBOLD)
+        if (kind == CUI_DIALOG_TITLE &&
+            cui_text_weight_number(face.weight) < cui_text_weight_number(CUI_TEXT_WEIGHT_SEMIBOLD))
             face.weight = CUI_TEXT_WEIGHT_SEMIBOLD;
         float line_height =
             (type.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) ? type.line_height : s.font_size * 1.25f;

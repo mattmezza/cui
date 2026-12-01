@@ -495,6 +495,29 @@ static void fallback_fonts(cui_font *font, const char *regular, const char *bold
     }
 }
 #endif
+static void extended_weight(cui_font *font, cui_font *face) {
+    unsigned char pixels[CAPACITY], expected[W * H * 4];
+    const cui_color clear = {30, 32, 44, 255};
+    cui_render_v2_options o = options();
+    cui_draw_command_v2 c = {.kind = CUI_DRAW_TEXT, .payload.legacy = fixture(0)};
+    cui_draw_list_v2 l = list(&c, 1);
+    cui_software_v2_target t = {pixels, W, H, STRIDE, sizeof pixels, false};
+    cui_draw_command reference = c.payload.legacy;
+    reference.text_style = (cui_text_style){0};
+    reference_text(expected, face, &reference, &o, clear);
+    c.payload.legacy.text_style = (cui_text_style){.weight = CUI_TEXT_WEIGHT_BLACK};
+    assert(cui_font_set_style(font, c.payload.legacy.text_style, face));
+    memset(pixels, 0xa5, sizeof pixels);
+    allocator state = {.target = &t, .list = &l, .options = &o};
+    memcpy(state.before, pixels, sizeof pixels);
+    assert(cui_software_v2_paint_with_font(&t, &l, clear, &o, font, allocate, release, &state) ==
+           CUI_OK);
+    assert(!state.live && !state.used && !t.busy);
+    for (size_t y = 0; y < H; ++y)
+        assert(!memcmp(pixels + y * STRIDE, expected + y * ROW, ROW));
+    unchanged_padding(pixels);
+}
+
 static void real_fonts(cui_font *font, const char *regular, const char *bold) {
     unsigned char pixels[CAPACITY], expected[W * H * 4];
     cui_color clear = {31, 55, 91, 0};
@@ -656,6 +679,7 @@ int main(int argc, char **argv) {
     text_resource_aliases(font);
     mixed_frame(font, argv[1], argv[2]);
     real_fonts(font, argv[1], argv[2]);
+    extended_weight(font, bold);
 #ifdef CUI_TEXT_BIDI
     fallback_fonts(font, argv[1], argv[2]);
 #endif

@@ -255,6 +255,56 @@ def form_typography(page):
         page.locator('#form-large-type').uncheck()
 
 
+def typography_weights(page):
+    page.evaluate(r'''() => {
+        const prototype = CanvasRenderingContext2D.prototype;
+        const measure = prototype.measureText, paint = prototype.fillText;
+        window.weightProbe = {
+            measured: new Set(), painted: new Set(),
+            restore: () => {prototype.measureText = measure; prototype.fillText = paint}
+        };
+        function weight(context) {
+            const match = context.font.match(/(?:^|\s)([1-9]00)(?=\s)/);
+            if (match) return Number(match[1]);
+            return context.font.includes('bold') ? 700 : 400;
+        }
+        prototype.measureText = function(text) {
+            if (text.includes('WiiW')) weightProbe.measured.add(weight(this));
+            return measure.call(this, text);
+        };
+        prototype.fillText = function(text, ...args) {
+            if (text.includes('WiiW')) weightProbe.painted.add(weight(this));
+            return paint.call(this, text, ...args);
+        };
+    }''')
+    try:
+        page.evaluate('location.hash = "Theme"')
+        page.wait_for_function('cuiGallery.renderedComponent === "Theme"')
+        page.locator('#text-size').select_option('30')
+        for value, css, name in [(4, 100, 'THIN'), (5, 200, 'EXTRA_LIGHT'), (6, 300, 'LIGHT'),
+                                 (0, 400, 'NORMAL'), (1, 500, 'MEDIUM'), (2, 600, 'SEMIBOLD'),
+                                 (3, 700, 'BOLD'), (7, 800, 'EXTRA_BOLD'), (8, 900, 'BLACK')]:
+            page.locator('#text-weight').select_option(str(value))
+            page.locator('#snippet').filter(has_text='CUI_TEXT_WEIGHT_' + name).wait_for(state='attached')
+            command = page.evaluate('''() => {
+                const e = cuiGallery.exports;
+                const decoder = new TextDecoder();
+                for (let i = 0; i < e.gallery_count(); ++i) {
+                    if (e.gallery_command(i, 0) !== 2) continue;
+                    const text = decoder.decode(new Uint8Array(e.memory.buffer, e.gallery_command_text(i),
+                                                               e.gallery_command_length(i)));
+                    if (text === 'WiiW: Build with CUI') return e.gallery_command(i, 22);
+                }
+                return -1;
+            }''')
+            assert command == value, (value, css, command)
+            assert page.evaluate('(css) => weightProbe.measured.has(css) && weightProbe.painted.has(css)', css), (value, css)
+    finally:
+        page.evaluate('weightProbe.restore()')
+        page.locator('#text-size').select_option('24')
+        page.locator('#text-weight').select_option('0')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--chromium')
@@ -262,6 +312,7 @@ def main():
     parser.add_argument('--dialog-only', action='store_true')
     parser.add_argument('--sheet-only', action='store_true')
     parser.add_argument('--form-only', action='store_true')
+    parser.add_argument('--weights-only', action='store_true')
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
@@ -279,6 +330,11 @@ def main():
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/cui/')
             page.wait_for_function('window.cuiGallery?.catalog.components.length===78')
+            if args.weights_only:
+                typography_weights(page)
+                assert not errors, errors
+                print('PASS: nine gallery weights use matching Canvas measurement and paint')
+                return
             if args.sheet_only:
                 sheet_typography(page)
                 assert not errors, errors
@@ -362,7 +418,7 @@ def main():
             append_update()
             assert page.evaluate('cuiGallery.exports.gallery_text_view_motion_stat(3)')==1
             page.emulate_media(reduced_motion='no-preference')
-            story('Theme')
+            typography_weights(page)
             widths=[]
             page.evaluate("""()=>{const option=document.createElement('option');option.value='4294967295';option.textContent='Unknown family fallback';document.getElementById('text-family').append(option);}""")
             for family in (0,1,2,3,4294967295):

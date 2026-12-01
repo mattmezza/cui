@@ -2935,6 +2935,7 @@
       "api_symbols": [
         "cui_theme_light",
         "cui_theme_preset_get",
+        "cui_text_weight_number",
         "cui_theme_registry_import_v2",
         "cui_theme_host_update_v2",
         "cui_software_query_v2",
@@ -2949,7 +2950,7 @@
       ],
       "state_ownership": "Caller retains cui_theme value and any icon-loader user/backing storage.",
       "interaction": "cui_theme_icon_loader_fn resolves icon SVG; theme selection is an application event.",
-      "usage": "Choose or copy a preset and pass its address to styled controls. Invalidate after changing it. Use the initialized software or SDL_Renderer query and matching V2 submission for background values. Retained C can enable SDL Draw V2 or compose a borrowed list for a caller-owned renderer with a fresh support query. Retained C can copy Draw V2 Button backgrounds. General Canvas, SDL_GPU, Sokol and foreign Draw V2 access remain open.",
+      "usage": "Choose or copy a preset and pass its address to styled controls. Invalidate after changing it. Use the initialized software or SDL_Renderer query and matching V2 submission for background values. Retained C can enable SDL Draw V2 or compose a borrowed list for a caller-owned renderer with a fresh support query. Retained C can copy Draw V2 Button backgrounds. Use cui_text_weight_number to map a named C weight to its numeric value. General Canvas, SDL_GPU, Sokol and foreign Draw V2 access remain open.",
       "docs": [
         "docs/THEME_GUIDE.md",
         "docs/THEME_REGISTRY_GUIDE.md",
@@ -2969,6 +2970,7 @@
       "public_header": "include/cui/cui_theme.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
+        "include/cui/cui.h",
         "include/cui/cui_theme_registry.h",
         "include/cui/cui_background.h",
         "include/cui/cui_draw_v2.h",

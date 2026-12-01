@@ -181,7 +181,7 @@ static inline cui_error cui_cpu_v2_validate_ranges(const cui_draw_list_v2 *list,
                 (!context_available && (c->text_source.paragraph.data || c->text_color_count)) ||
                 !isfinite(c->font_size) || c->font_size <= 0 || c->font_size > 4096 ||
                 c->text_style.weight < CUI_TEXT_WEIGHT_NORMAL ||
-                c->text_style.weight > CUI_TEXT_WEIGHT_BOLD ||
+                c->text_style.weight >= CUI_TEXT_WEIGHT_COUNT ||
                 !isfinite(c->text_style.letter_spacing) ||
                 (c->text_style.letter_spacing != 0 && !tracking_available) ||
                 (cui_cpu_v2_has_exclusion(excluded, exclusion_count) &&

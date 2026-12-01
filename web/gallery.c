@@ -248,7 +248,8 @@ void gallery_typography_options(uint32_t family, float size, int weight, int ita
     typography_gradient = gradient != 0;
     typography_family = family;
     typography_size = isfinite(size) && size >= 8 && size <= 128 ? size : 24;
-    typography_weight = weight >= 0 && weight <= 3 ? weight : 0;
+    typography_weight =
+        weight >= 0 && weight < CUI_TEXT_WEIGHT_COUNT ? weight : CUI_TEXT_WEIGHT_NORMAL;
     typography_italic = italic != 0;
 }
 

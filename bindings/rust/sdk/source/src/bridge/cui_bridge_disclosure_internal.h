@@ -210,7 +210,7 @@ static bool bridge_disclosure_decode_heading(cui_context *ui,
             !bridge_disclosure_dimension(fabsf(style.letter_spacing)) ||
             (style.letter_spacing != 0 &&
              !(cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING)) ||
-            style.weight > CUI_TEXT_WEIGHT_BOLD || style.align > CUI_TEXT_ALIGN_RIGHT ||
+            style.weight >= CUI_TEXT_WEIGHT_COUNT || style.align > CUI_TEXT_ALIGN_RIGHT ||
             (style.text_flags & ~flags))
             return false;
         out->typography = (cui_typography_token){

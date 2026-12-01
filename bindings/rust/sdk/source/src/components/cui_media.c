@@ -460,7 +460,7 @@ static void cui_media_card_treatment(cui_context *ui, cui_id id, cui_rect b, cui
             }
 }
 static bool cui_media_metadata_style_valid(cui_text_style style, uint32_t capabilities) {
-    return style.weight >= CUI_TEXT_WEIGHT_NORMAL && style.weight <= CUI_TEXT_WEIGHT_BOLD &&
+    return style.weight >= CUI_TEXT_WEIGHT_NORMAL && style.weight < CUI_TEXT_WEIGHT_COUNT &&
            isfinite(style.letter_spacing) &&
            (!style.letter_spacing || (capabilities & CUI_TEXT_CAP_LETTER_SPACING));
 }

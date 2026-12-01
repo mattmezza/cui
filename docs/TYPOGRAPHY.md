@@ -1,8 +1,8 @@
 # Typography controls
 
 `cui_text_ex` combines a logical pixel font size, an optional logical line height,
-a color, and `cui_text_style`. Styles offer Normal, Medium, Semibold, and Bold
-weights, independent italic and monospace flags, and an explicit family ID.
+a color, and `cui_text_style`. Styles offer nine named weights from Thin to
+Black, independent italic and monospace flags, and an explicit family ID.
 Use `cui_text_line` for unwrapped text with the same controls. The basic
 `cui_text` API uses the default family's regular face and its measured height.
 Font size and line height are independent: use the selected face's actual font
@@ -31,6 +31,46 @@ registration, and wide/narrow composed tests. Use `cui_typography_text_painted`
 for [linear gradient glyph paint](TEXT_GRADIENT.md) on supported renderers.
 Tokens can carry cluster tracking on supported providers. Variable axes and
 arbitrary numeric weights remain open. [Tracking in tokens](TYPOGRAPHY_TOKENS.md#add-tracking-to-a-typography-role)
+
+## Choose a font weight
+
+| Standard weight | C constant |
+| --- | --- |
+| 100 Thin | `CUI_TEXT_WEIGHT_THIN` |
+| 200 Extra Light | `CUI_TEXT_WEIGHT_EXTRA_LIGHT` |
+| 300 Light | `CUI_TEXT_WEIGHT_LIGHT` |
+| 400 Regular | `CUI_TEXT_WEIGHT_NORMAL` |
+| 500 Medium | `CUI_TEXT_WEIGHT_MEDIUM` |
+| 600 Semibold | `CUI_TEXT_WEIGHT_SEMIBOLD` |
+| 700 Bold | `CUI_TEXT_WEIGHT_BOLD` |
+| 800 Extra Bold | `CUI_TEXT_WEIGHT_EXTRA_BOLD` |
+| 900 Black | `CUI_TEXT_WEIGHT_BLACK` |
+
+Use the named constant in `cui_text_style.weight`. The original enum IDs
+retain their meaning. Use `cui_text_weight_number` for numeric comparisons and
+CSS output. It returns zero for an invalid ID.
+
+```c
+/* During host setup, with the same font used by measurement and drawing. */
+cui_text_style display = {.family = 12, .weight = CUI_TEXT_WEIGHT_BLACK};
+bool loaded = cui_font_register_style(font, display, "fonts/Inter-Black.ttf");
+/* After a successful registration on an existing context, between frames. */
+if (loaded)
+    cui_text_metrics_changed(ui);
+/* During frame submission. */
+cui_text_ex(ui, cui_string("Workspace overview"), 32, theme.text, 38, display);
+```
+
+Native rendering selects the registered face for the requested family, weight,
+italic and monospace combination. Register actual font files for the variants
+your app uses. For a missing variant, CUI applies the existing family fallback
+chain. Retained C uses the matching `CUI_BRIDGE_FONT_WEIGHT_*` constants in
+`cui_bridge_set_text_defaults_v2` and `cui_bridge_register_font_face_v1`.
+Use a matching library build when requesting an added weight.
+
+The WASM Theme gallery uses the corresponding CSS weight for both measurement
+and paint. Its appearance follows the browser's available font faces.
+[Native face fallback](TEXT.md)
 
 ## Share size and color with a box
 

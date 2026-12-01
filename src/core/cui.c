@@ -467,7 +467,7 @@ static bool cui_core_active(cui_context *ui) {
     return true;
 }
 static bool cui_core_text_style_valid(cui_text_style style) {
-    return style.weight >= CUI_TEXT_WEIGHT_NORMAL && style.weight <= CUI_TEXT_WEIGHT_BOLD &&
+    return style.weight >= CUI_TEXT_WEIGHT_NORMAL && style.weight < CUI_TEXT_WEIGHT_COUNT &&
            isfinite(style.letter_spacing);
 }
 uint32_t cui_text_capabilities(const cui_context *ui) {
@@ -3275,7 +3275,7 @@ bool cui_set_text_defaults_v2(cui_context *ui, cui_text_defaults_v2 o) {
         ((o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) &&
          !(o.line_height >= 0 && o.line_height <= 65535)) ||
         ((o.fields & CUI_TEXT_DEFAULT_WEIGHT) &&
-         (o.style.weight < CUI_TEXT_WEIGHT_NORMAL || o.style.weight > CUI_TEXT_WEIGHT_BOLD)) ||
+         (o.style.weight < CUI_TEXT_WEIGHT_NORMAL || o.style.weight >= CUI_TEXT_WEIGHT_COUNT)) ||
         ((o.fields & CUI_TEXT_DEFAULT_LETTER_SPACING) &&
          (!isfinite(o.style.letter_spacing) || !cui_core_tracking_supported(ui, o.style))))
         return false;

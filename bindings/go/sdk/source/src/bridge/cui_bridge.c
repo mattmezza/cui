@@ -1024,9 +1024,9 @@ static bool bridge_radio_paint_valid(const cui_bridge_radio_paint_v1 *paint, uin
            bridge_radio_paint_range(fields, CUI_BRIDGE_RADIO_DESCRIPTION_SIZE,
                                     paint->description_size, 1, 128) &&
            (!(fields & CUI_BRIDGE_RADIO_LABEL_WEIGHT) ||
-            paint->label_weight <= CUI_TEXT_WEIGHT_BOLD) &&
+            paint->label_weight < CUI_TEXT_WEIGHT_COUNT) &&
            (!(fields & CUI_BRIDGE_RADIO_DESCRIPTION_WEIGHT) ||
-            paint->description_weight <= CUI_TEXT_WEIGHT_BOLD);
+            paint->description_weight < CUI_TEXT_WEIGHT_COUNT);
 }
 cui_bridge_status cui_bridge_radio_set_paint_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                 uint32_t layer,
@@ -4599,7 +4599,7 @@ static bool bridge_kbd_style_valid(const cui_bridge_kbd_style_v1 *style) {
     if ((fields & CUI_BRIDGE_KBD_STYLE_LINE_HEIGHT) &&
         !bridge_kbd_dimension(style->line_height, 4096))
         return false;
-    if ((fields & CUI_BRIDGE_KBD_STYLE_WEIGHT) && style->weight > CUI_TEXT_WEIGHT_BOLD)
+    if ((fields & CUI_BRIDGE_KBD_STYLE_WEIGHT) && style->weight >= CUI_TEXT_WEIGHT_COUNT)
         return false;
     if (fields & CUI_BRIDGE_KBD_STYLE_TEXT_GRADIENT) {
         if ((fields & CUI_BRIDGE_KBD_STYLE_TEXT_COLOR) || style->stop_count < 2 ||
@@ -11877,7 +11877,13 @@ _Static_assert((int)CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE == (int)CUI_TEXT_DEFAULT_F
                    (int)CUI_BRIDGE_FONT_WEIGHT_NORMAL == (int)CUI_TEXT_WEIGHT_NORMAL &&
                    (int)CUI_BRIDGE_FONT_WEIGHT_MEDIUM == (int)CUI_TEXT_WEIGHT_MEDIUM &&
                    (int)CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD == (int)CUI_TEXT_WEIGHT_SEMIBOLD &&
-                   (int)CUI_BRIDGE_FONT_WEIGHT_BOLD == (int)CUI_TEXT_WEIGHT_BOLD,
+                   (int)CUI_BRIDGE_FONT_WEIGHT_BOLD == (int)CUI_TEXT_WEIGHT_BOLD &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_THIN == (int)CUI_TEXT_WEIGHT_THIN &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_EXTRA_LIGHT == (int)CUI_TEXT_WEIGHT_EXTRA_LIGHT &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_LIGHT == (int)CUI_TEXT_WEIGHT_LIGHT &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_EXTRA_BOLD == (int)CUI_TEXT_WEIGHT_EXTRA_BOLD &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_BLACK == (int)CUI_TEXT_WEIGHT_BLACK &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_COUNT == (int)CUI_TEXT_WEIGHT_COUNT,
                "bridge typography mapping");
 
 static bool bridge_text_geometry_matches(cui_text_defaults_v2 a, cui_text_defaults_v2 b) {
@@ -11937,7 +11943,7 @@ cui_bridge_status cui_bridge_set_text_defaults_v2(cui_bridge_app *app, cui_bridg
              !(options->font_size >= 0 && options->font_size <= 4096)) ||
             ((f & CUI_TEXT_DEFAULT_LINE_HEIGHT) &&
              !(options->line_height >= 0 && options->line_height <= 65535)) ||
-            ((f & CUI_TEXT_DEFAULT_WEIGHT) && options->weight > CUI_BRIDGE_FONT_WEIGHT_BOLD) ||
+            ((f & CUI_TEXT_DEFAULT_WEIGHT) && options->weight >= CUI_BRIDGE_FONT_WEIGHT_COUNT) ||
             ((f & CUI_TEXT_DEFAULT_ITALIC) && options->italic > 1) ||
             ((f & CUI_TEXT_DEFAULT_MONOSPACE) && options->monospace > 1) ||
             ((f & CUI_TEXT_DEFAULT_LETTER_SPACING) && !isfinite(options->letter_spacing)))
@@ -12859,7 +12865,7 @@ cui_bridge_status cui_bridge_register_font_face_v1(cui_bridge_app *app, uint32_t
     cui_bridge_status status = bridge_ready(app);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (weight > CUI_BRIDGE_FONT_WEIGHT_BOLD || italic > 1 || monospace > 1 ||
+    if (weight >= CUI_BRIDGE_FONT_WEIGHT_COUNT || italic > 1 || monospace > 1 ||
         (!family && !weight && !italic && !monospace) || !path || !path[0])
         return CUI_BRIDGE_INVALID_ARGUMENT;
     size_t length;

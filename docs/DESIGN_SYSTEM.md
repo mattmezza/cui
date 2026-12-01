@@ -77,8 +77,8 @@ these units give you finer control over an individual layout.
 
 ## Typography
 
-`cui_text_ex` supports normal, medium, semibold and bold weights, italic and
-monospace styles, explicit font size and line height. For example:
+`cui_text_ex` supports nine named weights, italic and monospace styles,
+explicit font size and line height. [Weight guide](TYPOGRAPHY.md#choose-a-font-weight)
 
 ```c
 cui_text_ex(ui, cui_string("Workspace"), 24, theme.text, 32,

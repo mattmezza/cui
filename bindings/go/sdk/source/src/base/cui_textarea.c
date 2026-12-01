@@ -120,7 +120,7 @@ cui_id cui_textarea_viewport_id(cui_id id) {
 bool cui_textarea_measure(cui_textarea_options options, float root, cui_textarea_metrics *out) {
     if (!out || options.size < CUI_TEXTAREA_MEDIUM || options.size > CUI_TEXTAREA_CUSTOM ||
         options.text_style.weight < CUI_TEXT_WEIGHT_NORMAL ||
-        options.text_style.weight > CUI_TEXT_WEIGHT_BOLD ||
+        options.text_style.weight >= CUI_TEXT_WEIGHT_COUNT ||
         !isfinite(options.text_style.letter_spacing) || options.tab_size > 4096 ||
         !isfinite(root) || root <= 0 || root > 4096)
         return false;
@@ -382,7 +382,7 @@ static bool cui_textarea_valid_metrics(cui_context *ui, cui_textarea_metrics met
                                        cui_text_style style) {
     return isfinite(metrics.font_size) && metrics.font_size > 0 && isfinite(metrics.line_height) &&
            metrics.line_height > 0 && style.weight >= CUI_TEXT_WEIGHT_NORMAL &&
-           style.weight <= CUI_TEXT_WEIGHT_BOLD && isfinite(style.letter_spacing) &&
+           style.weight < CUI_TEXT_WEIGHT_COUNT && isfinite(style.letter_spacing) &&
            (style.letter_spacing == 0 || (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING));
 }
 

@@ -22,7 +22,7 @@ static bool bridge_attachment_text_valid(cui_bridge_attachment_text_v1 text, uin
         return false;
     if (!(text.flags & style))
         return !(text.flags & style_flags);
-    return text.weight <= CUI_TEXT_WEIGHT_BOLD &&
+    return text.weight < CUI_TEXT_WEIGHT_COUNT &&
            (text.letter_spacing >= -4096 && text.letter_spacing <= 4096) &&
            (text.letter_spacing == 0 || (caps & CUI_TEXT_CAP_LETTER_SPACING));
 }

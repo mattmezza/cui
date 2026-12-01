@@ -3562,10 +3562,10 @@ static void test_scoped_typography_and_definite_width(void) {
         cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
     assert(ui);
     const cui_theme theme = cui_theme_light();
-    const cui_text_defaults_v2 typography = {
+    cui_text_defaults_v2 typography = {
         .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_FONT_SIZE |
                   CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
-        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_MEDIUM},
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_LIGHT},
         .font_size = 18,
         .line_height = 28,
         .color = {61, 20, 110, 255}};
@@ -3573,6 +3573,8 @@ static void test_scoped_typography_and_definite_width(void) {
     float wide_height = 0;
     cui_text_view_options options = cui_text_view_default();
     for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        const bool heavy = i >= 2;
+        typography.style.weight = heavy ? CUI_TEXT_WEIGHT_BLACK : CUI_TEXT_WEIGHT_LIGHT;
         const bool explicit_style = i == 3;
         if (explicit_style) {
             options.custom_style = true;
@@ -3619,24 +3621,25 @@ static void test_scoped_typography_and_definite_width(void) {
             const cui_str painted = command->text;
             const cui_text_style face = command->text_style;
             if (painted.length == 4 && !memcmp(painted.data, "code", 4)) {
-                code = face.monospace && face.family == 0;
+                code = face.monospace && face.family == 0 && face.weight == typography.style.weight;
                 continue;
             }
             assert(face.family == 7);
             if (painted.length == 7 && !memcmp(painted.data, "Heading", 7))
-                heading =
-                    command->font_size == size * 1.5f && face.weight == CUI_TEXT_WEIGHT_SEMIBOLD;
+                heading = command->font_size == size * 1.5f &&
+                          face.weight == (heavy ? CUI_TEXT_WEIGHT_BLACK : CUI_TEXT_WEIGHT_SEMIBOLD);
             if (painted.length == 4 && !memcmp(painted.data, "Bold", 4))
-                strong = face.weight == CUI_TEXT_WEIGHT_BOLD;
+                strong = face.weight == (heavy ? CUI_TEXT_WEIGHT_BLACK : CUI_TEXT_WEIGHT_BOLD);
             if (painted.length == 2 && !memcmp(painted.data, "em", 2))
-                italic = face.italic && face.weight == CUI_TEXT_WEIGHT_MEDIUM;
+                italic = face.italic && face.weight == typography.style.weight;
             if (painted.length == 3 && !memcmp(painted.data, "1. ", 3))
-                prefix = command->font_size == size && face.weight == CUI_TEXT_WEIGHT_MEDIUM;
+                prefix = command->font_size == size && face.weight == typography.style.weight;
             if (painted.length == 5 && !memcmp(painted.data, "Guide", 5))
                 link = command->color.r == theme.primary.r;
             if (painted.length >= 8 && !memcmp(painted.data, "Ordinary", 8))
-                body_paint =
-                    command->font_size == size && command->color.r == (explicit_style ? 90 : 61);
+                body_paint = command->font_size == size &&
+                             command->color.r == (explicit_style ? 90 : 61) &&
+                             face.weight == typography.style.weight;
         }
         assert(heading && strong && italic && code && prefix && link && body_paint);
     }

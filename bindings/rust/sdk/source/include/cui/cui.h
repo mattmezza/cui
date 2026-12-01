@@ -530,8 +530,20 @@ typedef enum {
     CUI_TEXT_WEIGHT_NORMAL,
     CUI_TEXT_WEIGHT_MEDIUM,
     CUI_TEXT_WEIGHT_SEMIBOLD,
-    CUI_TEXT_WEIGHT_BOLD
+    CUI_TEXT_WEIGHT_BOLD,
+    CUI_TEXT_WEIGHT_THIN,
+    CUI_TEXT_WEIGHT_EXTRA_LIGHT,
+    CUI_TEXT_WEIGHT_LIGHT,
+    CUI_TEXT_WEIGHT_EXTRA_BOLD,
+    CUI_TEXT_WEIGHT_BLACK,
+    CUI_TEXT_WEIGHT_COUNT
 } cui_text_weight;
+/* The enum preserves its original IDs. Use this conversion to compare weights
+ * or supply a CSS weight to a text host. Invalid values give zero. */
+static inline unsigned cui_text_weight_number(cui_text_weight weight) {
+    static const unsigned numbers[] = {400, 500, 600, 700, 100, 200, 300, 800, 900};
+    return (unsigned)weight < sizeof numbers / sizeof *numbers ? numbers[weight] : 0;
+}
 typedef struct {
     cui_text_weight weight;
     bool italic, monospace;

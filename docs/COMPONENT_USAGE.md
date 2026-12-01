@@ -1143,9 +1143,9 @@ Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_de
 
 **Interaction:** cui_theme_icon_loader_fn resolves icon SVG; theme selection is an application event.
 
-**Usage:** Choose or copy a preset and pass its address to styled controls. Invalidate after changing it. Use the initialized software or SDL_Renderer query and matching V2 submission for background values. Retained C can enable SDL Draw V2 or compose a borrowed list for a caller-owned renderer with a fresh support query. Retained C can copy Draw V2 Button backgrounds. General Canvas, SDL_GPU, Sokol and foreign Draw V2 access remain open.
+**Usage:** Choose or copy a preset and pass its address to styled controls. Invalidate after changing it. Use the initialized software or SDL_Renderer query and matching V2 submission for background values. Retained C can enable SDL Draw V2 or compose a borrowed list for a caller-owned renderer with a fresh support query. Retained C can copy Draw V2 Button backgrounds. Use cui_text_weight_number to map a named C weight to its numeric value. General Canvas, SDL_GPU, Sokol and foreign Draw V2 access remain open.
 
-API: `cui_theme_light`, `cui_theme_preset_get`. [Public header](../include/cui/cui_theme.h); [guide](THEME_GUIDE.md).
+API: `cui_theme_light`, `cui_theme_preset_get`, `cui_text_weight_number`. [Theme header](../include/cui/cui_theme.h) · [Core header](../include/cui/cui.h) · [Theme guide](THEME_GUIDE.md) · [Weight guide](TYPOGRAPHY.md#choose-a-font-weight).
 
 Pure background values: explicitly include [`cui/cui_background.h`](../include/cui/cui_background.h)
 and read [background sampling and ownership](BACKGROUND_VALUES.md). These

@@ -1192,7 +1192,7 @@ static bool cui_questionnaire_geometry_text_valid(cui_questionnaire_text_refinem
            (!(r.fields & CUI_QUESTIONNAIRE_TEXT_LINE_HEIGHT) ||
             cui_questionnaire_length(r.line_height, false)) &&
            (!(r.fields & CUI_QUESTIONNAIRE_TEXT_STYLE) ||
-            ((unsigned)r.style.weight <= CUI_TEXT_WEIGHT_BOLD && isfinite(r.style.letter_spacing)));
+            ((unsigned)r.style.weight < CUI_TEXT_WEIGHT_COUNT && isfinite(r.style.letter_spacing)));
 }
 static bool cui_questionnaire_geometry_box_valid(cui_questionnaire_box_refinement p) {
     return !(p.fields & ~UINT32_C(255)) &&
@@ -1963,7 +1963,7 @@ bool cui_questionnaire_progress_ex(cui_context *ui, cui_id id, const cui_theme *
         ((r.fields & CUI_QUESTIONNAIRE_TEXT_LINE_HEIGHT) &&
          (!isfinite(r.line_height) || r.line_height < 0 || r.line_height > 4096)) ||
         ((r.fields & CUI_QUESTIONNAIRE_TEXT_STYLE) &&
-         ((unsigned)r.style.weight > CUI_TEXT_WEIGHT_BOLD || !isfinite(r.style.letter_spacing))))
+         ((unsigned)r.style.weight >= CUI_TEXT_WEIGHT_COUNT || !isfinite(r.style.letter_spacing))))
         return false;
     o = cui_questionnaire_resolve_size(ui, s, o);
     size_t position = cui_questionnaire_position(s), total = cui_questionnaire_total(s);
@@ -2749,7 +2749,7 @@ static bool cui_questionnaire_presentation_valid(cui_questionnaire_text_options 
            (!(r.fields & CUI_QUESTIONNAIRE_TEXT_LINE_HEIGHT) ||
             (isfinite(r.line_height) && r.line_height >= 0 && r.line_height <= 4096)) &&
            (!(r.fields & CUI_QUESTIONNAIRE_TEXT_STYLE) ||
-            ((unsigned)r.style.weight <= CUI_TEXT_WEIGHT_BOLD && isfinite(r.style.letter_spacing)));
+            ((unsigned)r.style.weight < CUI_TEXT_WEIGHT_COUNT && isfinite(r.style.letter_spacing)));
 }
 /* role0 title,1 secondary,2 error. Explicit tokens do not change legacy paint. */
 static cui_questionnaire_text_view

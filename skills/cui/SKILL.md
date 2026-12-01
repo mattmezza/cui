@@ -677,6 +677,10 @@ that property to regular weight or natural height. In retained C, use
 The language builders expose size and foreground. See
 `docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c` and
 `bindings/bridge/examples/typography.c`.
+Choose from nine named C weights, including Thin, Extra Light, Light, Extra
+Bold and Black. Use `cui_text_weight_number` for numeric ordering. Register
+the corresponding native face for each family, weight and style you use.
+See `docs/TYPOGRAPHY.md#choose-a-font-weight`.
 
 Input, Textarea and Editor default to Ctrl/Command+A, Ctrl/Alt+Left/Right word
 movement, Home/End and Shift selection. Immediate C can consume a targeted key

@@ -312,6 +312,12 @@ clear of the title, and keeps the fixed footer pinned in the WASM gallery.
 Retained C verifies the inherited text and queued Close.
 [Sheet heading guide](docs/SURFACES.md#reflow-a-sheet-heading-with-scoped-typography)
 
+C and retained C support nine named weights from Thin to Black. Native face
+selection uses the exact style for layout and raster, and the WASM Theme
+gallery measures and paints with the matching CSS weight. Arbitrary weights,
+same-family stretch and variable axes remain open.
+[Weight guide](docs/TYPOGRAPHY.md#choose-a-font-weight)
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

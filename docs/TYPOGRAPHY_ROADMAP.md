@@ -16,7 +16,7 @@ weights/stretch and variable axes.
 | Request | Current support and evidence | Remaining work |
 | --- | --- | --- |
 | Body, heading, mono families | `cui_text_style.family` is an application `uint32_t` ID. `cui_font_register_style` opens/owns a face; `cui_font_set_style` borrows one. See `include/cui/cui_text.h`, `src/text/cui_text.c:family_find`, `docs/TYPOGRAPHY.md`. | Semantic roles and convenient theme defaults; automatic OS family lookup is absent. |
-| Weight, italic, monospace | Four weights: normal, medium, semibold, bold; independent italic/mono flags. Exact face registrations are selected consistently for native measure, metrics and raster. | Arbitrary numeric weights, explicit stretch and variable-font axis authoring. No synthetic bold/italic guarantee. |
+| Weight, italic, monospace | Nine named weights from Thin through Black and independent italic and monospace flags. Exact face registrations drive native measure, metrics and raster. [Weight guide](TYPOGRAPHY.md#choose-a-font-weight) | Arbitrary numeric weights, explicit stretch and variable-font axis authoring. |
 | Condensed type | A condensed font file can already be registered under a distinct family ID. | A same-family condensed variant cannot be selected independently of existing style keys; add an explicit stretch key before promising that API. |
 | Size and line height | Float logical sizes; explicit line height or zero for natural measurement. Core interns family, size, style and line height. | Named reusable typography tokens and clear defaults across components. |
 | Wrap and alignment | `cui_text_ex` wraps within a constrained parent; `cui_text_line` is unwrapped. Paragraph APIs preserve strict UTF-8, hard breaks, grapheme-safe wrapping and optional left/center/right alignment. | One convenient options API, logical start/end alignment and explicit overflow/ellipsis policy. |
@@ -44,7 +44,7 @@ report unavailable for that functionality. See `include/cui/cui_text.h` and
 `tests/packaging/sdk_text_fixture.c` for the existing contract and checks.
 
 Canvas is a separate host implementation: `web/gallery.js:canvasFont` maps IDs to
-CSS font stacks and weights 400/500/600/700; measure uses `measureText`, draw uses
+CSS font stacks and weights 100 through 900 in steps of 100. Measure uses `measureText`, draw uses
 `fillText`. Browser system fonts and shaping are distinct from native
 FreeType/HarfBuzz. The gallery now consumes the portable linear text paint using
 a full contextual line mask; native software/SDL have separate pixel checks.
@@ -84,8 +84,8 @@ with zero tracking, current wrapping and solid paint. Decide token inheritance
 explicitly: role defaults at the theme layer, caller overrides resolved once;
 avoid changing every frozen component's metrics by implication.
 
-Use an additive versioned descriptor/provider for extended font selection rather
-than reinterpreting the four existing weight enum values as CSS numbers. Suggested
+Use an additive versioned descriptor/provider for extended font selection.
+The named weights retain their enum IDs. Suggested
 extended selection is numeric weight 1..1000, finite positive width percentage
 (100 normal), italic flag and family ID, with documented exact/fallback policy.
 A font registry can initially map those requests to explicit static files.

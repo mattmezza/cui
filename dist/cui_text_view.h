@@ -3633,7 +3633,8 @@ static cui_text_style cui_text_view_text_style(cui_text_style face, unsigned fla
                                    : flags & CUI_TEXT_VIEW_SEMIBOLD ? CUI_TEXT_WEIGHT_SEMIBOLD
                                    : flags & CUI_TEXT_VIEW_MEDIUM   ? CUI_TEXT_WEIGHT_MEDIUM
                                                                     : CUI_TEXT_WEIGHT_NORMAL;
-    if (weight > face.weight)
+    if (weight != CUI_TEXT_WEIGHT_NORMAL &&
+        cui_text_weight_number(weight) > cui_text_weight_number(face.weight))
         face.weight = weight;
     face.italic |= (flags & CUI_TEXT_VIEW_ITALIC) != 0;
     if (flags & CUI_TEXT_VIEW_CODE) {

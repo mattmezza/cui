@@ -531,8 +531,20 @@ typedef enum {
     CUI_TEXT_WEIGHT_NORMAL,
     CUI_TEXT_WEIGHT_MEDIUM,
     CUI_TEXT_WEIGHT_SEMIBOLD,
-    CUI_TEXT_WEIGHT_BOLD
+    CUI_TEXT_WEIGHT_BOLD,
+    CUI_TEXT_WEIGHT_THIN,
+    CUI_TEXT_WEIGHT_EXTRA_LIGHT,
+    CUI_TEXT_WEIGHT_LIGHT,
+    CUI_TEXT_WEIGHT_EXTRA_BOLD,
+    CUI_TEXT_WEIGHT_BLACK,
+    CUI_TEXT_WEIGHT_COUNT
 } cui_text_weight;
+/* The enum preserves its original IDs. Use this conversion to compare weights
+ * or supply a CSS weight to a text host. Invalid values give zero. */
+static inline unsigned cui_text_weight_number(cui_text_weight weight) {
+    static const unsigned numbers[] = {400, 500, 600, 700, 100, 200, 300, 800, 900};
+    return (unsigned)weight < sizeof numbers / sizeof *numbers ? numbers[weight] : 0;
+}
 typedef struct {
     cui_text_weight weight;
     bool italic, monospace;
@@ -9211,7 +9223,7 @@ static bool cui_core_active(cui_context *ui) {
     return true;
 }
 static bool cui_core_text_style_valid(cui_text_style style) {
-    return style.weight >= CUI_TEXT_WEIGHT_NORMAL && style.weight <= CUI_TEXT_WEIGHT_BOLD &&
+    return style.weight >= CUI_TEXT_WEIGHT_NORMAL && style.weight < CUI_TEXT_WEIGHT_COUNT &&
            isfinite(style.letter_spacing);
 }
 uint32_t cui_text_capabilities(const cui_context *ui) {
@@ -12275,7 +12287,7 @@ bool cui_set_text_defaults_v2(cui_context *ui, cui_text_defaults_v2 o) {
         ((o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) &&
          !(o.line_height >= 0 && o.line_height <= 65535)) ||
         ((o.fields & CUI_TEXT_DEFAULT_WEIGHT) &&
-         (o.style.weight < CUI_TEXT_WEIGHT_NORMAL || o.style.weight > CUI_TEXT_WEIGHT_BOLD)) ||
+         (o.style.weight < CUI_TEXT_WEIGHT_NORMAL || o.style.weight >= CUI_TEXT_WEIGHT_COUNT)) ||
         ((o.fields & CUI_TEXT_DEFAULT_LETTER_SPACING) &&
          (!isfinite(o.style.letter_spacing) || !cui_core_tracking_supported(ui, o.style))))
         return false;

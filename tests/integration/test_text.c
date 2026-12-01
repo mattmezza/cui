@@ -173,6 +173,22 @@ int main(void) {
     matches(root, missing, mono);
     assert(cui_font_set_style(root, strong, other));
     matches(root, strong, other);
+    const cui_text_weight added[] = {CUI_TEXT_WEIGHT_THIN, CUI_TEXT_WEIGHT_EXTRA_LIGHT,
+                                     CUI_TEXT_WEIGHT_LIGHT, CUI_TEXT_WEIGHT_EXTRA_BOLD,
+                                     CUI_TEXT_WEIGHT_BLACK};
+    for (size_t i = 0; i < sizeof added / sizeof *added; ++i) {
+        cui_text_style request = {.family = 31, .weight = added[i], .italic = true};
+        matches(root, request, mono);
+        assert(cui_font_register_style(root, request, regular));
+        matches(root, request, other);
+        request.monospace = true;
+        assert(cui_font_set_style(root, request, mono));
+        matches(root, request, mono);
+        request.monospace = false;
+        matches(root, request, other);
+        assert(cui_font_set_style(root, request, NULL));
+        matches(root, request, mono);
+    }
     assert(cui_font_set_style(root, (cui_text_style){.weight = CUI_TEXT_WEIGHT_BOLD}, mono));
     matches(root, (cui_text_style){.weight = CUI_TEXT_WEIGHT_BOLD, .family = 999}, mono);
     matches(root, (cui_text_style){.family = 999}, root);

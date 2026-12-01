@@ -99,8 +99,9 @@ static cui_bridge_status bridge_sdl_draw_v2_render(cui_bridge_app *app,
 static cui_bridge_status bridge_sdl_register_font_face(void *user, cui_text_style style,
                                                        const char *path) {
     bridge_native *native = user;
-    const uint64_t key = ((uint64_t)style.family << 4) | (uint64_t)style.weight |
-                         ((uint64_t)style.italic << 2) | ((uint64_t)style.monospace << 3);
+    _Static_assert(CUI_TEXT_WEIGHT_COUNT <= 16, "four bits for native font weight");
+    const uint64_t key = ((uint64_t)style.family << 6) | (uint64_t)style.weight |
+                         ((uint64_t)style.italic << 4) | ((uint64_t)style.monospace << 5);
     size_t slot = 0;
     while (slot < native->font_face_count && native->font_face_keys[slot] != key)
         ++slot;

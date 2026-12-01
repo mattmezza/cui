@@ -8,10 +8,22 @@ static cui_size measure(void *user, cui_str text, float size, cui_text_style sty
     return (cui_size){(float)text.length * size * .5f, size};
 }
 int main(void) {
+    const cui_text_weight ascending[] = {
+        CUI_TEXT_WEIGHT_THIN,   CUI_TEXT_WEIGHT_EXTRA_LIGHT, CUI_TEXT_WEIGHT_LIGHT,
+        CUI_TEXT_WEIGHT_NORMAL, CUI_TEXT_WEIGHT_MEDIUM,      CUI_TEXT_WEIGHT_SEMIBOLD,
+        CUI_TEXT_WEIGHT_BOLD,   CUI_TEXT_WEIGHT_EXTRA_BOLD,  CUI_TEXT_WEIGHT_BLACK};
+    assert(sizeof ascending / sizeof *ascending == CUI_TEXT_WEIGHT_COUNT);
+    for (size_t i = 0; i < sizeof ascending / sizeof *ascending; ++i) {
+        assert(cui_text_weight_number(ascending[i]) == 100 * (i + 1));
+        assert(cui_typography_token_valid(
+            (cui_typography_token){.size = 16, .style.weight = ascending[i]}));
+    }
+    assert(!cui_text_weight_number((cui_text_weight)-1));
+    assert(!cui_text_weight_number(CUI_TEXT_WEIGHT_COUNT));
     cui_typography_roles roles = {
         .body = {.size = 16.5f, .line_height = 25, .wrap = true, .style = {.family = UINT32_MAX}},
         .heading = {.size = 30,
-                    .style = {.weight = CUI_TEXT_WEIGHT_BOLD},
+                    .style = {.weight = CUI_TEXT_WEIGHT_BLACK},
                     .align = CUI_TEXT_ALIGN_CENTER},
         .code = {.size = 14, .style = {.monospace = true}}};
     cui_typography_token out = {.size = 77};
@@ -60,7 +72,7 @@ int main(void) {
         if (c->type != CUI_DRAW_TEXT)
             continue;
         ++text;
-        assert(c->font_size == 30 && c->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+        assert(c->font_size == 30 && c->text_style.weight == CUI_TEXT_WEIGHT_BLACK);
         assert(c->text_color_count == 1 && c->text_colors[0].color.r == 255);
         assert(c->bounds.x > 0); /* Centered within a constrained parent. */
     }

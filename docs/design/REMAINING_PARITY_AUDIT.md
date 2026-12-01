@@ -87,10 +87,10 @@ DPR1/2 and mobile width. Compare the policy, not exact cross-platform raster byt
 Extend [native tests](../../tests/integration/test_letter_spacing.c) only where
 new shared behavior needs regression; preserve zero-spacing exact compatibility.
 
-### 3. Extend font selection without pretending four weights are CSS
+### 3. Extend font selection beyond named weights
 
-[Text style declarations](../../include/cui/cui.h) expose family IDs, four named
-weights and italic/monospace flags. [Native registry](../../src/text/cui_text.c)
+[Text style declarations](../../include/cui/cui.h) expose family IDs, nine named
+weights and italic and monospace flags. [Native registry](../../src/text/cui_text.c)
 selects registered faces; arbitrary numeric weight, independent same-family
 stretch and variable axes are not authorable. Registering a condensed static face
 as another family already works and should remain a documented interim solution.

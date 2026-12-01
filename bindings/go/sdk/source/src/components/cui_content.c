@@ -737,7 +737,7 @@ static bool cui_empty_style_valid(const cui_empty_style *s) {
            isfinite(b->offset_x) && isfinite(b->offset_y) && isfinite(b->opacity) &&
            s->font_size > 0 && b->align_x <= CUI_ALIGN_END && b->align_x >= CUI_ALIGN_START &&
            b->align_y <= CUI_ALIGN_END && b->align_y >= CUI_ALIGN_START &&
-           s->text.weight >= CUI_TEXT_WEIGHT_NORMAL && s->text.weight <= CUI_TEXT_WEIGHT_BOLD;
+           s->text.weight >= CUI_TEXT_WEIGHT_NORMAL && s->text.weight < CUI_TEXT_WEIGHT_COUNT;
 }
 static bool cui_empty_span_valid(cui_str s) {
     return !s.length || s.data;

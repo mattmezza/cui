@@ -28,8 +28,8 @@ typedef struct {
 } glyph_cache_entry;
 typedef struct cui_font_family {
     uint32_t id;
-    struct cui_font *variants[4][2][2];
-    bool owns_variant[4][2][2];
+    struct cui_font *variants[CUI_TEXT_WEIGHT_COUNT][2][2];
+    bool owns_variant[CUI_TEXT_WEIGHT_COUNT][2][2];
     struct cui_font_family *next;
 } cui_font_family;
 struct cui_font {
@@ -134,7 +134,7 @@ static FT_GlyphSlot raster_glyph(cui_font *font, FT_UInt glyph, float size) {
     return raster_glyph_owned(font, glyph, size, NULL);
 }
 static bool valid_style(cui_text_style style) {
-    return style.weight >= CUI_TEXT_WEIGHT_NORMAL && style.weight <= CUI_TEXT_WEIGHT_BOLD &&
+    return style.weight >= CUI_TEXT_WEIGHT_NORMAL && style.weight < CUI_TEXT_WEIGHT_COUNT &&
            isfinite(style.letter_spacing);
 }
 static cui_font_family *family_find(cui_font *font, uint32_t id, bool create) {
@@ -211,7 +211,7 @@ void cui_font_close(cui_font *f) {
     free(f->fallbacks);
     cui_font_family *family = &f->default_family;
     while (family) {
-        for (size_t weight = 0; weight < 4; weight++)
+        for (size_t weight = 0; weight < CUI_TEXT_WEIGHT_COUNT; weight++)
             for (size_t italic = 0; italic < 2; italic++)
                 for (size_t mono = 0; mono < 2; mono++)
                     if (family->owns_variant[weight][italic][mono])

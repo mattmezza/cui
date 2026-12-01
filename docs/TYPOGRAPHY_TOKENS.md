@@ -110,8 +110,9 @@ family files to exercise the intended body/heading/code configuration.
 
 ## Extending typography later
 
-Numeric weight, stretch and variable axes require provider, geometry and
-cache contracts before token fields can be added. A future
+Tokens accept the nine named weights in `cui_text_style`.
+Arbitrary numeric weight, stretch and variable axes require provider,
+geometry and cache contracts before token fields can be added. A future
 extended layout/paint descriptor can have a new token type and helpers while
 keeping these functions as wrappers for zero tracking and solid/span paint.
 Current source callers need no migration to use this convenience header; font

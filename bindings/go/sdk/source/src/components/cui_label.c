@@ -824,7 +824,7 @@ bool cui_label_prepare(const cui_theme *theme, cui_label_options o, char *text, 
     if (o.alignment < CUI_TEXT_ALIGN_LEFT || o.alignment > CUI_TEXT_ALIGN_RIGHT || !theme ||
         !result || o.match > CUI_LABEL_MATCH_PREFIX || o.match < CUI_LABEL_MATCH_FULL ||
         !isfinite(o.font_size) || o.font_size < 0 || !isfinite(o.line_height) ||
-        o.line_height < 0 || o.style.weight > CUI_TEXT_WEIGHT_BOLD ||
+        o.line_height < 0 || o.style.weight >= CUI_TEXT_WEIGHT_COUNT ||
         o.style.weight < CUI_TEXT_WEIGHT_NORMAL || !decode(o.primary, NULL, &pn) ||
         !decode(o.secondary, NULL, &sn) || !decode(o.highlight, NULL, &hn))
         return false;

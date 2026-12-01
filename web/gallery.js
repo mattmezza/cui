@@ -726,6 +726,11 @@ for(const [value,label] of [['0','Solid text'],['1','Linear gradient text']]){
  const option=document.createElement('option');option.value=value;option.textContent=label;textPaintControl.append(option);
 }
 $('text-weight').after(textPaintControl);
+// Preserve the C weight IDs when mapping to the browser's numeric scale.
+const textWeights = [
+ [400,'NORMAL'], [500,'MEDIUM'], [600,'SEMIBOLD'], [700,'BOLD'],
+ [100,'THIN'], [200,'EXTRA_LIGHT'], [300,'LIGHT'], [800,'EXTRA_BOLD'], [900,'BLACK'],
+];
 const gradientSnippet=`cui_text_gradient_stop stops[] = {
     {0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}},
 };
@@ -735,8 +740,13 @@ cui_text_paint paint = {.kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1,
 bool ok = cui_text_paragraph_painted(ui, cui_string("WiiW: Build with CUI"),
     24, 30, (cui_text_style){0}, true, CUI_TEXT_ALIGN_LEFT, paint);`;
 function typographyUsage(){
- if(selected?.name==='Theme'&&textPaintControl.value==='1')$('snippet').textContent=gradientSnippet;
- else if(selected?.name==='Theme')$('snippet').textContent=snippets.Theme;
+ if(selected?.name!=='Theme')return;
+ const weight='CUI_TEXT_WEIGHT_'+(textWeights[Number($('text-weight').value)]?.[1]??'NORMAL');
+ const paint=textPaintControl.value==='1';
+ const usage=paint
+  ?gradientSnippet.replace('(cui_text_style){0}',`(cui_text_style){.weight = ${weight}}`)
+  :snippets.Theme.replace('CUI_TEXT_WEIGHT_SEMIBOLD',weight);
+ if($('snippet').textContent!==usage)$('snippet').textContent=usage;
 }
 
 const decoder = new TextDecoder(), encoder = new TextEncoder();
@@ -744,7 +754,7 @@ const textBaselineOffsets=new Map();
 function canvasFont(size,weight=0,italic=false,monospace=false,familyId=0){
  const families={1:"Arial, Helvetica, sans-serif",2:"Georgia, Times New Roman, serif",3:"ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"};
  const family=families[familyId]||(monospace?'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace':'system-ui');
- return `${italic?'italic ':''}${[400,500,600,700][weight]||400} ${size}px ${family}`;
+ return `${italic?'italic ':''}${textWeights[weight]?.[0]??400} ${size}px ${family}`;
 }
 function canvasFontMetrics(size,weight=0,italic=false,monospace=false,familyId=0){
  if(!Number.isFinite(size)||size<=0)return null;
@@ -1565,7 +1575,7 @@ function descriptionPreviewHeight(width, scale, density){
  const vertical=Boolean($('description-vertical').checked)||font*6+120>available;
  const cell=Math.max(1,available/columns-2*px-2);
  const lineCount=(value,size,space)=>{
-  ctx.font=canvasFont(size,400,false,false,0);
+  ctx.font=canvasFont(size);
   let lines=1,run='';
   for(const word of value.split(' ')){
    const next=run?`${run} ${word}`:word;
@@ -1906,6 +1916,7 @@ function render(){
  wasm.gallery_textarea_options(Number($('textarea-rows').value),Number($('textarea-grow').checked),Number($('textarea-readonly').checked),Number($('textarea-nowrap').checked),Number(textareaLayout.value));
  wasm.gallery_title_options(Number($('title-decoration').value),Number($('title-close').checked),Number($('title-fullscreen').checked));
  wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),Number($('text-weight').value),Number($('text-italic').checked),Number(textPaintControl.value));
+ typographyUsage();
  wasm.gallery_effects_options(Number($('effect-angle').value),Number($('effect-opacity').value),Number($('effect-blur').value));
  wasm.gallery_plot_mode(Number($('plot-mode').value),Number($('plot-pan-axes').value));
  wasm.gallery_virtual_mode(Number($('virtual-axis').value));
@@ -2947,7 +2958,7 @@ async function copyCode(button,code){
  setTimeout(()=>button.textContent=original,1800);
 }
 $('copy-quickstart').addEventListener('click',()=>copyCode($('copy-quickstart'),$('quickstart-code').textContent));
-textPaintControl.addEventListener('change',()=>{typographyUsage();requestFrame();});
+textPaintControl.addEventListener('change',requestFrame);
 $('copy-snippet').addEventListener('click',()=>copyCode($('copy-snippet'),$('snippet').textContent));
 $('theme').addEventListener('change',()=>{const mode=$('theme').value;themeChoice=mode==='3'?'system':mode==='2'?'high-contrast':mode==='1'?darkDefault:lightDefault;syncTheme();});
 $('palette-trigger').addEventListener('click',()=>$('palette-menu').hidden?openPalette():closePalette(true));

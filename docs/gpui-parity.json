@@ -10857,6 +10857,18 @@
           ]
         },
         {
+          "name": "nine named text weights and exact native face selection",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_typography_tokens.c",
+            "tests/integration/test_text.c",
+            "tests/unit/test_software_v2_text.c",
+            "bindings/bridge/examples/typography.c",
+            "tests/web/test_site_extensions.py"
+          ],
+          "scope": "C and retained C preserve the original four weight IDs and accept five additional named weights. Native measurement, metrics and glyph raster tests compare requested weights with the registered face. WASM measures and paints using the corresponding CSS weight."
+        },
+        {
           "name": "per-component overrides/density",
           "status": "tested",
           "evidence": [

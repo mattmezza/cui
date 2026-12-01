@@ -336,6 +336,7 @@ typedef struct {
     size_t order;
 } bridge_tree_membership;
 struct cui_bridge_app {
+    /* The legacy layout through time_fields is covered by a frozen test. */
     cui_context *ui;
     cui_theme theme;
     cui_root root_view;
@@ -343,18 +344,15 @@ struct cui_bridge_app {
     cui_bridge_node_record *nodes;
     uint32_t max_nodes, root;
     uint64_t next_id;
-    uint64_t last_core_frame;  /* Actual Core sequence captured inside bridge begin. */
-    uint64_t last_paint_frame; /* Cleared on a failed step. */
+    uint64_t last_core_frame; /* Actual Core sequence captured inside bridge begin. */
     cui_bridge_event *events;
     cui_bridge_event_payload *event_payloads;
     uint32_t max_events, event_head, event_count;
     cui_bridge_status frame_error;
-    bool render_disabled, dock_toolbar_input_suspended;
-    bool stepping, closed, building_chart_tooltip, chart_tooltip_paint_failed;
+    bool render_disabled;
+    bool stepping, closed;
     bool running, run_dispatching, destroy_requested;
     bool responsive_notifications;
-    float notification_slot_width;
-    bool notification_slot_ending;
     float width, height;
     double now_seconds;
     cui_notification_state *notifications;
@@ -393,6 +391,10 @@ struct cui_bridge_app {
     cui_bridge_status (*native_draw_v2_render)(cui_bridge_app *, const cui_draw_list_v2 *);
     bridge_button_group_draw_v2 *button_group_draw_v2;
     bridge_radio_group_draw_v2 *radio_group_draw_v2;
+    uint64_t last_paint_frame; /* Cleared on a failed step. */
+    float notification_slot_width;
+    bool notification_slot_ending, dock_toolbar_input_suspended;
+    bool building_chart_tooltip, chart_tooltip_paint_failed;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

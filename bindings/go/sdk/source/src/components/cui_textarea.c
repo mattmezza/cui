@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_textarea.h"
+#include "../base/cui_scroll_internal.h"
 #include "../base/cui_textarea_geometry.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_edit_caret_internal.h"
@@ -261,8 +262,9 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     float max_visible = options.height > 0 ? fmaxf(0, options.height - 2 * py) / metrics.line_height
                                            : (float)max_rows;
     reflow = reflow && outer_width < 0 && available_width == 0 && !options.no_wrap &&
-             cui_frame_paint_enabled(ui) && bars.hide_scrollbars && !state->fold_count &&
-             !cui_edit_get_content(edit).token_count && max_visible <= CUI_TEXTAREA_REFLOW_ROWS;
+             cui_frame_paint_enabled(ui) && !cui_scroll_overlay_enabled(bars) &&
+             !state->fold_count && !cui_edit_get_content(edit).token_count &&
+             max_visible <= CUI_TEXTAREA_REFLOW_ROWS;
     cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
     bool placeholder = !display.length && options.placeholder.length;
     reflow = reflow && (!placeholder ||

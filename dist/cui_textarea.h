@@ -1454,6 +1454,18 @@ bool cui_textarea_visual_paint_range(cui_context *ui, cui_id id, cui_str text,
 /* SPDX-License-Identifier: MIT */
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
@@ -1840,8 +1852,9 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     float max_visible = options.height > 0 ? fmaxf(0, options.height - 2 * py) / metrics.line_height
                                            : (float)max_rows;
     reflow = reflow && outer_width < 0 && available_width == 0 && !options.no_wrap &&
-             cui_frame_paint_enabled(ui) && bars.hide_scrollbars && !state->fold_count &&
-             !cui_edit_get_content(edit).token_count && max_visible <= CUI_TEXTAREA_REFLOW_ROWS;
+             cui_frame_paint_enabled(ui) && !cui_scroll_overlay_enabled(bars) &&
+             !state->fold_count && !cui_edit_get_content(edit).token_count &&
+             max_visible <= CUI_TEXTAREA_REFLOW_ROWS;
     cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
     bool placeholder = !display.length && options.placeholder.length;
     reflow = reflow && (!placeholder ||

@@ -394,7 +394,104 @@ static void test_sized_text_controls(void) {
     }
 }
 
+static void test_textarea_sibling_reflow(void) {
+    cui_bridge_app *app = new_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "row");
+    cui_bridge_node field = add(app, root, CUI_BRIDGE_TEXTAREA, "notes");
+    cui_bridge_node sibling = add(app, root, CUI_BRIDGE_INPUT, "details");
+    const cui_bridge_textarea_layout_v1 notes = {.struct_size = sizeof notes,
+                                                 .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                 .width = -1,
+                                                 .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                 .min_rows = 1,
+                                                 .max_rows = 8};
+    cui_bridge_input_layout_v1 details = input_layout();
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, field, &notes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    char document[101];
+    memset(document, 'W', sizeof document - 1);
+    document[sizeof document - 1] = '\0';
+    assert(cui_bridge_set_text(app, field, document) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *node = &app->nodes[field.slot];
+    const cui_textarea_state *state = &node->textarea_state;
+    const cui_bridge_rect wide = bounds(app, field);
+    assert(wide.width == 416 && wide.height == 58);
+    assert(state->viewport.w == 394 && state->wrap_width == 394 && state->count == 2);
+
+    const cui_bridge_scrollbar_style_v1 hidden = {.struct_size = sizeof hidden,
+                                                  .schema_version = 1,
+                                                  .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, field, &hidden) == CUI_BRIDGE_OK);
+    details.width = 430;
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    const cui_frame_v2_options draw = {
+        .size = sizeof draw,
+        .support = {.size = sizeof(cui_draw_v2_support),
+                    .abi_version = CUI_DRAW_ABI_V2,
+                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                    .max_commands = 512}};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, .016f, &draw, &list) == CUI_BRIDGE_OK);
+    const cui_bridge_rect narrow = bounds(app, field);
+    assert(narrow.width == 166 && narrow.height == 138);
+    assert(state->viewport.w == 144 && state->wrap_width == 144 && state->count == 6);
+    size_t painted_rows = 0;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command_v2 *command = &list.commands[i];
+        if (command->kind == CUI_DRAW_TEXT && command->payload.legacy.text.length &&
+            command->payload.legacy.text.data[0] == 'W') {
+            assert(command->payload.legacy.bounds.w <= state->viewport.w);
+            painted_rows++;
+        }
+    }
+    assert(painted_rows == state->count);
+
+    cui_bridge_event_ex event;
+    char result[sizeof document + 1];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, result, sizeof result, &needed) ==
+           CUI_BRIDGE_EMPTY);
+
+    /* The click uses the previously painted row. The edit and caret then
+     * project into the wider allocation in the same step. */
+    const size_t insert = state->lines[1].start;
+    const float x = state->viewport.x + 1, y = state->viewport.y + state->line_height + 1;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "!") == CUI_BRIDGE_OK);
+    details.width = 180;
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bounds(app, field).height == wide.height && state->wrap_width == 394);
+    assert(cui_focused(app->ui) == node->id && cui_edit_get_state(node->edit).cursor == insert + 1);
+    cui_rect caret;
+    assert(cui_text_input_rect(app->ui, &caret));
+    assert(caret.y == state->viewport.y && caret.x > state->viewport.x);
+    assert(caret.x + caret.w <= state->viewport.x + state->viewport.w);
+    assert(cui_bridge_poll_event_ex(app, &event, result, sizeof result, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == field.slot);
+    assert(strlen(result) == sizeof document && result[insert] == '!');
+    assert(!memcmp(result, document, insert) && !strcmp(result + insert + 1, document + insert));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event_ex(app, &event, result, sizeof result, &needed) ==
+           CUI_BRIDGE_EMPTY);
+
+    cui_bridge_scrollbar_style_v1 visible = hidden;
+    visible.visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1;
+    assert(cui_bridge_set_scrollbar_style_v1(app, field, &visible) == CUI_BRIDGE_OK);
+    details.width = 430;
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bounds(app, field).width == narrow.width && bounds(app, field).height == wide.height);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bounds(app, field).height == narrow.height && state->wrap_width == 144);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    test_textarea_sibling_reflow();
     test_input();
     test_composites();
     test_otp_presentation_wake();

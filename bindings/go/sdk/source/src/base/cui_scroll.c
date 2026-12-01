@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_scroll.h"
 #include "cui/cui_scroll_events.h"
+#include "cui_scroll_internal.h"
 #include <math.h>
 static bool cui_scroll_persistent_lock(cui_scroll_options o) {
 #if defined(__wasm__)
@@ -268,9 +269,7 @@ bool cui_base_scrollbar_overlay(cui_context *ui, cui_id id, float *x, float *y, 
         !isfinite(content.height) || content.width < 0 || content.height < 0)
         return false;
     o = cui_scroll_resolve(NULL, o);
-    if (o.hide_scrollbars || !o.scrollbar_style ||
-        (o.scrollbar_style->visibility != CUI_SCROLLBAR_VISIBLE &&
-         o.scrollbar_style->visibility != CUI_SCROLLBAR_AUTO_HIDE)) {
+    if (!cui_scroll_overlay_enabled(o)) {
         cui_scroll_state *previous = cui_resource_find(ui, id, UINT64_C(0x30914be927c650a8));
         if (previous)
             previous->dragging_x = previous->dragging_y = false;

@@ -304,11 +304,11 @@ If resolved wrapping exhausts the row array, the frame fails with
 frame error before retrying with more row space or a wider field.
 
 This path supports plain wrapped text, preedit, one-line placeholders, fixed
-height and auto-grow. The viewport may show up to 32 line heights. A hidden
-scrollbar still permits normal scrolling. Visible scrollbars, horizontal
-scrolling, folds, inline tokens, and larger viewports take the existing
-`cui_textarea_events` path. Retained C and the language builders currently
-use the existing layout policy.
+height and auto-grow. The viewport may show up to 32 line heights. The
+default theme draws no overlay scrollbar. An explicitly hidden overlay also
+qualifies, and normal scrolling remains available in both cases. Visible and
+auto-hide overlays, no-wrap mode, folds, inline tokens and larger viewports
+use the existing Textarea layout path.
 
 In no-wrap mode, resizing reuses plain-text row measurements while the font
 and other text metrics stay the same. It recalculates scroll limits for the
@@ -316,13 +316,39 @@ new width. When a single edit arrives with the resize, rows before the edited
 paragraph can also keep their measurements. See the
 [large-document regression](PERFORMANCE.md#textarea-width-resize).
 
+### Reflow a retained Textarea
+
+In retained C, set a Textarea's width to `-1` inside a Row with a
+fixed-width sibling. The bridge owns the row workspace and uses same-frame
+reflow automatically under the conditions above. Apply the layout to an
+existing Textarea node between steps.
+
+```c
+const cui_bridge_textarea_layout_v1 notes_layout = {
+    .struct_size = sizeof notes_layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .width = -1,
+    .min_rows = 2,
+    .max_rows = 8,
+    .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+};
+cui_bridge_status status = cui_bridge_textarea_configure_layout_v1(app, notes, &notes_layout);
+```
+
+Query the final bounds after a successful step. A click during resize uses
+the previously painted rows. An edit is applied once and reports the
+ordinary queued Textarea Change. Layout-only changes preserve the draft and
+selection without posting a Change. Language builders using the same bridge
+provider and growing Textarea option inherit this behavior.
+
 ## Remaining source gaps
 
 Pointer hit testing and caret placement can use host-provided text geometry. Complete bidi caret and selection behavior, automatic wrapping context, multiple cursors, language features, rich paste interception and native context menus remain open. Numeric Tab ordering and external accessibility IDs require shared APIs.
 
-Same-frame rewrap, caret projection and auto-grow height for fields whose width
-depends on layout allocation remain open. Placeholder painting uses the core text renderer. Source
-focus shadow and independently configured line height remain open.
+Fields whose width depends on a sibling still need deferred layout support
+when using visible or auto-hide overlays, folds, inline tokens or taller
+viewports. Placeholder painting uses the core text renderer. Source focus
+shadow and independently configured line height remain open.
 
 Keyboard events marked `ime_composing` or `prefer_character_input` are left unconsumed by Input, the edit engine's routed event helper, and Textarea. They cannot navigate, edit, invoke clipboard shortcuts, submit or insert a newline. Committed text inserts normally, and ordinary keyboard navigation resumes afterward. Textarea paints single-selection preedit and publishes caret geometry to the host. See the transport and lifetime details in the [IME guide](IME.md).
 

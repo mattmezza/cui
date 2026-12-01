@@ -93,7 +93,10 @@ use the previously painted rows during an ordered pointer resize batch.
 Change callbacks run inside the call, before layout. Deferred geometry
 failures are reported at frame completion. The legacy entry points and
 retained and foreign-language callers keep their current lifetime and
-result behavior.
+result behavior. The retained bridge now uses the facade automatically
+for eligible growing fields. The default theme policy, which draws no
+overlay, also qualifies alongside explicitly hidden scrollbars. See the
+[retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
 
 ## Acceptance
 

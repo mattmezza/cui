@@ -228,6 +228,9 @@ typedef struct {
  * most 512. Zero rows selects 3. Auto-grow defaults to min 1 and max 10,
  * with an omitted maximum raised to the effective minimum if necessary.
  * A positive height overrides row sizing. With no-indent, Tab moves focus.
+ * Growing plain wrapped fields reflow at the allocated width in the same
+ * paint frame when no visible or auto-hide overlay is configured and the
+ * viewport is at most 32 text line heights. See the Textarea guide.
  * Configuration does not mutate text, selection, history or the event queue.
  * Use set_detail_text to copy a placeholder (empty clears it). */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_textarea_configure_layout_v1(

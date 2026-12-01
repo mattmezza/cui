@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../base/cui_scroll_internal.h"
 #include "cui/cui_scroll_events.h"
 #include "cui_scroll_private.h"
 #include <math.h>
@@ -152,9 +153,7 @@ void cui_scrollbar_overlay_paint(cui_context *ui, cui_id id, const cui_theme *th
         !isfinite(content.height) || content.width < 0 || content.height < 0)
         return;
     o = cui_scroll_resolve(theme, o);
-    if (o.hide_scrollbars || !o.scrollbar_style ||
-        (o.scrollbar_style->visibility != CUI_SCROLLBAR_VISIBLE &&
-         o.scrollbar_style->visibility != CUI_SCROLLBAR_AUTO_HIDE))
+    if (!cui_scroll_overlay_enabled(o))
         return;
     cui_scroll_state *state =
         cui_resource_get(ui, id, UINT64_C(0x30914be927c650a8), sizeof(*state), NULL, NULL);

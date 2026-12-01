@@ -93,6 +93,18 @@ void cui_scrollable_end_ex(cui_context *, cui_id, const cui_theme *, cui_scroll_
 /* SPDX-License-Identifier: MIT */
 
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+#endif
+
 #include <math.h>
 static bool cui_scroll_persistent_lock(cui_scroll_options o) {
 #if defined(__wasm__)
@@ -360,9 +372,7 @@ bool cui_base_scrollbar_overlay(cui_context *ui, cui_id id, float *x, float *y, 
         !isfinite(content.height) || content.width < 0 || content.height < 0)
         return false;
     o = cui_scroll_resolve(NULL, o);
-    if (o.hide_scrollbars || !o.scrollbar_style ||
-        (o.scrollbar_style->visibility != CUI_SCROLLBAR_VISIBLE &&
-         o.scrollbar_style->visibility != CUI_SCROLLBAR_AUTO_HIDE)) {
+    if (!cui_scroll_overlay_enabled(o)) {
         cui_scroll_state *previous = cui_resource_find(ui, id, UINT64_C(0x30914be927c650a8));
         if (previous)
             previous->dragging_x = previous->dragging_y = false;
@@ -461,6 +471,18 @@ cui_scroll_event_result cui_base_scrollable_finish_events(cui_context *ui, cui_i
 
 /* src/components/cui_scroll.c */
 /* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+#endif
+
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_PRIVATE_H
@@ -623,9 +645,7 @@ void cui_scrollbar_overlay_paint(cui_context *ui, cui_id id, const cui_theme *th
         !isfinite(content.height) || content.width < 0 || content.height < 0)
         return;
     o = cui_scroll_resolve(theme, o);
-    if (o.hide_scrollbars || !o.scrollbar_style ||
-        (o.scrollbar_style->visibility != CUI_SCROLLBAR_VISIBLE &&
-         o.scrollbar_style->visibility != CUI_SCROLLBAR_AUTO_HIDE))
+    if (!cui_scroll_overlay_enabled(o))
         return;
     cui_scroll_state *state =
         cui_resource_get(ui, id, UINT64_C(0x30914be927c650a8), sizeof(*state), NULL, NULL);

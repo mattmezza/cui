@@ -235,7 +235,11 @@ Details preview exercises it. Native fixtures cover grow and shrink, paint,
 scrolling, click-then-type ordering, preedit and copied display text.
 Headless Chromium checks wrapping, auto-grow height and IME placement on
 the first frame at each width, including when the Details pane stacks.
-Visible overlay scrollbars, folds and retained Textarea adoption remain open.
+Retained C now applies the same reflow automatically to eligible growing
+Textareas. Headless C covers a sibling changing width in both directions,
+newly painted rows, caret projection and a single queued edit. Visible and
+auto-hide overlays, folds and taller viewports still use the existing
+follow-up redraw where width is unresolved.
 [Textarea guide](docs/TEXTAREA.md#wrap-at-the-width-allocated-by-a-sibling)
 
 Reusable typography tokens reject nonfinite cluster tracking. Native

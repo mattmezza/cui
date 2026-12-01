@@ -26,8 +26,8 @@ cui_multiline_event_result cui_textarea_events(cui_context *, cui_id, const cui_
                                                cui_str name, cui_edit *, cui_textarea_state *,
                                                cui_textarea_options, cui_component_text_handler);
 /* Opt-in resolved-width paint and height for a growing, wrapping Textarea
- * with a hidden scrollbar and plain unfolded content. Unsupported cases
- * use cui_textarea_events. Keep state and its line array exclusively
+ * with plain unfolded content and no visible or auto-hide overlay. Unsupported
+ * cases use cui_textarea_events. Keep state and its line array exclusively
  * available through cui_end_frame. Text and paint options are copied.
  * The result and callback cover the synchronous edit only. Check
  * cui_last_error after frame completion for deferred layout/paint errors. */

@@ -38,6 +38,7 @@
 #include "cui/cui_kbd.h"
 #include "cui/cui_media.h"
 #include "cui/cui_message.h"
+#include "cui/cui_multiline_events.h"
 #include "cui/cui_picker_events.h"
 #include "cui/cui_responsive.h"
 #include "cui/cui_settings_events.h"
@@ -22471,9 +22472,17 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             options.width = bridge_sidebar_pinned_width(app, pinned, options.width);
         bridge_render_input(app, node, &app->theme, cui_string(name), options);
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
-        cui_textarea_result result =
-            cui_textarea(app->ui, node->id, &app->theme, cui_string(node->text), node->edit,
-                         &node->textarea_state, bridge_textarea_options(node));
+        cui_textarea_options options = bridge_textarea_options(node);
+        cui_str label = cui_string(node->text);
+        cui_textarea_result result;
+        if (options.width < 0 && !options.no_wrap)
+            result = cui_textarea_reflow_v1(app->ui, node->id, &app->theme, label, node->edit,
+                                            &node->textarea_state, options,
+                                            (cui_component_text_handler){0})
+                         .control;
+        else
+            result = cui_textarea(app->ui, node->id, &app->theme, label, node->edit,
+                                  &node->textarea_state, options);
         if (result.changed)
             bridge_change(app, slot);
         if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)

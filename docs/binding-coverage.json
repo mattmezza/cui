@@ -135,7 +135,7 @@
           "symbols": ["cui_button_group_focus_ex"],
           "note": "Synchronous controlled ButtonGroup requests use immediate C. Retained C and all five language builders offer joined action, single selection and multiple selection groups with committed changes. All five builders support focus on standalone Buttons. All five language builders can dispatch a typed named Footer activation."
         },
-        "The portable retained control cursor override is available in C. The language builders omit the setter.",
+        "The portable retained cursor override is available in C, including group defaults and per-Button overrides. The language builders omit the setter.",
         {
           "header": "include/cui/cui_bridge.h",
           "languages": ["python", "javascript", "typescript", "go", "rust"],
@@ -477,7 +477,7 @@
       },
       "omissions": [
         "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
-        "Python, JavaScript, TypeScript, Go and Rust expose the optional retained Rating configuration. Earlier providers keep whole steps. The bridge and builders report queued scalar changes. Immediate C owns the synchronous callback path. Native platform accessibility acceptance remains open."
+        "Python, JavaScript, TypeScript, Go and Rust expose the optional retained Rating configuration. Earlier providers keep whole steps. Shared retained Rating size and cursor are tested through C. The language builders expose size via Rating configuration and omit the cursor setter. The bridge and builders report queued scalar changes. Immediate C owns the synchronous callback path. Native platform accessibility acceptance remains open."
       ]
     },
     {

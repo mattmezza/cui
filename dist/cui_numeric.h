@@ -897,7 +897,6 @@ bool cui_base_stepper(cui_context *ui, cui_id id, const cui_step *steps, size_t 
 
 /* src/components/cui_numeric.c */
 /* SPDX-License-Identifier: MIT */
-
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_PAGINATION_INTERNAL_H
 #define CUI_PAGINATION_INTERNAL_H
@@ -1031,6 +1030,7 @@ static inline cui_button_style_paint cui_button_default_paint(cui_box b, const c
     return (cui_button_style_paint){.root = b, .foreground = foreground};
 }
 #endif
+
 
 #include <math.h>
 #include <stdio.h>
@@ -1769,7 +1769,7 @@ static unsigned cui_rating_hover_slot(cui_context *ui, cui_id id, unsigned maxim
                : 0;
 }
 static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
-                              float *value, cui_rating_options o,
+                              float *value, cui_rating_options o, cui_design_size size,
                               const cui_rating_presentation *presentation,
                               const cui_rating_event_handler *handler, size_t *change_count) {
     if (!ui || !t || !value)
@@ -1780,10 +1780,8 @@ static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cu
                                   .padding_x = t->padding,
                                   .gap = t->gap,
                                   .indicator_size = t->font_size * 1.3f};
-    if (presentation &&
-        ((selection != CUI_RATING_SELECT_VALUE && selection != CUI_RATING_STEP_DOWN_FILLED) ||
-         (presentation->design_size != CUI_DESIGN_INHERIT &&
-          !cui_design_measure(presentation->design_size, t->font_size / 16, &metrics))))
+    if ((selection != CUI_RATING_SELECT_VALUE && selection != CUI_RATING_STEP_DOWN_FILLED) ||
+        (size != CUI_DESIGN_INHERIT && !cui_design_measure(size, t->font_size / 16, &metrics)))
         return false;
     bool changed;
     if (handler) {
@@ -1796,22 +1794,22 @@ static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cu
     unsigned maximum = o.maximum ? o.maximum : 5;
     if (maximum > 100)
         maximum = 100;
-    float default_slot = presentation && presentation->design_size != CUI_DESIGN_INHERIT
-                             ? metrics.control_height
-                             : 36;
+    const bool named_size = size != CUI_DESIGN_INHERIT;
+    float default_slot = named_size ? metrics.control_height : 36;
     float width = isfinite(o.width) && o.width > 0 ? o.width : maximum * default_slot;
-    if (presentation) {
-        metrics.padding_x = fminf(metrics.padding_x, width / 8);
-        metrics.gap = fminf(metrics.gap, width / (3 * maximum));
-    }
-    float slot = fmaxf(1, (width - metrics.padding_x * 2 - metrics.gap * (maximum - 1)) / maximum);
+    float padding = presentation ? fminf(metrics.padding_x, width / 8) : metrics.padding_x;
+    float gap = presentation ? fminf(metrics.gap, width / (3 * maximum)) : metrics.gap;
+    float slot = fmaxf(1, (width - padding * 2 - gap * (maximum - 1)) / maximum);
     bool focus = presentation && !o.disabled && cui_interaction_state(ui, id).focus_visible;
-    cui_begin_box(ui, cui_numeric_part_id(id, 0), (cui_box){.row = true, .gap = t->gap});
+    cui_begin_box(ui, cui_numeric_part_id(id, 0),
+                  (cui_box){.row = true,
+                            .gap = named_size ? metrics.gap : t->gap,
+                            .align_y = named_size ? CUI_ALIGN_CENTER : CUI_ALIGN_START});
     cui_begin_box(ui, id,
                   (cui_box){.row = true,
                             .width = width,
-                            .padding = metrics.padding_x,
-                            .gap = metrics.gap,
+                            .padding = padding,
+                            .gap = gap,
                             .radius = t->radius,
                             .background = t->surface,
                             .border = focus ? t->focus : (cui_color){0},
@@ -1870,28 +1868,41 @@ static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cu
         cui_end_box(ui);
     }
     cui_end_box(ui);
-    if (o.clearable)
-        cui_numeric_paint_button(ui, cui_numeric_part_id(id, 1), t, cui_string("Clear"),
+    if (o.clearable) {
+        cui_theme clear_theme = *t;
+        if (named_size) {
+            clear_theme.control_height = metrics.control_height;
+            clear_theme.font_size = metrics.font_size;
+            clear_theme.padding = metrics.padding_x;
+        }
+        cui_numeric_paint_button(ui, cui_numeric_part_id(id, 1), &clear_theme, cui_string("Clear"),
                                  o.disabled || o.readonly);
+    }
     cui_end_box(ui);
     return changed;
 }
+bool cui_rating_sized_internal(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
+                               float *value, cui_rating_options options, cui_design_size size) {
+    return cui_rating_common(ui, id, theme, name, value, options, size, NULL, NULL, NULL);
+}
+
 bool cui_rating(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name, float *value,
                 cui_rating_options options) {
-    return cui_rating_common(ui, id, theme, name, value, options, NULL, NULL, NULL);
+    return cui_rating_sized_internal(ui, id, theme, name, value, options, CUI_DESIGN_INHERIT);
 }
 bool cui_rating_present(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                         float *value, cui_rating_options options,
                         cui_rating_presentation presentation) {
-    return cui_rating_common(ui, id, theme, name, value, options, &presentation, NULL, NULL);
+    return cui_rating_common(ui, id, theme, name, value, options, presentation.design_size,
+                             &presentation, NULL, NULL);
 }
 cui_numeric_selection_event_result cui_rating_events(cui_context *ui, cui_id id,
                                                      const cui_theme *theme, cui_str name,
                                                      float *value, cui_rating_options options,
                                                      cui_rating_event_handler handler) {
     cui_numeric_selection_event_result result = {0};
-    result.control = cui_rating_common(ui, id, theme, name, value, options, NULL, &handler,
-                                       &result.change_count);
+    result.control = cui_rating_common(ui, id, theme, name, value, options, CUI_DESIGN_INHERIT,
+                                       NULL, &handler, &result.change_count);
     return result;
 }
 cui_numeric_selection_event_result
@@ -1899,8 +1910,9 @@ cui_rating_present_events(cui_context *ui, cui_id id, const cui_theme *theme, cu
                           float *value, cui_rating_options options,
                           cui_rating_presentation presentation, cui_rating_event_handler handler) {
     cui_numeric_selection_event_result result = {0};
-    result.control = cui_rating_common(ui, id, theme, name, value, options, &presentation, &handler,
-                                       &result.change_count);
+    result.control =
+        cui_rating_common(ui, id, theme, name, value, options, presentation.design_size,
+                          &presentation, &handler, &result.change_count);
     return result;
 }
 /* Private shared paint seam; not part of the public API. */

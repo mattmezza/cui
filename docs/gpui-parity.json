@@ -1256,7 +1256,7 @@
             "bindings/bridge/examples/button_group_style.c",
             "docs/BUTTON_GROUP.md"
           ],
-          "scope": "Group size and variant can override child defaults. Child paint fields refine the group's copied phase values. Headless checks cover joins, inheritance, reset and unchanged Click/Change order. Shared style authoring in language bindings remains open."
+          "scope": "Group size and variant can override child defaults. The shared size setter updates the same scalar. Child cursor and paint overrides take precedence over their group defaults. Headless checks cover joins, inheritance, reset, disabled hit behavior and unchanged Click/Change order. Shared style authoring in language bindings remains open."
         },
         {
           "name": "copied retained Button phase paint in C and all five builders",
@@ -4279,6 +4279,16 @@
           "evidence": [
             "tests/unit/test_numeric.c"
           ]
+        },
+        {
+          "name": "retained Rating shared size and cursor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_rating.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "The shared C setter works on ordinary and configured Ratings. Named sizes align Clear with the marks and preserve copied SVG resources and explicit width. The shared cursor applies to enabled marks and Clear. Tests verify read-only and disabled behavior and legacy scalar polling."
         },
         {
           "name": "Shared design sizes, custom tinted SVG masks and mouse/pen hover previews",

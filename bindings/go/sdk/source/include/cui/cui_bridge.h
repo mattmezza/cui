@@ -2807,11 +2807,12 @@ typedef enum {
     CUI_BRIDGE_CURSOR_HELP_V1
 } cui_bridge_cursor_v1;
 #define CUI_BRIDGE_CURSOR_INHERIT_V1 UINT32_MAX
-/* Set a cursor override for Button, Checkbox, Switch, Toggle, standalone
- * Radio, Slider, SliderModel, the MessageScroller jump Button, or a Select,
- * Combobox, Menu or DropdownButton trigger. Both DropdownButton halves
- * share the override. SliderModel applies it to the track target and each
- * present thumb.
+/* Set a cursor override for Button, ButtonGroup, Checkbox, Switch, Toggle,
+ * standalone Radio, Slider, SliderModel, Rating, the MessageScroller jump
+ * Button, or a Select, Combobox, Menu or DropdownButton trigger. Both
+ * DropdownButton halves share the override. SliderModel applies it to the
+ * track target and each present thumb. Rating applies it to the marks and
+ * optional Clear. ButtonGroup applies it to segments that inherit.
  * Set it separately on Items owned by a RadioGroup or one of these four popup
  * controls. Use cui_bridge_cursor_v1 values. DEFAULT explicitly requests
  * the arrow and INHERIT restores the ordinary cursor. The setting survives
@@ -4431,15 +4432,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_variant(cui_bridge_app *a
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
                                                             cui_bridge_node node,
                                                             cui_bridge_button_size size);
-/* Button, Avatar, Stepper, Pagination, Attachment, both Badge kinds, Tabs, List,
- * Menu, DropdownButton, Select, ComboBox, Checkbox, Switch, Toggle, Radio,
- * RadioGroup, Input, Textarea, NumberInput, OtpInput, InputGroup, Form, Settings,
- * Progress, Tag, DescriptionList, Toolbar and Table.
- * INHERIT restores legacy metrics. Settings-owned fields take their owner's size.
- * Explicit Avatar sizes win over visual_size. A configured Badge's size is written
- * to its V1 config. Input layout V1 reads and writes the same scalar. Size changes
- * do not queue events. Toolbar sizes its chrome and built-in labels. Ordinary
- * children in Item slots keep their own configured sizes. */
+/* Set the shared size of Button, ButtonGroup, Avatar, Stepper, Pagination,
+ * Rating, Attachment, both Badge kinds, Tabs, List, Menu, DropdownButton,
+ * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Input, Textarea,
+ * NumberInput, OtpInput, InputGroup, ColorPicker, DatePicker, DateTimePicker,
+ * Form, Settings, Progress, Tag, DescriptionList, Toolbar and Table.
+ * INHERIT restores legacy metrics or the child sizes in ButtonGroup.
+ * Settings-owned fields take their owner's size. Explicit Avatar sizes win over
+ * visual_size. Configured Badge and Rating update their V1 config size. Input
+ * layout V1 and ButtonGroup style V1 write the same scalar. Size changes are
+ * silent. Toolbar sizes its chrome and built-in labels. Ordinary children in
+ * Item slots keep their own configured sizes. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *, cui_bridge_node,
                                                             cui_bridge_design_size);
 enum { CUI_BRIDGE_TOGGLE_GHOST_V1, CUI_BRIDGE_TOGGLE_OUTLINE_V1 };
@@ -4716,8 +4719,9 @@ typedef struct {
  * belong to this app and pins one resource reference until changed or reset.
  * Unpreparable masks fall back independently to stars.
  * Copy configuration between steps on the owner thread. NULL resets to the
- * legacy integer presenter. The existing value/maximum and queued aggregate
- * CHANGE rules apply, including normalization on the next step.
+ * legacy integer presenter and inherited size. The shared design-size
+ * setter also updates the copied size. The existing value, maximum and
+ * queued aggregate CHANGE rules apply, including normalization on the next step.
  * Get requires an initialized size/version and returns EMPTY when unconfigured.
  * Errors preserve config, references and outputs. */
 CUI_BRIDGE_API uint32_t cui_bridge_rating_config_size_v1(void);

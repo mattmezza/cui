@@ -842,7 +842,73 @@ static void test_wrapped_shell(void) {
     cui_bridge_destroy(app);
 }
 
+static void hover_segment(cui_bridge_app *app, cui_bridge_node node, cui_cursor cursor) {
+    cui_bridge_rect rect = bounds(app, node);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, rect.x + rect.width / 2,
+                                    rect.y + rect.height / 2) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == cursor);
+    expect_empty(app);
+}
+
+static void test_shared_size_and_cursor(void) {
+    cui_bridge_app *app = create(10);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "Layout");
+    cui_bridge_node list = add(app, group, CUI_BRIDGE_BUTTON, "List");
+    cui_bridge_node grid = add(app, group, CUI_BRIDGE_BUTTON, "Grid");
+    assert(cui_bridge_set_text(app, list, "List") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, grid, "Grid") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, list, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, grid, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    const uint32_t mode = CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1;
+    assert(cui_bridge_button_group_set_selection_v1(app, group, mode, &list, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const float small = bounds(app, list).height;
+    assert(cui_bridge_set_design_size(app, group, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, group, (cui_bridge_design_size)999) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_control_cursor_v1(app, group, CUI_BRIDGE_CURSOR_CROSSHAIR_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(app, grid, CUI_BRIDGE_CURSOR_HELP_V1) == CUI_BRIDGE_OK);
+    step(app);
+    const float large = bounds(app, list).height;
+    assert(large > small && large == bounds(app, grid).height);
+    assert(bounds(app, list).x + bounds(app, list).width == bounds(app, grid).x);
+    expect_selection(app, group, mode, &list, 1);
+    hover_segment(app, list, CUI_CURSOR_CROSSHAIR);
+    hover_segment(app, grid, CUI_CURSOR_HELP);
+
+    click(app, grid);
+    step(app);
+    expect_click(app, grid);
+    expect_change(app, group, grid, mode, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &grid, 1);
+    expect_empty(app);
+    assert(cui_bridge_set_control_cursor_v1(app, grid, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    hover_segment(app, grid, CUI_CURSOR_CROSSHAIR);
+    assert(cui_bridge_set_disabled(app, group, 1) == CUI_BRIDGE_OK);
+    hover_segment(app, grid, CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_disabled(app, group, 0) == CUI_BRIDGE_OK);
+
+    const cui_bridge_button_group_style_v1 style = {
+        .struct_size = sizeof style, .schema_version = 1, .design_size = CUI_BRIDGE_SIZE_SM};
+    assert(cui_bridge_button_group_set_style_v1(app, group, &style) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, list).height == bounds(app, grid).height &&
+           bounds(app, grid).height < large);
+    assert(cui_bridge_set_design_size(app, group, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(app, group, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, list).height == small && bounds(app, grid).height > small);
+    expect_selection(app, group, mode, &grid, 1);
+    hover_segment(app, grid, CUI_CURSOR_DEFAULT);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    test_shared_size_and_cursor();
     test_group();
     test_capacity();
     test_paint();

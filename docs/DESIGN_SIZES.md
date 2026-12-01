@@ -60,14 +60,22 @@ cui_bridge_status list_status = cui_bridge_set_design_size(app, list, CUI_BRIDGE
 cui_bridge_status export_status = cui_bridge_set_design_size(app, export_button, CUI_BRIDGE_SIZE_LG);
 ```
 
-Use it with Button, Avatar, Stepper, Pagination, Attachment, Tabs, List, Menu,
-DropdownButton, Select, ComboBox, both Badge kinds, Checkbox, Switch, Toggle,
-Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput, InputGroup, Form and
-Settings, plus Toolbar, Tag, DescriptionList, Progress and Table. Size changes
+Use it with Button, ButtonGroup, Avatar, Stepper, Pagination, Rating, Attachment,
+Tabs, List, Menu, DropdownButton, Select, ComboBox, both Badge kinds, Checkbox,
+Switch, Toggle, Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput,
+InputGroup, ColorPicker, DatePicker, DateTimePicker, Form, Settings, Toolbar,
+Tag, DescriptionList, Progress and Table. Size changes
 apply on the next frame and preserve values,
 selection, search queries and queued events. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
 For a configured Badge, the setter updates the indicator size in its copied
 configuration. The children and explicit Icon geometry keep their own sizes.
+For a ButtonGroup, an explicit group size overrides the sizes on its segments.
+For Rating, it sizes each mark and the optional Clear button and preserves any
+authored mark-row width. The shared setter and the component configuration
+write the same size. The last successful write wins.
+[Rating options](BRIDGE_COMPONENTS.md#configure-a-retained-rating-from-c) ·
+[Grouped buttons](BUTTON_GROUP.md#share-segment-styles-in-retained-c)
+
 Rust’s generic retained setter delegates to the same C function. Python,
 JavaScript, TypeScript and Go builders expose named sizes for their documented
 subset, including the configured Input and Badge options.

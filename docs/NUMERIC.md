@@ -131,7 +131,8 @@ synchronously after reduction and reports the final change once.
 The presenter uses the theme's warning color for committed fill, muted for
 unfilled outlines, and the fill tint for hover. Each has an explicit color
 override. Disabled paint uses muted. Use `outline_icon` and `fill_icon` for
-custom SVG masks. Initialize each `cui_icon_state` with `cui_icon_set_data` or
+custom SVG masks. A named size also sizes and vertically centers the optional
+Clear button beside the marks. Initialize each `cui_icon_state` with `cui_icon_set_data` or
 `cui_icon_set_name`, preferably using a square SVG viewport. The presenter
 fits each mask into the same square and crops the filled mask from the left
 for half values. It uses a separate built-in star fallback if either mask is
@@ -142,7 +143,9 @@ option includes copyable setup. [Icon resource guide](ICON.md)
 Use `cui_base_rating_ex` or `cui_base_rating_events_ex` for the selection
 policy with custom layout. Existing Rating entry points keep their value
 selection and paint defaults. Retained C nodes can opt into the presenter with
-`cui_bridge_rating_configure_v1`. Python, JavaScript, TypeScript, Go and Rust
+`cui_bridge_rating_configure_v1`. Use the shared retained design size and
+cursor setters for ordinary or configured Rating. Python, JavaScript,
+TypeScript, Go and Rust
 expose these same options through their builders with the existing queued
 scalar change. Probe for Rating options when loading shared providers.
 [Retained C setup and resource lifetimes](BRIDGE_COMPONENTS.md#configure-a-retained-rating-from-c) ·

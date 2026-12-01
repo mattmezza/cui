@@ -36,9 +36,10 @@ static void build(schedule_view *view) {
         .schema_version = 1,
         .flags = CUI_BRIDGE_BUTTON_GROUP_OVERRIDE_VARIANT_V1,
         .variant = CUI_BRIDGE_BUTTON_OUTLINE,
-        .design_size = CUI_BRIDGE_SIZE_MD,
     };
     require(cui_bridge_button_group_set_style_v1(app, view->group, &style));
+    require(cui_bridge_set_design_size(app, view->group, CUI_BRIDGE_SIZE_MD));
+    require(cui_bridge_set_control_cursor_v1(app, view->group, CUI_BRIDGE_CURSOR_POINTER_V1));
     require(cui_bridge_button_group_configure_v1(app, view->group, 0,
                                                  CUI_BRIDGE_BUTTON_FOCUS_VARIANT_V1));
     const cui_bridge_button_group_shell_v1 shell = {

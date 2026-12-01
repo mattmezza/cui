@@ -320,6 +320,14 @@ passing NULL for that phase. The setters copy their inputs and apply
 to Buttons added later. A shared Ghost variant uses its normal hover
 paint. Use a Hover phase patch to customize it. [Button phase order](BUTTON_STYLES.md)
 
+Use `cui_bridge_set_design_size(app, group, CUI_BRIDGE_SIZE_SM)` to resize
+the segments without changing the group's paint or selection. The most
+recent write through the shared setter or the group style sets the size.
+`CUI_BRIDGE_SIZE_INHERIT` restores the sizes of individual Buttons. Use
+`cui_bridge_set_control_cursor_v1` on the group for a cursor shared by its
+segments. An individual Button can override it. Set that Button to
+`CUI_BRIDGE_CURSOR_INHERIT_V1` to follow the group again.
+
 Probe `CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1` in
 `cui_bridge_button_group_versions()` when using an installed provider.
 The runnable C schedule example gives Day and Week a shared size and

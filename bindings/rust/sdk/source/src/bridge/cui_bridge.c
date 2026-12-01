@@ -17,6 +17,7 @@
 #include "../components/cui_dock_close_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
+#include "../components/cui_rating_presentation_internal.h"
 #include "../components/cui_settings_appearance_internal.h"
 #include "../components/cui_state_backgrounds_internal.h"
 #include "../components/cui_status_internal.h"
@@ -8810,7 +8811,8 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_RADIO &&
+    if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_BUTTON_GROUP &&
+        node->kind != CUI_BRIDGE_RADIO && node->kind != CUI_BRIDGE_RATING &&
         node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && node->kind != CUI_BRIDGE_SLIDER &&
         node->kind != CUI_BRIDGE_SLIDER_MODEL && !bridge_binary_control_kind(node->kind) &&
         !bridge_bounded_popup_kind(node->kind) &&
@@ -12716,6 +12718,8 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_AVATAR:
     case CUI_BRIDGE_STEPPER:
     case CUI_BRIDGE_PAGINATION:
+    case CUI_BRIDGE_RATING:
+    case CUI_BRIDGE_BUTTON_GROUP:
     case CUI_BRIDGE_ATTACHMENT:
     case CUI_BRIDGE_BADGE:
     case CUI_BRIDGE_BADGE_CONFIGURED:
@@ -12758,6 +12762,8 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
         }
     } else if (node->size != size) {
         node->size = size;
+        if (node->rating)
+            node->rating->config.design_size = size;
         if (node->in_dock_toolbar)
             bridge_dock_toolbar_relayout(node);
         cui_invalidate(app->ui);
@@ -21211,6 +21217,10 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
         bindings[index] = (bridge_button_group_click_binding){&frame, index};
         cui_bridge_button_variant variant = override_variant ? group->variant : child->variant;
         cui_button_options options = bridge_button_options(app, child, variant, 0, child->disabled);
+        if (!options.custom_cursor && group->control_cursor) {
+            options.custom_cursor = true;
+            options.cursor = (cui_cursor)(group->control_cursor - 1);
+        }
         options.on_click_event = bridge_button_group_click;
         options.action_user = &bindings[index];
         workspace->group.items[index] = (cui_button_group_styled_item){

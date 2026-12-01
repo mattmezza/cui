@@ -340,7 +340,7 @@
       ],
       "state_ownership": "Caller owns immediate Button options. Style callbacks are borrowed through submission. Shadow lists contain up to eight copied layers. V2 state backgrounds are copied before activation callbacks. Retained C and all five language builders optionally copy per-phase paint until replacement, clear or removal.",
       "interaction": "Returns true on activation; invoke the application action in that branch.",
-      "usage": "For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_button_surface_ex_v2 for standalone Buttons and cui_button_group_surface_ex_v2 for joined segments with solid or gradient state fills in Draw V2 frames. V1 frames use the ordinary resolved fill. Use cui_button_group_wrap_ex in immediate C for joined rows and cui_bridge_button_group_set_shell_v1 in retained C for wrapping and independent shell paint. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change. Retained C can apply group-wide segment sizing, variant and phase paint with per-child paint refinements. Retained C can override the pointer cursor between frames. On Draw V2, retained C can copy solid or gradient fills for each Button phase or share phases across joined segments.",
+      "usage": "For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_button_surface_ex_v2 for standalone Buttons and cui_button_group_surface_ex_v2 for joined segments with solid or gradient state fills in Draw V2 frames. V1 frames use the ordinary resolved fill. Use cui_button_group_wrap_ex in immediate C for joined rows and cui_bridge_button_group_set_shell_v1 in retained C for wrapping and independent shell paint. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change. Retained C can apply group-wide segment sizing, variant and phase paint with per-child paint refinements. Use the shared design-size and cursor setters on ButtonGroup. An explicit Button cursor wins over the group. On Draw V2, retained C can copy solid or gradient fills for each Button phase or share phases across joined segments.",
       "docs": [
         "docs/BUTTON.md",
         "docs/BUTTON_GROUP.md",
@@ -1071,7 +1071,9 @@
         "cui_base_rating_ex",
         "cui_bridge_rating_configure_v1",
         "cui_bridge_rating_get_config_v1",
-        "cui_bridge_rating_config_size_v1"
+        "cui_bridge_rating_config_size_v1",
+        "cui_bridge_set_design_size",
+        "cui_bridge_set_control_cursor_v1"
       ],
       "state_types": [
         "cui_rating_options",
@@ -1081,7 +1083,7 @@
       ],
       "state_ownership": "Caller retains float rating.",
       "interaction": "Returns true when the committed rating changes. Use the typed change callback or the bool result for side effects. Hover preview affects paint only.",
-      "usage": "Pass the application-owned rating by pointer. Use the styled presenter for shared sizes, custom SVG masks, tint and optional step-down behavior. Configure a retained C Rating node with cui_bridge_rating_configure_v1. Use on_scalar_change in Python, JavaScript, TypeScript and Rust or OnScalarChange in Go for the applied numeric value after step.",
+      "usage": "Pass the application-owned rating by pointer. Use the styled presenter for shared sizes, custom SVG masks, tint and optional step-down behavior. Configure a retained C Rating node with cui_bridge_rating_configure_v1. Use cui_bridge_set_design_size for its marks and Clear button and cui_bridge_set_control_cursor_v1 for their cursor. Use on_scalar_change in Python, JavaScript, TypeScript and Rust or OnScalarChange in Go for the applied numeric value after step.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",

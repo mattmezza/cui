@@ -57,6 +57,7 @@ cui_bridge_status cui_bridge_rating_configure_v1(cui_bridge_app *app, cui_bridge
         return status;
     if (!config) {
         bridge_rating_remove(node);
+        node->size = CUI_BRIDGE_SIZE_INHERIT;
         cui_invalidate(app->ui);
         return CUI_BRIDGE_OK;
     }
@@ -95,6 +96,7 @@ cui_bridge_status cui_bridge_rating_configure_v1(cui_bridge_app *app, cui_bridge
     if (next.fill)
         ++next.fill->references;
     *owned = next;
+    node->size = (cui_bridge_design_size)c->design_size;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -117,26 +119,39 @@ static bool bridge_rating_draw(cui_bridge_app *app, cui_bridge_node_record *node
     const bridge_rating_configured *style = node->rating;
     cui_rating_options options = {.maximum = node->total, .disabled = node->disabled};
     cui_str name = cui_string(node->text);
-    if (!style)
-        return cui_rating(app->ui, node->id, &app->theme, name, value, options);
-    uint32_t flags = style->config.flags;
+    const uint32_t flags = style ? style->config.flags : 0;
     options.half_steps = (flags & CUI_BRIDGE_RATING_HALF_STEPS_V1) != 0;
     options.clearable = (flags & CUI_BRIDGE_RATING_CLEARABLE_V1) != 0;
     options.readonly = (flags & CUI_BRIDGE_RATING_READONLY_V1) != 0;
-    options.width = style->config.width;
-    cui_rating_presentation paint = {
-        .design_size = (cui_design_size)style->config.design_size,
-        .selection = flags & CUI_BRIDGE_RATING_STEP_DOWN_FILLED_V1 ? CUI_RATING_STEP_DOWN_FILLED
-                                                                   : CUI_RATING_SELECT_VALUE,
-        .hover_preview = (flags & CUI_BRIDGE_RATING_HOVER_PREVIEW_V1) != 0,
-        .custom_fill = (flags & CUI_BRIDGE_RATING_CUSTOM_FILL_V1) != 0,
-        .custom_outline = (flags & CUI_BRIDGE_RATING_CUSTOM_OUTLINE_V1) != 0,
-        .custom_preview = (flags & CUI_BRIDGE_RATING_CUSTOM_PREVIEW_V1) != 0,
-        .fill = bridge_icon_rgba(style->config.fill_rgba),
-        .outline = bridge_icon_rgba(style->config.outline_rgba),
-        .preview = bridge_icon_rgba(style->config.preview_rgba),
-        .outline_icon = style->outline ? &style->outline->state : NULL,
-        .fill_icon = style->fill ? &style->fill->state : NULL};
-    return cui_rating_present(app->ui, node->id, &app->theme, name, value, options, paint);
+    bool changed;
+    if (style) {
+        options.width = style->config.width;
+        cui_rating_presentation paint = {
+            .design_size = (cui_design_size)node->size,
+            .selection = flags & CUI_BRIDGE_RATING_STEP_DOWN_FILLED_V1 ? CUI_RATING_STEP_DOWN_FILLED
+                                                                       : CUI_RATING_SELECT_VALUE,
+            .hover_preview = (flags & CUI_BRIDGE_RATING_HOVER_PREVIEW_V1) != 0,
+            .custom_fill = (flags & CUI_BRIDGE_RATING_CUSTOM_FILL_V1) != 0,
+            .custom_outline = (flags & CUI_BRIDGE_RATING_CUSTOM_OUTLINE_V1) != 0,
+            .custom_preview = (flags & CUI_BRIDGE_RATING_CUSTOM_PREVIEW_V1) != 0,
+            .fill = bridge_icon_rgba(style->config.fill_rgba),
+            .outline = bridge_icon_rgba(style->config.outline_rgba),
+            .preview = bridge_icon_rgba(style->config.preview_rgba),
+            .outline_icon = style->outline ? &style->outline->state : NULL,
+            .fill_icon = style->fill ? &style->fill->state : NULL};
+        changed = cui_rating_present(app->ui, node->id, &app->theme, name, value, options, paint);
+    } else {
+        changed = cui_rating_sized_internal(app->ui, node->id, &app->theme, name, value, options,
+                                            (cui_design_size)node->size);
+    }
+    if (node->control_cursor && !options.disabled && !options.readonly) {
+        const cui_cursor cursor = (cui_cursor)(node->control_cursor - 1);
+        const unsigned marks = options.maximum ? options.maximum : 5;
+        for (unsigned i = 0; i < marks; ++i)
+            (void)cui_set_cursor(app->ui, cui_numeric_part_id(node->id, 10 + i), cursor);
+        if (options.clearable)
+            (void)cui_set_cursor(app->ui, cui_numeric_part_id(node->id, 1), cursor);
+    }
+    return changed;
 }
 #endif

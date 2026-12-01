@@ -206,6 +206,8 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_detail_text(app, summary, "Ready to publish."));
     cui_bridge_node rating = child(app, checks, CUI_BRIDGE_RATING, "rating", "Rate this draft");
     check(cui_bridge_set_total(app, rating, 3));
+    check(cui_bridge_set_design_size(app, rating, CUI_BRIDGE_SIZE_SM));
+    check(cui_bridge_set_control_cursor_v1(app, rating, CUI_BRIDGE_CURSOR_POINTER_V1));
     cui_bridge_node format = child(app, details, CUI_BRIDGE_SELECT, "format", "Export format");
     cui_bridge_node pdf = child(app, format, CUI_BRIDGE_ITEM, "pdf", "PDF");
     (void)child(app, format, CUI_BRIDGE_ITEM, "csv", "CSV");

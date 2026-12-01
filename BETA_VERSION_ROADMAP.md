@@ -1,6 +1,6 @@
 # CUI beta roadmap
 
-Updated: **2026-12-01** · Status: **working alpha; beta scope unfinished**.
+Updated: **2026-12-02** · Status: **working alpha; beta scope unfinished**.
 
 **Goal:** complete and verify all **78 frozen component families**, plus the
 requested native, language-binding, documentation and website capabilities.
@@ -118,8 +118,13 @@ qualification and release delivery still apply to that branch.
   options, icon overrides, rounding and shadows on applicable nested parts.
   Retained C shares cursor overrides across Select, Combobox, Menu and
   DropdownButton triggers and individual Items. Slider and SliderModel use
-  the same retained setting across their hit areas and captured drags. The
-  WASM choice previews expose the Core cursor hook.
+  the same retained setting across their hit areas and captured drags.
+  Rating and ButtonGroup accept the shared size and cursor setters.
+  Rating sizes Clear with its marks. A grouped Button can override the
+  group cursor. The WASM choice previews expose the Core cursor hook.
+  [Shared sizes](docs/DESIGN_SIZES.md#retained-c-controls) ·
+  [Grouped Buttons](docs/BUTTON_GROUP.md#share-segment-styles-in-retained-c) ·
+  [Rating](docs/BRIDGE_COMPONENTS.md#configure-a-retained-rating-from-c)
   [Choice cursor guide](docs/CHOICE.md#set-cursors-on-triggers-and-items) ·
   [Slider cursor guide](docs/BRIDGE_SLIDER_MODEL.md#set-the-pointer-cursor)
 - **Known regressions.** Test each changed immediate and retained C path and
@@ -843,6 +848,7 @@ Historical source evidence and remaining acceptance:
 | Retained Chart axes | Tree `fbee0d9c5` passes 16 focused private-Xvfb checks after a warnings-as-errors build. Tests cover category count and stride across four Cartesian models, grid pixels, inside and outside value labels, copied options, legacy defaults and pointer evidence from the previously painted gutter. The C dashboard and strict C11 guide excerpt pass. [Chart guide](docs/CHART.md#configure-axes-on-a-retained-chart) · [C fixture](tests/unit/test_bridge_chart_model.c) | See the category and value fitting rows below for subsequent work. |
 | Chart category label fitting | Tree `6453921d1` passes 16 focused private-Xvfb checks with a warnings-as-errors build. Native tests cover four Cartesian families, both Bar orientations, explicit-density precedence and retained resizing. Chromium verifies that Line and Area keep the endpoints and restore labels after a 1280-to-390-to-1280px resize at 2× density. Both other Chart browser suites and the gallery excerpt compile gate pass. [Guide](docs/CHART.md#fit-category-labels-as-a-chart-resizes) | Deployment remains open. See the value-axis fitting row below. |
 | Chart value label fitting | Tree `48d705246` passes 16 focused private-Xvfb checks after a warnings-as-errors build. Native tests cover narrow and wide axes, both horizontal Bar directions, retained sizing, unchanged tick formatting and raster revision. Three headless Chart suites pass. The gallery checks dense Line, Area and Bar axes at 390px and 2× density. [Guide](docs/CHART.md#fit-value-labels-along-an-axis) | Full release qualification remains open. |
+| Rating and ButtonGroup styling | The warnings-as-errors build and 17 focused private-Xvfb checks pass, including both runnable C examples and the package source test. The rebuilt WASM Rating passes desktop and 390px touch checks in headless Chromium. [Shared sizes](docs/DESIGN_SIZES.md#retained-c-controls) | New usage is documented for C. Release delivery remains open. |
 | Retained Dock toolbar palette | The strict build and 17 focused private-Xvfb checks pass. The Reports workspace updates its accent from the ordinary RGBA event. The retained fixture covers touch, Escape, accessibility, outside focus, and stale edit retirement after a tab switch, move, clip or disable. [Guide](docs/DOCK.md#pick-a-color-from-a-retained-panel-toolbar) | The language builders keep their existing Dock subset. |
 | Retained Chart point activation | The strict build and 16 focused private-Xvfb checks pass. Mouse, pen, touch, keyboard and targeted accessibility actions report the original visible series slot in Line, Area and Radar. Tests cover queue order, model replacement, visibility, disabled state, failed presentation and the runnable C dashboard. [Guide](docs/CHART.md#activate-a-retained-series-point) | The five language builders keep the scalar subset. Hosted and physical checks remain open. |
 | Chart series legend | The working branch passes 17 focused private-Xvfb checks after a warnings-as-errors build. Three headless Chromium suites pass, including touch, checked states and visible-series pixels in Line, Area and Radar at 390px. The retained C example and all 133 gallery C excerpts compile. [Guide](docs/CHART.md#compose-an-interactive-series-legend) | Deployment remains open. Plot legends and foreign Chart authoring remain separate work. |

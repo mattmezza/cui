@@ -12,6 +12,8 @@ its copied configuration when present. When omitted, Rating sizes the stock
 presentation without acquiring config or icon references. The last successful
 write of a size wins. Passing NULL to a specialized config setter restores the
 existing default. Writing INHERIT through the shared setter resets only size.
+A named Rating size also sets the optional Clear button's height, padding
+and font. The Clear button shares the marks' vertical center.
 
 Support both families in the existing retained cursor setter. A ButtonGroup's
 segment can override the group. A segment set to INHERIT inherits the group.

@@ -1694,8 +1694,10 @@ Project Workspace example. The language builders expose the unbounded layouts.
 Use `cui_bridge_set_design_size` for retained Tabs, List, Menu, DropdownButton,
 Select, ComboBox and both Badge kinds in C. Use `CUI_BRIDGE_SIZE_INHERIT` to reset.
 The setter also covers retained boolean controls, RadioGroup, text and numeric
-fields, InputGroup, Form, Settings, Toolbar, Tag, DescriptionList and linear
-Progress. Toolbar child controls keep their own sizes. Size built-in Settings fields through
+fields, InputGroup, Form, Settings, Toolbar, Tag, DescriptionList, linear
+Progress, ButtonGroup and Rating. Toolbar child controls keep their own sizes.
+Use `cui_bridge_set_control_cursor_v1` on Rating marks and Clear or on a
+ButtonGroup. An explicit cursor on a segment overrides the group's setting. Size built-in Settings fields through
 the Settings owner. See `docs/DESIGN_SIZES.md` for precedence and runnable C.
 For a retained C Settings dropdown, add a Select field with leaf Item options.
 Set the default with `cui_bridge_set_selected` before the first frame. Reset

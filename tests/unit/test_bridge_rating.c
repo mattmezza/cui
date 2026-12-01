@@ -52,6 +52,12 @@ static void click(cui_bridge_app *app, cui_bridge_rect bounds, float fraction) {
     step(app);
 }
 
+static void hover(cui_bridge_app *app, cui_bridge_rect bounds) {
+    float x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y) == CUI_BRIDGE_OK);
+    step(app);
+}
+
 static void expect_value(cui_bridge_app *app, cui_bridge_node rating, double expected,
                          bool changed) {
     double value;
@@ -152,6 +158,24 @@ int main(void) {
     cui_bridge_rating_config_v1 read = {.struct_size = sizeof read, .schema_version = 1};
     assert(cui_bridge_rating_get_config_v1(app, rating, &read) == CUI_BRIDGE_EMPTY);
     assert(!read.width && !read.flags);
+    step(app);
+    const cui_bridge_rect stock = part(app, rating, 12);
+    assert(cui_bridge_set_design_size(app, rating, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, rating, (cui_bridge_design_size)999) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_control_cursor_v1(app, rating, 999) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_control_cursor_v1(app, rating, CUI_BRIDGE_CURSOR_CROSSHAIR_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect compact = part(app, rating, 12);
+    assert(compact.width < stock.width && compact.height < stock.height);
+    assert(cui_bridge_rating_get_config_v1(app, rating, &read) == CUI_BRIDGE_EMPTY);
+    hover(app, compact);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    expect_value(app, rating, 0, false);
+    click(app, compact, .25f);
+    expect_value(app, rating, 3, true);
+
     assert(cui_bridge_rating_configure_v1(app, root, &config) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_rating_configure_v1(app, rating, &config) == CUI_BRIDGE_OK);
     assert(references(app, config.outline_icon) == 1 && references(app, config.fill_icon) == 1);
@@ -181,11 +205,30 @@ int main(void) {
     expect_value(app, rating, 1.5, false);
     cui_bridge_rect bounds;
     assert(cui_bridge_node_bounds(app, rating, &bounds) == CUI_BRIDGE_OK && bounds.width == 300);
-    check_paint(app, &config, false, false);
-    cui_bridge_rect last = part(app, rating, 14);
-    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, last.x + last.width / 2,
-                                    last.y + last.height / 2) == CUI_BRIDGE_OK);
+    const cui_bridge_rect large_clear = part(app, rating, 1), large_mark = part(app, rating, 14);
+    assert(cui_bridge_set_design_size(app, rating, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_rating_get_config_v1(app, rating, &read) == CUI_BRIDGE_OK);
+    assert(read.design_size == CUI_BRIDGE_SIZE_XS && read.width == config.width &&
+           read.flags == config.flags && read.outline_icon.slot == config.outline_icon.slot &&
+           references(app, config.outline_icon) == 1 && references(app, config.fill_icon) == 1);
     step(app);
+    const cui_bridge_rect clear = part(app, rating, 1), mark = part(app, rating, 14);
+    assert(clear.height < large_clear.height && mark.height < large_mark.height &&
+           clear.height == mark.height && clear.y == mark.y);
+    assert(cui_bridge_node_bounds(app, rating, &bounds) == CUI_BRIDGE_OK && bounds.width == 300);
+    hover(app, clear);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    expect_value(app, rating, 1.5, false);
+
+    assert(cui_bridge_rating_configure_v1(app, rating, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_rating_get_config_v1(app, rating, &read) == CUI_BRIDGE_OK);
+    assert(read.design_size == CUI_BRIDGE_SIZE_LG);
+    assert(cui_bridge_set_control_cursor_v1(app, rating, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    check_paint(app, &config, false, false);
+    hover(app, part(app, rating, 14));
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_POINTER);
     expect_value(app, rating, 1.5, false);
     check_paint(app, &config, true, false);
     assert(cui_bridge_icon_set_source_v1(app, config.outline_icon, CUI_BRIDGE_ICON_EMPTY_V1, NULL,
@@ -201,16 +244,20 @@ int main(void) {
     step(app);
     expect_value(app, rating, 3.5, true);
     uint32_t flags = config.flags;
+    assert(cui_bridge_set_control_cursor_v1(app, rating, CUI_BRIDGE_CURSOR_HELP_V1) ==
+           CUI_BRIDGE_OK);
     config.flags |= CUI_BRIDGE_RATING_READONLY_V1;
     assert(cui_bridge_rating_configure_v1(app, rating, &config) == CUI_BRIDGE_OK);
     step(app);
     click(app, part(app, rating, 14), .75f);
+    assert(cui_pointer_cursor(app->ui) != CUI_CURSOR_HELP);
     expect_value(app, rating, 3.5, false);
     config.flags = flags;
     assert(cui_bridge_rating_configure_v1(app, rating, &config) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_disabled(app, rating, 1) == CUI_BRIDGE_OK);
     step(app);
     click(app, part(app, rating, 14), .75f);
+    assert(cui_pointer_cursor(app->ui) != CUI_CURSOR_HELP);
     expect_value(app, rating, 3.5, false);
     assert(cui_bridge_set_disabled(app, rating, 0) == CUI_BRIDGE_OK);
     step(app);
@@ -228,6 +275,7 @@ int main(void) {
     expect_value(app, rating, 2.5, false);
     step(app);
     expect_value(app, rating, 3, true);
+    assert(part(app, rating, 12).height == stock.height);
     assert(cui_bridge_numeric_part_bounds(app, rating, 1, &bounds) == CUI_BRIDGE_INVALID_STATE);
     click(app, part(app, rating, 12), .2f);
     expect_value(app, rating, 3, false);

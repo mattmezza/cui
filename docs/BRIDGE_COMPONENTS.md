@@ -1143,10 +1143,15 @@ for that mask. The Icon resource budget and provider requirements still apply.
 
 The setter copies the configuration and leaves any queued change intact.
 `cui_bridge_rating_get_config_v1` fills a size- and version-initialized record.
-Pass NULL to the setter to restore the legacy presenter. The next step
+Use `cui_bridge_set_design_size` to resize an ordinary or configured Rating.
+It updates the configured size and preserves any authored width and masks.
+Pass NULL to the config setter to restore the inherited size and legacy presenter. The next step
 normalizes the current numeric value to the active grid. Normalization can
 queue a change as before. Hover preview leaves the value and event queue
-untouched. Read-only and disabled prevent user changes.
+untouched. Read-only and disabled prevent user changes. Use
+`cui_bridge_set_control_cursor_v1` to set the cursor on enabled marks and
+Clear. `CUI_BRIDGE_CURSOR_INHERIT_V1` restores the ordinary cursor.
+[Report review example](../bindings/bridge/examples/notification_composition.c)
 
 When loading a shared provider, require the configure, get and size symbols and
 verify that the reported size equals your record size before offering these

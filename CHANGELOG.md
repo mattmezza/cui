@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Command can highlight and reveal an app-suggested result and
+  request focus on a newly opened palette. Existing query and activation
+  events keep their order and input evidence.
+
 - Retained C Command can insert or remove passive separators between direct
   actions and groups. Filtering omits redundant lines and preserves action
   positions.

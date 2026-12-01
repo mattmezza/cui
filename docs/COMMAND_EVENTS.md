@@ -143,6 +143,14 @@ focus target and emit no notification on creation or removal. They do not
 change historical action IDs or the source positions of Items.
 [Separator guide](COMMAND.md#divide-retained-command-results)
 
+Retained C apps can request a silent highlight or request focus on the next
+composition. Query notifications keep the result observed during query
+reconciliation. Read the applied highlight after the step. Focus publication
+happens after current input and layout, so the request never reroutes already
+queued input or issues a synthetic activation. Child controls and the ordinary
+Command activation queue retain their existing timing.
+[Highlight and focus](COMMAND.md#set-the-highlight-and-focus-in-retained-c)
+
 ## Hosted action dispatch
 
 `cui_command_with_actions_v1` and `cui_command_confirm_with_actions_v1` accept

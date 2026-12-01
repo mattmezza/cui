@@ -308,6 +308,7 @@ struct cui_context {
     cui_error error;
     bool in_frame, focus_visible, dirty;
     cui_text_defaults text_defaults[CUI_CORE_STACK_MAX];
+    cui_id submitted_focus_request;
 };
 #if defined(__cplusplus)
 static thread_local cui_context *cui_core_paint_context;
@@ -2406,6 +2407,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     ui->in_frame = true;
     if (!++ui->frame_sequence)
         ++ui->frame_sequence;
+    ui->submitted_focus_request = 0;
     ui->dirty = false;
     ui->edit_caret.redraw_delay = 0;
     return true;
@@ -5314,6 +5316,7 @@ cui_core_commands_done:
         }
     }
     bool retained = false, captured = false, space = false, viewport_captured = false;
+    cui_id requested_focus = 0;
     for (size_t i = 0; i < ui->semantic_count; i++) {
         cui_semantic *s = &ui->semantics[i];
         Clay_ElementData d = Clay_GetElementData((Clay_ElementId){.id = cui_core_folded(s->id)});
@@ -5351,6 +5354,12 @@ cui_core_commands_done:
             node == SIZE_MAX ? 0
                              : ((uint64_t)ui->nodes[node].paint_root << 32) | (uint64_t)(node + 1);
         if (cui_core_focusable(s)) {
+            if (s->id == ui->submitted_focus_request && clipped.w > 0 && clipped.h > 0 &&
+                clipped.x < ui->config.width && clipped.x + clipped.w > 0 &&
+                clipped.y < ui->config.height && clipped.y + clipped.h > 0 &&
+                cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
+                                        ui->top_focus_trap))
+                requested_focus = s->id;
             retained |= s->id == ui->focus;
             if (cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
                                         ui->top_focus_trap)) {
@@ -5366,7 +5375,12 @@ cui_core_commands_done:
             viewport_captured = true;
         s->focused = s->id == ui->focus && !s->disabled;
     }
-    if (!retained)
+    if (requested_focus && ui->error == CUI_OK) {
+        if (ui->focus != requested_focus || !ui->focus_visible)
+            ui->dirty = true;
+        cui_core_set_focus(ui, requested_focus);
+        ui->focus_visible = true;
+    } else if (!retained)
         cui_core_set_focus(ui, 0);
     if (ui->top_focus_trap != SIZE_MAX) {
         bool allowed = false;
@@ -5693,6 +5707,10 @@ void cui_focus(cui_context *ui, cui_id id) {
         ui->focus_visible = true;
         ui->dirty = true;
     }
+}
+void cui_core_request_submitted_focus(cui_context *ui, cui_id target) {
+    if (cui_frame_sequence(ui) && cui_core_mutation(ui))
+        ui->submitted_focus_request = target;
 }
 const cui_event *cui_frame_events(cui_context *ui, size_t *count) {
     if (count)

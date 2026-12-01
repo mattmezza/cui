@@ -21,11 +21,13 @@ it after query reconciliation and before result painting and routed list
 input. Reuse the current eligible-result and scroll rules. An Item removed
 before application, now disabled, or absent from the filtered result set
 clears the highlight. Clearing persists through quiet rebuilds. A later
-query or ordinary interaction can choose a result as usual. Passive hover
-yields in the application step. Real pointer, keyboard and accessibility
-input retains its normal handling. An owner highlight alone creates no
-selection notification, activation or artificial input evidence. Earlier
-queued observations keep their copied values.
+query or ordinary interaction can choose a result as usual. A stationary
+pointer leaves the requested highlight intact. If a
+row activation is already routed, keep the current virtual slice through that
+activation and defer any remaining reveal. Real pointer, keyboard and
+accessibility input retains its normal handling. An owner highlight alone
+creates no selection notification, activation or artificial input evidence.
+Earlier queued observations keep their copied values.
 
 Add `cui_bridge_command_request_focus_v1` for the editor or the quick-action
 palette. Keep one app-wide request, using the last valid call before a step.

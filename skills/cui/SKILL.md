@@ -792,6 +792,10 @@ the default presentation. See
 Use `cui_bridge_command_separator_create_v1` to divide retained C results.
 The separator counts toward the 64-row cap and has no activation. Remove it
 with `cui_bridge_node_remove`. See `docs/COMMAND.md#divide-retained-command-results`.
+Use `cui_bridge_command_set_highlight_v1` to reveal an app-suggested Item or
+clear with an empty handle. It is silent. Request `cui_bridge_command_request_focus_v1`
+when opening the palette. Focus applies after input and layout for that step.
+See `docs/COMMAND.md#set-the-highlight-and-focus-in-retained-c`.
 In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with
 `cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.

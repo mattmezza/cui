@@ -285,6 +285,8 @@ typedef struct {
     bool chart_capture_activation, chart_datum_navigation;
     cui_tree_branch_state tree_branch_state;
     float tree_item_row_height;
+    bool command_highlight_wait_for_motion;
+    cui_id command_highlight;
 } cui_bridge_node_record;
 typedef struct {
     cui_bridge_button_group_change_v1 change;
@@ -397,6 +399,7 @@ struct cui_bridge_app {
     float notification_slot_width;
     bool notification_slot_ending, dock_toolbar_input_suspended;
     bool building_tooltip, tooltip_paint_failed;
+    cui_bridge_node command_focus_request;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

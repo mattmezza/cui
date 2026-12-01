@@ -782,6 +782,19 @@ enum {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_presentation_v1(cui_bridge_app *,
                                                                         cui_bridge_node command,
                                                                         uint32_t flags);
+/* Highlight and reveal an action Item, or clear with an empty handle. Applies
+ * after query edits on the next enabled submission, with no notification.
+ * A removed, disabled or filtered-out Item clears the highlight. Call between
+ * steps. Use get_selected after a step to read the applied highlight. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_highlight_v1(cui_bridge_app *,
+                                                                     cui_bridge_node command,
+                                                                     cui_bridge_node item);
+/* Request focus on the active Command control after the next step's input and
+ * layout. The last app-wide request wins. The target must be visible, enabled
+ * and eligible in the active keyboard scope. An ineligible request expires.
+ * Owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_request_focus_v1(cui_bridge_app *,
+                                                                     cui_bridge_node command);
 /* Opt in to an application-owned cancellation REQUEST on empty-query Escape.
  * Capture defaults off. Use the COMMAND_CANCEL wide collection capability.
  * A request neither consumes the key nor closes a host. A composed Dialog can

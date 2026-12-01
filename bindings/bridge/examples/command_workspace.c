@@ -41,6 +41,7 @@ static void update_suggestion(workspace *view, bool show) {
             add(view->app, view->command, CUI_BRIDGE_ITEM, "Download the latest report");
         require(cui_bridge_command_item_set_action_v1(view->app, view->suggestion,
                                                       EXPORT_MONTHLY_REPORT, 0, 0, NULL, 0));
+        require(cui_bridge_command_set_highlight_v1(view->app, view->command, view->suggestion));
     } else if (!show && view->suggestion.slot) {
         require(cui_bridge_node_remove(view->app, view->suggestion));
         view->suggestion = (cui_bridge_node){0};
@@ -80,9 +81,10 @@ static cui_bridge_status after_step(void *user) {
             require(
                 cui_bridge_dialog_close_v1(view->app, view->dialog, CUI_BRIDGE_SURFACE_CANCELLED));
         } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
-                   same_node(event->node, view->trigger))
+                   same_node(event->node, view->trigger)) {
             require(cui_bridge_set_open(view->app, view->dialog, 1));
-        else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event->node, view->clear))
+            require(cui_bridge_command_request_focus_v1(view->app, view->command));
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event->node, view->clear))
             require(cui_bridge_set_text(view->app, view->command, ""));
         if (event->kind != CUI_BRIDGE_NOTIFY_ACTIVATE)
             continue;
@@ -251,12 +253,18 @@ int main(int argc, char **argv) {
         }
         cui_bridge_rect row;
         require(cui_bridge_command_item_bounds(view.app, view.command, export, &row));
-        if (mode == WORKSPACE_APP_FILTERED)
+        if (mode == WORKSPACE_APP_FILTERED) {
+            cui_bridge_node highlighted;
+            require(cui_bridge_get_selected(view.app, view.command, &highlighted));
+            if (!view.suggestion.slot || !same_node(highlighted, view.suggestion))
+                require(CUI_BRIDGE_INVALID_STATE);
             require(
-                cui_bridge_command_item_bounds(view.app, view.command, view.suggestion, &button));
-        else
+                cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+            advance(&view);
+        } else {
             require(cui_bridge_node_bounds(view.app, format, &button));
-        click(&view, button);
+            click(&view, button);
+        }
         uint32_t open;
         if (mode != WORKSPACE_QUICK_ACTIONS) {
             escape(&view);

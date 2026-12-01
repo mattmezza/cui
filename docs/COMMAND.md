@@ -398,6 +398,45 @@ cmake --build build --target bridge_command_workspace_example
 These presentation flags are exposed in retained C. The current Python,
 JavaScript, TypeScript, Go and Rust builders keep the default presentation.
 
+## Set the highlight and focus in retained C
+
+Open the dialog and request focus in the same after-step handler. The next
+composition moves focus to the search field, or to the palette itself in
+quick-action mode. When an app-filtered search produces a suggested action,
+create or update its Item and request its highlight.
+
+```c
+/* After the opener's activation. */
+require(cui_bridge_set_open(app, dialog, 1));
+require(cui_bridge_command_request_focus_v1(app, command));
+
+/* After adding a suggested Item, using its current handle. */
+require(cui_bridge_command_set_highlight_v1(app, command, suggestion));
+```
+
+Highlight requests run after query reconciliation on the next enabled,
+non-inert submission. The last valid request on each palette wins. An empty
+handle clears the highlight. A removed, disabled or filtered-out Item also
+clears it. For an eligible Item the list scrolls to reveal it. A routed row
+activation gets to use the current viewport before the reveal. A stationary
+pointer leaves the requested highlight alone until the next pointer move.
+Read `cui_bridge_get_selected` after the step. The highlight operation itself
+queues no record. Query changes and ordinary user interactions keep their
+existing notices. Enter confirms the current highlight through the normal
+activation queue.
+
+Focus requests run after input and layout on the next composed step. The last
+valid request across the app wins. An omitted, fully clipped, disabled or
+modal-blocked target leaves focus to the existing rules, and the request
+expires. Input from that step follows its original routing. Call both
+functions on the owner thread between steps.
+
+The [Reports workspace](../bindings/bridge/examples/command_workspace.c)
+requests focus when the palette opens. Its `--app-filtered` mode highlights
+the result for `month-end` and confirms it with Enter. These setters are
+available in retained C. Language builders keep their existing interaction
+APIs.
+
 ## Compose header, footer and empty content in retained C
 
 Create a Column with `cui_bridge_command_slot_create_v1` for each role you

@@ -154,6 +154,9 @@ typedef struct {
     bool search_keys_only;
     bool replace_search;
     bool silent_query_sync;
+    bool update_highlight;
+    bool suppress_hover_highlight;
+    cui_command_index highlight;
 } cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,
@@ -1688,6 +1691,9 @@ typedef struct {
     bool search_keys_only;
     bool replace_search;
     bool silent_query_sync;
+    bool update_highlight;
+    bool suppress_hover_highlight;
+    cui_command_index highlight;
 } cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,
@@ -1801,6 +1807,33 @@ static void cui_command_scroll_selection(cui_command_state *s, float viewport, f
         s->pending_scroll = false;
     }
     s->scroll.y = fminf(fmaxf(s->scroll.y, 0), fmaxf(0, total - viewport));
+}
+static void cui_command_apply_highlight(cui_command_state *s, cui_command_index index) {
+    cui_command_index previous;
+    if (cui_command_selected(s, &previous) && cui_command_index_equal(index, previous))
+        s->pending_scroll = true;
+    else if (!cui_command_select(s, index, true, (cui_command_options){0}))
+        cui_command_clear_selection(s);
+}
+static bool cui_command_pending_row_activation(cui_context *ui, cui_command_state *s, cui_id id,
+                                               cui_command_row_identity_fn identity) {
+    size_t count;
+    const cui_event *events = cui_frame_events(ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        if (events[i].type != CUI_EVENT_POINTER_UP &&
+            events[i].type != CUI_EVENT_ACCESSIBILITY_ACTION)
+            continue;
+        cui_id target = cui_event_activation(ui, i);
+        if (!target)
+            continue;
+        for (size_t j = 0; j < s->row_count; ++j) {
+            const cui_command_row *row = &s->rows[j];
+            if (row->item && !row->item->disabled &&
+                target == (identity ? identity(row->item) : cui_command_row_id(id, row->index)))
+                return true;
+        }
+    }
+    return false;
 }
 static bool cui_command_geometry(cui_context *ui, cui_command_state *s, float content, float font,
                                  float density, float *out, bool *custom_measure) {
@@ -2064,6 +2097,15 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             cui_command_scroll_selection(s, viewport, total);
         }
     }
+    if (policy.update_highlight) {
+        cui_command_apply_highlight(s, policy.highlight);
+        /* Keep the current virtual slice available to a routed row activation.
+         * If the activation is rejected, the pending reveal can run on a later frame. */
+        if (s->pending_scroll && cui_command_pending_row_activation(ui, s, id, row_identity))
+            cui_invalidate(ui);
+        else
+            cui_command_scroll_selection(s, viewport, total);
+    }
     scroll.height = viewport;
     scroll.content_height = s->row_count ? total : viewport;
     bool unresolved_width = grow_width && !definite_width;
@@ -2144,7 +2186,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                     row_cause = cui_command_styled_events_row(ui, id, row);
                 if (interaction.hovered && !o.disabled && !r->item->disabled) {
                     hovered = row;
-                    if (s->hovered_row != row) {
+                    if (!policy.suppress_hover_highlight && s->hovered_row != row) {
                         cui_command_styled_events_cause(observer,
                                                         cui_command_styled_events_frame(ui, id));
                         (void)cui_command_events_private_select(s, r->index, false, o, observer);
@@ -2224,7 +2266,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 cui_command_focus(ui, id, o);
             }
         }
-        s->hovered_row = hovered;
+        s->hovered_row = policy.suppress_hover_highlight ? 0 : hovered;
         if (s->row_count) {
             cui_end_box(ui);
             if (gutter_remainder > 0) {

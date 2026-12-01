@@ -35,6 +35,9 @@ typedef struct {
     bool search_keys_only;
     bool replace_search;
     bool silent_query_sync;
+    bool update_highlight;
+    bool suppress_hover_highlight;
+    cui_command_index highlight;
 } cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,

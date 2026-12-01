@@ -4080,6 +4080,43 @@ cui_bridge_status cui_bridge_command_set_presentation_v1(cui_bridge_app *app,
     return CUI_BRIDGE_OK;
 }
 
+/* Node IDs are nonzero and the allocator stops before UINT64_MAX. */
+#define BRIDGE_COMMAND_CLEAR_HIGHLIGHT UINT64_MAX
+
+cui_bridge_status cui_bridge_command_set_highlight_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      cui_bridge_node item) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    cui_id target = BRIDGE_COMMAND_CLEAR_HIGHLIGHT;
+    if (item.slot || item.generation) {
+        const cui_bridge_node_record *action = bridge_node(app, item);
+        if (!action)
+            return CUI_BRIDGE_STALE_HANDLE;
+        if (!bridge_is_selected_item(app, node, item.slot))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        target = action->id;
+    }
+    node->command_highlight = target;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_command_request_focus_v1(cui_bridge_app *app, cui_bridge_node handle) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    app->command_focus_request = handle;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_command_set_cancel_requests_v1(cui_bridge_app *app,
                                                             cui_bridge_node handle,
                                                             uint32_t enabled) {
@@ -18923,7 +18960,8 @@ static cui_command_item bridge_command_describe(cui_bridge_node_record *node, ui
                               .measure = content ? bridge_measure_command_item : NULL};
 }
 
-static size_t bridge_command_entries(cui_bridge_app *app, cui_bridge_node_record *node) {
+static size_t bridge_command_entries(cui_bridge_app *app, cui_bridge_node_record *node,
+                                     size_t *action_count) {
     bridge_command_groups *groups = node->command_groups;
     size_t section = 0;
     if (groups)
@@ -18958,6 +18996,7 @@ static size_t bridge_command_entries(cui_bridge_app *app, cui_bridge_node_record
                 .item = bridge_command_describe(node, child, action++,
                                                 (cui_command_index){0, direct++}, false)};
     }
+    *action_count = action;
     if (groups)
         groups->action_count = action;
     cui_command_state *state = &node->command_state;
@@ -19005,7 +19044,8 @@ static void bridge_render_command_content(cui_context *ui, const cui_theme *them
 }
 
 static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *node) {
-    size_t count = bridge_command_entries(app, node);
+    size_t action_count;
+    size_t count = bridge_command_entries(app, node, &action_count);
     cui_command_options options = cui_command_default();
     const uint8_t presentation = node->command_presentation;
     const bool hide_search = (presentation & CUI_BRIDGE_COMMAND_HIDE_SEARCH_V1) != 0;
@@ -19054,15 +19094,43 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         .search_keys_only = header || footer || empty,
         .replace_search = active && hide_search != node->command_search_hidden,
         .silent_query_sync = hide_search || node->command_search_hidden,
+        .update_highlight = active && !options.disabled && node->command_highlight != 0,
+        .highlight = {SIZE_MAX, 0},
     };
+    policy.suppress_hover_highlight =
+        policy.update_highlight || node->command_highlight_wait_for_motion;
+    if (active && !options.disabled && !policy.update_highlight &&
+        policy.suppress_hover_highlight) {
+        size_t event_count;
+        const cui_event *events = cui_frame_events(app->ui, &event_count);
+        for (size_t i = 0; i < event_count; ++i)
+            if (events[i].type == CUI_EVENT_POINTER_MOVE &&
+                events[i].pointer_type != CUI_POINTER_TOUCH) {
+                policy.suppress_hover_highlight = false;
+                break;
+            }
+    }
+    if (policy.update_highlight && node->command_highlight != BRIDGE_COMMAND_CLEAR_HIGHLIGHT) {
+        for (size_t i = 0; i < action_count; ++i) {
+            if (app->nodes[node->command_slots[i]].id == node->command_highlight) {
+                policy.highlight = node->command_groups ? node->command_groups->paths[i]
+                                                        : (cui_command_index){0, i};
+                break;
+            }
+        }
+    }
     if (!cui_command_events_private_render(
              app->ui, node->id, theme, &node->command_state, node->command_entries, count, options,
              handler, bridge_command_stable_rows(node) ? bridge_command_row_identity : NULL,
              bridge_command_row_binding, policy)
              .control)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
-    else if (active)
+    else if (active) {
         node->command_search_hidden = hide_search;
+        node->command_highlight_wait_for_motion = policy.suppress_hover_highlight;
+        if (policy.update_highlight)
+            node->command_highlight = 0;
+    }
     cui_command_index selected;
     if (cui_command_selected(&node->command_state, &selected))
         node->value = bridge_command_item(node, selected).slot;
@@ -22181,6 +22249,16 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
          * snapshot. Restore after submitting the tree without the removed owner. */
         (void)cui_focus_restore(app->ui, app->dialog_focus_restore);
         app->dialog_focus_restore = 0;
+    }
+    if (app->command_focus_request.slot) {
+        const cui_bridge_node_record *target = bridge_node(app, app->command_focus_request);
+        app->command_focus_request = (cui_bridge_node){0};
+        if (target && app->frame_error == CUI_BRIDGE_OK) {
+            const bool quick =
+                (target->command_presentation & CUI_BRIDGE_COMMAND_HIDE_SEARCH_V1) != 0;
+            cui_core_request_submitted_focus(app->ui,
+                                             quick ? target->id : cui_command_input_id(target->id));
+        }
     }
     cui_draw_list list = {0};
     if (v2) {

@@ -30,6 +30,48 @@ Editable Textarea consumes Tab and Shift-Tab for indentation by default, includi
 
 The semantic node carries a Textbox role, multiline, read-only, required, invalid, disabled and selection/scroll details. `name` labels the semantic node; it is not a visible label. A custom role and removal from Tab stops are available. The theme's input background/border, text, muted, selection and independent caret tokens are consumed. The shared [insertion caret policy](INPUT.md#insertion-caret) applies while the field is focused and editable. A focused read-only field keeps its selection highlight and hides the insertion caret.
 
+## Share a writing style with the containing box
+
+Place the Textarea in a box with [typography defaults](TYPOGRAPHY.md#share-typography-with-a-box).
+This notes pane shares a registered font family, a size, a line height and a
+foreground with its heading. The field still wraps and grows to fit the pane.
+
+```c
+cui_begin_box(ui, notes_pane,
+              (cui_box){.width = 340, .fixed_width = true, .gap = 8});
+bool scoped = cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
+              CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+    .style = {.family = body_family},
+    .font_size = 18,
+    .line_height = 26,
+    .color = theme.text
+});
+if (scoped) {
+    cui_label(ui, &theme, cui_string("Notes"));
+    cui_textarea(ui, id, &theme, cui_string("Project notes"), edit, &state,
+                 (cui_textarea_options){.width = -1, .auto_grow = true,
+                                        .max_rows = 8});
+}
+cui_end_box(ui);
+```
+
+The default Medium field takes a positive scoped font size and scales the
+preset line-height ratio. Other named sizes, custom sizes and explicit
+`design_size` values keep their font size and padding. A scoped line height
+applies to any preset. Set it to zero to ask the font provider for its natural
+height. If the provider has no font metrics, CUI measures a sample line. All
+sizes keep their own padding. A nondefault field in `text_style` overrides
+the inherited field. Use a nested scope to reset one field to its default.
+The foreground applies to enabled text. Placeholder and disabled text use
+the theme's muted color. Selection and the caret keep their theme colors.
+
+The immediate Styled variants use the same effective typography for
+wrapping, hit testing, scrolling, drawing and the IME anchor. Base uses the
+caller-supplied metrics, and `cui_textarea_measure` still measures only the
+preset. Retained Rows and Columns can supply their existing size and color
+defaults. The retained setters currently author those two fields.
+
 ## Configure a retained Textarea in C
 
 Call these setters on the app owner thread between steps. This example adds
@@ -205,12 +247,11 @@ For a row with a sidebar and a gap, declare
 and pass the Textarea pane's planned width when other children also need the
 width during submission. Alternatively, let the row allocate it during layout.
 
-When a primary click or drag arrives during a width change, Textarea resolves
-that input against the rows on screen before the resize. The ordered batch
-uses those row widths, so typing after a click inserts at the clicked position.
-The selected text, caret and IME anchor then paint at the new width. This
-applies when the document, wrap mode and text metrics stay the same before
-input is processed.
+When a primary click or drag arrives during a width or typography change,
+Textarea resolves the input against the last painted rows. Typing after
+a click in the same batch inserts at the clicked position. Selection, caret
+and the IME anchor then use the new layout. Reusing the painted rows requires
+the same document, wrap mode and font-provider revision.
 
 When the width depends on sibling allocation or intrinsic sizing, the viewport
 fits the parent in the current frame, including in no-wrap mode. A percentage

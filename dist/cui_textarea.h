@@ -77,7 +77,7 @@ typedef struct {
     cui_str placeholder;
     const cui_platform *clipboard;
     cui_design_size design_size; /* Styled control only; base uses supplied metrics. */
-    cui_text_style text_style;   /* Zero preserves the legacy default font. */
+    cui_text_style text_style;   /* Styled Textarea fills default-valued fields from its box. */
     const cui_scrollbar_style *scrollbar_style;
 } cui_textarea_options;
 typedef struct {
@@ -560,15 +560,20 @@ void cui_textarea_project_viewport(cui_textarea_state *state, cui_rect bounds, b
     }
 }
 
+static bool cui_textarea_valid_metrics(cui_context *ui, cui_textarea_metrics metrics,
+                                       cui_text_style style) {
+    return isfinite(metrics.font_size) && metrics.font_size > 0 && isfinite(metrics.line_height) &&
+           metrics.line_height > 0 && style.weight >= CUI_TEXT_WEIGHT_NORMAL &&
+           style.weight <= CUI_TEXT_WEIGHT_BOLD && isfinite(style.letter_spacing) &&
+           (style.letter_spacing == 0 || (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING));
+}
+
 cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
                                           cui_textarea_state *state, cui_textarea_metrics metrics,
                                           float width, bool wrap, cui_text_style style) {
     if (!ui || !edit || !state || !state->lines || !state->capacity ||
         !cui_edit_get_state(edit).multiline || !isfinite(width) || width <= 0 ||
-        !isfinite(metrics.font_size) || metrics.font_size <= 0 || !isfinite(metrics.line_height) ||
-        metrics.line_height <= 0 || style.weight < CUI_TEXT_WEIGHT_NORMAL ||
-        style.weight > CUI_TEXT_WEIGHT_BOLD || !isfinite(style.letter_spacing) ||
-        (style.letter_spacing != 0 && !(cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING))) {
+        !cui_textarea_valid_metrics(ui, metrics, style)) {
         if (state)
             state->error = CUI_TEXTAREA_INVALID;
         return CUI_TEXTAREA_INVALID;
@@ -1041,12 +1046,6 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
          state->text_style.monospace != options.text_style.monospace ||
          state->text_style.letter_spacing != options.text_style.letter_spacing ||
          state->font_size != metrics.font_size || state->line_height != metrics.line_height);
-    external |= style_changed;
-    if (external) {
-        state->preferred_valid = false;
-        state->upstream_affinity = false;
-        state->dragging = false;
-    }
     state->composition =
         cui_base_composition(ui, id, state->composition, &state->composition_owned);
     if (state->composition && state->composition->active)
@@ -1055,15 +1054,30 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
     if (state->composition && (options.disabled || options.readonly || cui_focused(ui) != id))
         (void)cui_edit_composition_event(edit, state->composition,
                                          (cui_event){.type = CUI_EVENT_COMPOSITION_CANCEL}, false);
-    /* Pointer events were routed against the last completed bounds. If the
-       rows are about to reflow, reduce the ordered batch in that coordinate
-       space, then reflow the selected text for painting and the IME anchor. */
-    bool pointer_resize = viewport.width > 0 && viewport.width != state->wrap_width &&
-                          !options.disabled && !style_changed &&
-                          state->layout_wrap == !options.no_wrap &&
-                          state->revision == before.revision &&
-                          state->text_metrics_revision == cui_text_metrics_revision(ui) &&
-                          cui_textarea_pointer_uses_previous_rows(ui, id, edit, state);
+    /* Reduce pointers against the previously painted width and font metrics.
+       Publish the updated layout after the ordered input batch. */
+    bool pointer_resize =
+        viewport.width > 0 && (viewport.width != state->wrap_width || style_changed) &&
+        (!style_changed || !external) && !options.disabled &&
+        cui_textarea_valid_metrics(ui, metrics, options.text_style) &&
+        state->layout_wrap == !options.no_wrap && state->revision == before.revision &&
+        state->text_metrics_revision == cui_text_metrics_revision(ui) &&
+        cui_textarea_pointer_uses_previous_rows(ui, id, edit, state);
+    const cui_textarea_metrics next_metrics = metrics;
+    const cui_text_style next_style = options.text_style;
+    if (external || (style_changed && !pointer_resize)) {
+        state->preferred_valid = false;
+        state->upstream_affinity = false;
+        state->dragging = false;
+    }
+    if (style_changed && !pointer_resize)
+        state->visual_affinity_valid = false;
+    external |= style_changed;
+    if (pointer_resize) {
+        metrics.font_size = state->font_size;
+        metrics.line_height = state->line_height;
+        options.text_style = state->text_style;
+    }
     if (viewport.width > 0 && !pointer_resize) {
         state->viewport.w = viewport.width;
         state->viewport.h = viewport.height;
@@ -1318,8 +1332,12 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
     if (pointer_resize && result.error == CUI_TEXTAREA_OK) {
         state->viewport.w = viewport.width;
         state->viewport.h = viewport.height;
-        result.error = cui_textarea_layout_ex(ui, edit, state, metrics, viewport.width,
-                                              !options.no_wrap, options.text_style);
+        if (style_changed) {
+            state->preferred_valid = false;
+            state->visual_affinity_valid = false;
+        }
+        result.error = cui_textarea_layout_ex(ui, edit, state, next_metrics, viewport.width,
+                                              !options.no_wrap, next_style);
     }
     if (intent)
         *intent = reveal            ? CUI_TEXTAREA_REVEAL_CARET
@@ -1532,6 +1550,24 @@ void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, float offset, 
 
 
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+#endif
+
 #include <math.h>
 #include <string.h>
 static cui_id cui_textarea_child(cui_id id, size_t row, unsigned part) {
@@ -1704,6 +1740,28 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
         metrics = (cui_textarea_metrics){design.font_size, design.line_height, design.padding_x,
                                          design.padding_y};
     }
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    options.text_style = cui_text_style_with_defaults(options.text_style, defaults.style);
+    if (options.design_size == CUI_DESIGN_INHERIT && options.size == CUI_TEXTAREA_MEDIUM &&
+        defaults.font_size > 0) {
+        metrics.line_height *= defaults.font_size / metrics.font_size;
+        metrics.font_size = defaults.font_size;
+    }
+    if (defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) {
+        if (defaults.line_height > 0) {
+            metrics.line_height = defaults.line_height;
+        } else {
+            cui_font_metrics font;
+            const float natural =
+                cui_measure_font_metrics(ui, metrics.font_size, options.text_style, &font)
+                    ? font.line_height
+                    : cui_measure_text_ex(ui, cui_string("Mg"), metrics.font_size,
+                                          options.text_style)
+                          .height;
+            if (natural > 0 && natural <= 65535)
+                metrics.line_height = natural;
+        }
+    }
     float border = !options.no_appearance && !options.no_border ? 1 : 0;
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
     const cui_size previous_viewport = {state->viewport.w, state->viewport.h};
@@ -1768,7 +1826,9 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
         background = theme->input;
         background.a = (uint8_t)(background.a * .2f);
     }
-    cui_color foreground = options.disabled ? theme->muted : theme->text;
+    cui_color foreground = options.disabled                           ? theme->muted
+                           : defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color
+                                                                      : theme->text;
     size_t min_rows = cui_textarea_visible_rows(options, 0);
     size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
     float max_visible = options.height > 0 ? fmaxf(0, options.height - 2 * py) / metrics.line_height

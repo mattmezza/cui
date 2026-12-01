@@ -7,6 +7,7 @@
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
 #include "cui/cui_scroll.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 #include <string.h>
 static cui_id cui_textarea_child(cui_id id, size_t row, unsigned part) {
@@ -179,6 +180,28 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
         metrics = (cui_textarea_metrics){design.font_size, design.line_height, design.padding_x,
                                          design.padding_y};
     }
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    options.text_style = cui_text_style_with_defaults(options.text_style, defaults.style);
+    if (options.design_size == CUI_DESIGN_INHERIT && options.size == CUI_TEXTAREA_MEDIUM &&
+        defaults.font_size > 0) {
+        metrics.line_height *= defaults.font_size / metrics.font_size;
+        metrics.font_size = defaults.font_size;
+    }
+    if (defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) {
+        if (defaults.line_height > 0) {
+            metrics.line_height = defaults.line_height;
+        } else {
+            cui_font_metrics font;
+            const float natural =
+                cui_measure_font_metrics(ui, metrics.font_size, options.text_style, &font)
+                    ? font.line_height
+                    : cui_measure_text_ex(ui, cui_string("Mg"), metrics.font_size,
+                                          options.text_style)
+                          .height;
+            if (natural > 0 && natural <= 65535)
+                metrics.line_height = natural;
+        }
+    }
     float border = !options.no_appearance && !options.no_border ? 1 : 0;
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
     const cui_size previous_viewport = {state->viewport.w, state->viewport.h};
@@ -243,7 +266,9 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
         background = theme->input;
         background.a = (uint8_t)(background.a * .2f);
     }
-    cui_color foreground = options.disabled ? theme->muted : theme->text;
+    cui_color foreground = options.disabled                           ? theme->muted
+                           : defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color
+                                                                      : theme->text;
     size_t min_rows = cui_textarea_visible_rows(options, 0);
     size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
     float max_visible = options.height > 0 ? fmaxf(0, options.height - 2 * py) / metrics.line_height

@@ -705,8 +705,11 @@ an unclipped column with a fixed or resolvable percentage width. Percentage
 widths can use the viewport or a fixed ancestor across nested columns and
 rows with zero gap. A grow column whose width cap fits also resolves, as does
 a grow clipping ancestor inside a known, unclipped column when padding fits.
-During a width-only resize, Textarea resolves pointer
-selection against the displayed rows before reflowing. No-wrap Textarea reuses
+Styled Textarea uses `cui_set_text_defaults_v2` for font style, size, line
+height and foreground. An explicit design size keeps its font size and
+padding. The same scoped metrics drive wrap, paint and IME. During a width
+or typography change, pointer selection uses the last painted rows when the
+document, wrap mode and font-provider revision match. No-wrap Textarea reuses
 plain-text row measurements across width changes. For sibling allocation,
 `cui_textarea_reflow_v1` can wrap a growing plain-text field in the same
 frame with hidden bars. Keep its state and row array available through

@@ -42,6 +42,24 @@ bool cui_label_source(cui_context *, const cui_theme *, cui_label_options);
 /* src/components/cui_label.c */
 /* SPDX-License-Identifier: MIT AND Unicode-3.0 */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+#endif
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -960,15 +978,7 @@ bool cui_label_source(cui_context *ui, const cui_theme *theme, cui_label_options
         line_height = defaults.line_height;
     if (o.line_height)
         line_height = o.line_height;
-    cui_text_style style = o.style;
-    if (!style.family)
-        style.family = defaults.style.family;
-    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
-        style.weight = defaults.style.weight;
-    style.italic |= defaults.style.italic;
-    style.monospace |= defaults.style.monospace;
-    if (!style.letter_spacing)
-        style.letter_spacing = defaults.style.letter_spacing;
+    cui_text_style style = cui_text_style_with_defaults(o.style, defaults.style);
     if (!o.custom_color && (defaults.fields & CUI_TEXT_DEFAULT_COLOR)) {
         o.custom_color = true;
         o.color = defaults.color;

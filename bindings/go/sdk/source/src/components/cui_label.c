@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT AND Unicode-3.0 */
 #include "cui/cui_label.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -918,15 +919,7 @@ bool cui_label_source(cui_context *ui, const cui_theme *theme, cui_label_options
         line_height = defaults.line_height;
     if (o.line_height)
         line_height = o.line_height;
-    cui_text_style style = o.style;
-    if (!style.family)
-        style.family = defaults.style.family;
-    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
-        style.weight = defaults.style.weight;
-    style.italic |= defaults.style.italic;
-    style.monospace |= defaults.style.monospace;
-    if (!style.letter_spacing)
-        style.letter_spacing = defaults.style.letter_spacing;
+    cui_text_style style = cui_text_style_with_defaults(o.style, defaults.style);
     if (!o.custom_color && (defaults.fields & CUI_TEXT_DEFAULT_COLOR)) {
         o.custom_color = true;
         o.color = defaults.color;

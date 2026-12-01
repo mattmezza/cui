@@ -1205,6 +1205,106 @@ static void test_complete_text_style(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static bool scoped_font_metrics(void *user, float size, cui_text_style style,
+                                cui_font_metrics *out) {
+    (void)user;
+    const float extra = style.family == 7 ? 9 : 3;
+    *out = (cui_font_metrics){.ascent = size, .descent = 2, .line_height = size + extra};
+    return true;
+}
+static void test_scoped_textarea_typography(void) {
+    styled_probe p = {.width = 5};
+    cui_context *ui = cui_create((cui_config){
+        .measure_styled = styled_measure, .measure_user = &p, .font_metrics = scoped_font_metrics});
+    const cui_theme theme = cui_theme_light();
+    char buffer[64] = "abcdefgh";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[16];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 16));
+    cui_set_reduced_motion(ui, true);
+    const cui_textarea_options options = {
+        .width = -1, .auto_grow = true, .scrollbar_style = &reflow_hidden};
+    cui_text_defaults_v2 scope = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR | CUI_TEXT_DEFAULT_FAMILY |
+                  CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 18,
+        .line_height = 26,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+        .color = {17, 39, 71, 255}};
+    begin_reflow_row(ui);
+    assert(cui_set_text_defaults_v2(ui, scope));
+    assert(cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                  (cui_component_text_handler){0})
+               .control.error == CUI_TEXTAREA_OK);
+    end_reflow_row(ui, 232);
+    assert(state.viewport.w == 40 && state.font_size == 18 && state.line_height == 26);
+    assert(state.count == 2 && lines[1].start == 4 && cui_bounds(ui, 10).h == 70);
+    size_t painted = 0;
+    for (size_t i = 0; i < drawing.count; ++i) {
+        const cui_draw_command *cmd = &drawing.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT)
+            continue;
+        assert(cmd->font_size == 18 && cmd->bounds.h == 26);
+        assert(cmd->bounds.y == state.viewport.y + 26 * painted + (26 - 18) / 2);
+        assert(cmd->text_style.family == 7 && cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+        assert(cmd->text_style.italic && !memcmp(&cmd->color, &scope.color, sizeof scope.color));
+        ++painted;
+    }
+    assert(painted == 2);
+    cui_focus(ui, 10);
+    cui_event click = {.type = CUI_EVENT_POINTER_DOWN,
+                       .x = state.viewport.x + 11,
+                       .y = state.viewport.y + 27,
+                       .pointer_button = CUI_POINTER_PRIMARY};
+    assert(cui_queue_event(ui, click));
+    click.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, click));
+    text(ui, "X");
+    scope.style.family = 0;
+    scope.line_height = 0;
+    reflow_observer observer = {.ui = ui};
+    begin_reflow_row(ui);
+    assert(cui_set_text_defaults_v2(ui, scope));
+    cui_multiline_event_result result =
+        cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                               (cui_component_text_handler){observe_reflow, &observer});
+    assert(result.control.error == CUI_TEXTAREA_OK && result.change_count == 1);
+    end_reflow_row(ui, 212);
+    assert(observer.calls == 1 && !strcmp(buffer, "abcdeXfgh"));
+    assert(state.count == 1 && state.font_size == 18 && state.line_height == 21);
+    assert(cui_bounds(ui, 10).h == 39);
+    cui_rect ime;
+    assert(cui_text_input_rect(ui, &ime) && ime.y == state.viewport.y);
+    assert(ime.x == state.viewport.x + 30 && ime.h == state.line_height);
+
+    /* An explicit component scale keeps its font size and padding. The
+     * authored Textarea style overrides each matching field. */
+    const cui_textarea_options explicit_options = {
+        .width = 100,
+        .design_size = CUI_DESIGN_SM,
+        .text_style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+        .disabled = true};
+    cui_design_metrics design;
+    assert(cui_design_measure(CUI_DESIGN_SM, theme.font_size / 16, &design));
+    begin_reflow_row(ui);
+    assert(cui_set_text_defaults_v2(ui, scope));
+    assert(
+        cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, &state, explicit_options).error ==
+        CUI_TEXTAREA_OK);
+    end_reflow_row(ui, 40);
+    assert(state.font_size == design.font_size && state.line_height == design.font_size + 9);
+    assert(state.viewport.w == 100 - 2 * (design.padding_x + 1));
+    assert(state.text_style.family == 7 && state.text_style.weight == CUI_TEXT_WEIGHT_BOLD &&
+           state.text_style.italic);
+    for (size_t i = 0; i < drawing.count; ++i) {
+        const cui_draw_command *cmd = &drawing.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT)
+            assert(!memcmp(&cmd->color, &theme.muted, sizeof theme.muted));
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void test_fold_projection(void) {
     styled_probe p = {.width = 5};
     cui_context *ui = cui_create((cui_config){
@@ -1934,6 +2034,7 @@ int main(void) {
     test_grapheme_geometry();
     test_fold_projection();
     test_complete_text_style();
+    test_scoped_textarea_typography();
     test_repeated_down_visible_rows();
     test_composition_navigation();
     test_tab_indent_and_focus();

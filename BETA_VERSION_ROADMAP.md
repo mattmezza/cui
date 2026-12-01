@@ -246,9 +246,13 @@ layouts. The same token carries font family, weight and line height.
 Box-scoped C typography now lets child boxes override individual style
 fields. Ordinary and rich Labels and plain typed Kbd hints inherit family,
 weight and line height. Native tests exercise nested resets, explicit text,
-rich label colors and tracked glyph advances. Editable controls and retained
-typography scopes remain open.
-[Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box)
+rich label colors and tracked glyph advances. Styled Textarea uses these
+defaults for row layout, hit testing, selection, drawing and IME geometry,
+including the sibling-dependent reflow facade. Headless C checks a click and
+edit during a family and line-height change. Input and Command typography
+and retained authoring of the broader scope remain open.
+[Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·
+[Textarea](docs/TEXTAREA.md#share-a-writing-style-with-the-containing-box)
 
 | Work | Landed evidence / next requirement |
 | --- | --- |

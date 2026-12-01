@@ -76,7 +76,7 @@ typedef struct {
     cui_str placeholder;
     const cui_platform *clipboard;
     cui_design_size design_size; /* Styled control only; base uses supplied metrics. */
-    cui_text_style text_style;   /* Zero preserves the legacy default font. */
+    cui_text_style text_style;   /* Styled Textarea fills default-valued fields from its box. */
     const cui_scrollbar_style *scrollbar_style;
 } cui_textarea_options;
 typedef struct {

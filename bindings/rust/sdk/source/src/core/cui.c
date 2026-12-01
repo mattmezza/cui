@@ -1058,6 +1058,14 @@ cui_cursor cui_pointer_cursor(cui_context *ui) {
     }
     return ui->virtual_capture.viewport ? ui->virtual_capture.cursor : CUI_CURSOR_DEFAULT;
 }
+static bool cui_core_previous_trap_panel(const cui_context *ui, size_t index) {
+    size_t owner = ui->previous_semantic_scopes[index];
+    const cui_semantic *node = &ui->previous[index];
+    if (!node->details.blocks_pointer_activation || owner == SIZE_MAX)
+        return false;
+    const cui_core_focus_scope *scope = &ui->previous_focus_scopes[owner];
+    return scope->trap_focus && scope->id == node->id;
+}
 static cui_id cui_core_scroll_hit(cui_context *ui, cui_event event, size_t from, bool gesture_probe,
                                   cui_id touch_owner_id) {
     cui_id hit = 0;
@@ -1076,7 +1084,8 @@ static cui_id cui_core_scroll_hit(cui_context *ui, cui_event event, size_t from,
         if (!cui_core_previous_allowed(ui, i) ||
             !cui_core_inside(ui->previous_hits[i], event.x, event.y))
             continue;
-        if ((cui_core_focusable(node) || (!node->disabled && node->details.pointer_activatable)) &&
+        if ((cui_core_focusable(node) || (!node->disabled && node->details.pointer_activatable) ||
+             cui_core_previous_trap_panel(ui, i)) &&
             ui->previous_layers[i] > blocking_layer)
             blocking_layer = ui->previous_layers[i];
         if (from != SIZE_MAX) {
@@ -1136,7 +1145,8 @@ static cui_id cui_core_touch_owner(cui_context *ui, cui_event e, bool viewport) 
         cui_semantic *s = &ui->previous[i];
         if (!cui_core_previous_allowed(ui, i) || !cui_core_inside(ui->previous_hits[i], e.x, e.y))
             continue;
-        if ((cui_core_focusable(s) || s->details.pointer_activatable) &&
+        if ((cui_core_focusable(s) || s->details.pointer_activatable ||
+             cui_core_previous_trap_panel(ui, i)) &&
             ui->previous_layers[i] > blocking)
             blocking = ui->previous_layers[i];
         bool eligible = viewport ? s->details.gesture_pan || s->details.gesture_zoom
@@ -5547,7 +5557,16 @@ bool cui_core_new_focus_bounds(const cui_context *ui, cui_id viewport, cui_rect 
     }
     return false;
 }
-static bool cui_core_explicit_focus_allowed(const cui_context *ui, cui_id id) {
+bool cui_core_previous_trap_within(const cui_context *ui, cui_id scope) {
+    if (!ui || !scope || ui->previous_top_focus_trap == ui->previous_top_modal)
+        return false;
+    for (size_t owner = ui->previous_top_focus_trap; owner != SIZE_MAX;
+         owner = ui->previous_focus_scopes[owner].parent)
+        if (ui->previous_focus_scopes[owner].id == scope)
+            return ui->previous_focus_scopes[owner].trap_focus;
+    return false;
+}
+static bool cui_core_explicit_focus_allowed(const cui_context *ui, cui_id id, cui_id leaving) {
     if (ui->in_frame && ui->top_focus_trap != SIZE_MAX) {
         if (ui->top_focus_trap == ui->top_modal)
             return true;
@@ -5558,7 +5577,8 @@ static bool cui_core_explicit_focus_allowed(const cui_context *ui, cui_id id) {
         size_t active = ui->focus_depth ? ui->focus_stack[ui->focus_depth - 1] : SIZE_MAX;
         return cui_core_scope_contains(ui->focus_scopes, active, ui->top_focus_trap);
     }
-    if (ui->previous_top_focus_trap == ui->previous_top_modal)
+    if (ui->previous_top_focus_trap == ui->previous_top_modal ||
+        cui_core_previous_trap_within(ui, leaving))
         return true;
     if (ui->in_frame) {
         cui_id old_trap = ui->previous_focus_scopes[ui->previous_top_focus_trap].id;
@@ -5571,10 +5591,8 @@ static bool cui_core_explicit_focus_allowed(const cui_context *ui, cui_id id) {
 void cui_focus(cui_context *ui, cui_id id) {
     if (!cui_core_mutation(ui))
         return;
-    if (ui && !cui_core_inert(ui)) {
+    if (ui && !cui_core_inert(ui) && cui_core_explicit_focus_allowed(ui, id, 0)) {
         if (id) {
-            if (!cui_core_explicit_focus_allowed(ui, id))
-                return;
             const cui_semantic *items = ui->in_frame ? ui->semantics : ui->previous;
             size_t count = ui->in_frame ? ui->semantic_count : ui->previous_count;
             bool found = false;
@@ -6139,7 +6157,7 @@ bool cui_core_focus_enter(cui_context *ui, cui_id scope, size_t first_semantic) 
             (best == SIZE_MAX ||
              cui_core_tab_compare(&ui->semantics[i], i, &ui->semantics[best], best) < 0))
             best = i;
-    if (best == SIZE_MAX)
+    if (best == SIZE_MAX || !cui_core_explicit_focus_allowed(ui, ui->semantics[best].id, 0))
         return false;
     cui_focus(ui, ui->semantics[best].id);
     return true;
@@ -6180,7 +6198,7 @@ bool cui_focus_step_within(cui_context *ui, cui_id scope, bool forward) {
     }
     if (next == SIZE_MAX)
         next = wrap;
-    if (next != SIZE_MAX) {
+    if (next != SIZE_MAX && cui_core_explicit_focus_allowed(ui, ui->semantics[next].id, 0)) {
         cui_focus(ui, ui->semantics[next].id);
         return true;
     }
@@ -6212,10 +6230,10 @@ bool cui_hover_within(cui_context *ui, cui_id scope) {
     }
     return false;
 }
-bool cui_focus_restore(cui_context *ui, cui_id trigger) {
+bool cui_core_restore_after_trap(cui_context *ui, cui_id leaving, cui_id trigger) {
     if (!cui_core_mutation(ui))
         return false;
-    if (!ui)
+    if (!ui || !cui_core_explicit_focus_allowed(ui, trigger, leaving))
         return false;
     for (size_t i = 0; i < ui->previous_count; i++)
         if (ui->previous[i].id == trigger && cui_core_focusable(&ui->previous[i])) {
@@ -6226,6 +6244,10 @@ bool cui_focus_restore(cui_context *ui, cui_id trigger) {
         }
     cui_core_set_focus(ui, 0);
     return false;
+}
+
+bool cui_focus_restore(cui_context *ui, cui_id trigger) {
+    return cui_core_restore_after_trap(ui, 0, trigger);
 }
 
 bool cui_set_semantic_role(cui_context *ui, cui_id id, cui_role role) {

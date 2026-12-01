@@ -171,6 +171,21 @@ cui_id cui_surface_part_id(cui_id, unsigned part);
 bool cui_base_surface_update(cui_context *, cui_surface_state *, cui_surface_options);
 bool cui_base_surface_begin(cui_context *, cui_surface_state *, cui_str title, cui_str description,
                             cui_surface_options);
+typedef enum {
+    CUI_SHEET_INPUT_MODAL_V1,
+    CUI_SHEET_INPUT_NONMODAL_V1,
+    CUI_SHEET_INPUT_TRAPPED_FOCUS_V1
+} cui_sheet_input_v1;
+/* Use one policy throughout an open lifetime. Trapped focus keeps Tab,
+ * keyboard input and targeted accessibility Focus inside the Sheet. Outside
+ * pointer and accessibility actions remain available without moving focus
+ * outside. The panel covers viewport input behind its bounds. Neither
+ * nonmodal policy dismisses on outside press. Invalid policies fail before
+ * reduction. Balance true with base_surface_end and compose the panel under
+ * its overlay ID. */
+bool cui_base_sheet_begin_with_input_v1(cui_context *, cui_surface_state *, cui_str title,
+                                        cui_str description, cui_surface_options,
+                                        cui_sheet_input_v1);
 /* Persistent Sheet with ordinary background input and no outside dismissal.
  * Use throughout the open lifetime. Balance true with cui_base_surface_end
  * and compose the panel under the semantic's overlay ID. */
@@ -256,6 +271,17 @@ typedef struct {
 bool cui_sheet_begin_composed_v1(cui_context *, const cui_theme *, cui_surface_state *,
                                  cui_str title, cui_str description, cui_surface_options,
                                  cui_sheet_composition_v1);
+typedef struct {
+    cui_sheet_presentation_v1 presentation;
+    cui_sheet_header_fn header;
+    void *header_user;
+    cui_sheet_input_v1 input;
+} cui_sheet_composition_v2;
+/* Same title, header, insets and begin/end contract as the V1 composition.
+ * Both nonmodal policies omit the backdrop, including during exit. */
+bool cui_sheet_begin_composed_v2(cui_context *, const cui_theme *, cui_surface_state *,
+                                 cui_str title, cui_str description, cui_surface_options,
+                                 cui_sheet_composition_v2);
 /* Opt-in source anchor/offset/arrow consumption; requires POPOVER state. LEGACY
  * delegates surface_begin and ignores inactive position fields. Balance true
  * with surface_end. Invalid active geometry returns false before state update.

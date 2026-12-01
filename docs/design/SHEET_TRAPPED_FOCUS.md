@@ -1,8 +1,8 @@
 # Sheet with trapped keyboard focus and background pointer input
 
-Status: Core routing implemented behind a private entry point. The pending Sheet modes and public entry points described here are proposals.
+Core, immediate Base and Styled C, and retained C are implemented. Styled Root and the WASM gallery remain open. [C guide](../SURFACES.md#keep-keyboard-focus-in-an-inspector)
 
-## Existing routes
+## Routes before the change
 
 | Route | State and result | Input, timing and lifetime |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Status: Core routing implemented behind a private entry point. The pending Sheet
 
 The pinned baseline declares a focus trap independently of overlay interactivity. [Frozen Sheet source](https://github.com/longbridge/gpui-kit/blob/87d10ae5e1299d1be18670a37570c5402f952e34/crates/base/src/sheet.rs#L124-L150)
 
-## Proposed contract
+## Contract
 
 Add a third opt-in Sheet input policy. Tab and Shift+Tab wrap inside the active trap. Keyboard activation, ordered editing and IME follow the focused descendant. Escape follows the nearest eligible owner in that branch. A Sheet with an empty body keeps host Tab from leaving and can still handle Escape. Application authors should expose an eligible close control or another keyboard path out when disabling Escape.
 

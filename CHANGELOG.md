@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Immediate and retained C Sheets can trap keyboard focus while leaving the
+  workspace available for outside pointer actions. Escape and animated close
+  keep the usual close result and eligible opener restoration.
+
 - Closing a retained surface retires nested Dialog, AlertDialog and Sheet
   panels, including at the start of an animated Sheet exit. Reopening retains
   child values and waits for a new child open request.

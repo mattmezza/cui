@@ -8835,13 +8835,14 @@ cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *app, cui_bridge_
         free(node->sheet);
         node->sheet = NULL;
     } else {
-        const uint32_t flags = CUI_BRIDGE_SHEET_NO_RESIZE_V1 | CUI_BRIDGE_SHEET_HIDE_CLOSE_V1 |
-                               CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1 |
-                               CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 |
-                               CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 | CUI_BRIDGE_SHEET_NONMODAL_V1 |
-                               CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1;
+        const uint32_t flags =
+            CUI_BRIDGE_SHEET_NO_RESIZE_V1 | CUI_BRIDGE_SHEET_HIDE_CLOSE_V1 |
+            CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1 | CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 |
+            CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 | CUI_BRIDGE_SHEET_NONMODAL_V1 |
+            CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1 | CUI_BRIDGE_SHEET_TRAP_FOCUS_V1;
+        const uint32_t exclusive = CUI_BRIDGE_SHEET_NONMODAL_V1 | CUI_BRIDGE_SHEET_TRAP_FOCUS_V1;
         if (!config || size != sizeof *config || (config->flags & ~flags) ||
-            config->edge > CUI_BRIDGE_SHEET_BOTTOM_V1 ||
+            (config->flags & exclusive) == exclusive || config->edge > CUI_BRIDGE_SHEET_BOTTOM_V1 ||
             !(config->thickness >= 0 && config->thickness <= 4096) ||
             !(config->animation_seconds >= 0 && config->animation_seconds <= 10))
             return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -20634,7 +20635,11 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     cui_surface_state *state = &node->surface_state;
     cui_surface_options options = {.viewport = {0, 0, app->width, app->height},
                                    .scrollbar_style = node->scrollbar_style};
-    bool nonmodal_sheet = node->sheet && (node->sheet->flags & CUI_BRIDGE_SHEET_NONMODAL_V1);
+    cui_sheet_input_v1 sheet_input = CUI_SHEET_INPUT_MODAL_V1;
+    if (node->sheet && (node->sheet->flags & CUI_BRIDGE_SHEET_NONMODAL_V1))
+        sheet_input = CUI_SHEET_INPUT_NONMODAL_V1;
+    else if (node->sheet && (node->sheet->flags & CUI_BRIDGE_SHEET_TRAP_FOCUS_V1))
+        sheet_input = CUI_SHEET_INPUT_TRAPPED_FOCUS_V1;
     bool guarded_sheet = node->sheet && (node->sheet->flags & CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1);
     bridge_panel_binding header = {app, 0};
     uint32_t footer = 0;
@@ -20722,10 +20727,10 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     } else if (node->kind == CUI_BRIDGE_ALERT_DIALOG) {
         cui_alert_dialog_observed(ui, &app->theme, state, title, detail, cui_string("Confirm"),
                                   cui_string("Cancel"), options, &evidence);
-    } else if (header.slot || nonmodal_sheet || guarded_sheet || node->sheet_insets ||
-               node->sheet_style) {
-        cui_sheet_composition_v1 composition = {
-            .nonmodal = nonmodal_sheet,
+    } else if (header.slot || sheet_input != CUI_SHEET_INPUT_MODAL_V1 || guarded_sheet ||
+               node->sheet_insets || node->sheet_style) {
+        cui_sheet_composition_v2 composition = {
+            .input = sheet_input,
             .header = header.slot ? bridge_render_sheet_header : NULL,
             .header_user = &header,
         };

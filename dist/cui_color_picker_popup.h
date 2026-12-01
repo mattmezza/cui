@@ -204,6 +204,10 @@ void cui_color_hsla_entry_private_finish(cui_color_hsla_entry_state *,
 
 /* Trap keyboard focus while preserving the enclosing pointer policy. */
 bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
+/* Is the last published mixed keyboard trap this scope or its descendant? */
+bool cui_core_previous_trap_within(const cui_context *, cui_id scope);
+/* Restore an opener when its mixed scope closes before it submits again. */
+bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 /* Select among the current scope's eligible Tab stops submitted at or after
  * first_semantic. Run after submitting the content and before layout. */
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);

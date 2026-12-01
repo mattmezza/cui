@@ -224,8 +224,9 @@ static void inset_sheets(void) {
     }
 }
 typedef struct {
-    unsigned background, covered, panel;
-    bool close_during_submission;
+    unsigned background, covered, panel, scrolls;
+    bool close_during_submission, trap_focus, empty_panel;
+    cui_id scroll_target;
 } nonmodal_probe;
 static void nonmodal_scene(cui_context *ui, const cui_theme *theme, cui_surface_state *state,
                            cui_surface_options options, float dt, nonmodal_probe *probe) {
@@ -235,19 +236,45 @@ static void nonmodal_scene(cui_context *ui, const cui_theme *theme, cui_surface_
     cui_begin_portal(ui, 95, (cui_box){0}, (cui_rect){460, 250, 128, 50}, 1);
     probe->covered += button(ui, 3, theme, cui_string("Covered action"), false);
     cui_end_box(ui);
+    if (probe->trap_focus) {
+        cui_begin_portal(ui, 96, (cui_box){0}, (cui_rect){20, 200, 555, 150}, 1);
+        cui_interact(ui, 96, CUI_ROLE_GROUP, cui_string("Workspace scroll"), false, false, 0);
+        cui_set_semantic_details(ui, 96,
+                                 (cui_semantic_details){.scrollable = true, .scroll_max_y = 500});
+        cui_end_box(ui);
+        size_t count;
+        const cui_event *events = cui_frame_events(ui, &count);
+        for (size_t i = 0; i < count; i++)
+            if (events[i].type == CUI_EVENT_SCROLL) {
+                probe->scrolls++;
+                probe->scroll_target = cui_event_target(ui, i);
+            }
+    }
 #ifdef CUI_SURFACE_BASE_ONLY
     bool shown =
-        cui_base_sheet_begin_nonmodal_v1(ui, state, cui_string("Inspector"), (cui_str){0}, options);
+        probe->trap_focus
+            ? cui_base_sheet_begin_with_input_v1(ui, state, cui_string("Inspector"), (cui_str){0},
+                                                 options, CUI_SHEET_INPUT_TRAPPED_FOCUS_V1)
+            : cui_base_sheet_begin_nonmodal_v1(ui, state, cui_string("Inspector"), (cui_str){0},
+                                               options);
     if (shown)
         cui_begin_portal(ui, state->overlay.id, (cui_box){0},
                          cui_surface_current_geometry(state, options), 101);
 #else
     bool shown =
-        cui_sheet_present_nonmodal_v1(ui, theme, state, cui_string("Inspector"), (cui_str){0},
-                                      options, (cui_sheet_presentation_v1){0});
+        probe->trap_focus
+            ? cui_sheet_begin_composed_v2(
+                  ui, theme, state, cui_string("Inspector"), (cui_str){0}, options,
+                  (cui_sheet_composition_v2){.input = CUI_SHEET_INPUT_TRAPPED_FOCUS_V1})
+            : cui_sheet_present_nonmodal_v1(ui, theme, state, cui_string("Inspector"), (cui_str){0},
+                                            options, (cui_sheet_presentation_v1){0});
 #endif
     if (shown) {
-        probe->panel += button(ui, 20, theme, cui_string("Inspector action"), false);
+        if (!probe->empty_panel) {
+            probe->panel += button(ui, 20, theme, cui_string("Inspector action"), false);
+            if (probe->trap_focus)
+                button(ui, 21, theme, cui_string("Apply changes"), false);
+        }
         if (probe->close_during_submission)
             cui_surface_close(ui, state, CUI_SURFACE_CLOSED);
         end(ui);
@@ -327,6 +354,99 @@ static void nonmodal_sheet(void) {
     const cui_semantic *nodes = cui_semantics(ui, &count);
     for (size_t i = 0; i < count; ++i)
         assert(nodes[i].id != 100 && nodes[i].id != 20);
+    cui_destroy(ui);
+}
+
+static void trapped_sheet(void) {
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    assert(ui);
+#ifdef CUI_SURFACE_BASE_ONLY
+    const cui_theme theme = {0};
+#else
+    const cui_theme theme = cui_theme_light();
+#endif
+    cui_surface_state state;
+    cui_surface_init(&state, 100, CUI_SURFACE_SHEET);
+    const cui_surface_options options = {.viewport = {0, 0, 600, 400},
+                                         .width = 260,
+                                         .edge = CUI_SHEET_RIGHT,
+                                         .sheet_animation_seconds = .25f,
+                                         .hide_close = true,
+                                         .no_sheet_resize = true};
+    nonmodal_probe probe = {.trap_focus = true};
+    nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+    cui_surface_open(ui, &state, 1);
+    nonmodal_scene(ui, &theme, &state, options, .25f, &probe);
+    assert(state.overlay.open && !state.overlay.modal && cui_focused(ui) == 20);
+
+    key(ui, CUI_KEY_TAB);
+    nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+    assert(cui_focused(ui) == 21);
+    pointer_on(ui, 2);
+    pointer_on(ui, 3);
+    nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+    assert(probe.background == 1 && probe.covered == 0 && state.overlay.open);
+    assert(cui_focused(ui) == 21);
+    assert(!cui_focus_restore(ui, 2)); /* Background popup dismissal cannot move focus. */
+    cui_focus(ui, 0);
+    assert(cui_focused(ui) == 21);
+    key(ui, CUI_KEY_TAB);
+    nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+    assert(cui_focused(ui) == 20);
+
+    cui_event scroll = {.type = CUI_EVENT_SCROLL, .x = 30, .y = 290, .dy = -42};
+    assert(cui_queue_event(ui, scroll));
+    nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+    assert(probe.scrolls == 1 && probe.scroll_target == 96);
+    scroll.x = 475;
+    assert(cui_queue_event(ui, scroll));
+    nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+    assert(probe.scrolls == 2 && probe.scroll_target != 96);
+
+    for (unsigned point = 0; point < 2; point++) {
+        unsigned before = probe.scrolls;
+        float x = point ? 475 : 30;
+        cui_event touch = {.type = CUI_EVENT_POINTER_DOWN,
+                           .pointer_type = CUI_POINTER_TOUCH,
+                           .pointer_id = point + 1,
+                           .x = x,
+                           .y = 305};
+        assert(cui_queue_event(ui, touch));
+        touch.type = CUI_EVENT_POINTER_MOVE;
+        touch.y = 265;
+        assert(cui_queue_event(ui, touch));
+        nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+        if (!point)
+            assert(probe.scrolls > before && probe.scroll_target == 96);
+        else
+            assert(probe.scrolls == before || probe.scroll_target != 96);
+        touch.type = CUI_EVENT_POINTER_UP;
+        assert(cui_queue_event(ui, touch));
+        nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+        assert(cui_focused(ui) == 20 && state.overlay.open);
+    }
+
+    key(ui, CUI_KEY_ESCAPE);
+    nonmodal_scene(ui, &theme, &state, options, 0, &probe);
+    assert(state.sheet_closing && cui_focused(ui) == 20);
+    pointer_on(ui, 20);
+    pointer_on(ui, 2);
+    nonmodal_scene(ui, &theme, &state, options, .125f, &probe);
+    assert(state.overlay.open && probe.background == 2 && probe.panel == 0 &&
+           cui_focused(ui) == 20);
+    nonmodal_scene(ui, &theme, &state, options, .125f, &probe);
+    assert(!state.overlay.open && cui_focused(ui) == 1);
+    assert(cui_surface_take_result(&state) == CUI_SURFACE_CANCELLED);
+    assert(cui_surface_take_result(&state) == CUI_SURFACE_NONE);
+    probe.empty_panel = true;
+    cui_surface_open(ui, &state, 1);
+    nonmodal_scene(ui, &theme, &state, options, .25f, &probe);
+    assert(state.overlay.open && !cui_focused(ui));
+    key(ui, CUI_KEY_ESCAPE);
+    nonmodal_scene(ui, &theme, &state, options, .25f, &probe);
+    nonmodal_scene(ui, &theme, &state, options, .25f, &probe);
+    assert(!state.overlay.open && cui_focused(ui) == 1);
+    assert(cui_surface_take_result(&state) == CUI_SURFACE_CANCELLED);
     cui_destroy(ui);
 }
 static void dialog_events(void) {
@@ -1905,6 +2025,7 @@ int main(void) {
     geometry();
     inset_sheets();
     nonmodal_sheet();
+    trapped_sheet();
     dialog_events();
     confirmation_and_popover();
     popover_outside_focus();

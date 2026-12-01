@@ -8,7 +8,8 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node trigger, sheet, setting, reset, apply, discard, feedback, prompt;
-    uint32_t compact;
+    cui_bridge_node refresh;
+    uint32_t compact, refreshes;
     bool saved, needs_decision;
 } workspace;
 
@@ -50,6 +51,10 @@ static cui_bridge_status after_step(void *user) {
                 require(cui_bridge_set_text(w->app, w->prompt, "Apply or discard your changes."));
             }
         } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+                   event->node.slot == w->refresh.slot) {
+            w->refreshes++;
+            require(cui_bridge_set_text(w->app, w->feedback, "Activity refreshed"));
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
                    event->node.slot == w->trigger.slot) {
             w->saved = w->needs_decision = false;
             require(
@@ -88,11 +93,14 @@ static void click(workspace *w, cui_bridge_node node) {
 }
 
 int main(int argc, char **argv) {
+
     const char *font = NULL;
-    if (argc == 3 && !strcmp(argv[1], "--native"))
-        font = argv[2];
-    else if (argc != 1) {
-        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+    bool trap_focus = argc > 1 && !strcmp(argv[1], "--trap-focus");
+    int first = trap_focus ? 2 : 1;
+    if (argc == first + 2 && !strcmp(argv[first], "--native"))
+        font = argv[first + 1];
+    else if (argc != first) {
+        fprintf(stderr, "Usage: %s [--trap-focus] [--native FONT_PATH]\n", argv[0]);
         return EXIT_FAILURE;
     }
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -117,11 +125,15 @@ int main(int argc, char **argv) {
     add(app, root, CUI_BRIDGE_LABEL, "title", "Activity workspace");
     w.feedback = add(app, root, CUI_BRIDGE_LABEL, "feedback", "Comfortable view");
     w.trigger = add(app, root, CUI_BRIDGE_BUTTON, "appearance", "Appearance");
+    if (trap_focus)
+        w.refresh = add(app, root, CUI_BRIDGE_BUTTON, "refresh", "Refresh activity");
     w.sheet = add(app, root, CUI_BRIDGE_SHEET, "drawer", "View preferences");
-    const cui_bridge_sheet_config_v1 drawer = {.edge = CUI_BRIDGE_SHEET_RIGHT_V1,
-                                               .flags = CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1,
-                                               .thickness = 300,
-                                               .animation_seconds = .2f};
+    const cui_bridge_sheet_config_v1 drawer = {
+        .edge = CUI_BRIDGE_SHEET_RIGHT_V1,
+        .flags = CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1 |
+                 (trap_focus ? CUI_BRIDGE_SHEET_TRAP_FOCUS_V1 : 0),
+        .thickness = 300,
+        .animation_seconds = .2f};
     require(cui_bridge_sheet_configure_v1(app, w.sheet, sizeof drawer, &drawer));
     const cui_bridge_sheet_insets_v1 insets = {.top = 48, .right = 12, .bottom = 12};
     require(cui_bridge_sheet_set_insets_v1(app, w.sheet, sizeof insets, &insets));
@@ -166,6 +178,15 @@ int main(int argc, char **argv) {
         require(cui_bridge_step(app, .016f));
         click(&w, w.trigger);
         require(cui_bridge_step(app, .25f));
+        if (trap_focus) {
+            click(&w, w.refresh);
+            uint32_t open;
+            require(cui_bridge_get_open(app, w.sheet, &open));
+            if (!open || w.refreshes != 1) {
+                cui_bridge_destroy(app);
+                return EXIT_FAILURE;
+            }
+        }
         click(&w, w.setting);
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0));
         require(cui_bridge_step(app, .016f));

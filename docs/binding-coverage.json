@@ -1097,7 +1097,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Matching retained providers retire nested surfaces on parent close and report that parent Close. Retained C can configure edge, thickness, resizing, dismissal, motion, nonmodal input, panel and backdrop style, a conditional panel shadow, fixed Header and Footer Rows and per-edge viewport insets. The language builders keep their existing default Sheet and queued Close APIs. The guard and explicit close result are currently C-only. Dedicated configuration, styling, fixed row and inset helpers remain open."
+        "Matching retained providers retire nested surfaces on parent close and report that parent Close. Retained C can configure edge, thickness, resizing, dismissal, motion, nonmodal or trapped-keyboard input, panel and backdrop style, a conditional panel shadow, fixed Header and Footer Rows and per-edge viewport insets. The language builders keep their existing default Sheet and queued Close APIs. The guard, explicit close result and trapped-focus configuration are currently C-only. Dedicated configuration, styling, fixed row and inset helpers remain open."
       ]
     },
     {

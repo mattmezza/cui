@@ -138,6 +138,59 @@ cui_bridge_status status =
     cui_bridge_sheet_configure_v1(app, sheet, sizeof inspector, &inspector);
 ```
 
+### Keep keyboard focus in an inspector
+
+Use `CUI_SHEET_INPUT_TRAPPED_FOCUS_V1` when a Sheet should keep keyboard
+input inside while leaving workspace pointer actions available. Tab and
+Shift+Tab wrap inside the Sheet. Escape can dismiss it, and an eligible
+opener regains focus after close. Keep the same policy for its entire open
+lifetime. Provide a usable close control if you disable Escape.
+
+An outside button can still activate without taking focus from a Sheet
+field. Outside presses leave the Sheet open. Wheel and touch panning reach
+uncovered workspace viewports and respect the Sheet panel where it overlaps
+them. The mixed policy omits the backdrop. During exit, the Sheet discards its
+own pending interactions and the workspace continues to receive outside
+actions. Accessibility Focus stays within the trap. Targeted outside
+activation and value actions can still reach eligible controls.
+
+```c
+#include "cui/cui_components.h"
+
+void draw_inspector(cui_context *ui, const cui_theme *theme,
+                    cui_surface_state *sheet, cui_surface_options options,
+                    bool *show_details) {
+    const cui_sheet_composition_v2 composition = {
+        .input = CUI_SHEET_INPUT_TRAPPED_FOCUS_V1,
+    };
+    if (cui_sheet_begin_composed_v2(ui, theme, sheet, cui_string("Inspector"),
+                                   (cui_str){0}, options, composition)) {
+        cui_checkbox(ui, cui_id_from(ui, "show-details"), theme,
+                     cui_string("Show details"), show_details, false);
+        cui_surface_end(ui);
+    }
+}
+```
+
+Base-only code calls `cui_base_sheet_begin_with_input_v1` with that policy
+and places the panel at its named overlay ID. In retained C, pass
+`CUI_BRIDGE_SHEET_TRAP_FOCUS_V1` to `cui_bridge_sheet_configure_v1` while the
+Sheet is closed. Choose at most one of the two nonmodal flags. Child events
+and the completed Close use their ordinary typed paths.
+
+The retained example offers a Refresh activity button behind its preferences
+drawer. Run the keyboard-trapping version with a compatible native C build.
+[Example source](../bindings/bridge/examples/sheet_drawer.c)
+
+```sh
+cmake --build build --target bridge_sheet_drawer_example
+python scripts/test_local.py --build-dir build -R '^bridge_sheet_trapped_focus_example$'
+./build/bridge_sheet_drawer_example --trap-focus --native /path/to/font.ttf
+```
+
+The mode is currently available in immediate and retained C. Styled Root,
+the WASM gallery and dedicated foreign-language authoring remain open.
+
 ### Compose a fixed Sheet header
 
 Use `cui_sheet_begin_composed_v1` to supply a renderer for the visible

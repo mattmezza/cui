@@ -3387,7 +3387,10 @@ enum {
     CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 = 1u << 3,
     CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 = 1u << 4,
     CUI_BRIDGE_SHEET_NONMODAL_V1 = 1u << 5,
-    CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1 = 1u << 6
+    CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1 = 1u << 6,
+    /* Keep keyboard focus in the Sheet with outside pointer actions enabled.
+     * Mutually exclusive with NONMODAL. Both omit the backdrop. */
+    CUI_BRIDGE_SHEET_TRAP_FOCUS_V1 = 1u << 7
 };
 typedef struct {
     uint32_t edge, flags;

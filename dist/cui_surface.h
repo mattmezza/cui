@@ -172,6 +172,21 @@ cui_id cui_surface_part_id(cui_id, unsigned part);
 bool cui_base_surface_update(cui_context *, cui_surface_state *, cui_surface_options);
 bool cui_base_surface_begin(cui_context *, cui_surface_state *, cui_str title, cui_str description,
                             cui_surface_options);
+typedef enum {
+    CUI_SHEET_INPUT_MODAL_V1,
+    CUI_SHEET_INPUT_NONMODAL_V1,
+    CUI_SHEET_INPUT_TRAPPED_FOCUS_V1
+} cui_sheet_input_v1;
+/* Use one policy throughout an open lifetime. Trapped focus keeps Tab,
+ * keyboard input and targeted accessibility Focus inside the Sheet. Outside
+ * pointer and accessibility actions remain available without moving focus
+ * outside. The panel covers viewport input behind its bounds. Neither
+ * nonmodal policy dismisses on outside press. Invalid policies fail before
+ * reduction. Balance true with base_surface_end and compose the panel under
+ * its overlay ID. */
+bool cui_base_sheet_begin_with_input_v1(cui_context *, cui_surface_state *, cui_str title,
+                                        cui_str description, cui_surface_options,
+                                        cui_sheet_input_v1);
 /* Persistent Sheet with ordinary background input and no outside dismissal.
  * Use throughout the open lifetime. Balance true with cui_base_surface_end
  * and compose the panel under the semantic's overlay ID. */
@@ -257,6 +272,17 @@ typedef struct {
 bool cui_sheet_begin_composed_v1(cui_context *, const cui_theme *, cui_surface_state *,
                                  cui_str title, cui_str description, cui_surface_options,
                                  cui_sheet_composition_v1);
+typedef struct {
+    cui_sheet_presentation_v1 presentation;
+    cui_sheet_header_fn header;
+    void *header_user;
+    cui_sheet_input_v1 input;
+} cui_sheet_composition_v2;
+/* Same title, header, insets and begin/end contract as the V1 composition.
+ * Both nonmodal policies omit the backdrop, including during exit. */
+bool cui_sheet_begin_composed_v2(cui_context *, const cui_theme *, cui_surface_state *,
+                                 cui_str title, cui_str description, cui_surface_options,
+                                 cui_sheet_composition_v2);
 /* Opt-in source anchor/offset/arrow consumption; requires POPOVER state. LEGACY
  * delegates surface_begin and ignores inactive position fields. Balance true
  * with surface_end. Invalid active geometry returns false before state update.
@@ -361,6 +387,10 @@ void cui_alert_dialog(cui_context *, const cui_theme *, cui_surface_state *, cui
 
 /* Trap keyboard focus while preserving the enclosing pointer policy. */
 bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
+/* Is the last published mixed keyboard trap this scope or its descendant? */
+bool cui_core_previous_trap_within(const cui_context *, cui_id scope);
+/* Restore an opener when its mixed scope closes before it submits again. */
+bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 /* Select among the current scope's eligible Tab stops submitted at or after
  * first_semantic. Run after submitting the content and before layout. */
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
@@ -419,12 +449,12 @@ bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_o
 bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,
                                    cui_surface_options, cui_popover_outside_focus,
                                    const cui_dialog_close_observer *,
-                                   cui_popover_control_submission *, bool nonmodal_sheet,
+                                   cui_popover_control_submission *, cui_sheet_input_v1,
                                    bool custom_header);
 bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                 cui_str, cui_surface_options, cui_dialog_close_evidence *);
 bool cui_sheet_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
-                              cui_str, cui_surface_options, cui_sheet_composition_v1,
+                              cui_str, cui_surface_options, cui_sheet_composition_v2,
                               const cui_dialog_close_observer *);
 void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                cui_str, cui_str, cui_str, cui_surface_options,
@@ -609,7 +639,14 @@ static void cui_surface_finish_close(cui_context *ui, cui_surface_state *s,
     s->sheet_closing = false;
     s->sheet_progress = 0;
     s->resizing = false;
-    if (restore_trigger) {
+    bool leaving_trap =
+        s->kind == CUI_SURFACE_SHEET && cui_core_previous_trap_within(ui, s->overlay.id);
+    if (restore_trigger && leaving_trap) {
+        (void)cui_core_withdraw_focus_scope(ui, s->overlay.id);
+        (void)cui_core_restore_after_trap(ui, s->overlay.id, s->overlay.trigger);
+        s->overlay.open = false;
+        cui_invalidate(ui);
+    } else if (restore_trigger) {
         cui_dismiss_focus_scope(ui, s->overlay.id, s->overlay.trigger);
         cui_overlay_close(ui, &s->overlay);
     } else {
@@ -626,7 +663,9 @@ static void cui_surface_finish_close(cui_context *ui, cui_surface_state *s,
         s->on_close(s->close_user, result);
 }
 static bool cui_surface_restore_on_close(cui_context *ui, const cui_surface_state *s) {
-    return s->kind != CUI_SURFACE_SHEET || s->overlay.modal || cui_focus_within(ui, s->overlay.id);
+    return s->kind != CUI_SURFACE_SHEET || s->overlay.modal ||
+           cui_focus_within(ui, s->overlay.id) ||
+           (!cui_focused(ui) && cui_core_previous_trap_within(ui, s->overlay.id));
 }
 static void cui_surface_block_input(cui_context *ui) {
     size_t count;
@@ -917,7 +956,8 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
                                      cui_dialog_close_evidence *out,
                                      cui_popover_control_submission *control,
                                      const cui_dialog_close_observer *observer,
-                                     bool nonmodal_sheet) {
+                                     cui_sheet_input_v1 sheet_input) {
+    bool nonmodal_sheet = sheet_input != CUI_SHEET_INPUT_MODAL_V1;
     if (!ui || !s || !cui_surface_popover_valid(s, o))
         return false;
     s->sheet_animation_seconds =
@@ -1050,12 +1090,13 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
 }
 bool cui_base_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o) {
     return cui_surface_update_route(ui, s, o, false, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
-                                    NULL, NULL, NULL, false);
+                                    NULL, NULL, NULL, CUI_SHEET_INPUT_MODAL_V1);
 }
 bool cui_dialog_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o,
                                const cui_dialog_close_observer *observer) {
     return cui_surface_update_route(ui, s, o, true, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
-                                    observer ? observer->completed : NULL, NULL, observer, false);
+                                    observer ? observer->completed : NULL, NULL, observer,
+                                    CUI_SHEET_INPUT_MODAL_V1);
 }
 bool cui_base_surface_begin(cui_context *ui, cui_surface_state *s, cui_str title,
                             cui_str description, cui_surface_options o) {
@@ -1066,14 +1107,20 @@ bool cui_base_surface_begin_with_outside_focus(cui_context *ui, cui_surface_stat
                                                cui_str description, cui_surface_options o,
                                                cui_popover_outside_focus outside_focus) {
     return cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, NULL, NULL,
-                                         false, false);
+                                         CUI_SHEET_INPUT_MODAL_V1, false);
 }
 bool cui_base_sheet_begin_nonmodal_v1(cui_context *ui, cui_surface_state *s, cui_str title,
                                       cui_str description, cui_surface_options o) {
+    return cui_base_sheet_begin_with_input_v1(ui, s, title, description, o,
+                                              CUI_SHEET_INPUT_NONMODAL_V1);
+}
+bool cui_base_sheet_begin_with_input_v1(cui_context *ui, cui_surface_state *s, cui_str title,
+                                        cui_str description, cui_surface_options o,
+                                        cui_sheet_input_v1 sheet_input) {
     return s && s->kind == CUI_SURFACE_SHEET &&
            cui_base_surface_begin_routed(ui, s, title, description, o,
                                          CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL,
-                                         true, false);
+                                         sheet_input, false);
 }
 void cui_base_popover_sync_open(cui_context *ui, cui_surface_state *s,
                                 cui_popover_control_v1 control) {
@@ -1093,18 +1140,25 @@ bool cui_base_surface_begin_routed(cui_context *ui, cui_surface_state *s, cui_st
                                    cui_str description, cui_surface_options o,
                                    cui_popover_outside_focus outside_focus,
                                    const cui_dialog_close_observer *observer,
-                                   cui_popover_control_submission *control, bool nonmodal_sheet,
-                                   bool custom_header) {
-    if (!ui || !s || !cui_surface_popover_valid(s, o) ||
+                                   cui_popover_control_submission *control,
+                                   cui_sheet_input_v1 sheet_input, bool custom_header) {
+    if (!ui || !s || !cui_surface_popover_valid(s, o) || sheet_input < CUI_SHEET_INPUT_MODAL_V1 ||
+        sheet_input > CUI_SHEET_INPUT_TRAPPED_FOCUS_V1 ||
         (outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER &&
          outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER))
         return false;
     cui_surface_update_route(ui, s, o, false, outside_focus, observer ? observer->completed : NULL,
-                             control, observer, nonmodal_sheet);
+                             control, observer, sheet_input);
+    bool nonmodal_sheet = sheet_input != CUI_SHEET_INPUT_MODAL_V1;
     cui_focus_scope_options_v1 scope = {.modal = s->overlay.modal};
     if (s->kind == CUI_SURFACE_POPOVER && !scope.modal && s->overlay.trigger != s->overlay.id)
         scope.escape_trigger = s->overlay.trigger;
-    if (!s->overlay.open || !cui_begin_focus_scope_v1(ui, s->overlay.id, scope))
+    if (!s->overlay.open)
+        return false;
+    bool began = sheet_input == CUI_SHEET_INPUT_TRAPPED_FOCUS_V1
+                     ? cui_core_begin_trapped_focus_scope(ui, s->overlay.id)
+                     : cui_begin_focus_scope_v1(ui, s->overlay.id, scope);
+    if (!began)
         return false;
     if (nonmodal_sheet && s->sheet_closing)
         (void)cui_discard_previous_scope_input(ui, s->overlay.id);
@@ -1261,12 +1315,12 @@ bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_o
 bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,
                                    cui_surface_options, cui_popover_outside_focus,
                                    const cui_dialog_close_observer *,
-                                   cui_popover_control_submission *, bool nonmodal_sheet,
+                                   cui_popover_control_submission *, cui_sheet_input_v1,
                                    bool custom_header);
 bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                 cui_str, cui_surface_options, cui_dialog_close_evidence *);
 bool cui_sheet_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
-                              cui_str, cui_surface_options, cui_sheet_composition_v1,
+                              cui_str, cui_surface_options, cui_sheet_composition_v2,
                               const cui_dialog_close_observer *);
 void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                cui_str, cui_str, cui_str, cui_surface_options,
@@ -1554,7 +1608,7 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
                                        cui_popover_outside_focus outside_focus,
                                        const cui_dialog_close_observer *observer,
                                        cui_popover_control_submission *control,
-                                       cui_sheet_composition_v1 composition,
+                                       cui_sheet_composition_v2 composition,
                                        const cui_rect *backdrop_viewport) {
     cui_sheet_style_v1 sheet = composition.presentation.style;
     cui_rect bounds = positioned ? *positioned
@@ -1603,7 +1657,7 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
                                  sizeof(*stack), cui_surface_skin_collect, NULL);
     if ((active && !stack) || (stack && stack->depth == 64) ||
         !cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, observer,
-                                       control, composition.nonmodal, composition.header != NULL))
+                                       control, composition.input, composition.header != NULL))
         return false;
     if (stack) {
         cui_surface_skin_entry *entry = &stack->entries[stack->depth++];
@@ -1699,7 +1753,7 @@ bool cui_surface_begin_observed(cui_context *ui, const cui_theme *t, cui_surface
     const cui_dialog_close_observer observer = {.completed = out};
     return cui_surface_begin_internal(
         ui, t, s, title, description, o, NULL, NULL, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
-        out ? &observer : NULL, NULL, (cui_sheet_composition_v1){0}, NULL);
+        out ? &observer : NULL, NULL, (cui_sheet_composition_v2){0}, NULL);
 }
 bool cui_sheet_begin_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                         cui_str description, cui_surface_options o, cui_sheet_style_v1 style) {
@@ -1707,16 +1761,27 @@ bool cui_sheet_begin_v1(cui_context *ui, const cui_theme *t, cui_surface_state *
         return false;
     return cui_surface_begin_internal(
         ui, t, s, title, description, o, NULL, NULL, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
-        NULL, NULL, (cui_sheet_composition_v1){.presentation.style = style}, NULL);
+        NULL, NULL, (cui_sheet_composition_v2){.presentation.style = style}, NULL);
 }
 bool cui_sheet_begin_composed_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                  cui_str title, cui_str description, cui_surface_options o,
                                  cui_sheet_composition_v1 composition) {
+    return cui_sheet_begin_composed_v2(
+        ui, t, s, title, description, o,
+        (cui_sheet_composition_v2){.presentation = composition.presentation,
+                                   .header = composition.header,
+                                   .header_user = composition.header_user,
+                                   .input = composition.nonmodal ? CUI_SHEET_INPUT_NONMODAL_V1
+                                                                 : CUI_SHEET_INPUT_MODAL_V1});
+}
+bool cui_sheet_begin_composed_v2(cui_context *ui, const cui_theme *t, cui_surface_state *s,
+                                 cui_str title, cui_str description, cui_surface_options o,
+                                 cui_sheet_composition_v2 composition) {
     return cui_sheet_begin_observed(ui, t, s, title, description, o, composition, NULL);
 }
 bool cui_sheet_begin_observed(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                               cui_str title, cui_str description, cui_surface_options o,
-                              cui_sheet_composition_v1 composition,
+                              cui_sheet_composition_v2 composition,
                               const cui_dialog_close_observer *observer) {
     cui_rect viewport = o.viewport;
     if (!s || s->kind != CUI_SURFACE_SHEET ||
@@ -1733,15 +1798,16 @@ bool cui_sheet_begin_observed(cui_context *ui, const cui_theme *t, cui_surface_s
 bool cui_sheet_present_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                           cui_str description, cui_surface_options o,
                           cui_sheet_presentation_v1 presentation) {
-    return cui_sheet_begin_composed_v1(ui, t, s, title, description, o,
-                                       (cui_sheet_composition_v1){.presentation = presentation});
+    return cui_sheet_begin_composed_v2(ui, t, s, title, description, o,
+                                       (cui_sheet_composition_v2){.presentation = presentation});
 }
 bool cui_sheet_present_nonmodal_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                    cui_str title, cui_str description, cui_surface_options o,
                                    cui_sheet_presentation_v1 presentation) {
-    return cui_sheet_begin_composed_v1(
+    return cui_sheet_begin_composed_v2(
         ui, t, s, title, description, o,
-        (cui_sheet_composition_v1){.presentation = presentation, .nonmodal = true});
+        (cui_sheet_composition_v2){.presentation = presentation,
+                                   .input = CUI_SHEET_INPUT_NONMODAL_V1});
 }
 bool cui_popover_begin(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                        cui_str description, cui_surface_options o, cui_popover_position p) {
@@ -1758,7 +1824,7 @@ static bool cui_popover_begin_routed(cui_context *ui, const cui_theme *t, cui_su
     if (p.mode == CUI_POPOVER_POSITION_LEGACY)
         return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
                                           outside_focus, NULL, control,
-                                          (cui_sheet_composition_v1){0}, NULL);
+                                          (cui_sheet_composition_v2){0}, NULL);
     cui_rect bounds;
     cui_popover_style style;
     if (!t || !cui_popover_surface_geometry(o, p, &bounds) ||
@@ -1769,7 +1835,7 @@ static bool cui_popover_begin_routed(cui_context *ui, const cui_theme *t, cui_su
         return false;
     return cui_surface_begin_internal(ui, t, s, title, description, o, &bounds,
                                       p.arrow ? &paint : NULL, outside_focus, NULL, control,
-                                      (cui_sheet_composition_v1){0}, NULL);
+                                      (cui_sheet_composition_v2){0}, NULL);
 }
 bool cui_popover_begin_with_outside_focus(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                           cui_str title, cui_str description, cui_surface_options o,

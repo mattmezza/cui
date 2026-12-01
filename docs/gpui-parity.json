@@ -9925,7 +9925,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Styled Root mounts a composed Sheet and reserves notification space from the visible panel. Combined pointer pass-through with trapped keyboard focus, direct replacement of a mounted composed Sheet, focus reveal and exact source defaults remain incomplete."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Styled Root mounts a composed Sheet and reserves notification space from the visible panel. Immediate and retained C support pointer pass-through with trapped keyboard focus. Styled Root and gallery support for that policy, direct replacement of a mounted composed Sheet, focus reveal and exact source defaults remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9952,6 +9952,18 @@
           "limitations": [
             "The fixed lane uses a borrowed styled C callback or a retained Header Row. The panel keeps its own accessible name and uses ordinary child events. Dedicated language builders and physical assistive technology qualification remain open."
           ]
+        },
+        {
+          "name": "C Sheet with trapped focus and outside pointer input",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_overlay.c",
+            "tests/unit/test_surface.c",
+            "bindings/bridge/tests/test_bridge_sheet.c",
+            "bindings/bridge/examples/sheet_drawer.c",
+            "docs/SURFACES.md"
+          ],
+          "scope": "Base and Styled C verify Tab, background activation, wheel and touch occlusion, animated exit and trigger restoration. Retained C verifies separate keyboard and outside pointer actions, compatible nonmodal behavior and exactly one completed Close. Styled Root, WASM and dedicated language helpers remain open."
         },
         {
           "name": "persistent nonmodal C inspector",

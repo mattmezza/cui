@@ -196,6 +196,7 @@ add_executable(bridge_sheet_drawer_example ${CUI_BRIDGE_ROOT}/bindings/bridge/ex
 target_link_libraries(bridge_sheet_drawer_example PRIVATE cui_bridge)
 cui_warnings(bridge_sheet_drawer_example)
 add_test(NAME bridge_sheet_drawer_example COMMAND bridge_sheet_drawer_example)
+add_test(NAME bridge_sheet_trapped_focus_example COMMAND bridge_sheet_drawer_example --trap-focus)
 add_executable(bridge_settings_choices_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/settings_choices.c)
 target_link_libraries(bridge_settings_choices_example PRIVATE cui_bridge)

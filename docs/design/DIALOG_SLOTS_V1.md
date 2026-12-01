@@ -533,12 +533,12 @@ geometry would leave the NEXT hit snapshot stale relative to the current painted
 bar after resize/shrink. That is beyond ordinary previous-frame input routing:
 next-frame input should hit the bar actually painted in the completed frame.
 
-Existing public absolute boxes allow parent-fill height, but the admitted Core
-scroll layout explicitly rejects nonregistered floating descendants with nonfixed
-width/height (`cui_core_sl_floating`). It also has no public right-edge attachment
-or semantic-only current hit-rectangle setter. A nonflow GROW track is therefore
-not a currently admitted shortcut, and a fixed previous-height track is not
-current geometry. Prepaint cannot submit semantics/layout or mutate drag state.
+Public absolute boxes allow parent-fill height. Core scroll layout reserves it
+for registered body viewports. Other parent attachments can now inherit width
+with a positive fixed height. The absolute box API has no public right-edge
+attachment or semantic-only current hit-rectangle setter. A track with a
+previous-frame height still lacks current vertical geometry. Prepaint cannot
+submit semantics/layout or mutate drag state.
 The passing prototype proves current paint, not this missing hit projection.
 
 The remaining narrow seam for review is a bounded opt-in **scrollbar semantic

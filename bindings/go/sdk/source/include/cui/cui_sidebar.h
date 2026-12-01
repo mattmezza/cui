@@ -57,6 +57,8 @@ cui_sidebar_options cui_sidebar_default(void);
 bool cui_sidebar_prepare(cui_sidebar_state *, const cui_sidebar_entry *, size_t,
                          cui_sidebar_options, float available_width);
 float cui_sidebar_content_height(const cui_sidebar_state *);
+/* In a composed Dialog, use a positive height or use zero to fill a direct
+ * fixed-height Row. Percentage and grow widths follow the parent allocation. */
 bool cui_sidebar(cui_context *, cui_id, const cui_theme *, cui_sidebar_state *,
                  const cui_sidebar_entry *, size_t, cui_sidebar_options);
 typedef struct {

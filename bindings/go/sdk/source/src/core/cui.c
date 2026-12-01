@@ -2479,6 +2479,18 @@ float cui_core_definite_column_inner_width(cui_context *ui) {
         cui_core_open_element_width(ui->clay, parent, ui->clay->openLayoutElementStack.length - 1);
     return fmaxf(0, outer - cui_core_layout_padding_x(layout));
 }
+float cui_core_fixed_row_inner_height(cui_context *ui) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded)
+        return 0;
+    cui_core_select_context(ui);
+    const Clay_LayoutConfig *row = &Clay__GetOpenLayoutElement()->config.layout;
+    Clay_SizingAxis height = row->sizing.height;
+    if (row->layoutDirection != CLAY_LEFT_TO_RIGHT || height.type != CLAY__SIZING_TYPE_FIXED ||
+        !isfinite(height.size.minMax.min) || height.size.minMax.min != height.size.minMax.max)
+        return 0;
+    return fmaxf(0, height.size.minMax.min - row->padding.top - row->padding.bottom);
+}
 float cui_core_inherited_width_limit(cui_context *ui) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
         !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded)

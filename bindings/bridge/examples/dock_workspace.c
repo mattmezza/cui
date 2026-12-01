@@ -9,7 +9,7 @@ typedef struct {
     cui_bridge_app *app;
     cui_bridge_node dock, overview, activity, open_button, close_button, report;
     cui_bridge_node sidebar, overview_route, activity_route;
-    cui_bridge_node refresh_button, refresh_status, overview_title;
+    cui_bridge_node refresh_button, reset_refreshes, refresh_status, overview_title;
     cui_bridge_node activity_filter, mentions, activity_status;
     bool overview_renamed;
     cui_bridge_node close_dialog, keep_button, discard_button, pending_close;
@@ -118,10 +118,17 @@ static cui_bridge_status build(workspace *view) {
         (status = cui_bridge_dock_panel_toolbar_create_v1(app, view->overview, "Overview tools",
                                                           &overview_tools)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_gap(app, overview_tools, 8)) != CUI_BRIDGE_OK ||
-        (status = add(app, overview_tools, CUI_BRIDGE_BUTTON, "Refresh", &view->refresh_button)) !=
+        (status = add(app, overview_tools, CUI_BRIDGE_DROPDOWN_BUTTON, "Refresh",
+                      &view->refresh_button)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->refresh_button, "Refresh")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_detail_text(app, view->refresh_button, "Refresh actions")) !=
             CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->refresh_button, 88, 0)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_design_size(app, view->refresh_button, CUI_BRIDGE_SIZE_SM)) !=
             CUI_BRIDGE_OK ||
+        (status = add(app, view->refresh_button, CUI_BRIDGE_ITEM, "Reset counter",
+                      &view->reset_refreshes)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->reset_refreshes, "Reset")) != CUI_BRIDGE_OK ||
         (status = add(app, overview_tools, CUI_BRIDGE_INPUT, "Overview title",
                       &view->overview_title)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_input_configure_layout_v1(app, view->overview_title, &title)) !=
@@ -211,7 +218,8 @@ static cui_bridge_status after_step(void *user) {
     char text[4097]; /* The retained single-line editor's maximum, including NUL. */
     while ((status = cui_bridge_poll_collection_notification_v2(
                 app, sizeof record,
-                CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1,
+                CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
+                    CUI_BRIDGE_VALUE_MENU_COMMAND_V1,
                 &record, text, sizeof text, &bytes, NULL, 0, &selected, NULL)) == CUI_BRIDGE_OK) {
         cui_bridge_notification_v1 event = record.notification;
         if (event.kind == CUI_BRIDGE_NOTIFY_REQUEST && same(event.node, view->dock) &&
@@ -256,9 +264,16 @@ static cui_bridge_status after_step(void *user) {
                 status = begin_close(view, current);
         } else if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
                    same(event.node, view->refresh_button)) {
-            char text[48];
-            snprintf(text, sizeof text, "Refreshed %u times", ++view->refreshes);
-            status = cui_bridge_set_text(app, view->refresh_status, text);
+            if (event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) {
+                if (same(event.payload.menu_command.command, view->reset_refreshes)) {
+                    view->refreshes = 0;
+                    status = cui_bridge_set_text(app, view->refresh_status, "Counter reset");
+                }
+            } else {
+                char label[48];
+                snprintf(label, sizeof label, "Refreshed %u times", ++view->refreshes);
+                status = cui_bridge_set_text(app, view->refresh_status, label);
+            }
         } else if (event.kind == CUI_BRIDGE_NOTIFY_SUBMIT &&
                    same(event.node, view->overview_title) && bytes > 1) {
             status = cui_bridge_set_text(app, view->overview, text);
@@ -294,14 +309,18 @@ static void require(cui_bridge_status status) {
     }
 }
 
-static void click(workspace *view, cui_bridge_node button) {
-    cui_bridge_rect bounds;
-    require(cui_bridge_node_bounds(view->app, button, &bounds));
+static void click_bounds(workspace *view, cui_bridge_rect bounds) {
     const float x = bounds.x + bounds.width * .5f, y = bounds.y + bounds.height * .5f;
     require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
     require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
     require(cui_bridge_step(view->app, .016f));
     require(after_step(view));
+}
+
+static void click(workspace *view, cui_bridge_node button) {
+    cui_bridge_rect bounds;
+    require(cui_bridge_node_bounds(view->app, button, &bounds));
+    click_bounds(view, bounds);
 }
 
 static cui_bridge_status test_workspace(workspace *view) {
@@ -312,10 +331,23 @@ static cui_bridge_status test_workspace(workspace *view) {
     if (dock.x != navigation.x + navigation.width + 12 || dock.x + dock.width != 624)
         return CUI_BRIDGE_INVALID_STATE;
     require(after_step(view));
+    /* The split changes the toolbar geometry. Wait for the updated hit targets. */
     require(cui_bridge_step(view->app, .016f));
-    click(view, view->refresh_button);
-    if (view->refreshes != 1)
+    require(cui_bridge_step(view->app, .016f));
+    cui_bridge_rect refresh, refresh_menu;
+    require(cui_bridge_dropdown_part_bounds(view->app, view->refresh_button, 0, &refresh));
+    require(cui_bridge_dropdown_part_bounds(view->app, view->refresh_button, 1, &refresh_menu));
+    click_bounds(view, refresh);
+    if (view->refreshes != 1) {
+        fprintf(stderr, "The primary Refresh action did not update the count.\n");
         return CUI_BRIDGE_INVALID_STATE;
+    }
+    click_bounds(view, refresh_menu);
+    click(view, view->reset_refreshes);
+    if (view->refreshes != 0) {
+        fprintf(stderr, "The Reset menu command did not clear the count.\n");
+        return CUI_BRIDGE_INVALID_STATE;
+    }
     click(view, view->overview_title);
     require(cui_bridge_queue_text(view->app, "Account summary"));
     require(cui_bridge_queue_key(view->app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));

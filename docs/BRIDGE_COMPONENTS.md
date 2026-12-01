@@ -76,7 +76,7 @@ TypeScript, Go and Rust.
 | OtpInput | `cui_otp` | Owned value buffer, target length, text input and copied change text, disabled | 1..256 cells, 4096 UTF-8 bytes; default six cells |
 | Form | `cui_form` | Item field labels/descriptions, child controls, inherited disabled state | Up to 64 fields; no built-in validation or nested Form |
 | Input Group | `cui_input_group` | Owned editor, Item button addons, alignment, copied text/change, disabled | Up to 64 addons. Item step status 0..3 selects position. Retained C supports [redacted password fields](INPUT.md#mask-a-retained-c-password-field). |
-| Notification | `cui_notifications` | Shared retained in-app stack with copied title/message, Body and Actions slots or a single Button action, timed dismissal and queued Click and Close | Up to 128 active cards. The retained capability query reports eligible descendants, including fitted Select and Combobox lists. OS delivery is available through immediate C host hooks. [Retained Notification guide](NOTIFICATION_COMPOSITION.md) |
+| Notification | `cui_notifications` | Shared retained in-app stack with copied title/message, Body and Actions slots or a single Button action, timed dismissal and queued Click and Close | Up to 128 active cards. The retained capability query reports eligible descendants, including fitted Menu, DropdownButton, Select and Combobox lists. OS delivery is available through immediate C host hooks. [Retained Notification guide](NOTIFICATION_COMPOSITION.md) |
 | Focus Trap | `cui_begin_focus_scope` | Modal scope around child nodes, explicit open state, pointer/focus exclusion outside scope | Child content only; no backdrop or automatic close |
 | MessageScroller | `cui_message_scroller` and `cui_message` | Up to 64 Item message records, native virtualized viewport, retained scroll/follow, Item sender/body and direction, copied scroll CHANGE | Fixed default bubble style; no host message store or custom row callback |
 | Carousel | `cui_carousel` / `cui_carousel_with_basis` | Up to 64 Item slides, [optional slide basis, axis, looping and controls](CAROUSEL.md#retained-slides), wheel/drag/key navigation, retained selection, copied selected Item CHANGE, disabled | Text and child content. Nested Carousel and custom control content remain open. |
@@ -95,7 +95,7 @@ TypeScript, Go and Rust.
 | Clipboard | `cui_sdl3_clipboard_interface` | Explicit UTF-8 OS clipboard write and copied read through the SDL app, with capability failure and output preservation | SDL owner thread only, outside a bridge frame; 64 KiB text limit; headless apps report BACKEND_UNAVAILABLE, no implicit widget copy/paste action |
 | Speech | `cui_speech_state`, `cui_speech_button` | Native retained speech lifecycle and button, externally supplied UTF-8 hypothesis/phrase/finish reports, copied transcript and CHANGE event snapshots | Bridge has no microphone or recognizer provider; host supplies reports outside a frame, 4096-byte transcript and bounded queue; no audio waveform input |
 | Questionnaire | `cui_questionnaire_state`, composable styled controls | Questionnaire->Item questions->Item choices, native required/single/multiple answers, current/selected queries, next/previous navigation, copied JSON event snapshots | Up to 16 questions×16 choices and 256 choices total; choice-only schema freezes after first render; no freeform input, custom validators, or host content callbacks |
-| Dock | `cui_dock`, `cui_dock_view` | Retained tab and split tree over Item panels and their child content. Activate, split, query bounds and poll copied selected Item CHANGE. C supports [live panels](DOCK.md#open-and-close-panels-in-retained-c), [layout save and restore](DOCK.md#save-a-retained-workspace) and [per-panel close requests](DOCK.md#confirm-before-closing-a-retained-tab). | Up to 64 panels in the center workspace. Panel membership and titles freeze by default. The app recreates Item keys, supplies saved bytes and confirms panel removal. |
+| Dock | `cui_dock`, `cui_dock_view` | Retained tab and split tree over Item panels and their child content. Activate, split, query bounds and poll copied selected Item CHANGE. C supports [live panels](DOCK.md#open-and-close-panels-in-retained-c), [layout save and restore](DOCK.md#save-a-retained-workspace) [per-panel close requests](DOCK.md#confirm-before-closing-a-retained-tab) and [toolbar command menus](DOCK.md#add-a-command-menu-to-a-retained-panel-toolbar). | Up to 64 panels in the center workspace. Panel membership and titles freeze by default. The app recreates Item keys, supplies saved bytes and confirms panel removal. |
 | Settings | `cui_settings` | Settings with Item pages, Item groups, and Switch, Checkbox, Input, NumberInput or Select fields. Includes native navigation and field interaction, copied filter query, page and field CHANGE snapshots, and reset to first-render values. | Up to 8 pages, 32 groups, 128 fields and 64 choices per Select. Topology and titles freeze after the first successful frame. Disable fields and Select options individually. Custom fields, persistence and custom search remain open. |
 
 Removing retained Attachment or disclosure nodes releases their copied options
@@ -2019,7 +2019,8 @@ events before removing their source if you need to handle them.
 Run the included [C inbox](../bindings/bridge/examples/data_table_interactions.c)
 with the cell layout enabled. It runs Open, Watch and the workflow Select in
 one cell, plus a [team assignment Combobox](CHOICE.md#search-for-a-choice-in-a-keyed-datatable-cell)
-in another. The automated test exercises those actions, sort and row headings.
+and a [split command button](#put-a-command-menu-in-a-keyed-datatable-cell) in
+other rows. The automated test exercises those actions, sort and row headings.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
@@ -2030,6 +2031,51 @@ python scripts/test_local.py --build-dir build -- -R '^bridge_data_table_live_ce
 With the SDL backend enabled, run
 `./build/bridge_data_table_interactions_example --cell-layout --native /path/to/font.ttf`
 to try it in a window.
+
+### Put a command menu in a keyed DataTable cell
+
+Use an existing live cell Row. A Menu dispatches a leaf command.
+A DropdownButton also offers an independent primary action.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status add_release_actions(cui_bridge_app *app, cui_bridge_node cell) {
+    cui_bridge_node preview = {0}, flag;
+    cui_bridge_status status = cui_bridge_node_create(
+        app, cell, CUI_BRIDGE_DROPDOWN_BUTTON, "preview", &preview);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(app, preview, "Preview");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_detail_text(app, preview, "Release notes actions");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_design_size(app, preview, CUI_BRIDGE_SIZE_XS);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_visual_size(app, preview, 126, 0);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, preview, CUI_BRIDGE_ITEM, "flag", &flag);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(app, flag, "Flag for review");
+    if (status != CUI_BRIDGE_OK && preview.slot)
+        (void)cui_bridge_node_remove(app, preview);
+    return status;
+}
+```
+
+Include `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` in the poll mask. The command
+arrives as ACTIVATE with a copied Item handle and available input evidence.
+The primary half queues its own ACTIVATE with no payload. Resolve the table,
+row key and zero-based source column from either live handle with
+`cui_bridge_data_table_cell_control_address_v1`. Drain the queue before
+removing the cell if you need its pending events. The example's handler
+flags Release notes by row key and leaves the table selection alone.
+
+The popup matches the trigger's width, including both halves of a split
+button, and can extend beyond the table viewport. Sorting, column reordering
+or scrolling that moves a visible cell closes its command popup and drops
+input for the old hit position. The follow-up layout re-enables its hit
+targets. Loading and full clipping also retire the popup. Handles remain
+with the keyed cell while it is offscreen.
 
 ### Keep a summary visible below retained DataTable rows
 

@@ -185,6 +185,11 @@ that follow-up. A stable pane stops requesting layout frames even if its
 insets or scrollbar extend beyond the clip. Measurement callbacks should
 accept zero width and return a positive outer height.
 
+The same rules apply in the named Body of a composed Dialog. If you give
+the palette a positive width and its scrollbar and insets leave no room for
+rows, custom measurement receives zero on that frame. Widening it restores
+the result bounds. Resizing alone emits neither selection nor confirmation.
+
 If your app knows the width of a row before submission, use
 `cui_responsive_columns` to assign each pane explicitly. The palette can
 measure custom rows on the first frame beside a details pane, and stack

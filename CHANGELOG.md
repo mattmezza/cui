@@ -2,9 +2,38 @@
 
 ## Unreleased
 
+- Retained C DataTable body cells accept Menu and DropdownButton. Menu
+  commands keep the cell's stable row key and the split primary stays
+  independent. Moving a row or column closes its popup and discards stale input.
+
+- Retained C Notification slots accept a DropdownButton with a fitted
+  primary action and menu trigger. Both keep their usual events, and the
+  card's Close control stays independent.
+
+- Retained C Notification cards can add a Menu to Body or Actions. The
+  fitted popup keeps Close independent and reports standard typed commands.
+
+- A Command palette in a composed Dialog stays valid when resizing leaves
+  zero width for its result rows. Widening the palette restores its rows
+  without emitting selection or confirmation callbacks.
+
+- A Sidebar can sit inside a composed Dialog and keep its own scroll
+  viewport and pinned controls. Immediate C supports pixel, percentage
+  and grow widths, and can fill the height of a fixed-height Row. Retained C
+  supports pixel extents.
+
+- Expanded retained C Sidebar slots accept Input, Select and searchable
+  Combobox. The Harbor example switches workspaces from the pinned header
+  and keeps its account menu in the footer.
+
 - SDL_Renderer and retained C apps can defer a window close or quit request
   until their own confirmation completes. The Dock workspace keeps its
   window open until the user discards changes. Existing apps close directly.
+
+- Retained C Dock toolbars accept Menu and DropdownButton with typed Item
+  commands and an independent split-button primary action. The Reports
+  workspace uses Refresh and Reset in the same control. Toolbars retire
+  popups and stale input when panels change.
 
 - Retained C Dock toolbars accept Input, Select and Combobox. The workspace
   example renames a tab on Enter and filters Activity. Moving or hiding a

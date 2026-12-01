@@ -39,7 +39,8 @@ static void press(cui_bridge_app *app, cui_bridge_node node) {
 static cui_bridge_status next_notice(cui_bridge_app *app, cui_bridge_notification_v1 *event) {
     const uint64_t mask = CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
                           CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 |
-                          CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1;
+                          CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
+                          CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
     cui_bridge_collection_notification_v1 record;
     char text[4097];
     uint32_t required_text, required_selection;
@@ -58,7 +59,7 @@ static bool same_node(cui_bridge_node a, cui_bridge_node b) {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node heading, card, review, archive;
-    cui_bridge_node format, reviewer;
+    cui_bridge_node format, reviewer, more;
 } workspace;
 
 static void show_choice(workspace *view, const char *label, cui_bridge_node item) {
@@ -87,6 +88,12 @@ static cui_bridge_status update_workspace(void *user) {
             event.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1 &&
             same_node(event.node, view->reviewer))
             show_choice(view, "Assigned reviewer", event.payload.combobox.selected);
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND &&
+            same_node(event.node, view->more))
+            show_choice(view, "Report action", event.payload.menu_command.command);
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND &&
+            same_node(event.node, view->review))
+            show_choice(view, "Review action", event.payload.menu_command.command);
         if (!same_node(event.node, view->card))
             continue;
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION &&
@@ -194,14 +201,19 @@ int main(int argc, char **argv) {
     (void)child(app, reviewer, CUI_BRIDGE_ITEM, "ada", "Ada");
     (void)child(app, reviewer, CUI_BRIDGE_ITEM, "mae", "Mae");
     check(cui_bridge_set_gap(app, actions, 6));
-    cui_bridge_node review = child(app, actions, CUI_BRIDGE_BUTTON, "review", "Review");
-    check(cui_bridge_set_button_variant(app, review, CUI_BRIDGE_BUTTON_PRIMARY));
+    cui_bridge_node review = child(app, actions, CUI_BRIDGE_DROPDOWN_BUTTON, "review", "Review");
+    check(cui_bridge_set_detail_text(app, review, "Review options"));
+    cui_bridge_node draft = child(app, review, CUI_BRIDGE_ITEM, "draft", "Open latest draft");
+    (void)child(app, review, CUI_BRIDGE_ITEM, "comments", "Show review comments");
     cui_bridge_node archive = child(app, actions, CUI_BRIDGE_BUTTON, "archive", "Archive");
     check(cui_bridge_set_button_variant(app, archive, CUI_BRIDGE_BUTTON_OUTLINE));
+    cui_bridge_node more = child(app, actions, CUI_BRIDGE_MENU, "more", "More report actions");
+    (void)child(app, more, CUI_BRIDGE_ITEM, "revisions", "Show revisions");
+    cui_bridge_node history = child(app, more, CUI_BRIDGE_ITEM, "history", "Show export history");
 
     check(cui_bridge_notification_set_close_activation_v1(app, card, 1));
     check(cui_bridge_set_open(app, card, 1));
-    workspace view = {app, heading, card, review, archive, format, reviewer};
+    workspace view = {app, heading, card, review, archive, format, reviewer, more};
     if (font) {
         status = cui_bridge_run(app, update_workspace, &view);
         cui_bridge_destroy(app);
@@ -212,7 +224,9 @@ int main(int argc, char **argv) {
     check(cui_bridge_step(app, .4f));
     check(cui_bridge_step(app, .016f));
     /* A native host would queue real input before each step. */
-    press(app, review);
+    cui_bridge_rect primary;
+    check(cui_bridge_dropdown_part_bounds(app, review, 0, &primary));
+    press_rect(app, primary);
 
     cui_bridge_event event;
     check(cui_bridge_poll_event(app, &event));
@@ -228,10 +242,20 @@ int main(int argc, char **argv) {
     check(cui_bridge_step(app, .016f));
     puts("Reviewing the latest draft");
 
+    cui_bridge_rect dropdown;
+    check(cui_bridge_dropdown_part_bounds(app, review, 1, &dropdown));
+    press_rect(app, dropdown);
+    press(app, draft);
+    check(update_workspace(&view));
+    char heading_text[64];
+    uint32_t required;
+    check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
+    if (strcmp(heading_text, "Review action: Open latest draft"))
+        exit(1);
+
     press(app, details);
     cui_bridge_event_ex disclosure;
     char text[1];
-    uint32_t required;
     check(cui_bridge_poll_event_ex(app, &disclosure, text, sizeof text, &required));
     if (disclosure.type != CUI_BRIDGE_EVENT_CHANGE || disclosure.node.slot != details.slot ||
         disclosure.node.generation != details.generation)
@@ -256,10 +280,18 @@ int main(int argc, char **argv) {
     check(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
     check(cui_bridge_step(app, .016f));
     check(update_workspace(&view));
-    char heading_text[64];
     check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
     if (strcmp(heading_text, "Assigned reviewer: Mae"))
         exit(1);
+
+    press(app, more);
+    press(app, history);
+    check(update_workspace(&view));
+    check(cui_bridge_get_open(app, card, &open));
+    check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
+    if (!open || strcmp(heading_text, "Report action: Show export history"))
+        exit(1);
+    puts(heading_text);
 
     check(cui_bridge_set_open(app, card, 0));
     check(cui_bridge_step(app, .4f));

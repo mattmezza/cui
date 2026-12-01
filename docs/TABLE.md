@@ -480,6 +480,9 @@ to `cui_data_table`. Retained C supports a passive slot or a live Button,
 Checkbox, Switch or Toggle at a keyed body address. The child keeps its own
 focus and notifications through sorting and display-column reorder.
 See the [retained inbox and Boolean controls](BRIDGE_COMPONENTS.md#put-a-boolean-control-in-a-keyed-datatable-cell).
+Use a live Row to combine several controls. [Menu and DropdownButton](BRIDGE_COMPONENTS.md#put-a-command-menu-in-a-keyed-datatable-cell)
+dispatch commands for that keyed address and close when scrolling or sorting
+moves the cell.
 
 ### Keep the visible row during a live update
 

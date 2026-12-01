@@ -561,6 +561,8 @@ bool cui_core_has_paint_box(const cui_context *, cui_id);
 void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_clips);
 /* A live, enabled, clipped pointer region in the preceding input snapshot. */
 bool cui_core_previous_pointer_region(const cui_context *, cui_id);
+/* Positive inner height of the current fixed-height Row, or zero. */
+float cui_core_fixed_row_inner_height(cui_context *);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -5562,19 +5564,27 @@ bool cui_menu(cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str n
                                    (cui_menu_command_handler){0}, NULL, (cui_size){0});
 }
 
-cui_menu_command_result cui_menu_events(cui_context *ui, cui_id trigger, const cui_theme *theme,
-                                        cui_str name, const cui_choice_item *items, size_t count,
-                                        cui_id *action, cui_choice_popup *state,
-                                        cui_choice_popup_options options,
-                                        cui_menu_command_handler handler) {
+cui_menu_command_result cui_menu_sized_events_internal(
+    cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
+    const cui_choice_item *items, size_t count, cui_id *action, cui_choice_popup *state,
+    cui_choice_popup_options options, cui_menu_command_handler handler, cui_size trigger_size) {
     cui_menu_command_result result;
     memset(&result, 0, sizeof(result));
     if (!ui || !trigger)
         return result;
     result.legacy_activated = cui_choice_popup_render(
         ui, trigger, theme, name, name, items, count, action, state, options, true,
-        (cui_selection_handler){0}, NULL, handler, &result, (cui_size){0});
+        (cui_selection_handler){0}, NULL, handler, &result, trigger_size);
     return result;
+}
+
+cui_menu_command_result cui_menu_events(cui_context *ui, cui_id trigger, const cui_theme *theme,
+                                        cui_str name, const cui_choice_item *items, size_t count,
+                                        cui_id *action, cui_choice_popup *state,
+                                        cui_choice_popup_options options,
+                                        cui_menu_command_handler handler) {
+    return cui_menu_sized_events_internal(ui, trigger, theme, name, items, count, action, state,
+                                          options, handler, (cui_size){0});
 }
 
 static void cui_choice_paint_query(cui_context *ui, cui_id input, const cui_theme *theme,
@@ -6125,10 +6135,11 @@ static void cui_choice_menu_retain_metrics(cui_menu_tree_state *state, cui_menu_
     state->separator_height = metrics.separator_height;
     state->row_gap = metrics.gap;
 }
-static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
-                                  const cui_menu_entry *entries, size_t count,
-                                  cui_menu_tree_state *state, size_t level, cui_rect anchor,
-                                  cui_menu_tree_options options, cui_str name) {
+static void cui_choice_menu_level_with_scope(cui_context *ui, const cui_theme *theme,
+                                             const cui_menu_entry *entries, size_t count,
+                                             cui_menu_tree_state *state, size_t level,
+                                             cui_rect anchor, cui_menu_tree_options options,
+                                             cui_str name, bool modal) {
     cui_menu_metrics metrics = cui_choice_menu_metrics(theme, options);
     cui_list_state *cursor = &state->levels[level];
     float density = cui_choice_menu_density(theme, options);
@@ -6197,7 +6208,7 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
         cui_overlay_set_bounds(&state->overlay, placement.bounds);
     cui_id scope =
         level ? state->path[level - 1] ^ UINT64_C(0x4b64d23e91a738c1) : state->overlay.id;
-    if (!cui_begin_focus_scope(ui, scope, !level))
+    if (!cui_begin_focus_scope(ui, scope, modal && !level))
         return;
     cui_begin_portal(ui, scope,
                      (cui_box){.padding = metrics.padding,
@@ -6356,12 +6367,20 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
                     cui_choice_menu_window_height(entries, begin, parent - begin, metrics) +
                     (parent > begin ? metrics.gap : 0),
                 placement.bounds.w, cui_choice_menu_row_height(&entries[parent], metrics)};
-            cui_choice_menu_level(ui, theme, entries[parent].children, entries[parent].child_count,
-                                  state, level + 1, child_anchor, options, entries[parent].label);
+            cui_choice_menu_level_with_scope(ui, theme, entries[parent].children,
+                                             entries[parent].child_count, state, level + 1,
+                                             child_anchor, options, entries[parent].label, modal);
         }
     }
     cui_end_box(ui);
     cui_end_focus_scope(ui);
+}
+static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
+                                  const cui_menu_entry *entries, size_t count,
+                                  cui_menu_tree_state *state, size_t level, cui_rect anchor,
+                                  cui_menu_tree_options options, cui_str name) {
+    cui_choice_menu_level_with_scope(ui, theme, entries, count, state, level, anchor, options, name,
+                                     true);
 }
 static bool cui_choice_render_menu_tree(cui_context *ui, cui_id trigger, const cui_theme *theme,
                                         cui_str name, const cui_menu_entry *items, size_t count,
@@ -6953,7 +6972,8 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
     cui_str action_name, cui_str menu_name, const cui_menu_entry *items, size_t count,
     cui_id *menu_action, cui_menu_tree_state *state, cui_dropdown_button_options options,
     cui_dropdown_event_handlers handlers, cui_dropdown_event_result *observed,
-    const cui_dropdown_button_styles *styles, const cui_dropdown_button_metadata *metadata) {
+    const cui_dropdown_button_styles *styles, const cui_dropdown_button_metadata *metadata,
+    float combined_width) {
     cui_dropdown_button_result result = {0};
     cui_dropdown_button_metadata metadata_copy;
     if (!cui_choice_dropdown_metadata_prepare(&metadata_copy, metadata, !options.hide_action,
@@ -7000,6 +7020,14 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
                 options.menu.density = density;
         }
     }
+    const bool fitted = combined_width > 0;
+    float trigger_width = 0;
+    if (fitted) {
+        trigger_width = fminf(metrics.height, combined_width * .5f);
+        options.width = combined_width - trigger_width;
+        options.menu.popup.width = combined_width;
+        options.anchor = CUI_DROPDOWN_ANCHOR_TOP_LEFT;
+    }
     state->drag_scroll = options.menu.drag_scroll;
     /* Register the published role before Core validates routed accessibility actions. */
     cui_role role = options.variant == CUI_DROPDOWN_BUTTON_LINK ? CUI_ROLE_LINK : CUI_ROLE_BUTTON;
@@ -7018,10 +7046,14 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
     bool no_padding =
         options.variant == CUI_DROPDOWN_BUTTON_LINK || options.variant == CUI_DROPDOWN_BUTTON_TEXT;
     float padding = no_padding ? 0 : metrics.padding_x;
+    if (fitted)
+        padding = fminf(padding, options.width * .25f);
     cui_button_style_paint container_paint = {
         .root = {.row = true, .gap = 0, .align_y = CUI_ALIGN_CENTER}};
     if (styles)
         cui_dropdown_apply_patch(&container_paint, styles->container);
+    if (fitted)
+        container_paint.root.width = combined_width;
     cui_begin_box(ui, container, container_paint.root);
     if (!options.hide_action) {
         cui_dropdown_button_options action_options = options;
@@ -7036,6 +7068,8 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
             action_box = paint.root;
             action_foreground = paint.foreground;
         }
+        if (fitted)
+            action_box.clip = true;
         cui_begin_box(ui, action_id, action_box);
         cui_dropdown_shadow(ui, styles, options, all_disabled || options.action_disabled,
                             action_box);
@@ -7092,11 +7126,15 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
             trigger_box = paint.root;
             trigger_foreground = paint.foreground;
         }
+        if (fitted)
+            trigger_box.width = trigger_width;
+        float caret_size =
+            fitted ? fminf(metrics.caret_size, trigger_width * .75f) : metrics.caret_size;
         cui_begin_box(ui, trigger_id, trigger_box);
         cui_dropdown_shadow(ui, styles, options, all_disabled, trigger_box);
         cui_begin_box(ui, trigger_id ^ UINT64_C(0x4aef702b79ab3170),
-                      (cui_box){.width = metrics.caret_size,
-                                .height = metrics.caret_size,
+                      (cui_box){.width = caret_size,
+                                .height = caret_size,
                                 .align_x = CUI_ALIGN_CENTER,
                                 .align_y = CUI_ALIGN_CENTER});
         cui_color caret = trigger_foreground;
@@ -7104,7 +7142,7 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
         (void)cui_icon_named(ui, trigger_id ^ UINT64_C(0x4aef702b79ab3171), theme,
                              cui_string("chevron-down"),
                              (cui_icon_options){.size = CUI_ICON_CUSTOM,
-                                                .custom_size = metrics.caret_size,
+                                                .custom_size = caret_size,
                                                 .custom_color = true,
                                                 .color = caret});
         cui_end_box(ui);
@@ -7126,8 +7164,9 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
     options.menu.popup.align_end = options.anchor == CUI_DROPDOWN_ANCHOR_TOP_RIGHT ||
                                    options.anchor == CUI_DROPDOWN_ANCHOR_BOTTOM_RIGHT;
     if (state->overlay.open)
-        cui_choice_menu_level(ui, theme, items, count, state, 0, cui_bounds(ui, trigger_id),
-                              options.menu, menu_name);
+        cui_choice_menu_level_with_scope(ui, theme, items, count, state, 0,
+                                         cui_bounds(ui, fitted ? container : trigger_id),
+                                         options.menu, menu_name, !fitted);
     return result;
 }
 
@@ -7139,7 +7178,19 @@ cui_dropdown_button_result cui_dropdown_button(cui_context *ui, cui_id container
                                                cui_dropdown_button_options options) {
     return cui_choice_render_dropdown(ui, container, action_id, trigger_id, theme, action_name,
                                       menu_name, items, count, menu_action, state, options,
-                                      (cui_dropdown_event_handlers){0}, NULL, NULL, NULL);
+                                      (cui_dropdown_event_handlers){0}, NULL, NULL, NULL, 0);
+}
+cui_dropdown_event_result cui_dropdown_button_sized_events_internal(
+    cui_context *ui, cui_id container, cui_id action_id, cui_id trigger_id, const cui_theme *theme,
+    cui_str action_name, cui_str menu_name, const cui_menu_entry *items, size_t count,
+    cui_id *menu_action, cui_menu_tree_state *state, cui_dropdown_button_options options,
+    cui_dropdown_event_handlers handlers, float combined_width) {
+    cui_dropdown_event_result result;
+    memset(&result, 0, sizeof(result));
+    result.legacy = cui_choice_render_dropdown(
+        ui, container, action_id, trigger_id, theme, action_name, menu_name, items, count,
+        menu_action, state, options, handlers, &result, NULL, NULL, combined_width);
+    return result;
 }
 cui_dropdown_event_result
 cui_dropdown_button_events(cui_context *ui, cui_id container, cui_id action_id, cui_id trigger_id,
@@ -7147,12 +7198,9 @@ cui_dropdown_button_events(cui_context *ui, cui_id container, cui_id action_id, 
                            const cui_menu_entry *items, size_t count, cui_id *menu_action,
                            cui_menu_tree_state *state, cui_dropdown_button_options options,
                            cui_dropdown_event_handlers handlers) {
-    cui_dropdown_event_result result;
-    memset(&result, 0, sizeof(result));
-    result.legacy = cui_choice_render_dropdown(ui, container, action_id, trigger_id, theme,
-                                               action_name, menu_name, items, count, menu_action,
-                                               state, options, handlers, &result, NULL, NULL);
-    return result;
+    return cui_dropdown_button_sized_events_internal(ui, container, action_id, trigger_id, theme,
+                                                     action_name, menu_name, items, count,
+                                                     menu_action, state, options, handlers, 0);
 }
 
 cui_dropdown_button_result cui_dropdown_button_styled_ex(
@@ -7162,7 +7210,7 @@ cui_dropdown_button_result cui_dropdown_button_styled_ex(
     const cui_dropdown_button_styles *styles) {
     return cui_choice_render_dropdown(ui, container, action_id, trigger_id, theme, action_name,
                                       menu_name, items, count, menu_action, state, options,
-                                      (cui_dropdown_event_handlers){0}, NULL, styles, NULL);
+                                      (cui_dropdown_event_handlers){0}, NULL, styles, NULL, 0);
 }
 cui_dropdown_event_result cui_dropdown_button_styled_events(
     cui_context *ui, cui_id container, cui_id action_id, cui_id trigger_id, const cui_theme *theme,
@@ -7172,7 +7220,7 @@ cui_dropdown_event_result cui_dropdown_button_styled_events(
     cui_dropdown_event_result result = {0};
     result.legacy = cui_choice_render_dropdown(ui, container, action_id, trigger_id, theme,
                                                action_name, menu_name, items, count, menu_action,
-                                               state, options, handlers, &result, styles, NULL);
+                                               state, options, handlers, &result, styles, NULL, 0);
     return result;
 }
 
@@ -7183,7 +7231,7 @@ cui_dropdown_button_result cui_dropdown_button_with_metadata_ex(
     const struct cui_dropdown_button_styles *styles, const cui_dropdown_button_metadata *metadata) {
     return cui_choice_render_dropdown(ui, container, action_id, trigger_id, theme, action_name,
                                       menu_name, items, count, menu_action, state, options,
-                                      (cui_dropdown_event_handlers){0}, NULL, styles, metadata);
+                                      (cui_dropdown_event_handlers){0}, NULL, styles, metadata, 0);
 }
 cui_dropdown_event_result cui_dropdown_button_with_metadata_events(
     cui_context *ui, cui_id container, cui_id action_id, cui_id trigger_id, const cui_theme *theme,
@@ -7192,9 +7240,9 @@ cui_dropdown_event_result cui_dropdown_button_with_metadata_events(
     const struct cui_dropdown_button_styles *styles, const cui_dropdown_button_metadata *metadata,
     cui_dropdown_event_handlers handlers) {
     cui_dropdown_event_result result = {0};
-    result.legacy = cui_choice_render_dropdown(ui, container, action_id, trigger_id, theme,
-                                               action_name, menu_name, items, count, menu_action,
-                                               state, options, handlers, &result, styles, metadata);
+    result.legacy = cui_choice_render_dropdown(
+        ui, container, action_id, trigger_id, theme, action_name, menu_name, items, count,
+        menu_action, state, options, handlers, &result, styles, metadata, 0);
     return result;
 }
 

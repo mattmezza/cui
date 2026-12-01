@@ -1,0 +1,64 @@
+{
+  "recorded_on": "2026-12-01",
+  "status": "local integration qualification",
+  "source_revision": "0528116ac8fe283c697c69d73f008496bec5e1db",
+  "tested_tree": "4eca8f53e1c55bc21374f104e120fdf343931d7c",
+  "tracked_patch_sha256": "184496215b0f6e55f96dcc64e221553f92c134b03f22bbaa8e78ae6a80f7a945",
+  "upstream_baseline": "2ccc63a63e25ca7503571e3a949376291b4bdc71",
+  "provenance": "Both generated sites identify the base commit. The recorded Git tree and patch identify the additional tracked files used for this qualification.",
+  "scope": "Combined retained Sidebar layout and pinned editors, Command sizing, Notification Menu and DropdownButton, Dock toolbar commands, and keyed DataTable cell commands.",
+  "linux": {
+    "configure": "cmake -S . -B build -G Ninja -DCUI_REQUIRE_NATIVE=ON -DCUI_BUILD_NATIVE_STARTER=ON -DCUI_BUILD_RESPONSIVE_DASHBOARD=ON -DCUI_BRIDGE_NATIVE_TESTS=ON",
+    "build": "cmake --build build --parallel 1",
+    "strict_build_steps": 935,
+    "test": "python scripts/test_local.py --build-dir build -- --parallel 1",
+    "display": "private Xvfb",
+    "configured": 816,
+    "passed": 816,
+    "failed": 0,
+    "skipped": 0,
+    "elapsed_seconds": 548.57
+  },
+  "wasm": {
+    "zig": "0.16.0",
+    "browser": "Chromium headless shell 149.0.7827.55",
+    "coverage": "Full main gallery suite on each profile, including interactions, responsive layout, search, themes, and project URL hosting.",
+    "default": {
+      "profile": "web-default-icons",
+      "playwright": "1.60.0",
+      "browser_suite": "passed",
+      "stories": 80,
+      "compiled_c_excerpts": 128,
+      "sha256": {
+        "build-info.json": "d68da199077735192b29e57164ce8712ffe0158c28df18b8eb703ab43d45e940",
+        "downloads/cui-native.tar.gz": "6acdb07f97965f3f10eb07635407158b76996583228d98103457d815c0d84b02",
+        "gallery.js": "3ccc4235e2578e9905bc5d8345ec231e477816c909945130d43a8142eeb26be3",
+        "gallery.wasm": "6835b2c419580c7d9c2628024a5023b9d98fdc5377165c0f318c513ef6c4a40b"
+      }
+    },
+    "optional": {
+      "profile": "web-default-icons-regex",
+      "playwright": "1.58.0",
+      "browser_suite": "passed",
+      "stories": 80,
+      "compiled_c_excerpts": 128,
+      "sha256": {
+        "build-info.json": "3d0e20f05fef14d0149c1830c9333b179a0a861b25888463703131da1244771a",
+        "downloads/cui-native.tar.gz": "6acdb07f97965f3f10eb07635407158b76996583228d98103457d815c0d84b02",
+        "gallery.js": "ea5e622654d4caf3367a80b9e1b1c1751cc1c97c7622df813ff64babeee66a7f",
+        "gallery.wasm": "48a76764efbb4a6059ea56d0d6dccf0079a3a2e0493d54a3d3eb03e26fe264e4"
+      },
+      "regex": {
+        "rust": "1.85.1",
+        "target": "wasm32-wasip1",
+        "provider_sha256": "05f2ea3e325beb83f6e90984af8629f915d3e22226006aef922ab548f5198335",
+        "wasmtime": "49.0.0",
+        "fixture": "Passed initialized WASI and headless Chromium input, Unicode, rejection, clipboard, masking, read-only and IME.",
+        "gallery": "Passed desktop and mobile input, deferred text composition, rejection, undo and redo, and provider-disabled behavior on the default profile."
+      }
+    }
+  },
+  "remaining": [
+    "Signed integration, hosted and deployed artifact qualification, physical GPU and input, and platform assistive-technology acceptance."
+  ]
+}

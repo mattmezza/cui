@@ -46,6 +46,51 @@ The retained bridge uses the same focus reveal and theme geometry. Immediate C
 can override the scrollbar style. Retained C also supports authored pinned
 regions.
 
+### Put a Sidebar inside a composed Dialog
+
+The Dialog measures the rail as one child, and the Sidebar keeps its own
+scrolling body and pinned regions. The same rule applies when Root mounts
+the Dialog. A positive height works in any supported slot.
+
+```c
+cui_sidebar_options rail = cui_sidebar_default();
+rail.width = 200;
+rail.height = 224;
+bool submitted = cui_sidebar(ui, sidebar_id, theme, sidebar_state,
+                             entries, entry_count, rail);
+```
+
+In immediate C, set `rail.width = .5f` and `rail.width_percent = true` to
+take half of the parent's available width. Set `rail.width = -1` and
+`rail.width_percent = false` to grow into the available space. In a Row,
+the percentage is applied after padding and gaps, while grow shares the
+space left by the other children. The rail follows the current allocation
+on first open, resize and changes to sibling sizes.
+
+Set `rail.height = 0` to fill the inner height of a direct fixed-height Row.
+Set the Row's height from your responsive layout and submit the Sidebar and
+its neighboring pane as siblings. Row padding is deducted before the rail
+is sized. When the Row height changes, the Sidebar reuses the last measured
+header and footer insets to update its scroll range. Initial layout and
+changes to pinned content can take one measurement frame to settle scrollbar
+metrics. Supply an explicit Sidebar height in an intrinsically sized Body
+or when the immediate parent allocates its height from its children.
+
+```c
+cui_begin_box(ui, pane_id, (cui_box){.width = -1, .height = 224, .row = true, .gap = 12});
+cui_sidebar_options rail = cui_sidebar_default();
+rail.width = 200;
+rail.height = 0;
+bool submitted = cui_sidebar(ui, sidebar_id, theme, sidebar_state,
+                             entries, entry_count, rail);
+/* Submit the neighboring pane here. */
+cui_end_box(ui);
+```
+
+In retained C, use `cui_bridge_set_visual_size(app, sidebar, 200, 224)`. A
+pinned picker gets Escape first. A later Escape closes the Dialog and restores
+focus to its launcher.
+
 Defaults are width 255, left side, expanded, Icon collapse mode and a 200ms cubic
 in-out transition. Icon collapse renders children at 48px immediately and animates
 only the surrounding clip width. Offcanvas renders at the expanded target width,
@@ -174,7 +219,8 @@ Create the Sidebar and its navigation Items normally. Use
 `cui_bridge_sidebar_slot_create_v1` to add one optional Column at each pinned
 edge. The slots use the app's normal node and key ownership and sit outside the
 64 top-level body Items. Author Row, Column, Label, Icon, Avatar, Button or Menu
-descendants. Menu Items are leaves and belong to their Menu.
+descendants. The expanded slots also accept Input, Select and Combobox.
+Menu and choice Items are leaves and belong to their control.
 
 ```c
 cui_bridge_node footer, account;
@@ -234,6 +280,45 @@ Collapsing the rail retires the expanded popup and leaves the Menu and its
 last confirmed Item available for reuse when the rail expands. Menu commands
 do not change the current Sidebar route. Disable the slot or the Sidebar to
 disable its Menu.
+
+### Add a workspace picker or search box
+
+Use an expanded header or footer for a single-line Input, Select or Combobox.
+Add choice Items as direct children. The controls fill the lane by default.
+Use `cui_bridge_input_configure_layout_v1` for Input or
+`cui_bridge_set_visual_size` for Select and Combobox when you want a narrower
+control in a Row.
+
+```c
+cui_bridge_node workspace, harbor;
+cui_bridge_status status = cui_bridge_node_create(
+    app, header, CUI_BRIDGE_COMBOBOX, "Switch workspace", &workspace);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_detail_text(app, workspace, "Choose a workspace");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, workspace, CUI_BRIDGE_ITEM, "harbor", &harbor);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, harbor, "Harbor");
+```
+
+Poll `cui_bridge_poll_value_notification_v1` with
+`CUI_BRIDGE_VALUE_COMBOBOX_V1` and handle
+`CUI_BRIDGE_COMBOBOX_SELECTION_V1` to switch workspaces. The query record
+reports edits as the user types. Select uses the ordinary Selection record.
+Input exposes Text Change, and can opt into Submit with
+`cui_bridge_input_set_submit_notifications_v1`. Each record identifies its
+own control. The app decides whether to update the current Sidebar route.
+[Typed notification examples](BRIDGE_VALUE_NOTIFICATIONS.md)
+
+Header choices prefer below and footer choices prefer above. The body can
+scroll while a pinned popup is open. Escape closes the popup and restores
+focus to its trigger. Inside a retained Dialog, a later Escape closes the
+Dialog. Use an [explicit rail size](#put-a-sidebar-inside-a-composed-dialog)
+when mounting the Sidebar in a composed Dialog.
+
+Disabling the slot or collapsing the rail closes the popup. Expanding restores
+the control with its existing value and handle. In compact mode, keep the
+workspace action reachable with a Button or Menu.
 
 ### Add route artwork
 
@@ -295,8 +380,9 @@ focus change. See [native Sidebar coverage](NATIVE_ACCESSIBILITY.md#sidebar-acti
 for adapter limitations and remaining screen-reader checks.
 
 The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
-opens Activity under Projects. Both footer menus expose Account settings and
-toggle the sample's local sign-in state. Its Sidebar
+opens Activity under Projects. Search for Ferry in the header picker to switch
+workspaces. Both footer menus expose Account settings and toggle the sample's
+local sign-in state. Its Sidebar
 uses an [idle-hiding scrollbar](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport). Use a C11
 compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
 backend and a font file. Follow the [native setup guide](NATIVE_APP_STARTER.md)
@@ -310,5 +396,5 @@ cmake --build build --target bridge_sidebar_workspace_example
 ./build/bridge_sidebar_workspace_example --native /path/to/your-font.ttf
 ```
 
-The first invocation verifies the navigation and account actions without a
-window. The second opens the workspace in an SDL-enabled build.
+The first invocation verifies navigation, workspace selection and account
+actions without a window. The second opens the workspace in an SDL-enabled build.

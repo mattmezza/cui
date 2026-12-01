@@ -2,6 +2,7 @@
 #include "cui/cui_command.h"
 #ifndef CUI_COMMAND_BASE_ONLY
 #include "cui/cui_components.h"
+#include "cui/cui_dialog_composition.h"
 #include "cui/cui_responsive.h"
 #include "cui/cui_surface.h"
 #endif
@@ -1010,6 +1011,105 @@ static void test_dialog(void) {
     cui_destroy(ui);
 }
 
+typedef struct {
+    cui_theme theme;
+    cui_command_state state;
+    cui_command_entry entry;
+    cui_command_options options;
+    float sibling_width;
+} composed_command;
+
+static void composed_command_body(cui_context *ui, const cui_dialog_frame *frame, void *user) {
+    (void)frame;
+    composed_command *fixture = user;
+    cui_begin_box(ui, 41, (cui_box){.width = 460, .row = true, .gap = 12});
+    assert(cui_command(ui, 42, &fixture->theme, &fixture->state, &fixture->entry, 1,
+                       fixture->options));
+    cui_begin_box(ui, 43,
+                  (cui_box){.width = fixture->sibling_width,
+                            .height = 20,
+                            .background = fixture->theme.muted});
+    cui_end_box(ui);
+    cui_end_box(ui);
+}
+
+static void test_composed_dialog_narrow_row(bool sibling_sizes_palette) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    char buffer[32] = {0};
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_row rows[8];
+    float measured_width = -1;
+    composed_command fixture = {
+        .theme = cui_theme_light(),
+        .entry = {.kind = CUI_COMMAND_ITEM,
+                  .item = {.label = cui_string("Wrapped entry"),
+                           .measure = measure_width,
+                           .content_user = &measured_width}},
+        .options = cui_command_default(),
+    };
+    fixture.options.searchable = false;
+    fixture.options.on_select = selection;
+    fixture.options.on_confirm = confirm;
+    fixture.options.user = order;
+    order_count = 0;
+    assert(ui && edit && cui_command_init(&fixture.state, rows, 8, edit));
+    cui_surface_state surface;
+    cui_surface_init(&surface, 100, CUI_SURFACE_DIALOG);
+    cui_dialog_layout_v1 layout;
+    assert(cui_dialog_layout_init_v1(&layout, &surface));
+    cui_surface_options options = {.viewport = {0, 0, 680, 400}, .hide_close = true};
+    cui_dialog_sizing_v1 sizing;
+    assert(cui_dialog_sizing_default_v1(options, &sizing));
+    sizing.width = 520;
+    const cui_dialog_composition_v1 composition = {
+        .struct_size = sizeof(cui_dialog_composition_v1),
+        .version = CUI_DIALOG_COMPOSITION_VERSION_1,
+        .present = 1u << CUI_DIALOG_BODY,
+        .name = cui_string("Commands"),
+        .slots = {[CUI_DIALOG_BODY] = {composed_command_body, &fixture}},
+    };
+    const cui_id row_id = cui_command_row_id(42, (cui_command_index){0, 0});
+    const float widths[] = {6, 390, 6, 390};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        fixture.options.width = sibling_sizes_palette ? -1 : widths[i];
+        fixture.sibling_width = sibling_sizes_palette ? 448 - widths[i] : 40;
+        unsigned passes = sibling_sizes_palette ? 3 : 2;
+        for (unsigned pass = 0; pass < passes; ++pass) {
+            measured_width = -1;
+            assert(cui_begin_frame(ui, 680, 400, .016f));
+            (void)cui_base_button(ui, 1, cui_string("Open"), false);
+            cui_begin_box(ui, 1, (cui_box){.width = 60, .height = 30});
+            cui_end_box(ui);
+            if (!i && !pass)
+                assert(cui_dialog_open_v1(ui, &layout, 1));
+            const cui_dialog_submit_result result =
+                cui_dialog_compose_v1(ui, &fixture.theme, &layout, options, &sizing, &composition);
+            assert(result.valid && result.submitted);
+            (void)cui_end_frame(ui);
+            assert(cui_last_error(ui) == CUI_OK && surface.overlay.open);
+            assert(cui_bounds(ui, 42).w == widths[i] &&
+                   cui_bounds(ui, 43).w == fixture.sibling_width);
+            assert(order_count == 0);
+            if (sibling_sizes_palette && pass == 0) {
+                assert(cui_get_redraw_schedule(ui).immediate);
+                continue;
+            }
+            const cui_rect row = cui_bounds(ui, row_id);
+            if (pass + 1 == passes)
+                assert(!cui_get_redraw_schedule(ui).immediate);
+            assert(row.w == measured_width);
+            if (widths[i] == 6) {
+                assert(!row.w && rows[0].height == 60);
+            } else {
+                const cui_semantic *item = semantic(ui, row_id);
+                assert(row.w > 300 && row.h == 32 && item && item->role == CUI_ROLE_OPTION);
+            }
+        }
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 #endif
 int main(void) {
     test_unicode_filter();
@@ -1028,6 +1128,8 @@ int main(void) {
     test_custom_height_with_collapsing_sibling(false);
     test_custom_height_with_collapsing_sibling(true);
     test_dialog();
+    test_composed_dialog_narrow_row(false);
+    test_composed_dialog_narrow_row(true);
     test_slots_and_loading();
 #endif
     return 0;

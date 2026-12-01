@@ -347,8 +347,14 @@ Icon child in each Item and set the Item text for its accessible name. Nest
 Items for expandable branches and use the same selected-item API for all
 descendants. Carets queue disclosure changes and pinned Buttons keep ordinary
 Click records. A pinned Menu owns its action Items and queues the usual
-Menu Change independently of Sidebar selection. The language builders expose
-flat Sidebar Items and standalone Menus.
+Menu Change independently of Sidebar selection. Expanded retained C slots
+also accept Input, Select and Combobox. Use the ordinary typed polls for text,
+submit, selection, and query or committed choice. The language builders
+expose flat Sidebar Items and standalone Menus.
+In a composed Dialog, use a positive Sidebar height or use zero to fill a
+direct fixed-height Row in immediate C. Percentage and grow widths also work
+beside sibling panes. Use pixel extents in retained C. See
+`docs/SIDEBAR.md#put-a-sidebar-inside-a-composed-dialog`.
 For multiple visible Carousel slides, use `cui_carousel_with_basis` and pass
 one fraction per slide. In the retained C bridge, set the fraction on each
 Carousel Item with `cui_bridge_set_carousel_slide_basis_v1`. In the language
@@ -387,9 +393,10 @@ the body. Custom rows measure at the current width in an unclipped column
 with a resolvable allocation, including fixed and percentage widths and a
 grow column whose cap fits. Resolve side-by-side panes up front with
 `cui_responsive_columns` for first-frame heights. Sibling-determined widths
-otherwise settle on a follow-up. A collapsed palette can pass zero width
-to the row measurement callback. Reflow keeps a fully visible selection in
-view. Short custom lists retain the measured row
+otherwise settle on a follow-up. In a composed Dialog Body, a narrow
+positive palette width can leave zero width for its result rows. Row
+measurement must accept zero and return a positive height. Reflow keeps a
+fully visible selection in view. Short custom lists retain the measured row
 width as the scrollbar track narrows. Default Command search matches Unicode
 lowercase substrings in labels and keywords. The immediate C API supports a
 custom matcher. Query callbacks see the raw input. In retained C, call
@@ -585,8 +592,10 @@ with `CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2`. Remove the copied Item
 handle between steps only after approval. The [Dock guide](docs/DOCK.md#confirm-before-closing-a-retained-tab)
 shows a retained C confirmation dialog.
 Mount report actions with `cui_bridge_dock_panel_toolbar_create_v1`. Put
-ordinary Buttons, toggles, Input, Select and Combobox in that Row and handle
-their usual notifications. [Toolbar editing](docs/DOCK.md#edit-or-filter-from-a-retained-panel-toolbar)
+ordinary Buttons, toggles, Input, Select, Combobox, Menu and DropdownButton
+in that Row and handle their usual notifications. Use
+`CUI_BRIDGE_VALUE_MENU_COMMAND_V1` for copied toolbar commands. The split
+primary action keeps its own activation. [Toolbar command menus](docs/DOCK.md#add-a-command-menu-to-a-retained-panel-toolbar). [Toolbar editing](docs/DOCK.md#edit-or-filter-from-a-retained-panel-toolbar)
 shows how to acknowledge Enter and fit a choice in the 32-pixel strip.
 See the [workspace example](docs/DOCK.md#add-actions-to-a-retained-panel-toolbar).
 Use `cui_bridge_dock_set_panel_controls_v1` to [place Maximize and Close](docs/DOCK.md#place-the-built-in-panel-controls).
@@ -1445,9 +1454,12 @@ For retained Notification composition in C, probe
 and Actions columns for ordinary inline controls. Use the single Button or
 the Actions column for the action position. Child events retain their own
 targets. In retained C, probe `cui_bridge_notification_slot_supports_kind_v1`
-before adding Alert, GroupBox, Collapsible, Rating, Select or Combobox with a
-shared provider. Items under Select and Combobox are leaf options. The lists
-fit their triggers, are nonmodal and use the ordinary choice events. Python, JavaScript and TypeScript probe
+before adding Alert, GroupBox, Collapsible, Rating, Menu, DropdownButton,
+Select or Combobox with a shared provider. Their Items are leaves. The
+nonmodal lists fit their controls. A DropdownButton fills the slot with two
+independent halves. Its primary half emits Click. Poll
+`CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after step for Menu and DropdownButton commands.
+Python, JavaScript and TypeScript probe
 `app.supports_notification_slots()` and attach `notification_slot(key, role)`
 with `notice.children(...)` before mounting. Go uses
 `app.SupportsNotificationSlots()` and `cui.NotificationSlot(key, role)` in
@@ -1496,9 +1508,9 @@ Pass a `scrollbar_style` to configure the lane. In retained C, check
 `cui_bridge_set_scrollbar_style_v1`. A null record restores the theme. See
 `docs/SCROLLBAR_APPEARANCE.md` for supported kinds. See `docs/SIDEBAR.md` for scroll,
 focus and virtualization behavior. In retained C, create pinned Columns with
-`cui_bridge_sidebar_slot_create_v1` and fill them with ordinary children. Match
-Button Click or Menu Change records after stepping to handle account actions.
-Footer Menus prefer to open upward. Switching rail modes retains pinned node
+`cui_bridge_sidebar_slot_create_v1`. Match pinned control records after
+stepping. Expanded slots accept Input, Select and Combobox. Footer popups
+prefer to open upward. Switching rail modes retains pinned node
 handles and closes omitted popups. See the
 `bindings/bridge/examples/sidebar_workspace.c` workspace and its build commands
 in `docs/SIDEBAR.md`. For the verified Linux AT-SPI actions and limits of the
@@ -1731,6 +1743,10 @@ beyond the table and close when their triggers are suspended. Resolve a
 descendant's address while its handle is live. Use the dedicated Select
 factory for a cell-fitted trigger. Both live paths are retained C. See
 `docs/BRIDGE_COMPONENTS.md#compose-controls-in-a-keyed-datatable-cell`.
+A keyed cell Row can also mount Menu or DropdownButton with leaf Items.
+Poll `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` and resolve the row address before
+removing the control. A moved cell retires old popup targets. See
+`docs/BRIDGE_COMPONENTS.md#put-a-command-menu-in-a-keyed-datatable-cell`.
 For passive retained DataTable content in C, use
 `cui_bridge_data_table_content_create_v1` after binding. A nonzero row key
 addresses a body cell and zero addresses a column heading. The zero-based

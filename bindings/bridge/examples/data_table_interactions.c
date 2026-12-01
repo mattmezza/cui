@@ -16,15 +16,18 @@ static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTIO
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node table, status, archive, subject_label, status_heading, review, watch, workflow;
-    cui_bridge_node queued, team;
+    cui_bridge_node queued, team, release_actions, flag_release;
     char saved_workflow[129], assigned_team[48];
     unsigned count, geometry_count, row_header_count, set_count, archived, review_count,
-        watch_count, save_count;
+        watch_count, save_count, preview_count;
     uint32_t sort_column, sort_direction;
     bool multiple, pinned, custom_content, checked_workflow, live_footer, cell_layout;
+    bool release_flagged;
 } inbox;
 
 static const char *message_cell(const inbox *view, unsigned row, unsigned column) {
+    if (row == 0 && column == 1 && view->release_flagged)
+        return "Flagged";
     if (view->cell_layout && row == 2 && column == 1)
         return view->assigned_team;
     return row == (view->cell_layout ? 1u : 2u) && column == 1 ? view->saved_workflow
@@ -115,7 +118,7 @@ static cui_bridge_status after_frame(void *user) {
     const uint32_t mask =
         notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
         (view->checked_workflow || view->cell_layout ? CUI_BRIDGE_VALUE_SELECTION_V1 : 0) |
-        (view->cell_layout ? CUI_BRIDGE_VALUE_COMBOBOX_V1 : 0) |
+        (view->cell_layout ? CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 : 0) |
         (view->custom_content || view->cell_layout ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1
                                                    : 0) |
         (view->custom_content ? CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 : 0);
@@ -124,6 +127,37 @@ static cui_bridge_status after_frame(void *user) {
                 view->app, sizeof collection, mask, &collection, text, sizeof text, &needed, NULL,
                 0, &group_needed, &sets)) == CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 event = collection.notification;
+        if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+            event.node.slot == view->release_actions.slot &&
+            event.node.generation == view->release_actions.generation) {
+            cui_bridge_node table;
+            uint32_t row, column;
+            status = cui_bridge_data_table_cell_control_address_v1(view->app, event.node, &table,
+                                                                   &row, &column);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            if (table.slot != view->table.slot || table.generation != view->table.generation ||
+                row != keys[0] || column != 1)
+                return CUI_BRIDGE_INVALID_STATE;
+            if (event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND &&
+                event.payload.menu_command.command.slot == view->flag_release.slot &&
+                event.payload.menu_command.command.generation == view->flag_release.generation) {
+                const bool was_flagged = view->release_flagged;
+                view->release_flagged = true;
+                status = show_rows(view, view->sort_column, view->sort_direction);
+                if (status == CUI_BRIDGE_OK) {
+                    status = cui_bridge_set_text(view->app, view->status, "Flagged Release notes");
+                } else {
+                    view->release_flagged = was_flagged;
+                }
+            } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_NONE) {
+                ++view->preview_count;
+                status = cui_bridge_set_text(view->app, view->status, "Previewing Release notes");
+            }
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON) {
             const cui_bridge_data_table_cell_button_notice_v1 *action =
                 &event.payload.data_table_cell_button;
@@ -403,6 +437,27 @@ static cui_bridge_status build_team_assignment(inbox *view) {
     return CUI_BRIDGE_OK;
 }
 
+static cui_bridge_status build_release_actions(inbox *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node cell;
+    cui_bridge_status status;
+    if ((status = cui_bridge_data_table_cell_live_content_create_v1(
+             app, view->table, keys[0], 1, "release actions", &cell)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, cell, CUI_BRIDGE_DROPDOWN_BUTTON, "preview",
+                                         &view->release_actions)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->release_actions, "Preview")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_detail_text(app, view->release_actions,
+                                             "Release notes actions")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, view->release_actions, CUI_BRIDGE_SIZE_XS)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->release_actions, 126, 0)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, view->release_actions, CUI_BRIDGE_ITEM, "flag",
+                                         &view->flag_release)) != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_set_text(app, view->flag_release, "Flag for review");
+}
+
 static cui_bridge_status build_inbox(inbox *view) {
     cui_bridge_node root;
     cui_bridge_app *app = view->app;
@@ -439,7 +494,8 @@ static cui_bridge_status build_inbox(inbox *view) {
     if (view->custom_content && (status = build_content(view)) != CUI_BRIDGE_OK)
         return status;
     if (view->cell_layout && ((status = build_cell_layout(view)) != CUI_BRIDGE_OK ||
-                              (status = build_team_assignment(view)) != CUI_BRIDGE_OK))
+                              (status = build_team_assignment(view)) != CUI_BRIDGE_OK ||
+                              (status = build_release_actions(view)) != CUI_BRIDGE_OK))
         return status;
     if (view->pinned) {
         status = cui_bridge_data_table_set_pinned_column_count_v1(app, view->table, 1);
@@ -574,6 +630,25 @@ static cui_bridge_status headless(inbox *view) {
             (result = after_frame(view)) != CUI_BRIDGE_OK)
             return result;
         if (strcmp(view->assigned_team, "Research") || view->count != 0)
+            return CUI_BRIDGE_INVALID_STATE;
+        if ((result = cui_bridge_dropdown_part_bounds(app, view->release_actions, 0, &bounds)) !=
+                CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = after_frame(view)) != CUI_BRIDGE_OK)
+            return result;
+        if (view->preview_count != 1 || view->release_flagged || view->count != 0)
+            return CUI_BRIDGE_INVALID_STATE;
+        if ((result = cui_bridge_dropdown_part_bounds(app, view->release_actions, 1, &bounds)) !=
+                CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_node_bounds(app, view->flag_release, &bounds)) != CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = after_frame(view)) != CUI_BRIDGE_OK)
+            return result;
+        if (view->preview_count != 1 || !view->release_flagged || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
     }
     result = cui_bridge_data_table_header_bounds(app, view->table, 0, &bounds);

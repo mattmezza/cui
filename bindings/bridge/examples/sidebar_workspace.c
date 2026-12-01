@@ -35,6 +35,7 @@ enum {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node sidebar, toggle, title, summary, pages[PAGE_COUNT];
+    cui_bridge_node workspace_name, workspace_picker, workspaces[2];
     cui_bridge_node account[2], account_settings[2], session_action[2];
     size_t current;
     bool signed_in;
@@ -96,7 +97,16 @@ static void build_workspace(workspace *view) {
     require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,
                                               "workspace-header", &header));
     require(cui_bridge_set_text_defaults_v1(app, header, 18, 0, 0));
-    (void)child(app, header, CUI_BRIDGE_LABEL, "workspace-name", "Harbor Workspace");
+    require(cui_bridge_set_gap(app, header, 8));
+    view->workspace_name =
+        child(app, header, CUI_BRIDGE_LABEL, "workspace-name", "Harbor Workspace");
+    view->workspace_picker =
+        child(app, header, CUI_BRIDGE_COMBOBOX, "Switch workspace", NULL);
+    require(cui_bridge_set_detail_text(app, view->workspace_picker, "Switch workspace"));
+    require(cui_bridge_set_design_size(app, view->workspace_picker, CUI_BRIDGE_SIZE_SM));
+    view->workspaces[0] = child(app, view->workspace_picker, CUI_BRIDGE_ITEM, "harbor", "Harbor");
+    view->workspaces[1] = child(app, view->workspace_picker, CUI_BRIDGE_ITEM, "ferry", "Ferry");
+    require(cui_bridge_set_selected(app, view->workspace_picker, view->workspaces[0]));
     require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar,
                                               CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1,
                                               "compact-header", &compact_header));
@@ -168,13 +178,27 @@ static cui_bridge_status change_session(workspace *view) {
 
 static cui_bridge_status after_frame(void *user) {
     workspace *view = user;
-    cui_bridge_event_ex event;
-    char text[1];
+    cui_bridge_notification_v1 notice;
+    char text[4097];
     uint32_t required;
     cui_bridge_status status;
-    while ((status = cui_bridge_poll_event_ex(view->app, &event, text, sizeof text, &required)) ==
-           CUI_BRIDGE_OK) {
-        if (same_node(event.node, view->toggle)) {
+    while ((status = cui_bridge_poll_value_notification_v1(
+                view->app, sizeof notice, CUI_BRIDGE_VALUE_COMBOBOX_V1, &notice, text,
+                sizeof text, &required)) == CUI_BRIDGE_OK) {
+        cui_bridge_event_ex event = notice.legacy;
+        if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
+            same_node(notice.node, view->workspace_picker)) {
+            if (notice.payload.combobox.reason != CUI_BRIDGE_COMBOBOX_SELECTION_V1)
+                continue;
+            bool ferry = same_node(notice.payload.combobox.selected, view->workspaces[1]);
+            status = cui_bridge_set_text(view->app, view->workspace_name,
+                                         ferry ? "Ferry Workspace" : "Harbor Workspace");
+            if (status == CUI_BRIDGE_OK)
+                status = cui_bridge_set_selected(view->app, view->sidebar,
+                                                 view->pages[OVERVIEW_PAGE]);
+            if (status == CUI_BRIDGE_OK)
+                status = open_page(view, OVERVIEW_PAGE);
+        } else if (same_node(event.node, view->toggle)) {
             uint32_t open;
             status = cui_bridge_get_open(view->app, view->sidebar, &open);
             if (status == CUI_BRIDGE_OK)
@@ -261,6 +285,21 @@ int main(int argc, char **argv) {
         require(cui_bridge_get_selected(view.app, view.sidebar, &selected));
         if (!view.signed_in || view.current != ACCOUNT_PAGE ||
             !same_node(selected, view.pages[OVERVIEW_PAGE]))
+            status = CUI_BRIDGE_INVALID_STATE;
+        headless_click(&view, view.toggle);
+        require(cui_bridge_step(view.app, .016f));
+        require(cui_bridge_step(view.app, .016f));
+        headless_click(&view, view.workspace_picker);
+        require(cui_bridge_queue_text(view.app, "Ferr"));
+        require(cui_bridge_step(view.app, .016f));
+        require(after_frame(&view));
+        if (view.current != ACCOUNT_PAGE)
+            status = CUI_BRIDGE_INVALID_STATE;
+        headless_click(&view, view.workspaces[1]);
+        char name[32];
+        uint32_t bytes;
+        require(cui_bridge_get_text(view.app, view.workspace_name, name, sizeof name, &bytes));
+        if (strcmp(name, "Ferry Workspace") || view.current != OVERVIEW_PAGE)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

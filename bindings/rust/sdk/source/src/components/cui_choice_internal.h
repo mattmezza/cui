@@ -14,6 +14,16 @@ bool cui_select_sized_internal(cui_context *, cui_id trigger, const cui_theme *,
                                cui_str placeholder, const cui_choice_item *, size_t count,
                                cui_id *selected, cui_choice_popup *, cui_choice_popup_options,
                                cui_size trigger_size);
+cui_menu_command_result
+cui_menu_sized_events_internal(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                               const cui_choice_item *, size_t count, cui_id *action,
+                               cui_choice_popup *, cui_choice_popup_options,
+                               cui_menu_command_handler, cui_size trigger_size);
+/* A fitted, modeless pair with a list aligned to the entire control. */
+cui_dropdown_event_result cui_dropdown_button_sized_events_internal(
+    cui_context *, cui_id container, cui_id action, cui_id trigger, const cui_theme *, cui_str,
+    cui_str, const cui_menu_entry *, size_t, cui_id *, cui_menu_tree_state *,
+    cui_dropdown_button_options, cui_dropdown_event_handlers, float combined_width);
 cui_combobox_result cui_combobox_sized_internal(cui_context *, cui_id input, const cui_theme *,
                                                 cui_str name, cui_edit *query,
                                                 const cui_choice_item *, size_t count,

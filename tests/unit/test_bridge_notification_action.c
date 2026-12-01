@@ -714,6 +714,238 @@ static void notification_choices(void) {
     cui_bridge_destroy(app);
 }
 
+static void expect_notification_command(cui_bridge_app *app, cui_bridge_node menu,
+                                        cui_bridge_kind kind, cui_bridge_node item,
+                                        uint32_t source) {
+    cui_bridge_notification_v1 notice;
+    char text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice,
+                                                 CUI_BRIDGE_VALUE_MENU_COMMAND_V1, &notice, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && notice.node_kind == (uint32_t)kind &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND && notice.frame_sequence &&
+           notice.node.slot == menu.slot && notice.node.generation == menu.generation);
+    assert(notice.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+           notice.legacy.selected.slot == item.slot &&
+           notice.legacy.selected.generation == item.generation);
+    assert(notice.payload.menu_command.command.slot == item.slot &&
+           notice.payload.menu_command.command.generation == item.generation &&
+           notice.payload.menu_command.source == source &&
+           notice.payload.menu_command.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    expect_empty(app);
+}
+
+static void notification_menu(void) {
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_MENU));
+    cui_bridge_app *app = create(16);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node outside = add(app, root, CUI_BRIDGE_BUTTON, "outside", "Reports");
+    cui_bridge_node card = add(app, root, CUI_BRIDGE_NOTIFICATION, "ready", "Report ready");
+    cui_bridge_node actions = add_slot(app, card, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "actions");
+    cui_bridge_node menu =
+        add(app, actions, CUI_BRIDGE_MENU, "more", "More actions for the published report");
+    cui_bridge_node copy = add(app, menu, CUI_BRIDGE_ITEM, "copy", "Copy link");
+    cui_bridge_node save = add(app, menu, CUI_BRIDGE_ITEM, "save", "Save copy");
+    cui_bridge_node rejected = {78, 66};
+    assert(cui_bridge_node_create(app, copy, CUI_BRIDGE_LABEL, "not-a-leaf", &rejected) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(rejected.slot == 78 && rejected.generation == 66);
+
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    const cui_id trigger = id(app, menu);
+    const cui_id close = part(app, card, CUI_NOTIFICATION_PART_CLOSE);
+    const cui_rect button = cui_bounds(app->ui, trigger);
+    const cui_rect lane = cui_bounds(app->ui, close);
+    assert(button.w == cui_bounds(app->ui, id(app, actions)).w && button.w > 0 &&
+           button.x + button.w <= lane.x);
+    cui_overlay *overlay = &app->nodes[menu.slot].choice_popup.overlay;
+    tap(app, trigger, CUI_POINTER_TOUCH);
+    step(app);
+    assert(open(app, card) && overlay->open && !overlay->modal && overlay->bounds.w == button.w);
+    tap(app, id(app, copy), CUI_POINTER_TOUCH);
+    step(app);
+    assert(open(app, card) && !overlay->open && cui_focused(app->ui) == trigger);
+    expect_notification_command(app, menu, CUI_BRIDGE_MENU, copy,
+                                CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+
+    choice_key(app, CUI_BRIDGE_KEY_DOWN_ARROW);
+    step(app);
+    assert(overlay->open);
+    choice_key(app, CUI_BRIDGE_KEY_ESCAPE);
+    step(app);
+    assert(!overlay->open && cui_focused(app->ui) == trigger);
+    expect_empty(app);
+
+    choice_key(app, CUI_BRIDGE_KEY_DOWN_ARROW);
+    step(app);
+    assert(overlay->open);
+    choice_key(app, CUI_BRIDGE_KEY_END);
+    step(app);
+    choice_key(app, CUI_BRIDGE_KEY_ENTER);
+    step(app);
+    expect_notification_command(app, menu, CUI_BRIDGE_MENU, save,
+                                CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+    assert(open(app, card) && !overlay->open && cui_focused(app->ui) == trigger);
+
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(overlay->open);
+    assert(cui_queue_accessibility_action(app->ui, id(app, copy), CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    expect_notification_command(app, menu, CUI_BRIDGE_MENU, copy,
+                                CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    assert(open(app, card) && !overlay->open);
+
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(overlay->open);
+    tap(app, id(app, outside), CUI_POINTER_MOUSE);
+    tap(app, id(app, save), CUI_POINTER_MOUSE);
+    step(app);
+    assert(open(app, card) && !overlay->open);
+    expect_event(app, outside, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(overlay->open);
+    tap(app, id(app, save), CUI_POINTER_MOUSE);
+    assert(cui_bridge_set_disabled(app, actions, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(open(app, card) && !overlay->open);
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, actions, 0) == CUI_BRIDGE_OK);
+    step(app);
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(overlay->open);
+    tap(app, close, CUI_POINTER_TOUCH);
+    step(app);
+    assert(!open(app, card) && !overlay->open);
+    step(app);
+    expect_event(app, card, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(!overlay->open);
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(overlay->open);
+    assert(cui_bridge_node_remove(app, actions) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, trigger).w == 0 && cui_bounds(app->ui, overlay->id).w == 0);
+    assert(cui_bridge_node_remove(app, copy) == CUI_BRIDGE_STALE_HANDLE);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void notification_dropdown(void) {
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_DROPDOWN_BUTTON));
+    cui_bridge_app *app = create(14);
+    app->width = 180;
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node card = add(app, root, CUI_BRIDGE_NOTIFICATION, "ready", "Report ready");
+    cui_bridge_node actions = add_slot(app, card, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "actions");
+    cui_bridge_node split =
+        add(app, actions, CUI_BRIDGE_DROPDOWN_BUTTON, "export", "Export the complete report");
+    assert(cui_bridge_set_detail_text(app, split, "Export format") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, split, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+    cui_bridge_node pdf = add(app, split, CUI_BRIDGE_ITEM, "pdf", "PDF");
+    (void)add(app, split, CUI_BRIDGE_ITEM, "csv", "CSV");
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    const cui_id action = id(app, split) | (UINT64_C(1) << 61);
+    const cui_id trigger = id(app, split) | (UINT64_C(1) << 60);
+    const cui_id close = part(app, card, CUI_NOTIFICATION_PART_CLOSE);
+    const cui_rect row = cui_bounds(app->ui, id(app, split));
+    const cui_rect a = cui_bounds(app->ui, action), b = cui_bounds(app->ui, trigger);
+    assert(a.w > 0 && b.w > 0 && b.w < b.h && a.h == b.h && fabsf(a.x + a.w - b.x) < .01f);
+    assert(fabsf(row.w - a.w - b.w) < .01f &&
+           fabsf(row.w - cui_bounds(app->ui, id(app, actions)).w) < .01f);
+    assert(b.x + b.w <= cui_bounds(app->ui, close).x);
+    tap(app, action, CUI_POINTER_TOUCH);
+    step(app);
+    expect_event(app, split, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+
+    cui_menu_tree_state *menu = &app->nodes[split.slot].menu_state;
+    tap(app, trigger, CUI_POINTER_TOUCH);
+    step(app);
+    assert(open(app, card) && menu->overlay.open && !menu->overlay.modal);
+    assert(menu->overlay.bounds.w == row.w && menu->overlay.bounds.x == row.x);
+    app->width = 220;
+    step(app);
+    step(app);
+    step(app);
+    const cui_rect wider = cui_bounds(app->ui, id(app, split));
+    assert(wider.w > row.w && menu->overlay.open && menu->overlay.bounds.w == wider.w &&
+           menu->overlay.bounds.x == wider.x);
+    tap(app, id(app, pdf), CUI_POINTER_TOUCH);
+    step(app);
+    expect_notification_command(app, split, CUI_BRIDGE_DROPDOWN_BUTTON, pdf,
+                                CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    assert(!menu->overlay.open && cui_focused(app->ui) == trigger);
+
+    choice_key(app, CUI_BRIDGE_KEY_DOWN_ARROW);
+    step(app);
+    assert(menu->overlay.open);
+    choice_key(app, CUI_BRIDGE_KEY_ESCAPE);
+    step(app);
+    assert(!menu->overlay.open && cui_focused(app->ui) == trigger);
+    expect_empty(app);
+
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(menu->overlay.open);
+    tap(app, id(app, pdf), CUI_POINTER_MOUSE);
+    assert(cui_bridge_set_disabled(app, actions, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(open(app, card) && !menu->overlay.open && !menu->depth);
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, actions, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(menu->overlay.open);
+    tap(app, action, CUI_POINTER_MOUSE);
+    tap(app, id(app, pdf), CUI_POINTER_MOUSE);
+    step(app);
+    assert(open(app, card) && !menu->overlay.open && !menu->depth);
+    expect_event(app, split, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(menu->overlay.open);
+    tap(app, close, CUI_POINTER_TOUCH);
+    step(app);
+    assert(!open(app, card) && !menu->overlay.open && !menu->depth);
+    step(app);
+    expect_event(app, card, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(!menu->overlay.open && cui_bounds(app->ui, menu->overlay.id).w == 0);
+    tap(app, trigger, CUI_POINTER_MOUSE);
+    step(app);
+    assert(menu->overlay.open);
+    assert(cui_bridge_node_remove(app, actions) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_bounds(app->ui, trigger).w && !cui_bounds(app->ui, menu->overlay.id).w);
+    assert(cui_bridge_node_remove(app, pdf) == CUI_BRIDGE_STALE_HANDLE);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void check_shadow_target(cui_bridge_app *app, cui_bridge_node note) {
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
     cui_bridge_shadow_target_info_v1 info;
@@ -1495,6 +1727,8 @@ int main(void) {
     render_slots();
     expanded_slot_content();
     notification_choices();
+    notification_menu();
+    notification_dropdown();
     card_shadows(false);
     card_shadows(true);
     hidden_card_shadow();

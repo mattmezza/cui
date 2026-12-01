@@ -2075,8 +2075,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             float viewport_width = cui_scroll_layout(cui_scroll_resolve(t, scroll)).viewport.width;
             if (custom_measure)
                 gutter_remainder = fmaxf(0, viewport_width - 2 * inset - content);
-            /* A definite viewport also supports an intrinsic Dialog body,
-             * whose solver requires fixed-size floating descendants. */
+            /* Keep the laid-out width identical to the measured width whenever
+             * the viewport is known, including when no content width remains. */
             if (!unresolved_width)
                 row_width = fmaxf(0, viewport_width - 2 * inset - gutter_remainder);
             cui_id allocation = unresolved_width && custom_measure ? cui_command_part_id(id, 3) : 0;

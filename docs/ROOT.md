@@ -39,7 +39,9 @@ The next submission runs the normal decision callback, so it can veto the
 request. Accepted closure restores focus under the normal modal policy.
 The owning component can still inspect its ordinary surface result.
 The [headless Root test](../tests/unit/test_root_dialog_composition.c) demonstrates
-a settings dialog with a scrollable Body, fixed Footer and nested AlertDialog.
+a settings dialog with a scrollable Body, a fixed Footer and a nested AlertDialog.
+The Body can also mount a [Sidebar with an explicit height or one that fills a fixed-height Row](SIDEBAR.md#put-a-sidebar-inside-a-composed-dialog)
+and its own scroll area.
 
 Root borrows the descriptor, surface, layout, slot data and their contents. Use
 one Root and one owner per mounted dialog. Keep storage alive until a Root

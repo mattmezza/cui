@@ -172,6 +172,7 @@ controls. Core keeps event targets available for inspection. Application-owned
 gesture models remain the application's responsibility. Use the
 [Root mounting API](ROOT.md#mount-a-composed-dialog-or-alertdialog) to submit
 this composition from the window's Root. The retained APIs are described below.
+For a Sidebar inside a slot, [set a positive height or fill a fixed-height Row](SIDEBAR.md#put-a-sidebar-inside-a-composed-dialog).
 Native window-service integration remains open.
 
 Inspect both `cui_dialog_submit_result` and the error after `cui_end_frame`.

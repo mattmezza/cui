@@ -54,6 +54,19 @@ static void click(cui_bridge_app *app, cui_id id) {
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
 }
 
+static void touch(cui_bridge_app *app, cui_id id) {
+    const cui_rect bounds = cui_bounds(app->ui, id);
+    assert(bounds.w > 0 && bounds.h > 0);
+    cui_event event = {.type = CUI_EVENT_POINTER_DOWN,
+                       .x = bounds.x + bounds.w * .5f,
+                       .y = bounds.y + bounds.h * .5f,
+                       .pointer_type = CUI_POINTER_TOUCH,
+                       .pointer_id = 1};
+    assert(cui_queue_event(app->ui, event));
+    event.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(app->ui, event));
+}
+
 static void shortcut(cui_bridge_app *app, unsigned modifiers, bool repeat) {
     assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
                                                 .key = CUI_KEY_W,
@@ -482,6 +495,132 @@ static cui_bridge_node toolbar_option(cui_bridge_app *app, cui_bridge_node owner
     return option;
 }
 
+static void expect_toolbar_command(workspace *w, cui_bridge_node owner, cui_bridge_node item,
+                                   cui_bridge_kind kind, uint8_t source) {
+    cui_bridge_notification_v1 notice;
+    char text[1];
+    uint32_t bytes;
+    assert(cui_bridge_poll_value_notification_v1(w->app, sizeof notice,
+                                                 CUI_BRIDGE_VALUE_MENU_COMMAND_V1, &notice, text,
+                                                 sizeof text, &bytes) == CUI_BRIDGE_OK);
+    assert(same(notice.node, owner) && notice.node_kind == (uint32_t)kind &&
+           notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND);
+    assert(same(notice.payload.menu_command.command, item) &&
+           notice.payload.menu_command.source == source &&
+           notice.payload.menu_command.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    assert(notice.legacy.type == CUI_BRIDGE_EVENT_CHANGE && same(notice.legacy.selected, item));
+    cui_bridge_collection_notification_v1 record;
+    assert(poll(w, &record) == CUI_BRIDGE_EMPTY);
+}
+
+static void test_panel_toolbar_menus(void) {
+    workspace w = mount(16);
+    cui_bridge_app *app = w.app;
+    assert(cui_bridge_set_visual_size(app, w.dock, 520, 320) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, CUI_BRIDGE_DOCK_ZOOM_BOTH_V1, 0) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node toolbar;
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, w.draft, "Report tools", &toolbar) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, toolbar, 8) == CUI_BRIDGE_OK);
+    cui_bridge_node menu = add(app, toolbar, CUI_BRIDGE_MENU, "View actions");
+    assert(cui_bridge_set_text(app, menu, "View actions") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, menu, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, menu, 116, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node archived = toolbar_option(app, menu, "View archived");
+    cui_bridge_node split = add(app, toolbar, CUI_BRIDGE_DROPDOWN_BUTTON, "Publish");
+    assert(cui_bridge_set_text(app, split, "Publish") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, split, "Publish options") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, split, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, split, 124, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node draft = toolbar_option(app, split, "Save as draft");
+    cui_bridge_node rejected = {77, 19};
+    assert(cui_bridge_node_create(app, split, CUI_BRIDGE_BUTTON, "Invalid", &rejected) ==
+               CUI_BRIDGE_INVALID_STATE &&
+           rejected.slot == 77 && rejected.generation == 19);
+    assert(cui_bridge_node_create(app, draft, CUI_BRIDGE_ITEM, "Invalid", &rejected) ==
+           CUI_BRIDGE_INVALID_STATE);
+
+    const cui_id toolbar_id = bridge_node(app, toolbar)->id;
+    const cui_id menu_id = bridge_node(app, menu)->id;
+    const cui_id split_id = bridge_node(app, split)->id;
+    const cui_id primary = bridge_dropdown_part_id(split_id, false);
+    const cui_id trigger = bridge_dropdown_part_id(split_id, true);
+    const cui_id draft_id = bridge_node(app, draft)->id;
+    cui_overlay *menu_popup = &bridge_node(app, menu)->choice_popup.overlay;
+    cui_overlay *split_popup = &bridge_node(app, split)->menu_state.overlay;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, menu_id).w == 116 && cui_bounds(app->ui, split_id).w == 124);
+    const cui_rect strip = cui_bounds(app->ui, toolbar_id);
+    const cui_rect a = cui_bounds(app->ui, primary), b = cui_bounds(app->ui, trigger);
+    assert(a.w > 0 && b.w > 0 && fabsf(a.x + a.w - b.x) < .01f && b.x + b.w <= strip.x + strip.w);
+
+    click(app, menu_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && menu_popup->open && !menu_popup->modal);
+    assert(menu_popup->bounds.w == 116 && menu_popup->bounds.y >= strip.y + strip.h);
+    assert(cui_queue_accessibility_action(app->ui, bridge_node(app, archived)->id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !menu_popup->open);
+    expect_toolbar_command(&w, menu, archived, CUI_BRIDGE_MENU,
+                           CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    assert(cui_focused(app->ui) == menu_id);
+
+    click(app, menu_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && menu_popup->open);
+    touch(app, trigger);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && split_popup->open &&
+           !split_popup->modal);
+    assert(!menu_popup->open);
+    assert(split_popup->bounds.w == 124 && split_popup->bounds.y >= strip.y + strip.h &&
+           split_popup->bounds.x == a.x);
+    click(app, primary);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !split_popup->open);
+    expect_toolbar_event(&w, split, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+
+    click(app, trigger);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && split_popup->open);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !split_popup->open);
+    cui_bridge_collection_notification_v1 record;
+    assert(cui_focused(app->ui) == trigger && poll(&w, &record) == CUI_BRIDGE_EMPTY);
+
+    click(app, trigger);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && split_popup->open);
+    touch(app, draft_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !split_popup->open);
+    expect_toolbar_command(&w, split, draft, CUI_BRIDGE_DROPDOWN_BUTTON,
+                           CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+
+    click(app, trigger);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && split_popup->open);
+    assert(cui_queue_accessibility_action(app->ui, draft_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_dock_activate(app, w.dock, w.issues) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !split_popup->open);
+    assert(poll(&w, &record) == CUI_BRIDGE_OK && same(record.notification.node, w.dock) &&
+           record.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE);
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_dock_activate(app, w.dock, w.draft) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !split_popup->open);
+    assert(poll(&w, &record) == CUI_BRIDGE_OK && same(record.notification.node, w.dock) &&
+           record.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE);
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    click(app, trigger);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && split_popup->open);
+    assert(cui_queue_accessibility_action(app->ui, draft_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_gap(app, toolbar, 700) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !split_popup->open);
+    assert(!cui_accessibility_action_supported(app->ui, trigger, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_node_remove(app, toolbar) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, draft, "gone") == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 static void test_panel_toolbar_editing(void) {
     workspace w = mount(16);
     cui_bridge_app *app = w.app;
@@ -780,6 +919,7 @@ int main(void) {
     test_modal_blocks_requests();
     test_panel_toolbar();
     test_panel_toolbar_editing();
+    test_panel_toolbar_menus();
     test_fixed_panel_menu();
     test_root_fill();
     test_measured_fill();

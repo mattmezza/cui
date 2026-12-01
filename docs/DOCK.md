@@ -230,7 +230,7 @@ notification loop after each step. ButtonGroup, Checkbox, Switch and Toggle
 also keep their own events and state. The Row may contain passive labels,
 icons, images, badges, avatars, tags and key hints, as well as nested Rows and
 Columns. Use Input for single-line editing and Select or Combobox for a list
-of ordinary Item options.
+of ordinary Item options. Use Menu or DropdownButton for commands.
 
 Each visible group submits its active panel's toolbar. A split or tab move
 keeps the toolbar and all its handles attached to the same Item. Disabled
@@ -281,6 +281,43 @@ editing. A returning tab keeps its values and starts with its popup closed.
 
 The supported editable children are Input, Select and Combobox. These
 placements are available through the retained C bridge.
+
+## Add a command menu to a retained panel toolbar
+
+A Menu runs a command from a list of leaf Items. A DropdownButton adds an
+independent primary action. Use the existing toolbar Row and an explicit
+width to leave room for neighboring controls and the built-in panel actions.
+
+```c
+cui_bridge_node refresh, reset;
+cui_bridge_status status =
+    cui_bridge_node_create(app, toolbar, CUI_BRIDGE_DROPDOWN_BUTTON, "refresh", &refresh);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, refresh, "Refresh");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_detail_text(app, refresh, "Refresh actions");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_visual_size(app, refresh, 88, 0);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_design_size(app, refresh, CUI_BRIDGE_SIZE_SM);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, refresh, CUI_BRIDGE_ITEM, "reset", &reset);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, reset, "Reset");
+```
+
+Include `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` in the notification poll mask.
+The primary half queues ACTIVATE with no payload. A menu Item queues ACTIVATE
+with the copied Item handle in `payload.menu_command.command` and available
+input evidence. A legacy poll projects a menu command as Change. The
+[Reports workspace](../bindings/bridge/examples/dock_workspace.c) uses these
+events to refresh the summary or reset its counter.
+
+The popup matches the full trigger width, including both halves of a split
+button. Its rows can extend outside the toolbar clip. Outside presses leave
+the receiving control active. Escape restores focus to the menu trigger.
+Switching or moving the panel, clipping the trigger, or disabling its toolbar
+retires the popup and suppresses input routed to its previous placement.
 
 ## Place the built-in panel controls
 

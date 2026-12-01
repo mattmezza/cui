@@ -7,11 +7,12 @@ omitted. The columns stack their children by default, so a narrow card can
 display several actions without crowding its separate Close target.
 
 The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
-shows a status label, a Pin checkbox and separate Review and Archive Buttons.
+shows a status label, a Pin checkbox, a Review split button and an Archive Button.
 The Body has an export format Select. A details panel contains an information
-alert, a three-star rating and a searchable reviewer Combobox. The headless
-example activates Review, rates the draft, assigns a reviewer and verifies
-the card's eventual close. On an SDL-enabled build, run
+alert, a three-star rating and a searchable reviewer Combobox. The Actions
+column includes a Menu for additional report actions. The headless example
+activates Review, rates the draft, assigns a reviewer, selects an action and
+verifies the card's eventual close. On an SDL-enabled build, run
 `build/bridge_notification_composition_example --native FONT_PATH` for the
 interactive window.
 
@@ -49,9 +50,9 @@ for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. The controlled Slider model requires Row/Column ancestry.
-The current provider also admits Select and Combobox. Their Item children
-are leaf options. Independently managed surfaces such as other Notifications
-and Dialogs need their own placement and focus scopes.
+The current C provider also admits Menu, DropdownButton, Select and Combobox.
+Their Item children are leaves. Independently managed surfaces such as other
+Notifications and Dialogs need their own placement and focus scopes.
 
 Use GroupBox to label a group of related controls and Collapsible to
 show details on demand. Children of a closed Collapsible keep their state
@@ -98,6 +99,58 @@ In Python, check `app.supports_notification_slot_kind(widget.kind)` for the
 choices and Items. Mount them using the existing `notification_slot`,
 `select` and `combobox` builders. The same `on_selection_change` and
 `on_combobox_change` handlers run when the app dispatches after its step.
+
+## Add a menu for secondary actions in retained C
+
+Create a Menu under Body or Actions with ordinary Item children. The trigger
+fills the available slot width and the nonmodal menu matches it. Menu styling
+and the existing scrollbar options apply. Use the same capability query to
+check for Menu support with an older shared provider.
+
+```c
+cui_bridge_node menu, history;
+check(cui_bridge_node_create(app, actions, CUI_BRIDGE_MENU, "report-more", &menu));
+check(cui_bridge_set_text(app, menu, "More report actions"));
+check(cui_bridge_node_create(app, menu, CUI_BRIDGE_ITEM, "export-history", &history));
+check(cui_bridge_set_text(app, history, "Show export history"));
+```
+
+Read `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` in the value poll or wide collection
+poll after a step. The command's owner is the Menu and the payload identifies
+the Item. Repeating an action produces another command. Escape returns focus
+to the Menu trigger. An outside pointer press can reach its own target and
+retires the previous menu before a stale Item can run. Closing the card,
+hiding the trigger or disabling its slot also retires the menu. The card
+stays open after a command unless the application chooses to close it.
+[Typed menu commands](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations)
+[Runnable C example](../bindings/bridge/examples/notification_composition.c)
+
+## Pair a primary action with a dropdown in retained C
+
+Create a `CUI_BRIDGE_DROPDOWN_BUTTON` in Body or Actions and add leaf Items
+as you would for a Menu. Set the primary label with `cui_bridge_set_text`
+and the dropdown's accessible name with `cui_bridge_set_detail_text`.
+Both halves share the available width. The nonmodal popup matches the full
+control and stays clear of the card's Close lane. Named design sizes and the
+standard menu scrollbar options apply.
+
+```c
+cui_bridge_node review, draft;
+check(cui_bridge_node_create(app, actions, CUI_BRIDGE_DROPDOWN_BUTTON, "review", &review));
+check(cui_bridge_set_text(app, review, "Review"));
+check(cui_bridge_set_detail_text(app, review, "Review options"));
+check(cui_bridge_node_create(app, review, CUI_BRIDGE_ITEM, "latest-draft", &draft));
+check(cui_bridge_set_text(app, draft, "Open latest draft"));
+```
+
+The primary half posts the usual Click on the DropdownButton. An Item posts
+a typed command on the same control using `CUI_BRIDGE_VALUE_MENU_COMMAND_V1`.
+The legacy projection of a menu command is Change. Close still posts a
+separate record on the card after exit. Pressing the primary half while the
+popup is open also dismisses it. Outside presses dismiss the menu before
+processing stale Item input. Probe the slot capability before composing this
+control with a shared provider. The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
+exercises both halves.
 
 ## Observe activation and completed close in retained C
 

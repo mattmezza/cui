@@ -3492,6 +3492,8 @@ bool cui_core_has_paint_box(const cui_context *, cui_id);
 void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_clips);
 /* A live, enabled, clipped pointer region in the preceding input snapshot. */
 bool cui_core_previous_pointer_region(const cui_context *, cui_id);
+/* Positive inner height of the current fixed-height Row, or zero. */
+float cui_core_fixed_row_inner_height(cui_context *);
 #endif
 
 

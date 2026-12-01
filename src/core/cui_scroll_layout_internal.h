@@ -356,6 +356,19 @@ static Clay_LayoutElement *cui_core_sl_element_node(cui_context *ui, size_t node
 static Clay_LayoutElement *cui_core_sl_element(cui_context *ui, cui_id id) {
     return cui_core_sl_element_node(ui, cui_core_sl_node(ui, id));
 }
+static bool cui_core_sl_attachment_axes(const Clay_LayoutElement *element) {
+    const Clay_Sizing sizing = element->config.layout.sizing;
+    /* The caller verifies a true parent attachment. A grow-width attachment
+     * inherits the resolved X axis without contributing to that allocation.
+     * Core encodes an explicitly fixed zero axis as 0% in Clay. It also has
+     * no width dependency. Only registered viewports may depend on the
+     * height being solved. */
+    bool zero_width =
+        sizing.width.type == CLAY__SIZING_TYPE_PERCENT && sizing.width.size.percent == 0;
+    return sizing.height.type == CLAY__SIZING_TYPE_FIXED &&
+           (sizing.width.type == CLAY__SIZING_TYPE_FIXED ||
+            sizing.width.type == CLAY__SIZING_TYPE_GROW || zero_width);
+}
 static bool cui_core_sl_floating(cui_context *ui, const cui_core_sl_state *state,
                                  size_t root_node) {
     for (size_t n = 0; n < ui->node_count; ++n) {
@@ -370,8 +383,7 @@ static bool cui_core_sl_floating(cui_context *ui, const cui_core_sl_state *state
         if (parent >= ui->node_count || e->config.floating.attachTo != CLAY_ATTACH_TO_PARENT ||
             e->config.floating.parentId != ui->nodes[parent].clay_id ||
             e->config.floating.clipTo != CLAY_CLIP_TO_ATTACHED_PARENT ||
-            (!registered && (e->config.layout.sizing.width.type != CLAY__SIZING_TYPE_FIXED ||
-                             e->config.layout.sizing.height.type != CLAY__SIZING_TYPE_FIXED)))
+            (!registered && !cui_core_sl_attachment_axes(e)))
             return false;
     }
     return true;
@@ -434,9 +446,7 @@ static bool cui_core_sl_tree(cui_context *ui, const cui_core_sl_state *state, Cl
             if (child->config.floating.attachTo != CLAY_ATTACH_TO_PARENT ||
                 child->config.floating.parentId != e->id ||
                 child->config.floating.clipTo != CLAY_CLIP_TO_ATTACHED_PARENT ||
-                (!registered &&
-                 (child->config.layout.sizing.width.type != CLAY__SIZING_TYPE_FIXED ||
-                  child->config.layout.sizing.height.type != CLAY__SIZING_TYPE_FIXED)) ||
+                (!registered && !cui_core_sl_attachment_axes(child)) ||
                 !cui_core_sl_tree(ui, state, child, depth + 1))
                 return false;
         }

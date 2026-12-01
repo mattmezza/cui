@@ -650,10 +650,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_set_panel_controls_v1(cui_bridg
                                                                        uint32_t flags);
 /* Create the one toolbar Row for a direct Dock Item, including a fixed roster.
  * Use ordinary Buttons, ButtonGroup, Checkbox, Switch, Toggle, Input, Select,
- * Combobox or passive display children. Choices take direct Item options.
- * Only visible active panels submit their toolbar. Children keep ordinary
- * event records. A layout transition retires transient editing and popups. Remove the Row to clear
- * it; removing the Item removes the Row and its descendants. Owner thread, between steps. */
+ * Combobox, Menu, DropdownButton or passive display children. Choice and
+ * command controls take direct, leaf Items. Only visible active panels submit
+ * their toolbar. Children keep ordinary event records. A layout transition
+ * retires transient editing and popups. Removing the Row clears the toolbar.
+ * Removing the Item also removes the Row and its descendants.
+ * Owner thread, between steps. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_panel_toolbar_create_v1(
     cui_bridge_app *, cui_bridge_node panel, const char *key_utf8, cui_bridge_node *out_toolbar);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_activate(cui_bridge_app *, cui_bridge_node dock,
@@ -783,14 +785,17 @@ enum {
     CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1 = 4
 };
 /* Create one pinned Column per role in an existing Sidebar. Add Row, Column,
- * Label, Icon, Avatar, Button or Menu descendants. A Menu owns direct Item
- * leaves and emits its ordinary Change when one is confirmed. Footers prefer
- * to open the Menu upward. An omitted slot closes its popup.
+ * Label, Icon, Avatar, Button or Menu descendants. Expanded slots also accept
+ * single-line Input, Select and Combobox. A Menu or choice owns direct Item
+ * leaves. Controls keep their ordinary events. Footers prefer to open popups
+ * upward. An omitted slot closes its popup and keeps committed control values.
+ * A pinned Input or choice fills the content width by default. Use Input layout
+ * or set_visual_size on a choice for a smaller width.
  * Slots have their own handles and
  * do not count toward the 64 top-level Items. Icon collapse uses the compact
  * roles. Empty and inactive slots are omitted and keep their live handles.
  * Buttons emit ordinary Click records independently of the selected Item.
- * Disabling the Sidebar or slot disables its Buttons and Menus.
+ * Disabling the Sidebar or slot disables its controls.
  *
  * Sidebar Items accept child Items and one decorative Icon via node_create.
  * A Sidebar supports 64 Items per sibling list and up to 32 Item levels within
@@ -1190,9 +1195,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_select_create_v1(
     const char *key_utf8, cui_bridge_node *out_select);
 /* Create a live retained Row in an existing keyed body cell. It shares the
  * address and capacity limits with the passive slot and dedicated controls.
- * The Row accepts live static Table cell children plus Select and Combobox
- * with leaf Item options. Each child keeps its own focus and events. Choice
- * popups can extend beyond the table and close when their trigger is suspended.
+ * The Row accepts live static Table cell children plus Select, Combobox, Menu
+ * and DropdownButton with leaf Items. Children keep their own focus and events.
+ * Popups can extend beyond the table and close when their trigger is suspended.
+ * Command menus also close on cell movement. The transition suppresses input
+ * directed at the previous row or column position.
  * The slot is omitted when the cell is fully hidden or unavailable.
  * Completely clipped descendants leave the completed semantic snapshot.
  * Empty content restores the matrix label. Failure leaves the output unchanged.
@@ -2606,15 +2613,17 @@ enum { CUI_BRIDGE_NOTIFICATION_BODY_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1 =
  * Button factory share one position. The bridge copies the key and owns the
  * slot and descendants. Errors leave out_slot unchanged. Closing the card
  * preserves the slots. Children use their normal events and styling.
- * Select and Combobox use nonmodal lists fitted to their triggers. See
- * NOTIFICATION_COMPOSITION.md for descendant and layout rules. */
+ * Menu, Select and Combobox use nonmodal lists fitted to their triggers.
+ * DropdownButton fits both halves with a nonmodal list the width of the pair.
+ * See NOTIFICATION_COMPOSITION.md for descendant and layout rules. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t role, const char *key_utf8,
     cui_bridge_node *out_slot);
 /* Query structural eligibility as a descendant of either Notification slot.
  * Returns 1 for an eligible cui_bridge_kind and 0 otherwise. Ordinary parent,
  * factory and capacity rules still apply. Item eligibility covers leaf
- * options under Select and Combobox. No app or thread affinity is needed. */
+ * options under Menu, DropdownButton, Select and Combobox. No app or thread
+ * affinity is needed. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind);
 /* Configure the next opening of an in-app Notification. 0 is persistent
  * (the default) and 1 opts into five seconds of unpaused visible time after
@@ -3666,7 +3675,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * A measured container can require a follow-up frame. Positive Dock sizes
  * fix that axis and zero keeps its window-based default.
  * Combobox accepts an explicit query width and height in logical pixels. Its
- * suggestion panel can widen to match the query, within the viewport. */
+ * suggestion panel can widen to match the query, within the viewport.
+ * In a Dock toolbar or keyed DataTable body cell, Menu accepts trigger width
+ * and height. For DropdownButton in those containers, set the combined width
+ * of both halves and pass zero for height. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);
 /* Optional Carousel operation. Item must be a direct child of a Carousel.

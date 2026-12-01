@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_sidebar.h"
+#include "../core/cui_column_width_internal.h"
+#include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_scroll_focus_internal.h"
 #include <math.h>
 #include <string.h>
@@ -443,12 +445,18 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     if (!ui || !id || !t || !s || count > s->capacity || count > CUI_SIDEBAR_ENTRY_LIMIT ||
         !cui_sidebar_string(o.label))
         return false;
+    bool pixel = o.width >= 0 && !o.width_percent;
+    float parent_height = o.height == 0 ? cui_core_fixed_row_inner_height(ui) : 0;
+    float rail_height = parent_height > 0 ? parent_height : o.height;
+    float column_width = !pixel && rail_height > 0 ? cui_core_definite_column_inner_width(ui) : 0;
     float available = s->bounds.w > 0 ? s->bounds.w : 255;
     if (o.width_percent) {
         cui_rect previous = cui_bounds(ui, id);
         if (o.width > 0 && previous.w > 0)
             available = previous.w / o.width;
     }
+    if (column_width > 0)
+        available = column_width;
     for (size_t i = 0; i < count && entries; i++)
         if (entries[i].id == id || entries[i].id == cui_sidebar_part_id(id, 0) ||
             entries[i].id == cui_sidebar_part_id(id, 1) ||
@@ -456,9 +464,8 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
             return false;
     if (!cui_sidebar_prepare(s, entries, count, o, available))
         return false;
-    bool pixel = o.width >= 0 && !o.width_percent;
     cui_box wrapper = {.width = pixel || s->icon_collapsed || !s->render_child ? s->width : o.width,
-                       .height = o.height > 0 ? o.height : -1,
+                       .height = rail_height > 0 ? rail_height : -1,
                        .clip = true,
                        .row = true,
                        .fixed_width = pixel || s->icon_collapsed || !s->render_child,
@@ -479,8 +486,6 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     }
     cui_box surface =
         o.custom_box ? o.box : (cui_box){.background = t->sidebar, .border = t->sidebar_border};
-    surface.width = pixel || s->icon_collapsed ? s->target_child_width : -1;
-    surface.height = -1;
     surface.padding = 0;
     surface.row = false;
     surface.clip = true;
@@ -491,15 +496,33 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     bool align_end = o.collapse == CUI_SIDEBAR_OFFCANVAS ? o.side == CUI_SIDEBAR_LEFT
                                                          : o.side == CUI_SIDEBAR_RIGHT;
     float offset = pixel && align_end ? s->width - s->target_child_width : 0;
-    cui_begin_absolute_box(ui, cui_sidebar_part_id(id, 0), surface,
+    /* Keep attachment heights independent of an enclosing scroll layout.
+       A relative surface can take its width directly from the wrapper. */
+    bool fixed_width =
+        pixel || s->icon_collapsed || (column_width > 0 && s->target_child_width > 0);
+    bool fixed_height = rail_height > 0;
+    cui_id surface_id = cui_sidebar_part_id(id, 0);
+    cui_begin_absolute_box(ui, surface_id, surface,
                            (cui_rect){.x = offset,
-                                      .w = pixel || s->icon_collapsed ? s->target_child_width : -1,
-                                      .h = -1});
+                                      .w = fixed_width ? s->target_child_width : -1,
+                                      .h = fixed_height ? rail_height : -1});
     if (o.header)
         cui_sidebar_section_outer(ui, t, o.header, o.header_user, s->icon_collapsed, false);
     cui_id body = cui_sidebar_part_id(id, 1), content = cui_sidebar_part_id(id, 2);
     float width = s->viewport.w > 0 ? s->viewport.w : s->target_child_width;
-    float height = s->viewport.h > 0 ? s->viewport.h : o.height > 0 ? o.height : 300;
+    if (column_width > 0 && s->target_child_width > 0)
+        width = cui_core_inherited_width_limit(ui);
+    float height = s->viewport.h > 0 ? s->viewport.h : fixed_height ? rail_height : 300;
+    if (parent_height > 0) {
+        float surface_height = surface.max_height > 0 && isfinite(surface.max_height)
+                                   ? fminf(rail_height, surface.max_height)
+                                   : rail_height;
+        float previous_height = cui_bounds(ui, surface_id).h;
+        /* Reuse the measured pinned insets with the current allocation. */
+        height = s->viewport.h > 0 && previous_height > 0
+                     ? fmaxf(1, surface_height + s->viewport.h - previous_height)
+                     : surface_height;
+    }
     float total = cui_sidebar_content_height(s) + (s->icon_collapsed ? 16 : 0);
     cui_scrollbar_style scrollbar_skin = o.scrollbar_style ? *o.scrollbar_style : t->scrollbar;
     scrollbar_skin.reduced_motion |= o.reduced_motion;
@@ -518,14 +541,17 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     cui_base_scrollable(ui, body, &s->scroll, scroll);
     cui_begin_box(ui, body, (cui_box){.width = -1, .height = -1, .clip = true, .row = true});
     cui_track_bounds(ui, body, &s->viewport);
-    cui_begin_absolute_box(ui, content, (cui_box){0},
-                           (cui_rect){.y = -s->scroll.y, .w = -1, .h = total});
+    if (fixed_height && total == 0)
+        cui_begin_box(ui, content, (cui_box){.width = -1, .fixed_height = true});
+    else
+        cui_begin_absolute_box(ui, content, (cui_box){0},
+                               (cui_rect){.y = -s->scroll.y, .w = -1, .h = total});
     float pad = s->icon_collapsed ? 8 : 12, top = count               ? s->icon_collapsed ? 20 : 12
                                                   : s->icon_collapsed ? 8
                                                                       : 0;
     float overdraw = .3f * (o.viewport_height > 0 ? o.viewport_height
                             : s->bounds.h > 0     ? s->bounds.h
-                            : o.height > 0        ? o.height
+                            : fixed_height        ? rail_height
                                                   : 300);
     cui_sidebar_spacer(ui, 0, top);
     for (size_t i = 0; i < count; i++) {
@@ -553,7 +579,9 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
         cui_sidebar_spacer(ui, -1, 0);
         cui_begin_box(ui, 0,
                       (cui_box){.width = bar, .fixed_width = true, .height = -1, .clip = true});
-        cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){.w = -1, .h = -1});
+        cui_begin_absolute_box(ui, 0, (cui_box){0},
+                               (cui_rect){.w = fixed_height ? bar : -1,
+                                          .h = fixed_height ? geometry.viewport.height : -1});
         cui_scrollbar(ui, body, t, &s->scroll, geometry, scroll, true);
         cui_end_box(ui);
         cui_end_box(ui);

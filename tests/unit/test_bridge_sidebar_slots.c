@@ -13,7 +13,16 @@ static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_brid
 }
 
 static void step(cui_bridge_app *app) {
-    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_status status = cui_bridge_step(app, .016f);
+    if (status != CUI_BRIDGE_OK) {
+        cui_diagnostic diagnostic;
+        if (cui_first_diagnostic(app->ui, &diagnostic))
+            fprintf(stderr, "Frame %llu, node %llu: %s: %s\n",
+                    (unsigned long long)diagnostic.frame_sequence,
+                    (unsigned long long)diagnostic.id, diagnostic.operation, diagnostic.message);
+        fprintf(stderr, "Sidebar step: %s\n", cui_bridge_status_message(status));
+    }
+    assert(status == CUI_BRIDGE_OK);
 }
 
 static cui_bridge_rect bounds(cui_bridge_app *app, cui_bridge_node node) {
@@ -114,7 +123,7 @@ static void test_pinned_regions(void) {
     cui_bridge_node account = add(app, row, CUI_BRIDGE_BUTTON, "Account");
     assert(cui_bridge_set_text(app, heading, "Workspace") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, account, "Account settings") == CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_INPUT, "bad", &untouched) ==
+    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_TEXTAREA, "bad", &untouched) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_node_create(app, sidebar, CUI_BRIDGE_BUTTON, "bad", &untouched) ==
            CUI_BRIDGE_INVALID_STATE);
@@ -434,6 +443,252 @@ static void test_pinned_menus(void) {
     assert(!cui_accessibility_action_supported(app->ui, settings_id, CUI_ACCESSIBILITY_ACTIVATE));
     expect_empty(app);
     select_is(app, sidebar, route);
+    cui_bridge_destroy(app);
+}
+
+static cui_bridge_notification_v1 pinned_notice(cui_bridge_app *app, cui_bridge_node node,
+                                                uint32_t kind, uint32_t payload,
+                                                const char *expected) {
+    cui_bridge_notification_v1 notice;
+    char text[32];
+    uint32_t required;
+    const uint32_t views = CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
+                           CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, views, &notice, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(notice.node.slot == node.slot && notice.node.generation == node.generation);
+    assert(notice.kind == kind && notice.payload_kind == payload);
+    assert(required == strlen(expected) + 1 && !strcmp(text, expected));
+    expect_empty(app);
+    return notice;
+}
+
+static void test_pinned_editors(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "workspace");
+    assert(cui_bridge_set_visual_size(app, sidebar, 232, 300) == CUI_BRIDGE_OK);
+    cui_bridge_node route = add(app, sidebar, CUI_BRIDGE_ITEM, "Inbox");
+    assert(cui_bridge_set_text(app, route, "Inbox") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, sidebar, route) == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 18; i++) {
+        char key[24];
+        snprintf(key, sizeof key, "Page %u", i);
+        cui_bridge_node item = add(app, sidebar, CUI_BRIDGE_ITEM, key);
+        assert(cui_bridge_set_text(app, item, key) == CUI_BRIDGE_OK);
+    }
+    cui_bridge_node header, footer, compact;
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,
+                                             "header", &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1,
+                                             "footer", &footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1,
+                                             "compact", &compact) == CUI_BRIDGE_OK);
+    cui_bridge_node input = add(app, header, CUI_BRIDGE_INPUT, "Search all pages");
+    assert(cui_bridge_input_set_submit_notifications_v1(app, input, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node group = add(app, header, CUI_BRIDGE_COLUMN, "View controls");
+    cui_bridge_node select = add(app, group, CUI_BRIDGE_SELECT, "View");
+    assert(cui_bridge_set_text(app, select, "View") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, select, 165, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node unread = add(app, select, CUI_BRIDGE_ITEM, "Unread");
+    assert(cui_bridge_set_text(app, unread, "Unread") == CUI_BRIDGE_OK);
+    cui_bridge_node all = add(app, select, CUI_BRIDGE_ITEM, "All messages");
+    assert(cui_bridge_set_text(app, all, "All messages") == CUI_BRIDGE_OK);
+    cui_bridge_node combo = add(app, footer, CUI_BRIDGE_COMBOBOX, "Find workspace");
+    assert(cui_bridge_set_detail_text(app, combo, "Find workspace") == CUI_BRIDGE_OK);
+    cui_bridge_node harbor = add(app, combo, CUI_BRIDGE_ITEM, "Harbor");
+    assert(cui_bridge_set_text(app, harbor, "Harbor") == CUI_BRIDGE_OK);
+    cui_bridge_node ferry = add(app, combo, CUI_BRIDGE_ITEM, "Ferry");
+    assert(cui_bridge_set_text(app, ferry, "Ferry") == CUI_BRIDGE_OK);
+    cui_bridge_node untouched = {71, 36};
+    assert(cui_bridge_node_create(app, compact, CUI_BRIDGE_COMBOBOX, "bad", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, unread, CUI_BRIDGE_BUTTON, "bad", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(untouched.slot == 71 && untouched.generation == 36);
+    step(app);
+    step(app);
+
+    const cui_id input_id = bridge_node(app, input)->id;
+    const cui_id combo_id = bridge_node(app, combo)->id;
+    cui_overlay *select_popup = &bridge_node(app, select)->choice_popup.overlay;
+    cui_overlay *combo_popup = &bridge_node(app, combo)->choice_popup.overlay;
+    assert(bounds(app, select).width == 165);
+    assert(bounds(app, input).width == 207 && bounds(app, combo).width == 207);
+    click(app, bounds(app, input));
+    step(app);
+    assert(cui_focused(app->ui) == input_id);
+    assert(cui_bridge_queue_text(app, "report") == CUI_BRIDGE_OK);
+    step(app);
+    pinned_notice(app, input, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_TEXT, "report");
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    step(app);
+    cui_bridge_notification_v1 submitted =
+        pinned_notice(app, input, CUI_BRIDGE_NOTIFY_SUBMIT, CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT,
+                      "report");
+    assert(submitted.payload.input_submit.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+
+    click(app, bounds(app, select));
+    step(app);
+    assert(select_popup->open && select_popup->bounds.w == bounds(app, select).width &&
+           select_popup->bounds.y > bounds(app, select).y);
+    assert(cui_queue_accessibility_action(app->ui, bridge_node(app, unread)->id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    assert(!select_popup->open && cui_focused(app->ui) == bridge_node(app, select)->id);
+    cui_bridge_notification_v1 selection =
+        pinned_notice(app, select, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_SELECTION, "");
+    assert(selection.legacy.selected.slot == unread.slot);
+
+    click(app, bounds(app, combo));
+    step(app);
+    assert(combo_popup->open && combo_popup->bounds.w == bounds(app, combo).width &&
+           combo_popup->bounds.y + combo_popup->bounds.h <= bounds(app, combo).y);
+    const cui_bridge_rect pinned = bounds(app, combo);
+    const cui_sidebar_state *rail = &bridge_node(app, sidebar)->sidebar_state;
+    assert(cui_bridge_queue_scroll(app, rail->viewport.x + 20, rail->viewport.y + 16, 0, -4) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(rail->scroll.y > 0 && combo_popup->open);
+    assert_fixed(pinned, bounds(app, combo));
+    assert(cui_bridge_queue_text(app, "Ferry") == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_notification_v1 query =
+        pinned_notice(app, combo, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_COMBOBOX, "Ferry");
+    assert(query.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_QUERY_V1);
+    click(app, bounds(app, ferry));
+    step(app);
+    assert(!combo_popup->open);
+    cui_bridge_notification_v1 chosen =
+        pinned_notice(app, combo, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_COMBOBOX, "Ferry");
+    assert(chosen.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1 &&
+           chosen.payload.combobox.selected.slot == ferry.slot);
+    select_is(app, sidebar, route);
+
+    click(app, bounds(app, select));
+    step(app);
+    assert(select_popup->open);
+    assert(cui_queue_accessibility_action(app->ui, bridge_node(app, all)->id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(app, header, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!select_popup->open);
+    expect_empty(app);
+    select_is(app, select, unread);
+    assert(cui_bridge_set_disabled(app, header, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, sidebar, 154, 300) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, select).width == 129 && bounds(app, input).width == 129);
+
+    click(app, bounds(app, combo));
+    step(app);
+    assert(combo_popup->open);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    step(app);
+    assert(!combo_popup->open && cui_focused(app->ui) == combo_id);
+    expect_empty(app);
+
+    click(app, bounds(app, combo));
+    step(app);
+    assert(combo_popup->open);
+    cui_text_input_state ime;
+    assert(cui_get_text_input_config(app->ui, &ime) && ime.owner == combo_id);
+    assert(cui_queue_text_input_event_v1(
+        app->ui, ime.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = combo_id}));
+    step(app);
+    assert(cui_queue_text_input_event_v1(app->ui, ime.generation,
+                                         (cui_event){.type = CUI_EVENT_COMPOSITION_COMMIT,
+                                                     .composition_target = combo_id,
+                                                     .text_data = "stale",
+                                                     .text_length = 5}));
+    assert(cui_bridge_set_open(app, sidebar, 0) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect unused;
+    assert(!combo_popup->open && cui_focused(app->ui) != combo_id);
+    assert(cui_bridge_node_bounds(app, combo, &unused) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_open(app, sidebar, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!combo_popup->open && !cui_accessibility_action_supported(
+                                    app->ui, bridge_node(app, ferry)->id,
+                                    CUI_ACCESSIBILITY_ACTIVATE));
+    char query_text[32];
+    uint32_t bytes;
+    assert(cui_bridge_get_text(app, combo, query_text, sizeof query_text, &bytes) == CUI_BRIDGE_OK);
+    assert(!strcmp(query_text, "Ferry"));
+    select_is(app, combo, ferry);
+    select_is(app, sidebar, route);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void test_pinned_choice_in_dialog(bool composed) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node launch = add(app, root, CUI_BRIDGE_BUTTON, "Open workspace");
+    assert(cui_bridge_set_text(app, launch, "Open workspace") == CUI_BRIDGE_OK);
+    cui_bridge_node dialog = add(app, root, CUI_BRIDGE_DIALOG, "Workspace");
+    cui_bridge_node body = dialog;
+    if (composed) {
+        const cui_bridge_dialog_config_v1 config = {
+            .flags = CUI_BRIDGE_DIALOG_CENTERED_V1, .width = 320};
+        assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_dialog_slot_create_v1(app, dialog, CUI_BRIDGE_DIALOG_BODY_V1,
+                                                "Workspace body", &body) == CUI_BRIDGE_OK);
+    }
+    cui_bridge_node sidebar = add(app, body, CUI_BRIDGE_SIDEBAR, "Navigation");
+    assert(cui_bridge_set_visual_size(app, sidebar, 190, 145) == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 16; ++i) {
+        char key[24];
+        snprintf(key, sizeof key, "Workspace %u", i);
+        cui_bridge_node route = add(app, sidebar, CUI_BRIDGE_ITEM, key);
+        assert(cui_bridge_set_text(app, route, key) == CUI_BRIDGE_OK);
+    }
+    cui_bridge_node header;
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,
+                                             "header", &header) == CUI_BRIDGE_OK);
+    cui_bridge_node choice = add(app, header, CUI_BRIDGE_SELECT, "Workspace chooser");
+    assert(cui_bridge_set_detail_text(app, choice, "Choose a workspace") == CUI_BRIDGE_OK);
+    cui_bridge_node option = add(app, choice, CUI_BRIDGE_ITEM, "Harbor");
+    assert(cui_bridge_set_text(app, option, "Harbor") == CUI_BRIDGE_OK);
+    step(app);
+    click(app, bounds(app, launch));
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, launch);
+    assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, sidebar).height == 145);
+    step(app);
+    const cui_bridge_rect original = bounds(app, choice);
+    const cui_sidebar_state *rail = &bridge_node(app, sidebar)->sidebar_state;
+    assert(cui_bridge_queue_scroll(app, rail->viewport.x + 20, rail->viewport.y + 16, 0, -3) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(rail->scroll.y > 0);
+    assert_fixed(original, bounds(app, choice));
+    click(app, bounds(app, choice));
+    step(app);
+    cui_overlay *popup = &bridge_node(app, choice)->choice_popup.overlay;
+    assert(popup->open);
+    assert(cui_bridge_set_visual_size(app, sidebar, 176, 118) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect resized = bounds(app, sidebar), anchor = bounds(app, choice);
+    assert(resized.width == 176 && resized.height == 118 && anchor.width < original.width);
+    step(app);
+    assert(popup->open && popup->bounds.w == anchor.width);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    step(app);
+    uint32_t open;
+    assert(cui_bridge_get_open(app, dialog, &open) == CUI_BRIDGE_OK && open);
+    assert(!popup->open && cui_focused(app->ui) == bridge_node(app, choice)->id);
+    expect_empty(app);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    step(app);
+    assert(cui_bridge_get_open(app, dialog, &open) == CUI_BRIDGE_OK && !open);
+    assert(cui_focused(app->ui) == bridge_node(app, launch)->id);
+    event_is(app, CUI_BRIDGE_EVENT_CLOSE, dialog);
+    expect_empty(app);
     cui_bridge_destroy(app);
 }
 
@@ -829,6 +1084,9 @@ static void test_offscreen_branch_extent(void) {
 int main(void) {
     test_pinned_regions();
     test_pinned_menus();
+    test_pinned_editors();
+    test_pinned_choice_in_dialog(false);
+    test_pinned_choice_in_dialog(true);
     test_compact_rail();
     test_hierarchy();
     test_hierarchy_capacity();

@@ -1871,6 +1871,12 @@
             "tests/web/test_design_sizes.py",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "fitted split actions in a Notification card",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_notification_action.c", "docs/NOTIFICATION_COMPOSITION.md"],
+          "scope": "Retained C fits the primary and dropdown halves together and places a nonmodal menu at the width of the pair. Card Close, primary Click and typed Item commands stay distinct."
         }
       ],
       "upstream_doc": {
@@ -3307,6 +3313,18 @@
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
           "scope": "Retained C and Python use ordinary Select and Combobox builders in Body and Actions with a compatible provider. Focused headless tests cover fitted nonmodal placement, touch selection, typed callbacks or poll records, Escape, outside focus, disabled or omitted triggers, delayed IME and reopening. No new gallery, platform accessibility or other binding verification is recorded for these choices."
+        },
+        {
+          "name": "fitted nonmodal Menu in retained Notification slots",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_notification_action.c", "bindings/bridge/examples/notification_composition.c", "docs/NOTIFICATION_COMPOSITION.md"],
+          "scope": "Retained C composes a flat Menu with leaf Items in Body or Actions. Headless checks verify fitted trigger and popup bounds, repeated typed commands, pointer, keyboard and accessibility input, focus return, outside press, disabled and exiting cards and ownership. The existing C queue and legacy Change projection are preserved. Dedicated language and gallery acceptance remain open."
+        },
+        {
+          "name": "fitted split actions in retained Notification slots",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_notification_action.c", "bindings/bridge/examples/notification_composition.c", "docs/NOTIFICATION_COMPOSITION.md"],
+          "scope": "Retained C composes a DropdownButton with leaf Items in Body or Actions. Both halves fit the slot, the nonmodal popup fits the full control, and the card Close remains independent. Headless checks cover design sizing, resizing, touch, keyboard dismissal, copied command identity, primary Click, removal and stale item suppression. Dedicated foreign and physical acceptance remain open."
         },
         {
           "name": "retained Notification card shadow target in C and language builders",
@@ -8628,7 +8646,18 @@
             "bindings/bridge/examples/dock_workspace.c",
             "docs/DOCK.md"
           ],
-          "scope": "The toolbar Row mounts Input, Select and Combobox with ordinary events. The app handles Input Submit and selection. Focus and popup input are retired for a disabled or hidden anchor and after a split moves the pane. Earlier text and values remain. Additional popup/editor kinds and language authoring remain open."
+          "scope": "The toolbar Row mounts Input, Select and Combobox with ordinary events. The app handles Input Submit and selection. Focus and popup input are retired for a disabled or hidden anchor and after a split moves the pane. Earlier text and values remain. Multiline editors and language authoring remain open."
+        },
+        {
+          "name": "retained C Dock toolbar command menus and split primary actions",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/examples/dock_workspace.c",
+            "docs/DOCK.md"
+          ],
+          "scope": "Menu and DropdownButton mount leaf commands in a live toolbar. Native headless checks cover pointer, injected touch, Escape, Core accessibility Activate, focus return, copied Item identity, independent primary activation and suppression of stale input when a toolbar is clipped or retired. Language builders and dedicated browser examples remain open."
         }
       ],
       "upstream_doc": {
@@ -9963,7 +9992,7 @@
         "linux_x11": "tested_partial"
       },
       "limitations": [
-        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style and nonmodal pinned Menus in both rail modes. Immediate and retained C support targeted accessibility activation of enabled rows. The browser semantic mirror forwards it. Language-specific helpers and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
+        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style, nonmodal pinned Menus in both rail modes, and pinned Input, Select and Combobox in expanded mode. Immediate and retained C support targeted accessibility activation of enabled rows. The browser semantic mirror forwards it. Language-specific helpers and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10029,6 +10058,26 @@
             "docs/SIDEBAR.md"
           ],
           "scope": "Expanded and compact slots can own ordinary flat Menus. Headless C verifies placement on both sides of the trigger, reanchoring on resize, independent body scrolling and route selection, pointer, touch, keyboard and accessibility commands, focus return, and popup retirement on disable and omission. The sample keeps a local demo sign-in state. Physical assistive technology and language builder authoring remain open."
+        },
+        {
+          "name": "retained C workspace pickers and editing in expanded Sidebar slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_sidebar_slots.c",
+            "bindings/bridge/examples/sidebar_workspace.c",
+            "docs/SIDEBAR.md"
+          ],
+          "scope": "Headless C covers default and authored widths, pointer and targeted Core accessibility selection, text and submit, Combobox query and committed selection, body scrolling with an open popup, Escape focus return, stale input suppression on disable and collapse, and preservation of the selected route. Language wrappers and physical acceptance remain open."
+        },
+        {
+          "name": "Sidebar sizing inside a composed Dialog",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_root_dialog_composition.c",
+            "tests/unit/test_bridge_sidebar_slots.c",
+            "docs/SIDEBAR.md"
+          ],
+          "scope": "Styled Root verifies empty pixel-width rails, percentage and grow widths beside changing siblings, and filling the inner height of a fixed-height Row. Headless C checks initial allocation, resize, scroll range and pinned regions. Retained C verifies pixel extents, independent Escape dismissal and focus return for a pinned picker. An intrinsically sized parent still requires an explicit rail height."
         },
         {
           "name": "retained C hierarchy and independent route and caret events",
@@ -11600,6 +11649,12 @@
           "scope": "Unclipped columns with fixed widths, resolvable percentages or fitting grow caps provide the allocation synchronously. Headless regressions cover resizing, visible and hidden gutters, oversized header clipping, same-frame selection anchoring, same-frame reflow beside explicitly sized siblings, and fallback that settles when a sibling squeezes the palette to zero."
         },
         {
+          "name": "custom result rows in a narrowing composed Dialog Body",
+          "status": "tested",
+          "evidence": ["tests/unit/test_command.c", "tests/unit/test_scroll_layout_contract.c", "docs/COMMAND.md"],
+          "scope": "Immediate C accepts zero-width results inside a positive-width palette. The named Body stays valid while an author-sized palette or a later sibling narrows and widens. Known widths measure on the current frame. Sibling allocation has a follow-up for custom heights. Resizing alone emits no selection or confirmation."
+        },
+        {
           "name": "keep short custom row widths consistent with measurement",
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "docs/COMMAND.md"],
@@ -12127,6 +12182,16 @@
             "docs/BRIDGE_COMPONENTS.md"
           ],
           "scope": "A retained C Row composes ordinary controls in one keyed body cell. Child state and address survive keyed data changes and column reorder. Headless checks cover axis clipping, independent input and copied Button evidence. Composed Select and Combobox use their own portals, typed events and independent shadows. Combobox supports explicit query dimensions. Tests cover input outside the pane, typed query and selection, stale IME after clipping and suspension while sibling content remains visible. Other popup kinds and physical assistive technology checks remain open."
+        },
+        {
+          "name": "retained keyed body cell command menus and split primary actions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "Compose Menu or DropdownButton in a live keyed body cell. Linux headless checks cover focus return, typed copied Item identity, independent primary activation, touch, Core accessibility and input retirement on keyed reorder, scroll and loading. The inbox example resolves its stable row key and leaves selection alone. Dedicated gallery, foreign builders and physical input remain open."
         },
         {
           "name": "retained live summary footer",

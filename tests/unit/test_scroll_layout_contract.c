@@ -302,6 +302,41 @@ static void minimum_and_admission(void) {
     assert(cui_last_error(ui) == CUI_OK && body == 100);
     cui_destroy(ui);
 }
+static void parent_width_attachment(void) {
+    cui_context *ui = context(0, 0);
+    for (unsigned trial = 0; trial < 4; ++trial) {
+        float y = 180;
+        float width = trial >= 2 ? 160 : 100;
+        float attachment_width = trial == 3 ? 0 : -1;
+        assert(cui_begin_frame(ui, 400, 400, .016f));
+        cui_begin_box(
+            ui, 100,
+            (cui_box){
+                .width = width, .height = 100, .clip = true, .background = {20, 30, 40, 255}});
+        cui_begin_box(ui, 101, (cui_box){.width = -1, .height = 200});
+        cui_begin_absolute_box(
+            ui, 102, (cui_box){.background = {50, 80, 100, 255}},
+            (cui_rect){.y = 110, .w = attachment_width, .h = trial == 1 ? -1 : 20});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_scroll_clamp_v1 record = {32, 1, CUI_SCROLL_CLAMP_Y, 0, 100, 101};
+        assert(cui_layout_scroll_clamp_v1(ui, &record, &y));
+        if (trial == 1) {
+            failed_frame(ui, CUI_ERROR_LAYOUT);
+            assert(y == 180);
+        } else {
+            assert(cui_end_frame(ui).count > 0);
+            assert(cui_last_error(ui) == CUI_OK && y == 100);
+            cui_rect viewport = cui_bounds(ui, 100);
+            cui_rect decoration = cui_bounds(ui, 102);
+            assert(decoration.w == (attachment_width < 0 ? width : attachment_width) &&
+                   decoration.h == 20);
+            assert(decoration.x == viewport.x && decoration.y == viewport.y + 10);
+        }
+    }
+    cui_destroy(ui);
+}
 static void allocations_and_legacy(void) {
     for (unsigned mode = 0; mode < 3; ++mode) {
         cui_context *ui = context(mode == 0 ? 1 : 0, mode == 1 ? 1 : 0);
@@ -350,6 +385,7 @@ int main(void) {
     atomic_aliases_and_contexts();
     clamps_and_limits();
     minimum_and_admission();
+    parent_width_attachment();
     allocations_and_legacy();
     printf("SCROLL_LAYOUT_CONTRACT PASS; context=%zu pointer=%zu payload=%zu body=%zu clamp=%zu\n",
            sizeof(cui_context), sizeof(void *), sizeof(cui_core_sl_state),

@@ -1496,6 +1496,11 @@ See `docs/TEXT_VIEW.md#escape-inside-a-surface`.
 Composed Dialog and AlertDialog use box typography for built-in title and
 description. Explicit slot size and foreground win. See
 `docs/DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog`.
+Use `cui_responsive_fits` with the current inner width to choose `horizontal_labels`
+in immediate C Form. Keep the field IDs and editors across resize. Built-in
+labels, markers, help and errors use scoped typography and keep theme role
+colors. Retained C Form inherits the scope from a Row or Column. See
+`docs/FORMS.md#reflow-a-form-and-share-its-typography`.
 For retained C, use `cui_bridge_dialog_configure_v1`,
 `cui_bridge_dialog_slot_create_v1` and `cui_bridge_dialog_set_action_v1` between
 steps. A typed Footer Button queues a click and, by default, an owner CLOSE.

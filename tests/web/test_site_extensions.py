@@ -137,11 +137,69 @@ def dialog_typography(page):
             page.locator('#dialog-large-type').uncheck()
 
 
+def form_typography(page):
+    page.evaluate('location.hash = "Form"')
+    page.wait_for_function('cuiGallery.renderedComponent === "Form"')
+    mode = page.locator('#form-mode')
+    mode.select_option('1')
+    page.locator('#form-large-type').check()
+    page.locator('#snippet').filter(has_text='cui_responsive_fits').wait_for(state='attached')
+    measure = '''width => {
+        document.querySelector('canvas').style.width = width;
+        cuiGallery.render();
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        const decode = (pointer, size) => decoder.decode(new Uint8Array(e.memory.buffer, pointer, size));
+        let email, labelId, label;
+        for (let i = 0; i < e.gallery_semantic_count(); ++i) {
+            if (e.gallery_semantic(i, 0) === 6 &&
+                decode(e.gallery_semantic_name(i), e.gallery_semantic_length(i)) === 'Work email') {
+                email = Array.from({length: 4}, (_, n) => e.gallery_semantic(i, n + 1));
+                labelId = e.gallery_semantic_labelled_by(i);
+            }
+        }
+        for (let i = 0; i < e.gallery_semantic_count(); ++i)
+            if (e.gallery_semantic_id(i) === labelId)
+                label = Array.from({length: 4}, (_, n) => e.gallery_semantic(i, n + 1));
+        const error = [], markers = [];
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            if (e.gallery_command(i, 0) !== 2 || e.gallery_command_family(i) !== 2) continue;
+            const text = decode(e.gallery_command_text(i), e.gallery_command_length(i)).trim();
+            const cmd = Array.from({length: 4}, (_, n) => e.gallery_command(i, n + 1));
+            if (text === '*') markers.push(cmd);
+            if (cmd[1] >= email[1] + email[3] && e.gallery_command(i, 11) === 18)
+                error.push({text, box: cmd});
+        }
+        return {email, label, error, markers};
+    }'''
+    canvas = page.locator('canvas')
+    try:
+        wide = page.evaluate(measure, '720px')
+        narrow = page.evaluate(measure, '258px')
+        for sample in (wide, narrow):
+            email, label = sample['email'], sample['label']
+            assert all(abs(line['box'][0] - email[0]) < .1 for line in sample['error']), sample
+            assert ' '.join(line['text'] for line in sample['error']) == 'Enter an address containing @ and a dot.', sample
+            assert len(sample['markers']) == 2, sample
+            marker = sample['markers'][1]
+            assert marker[0] >= label[0] and marker[0] + marker[2] <= label[0] + label[2] + .1, sample
+        assert wide['email'][0] > wide['label'][0] + wide['label'][2], wide
+        assert narrow['email'][0] == narrow['label'][0] and narrow['email'][1] > narrow['label'][1], narrow
+        assert len(narrow['error']) > len(wide['error']), narrow
+        email = page.locator('#accessible [role=textbox][aria-label="Work email"]')
+        assert email.get_attribute('aria-required') == 'true' and email.get_attribute('aria-invalid') == 'true'
+        assert 'containing @' in email.get_attribute('aria-description')
+    finally:
+        canvas.evaluate('(canvas) => {canvas.style.width=""; cuiGallery.render()}')
+        mode.select_option('0')
+        page.locator('#form-large-type').uncheck()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--chromium')
     parser.add_argument('--text-view-only', action='store_true')
     parser.add_argument('--dialog-only', action='store_true')
+    parser.add_argument('--form-only', action='store_true')
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
@@ -159,6 +217,11 @@ def main():
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/cui/')
             page.wait_for_function('window.cuiGallery?.catalog.components.length===78')
+            if args.form_only:
+                form_typography(page)
+                assert not errors, errors
+                print('PASS: responsive Form layout, wrapping, markers and validation semantics')
+                return
             if args.dialog_only:
                 dialog_typography(page)
                 assert not errors, errors
@@ -207,6 +270,7 @@ def main():
             change('effect-angle',90)
             assert page.evaluate('cuiGallery.exports.gallery_effect_pixel(0,0,0)')==12
             dialog_typography(page)
+            form_typography(page)
             text_view_typography(page)
             text_view_link_events(page)
             change('motion-duration',.7)

@@ -11,25 +11,47 @@ static float cui_form_private_form_gap(cui_form_options o) {
                                                                    : 8;
 }
 static void cui_form_private_label(cui_context *ui, const cui_theme *t, const cui_form_field *f,
-                                   cui_form_options o, float width) {
-    cui_begin_box(ui, cui_form_label_id(f->id),
-                  (cui_box){.width = width,
-                            .row = true,
-                            .gap = o.design_size == CUI_DESIGN_INHERIT ? 4 : t->gap / 2,
-                            .align_y = CUI_ALIGN_CENTER,
-                            .clip = true});
-    if (f->render_label)
+                                   cui_form_options o, float width, cui_text_defaults_v2 type) {
+    const cui_str marker = cui_string("*");
+    const bool required = f->required && (f->label.length || f->render_label);
+    const bool wrap = (type.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+    const float size = o.label_text_size > 0 ? o.label_text_size : type.font_size * .875f;
+    float gap = o.design_size == CUI_DESIGN_INHERIT ? 4 : t->gap / 2;
+    float marker_width = 0;
+    if (wrap && required && !f->render_label) {
+        marker_width = fminf(width, cui_measure_text_ex(ui, marker, size, type.style).width);
+        gap = floorf(fminf(fmaxf(0, gap), width - marker_width));
+    }
+    cui_begin_box(
+        ui, cui_form_label_id(f->id),
+        (cui_box){.width = width,
+                  .fixed_width = wrap,
+                  .row = true,
+                  .gap = gap,
+                  .align_y = wrap && !f->render_label ? CUI_ALIGN_START : CUI_ALIGN_CENTER,
+                  .clip = true});
+    if (f->render_label) {
         f->render_label(ui, t, f->user, width);
-    else if (f->label.length)
-        cui_text(ui, f->label, o.label_text_size > 0 ? o.label_text_size : t->font_size * .875f,
-                 t->text);
-    if (f->required && (f->label.length || f->render_label))
-        cui_text(ui, cui_string("*"),
-                 o.label_text_size > 0 ? o.label_text_size : t->font_size * .875f, t->danger);
+    } else if (f->label.length && wrap) {
+        float label_width = width;
+        if (required)
+            label_width = fminf(cui_measure_text_ex(ui, f->label, size, type.style).width,
+                                width - marker_width - gap);
+        cui_begin_box(ui, 0, (cui_box){.width = label_width, .fixed_width = true});
+        if (label_width > 0)
+            (void)cui_text_paragraph_colored(ui, f->label, size, t->text, type.line_height,
+                                             type.style, true, NULL, 0);
+        cui_end_box(ui);
+    } else if (f->label.length) {
+        cui_text(ui, f->label, size, t->text);
+    }
+    if (required)
+        cui_text_line(ui, marker, size, t->danger, type.line_height, type.style);
     cui_end_box(ui);
 }
 static void cui_form_private_field(cui_context *ui, const cui_theme *t, const cui_form_field *f,
-                                   cui_form_cell cell, cui_form_options o) {
+                                   cui_form_cell cell, cui_form_options o,
+                                   cui_text_defaults_v2 type) {
     float gap = o.design_size == CUI_DESIGN_INHERIT ? (o.size == CUI_FORM_LARGE ? 8 : 4) : t->gap;
     float inner_gap = o.horizontal_labels ? gap : gap / 2;
     float lw = o.label_width > 0 ? o.label_width : 140;
@@ -41,7 +63,7 @@ static void cui_form_private_field(cui_context *ui, const cui_theme *t, const cu
         ui, f->id ^ UINT64_C(0x77f9cf130c3825ba),
         (cui_box){.width = -1, .row = o.horizontal_labels, .gap = inner_gap, .align_y = f->align});
     if (has_label)
-        cui_form_private_label(ui, t, f, o, o.horizontal_labels ? lw : cell.width);
+        cui_form_private_label(ui, t, f, o, o.horizontal_labels ? lw : cell.width, type);
     cui_begin_box(ui, f->id ^ UINT64_C(0x6d83e029ab908f21), (cui_box){.width = control_width});
     if (f->render_control)
         f->render_control(ui, t, f->user, control_width);
@@ -55,12 +77,18 @@ static void cui_form_private_field(cui_context *ui, const cui_theme *t, const cu
             cui_end_box(ui);
         }
         cui_begin_box(ui, f->id ^ UINT64_C(0x51e73c496a39c41b), (cui_box){.width = control_width});
-        if (f->invalid && f->error.length)
-            cui_text(ui, f->error, t->font_size * .75f, t->danger);
-        else if (f->render_description)
+        if (f->render_description && !(f->invalid && f->error.length)) {
             f->render_description(ui, t, f->user, control_width);
-        else
-            cui_text(ui, f->description, t->font_size * .75f, t->muted);
+        } else {
+            const bool error = f->invalid && f->error.length;
+            cui_str text = error ? f->error : f->description;
+            cui_color color = error ? t->danger : t->muted;
+            if (type.fields & ~CUI_TEXT_DEFAULT_COLOR)
+                (void)cui_text_paragraph_colored(ui, text, type.font_size * .75f, color,
+                                                 type.line_height, type.style, true, NULL, 0);
+            else
+                cui_text(ui, text, type.font_size * .75f, color);
+        }
         cui_end_box(ui);
         cui_end_box(ui);
     }
@@ -99,6 +127,9 @@ cui_form_error cui_form(cui_context *ui, cui_id id, const cui_theme *t, const cu
     float gx = o.gap_x > 0 ? o.gap_x : cui_form_private_form_gap(o) * 3;
     float gy = o.gap_y > 0 ? o.gap_y : cui_form_private_form_gap(o);
     float unit = (width - gx * ((o.columns ? o.columns : 1) - 1)) / (o.columns ? o.columns : 1);
+    cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
+    if (!type.font_size)
+        type.font_size = t->font_size;
     cui_begin_box(ui, id, (cui_box){.width = width, .gap = gy});
     e = cui_base_form(ui, id, f, count, o);
     for (size_t row = 0; row < rows; row++) {
@@ -112,7 +143,7 @@ cui_form_error cui_form(cui_context *ui, cui_id id, const cui_theme *t, const cu
                     cui_begin_box(ui, 0, (cui_box){.width = spacer});
                     cui_end_box(ui);
                 }
-                cui_form_private_field(ui, t, &f[i], cells[i], o);
+                cui_form_private_field(ui, t, &f[i], cells[i], o, type);
                 cursor = cells[i].column + cells[i].span;
             }
         cui_end_box(ui);

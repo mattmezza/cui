@@ -52,6 +52,46 @@ geometry, full-width fields, dynamic descriptions, trailing footer, accessible
 associations, and real Input edits/read-only/disabled events. The base test links
 only core and form-base, with no styled or theme implementation.
 
+## Reflow a form and share its typography
+
+Pass the current container's inner width in logical pixels to both
+`cui_responsive_query` and `cui_form`. Include `cui/cui_responsive.h` for the
+width helpers. Use `cui_responsive_fits` to place labels beside the controls
+when both fit. The same IDs, editors, callbacks and validation state work in
+both layouts.
+
+```c
+/* width is the current inner width. Keep fields and their editors across frames. */
+const float label_width = 184;
+cui_responsive layout = cui_responsive_query(width, NULL);
+cui_begin_box(ui, form_scope, (cui_box){.width = width});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .font_size = 24,
+    .style = {.family = serif_family}, /* Register this family with your host. */
+    .line_height = 29,
+});
+cui_form(ui, form_id, &theme, fields, field_count,
+    (cui_form_options){.width = width, .label_width = label_width,
+        .horizontal_labels = cui_responsive_fits(layout, label_width, 232, 12),
+        .name = cui_string("Profile"), .render_footer = draw_save_button});
+cui_end_box(ui);
+```
+
+The labels and required markers use 87.5% of the scoped base size. Help and
+validation use 75%. A positive `label_text_size` overrides the label and marker
+size. An explicit line height applies to all four roles, and zero uses natural
+line spacing. The label wraps in its allotted width with room for the marker.
+Help and validation wrap in the current control column and keep their entire
+semantic description. Form keeps the theme's text, muted and danger colors.
+Custom label and description callbacks draw their own content.
+
+For retained C, put the Form under a Row or Column and set its inherited style
+with `cui_bridge_set_text_defaults_v2`. The retained Form uses stacked labels
+with widths set through its existing sizing API. The horizontal-to-stacked
+rule above uses immediate C. The gallery's **Larger type** option runs that rule.
+
 This provides the Form/Field composition contract, not a validation engine or a
 claim of full framework parity. Existing Input/Editor limitations carry through
 the application-supplied control, including incomplete multiline presentation,

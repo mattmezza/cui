@@ -6481,6 +6481,16 @@
             "docs/DESIGN_SIZES.md",
             "bindings/bridge/examples/form_sizes.c"
           ]
+        },
+        {
+          "name": "Scoped typography and responsive label orientation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_form.c",
+            "tests/unit/test_bridge_input_layout.c",
+            "tests/web/test_site_extensions.py",
+            "docs/FORMS.md"
+          ]
         }
       ],
       "upstream_doc": {

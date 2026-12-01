@@ -728,7 +728,7 @@ Event API includes: `cui/cui_editor_events.h`.
 
 **Interaction:** cui_form_content_fn composes field controls; those controls supply action/change events.
 
-**Usage:** Describe associations and validation in fields; submit controls in content callbacks and handle their events there.
+**Usage:** Describe associations and validation in fields, then handle events in control callbacks. Apply box typography to built-in labels, help and validation. Choose label orientation from the current width with cui_responsive_fits.
 
 API: `cui_form`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 

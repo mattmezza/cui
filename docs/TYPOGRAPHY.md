@@ -141,6 +141,11 @@ Description. Explicit slot size and foreground take precedence. AUTO
 layout updates before placement when the copy wraps.
 [Composed dialog typography](DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog)
 
+Form labels, required marks, help and validation use the current face and line
+height. Form keeps its role colors and sizes the supporting copy relative to
+the scoped base size.
+[Responsive form example](FORMS.md#reflow-a-form-and-share-its-typography)
+
 [Letter spacing](LETTER_SPACING.md) · [Gradient text](TEXT_GRADIENT.md)
 
 The Theme gallery's regular typography sample uses this scope on a Label.
@@ -151,7 +156,7 @@ The text-family choices there are mapped by the Canvas host.
 Set defaults on a retained **Row** or **Column**. The app copies the
 settings and applies them on the next step. Nested containers inherit fields
 they leave unspecified. Label, plain typed Kbd hints, Input, Textarea,
-single-line Input Group and Command use the typography they support in a
+single-line Input Group, Form and Command use the typography they support in a
 submission box. Icon reads size and tint. Both Spinner presentations follow
 the tint and keep their own size. Per-Icon size and tint options and rotating
 Spinner's explicit tint still take priority. A Badge indicator keeps its

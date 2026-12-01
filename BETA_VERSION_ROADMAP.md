@@ -300,6 +300,12 @@ panel height and Footer position during resize. Authored slots control their
 own placements.
 [Composed dialog typography](docs/DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog)
 
+Immediate and retained C Form use scoped typography for built-in labels, help
+and validation. Immediate C can switch between horizontal and stacked labels
+from the current container width while preserving focus, edits and semantics.
+The WASM gallery demonstrates both layouts with larger type.
+[Responsive form example](docs/FORMS.md#reflow-a-form-and-share-its-typography)
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

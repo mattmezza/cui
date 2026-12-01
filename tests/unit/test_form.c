@@ -6,6 +6,7 @@
 #ifndef CUI_FORM_BASE_ONLY
 #include "cui/cui_components.h"
 #include "cui/cui_icon.h"
+#include "cui/cui_responsive.h"
 #endif
 static void planning(void) {
     cui_form_field f[] = {{.id = 1},
@@ -502,6 +503,119 @@ static cui_size measure_group_type(void *user, cui_str text, float size, cui_tex
     return (cui_size){text.length * advance, 20};
 }
 
+static void responsive_form_type(void) {
+    const cui_theme theme = cui_theme_light();
+    const cui_text_style face = {.family = 3, .weight = CUI_TEXT_WEIGHT_BOLD, .italic = true};
+    char buffer[64] = "a";
+    editor e = {
+        .edit = cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer})};
+    content other = {.control = 21};
+    const cui_form_field fields[] = {{.id = 10,
+                                      .control = 11,
+                                      .label = {"Work email address", 18},
+                                      .error = {"Use your work email address", 27},
+                                      .required = true,
+                                      .invalid = true,
+                                      .render_control = input,
+                                      .user = &e},
+                                     {.id = 20,
+                                      .label = {"Name", 4},
+                                      .description = {"Shown to other members", 22},
+                                      .render_control = control,
+                                      .user = &other}};
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_group_type});
+    assert(ui && e.edit);
+    const float widths[] = {480, 210, 480};
+    for (size_t frame = 0; frame < 3; ++frame) {
+        float width = widths[frame];
+        bool horizontal = cui_responsive_fits(cui_responsive_query(width, NULL), 290, 170, 8);
+        if (frame == 1) {
+            cui_focus(ui, 11);
+            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "b"}));
+        }
+        assert(cui_begin_frame(ui, width, 500, .016f));
+        cui_begin_box(ui, 90, (cui_box){.width = width});
+        assert(cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                                                 CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                                 CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_COLOR,
+                                       .font_size = 24,
+                                       .line_height = 30,
+                                       .style = face,
+                                       .color = {42, 63, 84, 255}}));
+        assert(cui_form(ui, 1, &theme, fields, 2,
+                        (cui_form_options){.width = width,
+                                           .horizontal_labels = horizontal,
+                                           .label_width = 290,
+                                           .label_text_size = horizontal ? 14 : 0}) == CUI_FORM_OK);
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        cui_rect label = cui_bounds(ui, cui_form_label_id(10)), field = cui_bounds(ui, 11);
+        cui_rect error = cui_bounds(ui, cui_form_description_id(10));
+        cui_rect help = cui_bounds(ui, cui_form_description_id(20));
+        assert(field.w >= 170 && error.y > field.y && help.y > error.y);
+        if (frame == 1) {
+            assert(!horizontal && field.x == label.x && field.y >= label.y + label.h);
+            assert(label.h >= 60);
+        } else {
+            assert(horizontal && field.x > label.x + label.w && field.y == label.y);
+            assert(label.h == 30);
+        }
+        size_t labels = 0, markers = 0, errors = 0, hints = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            const cui_rect box = cmd->bounds;
+            const bool in_label = box.x < label.x + label.w && box.y < label.y + label.h;
+            const bool in_error = box.y >= error.y && box.y < error.y + error.h;
+            const bool in_help = box.y >= help.y && box.y < help.y + help.h;
+            if (!in_label && !in_error && !in_help)
+                continue;
+            assert(cmd->text_style.family == face.family && cmd->text_style.weight == face.weight &&
+                   cmd->text_style.italic && box.h == 30);
+            if (in_label) {
+                assert(cmd->font_size == (horizontal ? 14 : 21));
+                if (cmd->text.length == 1 && cmd->text.data[0] == '*') {
+                    assert(box.y == label.y + 5 && box.x + box.w <= label.x + label.w);
+                    assert(memcmp(&cmd->color, &theme.danger, sizeof cmd->color) == 0);
+                    ++markers;
+                } else {
+                    assert(memcmp(&cmd->color, &theme.text, sizeof cmd->color) == 0);
+                    ++labels;
+                }
+            } else {
+                assert(cmd->font_size == 18 && box.x == field.x);
+                const cui_color ink = in_error ? theme.danger : theme.muted;
+                assert(memcmp(&cmd->color, &ink, sizeof ink) == 0);
+                if (in_error)
+                    ++errors;
+                else
+                    ++hints;
+            }
+        }
+        assert(labels == (horizontal ? 1u : 3u) && markers == 1 && errors > 1 && hints > 1);
+        size_t n;
+        const cui_semantic *sem = cui_semantics(ui, &n);
+        bool found = false;
+        for (size_t i = 0; i < n; ++i) {
+            if (sem[i].id != 11)
+                continue;
+            assert(sem[i].details.required && sem[i].details.invalid &&
+                   sem[i].details.labelled_by == cui_form_label_id(10) &&
+                   sem[i].details.description.length == fields[0].error.length);
+            found = true;
+        }
+        assert(found);
+        if (frame)
+            assert(cui_focused(ui) == 11 && cui_edit_get_text(e.edit).length == 2);
+    }
+    cui_edit_destroy(e.edit);
+    cui_destroy(ui);
+}
+
 static cui_draw_list scoped_group_frame(cui_context *ui, const cui_theme *theme, cui_edit *edit,
                                         cui_input_group_state *state, cui_input_group_options o,
                                         const cui_input_group_addon *addons) {
@@ -706,6 +820,7 @@ int main(void) {
     design_forms();
     design_input_groups();
     scoped_input_group();
+    responsive_form_type();
     loading_addon_artwork();
     inline_group_geometry();
     search_with_leading_icon();

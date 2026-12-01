@@ -781,7 +781,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
+        "Retained C Form inherits the supporting typography from a Row or Column. Full scoped typography authoring uses C, and choosing horizontal labels uses immediate C."
       ]
     },
     {

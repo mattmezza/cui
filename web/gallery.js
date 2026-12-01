@@ -266,6 +266,13 @@ dialogLargeType.id='dialog-large-type';dialogLargeType.type='checkbox';
 dialogLargeType.addEventListener('change',requestFrame);
 dialogTypeControl.append(dialogLargeType,' Larger type');
 dialogBackdrop.after(dialogTypeControl);
+const formTypeControl=document.createElement('label');
+formTypeControl.hidden=true;
+const formLargeType=document.createElement('input');
+formLargeType.id='form-large-type';formLargeType.type='checkbox';
+formLargeType.addEventListener('change',requestFrame);
+formTypeControl.append(formLargeType,' Larger type');
+$('form-mode').after(formTypeControl);
 const sheetAppearance=document.createElement('select');
 sheetAppearance.id='sheet-appearance';sheetAppearance.hidden=true;
 sheetAppearance.setAttribute('aria-label','Sheet appearance');
@@ -944,6 +951,20 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
        For an open modal popup, dismiss before clicking its outside clear button. */
 }`;}
 const attachmentSlotsUsage = '__CUI_ATTACHMENT_SLOTS__';
+const responsiveFormUsage = `/* available_width is the container's inner width in logical pixels. */
+cui_responsive layout = cui_responsive_query(available_width, NULL);
+cui_begin_box(ui, scope_id, (cui_box){.width = available_width});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
+              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = 2}, /* Use a family registered with your host. */
+    .font_size = 24, .line_height = 29,
+});
+cui_form(ui, id, &theme, fields, count,
+    (cui_form_options){.width = available_width, .label_width = 184,
+        .horizontal_labels = cui_responsive_fits(layout, 184, 232, 12),
+        .name = cui_string("Profile"), .render_footer = draw_save_button});
+cui_end_box(ui);`;
 const snippets = {
  Button:'cui_button_focus_ex(ui, id, &theme, label,\n    (cui_button_options){\n        .variant = CUI_BUTTON_PRIMARY,\n        .size = CUI_CONTROL_SMALL\n    }, CUI_BUTTON_FOCUS_VARIANT);',
  Checkbox:'cui_checkbox_ex(ui, id, &theme, label, &state,\n    (cui_checkbox_options){.size = CUI_CONTROL_SMALL,\n                           .required = true});',
@@ -1764,7 +1785,7 @@ function render(){
  const wideDisclosure=largeDisclosureHeadings&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  const wideField=fieldWidth>0&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure||wideField?'pan-x':'none';
- const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):choiceDialog?440:selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value!=='0'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?(plotViewportActive()?440:$('plot-mode').value==='8'?332:288):selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?(width<300?504:464):selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
+ const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):choiceDialog?440:selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value!=='0'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?(plotViewportActive()?440:$('plot-mode').value==='8'?332:288):selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(formLargeType.checked?440:360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?(width<300?504:464):selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
  if(sizedField)height=Math.max(height,designHeights[designScale]+(selected.name==='OtpInput'?180:100));
  if(selected.name==='DatePicker'&&designScale>=8)
   height=Math.max(height,2*designHeights[designScale]+440);
@@ -1914,6 +1935,8 @@ function render(){
  wasm.gallery_otp_options(otpGroups,Number($('otp-mask').checked));
  wasm.gallery_group_mode(Number($('group-mode').value));
  wasm.gallery_form_mode(Number($('form-mode').value));
+ wasm.gallery_form_typography(Number(formLargeType.checked));
+ if(selected.name==='Form')$('snippet').textContent=formLargeType.checked?responsiveFormUsage:snippets.Form;
  wasm.gallery_date_locale(Number($('date-locale').value));
  wasm.gallery_date_display_pattern(Number($('date-display-pattern').value),Number($('date-appearance').value));
  const today=new Date();wasm.gallery_calendar_today(today.getFullYear(),today.getMonth()+1,today.getDate());
@@ -2568,6 +2591,7 @@ function selectComponent(){
  $('otp-mask-control').hidden=selected.name!=='OtpInput';$('otp-mask').checked=false;
  $('group-mode').hidden=selected.name!=='Input Group';$('group-mode').value='0';
  $('form-mode').hidden=selected.name!=='Form';$('form-mode').value='0';
+ formTypeControl.hidden=selected.name!=='Form';formLargeType.checked=false;
  $('button-collection').hidden=selected.name!=='Button';$('button-collection').value='0';
  buttonFocusControl.hidden=selected.name!=='Button';buttonFocusControl.value='1';
  buttonBackgroundLabel.hidden=selected.name!=='Button'||typeof OffscreenCanvas!=='function';

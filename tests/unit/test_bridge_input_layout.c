@@ -187,6 +187,26 @@ static void test_composites(void) {
     assert(label && label->font_size == 18 * .875f);
     assert(drawn_text(app, "Form placeholder"));
     assert(bounds(app, field).height == 20 && readonly(app, field));
+    assert(cui_bridge_set_detail_text(app, row, "Work location") == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_FAMILY |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 24,
+        .family = 2,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+        .line_height = 32};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    label = drawn_text(app, "City");
+    assert(label && label->font_size == 21 && label->text_style.family == 2 &&
+           label->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD && label->bounds.h == 32);
+    const cui_draw_command *help = drawn_text(app, "Work location");
+    assert(help && help->font_size == 18 && help->text_style.family == 2 && help->bounds.h == 32);
+    assert(readonly(app, field));
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    label = drawn_text(app, "City");
+    assert(label && label->font_size == 18 * .875f && label->text_style.family == 0);
     cui_bridge_destroy(app);
 
     app = new_app();

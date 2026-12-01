@@ -3026,6 +3026,18 @@ def main():
             assert page.locator('#accessible button[aria-label="Save profile"]').is_disabled()
             page.evaluate('location.hash="Dialog"')
             page.wait_for_function('cuiGallery.renderedComponent==="Dialog"')
+            def backdrop_count(color):
+                return page.evaluate('''(color) => {
+                    const e = cuiGallery.exports, canvas = document.querySelector('canvas');
+                    return Array.from({length: e.gallery_count()}, (_, i) => i).filter(i =>
+                        e.gallery_command(i, 0) === 0 &&
+                        [0, 0, canvas.clientWidth, canvas.clientHeight].every(
+                            (value, field) => e.gallery_command(i, field + 1) === value) &&
+                        color.every((value, field) => e.gallery_command(i, field + 5) === value)
+                    ).length;
+                }''', color)
+            dim_backdrop = [0, 0, 0, 100]
+            tinted_backdrop = [16, 27, 46, 120]
             first_dialog = open_surface_first_frame('Edit preferences', 0, 17, 'Save changes')
             assert first_dialog['panel'] and first_dialog['footer'] and first_dialog['body'], first_dialog
             assert first_dialog['body']['maximum'] == 0, first_dialog
@@ -3033,6 +3045,13 @@ def main():
             page.wait_for_function('cuiGallery.exports.gallery_surface_open(0)===1')
             assert page.locator('#accessible [role=dialog][aria-modal=true]').count() == 1
             assert page.locator('#accessible [role=dialog]').get_attribute('aria-labelledby')
+            assert backdrop_count(dim_backdrop) == 1
+            control_change('dialog-backdrop', '1')
+            assert backdrop_count(tinted_backdrop) == 1 and backdrop_count(dim_backdrop) == 0
+            assert '16, 27, 46, 120' in page.locator('#snippet').inner_text()
+            control_change('dialog-backdrop', '2')
+            assert not backdrop_count(tinted_backdrop) and not backdrop_count(dim_backdrop)
+            assert page.locator('#accessible [role=dialog][aria-modal=true]').count() == 1
             dialog_bounds = page.evaluate('(i)=>Array.from({length:4},(_,f)=>cuiGallery.exports.gallery_semantic(i,f+1))', semantic_index('Notification preferences'))
             footer_bounds = page.evaluate('(i)=>Array.from({length:4},(_,f)=>cuiGallery.exports.gallery_semantic(i,f+1))', semantic_index('Save changes'))
             assert footer_bounds[1] + footer_bounds[3] <= dialog_bounds[1] + dialog_bounds[3]
@@ -3098,10 +3117,16 @@ def main():
             page.wait_for_function('(i)=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=semantic_index('Edit preferences', 1))
             page.evaluate('location.hash="AlertDialog"')
             page.wait_for_function('cuiGallery.renderedComponent==="AlertDialog"')
+            assert page.locator('#dialog-backdrop').input_value() == '0'
+            control_change('dialog-backdrop', '1')
             first_alert = open_surface_first_frame('Delete workspace', 1, 35, 'Delete')
             assert first_alert['panel'] and first_alert['footer'] and first_alert['body'] is None, first_alert
             assert first_alert['panel']['bounds'][3] < 288, first_alert
             page.wait_for_function('cuiGallery.exports.gallery_surface_open(1)===1')
+            assert page.locator('#accessible [role=alertdialog][aria-modal=true]').count() == 1
+            assert backdrop_count(tinted_backdrop) == 1 and backdrop_count(dim_backdrop) == 0
+            control_change('dialog-backdrop', '2')
+            assert not backdrop_count(tinted_backdrop) and not backdrop_count(dim_backdrop)
             assert page.locator('#accessible [role=alertdialog][aria-modal=true]').count() == 1
             alert_panel = first_alert['panel']['bounds']
             alert_action = first_alert['footer']['bounds']

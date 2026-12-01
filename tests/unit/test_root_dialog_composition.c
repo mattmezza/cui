@@ -18,6 +18,9 @@ enum {
     RAIL_ENTRY,
     RAIL_ROW,
     REVIEW,
+    BODY_FOCUS_FIRST,
+    BODY_FOCUS_SPACER,
+    BODY_FOCUS_LAST,
     ALERT_DIALOG = 300,
     CONFIRM,
     LEGACY_DIALOG = 400,
@@ -35,7 +38,7 @@ typedef struct {
     cui_dialog_composition_v1 parent_content, alert_content;
     cui_sidebar_state sidebar;
     cui_sidebar_cache sidebar_cache;
-    float sidebar_width, pane_width, row_height;
+    float sidebar_width, pane_width, row_height, focus_spacer_height;
     bool relative_rail, percentage_rail;
     unsigned application_frames, headers, bodies, footers, alerts, sizing_calls;
     unsigned decisions, closes;
@@ -86,6 +89,14 @@ static void parent_body(cui_context *ui, const cui_dialog_frame *frame, void *us
     (void)frame;
     root_fixture *f = user;
     ++f->bodies;
+    if (f->focus_spacer_height > 0) {
+        (void)cui_button(ui, BODY_FOCUS_FIRST, &f->theme, cui_string("First preference"), false);
+        cui_begin_box(ui, BODY_FOCUS_SPACER,
+                      (cui_box){.height = f->focus_spacer_height, .fixed_height = true});
+        cui_end_box(ui);
+        (void)cui_button(ui, BODY_FOCUS_LAST, &f->theme, cui_string("Last preference"), false);
+        return;
+    }
     if (f->relative_rail) {
         if (f->pane_width > 0)
             cui_begin_box(ui, PANE_ROW,
@@ -362,7 +373,73 @@ static void test_parent_fill_height(void) {
     cui_destroy(ui);
 }
 
+static void tab(cui_context *ui, bool reverse) {
+    unsigned modifiers = reverse ? CUI_MOD_SHIFT : 0;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                           .key = CUI_KEY_TAB,
+                                           .modifiers = modifiers}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_UP,
+                                           .key = CUI_KEY_TAB,
+                                           .modifiers = modifiers}));
+}
+
+static bool body_contains(cui_context *ui, const root_fixture *f, cui_id id) {
+    cui_rect target = cui_bounds(ui, id), viewport = f->parent_layout.completed[5];
+    return target.h > 0 && target.y >= viewport.y - .01f &&
+           target.y + target.h <= viewport.y + viewport.h + .01f;
+}
+
+static void test_body_focus_reveal(cui_surface_kind kind) {
+    root_fixture f = {0};
+    init(&f);
+    cui_surface_init(&f.parent, PARENT_DIALOG, kind);
+    f.focus_spacer_height = 390;
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 360});
+    assert(ui);
+    render(ui, &f, 600, true);
+    click(ui, APP_TRIGGER);
+    render(ui, &f, 600, true);
+    assert(cui_focused(ui) == BODY_FOCUS_FIRST && body_contains(ui, &f, BODY_FOCUS_FIRST));
+    assert(!body_contains(ui, &f, BODY_FOCUS_LAST));
+    float footer = cui_bounds(ui, REVIEW).y;
+
+    tab(ui, false);
+    render(ui, &f, 600, true);
+    assert(cui_focused(ui) == BODY_FOCUS_LAST && body_contains(ui, &f, BODY_FOCUS_LAST));
+    float end_scroll = f.parent.body_scroll;
+    assert(end_scroll > 0 && cui_bounds(ui, REVIEW).y == footer);
+
+    /* Ordinary scrolling is allowed to move a still-focused child offscreen. */
+    cui_rect body = f.parent_layout.completed[5];
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                           .x = body.x + 24,
+                                           .y = body.y + 24,
+                                           .dy = 64,
+                                           .scroll_precise = true}));
+    render(ui, &f, 600, true);
+    assert(f.parent.body_scroll < end_scroll && cui_focused(ui) == BODY_FOCUS_LAST);
+    assert(!body_contains(ui, &f, BODY_FOCUS_LAST));
+    float manual_scroll = f.parent.body_scroll;
+    render(ui, &f, 600, true);
+    assert(f.parent.body_scroll == manual_scroll && cui_bounds(ui, REVIEW).y == footer);
+
+    tab(ui, true);
+    render(ui, &f, 600, true);
+    assert(cui_focused(ui) == BODY_FOCUS_FIRST && body_contains(ui, &f, BODY_FOCUS_FIRST));
+
+    /* The focused child moves in the same frame as Tab and a window resize. */
+    f.focus_spacer_height += 110;
+    tab(ui, false);
+    render(ui, &f, 480, true);
+    assert(cui_focused(ui) == BODY_FOCUS_LAST && body_contains(ui, &f, BODY_FOCUS_LAST));
+    assert(f.parent.body_scroll > end_scroll);
+    assert(cui_bounds(ui, REVIEW).y == footer);
+    cui_destroy(ui);
+}
+
 int main(void) {
+    test_body_focus_reveal(CUI_SURFACE_DIALOG);
+    test_body_focus_reveal(CUI_SURFACE_ALERT);
     test_relative_rail(0);
     test_relative_rail(64);
     test_parent_fill_height();

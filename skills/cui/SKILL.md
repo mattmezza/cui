@@ -353,7 +353,8 @@ submit, selection, and query or committed choice. The language builders
 expose flat Sidebar Items and standalone Menus.
 In a composed Dialog, use a positive Sidebar height or use zero to fill a
 direct fixed-height Row in immediate C. Percentage and grow widths also work
-beside sibling panes. Use pixel extents in retained C. See
+beside sibling panes. Use pixel extents in retained C. Composed Dialog and
+AlertDialog reveal newly focused Body controls without moving the Footer. See
 `docs/SIDEBAR.md#put-a-sidebar-inside-a-composed-dialog`.
 For multiple visible Carousel slides, use `cui_carousel_with_basis` and pass
 one fraction per slide. In the retained C bridge, set the fraction on each
@@ -1393,6 +1394,8 @@ its typed REQUEST leaves the dialog open. Use `cui_bridge_dialog_close_v1` with
 a result to schedule a completed Close. The five language builders expose
 the existing completed Close and omit the guard and explicit result setter.
 See `docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c`.
+Use `cui_dialog_refinement_v2` for composed modal backdrops in immediate C.
+Use `cui_bridge_dialog_set_backdrop_v1` for copied retained C backdrop color.
 Use `cui_bridge_dialog_set_style_v1` for copied retained C panel and slot
 refinements and the existing `POPUP` target for panel shadows. Query support
 on a configured owner, including while closed. The five language builders

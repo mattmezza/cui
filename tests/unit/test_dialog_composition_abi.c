@@ -5,6 +5,9 @@
 #include <stddef.h>
 _Static_assert(sizeof(cui_dialog_slot_style_v1) == 32, "slot style32");
 _Static_assert(sizeof(cui_dialog_refinement_v1) == 232, "refinement232");
+_Static_assert(sizeof(cui_dialog_refinement_v2) == 240, "refinement240");
+_Static_assert(offsetof(cui_dialog_refinement_v2, base) == 0, "refinement prefix");
+_Static_assert(offsetof(cui_dialog_refinement_v2, backdrop) == 236, "backdrop236");
 _Static_assert(sizeof(cui_dialog_sizing_v1) == 96, "sizing96");
 _Static_assert(offsetof(cui_dialog_composition_v1, omit) == 12, "omit12");
 _Static_assert(offsetof(cui_dialog_sizing_v1, content_sizing) == 32, "content policy32");

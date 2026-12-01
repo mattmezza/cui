@@ -3190,7 +3190,7 @@ static char table_names[TABLE_MAX_ROWS][24], table_sizes[TABLE_MAX_ROWS][24];
 static cui_surface_state dialog_surface, alert_dialog_surface, sheet_surface, popover_surface,
     nested_surface;
 static cui_dialog_layout_v1 dialog_layout, alert_dialog_layout, nested_dialog_layout;
-static int surface_variant, sheet_appearance, alert_attempts;
+static int surface_variant, sheet_appearance, alert_attempts, dialog_backdrop;
 static bool sheet_inset, sheet_custom_header;
 static bool sheet_nonmodal_option, sheet_nonmodal, sheet_project_ids;
 static bool dialog_updates = true, popover_updates;
@@ -3318,6 +3318,13 @@ typedef struct {
     const cui_theme *theme;
     float width, height;
 } gallery_dialog_frame;
+static cui_dialog_refinement_v2 gallery_dialog_refinement(void) {
+    return (cui_dialog_refinement_v2){
+        .base = {.struct_size = sizeof(cui_dialog_refinement_v2),
+                 .version = CUI_DIALOG_REFINEMENT_VERSION_2},
+        .fields = dialog_backdrop ? CUI_DIALOG_BACKDROP_COLOR_V2 : 0,
+        .backdrop = dialog_backdrop == 1 ? (cui_color){16, 27, 46, 120} : (cui_color){0}};
+}
 static void gallery_nested_dialog_body(cui_context *context, const cui_dialog_frame *frame,
                                        void *user) {
     (void)frame;
@@ -8116,6 +8123,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             /* This status line is intrinsic; do not give it a FLEX1 share that
              * steals the short Body's natural height. Source defaults stay FLEX1. */
             sizing.content_sizing.mode = CUI_SCROLL_REGION_FIT;
+            const cui_dialog_refinement_v2 refinement = gallery_dialog_refinement();
             cui_dialog_composition_v1 composition = {
                 .struct_size = sizeof composition,
                 .version = CUI_DIALOG_COMPOSITION_VERSION_1,
@@ -8126,7 +8134,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 .slots = {[CUI_DIALOG_HEADER] = {gallery_dialog_header, &frame},
                           [CUI_DIALOG_CONTENT] = {gallery_dialog_content, &frame},
                           [CUI_DIALOG_BODY] = {gallery_dialog_body, &frame},
-                          [CUI_DIALOG_FOOTER] = {gallery_dialog_footer, &frame}}};
+                          [CUI_DIALOG_FOOTER] = {gallery_dialog_footer, &frame}},
+                .refinement = &refinement.base};
             (void)cui_dialog_compose_v1(ui, &t, &dialog_layout, options, &sizing, &composition);
         }
         break;
@@ -8147,13 +8156,15 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_dialog_sizing_v1 sizing;
         gallery_dialog_frame frame = {&t, width, height};
         if (cui_dialog_sizing_default_v1(options, &sizing)) {
+            const cui_dialog_refinement_v2 refinement = gallery_dialog_refinement();
             cui_dialog_composition_v1 composition = {
                 .struct_size = sizeof composition,
                 .version = CUI_DIALOG_COMPOSITION_VERSION_1,
                 .present = 1u << CUI_DIALOG_FOOTER,
                 .name = {"Delete workspace?", 17},
                 .description = cui_string(description),
-                .slots = {[CUI_DIALOG_FOOTER] = {gallery_alert_footer, &frame}}};
+                .slots = {[CUI_DIALOG_FOOTER] = {gallery_alert_footer, &frame}},
+                .refinement = &refinement.base};
             (void)cui_dialog_compose_v1(ui, &t, &alert_dialog_layout, options, &sizing,
                                         &composition);
         }
@@ -10058,8 +10069,9 @@ void gallery_popover_options(int mode, int anchor, int custom_offset, float offs
         cui_surface_close(ui, &dialog_surface, CUI_SURFACE_CANCELLED);
     popover_modal = next_modal;
 }
-void gallery_dialog_options(int long_body) {
+void gallery_dialog_options(int long_body, int backdrop) {
     dialog_long_body = long_body != 0;
+    dialog_backdrop = backdrop == 1 || backdrop == 2 ? backdrop : 0;
 }
 void gallery_surface_variant(int variant, int appearance, int inset, int nonmodal, int header) {
     if (surface_variant != variant)

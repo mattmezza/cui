@@ -3331,6 +3331,14 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_style_v1(cui_bridge_app *, cui_bridge_node,
                                                                 uint32_t style_size,
                                                                 const cui_bridge_dialog_style_v1 *);
+/* Set a copied backdrop color (0xRRGGBBAA) on a configured Dialog or
+ * AlertDialog between steps. use_custom must be 0 (use the default) or 1
+ * (use rgba). Alpha zero hides its paint and preserves modal input and close
+ * policy. Clearing composition discards the override. Panel and slot style
+ * updates are independent. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_backdrop_v1(cui_bridge_app *, cui_bridge_node,
+                                                                   uint32_t use_custom,
+                                                                   uint32_t rgba);
 /* Create one container per role on a configured owner. Header, Title,
  * Description and Content precede the scrolling Body. Footer stays below
  * it. Ordinary direct Dialog children share Body in insertion order.

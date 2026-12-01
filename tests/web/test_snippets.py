@@ -22,10 +22,11 @@ const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, composed
        iconTextDefaultsUsage, colorPickerPopupUsage, sheetUsage} =
     await load('cui_usage.js');
 const {hoverCardUsage, tooltipUsage} = await load('cui_hover_card_usage.js');
+const {dialogUsage} = await load('cui_dialog_usage.js');
 const pick=(name)=>{const start=source.indexOf('const '+name+' = {');
  if(start<0)throw Error(name+' missing');
  return source.slice(start,name==='stories'?source.indexOf('};',start)+2:source.indexOf('\n};\nlet wasm',start)+3);};
-const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage,colorPickerPopupUsage,sheetUsage};
+const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage,colorPickerPopupUsage,sheetUsage,dialogUsage};
 runInNewContext(pick('stories')+'\n'+pick('snippets')+'\nglobalThis.data={stories,snippets};',context);
 const {stories, snippets} = context.data;
 const inline = {
@@ -34,6 +35,8 @@ const inline = {
     Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, true)],
 };
 const standalone = {
+    Dialog: [snippets.Dialog, dialogUsage(false, 1), dialogUsage(false, 2)],
+    AlertDialog: [snippets.AlertDialog, dialogUsage(true, 1), dialogUsage(true, 2)],
     Sheet: [sheetUsage(1, 1, true, false, true)],
     Tree: [snippets.Tree],
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),
@@ -58,6 +61,8 @@ const standalone = {
                  paginationUsage(14, false, 2, 5, true, 512)],
 };
 delete snippets.TimeField; // Compile complete sources as separate translation units.
+delete snippets.Dialog;
+delete snippets.AlertDialog;
 delete snippets.Tree;
 delete snippets.Rating;
 delete snippets.Carousel;
@@ -158,8 +163,6 @@ def main():
         'Scrollable': 'cui_scroll_state state = {0}; cui_scroll_options options = {0};',
         'DataTable': 'cui_table_model *model = 0; cui_table_state state = {0}; cui_table_options options = {0}; cui_table_label_fn cell_label = 0; cui_table_cell_fn draw_cell = 0;',
         'Table': 'float width = 320;',
-        'Dialog': 'cui_surface_state dialog = {0}; cui_str title = {0}, description = {0}; cui_surface_options options = {0};',
-        'AlertDialog': 'cui_surface_state alert = {0}; cui_str title = {0}, description = {0}, confirm = {0}, cancel = {0}; cui_surface_options options = {0};',
         'Sheet': 'cui_surface_state sheet = {0}; float width = 600, height = 400; bool updates = false;',
         'Popover': 'cui_surface_state popover = {0}; cui_id trigger = 0; cui_str title = {0}, description = {0}; cui_surface_options options = {0};',
         'Tree': 'cui_tree_model *model = 0; cui_tree_state state = {0}; cui_id selection = 0; cui_tree_options options = {0};',

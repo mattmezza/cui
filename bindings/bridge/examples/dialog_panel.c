@@ -142,6 +142,7 @@ int main(int argc, char **argv) {
             [CUI_BRIDGE_DIALOG_FOOTER_V1 - 1] = {.fields = CUI_BRIDGE_DIALOG_SLOT_GAP_V1,
                                                  .gap = 12}}};
     require(cui_bridge_dialog_set_style_v1(app, s.dialog, sizeof paint, &paint));
+    require(cui_bridge_dialog_set_backdrop_v1(app, s.dialog, 1, 0x10203480));
 
     cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
                                         .schema_version = 1,

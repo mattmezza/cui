@@ -38,7 +38,8 @@ typedef struct {
     cui_id content, footer;
     cui_scroll_region_sizing_v1 content_sizing, body_sizing;
     float content_h, content_natural, footer_h;
-    uint32_t version;
+    uint16_t version;
+    bool reveal_focus;
 } cui_core_sl_region;
 typedef struct {
     cui_core_sl_region body[CUI_CORE_SL_BODY_MAX];
@@ -508,6 +509,59 @@ static uint64_t cui_core_sl_widths(Clay_Context *context) {
 }
 #include "cui_scroll_regions_internal.h"
 #include "cui_scrollbar_track_internal.h"
+/* Only reveal focus that entered this Body after the last completed frame.
+ * Use the current trial layout so relative positions reflect content changes.
+ * Inside a nested clip, reveal its visible part or its viewport when that
+ * descendant is fully clipped. The nested scroller retains its own offset. */
+static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p,
+                                    float offset, float maximum) {
+    cui_rect prior_focus;
+    if (p->body_h <= 0 || maximum <= 0 ||
+        !cui_core_new_focus_bounds(ui, p->record.viewport, &prior_focus))
+        return offset;
+    size_t content = cui_core_sl_node(ui, p->record.content);
+    for (size_t i = 0; i < ui->semantic_count; ++i) {
+        const cui_semantic *semantic = &ui->semantics[i];
+        if (semantic->id != ui->focus)
+            continue;
+        size_t target = cui_core_sl_node(ui, semantic->id);
+        if (target >= ui->node_count || target == content || !cui_core_focusable(semantic) ||
+            !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal) ||
+            !cui_core_sl_descendant(ui, target, content))
+            return offset;
+
+        Clay_ElementData bounds =
+            Clay_GetElementData((Clay_ElementId){.id = ui->nodes[target].clay_id});
+        Clay_ElementData body =
+            Clay_GetElementData((Clay_ElementId){.id = ui->nodes[content].clay_id});
+        if (!bounds.found || !body.found || bounds.boundingBox.height <= 0)
+            return offset;
+        float top = bounds.boundingBox.y;
+        float bottom = top + bounds.boundingBox.height;
+        for (size_t n = ui->nodes[target].parent; n != content; n = ui->nodes[n].parent) {
+            if (!ui->nodes[n].clip)
+                continue;
+            Clay_ElementData clip =
+                Clay_GetElementData((Clay_ElementId){.id = ui->nodes[n].clay_id});
+            if (!clip.found || clip.boundingBox.height <= 0)
+                return offset;
+            float upper = clip.boundingBox.y;
+            float lower = upper + clip.boundingBox.height;
+            if (bottom <= upper || top >= lower) {
+                top = upper;
+                bottom = lower;
+            } else {
+                top = fmaxf(top, upper);
+                bottom = fminf(bottom, lower);
+            }
+        }
+        top -= body.boundingBox.y;
+        bottom -= body.boundingBox.y;
+        float reveal = fminf(top, fmaxf(offset, bottom - p->body_h));
+        return fminf(maximum, fmaxf(0, reveal));
+    }
+    return offset;
+}
 static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
     Clay_RenderCommandArray trial = Clay_EndLayout(ui->dt);
     if (!ui->scroll_layout)
@@ -610,7 +664,9 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
         a->maximum = fmaxf(0, p->column_h - p->inner_h);
         b->maximum = fmaxf(0, natural - p->body_h);
         a->staged = p->outer_y = fminf(fmaxf(0, *a->destination), a->maximum);
-        b->staged = p->body_y = fminf(fmaxf(0, *b->destination), b->maximum);
+        float body_y = fminf(fmaxf(0, *b->destination), b->maximum);
+        b->staged = p->body_y =
+            v && v->reveal_focus ? cui_core_sl_body_reveal(ui, p, body_y, b->maximum) : body_y;
         if (!valid || !found_frame || !isfinite(p->column_h) || !isfinite(fixed))
             return cui_core_sl_abort(ui);
         cui_core_sl_fixed_height(panel, p->panel_h);

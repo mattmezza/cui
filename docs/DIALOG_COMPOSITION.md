@@ -115,10 +115,37 @@ invalid active floats fail validation. Base starts with neutral styles; Styled
 resolves theme values before explicit refinements. Supply the same theme to
 Styled compose and Styled actions.
 
+### Set the modal backdrop
+
+Dialog and AlertDialog share the backdrop style. Set
+`composition.refinement` to `&style.base` before submitting the frame.
+Base and Styled borrow the style during submission. Keep it with the
+composition descriptor for as long as Styled Root mounts the dialog.
+
+```c
+const cui_dialog_refinement_v2 style = {
+    .base = {.struct_size = sizeof style, .version = CUI_DIALOG_REFINEMENT_VERSION_2},
+    .fields = CUI_DIALOG_BACKDROP_COLOR_V2,
+    .backdrop = {16, 32, 52, 128},
+};
+composition.refinement = &style.base;
+```
+
+The backdrop covers the viewport behind the panel. Leave the field
+unset for the default dim, or set the alpha to zero for a transparent
+modal. Focus trapping and outside dismissal follow the dialog's policy
+at every opacity. A nested dialog paints its backdrop over the lower dialog.
+
+### Scroll the body
+
 Core layout record V2 is unrelated to draw ABI2/background negotiation. This
 route uses ordinary V1 drawing and real track/thumb nodes; it does not require
 another renderer ABI. Body scrolling keeps Footer fixed. Wheel scrolling
-remains available with hidden bars.
+remains available with hidden bars. After an adjacent displayed frame, Tab and
+Shift+Tab scroll Body to reveal a newly focused child. The Footer stays in
+place. The reveal uses current layout, including content changed in the
+same frame. Manual scrolling can still move a child with unchanged focus
+offscreen. Nested scrollers keep their own offset.
 
 ## Actions, timing and failure
 
@@ -478,8 +505,20 @@ style setter with size zero and NULL to restore theme layout and paint.
 Reset the POPUP target separately. Both settings survive ordinary close
 and reopen. Clearing composition discards both settings.
 
+Use `cui_bridge_dialog_set_backdrop_v1` on a configured Dialog or AlertDialog
+between steps. The color uses `0xRRGGBBAA`. Pass `use_custom = 0` to restore
+the default. The backdrop, panel style and shadow can be changed independently.
+The backdrop override survives close and reopen. Clearing composition releases it.
+
+```c
+require(cui_bridge_dialog_set_backdrop_v1(app, dialog, 1, 0x10203480));
+```
+
+The Python, JavaScript, TypeScript, Go and Rust builders currently use the default
+backdrop.
+
 The complete retained C example opens an editable settings modal. Escape,
-the icon and the backdrop keep unsaved preferences open and display a
+the icon and an outside press keep unsaved preferences open and display a
 message. Save and Discard use the queued outcome. Build it from a matching
 checkout. [Example source](../bindings/bridge/examples/dialog_panel.c)
 

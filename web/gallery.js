@@ -12,6 +12,7 @@ import {dropdownUsage} from "./modules/cui_dropdown_usage.js";
 import {controlShadowUsage} from "./modules/cui_control_shadow_usage.js";
 import {sliderUsage} from "./modules/slider_usage.js";
 import {hoverCardAnchors,hoverCardUsage,tooltipUsage} from "./modules/cui_hover_card_usage.js";
+import {dialogUsage} from "./modules/cui_dialog_usage.js";
 let shadowRenderer;
 const meshRenderer=createCuiMeshRenderer();
 let iconCatalog=null,apiIndex=null;
@@ -246,6 +247,13 @@ dialogLongBody.id='dialog-long-body';dialogLongBody.type='checkbox';
 dialogLongBody.addEventListener('change',requestFrame);
 dialogBodyControl.append(dialogLongBody,' Long body');
 $('surface-variant').after(dialogBodyControl);
+const dialogBackdrop=document.createElement('select');
+dialogBackdrop.id='dialog-backdrop';dialogBackdrop.hidden=true;
+dialogBackdrop.setAttribute('aria-label','Dialog backdrop');
+dialogBackdrop.append(new Option('Default backdrop','0'),new Option('Tinted backdrop','1'),
+ new Option('Clear backdrop','2'));
+dialogBackdrop.addEventListener('change',requestFrame);
+dialogBodyControl.after(dialogBackdrop);
 const sheetAppearance=document.createElement('select');
 sheetAppearance.id='sheet-appearance';sheetAppearance.hidden=true;
 sheetAppearance.setAttribute('aria-label','Sheet appearance');
@@ -1092,8 +1100,8 @@ cui_id caption = cui_id_from(ui, "files-caption");
 cui_table_caption(ui, caption, &theme, cui_string("Workspace file review queue"));
 cui_set_semantic_details(ui, caption, (cui_semantic_details){.parent = id});
 cui_table_end(ui); /* Table */`,
- Dialog:'if (cui_surface_begin(ui, &theme, &dialog, title,\n    description, options)) {\n    /* Compose arbitrary children. */\n    cui_surface_end(ui);\n}',
- AlertDialog:'cui_alert_dialog(ui, &theme, &alert, title,\n    description, confirm, cancel, options);',
+ Dialog:dialogUsage(false),
+ AlertDialog:dialogUsage(true),
  Sheet:sheetUsage(),
  Popover:'options.anchor = cui_bounds(ui, trigger);\nif (cui_surface_begin(ui, &theme, &popover, title,\n    description, options)) {\n    draw_profile(ui);\n    cui_surface_end(ui);\n}',
  Tree:`#include "cui/cui_choice.h"
@@ -1794,7 +1802,9 @@ function render(){
  const nonmodalSheet=sheetInput.value==='1',customSheetHeader=sheetHeader.value==='1';
  wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),Number(nonmodalSheet),Number(customSheetHeader));
  if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,nonmodalSheet,customSheetHeader);
- wasm.gallery_dialog_options(Number(dialogLongBody.checked));
+ const backdrop=Number(dialogBackdrop.value);
+ wasm.gallery_dialog_options(Number(dialogLongBody.checked),backdrop);
+ if(!dialogBackdrop.hidden)$('snippet').textContent=dialogUsage(selected.name==='AlertDialog',backdrop);
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
   if(input.id!=='popover-mode')input.disabled=$('popover-mode').value==='2'||($('popover-mode').value==='0'&&!['popover-trigger','popover-appearance','popover-dismissal'].includes(input.id));
@@ -2416,6 +2426,7 @@ function selectComponent(){
  sheetInput.hidden=selected.name!=='Sheet';sheetInput.value='0';
  sheetHeader.hidden=selected.name!=='Sheet';sheetHeader.value='0';
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
+ dialogBackdrop.hidden=!['Dialog','AlertDialog'].includes(selected.name);dialogBackdrop.value='0';
  popoverControls.hidden=selected.name!=='Popover';
  for(const [id,value] of [['mode','0'],['trigger','0'],['anchor','0'],['offset','8'],['rem','16'],['opacity','1']])$('popover-'+id).value=value;
  for(const id of ['custom-offset','edge','inert','modal'])$('popover-'+id).checked=false;

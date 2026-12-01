@@ -200,11 +200,31 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C and all five language builders can observe built-in close causes on the existing CLOSE. Broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C and all five language builders can observe built-in close causes on the existing CLOSE. The composed Body reveals newly focused children during keyboard navigation while the Footer stays fixed. Immediate and retained C support an inherited, tinted or clear backdrop without changing modal input. Broader host and language authoring, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "composed body reveals keyboard focus using the current layout",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_root_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Styled Root exercises Tab and Shift+Tab, preserved wheel offsets and a same-frame resize with a moving child. The independent Footer stays fixed."
+        },
+        {
+          "name": "composed modal backdrop styles",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dialog_composition_contracts.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/web/test_browser.py",
+            "bindings/bridge/examples/dialog_panel.c"
+          ],
+          "scope": "Base, Styled and retained C support default, tinted or clear backdrop paint while preserving modal focus and dismissal. Both gallery stories expose the option and compile their C usage. Language builder overrides remain open."
+        },
         {
           "name": "retained C panel and slot styling with conditional modal shadows",
           "status": "tested",
@@ -8274,11 +8294,31 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C and all five language builders can observe built-in close causes on the existing CLOSE. Broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C and all five language builders can observe built-in close causes on the existing CLOSE. The composed Body reveals newly focused children during keyboard navigation while the Footer stays fixed. Immediate and retained C support an inherited, tinted or clear backdrop without changing modal input. Broader host and language authoring, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "composed body reveals keyboard focus using the current layout",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_root_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Styled Root exercises Tab and Shift+Tab, preserved wheel offsets and a same-frame resize with a moving child. The independent Footer stays fixed."
+        },
+        {
+          "name": "composed modal backdrop styles",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dialog_composition_contracts.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/web/test_browser.py",
+            "bindings/bridge/examples/dialog_panel.c"
+          ],
+          "scope": "Base, Styled and retained C support default, tinted or clear backdrop paint while preserving modal focus and dismissal. Both gallery stories expose the option and compile their C usage. Language builder overrides remain open."
+        },
         {
           "name": "retained C panel and slot styling with conditional modal shadows",
           "status": "tested",

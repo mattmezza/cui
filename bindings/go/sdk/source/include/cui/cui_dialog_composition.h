@@ -53,6 +53,17 @@ typedef struct {
     cui_color background, border;
     float radius, padding, gap, border_width;
 } cui_dialog_refinement_v1;
+#define CUI_DIALOG_REFINEMENT_VERSION_2 2u
+enum { CUI_DIALOG_BACKDROP_COLOR_V2 = 1u };
+/* Set base.struct_size to sizeof(cui_dialog_refinement_v2), base.version to
+ * CUI_DIALOG_REFINEMENT_VERSION_2 and composition.refinement to &style.base.
+ * Unset fields inherit. Backdrop color covers the viewport behind a modal.
+ * Alpha zero hides that paint while keeping modal focus and dismissal. */
+typedef struct {
+    cui_dialog_refinement_v1 base;
+    uint32_t fields;
+    cui_color backdrop;
+} cui_dialog_refinement_v2;
 typedef struct {
     uint32_t struct_size, version, present, omit;
     cui_str name, description;

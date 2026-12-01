@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Composed Dialog and AlertDialog support tinted or clear backdrops in immediate
+  and retained C. Both gallery examples expose the setting and copyable C usage.
+
+- Composed Dialog and AlertDialog reveal controls when keyboard focus moves
+  to them in a scrolling Body. The Footer stays fixed, and ordinary wheel
+  scrolling still works while a child keeps focus.
+
 - Retained C DataTable body cells accept Menu and DropdownButton. Menu
   commands keep the cell's stable row key and the split primary stays
   independent. Moving a row or column closes its popup and discards stale input.

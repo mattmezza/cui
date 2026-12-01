@@ -47,7 +47,7 @@ typedef struct {
     cui_box panel;
     cui_dialog_slot_style_v1 slots[CUI_DIALOG_SLOT_COUNT];
     cui_scrollbar_style scrollbar;
-    cui_color thumb, track;
+    cui_color thumb, track, backdrop;
 } cui_dialog_resolved;
 struct cui_dialog_close_evidence;
 struct cui_dialog_close_observer;

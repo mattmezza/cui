@@ -149,8 +149,8 @@ static bool cui_core_sl_region_final(cui_context *ui, const cui_core_sl_region *
 static bool cui_core_sl_region_alias(cui_id a, cui_id b) {
     return a && b && (a == b || cui_core_folded(a) == cui_core_folded(b));
 }
-bool cui_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 *r, float *outer_y,
-                               float *body_y) {
+bool cui_core_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 *r,
+                                   float *outer_y, float *body_y, bool reveal_focus) {
     if (!cui_core_sl_begin(ui))
         return false;
     if (!r || r->base.struct_size != 144 || r->base.version != 2 ||
@@ -167,7 +167,8 @@ bool cui_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 
                                 .footer = r->footer,
                                 .content_sizing = r->content_sizing,
                                 .body_sizing = r->body_sizing,
-                                .version = 2};
+                                .version = 2,
+                                .reveal_focus = reveal_focus};
     cui_core_sl_body trial = {.record = base};
     cui_id ids[8];
     cui_core_sl_ids(&base, ids);
@@ -220,4 +221,8 @@ bool cui_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 
     state->bodies[index].record.version = 2; /* Independent marker prevents V1 downgrade. */
     regions->body[index] = value;
     return true;
+}
+bool cui_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 *r, float *outer_y,
+                              float *body_y) {
+    return cui_core_layout_scroll_body_v2(ui, r, outer_y, body_y, false);
 }

@@ -681,6 +681,59 @@ static void expect_title_style(cui_color color, float size) {
     assert(false);
 }
 
+static bool has_modal_backdrop(cui_color color) {
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && cmd->bounds.x == 0 && cmd->bounds.y == 0 &&
+            cmd->bounds.w == 720 && cmd->bounds.h == 480 &&
+            !memcmp(&cmd->color, &color, sizeof color))
+            return true;
+    }
+    return false;
+}
+static void test_modal_backdrop(cui_bridge_kind kind) {
+    const cui_color dim = {0, 0, 0, 100}, tint = {16, 27, 46, 120};
+    const uint32_t rgba = 0x101b2e78;
+    const uint32_t pointer = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
+    cui_bridge_app *app = create_app(0);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    cui_bridge_node button = make_node(app, root, CUI_BRIDGE_BUTTON, "Background action");
+    cui_bridge_node dialog = make_node(app, root, kind, "Preferences");
+    assert(cui_bridge_dialog_set_backdrop_v1(app, dialog, 1, rgba) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_dialog_config_v1 config = {
+        .flags = kind == CUI_BRIDGE_ALERT_DIALOG ? CUI_BRIDGE_ALERT_DIALOG_OUTSIDE_DISMISS_V1 : 0};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect underlay = bounds(app, button);
+    set_open(app, dialog, true);
+    assert(has_modal_backdrop(dim));
+    assert(cui_bridge_dialog_set_backdrop_v1(app, dialog, 1, rgba) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_set_backdrop_v1(app, dialog, 2, 0) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, 0, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(has_modal_backdrop(tint) && !has_modal_backdrop(dim));
+    expect_empty(app);
+
+    assert(cui_bridge_dialog_set_backdrop_v1(app, dialog, 1, rgba & ~255u) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!has_modal_backdrop(tint) && !has_modal_backdrop(dim) && is_open(app, dialog));
+    click_at(app, underlay.x + 2, underlay.y + 2);
+    close_notice(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_OUTSIDE_PRESS_V1,
+                 pointer, 0);
+    expect_empty(app);
+    assert(cui_bridge_dialog_set_backdrop_v1(app, dialog, 0, 0) == CUI_BRIDGE_OK);
+    set_open(app, dialog, true);
+    assert(has_modal_backdrop(dim));
+    set_open(app, dialog, false);
+    (void)expect_close(app, dialog, CUI_BRIDGE_SURFACE_CLOSED);
+    assert(cui_bridge_dialog_set_backdrop_v1(app, dialog, 1, rgba) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_configure_v1(app, dialog, 0, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    set_open(app, dialog, true);
+    assert(has_modal_backdrop(dim) && !has_modal_backdrop(tint));
+    cui_bridge_destroy(app);
+}
+
 static void test_modal_style(cui_bridge_kind kind) {
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "Workspace");
@@ -1198,4 +1251,6 @@ int main(void) {
     test_guarded_alert_capacity();
     test_modal_style(CUI_BRIDGE_DIALOG);
     test_modal_style(CUI_BRIDGE_ALERT_DIALOG);
+    test_modal_backdrop(CUI_BRIDGE_DIALOG);
+    test_modal_backdrop(CUI_BRIDGE_ALERT_DIALOG);
 }

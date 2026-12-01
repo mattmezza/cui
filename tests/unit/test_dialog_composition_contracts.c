@@ -106,7 +106,55 @@ static void no_input_phases(bool styled) {
     assert(dialog_semantic(&f, cui_surface_part_id(50, 6)));
     dialog_fixture_destroy(&f);
 }
+static unsigned backdrop_count(const dialog_fixture *f, cui_draw_list draw, cui_color color) {
+    unsigned count = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && cmd->bounds.x == 0 && cmd->bounds.y == 0 &&
+            cmd->bounds.w == f->width && cmd->bounds.h == f->height &&
+            !memcmp(&cmd->color, &color, sizeof color))
+            ++count;
+    }
+    return count;
+}
+static void backdrop_styles(bool styled) {
+    const cui_color dim = {0, 0, 0, 100}, tint = {16, 27, 46, 120};
+    dialog_fixture f;
+    dialog_fixture_init(&f, styled, NULL);
+    assert(backdrop_count(&f, dialog_fixture_frame(&f), dim) == 1);
+
+    cui_dialog_refinement_v2 style = {
+        .base = {.struct_size = sizeof style, .version = CUI_DIALOG_REFINEMENT_VERSION_2},
+        .fields = CUI_DIALOG_BACKDROP_COLOR_V2,
+        .backdrop = tint};
+    f.composition.refinement = &style.base;
+    cui_draw_list draw = dialog_fixture_frame(&f);
+    assert(backdrop_count(&f, draw, tint) == 1 && backdrop_count(&f, draw, dim) == 0);
+    assert(f.surface.overlay.open && f.surface.overlay.modal && f.closes == 0);
+    style.fields = 0;
+    assert(backdrop_count(&f, dialog_fixture_frame(&f), dim) == 1);
+    style.fields = 2;
+    assert(!cui_dialog_composition_valid_v1(&f.composition));
+    style.fields = CUI_DIALOG_BACKDROP_COLOR_V2;
+    style.base.struct_size = sizeof style.base;
+    assert(!cui_dialog_composition_valid_v1(&f.composition));
+    style.base.struct_size = sizeof style;
+    style.base.version = CUI_DIALOG_COMPOSITION_VERSION_1;
+    assert(!cui_dialog_composition_valid_v1(&f.composition));
+    style.base.version = CUI_DIALOG_REFINEMENT_VERSION_2;
+
+    style.backdrop.a = 0;
+    draw = dialog_fixture_frame(&f);
+    assert(backdrop_count(&f, draw, dim) == 0 && backdrop_count(&f, draw, tint) == 0);
+    assert(f.surface.overlay.open && f.surface.overlay.modal);
+    dialog_fixture_pointer(&f, 1);
+    dialog_fixture_frame(&f);
+    assert(!f.surface.overlay.open && f.closes == 1 && f.closed_reason == CUI_SURFACE_CANCELLED);
+    dialog_fixture_destroy(&f);
+}
 int main(void) {
+    backdrop_styles(false);
+    backdrop_styles(true);
     no_input_phases(false);
     no_input_phases(true);
     title_references(false);

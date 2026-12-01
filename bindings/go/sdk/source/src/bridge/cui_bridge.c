@@ -154,6 +154,8 @@ struct bridge_dialog_owned {
     cui_bridge_dialog_config_v1 config;
     cui_dialog_layout_v1 layout;
     cui_dialog_refinement_v1 style;
+    cui_color backdrop;
+    bool custom_backdrop;
 };
 struct bridge_text_view_owned {
     cui_text_view_state state;
@@ -7915,6 +7917,22 @@ cui_bridge_status cui_bridge_dialog_set_style_v1(cui_bridge_app *app, cui_bridge
     if (!cui_dialog_composition_valid_v1(&composition))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->dialog->style = refinement;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_dialog_set_backdrop_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    uint32_t use_custom, uint32_t rgba) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!node->dialog)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (use_custom > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    node->dialog->custom_backdrop = use_custom != 0;
+    node->dialog->backdrop = bridge_rgba_color(rgba);
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -18562,19 +18580,25 @@ static void bridge_render_composed_dialog(cui_bridge_app *app, cui_bridge_node_r
                                          .version = CUI_DIALOG_COMPOSITION_VERSION_1,
                                          .name = title,
                                          .description = detail};
-    cui_dialog_refinement_v1 refinement = node->dialog->style;
+    cui_dialog_refinement_v2 refinement = {.base = node->dialog->style};
     if (node->kind == CUI_BRIDGE_ALERT_DIALOG) {
         content.present |= 1u << CUI_DIALOG_FOOTER;
-        refinement.struct_size = sizeof refinement;
-        refinement.version = CUI_DIALOG_COMPOSITION_VERSION_1;
-        cui_dialog_slot_style_v1 *footer = &refinement.slots[CUI_DIALOG_FOOTER];
+        refinement.base.struct_size = sizeof refinement.base;
+        refinement.base.version = CUI_DIALOG_COMPOSITION_VERSION_1;
+        cui_dialog_slot_style_v1 *footer = &refinement.base.slots[CUI_DIALOG_FOOTER];
         if (!(footer->fields & CUI_DIALOG_STYLE_ALIGN_X)) {
             footer->fields |= CUI_DIALOG_STYLE_ALIGN_X;
             footer->align_x = CUI_ALIGN_CENTER;
         }
     }
-    if (refinement.version)
-        content.refinement = &refinement;
+    if (node->dialog->custom_backdrop) {
+        refinement.base.struct_size = sizeof refinement;
+        refinement.base.version = CUI_DIALOG_REFINEMENT_VERSION_2;
+        refinement.fields = CUI_DIALOG_BACKDROP_COLOR_V2;
+        refinement.backdrop = node->dialog->backdrop;
+    }
+    if (refinement.base.version)
+        content.refinement = &refinement.base;
     bridge_dialog_slot slots[CUI_DIALOG_SLOT_COUNT] = {0};
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
         uint32_t role = app->nodes[child].dialog_slot_role;

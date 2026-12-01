@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui_dialog_composition_private.h"
 #include "cui_dialog_internal.h"
+#include "../core/cui_scroll_focus_internal.h"
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
 _Static_assert(sizeof(cui_dialog_slot_style_v1) == 32, "dialog slot style ABI");
 _Static_assert(sizeof(cui_dialog_refinement_v1) == 232, "dialog refinement ABI");
+_Static_assert(sizeof(cui_dialog_refinement_v2) == 240, "dialog refinement V2 ABI");
 _Static_assert(sizeof(cui_dialog_sizing_v1) == 96, "dialog sizing ABI");
 #if UINTPTR_MAX == UINT64_MAX
 _Static_assert(sizeof(cui_dialog_slot) == 16, "dialog callback LP64 ABI");
@@ -70,7 +72,14 @@ bool cui_dialog_composition_valid_v1(const cui_dialog_composition_v1 *c) {
     const cui_dialog_refinement_v1 *r = c->refinement;
     if (!r)
         return true;
-    if (r->struct_size != sizeof *r || r->version != 1 || r->reserved || (r->panel_fields & ~63u))
+    if (r->struct_size == sizeof(cui_dialog_refinement_v2)) {
+        if (r->version != CUI_DIALOG_REFINEMENT_VERSION_2 ||
+            (((const cui_dialog_refinement_v2 *)r)->fields & ~CUI_DIALOG_BACKDROP_COLOR_V2))
+            return false;
+    } else if (r->struct_size != sizeof *r || r->version != CUI_DIALOG_COMPOSITION_VERSION_1) {
+        return false;
+    }
+    if (r->reserved || (r->panel_fields & ~63u))
         return false;
     if (((r->panel_fields & CUI_DIALOG_PANEL_RADIUS) && !cui_dialog_finite(r->radius, false)) ||
         ((r->panel_fields & CUI_DIALOG_PANEL_PADDING) && !cui_dialog_finite(r->padding, false)) ||
@@ -140,7 +149,8 @@ bool cui_dialog_resolve(const cui_theme *t, const cui_dialog_refinement_v1 *r,
     cui_dialog_resolved v = {.panel = {.padding = 16, .gap = 16},
                              .scrollbar = {.visibility = CUI_SCROLLBAR_VISIBLE},
                              .thumb = {100, 100, 100, 255},
-                             .track = {200, 200, 200, 255}};
+                             .track = {200, 200, 200, 255},
+                             .backdrop = {0, 0, 0, 100}};
     if (t) {
         v.panel.background = t->surface;
         v.panel.border = t->border;
@@ -191,6 +201,11 @@ bool cui_dialog_resolve(const cui_theme *t, const cui_dialog_refinement_v1 *r,
             v.panel.gap = r->gap;
         if (r->panel_fields & 32)
             v.panel.border_width = r->border_width;
+        if (r->version == CUI_DIALOG_REFINEMENT_VERSION_2) {
+            const cui_dialog_refinement_v2 *style = (const cui_dialog_refinement_v2 *)r;
+            if (style->fields & CUI_DIALOG_BACKDROP_COLOR_V2)
+                v.backdrop = style->backdrop;
+        }
     }
     *out = v;
     return true;
@@ -473,9 +488,9 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
     cui_scrollbar_style skin = o.scrollbar_style ? *o.scrollbar_style : r->scrollbar;
     skin.reduced_motion |= o.reduced_motion;
     int16_t layer = o.layer > 0 && o.layer < 32766 ? o.layer : 100;
-    if (s->overlay.modal) {
+    if (s->overlay.modal && r->backdrop.a) {
         cui_begin_portal(ui, s->overlay.id ^ UINT64_C(0x86a3e3d76bc1d909),
-                         (cui_box){.background = {0, 0, 0, 100}}, o.viewport, layer);
+                         (cui_box){.background = r->backdrop}, o.viewport, layer);
         cui_end_box(ui);
     }
     cui_begin_portal(ui, cui_dialog_part(&f, 16),
@@ -641,7 +656,8 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
         .footer = footer ? cui_dialog_part(&f, 12) : 0,
         .content_sizing = content ? z->content_sizing : (cui_scroll_region_sizing_v1){0},
         .body_sizing = body ? z->body_sizing : (cui_scroll_region_sizing_v1){0}};
-    bool ok = cui_layout_scroll_body_v2(ui, &record, &l->outer_y, &s->body_scroll);
+    bool ok = cui_core_layout_scroll_body_v2(ui, &record, &l->outer_y, &s->body_scroll,
+                                          body && body_input_ready);
     if (bar && ok) {
         float thickness = isfinite(skin.thickness) && skin.thickness > 0 ? skin.thickness : 10;
         cui_scrollbar_track_layout_v1 track = {

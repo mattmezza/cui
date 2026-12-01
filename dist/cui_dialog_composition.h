@@ -171,6 +171,18 @@ cui_interaction cui_base_dialog_action_v1(cui_context *, const cui_dialog_frame 
 /* src/base/cui_dialog_composition.c */
 /* SPDX-License-Identifier: MIT */
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_FOCUS_INTERNAL_H
+#define CUI_SCROLL_FOCUS_INTERNAL_H
+
+/* Use the last completed semantic layout. Returns untrimmed bounds when
+ * visible focus newly enters a live layout descendant of this viewport. */
+bool cui_core_new_focus_bounds(const cui_context *, cui_id viewport, cui_rect *);
+/* Composed bodies opt in without changing the public layout reducer. */
+bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_v2 *,
+                                    float *outer_y, float *body_y, bool reveal_focus);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_DIALOG_COMPOSITION_PRIVATE_H
 #define CUI_DIALOG_COMPOSITION_PRIVATE_H
 
@@ -258,18 +270,6 @@ bool cui_sheet_begin_observed(cui_context *, const cui_theme *, cui_surface_stat
 void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                cui_str, cui_str, cui_str, cui_surface_options,
                                cui_dialog_close_evidence *);
-#endif
-
-/* SPDX-License-Identifier: MIT */
-#ifndef CUI_SCROLL_FOCUS_INTERNAL_H
-#define CUI_SCROLL_FOCUS_INTERNAL_H
-
-/* Use the last completed semantic layout. Returns untrimmed bounds when
- * visible focus newly enters a live layout descendant of this viewport. */
-bool cui_core_new_focus_bounds(const cui_context *, cui_id viewport, cui_rect *);
-/* Composed bodies opt in without changing the public layout reducer. */
-bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_v2 *,
-                                    float *outer_y, float *body_y, bool reveal_focus);
 #endif
 
 #include <float.h>
@@ -927,7 +927,7 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
         .content_sizing = content ? z->content_sizing : (cui_scroll_region_sizing_v1){0},
         .body_sizing = body ? z->body_sizing : (cui_scroll_region_sizing_v1){0}};
     bool ok = cui_core_layout_scroll_body_v2(ui, &record, &l->outer_y, &s->body_scroll,
-                                          body && body_input_ready);
+                                             body && body_input_ready);
     if (bar && ok) {
         float thickness = isfinite(skin.thickness) && skin.thickness > 0 ? skin.thickness : 10;
         cui_scrollbar_track_layout_v1 track = {

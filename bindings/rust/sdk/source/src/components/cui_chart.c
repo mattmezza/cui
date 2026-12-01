@@ -852,8 +852,8 @@ bool cui_chart_tooltip_set_title(cui_chart_tooltip_builder *b, cui_str title) {
 bool cui_chart_tooltip_add_row(cui_chart_tooltip_builder *b, const cui_chart_tooltip_row *row) {
     if (!b)
         return false;
-    if (b->failed || !row || b->count == CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL || !chart_tooltip_string_valid(row->label) ||
-        !chart_tooltip_string_valid(row->value) ||
+    if (b->failed || !row || b->count == CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL ||
+        !chart_tooltip_string_valid(row->label) || !chart_tooltip_string_valid(row->value) ||
         row->label.length + row->value.length > sizeof b->bytes - b->used) {
         b->failed = true;
         return false;
@@ -1020,7 +1020,8 @@ static cui_size chart_tooltip_measure_paint(void *user, cui_str text, float font
 static bool chart_tooltip_measure(const cui_chart_tooltip_builder *b,
                                   chart_tooltip_measure_fn measure, void *user,
                                   chart_tooltip_layout *layout,
-                                  const cui_chart_tooltip_style *style, const cui_size *bare_extent) {
+                                  const cui_chart_tooltip_style *style,
+                                  const cui_size *bare_extent) {
     if (style) {
         bool bare = style->appearance == CUI_CHART_TOOLTIP_BARE;
         float pad = bare ? 0 : style->padding;

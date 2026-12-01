@@ -478,10 +478,10 @@ static void test_pinned_editors(void) {
         assert(cui_bridge_set_text(app, item, key) == CUI_BRIDGE_OK);
     }
     cui_bridge_node header, footer, compact;
-    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,
-                                             "header", &header) == CUI_BRIDGE_OK);
-    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1,
-                                             "footer", &footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1, "header",
+                                             &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1, "footer",
+                                             &footer) == CUI_BRIDGE_OK);
     assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1,
                                              "compact", &compact) == CUI_BRIDGE_OK);
     cui_bridge_node input = add(app, header, CUI_BRIDGE_INPUT, "Search all pages");
@@ -523,9 +523,8 @@ static void test_pinned_editors(void) {
     pinned_notice(app, input, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_TEXT, "report");
     key(app, CUI_BRIDGE_KEY_ENTER);
     step(app);
-    cui_bridge_notification_v1 submitted =
-        pinned_notice(app, input, CUI_BRIDGE_NOTIFY_SUBMIT, CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT,
-                      "report");
+    cui_bridge_notification_v1 submitted = pinned_notice(app, input, CUI_BRIDGE_NOTIFY_SUBMIT,
+                                                         CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT, "report");
     assert(submitted.payload.input_submit.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
 
     click(app, bounds(app, select));
@@ -609,9 +608,9 @@ static void test_pinned_editors(void) {
     assert(cui_bridge_node_bounds(app, combo, &unused) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_set_open(app, sidebar, 1) == CUI_BRIDGE_OK);
     step(app);
-    assert(!combo_popup->open && !cui_accessibility_action_supported(
-                                    app->ui, bridge_node(app, ferry)->id,
-                                    CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!combo_popup->open &&
+           !cui_accessibility_action_supported(app->ui, bridge_node(app, ferry)->id,
+                                               CUI_ACCESSIBILITY_ACTIVATE));
     char query_text[32];
     uint32_t bytes;
     assert(cui_bridge_get_text(app, combo, query_text, sizeof query_text, &bytes) == CUI_BRIDGE_OK);
@@ -630,8 +629,8 @@ static void test_pinned_choice_in_dialog(bool composed) {
     cui_bridge_node dialog = add(app, root, CUI_BRIDGE_DIALOG, "Workspace");
     cui_bridge_node body = dialog;
     if (composed) {
-        const cui_bridge_dialog_config_v1 config = {
-            .flags = CUI_BRIDGE_DIALOG_CENTERED_V1, .width = 320};
+        const cui_bridge_dialog_config_v1 config = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1,
+                                                    .width = 320};
         assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) ==
                CUI_BRIDGE_OK);
         assert(cui_bridge_dialog_slot_create_v1(app, dialog, CUI_BRIDGE_DIALOG_BODY_V1,
@@ -646,8 +645,8 @@ static void test_pinned_choice_in_dialog(bool composed) {
         assert(cui_bridge_set_text(app, route, key) == CUI_BRIDGE_OK);
     }
     cui_bridge_node header;
-    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,
-                                             "header", &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1, "header",
+                                             &header) == CUI_BRIDGE_OK);
     cui_bridge_node choice = add(app, header, CUI_BRIDGE_SELECT, "Workspace chooser");
     assert(cui_bridge_set_detail_text(app, choice, "Choose a workspace") == CUI_BRIDGE_OK);
     cui_bridge_node option = add(app, choice, CUI_BRIDGE_ITEM, "Harbor");

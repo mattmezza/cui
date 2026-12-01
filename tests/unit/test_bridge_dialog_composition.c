@@ -718,8 +718,8 @@ static void test_modal_backdrop(cui_bridge_kind kind) {
     step(app);
     assert(!has_modal_backdrop(tint) && !has_modal_backdrop(dim) && is_open(app, dialog));
     click_at(app, underlay.x + 2, underlay.y + 2);
-    close_notice(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_OUTSIDE_PRESS_V1,
-                 pointer, 0);
+    close_notice(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED,
+                 CUI_BRIDGE_DIALOG_CLOSE_OUTSIDE_PRESS_V1, pointer, 0);
     expect_empty(app);
     assert(cui_bridge_dialog_set_backdrop_v1(app, dialog, 0, 0) == CUI_BRIDGE_OK);
     set_open(app, dialog, true);
@@ -1224,7 +1224,7 @@ static void test_composed_choice_shadows(void) {
 }
 
 static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kind control,
-                                             bool animated) {
+                                            bool animated) {
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
     cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open preferences");
@@ -1236,7 +1236,7 @@ static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kin
         assert(cui_bridge_sheet_configure_v1(app, surface, sizeof config, &config) ==
                CUI_BRIDGE_OK);
         assert((animated ? cui_bridge_sheet_header_create_v1(app, surface, "Actions", &actions)
-                          : cui_bridge_sheet_footer_create_v1(app, surface, "Actions", &actions)) ==
+                         : cui_bridge_sheet_footer_create_v1(app, surface, "Actions", &actions)) ==
                CUI_BRIDGE_OK);
     } else if (kind == CUI_BRIDGE_POPOVER) {
         const cui_bridge_popover_config_v1 config = {.width = 300, .height = 245};
@@ -1314,16 +1314,16 @@ static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kin
 
 static void expect_picker_popup(cui_bridge_app *app, cui_bridge_node picker, bool open) {
     bool color = app->nodes[picker.slot].kind == CUI_BRIDGE_COLOR_PICKER;
-    const uint32_t mask = color ? CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1
-                                : CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
+    const uint32_t mask =
+        color ? CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1 : CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
     cui_bridge_notification_v1 event;
     uint32_t required;
     char text[16];
-    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text,
-                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
     assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE && same_node(event.node, picker));
-    uint32_t source = open ? CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1
-                           : CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1;
+    uint32_t source =
+        open ? CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 : CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1;
     if (color) {
         assert(event.payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP);
         cui_bridge_color_picker_popup_notice_v1 popup = event.payload.color_picker_popup;
@@ -1419,8 +1419,7 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
                 !memcmp(semantics[i].name.data, "#9E63F680", 9))
                 stale = semantics[i].id;
     } else {
-        stale = cui_calendar_day_id(cui_date_picker_calendar_id(node->id),
-                                    (cui_date){2026, 5, 11});
+        stale = cui_calendar_day_id(cui_date_picker_calendar_id(node->id), (cui_date){2026, 5, 11});
     }
     cui_rect old = cui_bounds(app->ui, stale);
     assert(stale && old.w > 0 && old.h > 0);
@@ -1478,8 +1477,7 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
     cui_bridge_destroy(app);
 }
 
-static void test_surface_closes_anchored_child(cui_bridge_kind parent_kind,
-                                               cui_bridge_kind kind) {
+static void test_surface_closes_anchored_child(cui_bridge_kind parent_kind, cui_bridge_kind kind) {
     const bool animated = parent_kind == CUI_BRIDGE_SHEET;
     cui_bridge_app *app = create_app(0);
     const cui_bridge_node root =
@@ -1520,13 +1518,16 @@ static void test_surface_closes_anchored_child(cui_bridge_kind parent_kind,
     if (popover) {
         const cui_bridge_popover_config_v1 config = {
             .flags = CUI_BRIDGE_POPOVER_FOCUS_CONTENT_V1 | CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1,
-            .width = 200, .height = 135};
-        assert(cui_bridge_popover_configure_v1(app, panel, sizeof config, &config) == CUI_BRIDGE_OK);
+            .width = 200,
+            .height = 135};
+        assert(cui_bridge_popover_configure_v1(app, panel, sizeof config, &config) ==
+               CUI_BRIDGE_OK);
     } else if (!tip) {
         const cui_bridge_hover_card_config_v1 config = {
             .flags = CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1 | CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
                      CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1 | CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1,
-            .width = 200, .height = 110};
+            .width = 200,
+            .height = 110};
         assert(cui_bridge_hover_card_configure_v1(app, panel, sizeof config, &config) ==
                CUI_BRIDGE_OK);
     }
@@ -1606,9 +1607,9 @@ static void test_surface_closes_anchored_child(cui_bridge_kind parent_kind,
         cui_bridge_notification_v1 notice;
         uint32_t required;
         char text[1];
-        assert(cui_bridge_poll_value_notification_v1(app, sizeof notice,
-                                                     CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &notice,
-                                                     text, sizeof text, &required) == CUI_BRIDGE_OK);
+        assert(cui_bridge_poll_value_notification_v1(
+                   app, sizeof notice, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &notice, text,
+                   sizeof text, &required) == CUI_BRIDGE_OK);
         assert(same_node(notice.node, panel) && notice.kind == CUI_BRIDGE_NOTIFY_REQUEST &&
                notice.payload.popover_dismiss.cause == CUI_BRIDGE_POPOVER_DISMISS_ESCAPE_V1 &&
                notice.payload.popover_dismiss.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);

@@ -4784,8 +4784,9 @@ cui_bridge_status cui_bridge_chart_set_axes_v1(cui_bridge_app *app, cui_bridge_n
     return CUI_BRIDGE_OK;
 }
 
-cui_bridge_status cui_bridge_chart_set_series_visibility_v1(
-    cui_bridge_app *app, cui_bridge_node handle, const cui_bridge_chart_series_visibility_v1 *config) {
+cui_bridge_status
+cui_bridge_chart_set_series_visibility_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                          const cui_bridge_chart_series_visibility_v1 *config) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
@@ -16783,11 +16784,10 @@ static cui_plot_sample bridge_plot_project_sample(const bridge_plot_projection *
     if (projection->bars)
         return bridge_plot_project_bar(projection, point, bar);
     cui_plot_sample mapped = {0};
-    mapped.defined =
-        bridge_plot_project_axis(&projection->x, projection->x_categories, point->x, true,
-                                 &mapped.x) &&
-        bridge_plot_project_axis(&projection->y, projection->y_categories, point->y1, true,
-                                 &mapped.y1);
+    mapped.defined = bridge_plot_project_axis(&projection->x, projection->x_categories, point->x,
+                                              true, &mapped.x) &&
+                     bridge_plot_project_axis(&projection->y, projection->y_categories, point->y1,
+                                              true, &mapped.y1);
     return mapped;
 }
 
@@ -17655,7 +17655,8 @@ static bool bridge_plot_hover_badge(cui_prepaint_writer *writer, const bridge_pl
 }
 
 static bool bridge_plot_hover_tooltip(cui_prepaint_writer *writer, const bridge_plot_hover_paint *p,
-                                      cui_rect clip, const cui_plot_sample *point, float x, float y) {
+                                      cui_rect clip, const cui_plot_sample *point, float x,
+                                      float y) {
     const bridge_plot_tooltip_owned *tooltip = p->tooltip;
     const cui_chart_tooltip_style *style = &tooltip->style;
     cui_chart_tooltip_style fallback;
@@ -17852,9 +17853,8 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
         bridge_plot_grid(app->ui, node->id ^ UINT64_C(0xa71f4567a56b0100), size, true, &x, grid);
     if (axes->y_flags & CUI_BRIDGE_PLOT_AXIS_GRID_V1)
         bridge_plot_grid(app->ui, node->id ^ UINT64_C(0x3845a6cd56f30100), size, false, &y, grid);
-    cui_plot_result result = owned->connected
-                                 ? bridge_plot_paint_connected(app, node, &projection, size)
-                                 : CUI_PLOT_OK;
+    cui_plot_result result =
+        owned->connected ? bridge_plot_paint_connected(app, node, &projection, size) : CUI_PLOT_OK;
     cui_plot_sample projected[BRIDGE_PLOT_POINT_LIMIT];
     cui_rect focus_bar = {0};
     const cui_color bar_fill = owned->bars.fill.a ? owned->bars.fill : app->theme.chart_2;

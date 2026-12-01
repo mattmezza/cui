@@ -100,8 +100,7 @@ static void build_workspace(workspace *view) {
     require(cui_bridge_set_gap(app, header, 8));
     view->workspace_name =
         child(app, header, CUI_BRIDGE_LABEL, "workspace-name", "Harbor Workspace");
-    view->workspace_picker =
-        child(app, header, CUI_BRIDGE_COMBOBOX, "Switch workspace", NULL);
+    view->workspace_picker = child(app, header, CUI_BRIDGE_COMBOBOX, "Switch workspace", NULL);
     require(cui_bridge_set_detail_text(app, view->workspace_picker, "Switch workspace"));
     require(cui_bridge_set_design_size(app, view->workspace_picker, CUI_BRIDGE_SIZE_SM));
     view->workspaces[0] = child(app, view->workspace_picker, CUI_BRIDGE_ITEM, "harbor", "Harbor");
@@ -183,8 +182,8 @@ static cui_bridge_status after_frame(void *user) {
     uint32_t required;
     cui_bridge_status status;
     while ((status = cui_bridge_poll_value_notification_v1(
-                view->app, sizeof notice, CUI_BRIDGE_VALUE_COMBOBOX_V1, &notice, text,
-                sizeof text, &required)) == CUI_BRIDGE_OK) {
+                view->app, sizeof notice, CUI_BRIDGE_VALUE_COMBOBOX_V1, &notice, text, sizeof text,
+                &required)) == CUI_BRIDGE_OK) {
         cui_bridge_event_ex event = notice.legacy;
         if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
             same_node(notice.node, view->workspace_picker)) {
@@ -194,8 +193,8 @@ static cui_bridge_status after_frame(void *user) {
             status = cui_bridge_set_text(view->app, view->workspace_name,
                                          ferry ? "Ferry Workspace" : "Harbor Workspace");
             if (status == CUI_BRIDGE_OK)
-                status = cui_bridge_set_selected(view->app, view->sidebar,
-                                                 view->pages[OVERVIEW_PAGE]);
+                status =
+                    cui_bridge_set_selected(view->app, view->sidebar, view->pages[OVERVIEW_PAGE]);
             if (status == CUI_BRIDGE_OK)
                 status = open_page(view, OVERVIEW_PAGE);
         } else if (same_node(event.node, view->toggle)) {

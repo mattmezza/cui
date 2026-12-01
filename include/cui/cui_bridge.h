@@ -3336,7 +3336,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_style_v1(cui_bridge_app *
  * (use rgba). Alpha zero hides its paint and preserves modal input and close
  * policy. Clearing composition discards the override. Panel and slot style
  * updates are independent. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_backdrop_v1(cui_bridge_app *, cui_bridge_node,
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_backdrop_v1(cui_bridge_app *,
+                                                                   cui_bridge_node,
                                                                    uint32_t use_custom,
                                                                    uint32_t rgba);
 /* Create one container per role on a configured owner. Header, Title,

@@ -513,8 +513,8 @@ static uint64_t cui_core_sl_widths(Clay_Context *context) {
  * Use the current trial layout so relative positions reflect content changes.
  * Inside a nested clip, reveal its visible part or its viewport when that
  * descendant is fully clipped. The nested scroller retains its own offset. */
-static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p,
-                                    float offset, float maximum) {
+static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p, float offset,
+                                     float maximum) {
     cui_rect prior_focus;
     if (p->body_h <= 0 || maximum <= 0 ||
         !cui_core_new_focus_bounds(ui, p->record.viewport, &prior_focus))

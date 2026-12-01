@@ -150,7 +150,7 @@ static bool cui_core_sl_region_alias(cui_id a, cui_id b) {
     return a && b && (a == b || cui_core_folded(a) == cui_core_folded(b));
 }
 bool cui_core_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 *r,
-                                   float *outer_y, float *body_y, bool reveal_focus) {
+                                    float *outer_y, float *body_y, bool reveal_focus) {
     if (!cui_core_sl_begin(ui))
         return false;
     if (!r || r->base.struct_size != 144 || r->base.version != 2 ||
@@ -223,6 +223,6 @@ bool cui_core_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layou
     return true;
 }
 bool cui_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 *r, float *outer_y,
-                              float *body_y) {
+                               float *body_y) {
     return cui_core_layout_scroll_body_v2(ui, r, outer_y, body_y, false);
 }

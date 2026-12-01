@@ -14258,7 +14258,7 @@ static bool cui_core_sl_region_alias(cui_id a, cui_id b) {
     return a && b && (a == b || cui_core_folded(a) == cui_core_folded(b));
 }
 bool cui_core_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 *r,
-                                   float *outer_y, float *body_y, bool reveal_focus) {
+                                    float *outer_y, float *body_y, bool reveal_focus) {
     if (!cui_core_sl_begin(ui))
         return false;
     if (!r || r->base.struct_size != 144 || r->base.version != 2 ||
@@ -14331,7 +14331,7 @@ bool cui_core_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layou
     return true;
 }
 bool cui_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 *r, float *outer_y,
-                              float *body_y) {
+                               float *body_y) {
     return cui_core_layout_scroll_body_v2(ui, r, outer_y, body_y, false);
 }
 
@@ -14551,8 +14551,8 @@ static void cui_core_sl_tracks_publish(cui_context *ui, cui_core_sl_state *state
  * Use the current trial layout so relative positions reflect content changes.
  * Inside a nested clip, reveal its visible part or its viewport when that
  * descendant is fully clipped. The nested scroller retains its own offset. */
-static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p,
-                                    float offset, float maximum) {
+static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p, float offset,
+                                     float maximum) {
     cui_rect prior_focus;
     if (p->body_h <= 0 || maximum <= 0 ||
         !cui_core_new_focus_bounds(ui, p->record.viewport, &prior_focus))

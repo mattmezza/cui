@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
+#include "../core/cui_scroll_focus_internal.h"
 #include "cui_dialog_composition_private.h"
 #include "cui_dialog_internal.h"
-#include "../core/cui_scroll_focus_internal.h"
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
@@ -657,7 +657,7 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
         .content_sizing = content ? z->content_sizing : (cui_scroll_region_sizing_v1){0},
         .body_sizing = body ? z->body_sizing : (cui_scroll_region_sizing_v1){0}};
     bool ok = cui_core_layout_scroll_body_v2(ui, &record, &l->outer_y, &s->body_scroll,
-                                          body && body_input_ready);
+                                             body && body_input_ready);
     if (bar && ok) {
         float thickness = isfinite(skin.thickness) && skin.thickness > 0 ? skin.thickness : 10;
         cui_scrollbar_track_layout_v1 track = {

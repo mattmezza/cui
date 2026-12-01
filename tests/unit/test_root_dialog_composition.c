@@ -375,12 +375,10 @@ static void test_parent_fill_height(void) {
 
 static void tab(cui_context *ui, bool reverse) {
     unsigned modifiers = reverse ? CUI_MOD_SHIFT : 0;
-    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
-                                           .key = CUI_KEY_TAB,
-                                           .modifiers = modifiers}));
-    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_UP,
-                                           .key = CUI_KEY_TAB,
-                                           .modifiers = modifiers}));
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_TAB, .modifiers = modifiers}));
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_KEY_UP, .key = CUI_KEY_TAB, .modifiers = modifiers}));
 }
 
 static bool body_contains(cui_context *ui, const root_fixture *f, cui_id id) {

@@ -1,0 +1,36 @@
+{
+  "compiled_source_revision": "40ceb7983071440a84ce7bda5eaa83670db7d00b",
+  "documentation_fix_revision": "0d3aae9715483c55b30f89dafbc16ac12b2e15b4",
+  "platform": "Linux, private Xvfb via scripts/test_local.py",
+  "build": {
+    "command": "cmake --build build --parallel 1",
+    "c_flags": ["-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Werror"],
+    "result": "passed after resuming Ninja from completed objects following SIGTERM"
+  },
+  "initial_run": {
+    "command": "python scripts/test_local.py --build-dir build -- --parallel 1",
+    "configured": 820,
+    "passed": 816,
+    "failed": ["component_usage_docs"],
+    "skipped": ["text_density", "typography_example_native", "bridge_components_sdl"],
+    "elapsed_seconds": 499.11,
+    "native_bundle_consumer": "passed"
+  },
+  "focused_rerun": {
+    "command": "python scripts/test_local.py --build-dir build -- -R '^(component_usage_docs|text_density|typography_example_native|bridge_components_sdl)$'",
+    "result": "all four passed",
+    "elapsed_seconds": 30.80,
+    "font_fixtures": {
+      "CUI_TEST_FONT": "third_party/inter/Inter-Regular.otf",
+      "CUI_TYPOGRAPHY_BODY": "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+      "CUI_TYPOGRAPHY_HEADING": "/usr/share/fonts/noto/NotoSerif-Regular.ttf",
+      "CUI_TYPOGRAPHY_HEADING_BOLD": "/usr/share/fonts/noto/NotoSerif-Bold.ttf",
+      "CUI_TYPOGRAPHY_BODY_ITALIC": "/usr/share/fonts/noto/NotoSans-Italic.ttf",
+      "CUI_TYPOGRAPHY_CODE": "/usr/share/fonts/Adwaita/AdwaitaMono-Regular.ttf",
+      "CUI_TEST_FONT_PATH": "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+      "CUI_TEST_FALLBACK_FONT_PATH": "/usr/share/fonts/Adwaita/AdwaitaMono-Regular.ttf"
+    },
+    "SDL_RENDER_DRIVER": "software"
+  },
+  "remaining": ["Hosted CI", "Exact revised site build and installed release artifacts", "Physical GPU and native input acceptance"]
+}

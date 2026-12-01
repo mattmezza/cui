@@ -88,8 +88,10 @@ def main():
                 # A nonmodal Sheet keeps the notice and the workspace interactive.
                 audit.tap(audit.target('Open root sheet', 1))
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(9)===1')
-                assert 'cui_root_sheet_open_composed_v1' in page.locator('#snippet').text_content()
+                assert 'cui_root_sheet_open_composed_v2' in page.locator('#snippet').text_content()
                 panel = audit.target('Root sheet')
+                assert page.get_by_role('dialog', name='Root sheet', exact=True).get_attribute(
+                    'aria-modal') == 'false'
                 guides = audit.target('Show layout guides')
                 footer = audit.target('Close root sheet', 1)
                 assert guides['f'][2] + guides['f'][4] <= footer['f'][2]
@@ -101,9 +103,29 @@ def main():
                     ?.getAttribute('aria-checked')==='true' ''')
                 audit.tap(action)
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(10)===2')
-                audit.tap(footer)
+                audit.tap(audit.target('Open activity sheet', 1))
+                page.wait_for_function('cuiGallery.exports.gallery_root_stats(13)===1')
+                assert page.get_by_role('dialog', name='Root sheet', exact=True).count() == 0
+                activity = audit.target('Activity sheet')
+                assert page.get_by_role('dialog', name='Activity sheet', exact=True).get_attribute(
+                    'aria-modal') == 'false'
+                assert activity['f'][2] > panel['f'][2]
+                action = audit.target('Review', 1)
+                assert action['f'][2] + action['f'][4] <= activity['f'][2], (action, activity)
+                audit.tap(audit.target('Show activity details'))
+                page.wait_for_function(
+                    """document.querySelector('#accessible [aria-label="Show activity details"]')
+                    ?.getAttribute('aria-checked')==='true' """)
+                audit.tap(audit.target('Return to workspace', 1))
+                page.wait_for_function(
+                    'cuiGallery.exports.gallery_root_stats(13)===0&&'
+                    'cuiGallery.exports.gallery_root_stats(9)===1')
+                assert audit.target('Show layout guides')['f'][6] == 1
+                audit.tap(audit.target('Close root sheet', 1))
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(9)===0')
+                assert audit.target('Open root sheet', 1)['f'][7] == 1
                 assert 'Layout guides on' in audit.texts()
+                assert 'cui_root_sheet_replace_composed_v2' in page.locator('#snippet').text_content()
 
                 close, _ = assert_notice_geometry(audit)
                 audit.tap(close)
@@ -112,7 +134,7 @@ def main():
                 assert 'cui_root_render_with_options' in page.locator('#snippet').text_content()
                 assert not audit.errors, audit.errors
                 page.close()
-                print(f'PASS: Root Dialog, Sheet and responsive notice touch at {width}px', flush=True)
+                print(f'PASS: Root Dialog, Sheet replacement, and responsive notice touch at {width}px', flush=True)
             browser.close()
     finally:
         server.shutdown()

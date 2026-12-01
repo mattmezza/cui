@@ -9523,7 +9523,17 @@
             "tests/web/test_root_notifications.py",
             "docs/ROOT.md"
           ],
-          "scope": "One borrowed styled C Sheet descriptor with fixed Header and Footer, modal, nonmodal or trapped-keyboard input and notification space based on the rendered panel. New composed registration waits for any current composed Sheet to finish closing."
+          "scope": "One borrowed styled C Sheet descriptor with fixed Header and Footer, modal, nonmodal or trapped-keyboard input and notification space based on the rendered panel. The open path waits for the current composed Sheet to finish closing."
+        },
+        {
+          "name": "replace a mounted composed Sheet in Styled Root",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_root.c",
+            "tests/web/test_root_notifications.py",
+            "docs/ROOT.md"
+          ],
+          "scope": "A distinct V2 descriptor replaces a previously mounted V1 or V2 Sheet in Root application content. Headless checks cover synchronous completion, old input cancellation, original opener restoration and distinct mounted bounds. The WASM example switches between two nonmodal panels. Retained builders and foreign languages have no Root replacement wrapper."
         },
         {
           "name": "responsive notifications and timed wake reporting",
@@ -9925,7 +9935,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Styled Root mounts a composed Sheet and reserves notification space from the visible panel. Immediate and retained C support pointer pass-through with trapped keyboard focus. Styled Root and the WASM gallery support this policy. The measured Body reveals newly focused controls. Direct replacement of a mounted composed Sheet and exact source defaults remain incomplete."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Styled Root mounts a composed Sheet and reserves notification space from the visible panel. Immediate and retained C support pointer pass-through with trapped keyboard focus. Styled Root and the WASM gallery support this policy. The measured Body reveals newly focused controls. Styled Root can replace a mounted composed Sheet while preserving its original opener. Exact source defaults, physical accessibility and focus during simultaneous reflow remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,

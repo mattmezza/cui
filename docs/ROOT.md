@@ -99,7 +99,8 @@ Request close with `cui_surface_request_close`. Existing decisions and close
 observers run through the Sheet, and `cui_surface_take_result` reads its result.
 Keep the descriptor fixed and its referenced storage live until the Root frame
 that observes completed close ends. Root keeps one Sheet slot, so wait for
-that frame before opening another Sheet with either API. The close observer is
+that frame before opening another Sheet with either open API. Use the replacement
+API below to switch panels in one frame. The close observer is
 installed at open, including for a direct close in an active frame before the
 first submission. Root releases the observer when it reclaims the registration.
 Disposing Root outside a frame releases the registration and observer without
@@ -108,6 +109,57 @@ is available in styled C.
 The gallery source demonstrates the inspector. The headless C fixture covers
 mounting, veto, exit and focus restoration. [Gallery source](../web/gallery.c)
 · [Headless fixture](../tests/unit/test_root.c)
+
+## Replace a mounted Sheet
+
+To switch directly from a workspace inspector to an activity panel, prepare a
+second `cui_root_composed_sheet_v2` with its own closed `cui_surface_state` and
+distinct Sheet ID. Give the app both descriptors and a place to store the
+requested panel.
+
+```c
+typedef struct {
+    cui_root *root;
+    cui_root_composed_sheet_v2 *requested_sheet;
+} workspace_sheet_navigation;
+
+/* When a Sheet Footer button activates, store the app-owned descriptor. */
+static void request_sheet(workspace_sheet_navigation *nav,
+                          cui_root_composed_sheet_v2 *next) {
+    nav->requested_sheet = next;
+}
+
+/* At the start of the next Root application-content callback. */
+static bool apply_sheet_request(cui_context *ui, workspace_sheet_navigation *nav) {
+    cui_root_composed_sheet_v2 *next = nav->requested_sheet;
+    nav->requested_sheet = NULL;
+    return next && cui_root_sheet_replace_composed_v2(nav->root, ui, next);
+}
+```
+
+Ask the host to render another frame after recording the request if it only
+renders on demand. Call the replacement before Root submits its facilities.
+The outgoing Sheet must have been mounted in an earlier frame. It can have
+been opened with V1 or V2. A rejected call keeps the registrations intact.
+
+The swap cancels undelivered input owned by the outgoing Sheet and preserves
+the original workspace opener for focus return. A modal or trapped-focus
+replacement can take focus on entry. The replacement uses its own entrance
+animation and Root measures notification space from the new panel. Independently
+registered Root dialogs keep their existing lifecycle.
+
+Root registers the replacement before synchronously calling the old close
+observer. An accepted close already animating completes with its accepted
+result. An undecided close request is retired with a completed `CLOSED` result.
+The application can read that result with `cui_surface_take_result`. Keep both
+descriptors and their referenced state alive through the handoff frame. Keep the
+replacement alive under the same rules as an ordinary open. Inside the close
+observer, update application data and record future intent. Recursive Root
+composition, changing or releasing either participating Sheet or Root,
+finishing the frame and destroying the context are outside the callback
+contract. The API is available in styled C. The live Root View example switches
+between two panels and returns focus to the workspace opener on close.
+[Gallery source](../web/gallery.c)
 
 ## Responsive notifications
 

@@ -116,6 +116,14 @@ typedef struct {
  * Sheet input policy with composition.input and keep it fixed while open. */
 bool cui_root_sheet_open_composed_v2(cui_root *, cui_context *, cui_root_composed_sheet_v2 *,
                                      cui_id trigger);
+/* Replace the previously mounted composed Sheet during Root application
+ * content, before either Sheet submits. Next must be closed with a distinct ID.
+ * Keep both descriptors and their storage alive through this frame. Root uses
+ * the original opener and the replacement's usual borrowing contract. The
+ * outgoing observer runs synchronously after the new registration is installed.
+ * Its result is CLOSED or the already accepted exit result. An invalid handoff
+ * leaves both lifetimes untouched. See ROOT.md for callback boundaries. */
+bool cui_root_sheet_replace_composed_v2(cui_root *, cui_context *, cui_root_composed_sheet_v2 *);
 bool cui_root_notification_push(cui_root *, cui_notification, double now_seconds);
 bool cui_root_set_copy_hook(cui_root *, cui_root_copy_fn, void *user);
 /* Base composition. Call during a frame; content and overlays each run once.

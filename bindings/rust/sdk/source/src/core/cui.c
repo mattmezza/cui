@@ -227,7 +227,7 @@ struct cui_context {
     cui_semantic *semantics, *previous;
     cui_str *semantic_text_values;
     unsigned *semantic_column_spans;
-    bool semantic_snapshot_ready, body_focus_revealed;
+    bool semantic_snapshot_ready, body_focus_revealed, frame_callback_borrowed;
     size_t semantic_count, previous_count;
     cui_core_hover_cache hover;
     uint32_t *box_ids;
@@ -432,6 +432,16 @@ static bool cui_core_mutation(cui_context *ui) {
         return false;
     }
     return true;
+}
+static bool cui_core_lifecycle_unborrowed(cui_context *ui) {
+    if (ui && ui->frame_callback_borrowed) {
+        cui_core_fail(ui, CUI_ERROR_LIFECYCLE);
+        return false;
+    }
+    return true;
+}
+void cui_core_borrow_frame_for_callback(cui_context *ui, bool borrowed) {
+    ui->frame_callback_borrowed = borrowed;
 }
 static bool cui_core_active(cui_context *ui) {
     if (!ui)
@@ -826,7 +836,7 @@ cui_context *cui_create(cui_config config) {
     return ui;
 }
 void cui_destroy(cui_context *ui) {
-    if (!cui_core_mutation(ui))
+    if (!cui_core_mutation(ui) || !cui_core_lifecycle_unborrowed(ui))
         return;
     if (!ui)
         return;
@@ -5453,7 +5463,7 @@ cui_core_commands_done:
                : (cui_draw_list){ui->commands, ui->count, ui->config.width, ui->config.height};
 }
 cui_draw_list cui_end_frame(cui_context *ui) {
-    if (!cui_core_active(ui))
+    if (!cui_core_lifecycle_unborrowed(ui) || !cui_core_active(ui))
         return (cui_draw_list){0};
     if (ui->frame_v2) {
         cui_core_fail(ui, CUI_ERROR_LIFECYCLE);
@@ -5462,7 +5472,7 @@ cui_draw_list cui_end_frame(cui_context *ui) {
     return cui_core_end_frame(ui);
 }
 bool cui_end_frame_v2(cui_context *ui, cui_draw_list_v2 *out) {
-    if (!cui_core_mutation(ui) || !ui)
+    if (!cui_core_mutation(ui) || !ui || !cui_core_lifecycle_unborrowed(ui))
         return false;
     if (!out) {
         cui_core_fail(ui, CUI_ERROR_INVALID_ACTION);
@@ -6012,19 +6022,7 @@ static bool cui_core_previous_scope_owns(const cui_context *ui, size_t scope, cu
     return false;
 }
 
-bool cui_discard_previous_scope_input(cui_context *ui, cui_id scope) {
-    if (!cui_frame_sequence(ui) || !scope || !ui->focus_depth || !cui_core_mutation(ui))
-        return false;
-    const cui_core_focus_scope *active = &ui->focus_scopes[ui->focus_stack[ui->focus_depth - 1]];
-    if (!active->active || active->id != scope)
-        return false;
-    size_t previous = 0;
-    while (previous < ui->previous_focus_scope_count &&
-           ui->previous_focus_scopes[previous].id != scope)
-        previous++;
-    if (previous == ui->previous_focus_scope_count || !ui->previous_focus_scopes[previous].active)
-        return false;
-
+static bool cui_core_discard_scope_input(cui_context *ui, size_t previous) {
     bool found = false;
     bool owns_routed_row =
         ui->virtual_capture.routed_row &&
@@ -6066,6 +6064,51 @@ bool cui_discard_previous_scope_input(cui_context *ui, cui_id scope) {
     if (pointer)
         cui_core_clear_capture(ui);
     return found || pointer;
+}
+
+static size_t cui_core_previous_scope(const cui_context *ui, cui_id scope) {
+    for (size_t i = 0; i < ui->previous_focus_scope_count; ++i)
+        if (ui->previous_focus_scopes[i].id == scope && ui->previous_focus_scopes[i].active)
+            return i;
+    return SIZE_MAX;
+}
+
+bool cui_discard_previous_scope_input(cui_context *ui, cui_id scope) {
+    if (!cui_frame_sequence(ui) || !scope || !ui->focus_depth || !cui_core_mutation(ui))
+        return false;
+    const cui_core_focus_scope *active = &ui->focus_scopes[ui->focus_stack[ui->focus_depth - 1]];
+    if (!active->active || active->id != scope)
+        return false;
+    size_t previous = cui_core_previous_scope(ui, scope);
+    return previous != SIZE_MAX && cui_core_discard_scope_input(ui, previous);
+}
+
+bool cui_core_replace_unsubmitted_scope(cui_context *ui, cui_id outgoing, cui_id incoming,
+                                        cui_id restore_focus) {
+    if (!outgoing || !incoming || outgoing == incoming || !cui_frame_sequence(ui) ||
+        !cui_frame_input_snapshot_ready(ui) || ui->frame_callback_borrowed ||
+        !cui_core_mutation(ui))
+        return false;
+    for (size_t i = 0; i < ui->focus_scope_count; ++i)
+        if (ui->focus_scopes[i].id == outgoing || ui->focus_scopes[i].id == incoming)
+            return false;
+    size_t previous = cui_core_previous_scope(ui, outgoing);
+    if (previous == SIZE_MAX || cui_core_previous_scope(ui, incoming) != SIZE_MAX)
+        return false;
+    (void)cui_core_discard_scope_input(ui, previous);
+    if (cui_core_previous_scope_owns(ui, previous, ui->composition_owner))
+        ui->composition_owner = 0;
+    bool owns_trap =
+        cui_core_scope_contains(ui->previous_focus_scopes, ui->previous_top_focus_trap, previous);
+    if (cui_core_previous_scope_owns(ui, previous, ui->focus) || (!ui->focus && owns_trap)) {
+        cui_core_set_focus(ui, 0);
+        if (restore_focus) {
+            cui_id leaving =
+                owns_trap ? ui->previous_focus_scopes[ui->previous_top_focus_trap].id : outgoing;
+            (void)cui_core_restore_after_trap(ui, leaving, restore_focus);
+        }
+    }
+    return true;
 }
 
 bool cui_pointer_scope_allowed(cui_context *ui, cui_id owned_scope) {

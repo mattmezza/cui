@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Styled Root can replace a mounted Sheet, complete the outgoing close and
+  preserve focus return to the original opener.
+
 - A scrolling Sheet brings newly focused body controls into view using
   the measured layout. The heading and footer stay fixed, and a user
   can scroll manually while the control keeps focus.

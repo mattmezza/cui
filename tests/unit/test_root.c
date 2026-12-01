@@ -612,6 +612,168 @@ static void test_root_trapped_sheet(void) {
     cui_destroy(ui);
 }
 
+enum { SWAP_TRIGGER = 350, SWAP_BACKGROUND, SWAP_ACTION };
+typedef struct {
+    cui_context *ui;
+    cui_root root;
+    cui_theme theme;
+    cui_surface_state outgoing, successor, other;
+    cui_root_composed_sheet_v2 incoming;
+    unsigned old_frames, new_frames, old_clicks, new_clicks, background_clicks, close_count;
+    bool attempt_after_sheet_begin, replace;
+    cui_surface_result completed;
+} root_sheet_swap;
+
+static void sheet_swap_old_body(cui_context *ui, void *user) {
+    root_sheet_swap *f = user;
+    f->old_frames++;
+    if (f->attempt_after_sheet_begin)
+        assert(!cui_root_sheet_replace_composed_v2(&f->root, ui, &f->incoming));
+    f->old_clicks += cui_button(ui, SWAP_ACTION, &f->theme, cui_string("Old action"), false);
+}
+static void sheet_swap_new_body(cui_context *ui, void *user) {
+    root_sheet_swap *f = user;
+    f->new_frames++;
+    f->new_clicks += cui_button(ui, SWAP_ACTION, &f->theme, cui_string("New action"), false);
+}
+static void sheet_swap_completed(void *user, cui_surface_result reason) {
+    root_sheet_swap *f = user;
+    assert(f->replace && f->close_count++ == 0);
+    assert(!f->outgoing.overlay.open && !f->outgoing.sheet_closing && !f->outgoing.on_close &&
+           !f->outgoing.close_user && f->outgoing.result == reason);
+    assert(f->root.sheet.surface == &f->successor && f->successor.overlay.open &&
+           f->successor.overlay.trigger == SWAP_TRIGGER && f->new_frames == 0);
+    f->completed = reason;
+
+    cui_root_composed_sheet_v2 other = f->incoming;
+    other.sheet.surface = &f->other;
+    assert(!cui_root_sheet_replace_composed_v2(&f->root, f->ui, &other));
+    assert(!cui_root_sheet_open_composed_v2(&f->root, f->ui, &other, SWAP_BACKGROUND));
+    assert(cui_end_frame(f->ui).count == 0 && cui_frame_is_submitting(f->ui));
+    assert(cui_last_error(f->ui) == CUI_ERROR_LIFECYCLE);
+    cui_clear_error(f->ui);
+    cui_destroy(f->ui);
+    assert(cui_last_error(f->ui) == CUI_ERROR_LIFECYCLE && cui_frame_is_submitting(f->ui));
+    cui_clear_error(f->ui);
+}
+static void sheet_swap_workspace(cui_context *ui, void *user) {
+    root_sheet_swap *f = user;
+    cui_button(ui, SWAP_TRIGGER, &f->theme, cui_string("Open preferences"), false);
+    f->background_clicks +=
+        cui_button(ui, SWAP_BACKGROUND, &f->theme, cui_string("Refresh workspace"), false);
+    if (!f->replace)
+        return;
+
+    cui_root_composed_sheet_v2 invalid = f->incoming;
+    invalid.composition.presentation.insets.left = -4;
+    assert(!cui_root_sheet_replace_composed_v2(&f->root, ui, &invalid));
+    cui_id incoming_id = f->successor.overlay.id;
+    f->successor.overlay.id = f->outgoing.overlay.id;
+    assert(!cui_root_sheet_replace_composed_v2(&f->root, ui, &f->incoming));
+    f->successor.overlay.id = incoming_id;
+    assert(f->root.sheet.surface == &f->outgoing && f->outgoing.overlay.open &&
+           !f->successor.overlay.open && f->close_count == 0);
+
+    assert(cui_root_sheet_replace_composed_v2(&f->root, ui, &f->incoming));
+    assert(f->close_count == 1 && f->root.sheet.surface == &f->successor && f->new_frames == 0);
+    cui_root_composed_sheet_v2 other = f->incoming;
+    other.sheet.surface = &f->other;
+    assert(!cui_root_sheet_replace_composed_v2(&f->root, ui, &other));
+    f->replace = false;
+}
+static void sheet_swap_frame(root_sheet_swap *f) {
+    assert(cui_begin_frame(f->ui, 640, 420, .08f));
+    assert(cui_root_render(f->ui, 500, &f->root, &f->theme, (cui_rect){0, 0, 640, 420}, NULL,
+                           sheet_swap_workspace, f, .5));
+    cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK);
+}
+static void test_sheet_replacement(bool during_exit) {
+    root_sheet_swap f = {.ui = cui_create((cui_config){.width = 640, .height = 420}),
+                         .theme = cui_theme_light()};
+    cui_context *ui = f.ui;
+    assert(ui && cui_root_init(&f.root, NULL, 0, NULL, NULL));
+    cui_surface_init(&f.outgoing, 730, CUI_SURFACE_SHEET);
+    cui_surface_init(&f.successor, 731, CUI_SURFACE_SHEET);
+    cui_surface_init(&f.other, 732, CUI_SURFACE_SHEET);
+    cui_root_surface entry = {.surface = &f.outgoing,
+                              .title = cui_string("Original inspector"),
+                              .options = {.width = 200,
+                                          .edge = CUI_SHEET_RIGHT,
+                                          .sheet_animation_seconds = during_exit ? .2f : 0,
+                                          .hide_close = true,
+                                          .no_sheet_resize = true,
+                                          .on_close = sheet_swap_completed,
+                                          .close_user = &f},
+                              .content = sheet_swap_old_body,
+                              .user = &f};
+    const cui_sheet_input_v1 new_input =
+        during_exit ? CUI_SHEET_INPUT_NONMODAL_V1 : CUI_SHEET_INPUT_TRAPPED_FOCUS_V1;
+    f.incoming = (cui_root_composed_sheet_v2){
+        .sheet = {.surface = &f.successor,
+                  .title = cui_string("Replacement inspector"),
+                  .options = {.height = 160,
+                              .edge = CUI_SHEET_BOTTOM,
+                              .hide_close = true,
+                              .no_sheet_resize = true},
+                  .content = sheet_swap_new_body,
+                  .user = &f},
+        .composition = {.input = new_input, .presentation.insets = {.bottom = 12}}};
+    sheet_swap_frame(&f);
+    cui_root_composed_sheet_v1 old_v1 = {.sheet = entry, .composition.nonmodal = true};
+    cui_root_composed_sheet_v2 old_v2 = {.sheet = entry,
+                                         .composition.input = CUI_SHEET_INPUT_TRAPPED_FOCUS_V1};
+    assert(during_exit ? cui_root_sheet_open_composed_v2(&f.root, ui, &old_v2, SWAP_TRIGGER)
+                       : cui_root_sheet_open_composed_v1(&f.root, ui, &old_v1, SWAP_TRIGGER));
+    assert(!cui_root_sheet_replace_composed_v2(&f.root, ui, &f.incoming));
+    for (unsigned i = 0; i < 4; ++i)
+        sheet_swap_frame(&f);
+    assert(f.old_frames == 4 && f.new_frames == 0 && f.outgoing.sheet_progress == 1);
+    f.attempt_after_sheet_begin = true;
+    cui_rect held = cui_bounds(ui, SWAP_ACTION);
+    assert(held.w > 0 && held.h > 0);
+    float x = held.x + held.w * .5f, y = held.y + held.h * .5f;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = x, .y = y}));
+    sheet_swap_frame(&f);
+    assert(cui_focused(ui) == SWAP_ACTION && f.old_clicks == 0);
+    f.attempt_after_sheet_begin = false;
+
+    const cui_surface_result reason = during_exit ? CUI_SURFACE_CANCELLED : CUI_SURFACE_CLOSED;
+    cui_surface_request_close(ui, &f.outgoing, CUI_SURFACE_CANCELLED);
+    if (during_exit) {
+        sheet_swap_frame(&f);
+        assert(f.outgoing.sheet_closing && f.close_count == 0 &&
+               f.outgoing.sheet_close_result == CUI_SURFACE_CANCELLED);
+    }
+    const unsigned old_frames = f.old_frames;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = x, .y = y}));
+    activate_root_test(ui, SWAP_ACTION);
+    activate_root_test(ui, SWAP_BACKGROUND);
+    f.replace = true;
+    sheet_swap_frame(&f);
+    assert(f.old_frames == old_frames && f.new_frames == 1 && f.old_clicks == 0 &&
+           f.new_clicks == 0 && f.background_clicks == 1 && f.completed == reason);
+    assert(!f.outgoing.pending_close && cui_surface_take_result(&f.outgoing) == reason &&
+           cui_surface_take_result(&f.outgoing) == CUI_SURFACE_NONE);
+    assert(cui_bounds(ui, f.outgoing.overlay.id).w == 0);
+    cui_rect panel = cui_bounds(ui, f.successor.overlay.id);
+    assert(panel.y == 248 && panel.h == 160 &&
+           cui_semantic_parent(ui, SWAP_ACTION) == cui_surface_part_id(f.successor.overlay.id, 6));
+    assert(cui_focused(ui) ==
+           (new_input == CUI_SHEET_INPUT_NONMODAL_V1 ? SWAP_TRIGGER : SWAP_ACTION));
+
+    if (new_input == CUI_SHEET_INPUT_NONMODAL_V1)
+        assert(cui_queue_accessibility_action(ui, SWAP_ACTION, CUI_ACCESSIBILITY_FOCUS));
+    activate_root_test(ui, SWAP_ACTION);
+    sheet_swap_frame(&f);
+    assert(cui_focused(ui) == SWAP_ACTION && f.new_clicks == 1);
+    cui_surface_request_close(ui, &f.successor, CUI_SURFACE_CLOSED);
+    sheet_swap_frame(&f);
+    assert(cui_focused(ui) == SWAP_TRIGGER && !f.root.sheet.surface && f.close_count == 1);
+    cui_root_dispose(&f.root);
+    cui_destroy(ui);
+}
+
 static const cui_semantic *root_control(cui_context *ui, const char *name) {
     size_t count;
     const cui_semantic *nodes = cui_semantics(ui, &count);
@@ -764,6 +926,8 @@ int main(void) {
     test_styled_facilities();
     test_root_composed_sheet();
     test_root_trapped_sheet();
+    test_sheet_replacement(false);
+    test_sheet_replacement(true);
     test_root_responsive_notifications();
 #endif
     return 0;

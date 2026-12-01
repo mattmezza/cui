@@ -872,11 +872,11 @@ static cui_root_plugin root_plugin_entries[1];
 static cui_root_plugin_instance root_plugin_instances[1];
 static cui_root root_view;
 static cui_root_surface root_dialog_slots[2];
-static cui_surface_state root_dialog_surface, root_sheet_surface;
+static cui_surface_state root_dialog_surface, root_sheet_surface, root_activity_surface;
 static cui_dialog_layout_v1 root_dialog_layout;
 static cui_notification_state root_notices;
 static cui_notification_entry root_notice_entries[4];
-static bool root_dialog_checked, root_inspector_guides;
+static bool root_dialog_checked, root_inspector_guides, root_activity_details, root_switch_sheet;
 static bool root_disabled;
 static unsigned root_notice_reviews;
 static void gallery_root_notice_review(void *user, cui_notification_id id) {
@@ -952,13 +952,26 @@ static void gallery_root_sheet_content(cui_context *context, void *user) {
     cui_checkbox(context, cui_id_from(context, "root-inspector-guides"), &current_theme,
                  cui_string("Show layout guides"), &root_inspector_guides, root_disabled);
 }
-static void gallery_root_sheet_footer(cui_context *context, void *user) {
+static void gallery_root_activity_content(cui_context *context, void *user) {
     (void)user;
+    root_counts.sheets++;
+    cui_checkbox(context, cui_id_from(context, "root-activity-details"), &current_theme,
+                 cui_string("Show activity details"), &root_activity_details, root_disabled);
+}
+static void gallery_root_sheet_footer(cui_context *context, void *user) {
+    cui_surface_state *sheet = user;
+    const char *switch_label =
+        sheet == &root_sheet_surface ? "Open activity sheet" : "Return to workspace";
+    if (cui_button(context, cui_id_from(context, "root-sheet-next"), &current_theme,
+                   cui_string(switch_label), root_disabled)) {
+        root_switch_sheet = true;
+        redraw = true;
+    }
     if (cui_button(context, cui_id_from(context, "root-sheet-close"), &current_theme,
                    cui_string("Close root sheet"), false))
-        cui_surface_close(context, &root_sheet_surface, CUI_SURFACE_CLOSED);
+        cui_surface_close(context, sheet, CUI_SURFACE_CLOSED);
 }
-static cui_root_composed_sheet_v1 root_sheet = {
+static cui_root_composed_sheet_v2 root_sheet = {
     .sheet = {.surface = &root_sheet_surface,
               .title = {"Root sheet", sizeof("Root sheet") - 1},
               .description = {"Inspect the workspace while it stays interactive.",
@@ -967,12 +980,29 @@ static cui_root_composed_sheet_v1 root_sheet = {
               .content = gallery_root_sheet_content},
     .composition = {.presentation.insets = {.bottom = 12, .left = 8, .right = 8},
                     .header = gallery_root_sheet_header,
-                    .nonmodal = true},
+                    .input = CUI_SHEET_INPUT_NONMODAL_V1},
     .footer = gallery_root_sheet_footer,
+    .footer_user = &root_sheet_surface,
+};
+static cui_root_composed_sheet_v2 root_activity = {
+    .sheet = {.surface = &root_activity_surface,
+              .title = {"Activity sheet", sizeof("Activity sheet") - 1},
+              .options = {.edge = CUI_SHEET_BOTTOM, .height = 148, .margin = 8},
+              .content = gallery_root_activity_content},
+    .composition = {.presentation.insets = {.bottom = 12, .left = 8, .right = 8},
+                    .input = CUI_SHEET_INPUT_NONMODAL_V1},
+    .footer = gallery_root_sheet_footer,
+    .footer_user = &root_activity_surface,
 };
 static void gallery_root_content(cui_context *context, void *user) {
     (void)user;
     root_counts.content++;
+    if (root_switch_sheet) {
+        root_switch_sheet = false;
+        cui_root_composed_sheet_v2 *next =
+            root_activity_surface.overlay.open ? &root_sheet : &root_activity;
+        (void)cui_root_sheet_replace_composed_v2(&root_view, context, next);
+    }
     cui_begin_box(context, cui_id_from(context, "root-app-content"),
                   (cui_box){.width = 260, .gap = 10});
     cui_label(context, &current_theme, cui_string("Application content renders once"));
@@ -981,7 +1011,7 @@ static void gallery_root_content(cui_context *context, void *user) {
         (void)cui_root_dialog_open_composed_v1(&root_view, context, &root_dialog, dialog);
     cui_id sheet = cui_id_from(context, "root-sheet-trigger");
     if (cui_button(context, sheet, &current_theme, cui_string("Open root sheet"), root_disabled))
-        (void)cui_root_sheet_open_composed_v1(&root_view, context, &root_sheet, sheet);
+        (void)cui_root_sheet_open_composed_v2(&root_view, context, &root_sheet, sheet);
     bool notices_full = root_notices.count == root_notices.capacity;
     if (cui_button(context, cui_id_from(context, "root-notify"), &current_theme,
                    cui_string("Notify workspace"), root_disabled || notices_full)) {
@@ -1009,10 +1039,11 @@ float gallery_root_stats(int field) {
            : field == 6  ? root_counts.sheets
            : field == 7  ? root_notices.count
            : field == 8  ? root_dialog_surface.overlay.open
-           : field == 9  ? root_sheet_surface.overlay.open
+           : field == 9  ? root_sheet_surface.overlay.open || root_activity_surface.overlay.open
            : field == 10 ? root_notice_reviews
            : field == 11 ? root_dialog_checked
            : field == 12 ? root_dialog_layout.completed[0].w
+           : field == 13 ? root_activity_surface.overlay.open
                          : 0;
 }
 enum { GALLERY_COMMAND_OPEN = 1 };
@@ -4327,6 +4358,7 @@ int gallery_init(void) {
     if (!cui_dialog_layout_init_v1(&root_dialog_layout, &root_dialog_surface))
         return 0;
     cui_surface_init(&root_sheet_surface, cui_id_from(ui, "root-sheet"), CUI_SURFACE_SHEET);
+    cui_surface_init(&root_activity_surface, cui_id_from(ui, "root-activity"), CUI_SURFACE_SHEET);
     cui_notification_settings root_notice_settings = cui_notification_settings_default();
     root_notice_settings.shadow_policy = CUI_NOTIFICATION_SHADOW_SOURCE;
     root_notice_settings.width = 280;
@@ -4780,6 +4812,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         popover_open = false;
         cui_overlay_close(ui, &root_dialog_surface.overlay);
         cui_overlay_close(ui, &root_sheet_surface.overlay);
+        cui_overlay_close(ui, &root_activity_surface.overlay);
+        root_switch_sheet = false;
         previous_story = story;
     }
     redraw = false;
@@ -9930,6 +9964,12 @@ float gallery_semantic(unsigned i, unsigned field) {
         return cui_accessibility_action_supported(ui, s->id, CUI_ACCESSIBILITY_FOCUS);
     case 39:
         return (float)cui_semantic_column_span_v1(ui, i);
+    case 40:
+        if (s->id == root_dialog_surface.overlay.id)
+            return root_dialog_surface.overlay.modal;
+        if (s->id == root_sheet_surface.overlay.id)
+            return root_sheet_surface.overlay.modal;
+        return s->id == root_activity_surface.overlay.id && root_activity_surface.overlay.modal;
     default:
         return 0;
     }
@@ -10240,6 +10280,7 @@ int gallery_keyboard_trapped(void) {
 int gallery_modal(void) {
     if (dialog_surface.overlay.open || nested_surface.overlay.open || card_dialog.overlay.open ||
         alert_dialog_surface.overlay.open ||
+        (root_dialog_surface.overlay.open && root_dialog_surface.overlay.modal) ||
         (sheet_surface.overlay.open && sheet_surface.overlay.modal))
         return 1;
     return (previous_story == 42 && color_popup.overlay.open) ||

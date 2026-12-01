@@ -241,6 +241,12 @@ void cui_surface_close_observed(cui_context *ui, cui_surface_state *s, cui_surfa
 void cui_surface_close(cui_context *ui, cui_surface_state *s, cui_surface_result result) {
     cui_surface_close_observed(ui, s, result, NULL, NULL);
 }
+cui_surface_result cui_sheet_finish_replacement(cui_context *ui, cui_surface_state *s) {
+    cui_surface_result result = s->sheet_closing ? s->sheet_close_result : CUI_SURFACE_CLOSED;
+    s->pending_close = CUI_SURFACE_NONE;
+    cui_surface_finish_close(ui, s, result, false, NULL, NULL);
+    return result;
+}
 void cui_surface_request_close(cui_context *ui, cui_surface_state *s, cui_surface_result result) {
     if (!ui || !s || !s->overlay.open || s->sheet_closing)
         return;

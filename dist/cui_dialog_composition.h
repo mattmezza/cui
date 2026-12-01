@@ -259,6 +259,8 @@ typedef struct {
 void cui_base_popover_sync_open(cui_context *, cui_surface_state *, cui_popover_control_v1);
 void cui_surface_close_observed(cui_context *, cui_surface_state *, cui_surface_result,
                                 cui_dialog_close_evidence *, const cui_dialog_close_evidence *);
+/* The caller takes the detached observer and retires the outgoing input. */
+cui_surface_result cui_sheet_finish_replacement(cui_context *, cui_surface_state *);
 bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options,
                                const cui_dialog_close_observer *);
 bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,

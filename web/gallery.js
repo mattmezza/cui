@@ -1404,7 +1404,7 @@ cui_video_player_with_audio(ui, id, &theme, &controls, confirmed_view,
    acknowledge success in the next view. Volume changes preserve mute. Keep decoded RGBA8 pixels
    unchanged until rendering completes; increment bitmap.revision on edits.
    The host decodes/schedules frames and rejects stale source/generation requests. */`,
- 'Root View':'cui_root_init(&root, plugins, 1, &registry, window);\ncui_root_bind_facilities(&root, dialogs, 2, &notifications);\n// On the trigger action, use caller-owned composed_dialog and layout storage.\ncui_root_dialog_open_composed_v1(&root, ui, &composed_dialog, trigger);\n// From the inspector trigger, mount a caller-owned Sheet descriptor.\ncui_root_sheet_open_composed_v1(&root, ui, &composed_sheet, sheet_trigger);\ncui_notification_advance advance = {0};\ncui_root_render_with_options(ui, id, &root, &theme, viewport, NULL, content, user, now,\n    (cui_root_render_options){.responsive_notifications = true, .notification_advance = &advance});\n// Schedule the next frame at advance.next_wake_seconds when nonzero.'
+ 'Root View':'cui_root_init(&root, plugins, 1, &registry, window);\ncui_root_bind_facilities(&root, dialogs, 2, &notifications);\n// On the trigger action, use caller-owned composed_dialog and layout storage.\ncui_root_dialog_open_composed_v1(&root, ui, &composed_dialog, trigger);\n// From the inspector trigger, mount a caller-owned Sheet descriptor.\ncui_root_sheet_open_composed_v2(&root, ui, &composed_sheet, sheet_trigger);\n// In Root application content, apply a switch requested by a Sheet action.\nif (switch_inspector)\n    cui_root_sheet_replace_composed_v2(&root, ui, &activity_sheet);\ncui_notification_advance advance = {0};\ncui_root_render_with_options(ui, id, &root, &theme, viewport, NULL, content, user, now,\n    (cui_root_render_options){.responsive_notifications = true, .notification_advance = &advance});\n// Schedule the next frame at advance.next_wake_seconds when nonzero.'
 };
 let wasm, catalog, documents, themes, selected, framePending=false, wakeTimer, lastTime=performance.now();
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -2211,7 +2211,8 @@ function syncSemantics(){
   if(role==='gridcell'||role==='columnheader'||role==='row'||role==='rowheader')el.setAttribute('aria-selected',String(Boolean(f(11))));
   if(role==='columnheader')el.setAttribute('aria-sort',f(8)===1?'ascending':f(8)===2?'descending':'none');
   if((role==='dialog'||role==='alertdialog')&&!trappedSheet){
-   const modal=selected.name==='Sheet'?Boolean(wasm.gallery_modal()):selected.name!=='Popover';
+   const modal=selected.name==='Root View'?Boolean(f(40)):
+     selected.name==='Sheet'?Boolean(wasm.gallery_modal()):selected.name!=='Popover';
    el.setAttribute('aria-modal',String(modal));
   }else el.removeAttribute('aria-modal');
   if(role==='textbox'){el.setAttribute('aria-readonly',String(Boolean(f(26))));el.setAttribute('aria-required',String(Boolean(f(27))));el.setAttribute('aria-invalid',String(Boolean(f(28))));el.setAttribute('aria-multiline',String(Boolean(f(29))));}

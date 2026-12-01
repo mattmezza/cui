@@ -117,6 +117,14 @@ typedef struct {
  * Sheet input policy with composition.input and keep it fixed while open. */
 bool cui_root_sheet_open_composed_v2(cui_root *, cui_context *, cui_root_composed_sheet_v2 *,
                                      cui_id trigger);
+/* Replace the previously mounted composed Sheet during Root application
+ * content, before either Sheet submits. Next must be closed with a distinct ID.
+ * Keep both descriptors and their storage alive through this frame. Root uses
+ * the original opener and the replacement's usual borrowing contract. The
+ * outgoing observer runs synchronously after the new registration is installed.
+ * Its result is CLOSED or the already accepted exit result. An invalid handoff
+ * leaves both lifetimes untouched. See ROOT.md for callback boundaries. */
+bool cui_root_sheet_replace_composed_v2(cui_root *, cui_context *, cui_root_composed_sheet_v2 *);
 bool cui_root_notification_push(cui_root *, cui_notification, double now_seconds);
 bool cui_root_set_copy_hook(cui_root *, cui_root_copy_fn, void *user);
 /* Base composition. Call during a frame; content and overlays each run once.
@@ -439,6 +447,65 @@ bool cui_base_root_render(cui_context *ui, cui_id id, cui_root *root, cui_rect v
 /* src/components/cui_root.c */
 /* SPDX-License-Identifier: MIT */
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_DIALOG_INTERNAL_H
+#define CUI_DIALOG_INTERNAL_H
+
+typedef enum {
+    CUI_DIALOG_CLOSE_CAUSE_NONE,
+    CUI_DIALOG_CLOSE_CAUSE_CONFIRM,
+    CUI_DIALOG_CLOSE_CAUSE_CANCEL,
+    CUI_DIALOG_CLOSE_CAUSE_ICON,
+    CUI_DIALOG_CLOSE_CAUSE_ESCAPE,
+    CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS,
+    CUI_DIALOG_CLOSE_CAUSE_REQUEST,
+    CUI_DIALOG_CLOSE_CAUSE_FOOTER
+} cui_dialog_close_cause;
+
+/* An optional stack-local output for a single retained submission. Event
+ * identity is relative to the frame that completed the close. */
+typedef struct cui_dialog_close_evidence {
+    cui_dialog_close_cause cause;
+    cui_surface_result result;
+    cui_event_type event_type;
+    size_t event_index;
+    bool has_event;
+} cui_dialog_close_evidence;
+
+/* Borrowed only during surface submission. */
+typedef struct cui_dialog_close_observer {
+    cui_dialog_close_evidence *completed;
+    bool (*decide)(void *, const cui_dialog_close_evidence *);
+    void *user;
+} cui_dialog_close_observer;
+
+typedef struct {
+    cui_popover_control_v1 policy;
+    cui_popover_control_result_v1 result;
+} cui_popover_control_submission;
+
+void cui_base_popover_sync_open(cui_context *, cui_surface_state *, cui_popover_control_v1);
+void cui_surface_close_observed(cui_context *, cui_surface_state *, cui_surface_result,
+                                cui_dialog_close_evidence *, const cui_dialog_close_evidence *);
+/* The caller takes the detached observer and retires the outgoing input. */
+cui_surface_result cui_sheet_finish_replacement(cui_context *, cui_surface_state *);
+bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options,
+                               const cui_dialog_close_observer *);
+bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,
+                                   cui_surface_options, cui_popover_outside_focus,
+                                   const cui_dialog_close_observer *,
+                                   cui_popover_control_submission *, cui_sheet_input_v1,
+                                   bool custom_header);
+bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
+                                cui_str, cui_surface_options, cui_dialog_close_evidence *);
+bool cui_sheet_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
+                              cui_str, cui_surface_options, cui_sheet_composition_v2,
+                              const cui_dialog_close_observer *);
+void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
+                               cui_str, cui_str, cui_str, cui_surface_options,
+                               cui_dialog_close_evidence *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_ROOT_INTERNAL_H
 #define CUI_ROOT_INTERNAL_H
 
@@ -448,6 +515,36 @@ bool cui_root_sheet_entry_valid(cui_root_surface);
 bool cui_root_sheet_is_composed(const cui_root_surface *);
 void cui_root_composed_sheet_v2_marker(cui_context *, void *);
 void cui_root_release_composed_sheet(cui_root *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_FOCUS_ENTRY_INTERNAL_H
+#define CUI_FOCUS_ENTRY_INTERNAL_H
+
+/* Trap keyboard focus while preserving the enclosing pointer policy. */
+bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
+/* Query host keyboard trapping from the last successful completed frame. */
+bool cui_core_keyboard_trapped(const cui_context *);
+/* Is the last published mixed keyboard trap this scope or its descendant? */
+bool cui_core_previous_trap_within(const cui_context *, cui_id scope);
+/* Restore an opener when its mixed scope closes before it submits again. */
+bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
+/* Select among the current scope's eligible Tab stops submitted at or after
+ * first_semantic. Run after submitting the content and before layout. */
+bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
+/* Remove current scope semantics without transferring focus. */
+bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
+/* Retire previously routed input before either of the two scopes submits. */
+bool cui_core_replace_unsubmitted_scope(cui_context *, cui_id outgoing, cui_id incoming,
+                                        cui_id restore_focus);
+/* Preserve the live frame and context while a synchronous observer borrows it. */
+void cui_core_borrow_frame_for_callback(cui_context *, bool borrowed);
+/* Retain Escape for the next input pass only when the open, nonmodal scope's
+ * own semantic has focus. A disabled policy passes Escape to the ancestor. */
+void cui_core_focus_scope_own_escape_when_focused(cui_context *, cui_id scope, bool enabled);
+/* Align a held legacy Space with locally ordered keyboard focus. A zero
+ * replacement disarms it. Pointer and key-release-policy state stay separate. */
+void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replacement);
 #endif
 
 
@@ -496,6 +593,25 @@ static cui_root_composed_sheet_v2 cui_root_read_composed_sheet(const cui_root_su
                                         .footer = sheet->footer,
                                         .footer_user = sheet->footer_user};
 }
+static bool cui_root_composed_sheet_valid(const cui_root_composed_sheet_v2 *sheet) {
+    return cui_root_sheet_entry_valid(sheet->sheet) && !sheet->sheet.surface->overlay.open &&
+           sheet->sheet.options.edge >= CUI_SHEET_LEFT &&
+           sheet->sheet.options.edge <= CUI_SHEET_BOTTOM &&
+           sheet->composition.input >= CUI_SHEET_INPUT_MODAL_V1 &&
+           sheet->composition.input <= CUI_SHEET_INPUT_TRAPPED_FOCUS_V1 &&
+           cui_sheet_style_valid_v1(sheet->composition.presentation.style) &&
+           cui_sheet_insets_valid_v1(sheet->composition.presentation.insets);
+}
+static void cui_root_mount_composed_sheet(cui_root *root, cui_context *ui, cui_root_surface entry,
+                                          const cui_root_composed_sheet_v2 *sheet, cui_id trigger) {
+    cui_surface_state *surface = sheet->sheet.surface;
+    entry.surface = surface;
+    root->sheet = entry;
+    surface->overlay.modal = sheet->composition.input == CUI_SHEET_INPUT_MODAL_V1;
+    surface->on_close = sheet->sheet.options.on_close;
+    surface->close_user = sheet->sheet.options.close_user;
+    cui_surface_open(ui, surface, trigger);
+}
 static bool cui_root_register_composed_sheet(cui_root *root, cui_context *ui,
                                              cui_root_surface entry, cui_id trigger) {
     if (!root || !root->initialized || !ui || !entry.user ||
@@ -503,20 +619,9 @@ static bool cui_root_register_composed_sheet(cui_root *root, cui_context *ui,
         (root->sheet.surface && root->sheet.surface->overlay.open))
         return false;
     cui_root_composed_sheet_v2 sheet = cui_root_read_composed_sheet(&entry);
-    if (!cui_root_sheet_entry_valid(sheet.sheet) || sheet.sheet.surface->overlay.open ||
-        sheet.sheet.options.edge < CUI_SHEET_LEFT || sheet.sheet.options.edge > CUI_SHEET_BOTTOM ||
-        sheet.composition.input < CUI_SHEET_INPUT_MODAL_V1 ||
-        sheet.composition.input > CUI_SHEET_INPUT_TRAPPED_FOCUS_V1 ||
-        !cui_sheet_style_valid_v1(sheet.composition.presentation.style) ||
-        !cui_sheet_insets_valid_v1(sheet.composition.presentation.insets))
+    if (!cui_root_composed_sheet_valid(&sheet))
         return false;
-    cui_surface_state *surface = sheet.sheet.surface;
-    entry.surface = surface;
-    root->sheet = entry;
-    surface->overlay.modal = sheet.composition.input == CUI_SHEET_INPUT_MODAL_V1;
-    surface->on_close = sheet.sheet.options.on_close;
-    surface->close_user = sheet.sheet.options.close_user;
-    cui_surface_open(ui, surface, trigger);
+    cui_root_mount_composed_sheet(root, ui, entry, &sheet, trigger);
     return true;
 }
 bool cui_root_sheet_open_composed_v1(cui_root *root, cui_context *ui,
@@ -528,6 +633,34 @@ bool cui_root_sheet_open_composed_v2(cui_root *root, cui_context *ui,
     return cui_root_register_composed_sheet(
         root, ui, (cui_root_surface){.content = cui_root_composed_sheet_v2_marker, .user = sheet},
         trigger);
+}
+
+bool cui_root_sheet_replace_composed_v2(cui_root *root, cui_context *ui,
+                                        cui_root_composed_sheet_v2 *next) {
+    if (!root || !root->initialized || !next || !cui_root_sheet_is_composed(&root->sheet) ||
+        !root->sheet.surface->overlay.open || !cui_root_composed_sheet_valid(next))
+        return false;
+    cui_surface_state *outgoing = root->sheet.surface;
+    cui_id trigger = outgoing->overlay.trigger;
+    cui_id restore = next->composition.input == CUI_SHEET_INPUT_NONMODAL_V1 ? trigger : 0;
+    if (!cui_core_replace_unsubmitted_scope(ui, outgoing->overlay.id,
+                                            next->sheet.surface->overlay.id, restore))
+        return false;
+    cui_surface_closed_fn close = outgoing->on_close;
+    void *user = outgoing->close_user;
+    cui_root_release_composed_sheet(root);
+    cui_surface_result result = cui_sheet_finish_replacement(ui, outgoing);
+    cui_root_mount_composed_sheet(
+        root, ui, (cui_root_surface){.content = cui_root_composed_sheet_v2_marker, .user = next},
+        next, trigger);
+    /* Preserve an absent original opener as well as an explicit one. */
+    next->sheet.surface->overlay.trigger = trigger;
+    if (close) {
+        cui_core_borrow_frame_for_callback(ui, true);
+        close(user, result);
+        cui_core_borrow_frame_for_callback(ui, false);
+    }
+    return true;
 }
 
 static void cui_root_reclaim_composed_dialogs(cui_root *root) {

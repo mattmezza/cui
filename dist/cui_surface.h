@@ -401,6 +401,11 @@ bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
 /* Remove current scope semantics without transferring focus. */
 bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
+/* Retire previously routed input before either of the two scopes submits. */
+bool cui_core_replace_unsubmitted_scope(cui_context *, cui_id outgoing, cui_id incoming,
+                                        cui_id restore_focus);
+/* Preserve the live frame and context while a synchronous observer borrows it. */
+void cui_core_borrow_frame_for_callback(cui_context *, bool borrowed);
 /* Retain Escape for the next input pass only when the open, nonmodal scope's
  * own semantic has focus. A disabled policy passes Escape to the ancestor. */
 void cui_core_focus_scope_own_escape_when_focused(cui_context *, cui_id scope, bool enabled);
@@ -465,6 +470,8 @@ typedef struct {
 void cui_base_popover_sync_open(cui_context *, cui_surface_state *, cui_popover_control_v1);
 void cui_surface_close_observed(cui_context *, cui_surface_state *, cui_surface_result,
                                 cui_dialog_close_evidence *, const cui_dialog_close_evidence *);
+/* The caller takes the detached observer and retires the outgoing input. */
+cui_surface_result cui_sheet_finish_replacement(cui_context *, cui_surface_state *);
 bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options,
                                const cui_dialog_close_observer *);
 bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,
@@ -719,6 +726,12 @@ void cui_surface_close_observed(cui_context *ui, cui_surface_state *s, cui_surfa
 }
 void cui_surface_close(cui_context *ui, cui_surface_state *s, cui_surface_result result) {
     cui_surface_close_observed(ui, s, result, NULL, NULL);
+}
+cui_surface_result cui_sheet_finish_replacement(cui_context *ui, cui_surface_state *s) {
+    cui_surface_result result = s->sheet_closing ? s->sheet_close_result : CUI_SURFACE_CLOSED;
+    s->pending_close = CUI_SURFACE_NONE;
+    cui_surface_finish_close(ui, s, result, false, NULL, NULL);
+    return result;
 }
 void cui_surface_request_close(cui_context *ui, cui_surface_state *s, cui_surface_result result) {
     if (!ui || !s || !s->overlay.open || s->sheet_closing)
@@ -1335,6 +1348,8 @@ typedef struct {
 void cui_base_popover_sync_open(cui_context *, cui_surface_state *, cui_popover_control_v1);
 void cui_surface_close_observed(cui_context *, cui_surface_state *, cui_surface_result,
                                 cui_dialog_close_evidence *, const cui_dialog_close_evidence *);
+/* The caller takes the detached observer and retires the outgoing input. */
+cui_surface_result cui_sheet_finish_replacement(cui_context *, cui_surface_state *);
 bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options,
                                const cui_dialog_close_observer *);
 bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,

@@ -3477,6 +3477,11 @@ bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
 /* Remove current scope semantics without transferring focus. */
 bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
+/* Retire previously routed input before either of the two scopes submits. */
+bool cui_core_replace_unsubmitted_scope(cui_context *, cui_id outgoing, cui_id incoming,
+                                        cui_id restore_focus);
+/* Preserve the live frame and context while a synchronous observer borrows it. */
+void cui_core_borrow_frame_for_callback(cui_context *, bool borrowed);
 /* Retain Escape for the next input pass only when the open, nonmodal scope's
  * own semantic has focus. A disabled policy passes Escape to the ancestor. */
 void cui_core_focus_scope_own_escape_when_focused(cui_context *, cui_id scope, bool enabled);

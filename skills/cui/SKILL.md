@@ -1384,6 +1384,10 @@ entry point still accepts its original descriptor. Keep descriptor storage
 live through the Root frame that observes close. The Sheet gallery demonstrates
 the trapped-focus inspector. See
 `docs/ROOT.md#mount-a-composed-sheet`.
+Use `cui_root_sheet_replace_composed_v2` from Root's next application-content
+pass to replace a mounted Sheet with a separate closed Sheet. This preserves
+the original opener and synchronously completes the old Sheet's close.
+See `docs/ROOT.md#replace-a-mounted-sheet`.
 Use `cui_root_dialog_open_composed_v1` for Root-managed six-slot Dialogs and
 AlertDialogs in styled C. Keep the borrowed descriptor and layout until Root
 observes closure and the frame ends. See

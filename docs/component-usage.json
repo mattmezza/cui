@@ -791,7 +791,7 @@
       ],
       "state_ownership": "Caller owns message data and slot content.",
       "interaction": "cui_message_render_fn composes slots; action controls inside slots supply events.",
-      "usage": "Submit body and slot options each frame. In retained C, create named slots with cui_bridge_message_slot_create_v1 and mount ordinary children for rich content and actions.",
+      "usage": "Submit body and slot options each frame. In retained C, create named slots with cui_bridge_message_slot_create_v1 and mount ordinary children for rich content and actions. Set typography on a containing box for built-in slot measurement and paint. Pass the current pane width each frame to wrap the body and move the footer together.",
       "docs": [
         "docs/MESSAGE.md",
         "docs/AVATAR_MESSAGE_EXAMPLES.md",

@@ -426,7 +426,7 @@ API: `cui_marker`. [Public header](../include/cui/cui_status.h); [guide](STATUS_
 
 **Interaction:** cui_message_render_fn composes slots; action controls inside slots supply events.
 
-**Usage:** Submit body and slot options each frame. In retained C, create named slots with cui_bridge_message_slot_create_v1 and mount ordinary children for rich content and actions.
+**Usage:** Submit body and slot options each frame. In retained C, create named slots with cui_bridge_message_slot_create_v1 and mount ordinary children for rich content and actions. Set typography on a containing box for built-in slot measurement and paint. Pass the current pane width each frame to wrap the body and move the footer together.
 
 API: `cui_message`, `cui_bridge_message_slot_create_v1`, `cui_bridge_message_set_style_v1`. [Immediate header](../include/cui/cui_message.h), [retained header](../include/cui/cui_bridge.h), [guide](MESSAGE.md).
 

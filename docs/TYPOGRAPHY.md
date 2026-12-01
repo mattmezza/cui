@@ -131,6 +131,11 @@ styles, and code uses the default monospace face. TextView retains natural
 glyph advances for selection and hit testing.
 [TextView reading pane](TEXT_VIEW.md#apply-typography-to-a-reading-pane)
 
+Message's built-in slots use the containing box's font and line height.
+Bubble sizing measures the same face that paints, and metadata and filled
+bubbles retain their semantic colors.
+[Conversation example](MESSAGE.md#share-typography-across-a-conversation)
+
 [Letter spacing](LETTER_SPACING.md) · [Gradient text](TEXT_GRADIENT.md)
 
 The Theme gallery's regular typography sample uses this scope on a Label.

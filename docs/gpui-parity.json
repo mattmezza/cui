@@ -2916,7 +2916,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Compact incoming/outgoing gallery examples use photo avatars and bounded bubbles. Immediate C composes Image, TextView and Attachment through callbacks. Retained C has four named slots. Its language builders currently expose text Messages. Inherited font weights, round image clipping and broader styling remain incomplete."
+        "Compact incoming/outgoing gallery examples use photo avatars and bounded bubbles. Immediate C composes Image, TextView and Attachment through callbacks. Retained C has four named slots. Its language builders currently expose text Messages. Built-in slots inherit box typography. Arbitrary slot renderers own their typography. Round image clipping and broader styling remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2940,6 +2940,16 @@
             "tests/web/test_avatar_message.py",
             "docs/AVATAR_MESSAGE_EXAMPLES.md"
           ]
+        },
+        {
+          "name": "scoped typography and responsive built-in slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_message.c",
+            "tests/unit/test_bridge_message.c",
+            "tests/web/test_avatar_message.py"
+          ],
+          "scope": "Immediate and retained C inherit face, size and line height for built-in slots. Immediate C and WASM verify wrapping and footer position at the current supplied width."
         },
         {
           "name": "metadata inset override and typed bubble inheritance",

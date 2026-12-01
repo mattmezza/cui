@@ -236,6 +236,35 @@ static void test_slots_and_events(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_scoped_message_typography(void) {
+    cui_bridge_app *app = create();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node message = add(app, root, CUI_BRIDGE_MESSAGE, "message", "Message");
+    assert(cui_bridge_set_detail_text(app, message, "Avery") == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+        .family = 7,
+        .font_size = 21,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .color_rgba = 0x345678ff};
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        assert(cui_bridge_set_text_defaults_v2(app, root, pass ? NULL : &type) == CUI_BRIDGE_OK);
+        step(app);
+        const cui_draw_command *body = text("Message"), *author = text("Avery");
+        assert(body && author);
+        assert(body->text_style.family == (pass ? 0 : 7));
+        assert(body->text_style.weight == (pass ? CUI_TEXT_WEIGHT_NORMAL : CUI_TEXT_WEIGHT_BOLD));
+        assert(author->text_style.family == body->text_style.family);
+        assert(pass ? body->font_size < 21 : body->font_size == 21 && author->font_size == 18);
+        assert(!memcmp(&body->color, &app->theme.on_primary, sizeof body->color));
+        assert(!memcmp(&author->color, &app->theme.muted, sizeof author->color));
+    }
+    cui_bridge_destroy(app);
+}
+
 static void test_mixed_capacity(void) {
     cui_bridge_app *app = create();
     const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
@@ -974,6 +1003,7 @@ static void test_jump_style(void) {
 
 int main(void) {
     test_slots_and_events();
+    test_scoped_message_typography();
     test_jump_style();
     test_mixed_capacity();
     test_row_anchor(true);

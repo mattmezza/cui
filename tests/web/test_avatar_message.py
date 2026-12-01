@@ -108,6 +108,37 @@ def run(a, directory):
         a.page.locator('#disabled').uncheck()
     a.case('Message','disabled footer actions reject touch updates',message_disabled)
 
+    def scoped_typography():
+        a.configure('message-large-type', True)
+        assert 'cui_set_text_defaults_v2' in a.page.locator('#snippet').inner_text()
+        painted = '''() => {
+            const e = cuiGallery.exports, d = new TextDecoder(), lines = [];
+            let right = 0;
+            for (let i = 0; i < e.gallery_count(); ++i) {
+                if (e.gallery_command(i, 0) !== 2 || e.gallery_command_family(i) !== 2 ||
+                    e.gallery_command(i, 11) !== 18) continue;
+                const text = d.decode(new Uint8Array(e.memory.buffer,
+                    e.gallery_command_text(i), e.gallery_command_length(i)));
+                if (text.startsWith('Looks good.')) break;
+                lines.push(text.trim());
+                right = Math.max(right, e.gallery_command(i, 1) + e.gallery_command(i, 3));
+            }
+            return {lines, right};
+        }'''
+        wide = a.page.evaluate(painted)
+        footer = a.target('Like message', 1)
+        assert wide['lines'] and ' '.join(wide['lines']) == 'Can you review the release notes?', wide
+        try:
+            a.page.locator('canvas').evaluate('(canvas) => {canvas.style.width="270px";cuiGallery.render()}')
+            narrow = a.page.evaluate(painted)
+            assert ' '.join(narrow['lines']) == 'Can you review the release notes?', narrow
+            assert len(narrow['lines']) > len(wide['lines']) and narrow['right'] <= 270, narrow
+            assert a.target('Like message', 1)['f'][2] > footer['f'][2]
+        finally:
+            a.page.locator('canvas').evaluate('(canvas) => {canvas.style.width="";cuiGallery.render()}')
+            a.configure('message-large-type', False)
+    a.case('Message','scoped serif text wraps on resize and moves the footer action',scoped_typography)
+
     def variants():
         a.page.reload();a.page.wait_for_function('window.cuiGallery && cuiGallery.renderedComponent');a.route('Message')
         a.configure('message-avatar',True)

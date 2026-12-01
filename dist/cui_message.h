@@ -53,6 +53,9 @@ typedef struct {
 cui_message_options cui_message_options_default(void);
 /* Pure composition validation/geometry. No theme implementation dependency. */
 bool cui_base_message(cui_message_options, cui_message_plan *);
+/* Built-in text uses box typography. Metadata keeps muted ink and its
+ * smaller scale, and a filled Bubble keeps its contrasting ink. Callbacks
+ * render synchronously with the resolved slot width, size and color. */
 bool cui_message(cui_context *, cui_id, const cui_theme *, cui_message_options);
 /* Pure slot identities, not presence queries. Zero root/invalid part/index
  * returns 0. Metadata slots may be omitted; custom renderers own descendants.
@@ -795,6 +798,7 @@ cui_base_message_scroller_events(cui_context *ui, cui_id id, cui_message_scrolle
 
 #include <float.h>
 #include <math.h>
+#include <string.h>
 #ifndef CUI_MESSAGE_PRIVATE_STATE_DEFINED
 #define CUI_MESSAGE_PRIVATE_STATE_DEFINED
 typedef struct {
@@ -825,6 +829,35 @@ struct cui_message_scroller_state {
 #endif
 /* Shared private Base derivation; no state copy or independent hash recipe. */
 cui_id cui_message_private_paint_id(cui_id, size_t);
+
+typedef struct {
+    float width;
+    bool fits_line;
+} cui_message_slot_layout;
+
+static cui_message_slot_layout
+cui_message_component_measure_slot(cui_context *ui, cui_message_slot slot, cui_message_style style,
+                                   cui_text_style face, float inset) {
+    if (slot.width > 0)
+        return (cui_message_slot_layout){.width = fminf(style.width, slot.width)};
+    if (slot.render)
+        return (cui_message_slot_layout){.width = style.width};
+    float intrinsic = cui_measure_text_ex(ui, slot.text, style.font_size, face).width + 2 * inset;
+    /* When full-line measurement fits, use that same shaping for layout. A
+     * separate sum of word widths can round up and wrap the last word. */
+    bool fits_line = slot.text.length && intrinsic <= style.width &&
+                     !memchr(slot.text.data, '\n', slot.text.length) &&
+                     !memchr(slot.text.data, '\r', slot.text.length);
+    return (cui_message_slot_layout){fminf(style.width, intrinsic), fits_line};
+}
+
+static void cui_message_component_text(cui_context *ui, cui_str text, cui_message_style style,
+                                       cui_text_defaults_v2 type, bool fits_line) {
+    if (fits_line)
+        cui_text_line(ui, text, style.font_size, style.color, type.line_height, type.style);
+    else
+        cui_text_ex(ui, text, style.font_size, style.color, type.line_height, type.style);
+}
 static void cui_message_component_space(cui_context *ui, cui_id id, float width, float height) {
     cui_begin_box(
         ui, id,
@@ -832,12 +865,11 @@ static void cui_message_component_space(cui_context *ui, cui_id id, float width,
     cui_end_box(ui);
 }
 static void cui_message_component_render_slot(cui_context *ui, cui_id id, cui_message_slot slot,
-                                              cui_message_style style, float inset, float gap) {
-    float width = slot.width > 0 ? slot.width
-                  : slot.render
-                      ? style.width
-                      : cui_measure_text(ui, slot.text, style.font_size).width + inset * 2;
-    width = fminf(style.width, width);
+                                              cui_message_style style, cui_text_defaults_v2 type,
+                                              float inset, float gap) {
+    const cui_message_slot_layout layout =
+        cui_message_component_measure_slot(ui, slot, style, type.style, inset);
+    float width = layout.width;
     cui_begin_box(ui, id,
                   (cui_box){.row = true,
                             .width = width,
@@ -857,14 +889,15 @@ static void cui_message_component_render_slot(cui_context *ui, cui_id id, cui_me
     if (slot.render)
         slot.render(ui, cui_message_private_paint_id(id, 2), slot.user, style);
     else if (slot.text.length)
-        cui_text(ui, slot.text, style.font_size, style.color);
+        cui_message_component_text(ui, slot.text, style, type, layout.fits_line);
     cui_end_box(ui);
     if (inset)
         cui_message_component_space(ui, cui_message_private_paint_id(id, 3), inset, 0);
     cui_end_box(ui);
 }
 static void cui_message_component_avatar(cui_context *ui, cui_id id, const cui_theme *t,
-                                         cui_message_slot slot, cui_message_alignment alignment) {
+                                         cui_message_slot slot, cui_message_style style,
+                                         cui_text_defaults_v2 type) {
     float width = fmaxf(32, slot.width);
     cui_begin_box(ui, id,
                   (cui_box){.width = width,
@@ -875,17 +908,22 @@ static void cui_message_component_avatar(cui_context *ui, cui_id id, const cui_t
                             .clip = true,
                             .radius = 100000,
                             .background = t->surface});
-    cui_message_style style = {width, t->font_size, t->text, alignment};
+    style.width = width;
     if (slot.render)
         slot.render(ui, cui_message_private_paint_id(id, 0), slot.user, style);
     else if (slot.text.length)
-        cui_text(ui, slot.text, t->font_size, t->text);
+        cui_text_ex(ui, slot.text, style.font_size, style.color, type.line_height, type.style);
     cui_end_box(ui);
 }
 bool cui_message(cui_context *ui, cui_id id, const cui_theme *t, cui_message_options o) {
     cui_message_plan p;
     if (!ui || !id || !t || !cui_base_message(o, &p))
         return false;
+    const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
+    const float font = type.font_size > 0 ? type.font_size : t->font_size;
+    const cui_color ink = type.fields & CUI_TEXT_DEFAULT_COLOR ? type.color : t->text;
+    const cui_message_style ordinary = {p.column_width, font, ink, o.alignment};
+    const cui_message_style metadata = {p.column_width, font * (12.f / 14), t->muted, o.alignment};
     cui_align align = o.alignment == CUI_MESSAGE_END ? CUI_ALIGN_END : CUI_ALIGN_START;
     cui_begin_box(ui, id, (cui_box){.width = o.width, .gap = o.stack_gap, .align_x = align});
     if (o.role != CUI_ROLE_NONE) {
@@ -899,45 +937,42 @@ bool cui_message(cui_context *ui, cui_id id, const cui_theme *t, cui_message_opt
                             .align_y = CUI_ALIGN_END,
                             .align_x = align});
     if (p.avatar && o.alignment == CUI_MESSAGE_START)
-        cui_message_component_avatar(ui, cui_message_private_paint_id(id, 1), t, o.avatar,
-                                     o.alignment);
+        cui_message_component_avatar(ui, cui_message_private_paint_id(id, 1), t, o.avatar, ordinary,
+                                     type);
     cui_begin_box(ui, cui_message_private_paint_id(id, 2),
                   (cui_box){.width = p.column_width, .gap = o.stack_gap, .align_x = align});
-    cui_message_style metadata = {p.column_width, t->font_size * (12.0f / 14), t->muted,
-                                  o.alignment};
     if (p.header)
         cui_message_component_render_slot(ui, cui_message_private_paint_id(id, 3), o.header,
-                                          metadata, p.header_inset ? 12 : 0, o.metadata_gap);
+                                          metadata, type, p.header_inset ? 12 : 0, o.metadata_gap);
     cui_begin_box(ui, cui_message_private_paint_id(id, 4),
                   (cui_box){.width = p.column_width, .gap = o.stack_gap, .align_x = align});
     for (size_t i = 0; i < o.body_count; i++) {
         const cui_message_body *body = &o.body[i];
         cui_id child = cui_message_private_paint_id(id, i + 20);
-        cui_message_style style = {p.column_width, t->font_size, t->text, o.alignment};
         if (body->typed_bubble) {
-            float width = body->slot.width > 0 ? fminf(body->slot.width, p.column_width)
-                          : body->slot.render
-                              ? p.column_width
-                              : fminf(p.column_width,
-                                      cui_measure_text(ui, body->slot.text, t->font_size).width +
-                                          (body->bubble == CUI_BUBBLE_GHOST ? 0 : 2 * t->padding));
+            float inset = body->bubble == CUI_BUBBLE_GHOST ? 0 : t->padding;
+            const cui_message_slot_layout layout =
+                cui_message_component_measure_slot(ui, body->slot, ordinary, type.style, inset);
+            float width = layout.width;
             cui_begin_bubble(ui, child, t, body->bubble, width);
-            style.width = fmaxf(0, width - (body->bubble == CUI_BUBBLE_GHOST ? 0 : 2 * t->padding));
-            style.color = body->bubble == CUI_BUBBLE_FILLED ? t->on_primary : t->text;
+            cui_message_style style = ordinary;
+            style.width = fmaxf(0, width - 2 * inset);
+            if (body->bubble == CUI_BUBBLE_FILLED)
+                style.color = t->on_primary;
             if (body->slot.render)
                 body->slot.render(ui, cui_message_private_paint_id(child, 0), body->slot.user,
                                   style);
             else if (body->slot.text.length)
-                cui_text(ui, body->slot.text, style.font_size, style.color);
+                cui_message_component_text(ui, body->slot.text, style, type, layout.fits_line);
             cui_end_bubble(ui);
         } else
-            cui_message_component_render_slot(ui, child, body->slot, style, 0, 0);
+            cui_message_component_render_slot(ui, child, body->slot, ordinary, type, 0, 0);
     }
     cui_end_box(ui);
     cui_end_box(ui);
     if (p.avatar && o.alignment == CUI_MESSAGE_END)
-        cui_message_component_avatar(ui, cui_message_private_paint_id(id, 1), t, o.avatar,
-                                     o.alignment);
+        cui_message_component_avatar(ui, cui_message_private_paint_id(id, 1), t, o.avatar, ordinary,
+                                     type);
     cui_end_box(ui);
     if (p.footer) {
         cui_begin_box(ui, cui_message_private_paint_id(id, 5),
@@ -946,7 +981,7 @@ bool cui_message(cui_context *ui, cui_id id, const cui_theme *t, cui_message_opt
             cui_message_component_space(ui, cui_message_private_paint_id(id, 6), p.footer_offset,
                                         0);
         cui_message_component_render_slot(ui, cui_message_private_paint_id(id, 7), o.footer,
-                                          metadata, p.footer_inset ? 12 : 0, o.metadata_gap);
+                                          metadata, type, p.footer_inset ? 12 : 0, o.metadata_gap);
         if (p.avatar && o.alignment == CUI_MESSAGE_END)
             cui_message_component_space(ui, cui_message_private_paint_id(id, 6), p.footer_offset,
                                         0);

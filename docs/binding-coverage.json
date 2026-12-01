@@ -385,7 +385,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Named Avatar, Header, Body and Footer slots and the versioned Message style are available in retained C. The language builders expose text-based Message content."
+        "Named Avatar, Header, Body and Footer slots and the versioned Message style are available in retained C. The language builders expose text-based Message content.",
+        "The retained C ancestor typography setter applies to built-in Message slots. There is no Message-specific typography setter in the language builders."
       ]
     },
     {

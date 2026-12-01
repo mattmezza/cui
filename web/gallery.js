@@ -1880,7 +1880,7 @@ function render(){
  wasm.gallery_control_options(Number($('control-size').value),Number($('choice-required').checked),Number($('choice-invalid').checked),Number($('choice-skip-tab').checked),Number($('switch-side').checked),Number($('switch-color').checked),Number($('toggle-variant').value),Number($('toggle-segmented').checked),Number($('toggle-selection').value),Number(controlShadowsEnabled()),Number($('radio-tab-order').checked),Number($('radio-styled-cards').checked),Number($('radio-mode').value),Number($('radio-accept').checked));
  wasm.gallery_avatar_options(Number($('avatar-source').value),Number($('avatar-palette').checked),Number($('avatar-hue').value),Number($('avatar-placeholder').value),Number($('avatar-rem').value));
  if(selected.name==='Badge')wasm.gallery_badge_options(Number(badgeLayout.value));
- wasm.gallery_message_options(Number($('message-alignment').value),Number($('message-variant').value),Number($('message-inset').value),Number($('message-avatar').checked),Number($('message-scrollbar').checked));
+ wasm.gallery_message_options(Number($('message-alignment').value),Number($('message-variant').value),Number($('message-inset').value),Number($('message-avatar').checked),Number($('message-scrollbar').checked),Number($('message-large-type').checked));
  $('dropdown-shadow').disabled=$('dropdown-paint').value==='0'||$('dropdown-variant').value!=='11';
  wasm.gallery_dropdown_metadata_options(...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
  wasm.gallery_dropdown_style_options(Number($('dropdown-paint').value),Number($('dropdown-shadow').checked));
@@ -2077,6 +2077,7 @@ function render(){
  }
  if(selected.name==='Input Group'&&$('group-mode').value==='5')$('snippet').textContent='__CUI_INPUT_GROUP_TYPOGRAPHY__';
  if(selected.name==='Command')$('snippet').textContent=$('command-surface-style').checked?'__CUI_COMMAND_SURFACE__':$('command-large-text').checked?'__CUI_COMMAND_TEXT_DEFAULTS__':$('command-details').checked?'__CUI_COMMAND_PANES__':$('command-modal').checked?'__CUI_COMMAND_OWNER__':snippets.Command;
+ if(selected.name==='Message')$('snippet').textContent=$('message-large-type').checked?'__CUI_MESSAGE_TYPOGRAPHY__':snippets.Message;
  if(selected.name==='TextView')$('snippet').textContent=$('text-view-reading-type').checked?'__CUI_TEXT_VIEW_READING_PANE__':snippets.TextView;
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);
@@ -2470,7 +2471,7 @@ function selectComponent(){
  $('disclosure-multiple-control').hidden=selected.name!=='Accordion';$('disclosure-multiple').checked=false;
  for(const id of ['avatar-source','avatar-palette-control','avatar-hue','avatar-placeholder','avatar-rem'])$(id).hidden=selected.name!=='Avatar';
  $('avatar-source').value='1';$('avatar-palette').checked=true;$('avatar-hue').value='-1';$('avatar-placeholder').value='0';$('avatar-rem').value='16';
- for(const id of ['message-alignment','message-variant','message-inset','message-avatar-control'])$(id).hidden=selected.name!=='Message';
+ for(const id of ['message-alignment','message-variant','message-inset','message-avatar-control','message-large-type-control'])$(id).hidden=selected.name!=='Message';
  $('checkbox-state').hidden=selected.name!=='Checkbox';
  for(const id of ['settings-size','settings-variant','settings-example'])$(id).hidden=selected.name!=='Settings';
  $('settings-reveal-workspace').hidden=selected.name!=='Settings'||$('settings-example').value!=='1';
@@ -2537,7 +2538,7 @@ function selectComponent(){
  textareaLayout.value='0';
  $('textarea-rows').value='4';$('textarea-grow').checked=false;$('textarea-readonly').checked=false;$('textarea-nowrap').checked=false;
  $('message-scrollbar-control').hidden=selected.name!=='MessageScroller';
- $('message-alignment').value='0';$('message-variant').value='1';$('message-inset').value='0';$('message-avatar').checked=true;$('message-scrollbar').checked=true;
+ $('message-alignment').value='0';$('message-variant').value='1';$('message-inset').value='0';$('message-avatar').checked=true;$('message-scrollbar').checked=true;$('message-large-type').checked=false;
  for(const id of ['dropdown-names','dropdown-order','dropdown-skip','dropdown-toggle','dropdown-paint','dropdown-shadow-control','dropdown-variant','dropdown-size','dropdown-halves','dropdown-action','dropdown-anchor','dropdown-outline-control','dropdown-selected-control'])$(id).hidden=selected.name!=='DropdownButton';
  for(const k of ['names','order','skip','toggle'])$('dropdown-'+k).value='0';
  $('dropdown-paint').value='1';$('dropdown-shadow').checked=false;
@@ -2931,7 +2932,7 @@ $('selection-mode').addEventListener('change',requestFrame);
 $('menu-kind').addEventListener('change',requestFrame);
 $('input-mode').addEventListener('change',requestFrame);
 for(const id of ['time-field-tab-mode','pagination-mode','pagination-visible-pages','pagination-language','rating-shape','rating-half','rating-preview'])$(id).addEventListener('change',requestFrame);
-for(const id of ['avatar-source','avatar-palette','avatar-hue','avatar-placeholder','avatar-rem','message-alignment','message-variant','message-inset','message-avatar','message-scrollbar','dropdown-names','dropdown-order','dropdown-skip','dropdown-toggle','dropdown-paint','dropdown-shadow','dropdown-variant','dropdown-size','dropdown-halves','dropdown-action','dropdown-anchor','dropdown-outline','dropdown-selected','tabs-mode','tabs-size','tabs-variant','tabs-manual','tabs-reorder','progress-shape','progress-mode','shimmer-mode','disclosure-mode','disclosure-multiple','notification-anchor','notification-kind','notification-autohide','tag-variant','tag-color','tag-outline','tag-pill','marker-variant','marker-loading','marker-alignment','marker-icon'])$(id).addEventListener('change',requestFrame);
+for(const id of ['avatar-source','avatar-palette','avatar-hue','avatar-placeholder','avatar-rem','message-alignment','message-variant','message-inset','message-avatar','message-scrollbar','message-large-type','dropdown-names','dropdown-order','dropdown-skip','dropdown-toggle','dropdown-paint','dropdown-shadow','dropdown-variant','dropdown-size','dropdown-halves','dropdown-action','dropdown-anchor','dropdown-outline','dropdown-selected','tabs-mode','tabs-size','tabs-variant','tabs-manual','tabs-reorder','progress-shape','progress-mode','shimmer-mode','disclosure-mode','disclosure-multiple','notification-anchor','notification-kind','notification-autohide','tag-variant','tag-color','tag-outline','tag-pill','marker-variant','marker-loading','marker-alignment','marker-icon'])$(id).addEventListener('change',requestFrame);
 $('otp-groups').addEventListener('change',requestFrame);
 $('otp-mask').addEventListener('change',requestFrame);
 $('group-mode').addEventListener('change',requestFrame);

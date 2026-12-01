@@ -52,6 +52,9 @@ typedef struct {
 cui_message_options cui_message_options_default(void);
 /* Pure composition validation/geometry. No theme implementation dependency. */
 bool cui_base_message(cui_message_options, cui_message_plan *);
+/* Built-in text uses box typography. Metadata keeps muted ink and its
+ * smaller scale, and a filled Bubble keeps its contrasting ink. Callbacks
+ * render synchronously with the resolved slot width, size and color. */
 bool cui_message(cui_context *, cui_id, const cui_theme *, cui_message_options);
 /* Pure slot identities, not presence queries. Zero root/invalid part/index
  * returns 0. Metadata slots may be omitted; custom renderers own descendants.

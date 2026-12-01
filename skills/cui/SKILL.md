@@ -1415,7 +1415,10 @@ MAIN/ROOT/subpart shadow targets remain pending.
 For rich retained C messages, use `cui_bridge_message_slot_create_v1` to mount
 Avatar, Header, Body and Footer Columns and `cui_bridge_message_set_style_v1`
 to set alignment, Bubble appearance and body width. Children keep their own
-events. MessageScroller accepts Message and legacy Item rows up to 64 combined.
+events. Scope a Message's built-in text with box typography. Recompute its
+explicit width from the current pane so body wrapping moves the footer in the
+same frame. See `docs/MESSAGE.md#share-typography-across-a-conversation`.
+MessageScroller accepts Message and legacy Item rows up to 64 combined.
 Language builders expose text content. See the runnable conversation in
 `docs/MESSAGE.md#compose-a-conversation-in-retained-c`.
 Style Jump to latest with `cui_message_scroller_with_jump_style` or

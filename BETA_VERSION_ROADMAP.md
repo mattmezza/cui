@@ -287,6 +287,12 @@ measure and content callbacks. Same-frame layout for those rows needs a
 submission-time width or an explicit prepared-row contract.
 [Reading pane example](docs/TEXT_VIEW.md#apply-typography-to-a-reading-pane)
 
+Immediate and retained C Message use scoped typography for built-in text.
+Bubbles measure the painted face. At a narrower supplied width the body wraps
+and the footer moves in the same frame. The WASM example verifies the larger
+serif style with the existing action footer.
+[Conversation example](docs/MESSAGE.md#share-typography-across-a-conversation)
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

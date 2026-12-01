@@ -2253,7 +2253,7 @@ static int avatar_source = 1, avatar_palette = 1, avatar_hue = -1, avatar_placeh
 static float avatar_rem = 16;
 static cui_icon_state avatar_custom_placeholder;
 static bool avatar_custom_placeholder_ready;
-static bool message_demo_disabled;
+static bool message_demo_disabled, message_large_type;
 static const char *avatar_names[3] = {"Alex Morgan", "Jamie Chen", "Robin Hayes"};
 static cui_bitmap gallery_avatar_source(unsigned index) {
     const unsigned char *pixels[3] = {gallery_avatar_alex, gallery_avatar_jamie,
@@ -2283,23 +2283,27 @@ static char conversation_names[256][32], conversation_texts[256][64];
 static int conversation_mutation;
 static cui_message_scroller_state *conversation;
 static cui_message_scroller_result conversation_result;
+static void message_metadata_text(cui_context *context, cui_str text, cui_message_style style) {
+    const cui_text_defaults_v2 type = cui_get_text_defaults_v2(context);
+    cui_text_ex(context, text, style.font_size, style.color, type.line_height, type.style);
+}
 static void message_header(cui_context *context, cui_id id, void *user, cui_message_style style) {
     (void)id;
     unsigned index = (unsigned)(uintptr_t)user % 3;
-    cui_text(context, cui_string(avatar_names[index]), style.font_size, style.color);
-    cui_text(context, cui_string(index ? "09:32" : "09:30"), style.font_size, style.color);
+    message_metadata_text(context, cui_string(avatar_names[index]), style);
+    message_metadata_text(context, cui_string(index ? "09:32" : "09:30"), style);
 }
 static void message_footer(cui_context *context, cui_id id, void *user, cui_message_style style) {
     (void)user;
     cui_begin_box(context, id, (cui_box){.width = style.width, .gap = 4});
-    cui_text(context, cui_string("Delivered · 09:30"), style.font_size, style.color);
+    message_metadata_text(context, cui_string("Delivered · 09:30"), style);
     cui_begin_box(context, id ^ 8, (cui_box){.row = true, .gap = 8, .align_y = CUI_ALIGN_CENTER});
     cui_button_options button = {.size = CUI_CONTROL_SMALL, .variant = CUI_BUTTON_SECONDARY};
     button.disabled = message_demo_disabled;
     if (cui_button_ex(context, id ^ 2, &current_theme, cui_string("Like message"), button))
         message_actions++;
     if (message_actions)
-        cui_text(context, cui_string("Liked"), style.font_size, style.color);
+        message_metadata_text(context, cui_string("Liked"), style);
     cui_end_box(context);
     cui_checkbox(context, id ^ 1, &current_theme, cui_string("Acknowledge message"),
                  &message_acknowledged, message_demo_disabled);
@@ -6821,6 +6825,14 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.body = &body;
         options.body_count = 1;
         cui_begin_message_group(ui, cui_id_from(ui, "message-group"), width - 48, 16);
+        if (message_large_type)
+            (void)cui_set_text_defaults_v2(
+                ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY |
+                                                     CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                     CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                           .style = {.family = 2},
+                                           .font_size = 18,
+                                           .line_height = 26});
         cui_message(ui, cui_id_from(ui, "message"), &t, options);
         cui_message_body reply = {
             .slot = {.present = true, .text = cui_string("Looks good. I'll ship the update.")},
@@ -10814,12 +10826,14 @@ float gallery_avatar_metric(int size, float rem, int field) {
         return field ? 48 * .38f : 48;
     return field ? metrics.font_size : metrics.diameter;
 }
-void gallery_message_options(int alignment, int variant, int inset, int avatar, int scrollbar) {
+void gallery_message_options(int alignment, int variant, int inset, int avatar, int scrollbar,
+                             int large_type) {
     message_alignment = alignment;
     message_variant = variant;
     message_inset = inset;
     message_avatar = avatar != 0;
     message_scrollbar = scrollbar != 0;
+    message_large_type = large_type != 0;
 }
 unsigned gallery_message_actions(void) {
     return message_actions;

@@ -102,6 +102,97 @@ static void compact_body(cui_context *ui, cui_id id, void *user, cui_message_sty
     cui_interact(ui, id, CUI_ROLE_LABEL, cui_string("Compact body"), false, false, 0);
     cui_end_box(ui);
 }
+static cui_size measure_message(void *user, cui_str text, float size, cui_text_style face) {
+    (void)user;
+    return (cui_size){text.length * size * (face.family == 5 ? .55f : .4f), size * 1.2f};
+}
+
+static void scoped_message_typography(void) {
+    const cui_theme theme = cui_theme_light();
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_message});
+    assert(ui);
+    const cui_str words = cui_string("alpha beta gamma delta epsilon");
+    const cui_color ink = {30, 70, 110, 255};
+    cui_message_body body = {
+        .slot = {.text = words}, .typed_bubble = true, .bubble = CUI_BUBBLE_SECONDARY};
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .font_size = 21,
+        .line_height = 30,
+        .color = ink,
+        .style = {.family = 5, .weight = CUI_TEXT_WEIGHT_MEDIUM, .italic = true}};
+    cui_rect wide_bubble = {0}, wide_footer = {0};
+    const float widths[] = {480, 170, 480, 480};
+    for (unsigned pass = 0; pass < sizeof widths / sizeof widths[0]; ++pass) {
+        assert(cui_begin_frame(ui, widths[pass], 480, .016f));
+        cui_begin_box(ui, 701, (cui_box){.width = widths[pass]});
+        if (pass < 2)
+            assert(cui_set_text_defaults_v2(ui, type));
+        cui_message_options options = cui_message_options_default();
+        options.width = widths[pass];
+        body.slot.text = pass == 3 ? cui_string("alpha\nbeta") : words;
+        options.body = &body;
+        options.body_count = 1;
+        options.avatar = (cui_message_slot){.text = cui_string("A"), .height = 40};
+        options.header.text = cui_string("Avery");
+        options.footer.text = cui_string("Read");
+        assert(cui_message(ui, 702, &theme, options));
+        cui_end_box(ui);
+        const cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_rect bubble = cui_bounds(ui, cui_message_body_id(702, 0));
+        const cui_rect footer = cui_bounds(ui, cui_message_part_id(702, CUI_MESSAGE_PART_FOOTER));
+        assert(bubble.h > 0 && footer.h > 0);
+        assert(bubble.x + bubble.w <= widths[pass] && footer.y >= bubble.y + bubble.h);
+        unsigned lines = 0, roles = 0;
+        float previous = 0;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command *d = &list.commands[i];
+            if (d->type != CUI_DRAW_TEXT)
+                continue;
+            assert(d->text_style.family == (pass < 2 ? 5 : 0));
+            assert(d->text_style.weight ==
+                   (pass < 2 ? CUI_TEXT_WEIGHT_MEDIUM : CUI_TEXT_WEIGHT_NORMAL));
+            assert(d->text_style.italic == (pass < 2));
+            bool avatar = d->text.length == 1;
+            bool metadata = (d->text.length == 4 && !memcmp(d->text.data, "Read", 4)) ||
+                            (d->text.length == 5 && !memcmp(d->text.data, "Avery", 5));
+            if (metadata || avatar) {
+                roles++;
+                cui_color color = metadata ? theme.muted : pass < 2 ? ink : theme.text;
+                assert(!memcmp(&d->color, &color, sizeof color));
+                float expected = (pass < 2 ? 21.f : theme.font_size) * (metadata ? 12.f / 14 : 1);
+                assert(fabsf(d->font_size - expected) < .01f);
+                continue;
+            }
+            const cui_color color = pass < 2 ? ink : theme.text;
+            assert(!memcmp(&d->color, &color, sizeof color));
+            assert(d->bounds.x + d->bounds.w <= bubble.x + bubble.w);
+            if (lines && pass < 2)
+                assert(fabsf(d->bounds.y - previous - 30) < .01f);
+            previous = d->bounds.y;
+            lines++;
+        }
+        assert(roles == 3);
+        if (!pass) {
+            wide_bubble = bubble;
+            wide_footer = footer;
+            float expected = words.length * 21.f * .55f + 2 * theme.padding;
+            assert(fabsf(bubble.w - expected) < .01f);
+        } else if (pass == 1) {
+            assert(bubble.h > wide_bubble.h && footer.y > wide_footer.y);
+        } else if (pass == 2) {
+            assert(bubble.w < wide_bubble.w);
+        }
+        if (pass == 1)
+            assert(lines > 1);
+        else
+            assert(lines == (pass == 3 ? 2u : 1u));
+    }
+    cui_destroy(ui);
+}
+
 static void compact_messages(void) {
     cui_theme t = cui_theme_light();
     for (unsigned mobile = 0; mobile < 2; mobile++)
@@ -445,6 +536,7 @@ int main(void) {
 #ifndef CUI_MESSAGE_BASE_ONLY
     test_move_uses_completed_measurement();
     compact_messages();
+    scoped_message_typography();
     composition();
 #endif
     interactions();

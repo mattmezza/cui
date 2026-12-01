@@ -64,9 +64,55 @@ Core must include LISTITEM/LOG roles, dominant-axis scroll routing, retained bou
 and opt-in semantic container focus.
 
 Compose Image, TextView and Attachment through a slot callback in immediate C.
-Font weight inheritance and rounded image clipping remain limited. Avatar
-background uses the available surface token, and the body uses Bubble spacing.
-Jump tooltips remain open.
+Avatar background uses the available surface token, and the body uses Bubble
+spacing. Rounded image clipping and jump tooltips remain open.
+
+## Share typography across a conversation
+
+Set typography on the containing box or message group. Recompute the
+message's width from the pane width each frame, for example in a
+[responsive pane callback](RESPONSIVE_LAYOUT.md#compose-fixed-and-flexible-panes).
+With a concrete width, the body wraps and the footer moves in the same frame.
+
+<!-- message-typography-example-begin -->
+```c
+#include "cui/cui_message.h"
+
+void draw_conversation_message(cui_context *ui, cui_id group, cui_id message,
+                               const cui_theme *theme, float width,
+                               uint32_t reading_family) {
+    cui_begin_message_group(ui, group, width, 12);
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = reading_family}, .font_size = 18, .line_height = 26
+    });
+    const cui_message_body body = {
+        .slot = {.text = cui_string("Can you review the release notes?")},
+        .typed_bubble = true, .bubble = CUI_BUBBLE_SECONDARY
+    };
+    cui_message_options options = cui_message_options_default();
+    options.width = width;
+    options.max_bubble_width = 280;
+    options.header.text = cui_string("Alex Morgan");
+    options.body = &body;
+    options.body_count = 1;
+    options.footer.text = cui_string("Delivered");
+    (void)cui_message(ui, message, theme, options);
+    cui_end_message_group(ui);
+}
+```
+<!-- message-typography-example-end -->
+
+Built-in text uses the inherited face and line height for measurement and
+paint. Header and footer text keep their smaller scale and muted ink. Filled
+bubbles keep their contrasting ink. Slot callbacks receive the resolved width,
+font size and color and continue to own their rendering. Read
+`cui_get_text_defaults_v2` inside a callback for the inherited face and line
+height. In retained C, set defaults on an ancestor Row or Column with
+`cui_bridge_set_text_defaults_v2`. The **Larger type** gallery option
+demonstrates the scope with incoming and outgoing messages.
+[Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
 
 ## Style the built-in jump button
 

@@ -230,6 +230,9 @@ static int provider(int commands, int output) {
 #ifdef CUI_A11Y_TEST_CHOICES
             if (cmd == 'p')
                 show_palette = true;
+            if (cmd == 'u' && show_palette)
+                assert(cui_queue_event(ui,
+                                       (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP}));
 #endif
             if (cmd == 'h')
                 hold = true;
@@ -505,13 +508,25 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     g_object_unref(tab);
 }
 
-static bool native_option_selected(AtspiAccessible *option) {
+static bool native_option_has_state(AtspiAccessible *option, AtspiStateType state) {
     atspi_accessible_clear_cache_single(option);
     AtspiStateSet *states = atspi_accessible_get_state_set(option);
     assert(states);
-    bool selected = atspi_state_set_contains(states, ATSPI_STATE_SELECTED);
+    bool present = atspi_state_set_contains(states, state);
     g_object_unref(states);
-    return selected;
+    return present;
+}
+
+typedef struct {
+    AtspiAccessible *option;
+    unsigned gains;
+} option_focus_log;
+
+static void record_option_focus(AtspiEvent *event, void *user) {
+    option_focus_log *log = user;
+    if (event->detail1 && event->source == log->option)
+        ++log->gains;
+    g_boxed_free(ATSPI_TYPE_EVENT, event);
 }
 
 static void test_command_palette(AtspiAccessible *desktop, int commands, int output) {
@@ -519,14 +534,47 @@ static void test_command_palette(AtspiAccessible *desktop, int commands, int out
     AtspiAccessible *first = wait_for_choice(desktop, "Native open file");
     AtspiAccessible *second = wait_for_choice(desktop, "Native save file");
     AtspiAccessible *disabled = wait_for_choice(desktop, "Native unavailable action");
-    assert(native_option_selected(first) && !native_option_selected(second) &&
-           !native_option_selected(disabled));
+    assert(native_option_has_state(first, ATSPI_STATE_SELECTED) &&
+           !native_option_has_state(second, ATSPI_STATE_SELECTED) &&
+           !native_option_has_state(disabled, ATSPI_STATE_SELECTED));
+    assert(!native_option_has_state(first, ATSPI_STATE_FOCUSED));
     click(second);
     sleep_ms(150);
     report state = latest(output);
     assert(state.palette_activations == 1 && state.focus == cui_command_input_id(PALETTE));
-    assert(!native_option_selected(first) && native_option_selected(second) &&
-           !native_option_selected(disabled));
+    assert(!native_option_has_state(first, ATSPI_STATE_SELECTED) &&
+           native_option_has_state(second, ATSPI_STATE_SELECTED) &&
+           !native_option_has_state(disabled, ATSPI_STATE_SELECTED));
+    assert(native_option_has_state(second, ATSPI_STATE_FOCUSED) &&
+           !native_option_has_state(disabled, ATSPI_STATE_FOCUSED));
+    option_focus_log log = {.option = first};
+    AtspiEventListener *listener = atspi_event_listener_new(record_option_focus, &log, NULL);
+    assert(listener &&
+           atspi_event_listener_register(listener, "object:state-changed:focused", NULL));
+    assert(write(commands, "u", 1) == 1);
+    for (unsigned attempt = 0; attempt < 100 && !log.gains; ++attempt) {
+        while (g_main_context_iteration(NULL, FALSE)) {
+        }
+        if (!log.gains)
+            sleep_ms(20);
+    }
+    assert(log.gains == 1);
+    assert(atspi_event_listener_deregister(listener, "object:state-changed:focused", NULL));
+    g_object_unref(listener);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.palette_activations == 1 && state.focus == cui_command_input_id(PALETTE));
+    assert(native_option_has_state(first, ATSPI_STATE_FOCUSED) &&
+           native_option_has_state(first, ATSPI_STATE_SELECTED) &&
+           !native_option_has_state(second, ATSPI_STATE_FOCUSED));
+    AtspiAccessible *checkbox = wait_for_choice(desktop, "Native checkbox");
+    focus_choice(checkbox);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.palette_activations == 1 && state.focus == 43);
+    assert(!native_option_has_state(first, ATSPI_STATE_FOCUSED) &&
+           native_option_has_state(first, ATSPI_STATE_SELECTED));
+    g_object_unref(checkbox);
     g_object_unref(disabled);
     g_object_unref(second);
     g_object_unref(first);

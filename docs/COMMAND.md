@@ -102,12 +102,19 @@ Action dispatch remain host responsibilities.
 
 The completed semantic snapshot marks the current submitted result
 `selected` after Command handles the frame's input and synchronous callbacks.
-Browser options expose the same value as `aria-selected`. Native Linux
-AccessKit supplies the selected state to AT-SPI. Moving the highlight leaves
-focus in the search field when the field owns keyboard navigation. Explicitly
-cleared highlights and results outside the submitted window leave all current
-options unselected. A requested reveal publishes the option when its row is
-submitted. [Native accessibility guide](NATIVE_ACCESSIBILITY.md#command-result-selection)
+When the palette owns keyboard focus, the current visible result is also the
+active option. CUI keeps keyboard focus in the search field or on the
+quick-action Group. Enter still activates through the usual Command handler.
+Cleared highlights and results outside the submitted window leave all current
+options unselected. A requested reveal publishes the active option once the
+row is visible.
+
+The searchable WASM demo puts `aria-activedescendant` on the focused input
+and exposes selection separately through `aria-selected`. The transient
+browser input continues to accept typing and composition. Native Linux
+AccessKit supplies the active option and selected state to AT-SPI. Custom
+hosts can read the relation with the Core snapshot accessor.
+[Core semantics](ACCESSIBILITY.md#active-options) · [Native accessibility guide](NATIVE_ACCESSIBILITY.md#command-result-selection)
 
 ## Connect a palette to your app's actions
 

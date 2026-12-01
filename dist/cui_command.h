@@ -1975,18 +1975,21 @@ static bool cui_command_pending_row_activation(cui_context *ui, cui_command_stat
     return false;
 }
 
-static void cui_command_publish_selection(cui_context *ui, cui_id id, cui_id list,
-                                          const cui_command_state *state,
-                                          cui_command_row_identity_fn identity, size_t first,
-                                          size_t past_end) {
-    if (first == past_end || !cui_command_selected(state, NULL))
-        return;
+static cui_id cui_command_publish_selection(cui_context *ui, cui_id id, cui_id list,
+                                            const cui_command_state *state,
+                                            cui_command_row_identity_fn identity, size_t first,
+                                            size_t past_end) {
+    if (first >= past_end || !cui_command_selected(state, NULL))
+        return 0;
     const cui_command_row *selected = &state->rows[state->selected];
     if (!selected->item || selected->item->disabled)
-        return;
+        return 0;
     const cui_id row =
         identity ? identity(selected->item) : cui_command_row_id(id, selected->index);
-    const cui_semantic *nodes = cui_semantics(ui, NULL);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    if (past_end > count)
+        past_end = count;
     for (size_t i = past_end; i > first; --i) {
         const cui_semantic *option = &nodes[i - 1];
         if (option->id != row || option->role != CUI_ROLE_OPTION ||
@@ -1995,7 +1998,23 @@ static void cui_command_publish_selection(cui_context *ui, cui_id id, cui_id lis
         cui_semantic_details details = option->details;
         details.selected = true;
         cui_set_semantic_details(ui, row, details);
-        break;
+        return row;
+    }
+    return 0;
+}
+static void cui_command_link_active_option(cui_context *ui, cui_id owner, cui_id list,
+                                           cui_id option) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        if (nodes[i].id != owner)
+            continue;
+        cui_semantic_details details = nodes[i].details;
+        details.controls = list;
+        cui_set_semantic_details(ui, owner, details);
+        if (option)
+            (void)cui_set_semantic_active_option_v1(ui, owner, option);
+        return;
     }
 }
 typedef struct {
@@ -2560,8 +2579,11 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             }
         }
     /* Confirmation and late keyboard events can both change the final highlight. */
-    if (!o.disabled)
-        cui_command_publish_selection(ui, id, list, s, row_identity, first_result, past_results);
+    if (!o.disabled && list_open) {
+        const cui_id option = cui_command_publish_selection(ui, id, list, s, row_identity,
+                                                            first_result, past_results);
+        cui_command_link_active_option(ui, o.searchable ? query_id : id, list, option);
+    }
     cui_end_box(ui);
     cui_end_focus_scope(ui);
     return true;

@@ -649,6 +649,14 @@ static const cui_semantic *command_semantic(const palette *p, cui_id id) {
             return &semantics[i];
     return NULL;
 }
+static cui_id command_active_option(const palette *p, cui_id owner) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(p->app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].id == owner)
+            return cui_semantic_active_option_v1(p->app->ui, i);
+    return 0;
+}
 
 static void slots_loading_and_input(void) {
     palette p = create(12);
@@ -1514,6 +1522,9 @@ static void owner_highlight_on_rebuilt_results(void) {
     const cui_semantic *other_option = command_semantic(&p, export_id);
     assert(selected && selected->details.selected && selected->details.pos_in_set == 2 &&
            selected->details.set_size == 2 && other_option && !other_option->details.selected);
+    focus_query(&p);
+    cui_id search_id = cui_command_input_id(bridge_node(app, p.command)->id);
+    assert(command_active_option(&p, search_id) == publish_id);
     empty(&p);
 
     assert(cui_bridge_command_set_highlight_v1(app, p.command, (cui_bridge_node){0}) ==
@@ -1522,6 +1533,7 @@ static void owner_highlight_on_rebuilt_results(void) {
     selected_item(&p, (cui_bridge_node){0});
     assert(!command_semantic(&p, publish_id)->details.selected);
     assert(!command_semantic(&p, export_id)->details.selected);
+    assert(!command_active_option(&p, search_id));
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     selected_item(&p, (cui_bridge_node){0});
     assert(cui_bridge_command_set_highlight_v1(app, p.command, p.first) == CUI_BRIDGE_OK);
@@ -1666,6 +1678,8 @@ static void owner_focus_after_input_and_layout(void) {
     payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "open"), CUI_BRIDGE_COMMAND_QUERY_V1, p.command,
             p.first, CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1, UINT32_MAX);
     assert(cui_focused(app->ui) == quick_id && command_semantic(&p, quick_id)->focused);
+    assert(command_active_option(&p, quick_id) ==
+           cui_command_row_id(quick_id, (cui_command_index){0, 0}));
     assert(!cui_get_text_input_config(app->ui, &text_input));
     key(&p, CUI_BRIDGE_KEY_ENTER);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);

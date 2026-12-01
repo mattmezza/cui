@@ -2738,6 +2738,90 @@ static void test_semantic_parent_query(void) {
     }
     cui_destroy(ui);
 }
+static void test_semantic_active_option(void) {
+    cui_context *ui = make();
+    const struct {
+        cui_role owner;
+        bool clip_option, disable_option, omit_option, wrong_parent, unfocused, clear;
+        bool outside_group, no_proposal;
+        cui_id active;
+    } cases[] = {
+        {.owner = CUI_ROLE_TEXTBOX, .active = 102},
+        {.owner = CUI_ROLE_TEXTBOX, .clip_option = true},
+        {.owner = CUI_ROLE_TEXTBOX, .disable_option = true},
+        {.owner = CUI_ROLE_TEXTBOX, .omit_option = true},
+        {.owner = CUI_ROLE_TEXTBOX, .wrong_parent = true},
+        {.owner = CUI_ROLE_TEXTBOX, .unfocused = true},
+        {.owner = CUI_ROLE_TEXTBOX, .clear = true},
+        {.owner = CUI_ROLE_GROUP, .active = 102},
+        {.owner = CUI_ROLE_GROUP, .wrong_parent = true},
+        {.owner = CUI_ROLE_GROUP, .outside_group = true},
+        {.owner = CUI_ROLE_TEXTBOX, .no_proposal = true},
+        {.owner = CUI_ROLE_TEXTBOX, .active = 102},
+    };
+    assert(!cui_semantic_active_option_v1(ui, 0));
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        begin(ui);
+        /* This semantic is discarded during finalization. The owner's sidecar
+         * entry must follow its semantic index when Core compacts the snapshot. */
+        cui_begin_box(ui, 90, (cui_box){.layout_only = true, .width = 10, .height = 10});
+        cui_interact(ui, 90, CUI_ROLE_LABEL, cui_string("Discard"), false, false, 0);
+        cui_end_box(ui);
+        cui_begin_box(ui, 100, (cui_box){.width = 200, .height = 80});
+        cui_interact(ui, 100, cases[i].owner, cui_string("Owner"), false, false, 0);
+        cui_set_semantic_details(ui, 100,
+                                 (cui_semantic_details){.controls = 101, .focusable = true});
+        assert(!cui_set_semantic_active_option_v1(ui, 100, 100));
+        if (!cases[i].no_proposal)
+            assert(cui_set_semantic_active_option_v1(ui, 100, 102));
+        if (cases[i].clear)
+            assert(cui_set_semantic_active_option_v1(ui, 100, 0));
+        const bool contains_list = cases[i].owner == CUI_ROLE_GROUP && !cases[i].outside_group;
+        if (!contains_list)
+            cui_end_box(ui);
+        cui_begin_box(ui, 101, (cui_box){.width = 200, .height = 40, .clip = true});
+        cui_interact(ui, 101, CUI_ROLE_LISTBOX, cui_string("Choices"), false, false, 0);
+        if (cases[i].clip_option) {
+            cui_begin_box(ui, 0, (cui_box){.height = 55});
+            cui_end_box(ui);
+        }
+        if (!cases[i].omit_option) {
+            cui_begin_box(ui, 102, (cui_box){.width = 80, .height = 24});
+            cui_interact(ui, 102, CUI_ROLE_OPTION, cui_string("Option"), cases[i].disable_option,
+                         false, 0);
+            if (cases[i].wrong_parent)
+                cui_set_semantic_details(ui, 102, (cui_semantic_details){.parent = 93});
+            cui_end_box(ui);
+        }
+        cui_end_box(ui);
+        if (contains_list)
+            cui_end_box(ui);
+        cui_focus(ui, cases[i].unfocused ? 0 : 100);
+        assert(!cui_semantic_active_option_v1(ui, 0));
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        for (size_t j = 0; j < count; ++j) {
+            assert(nodes[j].id != 90);
+            assert(cui_semantic_active_option_v1(ui, j) ==
+                   (nodes[j].id == 100 ? cases[i].active : 0));
+        }
+        assert(cui_focused(ui) == (cases[i].unfocused ? 0 : 100));
+    }
+    cui_destroy(ui);
+
+    ui = cui_create((cui_config){.max_elements = 16, .resource_bytes = 16});
+    assert(ui);
+    begin(ui);
+    cui_begin_box(ui, 100, (cui_box){.width = 80, .height = 24});
+    cui_interact(ui, 100, CUI_ROLE_TEXTBOX, cui_string("Owner"), false, false, 0);
+    assert(!cui_set_semantic_active_option_v1(ui, 100, 102));
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && !cui_semantic_active_option_v1(ui, 0));
+    cui_destroy(ui);
+}
 static void test_unpainted_semantic_does_not_own_ancestor(void) {
     cui_context *ui = make();
     for (int painted = 0; painted < 2; painted++) {
@@ -3704,6 +3788,7 @@ int main(void) {
     test_unpainted_semantic_does_not_own_ancestor();
     test_painted_semantic_parent_alias_order();
     test_semantic_parent_query();
+    test_semantic_active_option();
     test_touch_extreme_coordinates();
     test_touch_device_identity();
     test_touch_handoff_order();

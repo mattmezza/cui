@@ -919,6 +919,15 @@ bool cui_set_semantic_column_span_v1(cui_context *, cui_id, unsigned span);
 /* Read a multi-column span by finalized semantic index. Zero means no
  * multi-column span, or the snapshot is unavailable. */
 unsigned cui_semantic_column_span_v1(const cui_context *, size_t semantic_index);
+/* Propose an accessibility active option for a submitted textbox or focusable
+ * Group whose controls ID names a ListBox. Zero clears it. Registered IDs are
+ * frame-local. If optional storage exceeds resource_bytes or cannot be allocated,
+ * this returns false without failing the frame. It never moves keyboard focus. */
+bool cui_set_semantic_active_option_v1(cui_context *, cui_id owner, cui_id option);
+/* Resolve by finalized semantic index. The owner must have focus. Its enabled
+ * ListBox and Option must be visible and in scope, and the Option must belong
+ * to the ListBox. For a Group owner the ListBox must be its descendant. */
+cui_id cui_semantic_active_option_v1(const cui_context *, size_t semantic_index);
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled);
 /* Signed source ordering, independent of Tab eligibility. Last setter wins. */
 void cui_set_tab_index(cui_context *ui, cui_id id, int index);
@@ -8904,6 +8913,7 @@ struct cui_context {
     cui_semantic *semantics, *previous;
     cui_str *semantic_text_values;
     unsigned *semantic_column_spans;
+    cui_id *semantic_active_options;
     bool semantic_snapshot_ready, body_focus_revealed, frame_callback_borrowed;
     size_t semantic_count, previous_count;
     cui_core_hover_cache hover;
@@ -9559,6 +9569,7 @@ void cui_destroy(cui_context *ui) {
     free(ui->semantics);
     free(ui->semantic_text_values);
     free(ui->semantic_column_spans);
+    free(ui->semantic_active_options);
     free(ui->previous);
     free(ui->box_ids);
     free(ui->activations);
@@ -13103,6 +13114,8 @@ cui_interaction cui_interact(cui_context *ui, cui_id id, cui_role role, cui_str 
         ui->semantic_text_values[ui->semantic_count] = (cui_str){0};
     if (ui->semantic_column_spans)
         ui->semantic_column_spans[ui->semantic_count] = 0;
+    if (ui->semantic_active_options)
+        ui->semantic_active_options[ui->semantic_count] = 0;
     ui->semantics[ui->semantic_count++] = (cui_semantic){.id = id,
                                                          .role = role,
                                                          .bounds = bounds,
@@ -15403,6 +15416,8 @@ cui_core_commands_done:
             ui->semantic_text_values[visible] = ui->semantic_text_values[i];
         if (ui->semantic_column_spans)
             ui->semantic_column_spans[visible] = ui->semantic_column_spans[i];
+        if (ui->semantic_active_options)
+            ui->semantic_active_options[visible] = ui->semantic_active_options[i];
         ui->semantics[visible] = ui->semantics[i];
         ui->semantic_scopes[visible] = ui->semantic_scopes[i];
         /* Distinct semantic IDs can resolve to this same painted node.
@@ -15674,17 +15689,62 @@ unsigned cui_semantic_column_span_v1(const cui_context *ui, size_t i) {
     unsigned span = ui->semantic_column_spans[i];
     return cui_core_valid_column_span(&ui->semantics[i], span) ? span : 0;
 }
+static size_t cui_core_semantic_index(const cui_context *ui, cui_id id) {
+    for (size_t i = 0; id && i < ui->semantic_count; ++i)
+        if (ui->semantics[i].id == id)
+            return i;
+    return SIZE_MAX;
+}
+static cui_id cui_core_semantic_parent_id(const cui_context *ui, size_t index) {
+    if (ui->semantics[index].details.parent)
+        return ui->semantics[index].details.parent;
+    const size_t parent = ui->previous_parents[index];
+    return parent < ui->semantic_count ? ui->semantics[parent].id : 0;
+}
+static bool cui_core_active_option_owner(const cui_semantic *node) {
+    return (node->role == CUI_ROLE_TEXTBOX || node->role == CUI_ROLE_GROUP) &&
+           cui_core_focusable(node);
+}
+static bool cui_core_active_option_visible(const cui_context *ui, size_t index) {
+    if (index >= ui->semantic_count || ui->semantics[index].disabled ||
+        !cui_core_previous_keyboard_allowed(ui, index))
+        return false;
+    const cui_rect r = ui->previous_hits[index];
+    return r.w > 0 && r.h > 0 && r.x < ui->config.width && r.y < ui->config.height &&
+           r.x + r.w > 0 && r.y + r.h > 0;
+}
+cui_id cui_semantic_active_option_v1(const cui_context *ui, size_t i) {
+    if (!ui || !ui->semantic_snapshot_ready || ui->in_frame || ui->error != CUI_OK ||
+        !ui->semantic_active_options || i >= ui->semantic_count || !ui->semantic_active_options[i])
+        return 0;
+    const cui_semantic *owner = &ui->semantics[i];
+    if (!owner->focused || !cui_core_active_option_owner(owner) ||
+        !cui_core_active_option_visible(ui, i))
+        return 0;
+    const cui_id list_id = owner->details.controls, option_id = ui->semantic_active_options[i];
+    const size_t list = cui_core_semantic_index(ui, list_id);
+    const size_t option = cui_core_semantic_index(ui, option_id);
+    if (!cui_core_active_option_visible(ui, list) || ui->semantics[list].role != CUI_ROLE_LISTBOX ||
+        !cui_core_active_option_visible(ui, option) ||
+        ui->semantics[option].role != CUI_ROLE_OPTION ||
+        cui_core_semantic_parent_id(ui, option) != list_id)
+        return 0;
+    if (owner->role == CUI_ROLE_TEXTBOX)
+        return option_id;
+    size_t ancestor = list;
+    for (size_t depth = 0; ancestor < ui->semantic_count && depth < ui->semantic_count; ++depth) {
+        const cui_id parent = cui_core_semantic_parent_id(ui, ancestor);
+        if (parent == owner->id)
+            return option_id;
+        ancestor = cui_core_semantic_index(ui, parent);
+    }
+    return 0;
+}
 cui_id cui_semantic_parent(cui_context *ui, cui_id id) {
     if (!ui || !id || ui->in_frame)
         return 0;
-    for (size_t i = 0; i < ui->semantic_count; i++)
-        if (ui->semantics[i].id == id) {
-            if (ui->semantics[i].details.parent)
-                return ui->semantics[i].details.parent;
-            size_t parent = ui->previous_parents[i];
-            return parent < ui->semantic_count ? ui->semantics[parent].id : 0;
-        }
-    return 0;
+    const size_t index = cui_core_semantic_index(ui, id);
+    return index < ui->semantic_count ? cui_core_semantic_parent_id(ui, index) : 0;
 }
 cui_id cui_focused(cui_context *ui) {
     return ui && !cui_core_inert(ui) ? ui->focus : 0;
@@ -16684,6 +16744,24 @@ bool cui_set_semantic_column_span_v1(cui_context *ui, cui_id id, unsigned span) 
     }
     return false;
 }
+bool cui_set_semantic_active_option_v1(cui_context *ui, cui_id id, cui_id option) {
+    if (!id || id == option || !cui_core_active(ui) || cui_core_inert(ui) ||
+        cui_core_layout_only(ui))
+        return false;
+    const size_t index = cui_core_semantic_index(ui, id);
+    if (index >= ui->semantic_count || !cui_core_active_option_owner(&ui->semantics[index]))
+        return false;
+    if (!ui->semantic_active_options && option) {
+        const size_t bytes = ui->config.max_elements * sizeof(*ui->semantic_active_options);
+        if (bytes > ui->config.resource_bytes - ui->resource_bytes ||
+            !(ui->semantic_active_options = calloc(1, bytes)))
+            return false;
+        ui->resource_bytes += bytes;
+    }
+    if (ui->semantic_active_options)
+        ui->semantic_active_options[index] = option;
+    return true;
+}
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled) {
     if (ui && !id) {
         cui_core_detail(ui, CUI_ERROR_INVALID_ACTION, CUI_DIAGNOSTIC_ZERO_ID, __func__, id, 0, 0,
@@ -16986,6 +17064,8 @@ bool cui_core_withdraw_focus_scope(cui_context *ui, cui_id scope) {
             ui->semantic_text_values[retained] = ui->semantic_text_values[i];
         if (ui->semantic_column_spans)
             ui->semantic_column_spans[retained] = ui->semantic_column_spans[i];
+        if (ui->semantic_active_options)
+            ui->semantic_active_options[retained] = ui->semantic_active_options[i];
         ui->semantics[retained] = ui->semantics[i];
         ui->semantic_scopes[retained] = ui->semantic_scopes[i];
         ui->semantic_nodes[retained] = ui->semantic_nodes[i];

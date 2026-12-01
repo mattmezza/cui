@@ -439,14 +439,41 @@ def command_selection_semantics(audit, touch):
     second = mirror.get_by_role('option', name='Save file', exact=True)
     disabled = mirror.get_by_role('option', name='Disabled action', exact=True)
     selected = mirror.locator('[role="option"][aria-selected="true"]')
+    proxy = page.locator('#cui-ime-input')
+
+    def active_descendant(option):
+        idref = option.get_attribute('id')
+        expect(proxy).to_be_focused()
+        expect(proxy).to_have_accessible_name('Command palette')
+        expect(proxy).to_have_attribute('aria-activedescendant', idref)
+        assert proxy.evaluate('''element => {
+            const list = document.getElementById(element.getAttribute('aria-controls'));
+            const active = document.getElementById(element.getAttribute('aria-activedescendant'));
+            return list?.getAttribute('role') === 'listbox' && list.contains(active);
+        }''')
+        return idref
+
     expect(first).to_have_attribute('aria-selected', 'true')
     press(audit, audit.target('Command palette', 6), touch)
+    active_descendant(first)
     page.keyboard.press('ArrowDown')
     expect(second).to_have_attribute('aria-selected', 'true')
     expect(first).to_have_attribute('aria-selected', 'false')
     expect(disabled).to_have_attribute('aria-selected', 'false')
     expect(selected).to_have_count(1)
     assert audit.target('Command palette', 6)['f'][7] == 1
+    active = active_descendant(second)
+    expect(mirror.locator('[role="textbox"][aria-hidden="true"]')).to_have_count(1)
+
+    def ax_node(selector):
+        document = audit.session.send('DOM.getDocument')['root']['nodeId']
+        node = audit.session.send('DOM.querySelector', {'nodeId': document, 'selector': selector})
+        return audit.session.send('Accessibility.getPartialAXTree', node)['nodes'][0]
+
+    query = ax_node('#cui-ime-input')
+    assert query['role']['value'] == 'textbox' and not query['ignored'], query
+    props = {prop['name']: prop['value'] for prop in query['properties']}
+    assert props['focused']['value'] and props['activedescendant']['relatedNodes'][0]['idref'] == active
 
     stats = 'cuiGallery.exports.gallery_command_palette_stats(2)'
     confirms = page.evaluate(stats)
@@ -460,6 +487,7 @@ def command_selection_semantics(audit, touch):
     expect(first).to_have_attribute('aria-selected', 'true')
     expect(second).to_have_attribute('aria-selected', 'false')
     expect(selected).to_have_count(1)
+    active_descendant(first)
     assert page.evaluate(stats) == confirms + int(touch)
 
     page.keyboard.type('sw')
@@ -467,6 +495,18 @@ def command_selection_semantics(audit, touch):
     match = mirror.get_by_role('option', name='Switch workspace', exact=True)
     expect(match).to_have_attribute('aria-selected', 'true')
     expect(selected).to_have_count(1)
+    active_descendant(match)
+    expect(proxy).to_have_value('')
+    page.keyboard.type('zz')
+    expect(selected).to_have_count(0)
+    expect(proxy).to_be_focused()
+    assert proxy.get_attribute('aria-activedescendant') is None
+    page.keyboard.press('Escape')
+    expect(first).to_have_attribute('aria-selected', 'true')
+    active_descendant(first)
+    page.locator('#disabled').focus()
+    expect(proxy).to_have_count(0)
+    assert mirror.locator('[aria-activedescendant]').count() == 0
 
 
 def tabs_accessibility(audit):
@@ -1047,7 +1087,7 @@ def main():
                         command(audit, touch)
                         assert not audit.errors, audit.errors
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                        print(f'PASS Command layout, actions and styling touch={touch}',
+                        print(f'PASS Command layout, actions, styling and accessibility touch={touch}',
                               flush=True)
                         audit.page.context.close()
                         continue

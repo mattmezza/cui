@@ -918,6 +918,15 @@ bool cui_set_semantic_column_span_v1(cui_context *, cui_id, unsigned span);
 /* Read a multi-column span by finalized semantic index. Zero means no
  * multi-column span, or the snapshot is unavailable. */
 unsigned cui_semantic_column_span_v1(const cui_context *, size_t semantic_index);
+/* Propose an accessibility active option for a submitted textbox or focusable
+ * Group whose controls ID names a ListBox. Zero clears it. Registered IDs are
+ * frame-local. If optional storage exceeds resource_bytes or cannot be allocated,
+ * this returns false without failing the frame. It never moves keyboard focus. */
+bool cui_set_semantic_active_option_v1(cui_context *, cui_id owner, cui_id option);
+/* Resolve by finalized semantic index. The owner must have focus. Its enabled
+ * ListBox and Option must be visible and in scope, and the Option must belong
+ * to the ListBox. For a Group owner the ListBox must be its descendant. */
+cui_id cui_semantic_active_option_v1(const cui_context *, size_t semantic_index);
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled);
 /* Signed source ordering, independent of Tab eligibility. Last setter wins. */
 void cui_set_tab_index(cui_context *ui, cui_id id, int index);

@@ -226,16 +226,23 @@ static cui_draw_list draw(cui_context *ui, cui_command_state *s, const cui_comma
 }
 static void expect_selected_option(cui_context *ui, cui_id palette, cui_id selected) {
     size_t count, matches = 0;
+    cui_id list = cui_command_list_id(palette);
+    cui_id focus = cui_focused(ui);
     const cui_semantic *nodes = cui_semantics(ui, &count);
     for (size_t i = 0; i < count; ++i) {
         const cui_semantic *option = &nodes[i];
-        if (option->role == CUI_ROLE_OPTION &&
-            option->details.parent == cui_command_list_id(palette) && option->details.selected) {
+        if (option->role == CUI_ROLE_OPTION && option->details.parent == list &&
+            option->details.selected) {
             assert(option->id == selected && !option->disabled);
             assert(option->details.pos_in_set && option->details.set_size &&
                    option->details.pointer_activatable);
             ++matches;
         }
+        bool owner =
+            option->id == focus && (focus == palette || focus == cui_command_input_id(palette));
+        if (owner)
+            assert(option->details.controls == list);
+        assert(cui_semantic_active_option_v1(ui, i) == (owner ? selected : 0));
     }
     assert(matches == (selected ? 1u : 0u));
 }
@@ -364,6 +371,7 @@ static void test_render(void) {
     cui_command_focus(ui, 42, o);
     draw(ui, &s, e, 3, o);
     assert(cui_focused(ui) == 42);
+    expect_selected_option(ui, 42, last_id);
     assert(cui_edit_insert(edit, cui_string("hidden")) == CUI_EDIT_OK);
     event.key = CUI_KEY_ESCAPE;
     assert(cui_queue_event(ui, event));

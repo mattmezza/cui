@@ -807,8 +807,10 @@ clear with an empty handle. It is silent. Request `cui_bridge_command_request_fo
 when opening the palette. Focus applies after input and layout for that step.
 See `docs/COMMAND.md#set-the-highlight-and-focus-in-retained-c`.
 Command publishes the final highlight on its submitted Option after input.
-An offscreen virtual result is exposed once revealed. See
-`docs/COMMAND.md#expose-the-highlighted-result` for browser and Linux scope.
+With palette focus, the visible highlight is the active option. An offscreen
+result becomes active after reveal. See `docs/COMMAND.md#expose-the-highlighted-result`
+for browser and Linux scope. Custom C widgets use the Core active-option
+setter and finalized accessor in `docs/ACCESSIBILITY.md#active-options`.
 Use `cui_command_with_backgrounds_v1` in a Draw V2 frame for palette and
 result brushes. The retained C setter copies one phase onto a Command or
 action Item. ROOT or MAIN shadows target the same boxes. The language

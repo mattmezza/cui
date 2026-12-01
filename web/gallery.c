@@ -10517,6 +10517,9 @@ uint64_t gallery_semantic_controls(unsigned i) {
 uint64_t gallery_semantic_labelled_by(unsigned i) {
     return i < semantic_count ? semantics[i].details.labelled_by : 0;
 }
+uint64_t gallery_semantic_active_option(unsigned i) {
+    return cui_semantic_active_option_v1(ui, i);
+}
 
 static void gallery_progress_content(cui_context *ui, void *user) {
     float value = *(float *)user;

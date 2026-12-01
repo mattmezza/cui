@@ -25,6 +25,7 @@ typedef struct {
     cui_semantic semantic;
     cui_str text_value;
     uint64_t token, parent;
+    cui_id active_option;
     unsigned actions, column_span;
 } record;
 typedef struct {
@@ -350,6 +351,9 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
         target = relation(s, d.labelled_by);
         if (target)
             accesskit_node_set_labelled_by(n, 1, &target);
+        target = relation(s, r->active_option);
+        if (target)
+            accesskit_node_set_active_descendant(n, target);
         for (size_t j = 0; j < s->count; ++j)
             if (s->nodes[j].parent == r->token)
                 accesskit_node_push_child(n, s->nodes[j].token);
@@ -521,10 +525,10 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
         record x = a->nodes[i], y = b->nodes[i];
         cui_semantic u = x.semantic, v = y.semantic;
         cui_semantic_details d = u.details, e = v.details;
-        if (x.token != y.token || x.parent != y.parent || x.actions != y.actions ||
-            x.column_span != y.column_span || u.role != v.role || u.disabled != v.disabled ||
-            u.checked != v.checked || u.focused != v.focused || u.value != v.value ||
-            !same_rect(u.bounds, v.bounds) || !same_string(u.name, v.name) ||
+        if (x.token != y.token || x.parent != y.parent || x.active_option != y.active_option ||
+            x.actions != y.actions || x.column_span != y.column_span || u.role != v.role ||
+            u.disabled != v.disabled || u.checked != v.checked || u.focused != v.focused ||
+            u.value != v.value || !same_rect(u.bounds, v.bounds) || !same_string(u.name, v.name) ||
             !same_string(d.description, e.description) || !same_string(x.text_value, y.text_value))
             return false;
 #define EQ(field)                                                                                  \
@@ -642,7 +646,9 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
     next->window.title = copy_string(next, &offset, window.title);
     for (size_t i = 0; i < count; ++i) {
         record *r = &next->nodes[i], *previous = find_id(old, sem[i].id);
-        *r = (record){.semantic = sem[i], .column_span = cui_semantic_column_span_v1(ui, i)};
+        *r = (record){.semantic = sem[i],
+                      .active_option = cui_semantic_active_option_v1(ui, i),
+                      .column_span = cui_semantic_column_span_v1(ui, i)};
         r->semantic.name = copy_string(next, &offset, sem[i].name);
         r->semantic.details.description = copy_string(next, &offset, sem[i].details.description);
         cui_str value = cui_semantic_text_value_v1(ui, i);

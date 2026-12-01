@@ -11968,7 +11968,13 @@
           "name": "selected Command result semantics",
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "tests/unit/test_command_events.c", "tests/unit/test_bridge_command_notifications.c", "tests/integration/test_accessibility_native.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#expose-the-highlighted-result"],
-          "scope": "Immediate and retained C publish the final highlight on the submitted Option after interactions. Headless checks cover disabled and omitted rows, virtual reveal, retained Item identity, explicit clear and legacy callback retargeting. The WASM mirror publishes aria-selected. Private X11 AT-SPI verifies selected state and Click without changing the existing event contract. Active-descendant and physical screen-reader acceptance remain open."
+          "scope": "Immediate and retained C publish the final highlight on the submitted Option after interactions. Headless checks cover disabled and omitted rows, virtual reveal, retained Item identity, explicit clear and legacy callback retargeting. The WASM mirror publishes aria-selected. Private X11 AT-SPI verifies selected state and Click without changing the existing event contract."
+        },
+        {
+          "name": "active Command option with palette keyboard focus",
+          "status": "tested",
+          "evidence": ["tests/unit/test_core.c", "tests/unit/test_command.c", "tests/unit/test_bridge_command_notifications.c", "tests/integration/test_accessibility_native.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#expose-the-highlighted-result"],
+          "scope": "Immediate and retained C expose the visible active option while the query or quick-action Group owns keyboard focus. Chromium verifies the focused searchable WASM input, its controlled ListBox, and active-option changes after navigation, activation and filtering. The private AT-SPI client verifies selected and focused states independently. Physical screen-reader acceptance remains open."
         },
         {
           "name": "complete source layout and inherited styling parity",

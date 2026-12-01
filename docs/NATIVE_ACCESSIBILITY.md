@@ -165,10 +165,14 @@ returns. No process-lifetime tombstone pool or dangling frame strings are used.
 ## Command result selection
 
 Command publishes the submitted result it currently highlights as a selected
-option in its list box. The private X11 AT-SPI test reads the initial selection,
-invokes Click on another result and observes selection move to that result.
-The typed activation carries accessibility input evidence and the palette
-returns focus to its query. Disabled results remain unselected.
+option in its list box. When CUI keyboard focus is on Command's query or its
+quick-action Group, AccessKit also receives the current active option. The
+private X11 AT-SPI test reads the initial selection, clicks another result and
+verifies that it becomes selected and focused in AT-SPI. It then verifies that
+an Arrow key moves accessibility focus to the next active option and that
+leaving the palette clears this focus. The query keeps CUI keyboard focus
+during navigation and Click delivers one typed accessibility activation.
+Physical screen-reader acceptance remains open.
 [Command guide](COMMAND.md#expose-the-highlighted-result)
 
 ## Numeric Slider actions

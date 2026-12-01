@@ -2,9 +2,28 @@
 
 Controls submit an independent semantic snapshot with identity, role, accessible name, bounds, disabled/checked/focused state and scalar value. Compound controls also expose relationships, selection, scroll ranges and modal scopes. Headless tests validate named subsets of these states and keyboard interactions; they do not establish complete family acceptance.
 
-The browser gallery projects these snapshots into DOM controls for focus and assistive technologies. Its native text-input bridge supports composition for Input, Textarea, Editor, Questionnaire, Numeric, OTP, Combobox and TimeField. Per-control filtering and history differ. Headless tests exercise caret and selection painting, pointer placement and Unicode editing. Bidirectional caret geometry, screen-reader interaction and mobile virtual keyboards still require qualification. [IME](IME.md) · [Editing](EDITING.md)
+The browser gallery projects these snapshots into DOM controls for focus and assistive technologies. Its native text-input bridge supports composition for Input, Textarea, Editor, Questionnaire, Numeric, OTP, Combobox, Command and TimeField. Per-control filtering and history differ. Headless tests exercise caret and selection painting, pointer placement and Unicode editing. Bidirectional caret geometry, screen-reader interaction and mobile virtual keyboards still require qualification. [IME](IME.md) · [Editing](EDITING.md)
 
 An optional Linux AccessKit adapter publishes native snapshots to AT-SPI for immediate C hosts and retained SDL applications built with the optional shared provider. Independent tests use an AT-SPI client on a private X11 display. Native Windows UIA, macOS AX and mobile accessibility bridges remain open. Real screen-reader, contrast, text scaling, reduced-motion and touch-target acceptance are separate v1.0 gates. [Retained setup](NATIVE_ACCESSIBILITY.md#retained-sdl-applications) · [Platform evidence](PLATFORM_MATRIX.md) · [v1 readiness](V1_READINESS.md)
+
+## Active options
+
+Custom C widgets can call `cui_set_semantic_active_option_v1(ui, owner, option)`
+during submission. The owner is a textbox or focusable Group. Its `controls`
+detail names a ListBox and the Option belongs to that list. A Group must also
+contain the list semantically. Pass zero to clear the proposal. Each frame
+starts without it. Lazy storage uses one `cui_id` per configured element,
+charged to `resource_bytes` for the context lifetime. If reservation fails,
+the setter returns false and the rest of the frame remains valid.
+
+Read `cui_semantic_active_option_v1(ui, index)` after a successful frame
+using an index into `cui_semantics`. It returns zero if keyboard focus belongs
+elsewhere or if the owner, list or Option is missing, disabled, clipped or
+outside the active scope. The relation is independent of selection and never
+calls an activation handler. A browser host puts `aria-activedescendant` on
+the actual focused DOM control, with `aria-controls` referencing the list.
+The optional Linux adapter projects the same relation through AccessKit.
+[Command example](COMMAND.md#expose-the-highlighted-result) · [WAI-ARIA focus rules](https://www.w3.org/TR/wai-aria-1.2/#aria-activedescendant)
 
 ## Committed text values
 

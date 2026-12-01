@@ -22,6 +22,9 @@ int main(void) {
     assert(out.size == 16.5f && out.style.family == UINT32_MAX && out.wrap);
     out.size = 18;
     assert(roles.body.size == 16.5f); /* Resolved overrides never mutate defaults. */
+    roles.body.style.letter_spacing = -0.5f;
+    assert(cui_typography_resolve(&roles, CUI_TYPOGRAPHY_BODY, &out));
+    assert(out.style.letter_spacing == -0.5f);
     cui_typography_token invalid[] = {{.size = 0},
                                       {.size = NAN},
                                       {.size = INFINITY},
@@ -30,6 +33,8 @@ int main(void) {
                                       {.size = 16, .line_height = -1},
                                       {.size = 16, .line_height = INFINITY},
                                       {.size = 16, .line_height = 65536},
+                                      {.size = 16, .style = {.letter_spacing = NAN}},
+                                      {.size = 16, .style = {.letter_spacing = INFINITY}},
                                       {.size = 16, .align = (cui_text_align)99},
                                       {.size = 16, .style = {.weight = (cui_text_weight)99}}};
     for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {

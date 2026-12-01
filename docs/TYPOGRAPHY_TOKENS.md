@@ -46,6 +46,28 @@ with a solid or copied linear text paint. See [gradient text](TEXT_GRADIENT.md)
 for stops, directions, paragraph/line anchors, renderer capabilities and lifetime.
 This helper does not combine gradient paint with byte color spans.
 
+## Add tracking to a typography role
+
+A reusable token can specify positive or negative cluster tracking through
+`style.letter_spacing`. The value is in logical pixels and must be finite.
+These options combine a family and weight with independent size and line
+height.
+
+```c
+cui_typography_token title;
+if (cui_typography_resolve(&type, CUI_TYPOGRAPHY_HEADING, &title)) {
+    if (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING)
+        title.style.letter_spacing = -0.5f;
+    bool submitted = cui_typography_text(ui, cui_string("Workspace"), title, ink);
+    (void)submitted; /* Handle the result and any end-of-frame error in the host. */
+}
+```
+
+Nonzero tracking requires the provider and renderer to use the same cluster
+spacing policy. The Canvas gallery currently uses natural spacing. See
+the native configuration and supported renderers in the
+[letter spacing guide](LETTER_SPACING.md).
+
 ## Native font registration and composed example
 
 `examples/typography/app.c` composes a centered heading, wrapped body, an italic
@@ -88,9 +110,8 @@ family files to exercise the intended body/heading/code configuration.
 
 ## Extending typography later
 
-These tokens expose supported properties only. Tracking, numeric weight/stretch
-and variable axes require complete provider, measurement, geometry and cache
-contracts before authoring fields can be added. A future
+Numeric weight, stretch and variable axes require provider, geometry and
+cache contracts before token fields can be added. A future
 extended layout/paint descriptor can have a new token type and helpers while
 keeping these functions as wrappers for zero tracking and solid/span paint.
 Current source callers need no migration to use this convenience header; font

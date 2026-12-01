@@ -238,6 +238,12 @@ the first frame at each width, including when the Details pane stacks.
 Visible overlay scrollbars, folds and retained Textarea adoption remain open.
 [Textarea guide](docs/TEXTAREA.md#wrap-at-the-width-allocated-by-a-sibling)
 
+Reusable typography tokens reject nonfinite cluster tracking. Native
+headless checks exercise a tracked heading through wide, narrow and wide
+layouts. The same token carries font family, weight and line height.
+[Typography tokens](docs/TYPOGRAPHY_TOKENS.md#add-tracking-to-a-typography-role)
+
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

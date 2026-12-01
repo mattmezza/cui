@@ -2,6 +2,7 @@
 #include "../../src/core/cui_text_paint_internal.h"
 #include "cui/cui_software.h"
 #include "cui/cui_textarea.h"
+#include "cui/cui_typography.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -109,14 +110,19 @@ static void wrapping(cui_font *font) {
     cui_context *ui = cui_create(config(font));
     assert(ui);
     const char *text = "MMMM MMMM MMMM";
+    const cui_typography_roles roles = {.heading = {.size = 32,
+                                                    .line_height = 40,
+                                                    .style = {.letter_spacing = 3},
+                                                    .align = CUI_TEXT_ALIGN_CENTER,
+                                                    .wrap = true}};
+    cui_typography_token heading;
+    assert(cui_typography_resolve(&roles, CUI_TYPOGRAPHY_HEADING, &heading));
     size_t counts[3] = {0};
     float widths[] = {400, 90, 400};
     for (int pass = 0; pass < 3; ++pass) {
         assert(cui_begin_frame(ui, widths[pass], 500, 0));
         cui_begin_box(ui, 1, (cui_box){.width = -1});
-        assert(cui_text_paragraph_colored_aligned(ui, cui_string(text), 32,
-                                                  (cui_color){255, 255, 255, 255}, 40, tracking(3),
-                                                  true, NULL, 0, CUI_TEXT_ALIGN_CENTER));
+        assert(cui_typography_text(ui, cui_string(text), heading, (cui_color){255, 255, 255, 255}));
         cui_end_box(ui);
         cui_draw_list list = cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
@@ -124,6 +130,7 @@ static void wrapping(cui_font *font) {
             if (list.commands[i].type == CUI_DRAW_TEXT) {
                 ++counts[pass];
                 const cui_draw_command *cmd = &list.commands[i];
+                assert(cmd->text_style.letter_spacing == 3);
                 cui_text_geometry g = {0};
                 assert(cui_get_text_geometry_line(ui, cmd->text_source, 32, tracking(3), &g) ==
                        CUI_TEXT_LAYOUT_OK);

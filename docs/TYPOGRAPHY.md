@@ -29,7 +29,8 @@ Resolution validates only the selected role and preserves output on failure.
 See the token guide for a full role initializer, color spans, exact native-face
 registration, and wide/narrow composed tests. Use `cui_typography_text_painted`
 for [linear gradient glyph paint](TEXT_GRADIENT.md) on supported renderers.
-Tracking, variable axes and arbitrary numeric weights remain future work.
+Tokens can carry cluster tracking on supported providers. Variable axes and
+arbitrary numeric weights remain open. [Tracking in tokens](TYPOGRAPHY_TOKENS.md#add-tracking-to-a-typography-role)
 
 ## Share size and color with a box
 

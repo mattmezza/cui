@@ -661,6 +661,13 @@ Browser tests run headless. GPU observations unsupported by the virtual display
 remain explicitly deferred. Never auto-launch a native example on the desktop
 as an automated check. Report what actually ran and which host/backend it used.
 
+For reusable C typography roles use `cui_typography_resolve` and
+`cui_typography_text`. The token carries font family, weight, size, line
+height and finite `style.letter_spacing`. Check
+`cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING` before using a
+nonzero value.
+See `docs/TYPOGRAPHY_TOKENS.md` at the matching revision.
+
 Input, Textarea and Editor default to Ctrl/Command+A, Ctrl/Alt+Left/Right word
 movement, Home/End and Shift selection. Immediate C can consume a targeted key
 before submitting the field. Retained C uses

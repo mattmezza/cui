@@ -1595,8 +1595,13 @@ and Actions columns for ordinary inline controls. Use the single Button or
 the Actions column for the action position. Child events retain their own
 targets. In retained C, probe `cui_bridge_notification_slot_supports_kind_v1`
 before adding Alert, GroupBox, Collapsible, Rating, Menu, DropdownButton,
-Select or Combobox with a shared provider. Their Items are leaves. The
-nonmodal lists fit their controls. A DropdownButton fills the slot with two
+Select, Combobox, Radio or RadioGroup with a shared provider. Popup Items
+are leaves. RadioGroup Items can carry passive decorations using
+`cui_bridge_radio_item_set_content_v1`. Name the group with
+`cui_bridge_set_text` and poll `CUI_BRIDGE_VALUE_SELECTION_V1` for the selected
+Item handle. Standalone Radio uses its ordinary Change event.
+See `docs/NOTIFICATION_COMPOSITION.md#choose-report-visibility-in-retained-c`.
+The nonmodal lists fit their controls. A DropdownButton fills the slot with two
 independent halves. Its primary half emits Click. Poll
 `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after step for Menu and DropdownButton commands.
 The same capability query admits `CUI_BRIDGE_DATE_PICKER` and

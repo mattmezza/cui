@@ -7,12 +7,13 @@ omitted. The columns stack their children by default, so a narrow card can
 display several actions without crowding its separate Close target.
 
 The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
-shows a status label, a Pin checkbox, a Review split button and an Archive Button.
-The Body has an export format Select. A details panel contains an information
-alert, a three-star rating, a searchable reviewer Combobox and a localized
+shows a report visibility RadioGroup, a Review split button and an Archive
+Button. A details panel contains an information Alert, a three-star Rating,
+an export format Select, a searchable reviewer Combobox and a localized
 DatePicker. The Actions column includes a Menu for additional report actions.
-The headless example activates Review, rates the draft, assigns a reviewer,
-chooses a review date, selects an action and verifies the card's eventual close. On an SDL-enabled build, run
+The headless example chooses the audience, reviews and rates the draft, assigns
+a reviewer, chooses a review date, selects an action and verifies that the card
+closes. On an SDL-enabled build, run
 `build/bridge_notification_composition_example --native FONT_PATH` for the
 interactive window.
 
@@ -51,7 +52,9 @@ before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. The controlled Slider model requires Row/Column ancestry.
 The current C provider also admits Menu, DropdownButton, Select, Combobox,
-DatePicker, DateTimePicker and ColorPicker. Menu and choice Items are leaves.
+DatePicker, DateTimePicker, ColorPicker, Radio and RadioGroup. Items under
+Menu, DropdownButton, Select and Combobox are leaves. RadioGroup Items can
+hold passive decorative content.
 Independently managed surfaces such as other Notifications and Dialogs need
 their own placement and focus scopes.
 
@@ -69,6 +72,42 @@ An independent owner Close arrives after the existing exit phase. A disabled
 slot makes its children inert. A pointer click over an inert slot can still
 activate the card body. A child can also be disabled through its usual control
 API. In a timed card, focusing a slot control pauses the timer.
+
+## Choose report visibility in retained C
+
+Create a standalone Radio or a RadioGroup under Body or Actions. RadioGroup
+takes an Item per option. Set the group's accessible name with
+`cui_bridge_set_text`. The card can also show a visible Label above it.
+
+```c
+if (cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_RADIO_GROUP)) {
+    cui_bridge_node visibility, private_report, workspace;
+    check(cui_bridge_node_create(app, body, CUI_BRIDGE_RADIO_GROUP,
+                                 "visibility", &visibility));
+    check(cui_bridge_set_text(app, visibility, "Report visibility"));
+    check(cui_bridge_node_create(app, visibility, CUI_BRIDGE_ITEM,
+                                 "private", &private_report));
+    check(cui_bridge_set_text(app, private_report, "Private"));
+    check(cui_bridge_node_create(app, visibility, CUI_BRIDGE_ITEM,
+                                 "workspace", &workspace));
+    check(cui_bridge_set_text(app, workspace, "Workspace"));
+    check(cui_bridge_set_selected(app, visibility, private_report));
+}
+```
+
+Read the standalone control's ordinary Change event and use
+`cui_bridge_get_checked` for its applied value. For RadioGroup, include
+`CUI_BRIDGE_VALUE_SELECTION_V1` in the value or wide collection poll after
+stepping. The event targets the group and carries the selected Item handle.
+Read that Item's label if the app needs display text. Selection leaves the
+card open. Disabling the slot or starting card dismissal stops child actions.
+Reopening the card keeps applied selections.
+
+Use `cui_bridge_radio_item_set_content_v1` for passive option decorations
+like a Badge. The option remains the input and focus target. Check the shared
+provider's slot capability before mounting either kind.
+[RadioGroup guide](RADIO_GROUP.md#add-descriptions-and-custom-content) ·
+[Runnable C example](../bindings/bridge/examples/notification_composition.c)
 
 ## Choose a format or reviewer
 

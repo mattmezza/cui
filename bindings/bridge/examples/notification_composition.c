@@ -59,7 +59,7 @@ static bool same_node(cui_bridge_node a, cui_bridge_node b) {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node heading, card, review, archive;
-    cui_bridge_node format, reviewer, date, more;
+    cui_bridge_node format, reviewer, date, more, visibility;
 } workspace;
 
 static void show_choice(workspace *view, const char *label, cui_bridge_node item) {
@@ -84,6 +84,9 @@ static cui_bridge_status update_workspace(void *user) {
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
             same_node(event.node, view->format))
             show_choice(view, "Export format", event.payload.selected);
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
+            same_node(event.node, view->visibility))
+            show_choice(view, "Visibility", event.payload.selected);
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
             event.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1 &&
             same_node(event.node, view->reviewer))
@@ -191,8 +194,12 @@ int main(int argc, char **argv) {
                                                  "report-content", &body));
     check(cui_bridge_notification_slot_create_v1(app, card, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1,
                                                  "report-actions", &actions));
-    (void)child(app, body, CUI_BRIDGE_LABEL, "visibility", "Visibility: private");
-    (void)child(app, body, CUI_BRIDGE_CHECKBOX, "pin", "Pin this draft");
+    (void)child(app, body, CUI_BRIDGE_LABEL, "visibility-label", "Report visibility");
+    cui_bridge_node visibility =
+        child(app, body, CUI_BRIDGE_RADIO_GROUP, "visibility", "Report visibility");
+    cui_bridge_node private_report = child(app, visibility, CUI_BRIDGE_ITEM, "private", "Private");
+    cui_bridge_node team_report = child(app, visibility, CUI_BRIDGE_ITEM, "team", "Workspace");
+    check(cui_bridge_set_selected(app, visibility, private_report));
     cui_bridge_node details = child(app, body, CUI_BRIDGE_COLLAPSIBLE, "details", "Review details");
     cui_bridge_node checks = child(app, details, CUI_BRIDGE_GROUP_BOX, "checks", "Checks");
     cui_bridge_node summary = child(app, checks, CUI_BRIDGE_ALERT, "summary", "Checks passed");
@@ -228,7 +235,8 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_notification_set_close_activation_v1(app, card, 1));
     check(cui_bridge_set_open(app, card, 1));
-    workspace view = {app, heading, card, review, archive, format, reviewer, date, more};
+    workspace view = {app,    heading,  card, review, archive,
+                      format, reviewer, date, more,   visibility};
     if (font) {
         status = cui_bridge_run(app, update_workspace, &view);
         cui_bridge_destroy(app);
@@ -239,6 +247,15 @@ int main(int argc, char **argv) {
     check(cui_bridge_step(app, .4f));
     check(cui_bridge_step(app, .016f));
     /* A native host would queue real input before each step. */
+    press(app, team_report);
+    check(update_workspace(&view));
+    char heading_text[64];
+    uint32_t required;
+    check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
+    if (strcmp(heading_text, "Visibility: Workspace"))
+        exit(1);
+    puts(heading_text);
+
     cui_bridge_rect primary;
     check(cui_bridge_dropdown_part_bounds(app, review, 0, &primary));
     press_rect(app, primary);
@@ -262,8 +279,6 @@ int main(int argc, char **argv) {
     press_rect(app, dropdown);
     press(app, draft);
     check(update_workspace(&view));
-    char heading_text[64];
-    uint32_t required;
     check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
     if (strcmp(heading_text, "Review action: Open latest draft"))
         exit(1);

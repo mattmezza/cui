@@ -3247,6 +3247,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained Radio and RadioGroup in Notification Body and Actions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Retained C mounts standalone Radio and accessible named RadioGroup in both slots. Headless tests cover passive option content, pointer, touch, disabled options, keyboard, accessibility, selection notices and state through dismissal and reopening."
+        },
+        {
           "name": "localized DatePicker in retained Notification slots",
           "status": "tested",
           "evidence": [

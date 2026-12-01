@@ -546,6 +546,103 @@ static void expect_choice_notice(cui_bridge_app *app, cui_bridge_node node, uint
     assert(!strcmp(value, text) && required == strlen(text) + 1);
 }
 
+static void notification_radios(uint32_t role) {
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_RADIO));
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_RADIO_GROUP));
+    cui_bridge_app *app = create(16);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "report", "Report ready");
+    cui_bridge_node slot = add_slot(app, note, role, "delivery");
+    cui_bridge_node direct = add(app, slot, CUI_BRIDGE_RADIO, "receipt", "Send a receipt");
+    cui_bridge_node group = add(app, slot, CUI_BRIDGE_RADIO_GROUP, "audience", "Visibility");
+    cui_bridge_node private_report = add(app, group, CUI_BRIDGE_ITEM, "private", "Private");
+    cui_bridge_node disabled = add(app, group, CUI_BRIDGE_ITEM, "disabled", "External");
+    cui_bridge_node shared = add(app, group, CUI_BRIDGE_ITEM, "team", "Workspace");
+    assert(cui_bridge_set_disabled(app, disabled, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, group, private_report) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, shared, "Allow teammates to read") == CUI_BRIDGE_OK);
+    cui_bridge_node row = add(app, shared, CUI_BRIDGE_ROW, "people", NULL);
+    cui_bridge_node badge = add(app, row, CUI_BRIDGE_BADGE, "staff", "Staff only");
+    cui_bridge_node untouched = {99, 100};
+    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_BUTTON, "bad", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, slot, CUI_BRIDGE_ITEM, "orphan", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(untouched.slot == 99 && untouched.generation == 100);
+    assert(cui_bridge_radio_item_set_content_v1(app, shared, 1) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    cui_rect close = cui_bounds(app->ui, part(app, note, CUI_NOTIFICATION_PART_CLOSE));
+    cui_rect option = cui_bounds(app->ui, id(app, shared));
+    cui_rect content = cui_bounds(app->ui, id(app, badge));
+    assert(close.w > 0 && option.w > 0 && option.x + option.w <= close.x);
+    assert(content.w > 0 && content.x >= option.x && content.x + content.w <= option.x + option.w &&
+           content.y >= option.y && content.y + content.h <= option.y + option.h);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &count);
+    bool named_group = false;
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == id(app, group))
+            named_group = semantics[i].role == CUI_ROLE_RADIOGROUP &&
+                          semantics[i].name.length == 10 &&
+                          !memcmp(semantics[i].name.data, "Visibility", 10);
+    assert(named_group && cui_semantic_parent(app->ui, id(app, shared)) == id(app, group));
+    expect_empty(app);
+
+    tap(app, id(app, direct), CUI_POINTER_MOUSE);
+    step(app);
+    expect_event(app, direct, CUI_BRIDGE_EVENT_CHANGE);
+    uint32_t checked;
+    assert(cui_bridge_get_checked(app, direct, &checked) == CUI_BRIDGE_OK && checked == 1);
+    expect_empty(app);
+    tap(app, id(app, badge), CUI_POINTER_TOUCH);
+    step(app);
+    expect_choice_notice(app, group, CUI_BRIDGE_PAYLOAD_SELECTION, 0, shared, "");
+    expect_empty(app);
+    assert(cui_focused(app->ui) == id(app, shared) && open(app, note));
+
+    choice_key(app, CUI_BRIDGE_KEY_UP_ARROW);
+    step(app);
+    expect_choice_notice(app, group, CUI_BRIDGE_PAYLOAD_SELECTION, 0, private_report, "");
+    expect_empty(app);
+    assert(cui_focused(app->ui) == id(app, private_report));
+    assert(cui_queue_accessibility_action(app->ui, id(app, shared), CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    expect_choice_notice(app, group, CUI_BRIDGE_PAYLOAD_SELECTION, 0, shared, "");
+    expect_empty(app);
+
+    cui_focus(app->ui, id(app, shared));
+    choice_key(app, CUI_BRIDGE_KEY_UP_ARROW);
+    assert(cui_bridge_set_disabled(app, slot, 1) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, group, &selected) == CUI_BRIDGE_OK &&
+           selected.slot == shared.slot && selected.generation == shared.generation);
+    assert(cui_bridge_set_disabled(app, slot, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, id(app, private_report),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .05f) == CUI_BRIDGE_OK);
+    expect_empty(app);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_bounds(app->ui, id(app, shared)).w == 0);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(cui_bridge_get_checked(app, direct, &checked) == CUI_BRIDGE_OK && checked == 1);
+    assert(cui_bridge_get_selected(app, group, &selected) == CUI_BRIDGE_OK &&
+           selected.slot == shared.slot && selected.generation == shared.generation);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void notification_choices(void) {
     assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_SELECT));
     assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_COMBOBOX));
@@ -2060,6 +2157,8 @@ int main(void) {
     slot_ownership();
     render_slots();
     expanded_slot_content();
+    notification_radios(CUI_BRIDGE_NOTIFICATION_BODY_V1);
+    notification_radios(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_choices();
     notification_menu();
     notification_dropdown();

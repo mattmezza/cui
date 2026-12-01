@@ -1447,6 +1447,11 @@ static bool bridge_live_table_content_kind(uint32_t kind) {
     }
 }
 
+static bool bridge_radio_group_item(const cui_bridge_app *app, const cui_bridge_node_record *node) {
+    return node->kind == CUI_BRIDGE_ITEM && node->parent &&
+           app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP;
+}
+
 uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_BUTTON:
@@ -1454,6 +1459,8 @@ uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     case CUI_BRIDGE_CHECKBOX:
     case CUI_BRIDGE_SWITCH:
     case CUI_BRIDGE_TOGGLE:
+    case CUI_BRIDGE_RADIO:
+    case CUI_BRIDGE_RADIO_GROUP:
     case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_PROGRESS:
     case CUI_BRIDGE_INPUT:
@@ -3475,6 +3482,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
             ? (uint8_t)(slot_tag - BRIDGE_MESSAGE_SLOT_BASE)
             : 0;
     bool notification_descendant = false, sidebar_descendant = false, sheet_slot_descendant = false;
+    bool notification_radio_content = false;
     cui_bridge_node_record *p = NULL;
     uint32_t *insert_link = NULL;
     size_t insert_index = 0;
@@ -3666,7 +3674,10 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
                 return CUI_BRIDGE_INVALID_STATE;
             if (app->nodes[ancestor].attachment_role && kind == CUI_BRIDGE_NOTIFICATION)
                 return CUI_BRIDGE_INVALID_STATE; /* Notifications use the app-wide stack. */
-            notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
+            if (!notification_descendant) {
+                notification_radio_content |= bridge_radio_group_item(app, &app->nodes[ancestor]);
+                notification_descendant = app->nodes[ancestor].notification_slot_role != 0;
+            }
             if (app->nodes[ancestor].sidebar_slot_role)
                 pinned_role = app->nodes[ancestor].sidebar_slot_role;
             sheet_slot_descendant |= app->nodes[ancestor].sheet_slot != 0;
@@ -3674,11 +3685,17 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         if (pinned_role && !bridge_sidebar_pinned_kind(pinned_role, kind, p->kind))
             return CUI_BRIDGE_INVALID_STATE;
         sidebar_descendant = pinned_role || sidebar_item_parent || p->kind == CUI_BRIDGE_SIDEBAR;
-        if (notification_descendant &&
-            (!cui_bridge_notification_slot_supports_kind_v1(kind) ||
-             (kind == CUI_BRIDGE_ITEM && !bridge_bounded_popup_kind(p->kind)) ||
-             p->kind == CUI_BRIDGE_ITEM))
-            return CUI_BRIDGE_INVALID_STATE;
+        if (notification_descendant) {
+            bool allowed =
+                notification_radio_content
+                    ? bridge_passive_content_kind(kind)
+                    : cui_bridge_notification_slot_supports_kind_v1(kind) &&
+                          p->kind != CUI_BRIDGE_ITEM &&
+                          (kind != CUI_BRIDGE_ITEM || p->kind == CUI_BRIDGE_RADIO_GROUP ||
+                           bridge_bounded_popup_kind(p->kind));
+            if (!allowed)
+                return CUI_BRIDGE_INVALID_STATE;
+        }
     }
     if (before) {
         insert_link = bridge_child_link(p, before, &insert_index);
@@ -12158,11 +12175,6 @@ cui_bridge_status cui_bridge_button_group_set_paint_v1(cui_bridge_app *app, cui_
     return status == CUI_BRIDGE_OK ? bridge_button_set_paint(app, group, phase, paint) : status;
 }
 
-static bool bridge_radio_group_item(const cui_bridge_app *app, const cui_bridge_node_record *node) {
-    return node->kind == CUI_BRIDGE_ITEM && node->parent &&
-           app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP;
-}
-
 static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
                                                      cui_bridge_node_record *node, uint32_t part,
                                                      uint32_t phase,
@@ -14081,6 +14093,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         has_content |= has_tooltip;
         cui_radio_group_options options = {.vertical = true,
                                            .disabled = node->disabled,
+                                           .name = cui_string(node->text),
                                            .design_size = (cui_design_size)node->size};
         cui_radio_group_presentation presentation = {.motion = bridge_control_motion(app, slot),
                                                      .parts = named ? parts : NULL,

@@ -43,9 +43,13 @@ qualification and release delivery still apply to that branch.
   Nested Popover controls can extend outside their parent's rectangle in
   immediate and retained C. Pressing one leaves the parent open, and Escape
   returns focus to the child opener. [Popover guide](docs/POPOVER_ANCHORS.md#dismiss-a-nested-popover-before-its-parent)
-  Retained Notification supports date, date/time and color pickers in Body
-  and Actions. Broader child-slot coverage and cross-family focus cases
-  remain open. [Root guide](docs/ROOT.md#replace-a-mounted-sheet) · [Notification guide](docs/NOTIFICATION_COMPOSITION.md#choose-an-accent-in-retained-c)
+  Retained Notification supports date, date/time and color pickers,
+  standalone Radio and named RadioGroup in Body and Actions. RadioGroup
+  options can contain passive decorations and send the same typed selection
+  as a group elsewhere in the app. Broader child-slot coverage and
+  cross-family focus cases remain open.
+  [Root guide](docs/ROOT.md#replace-a-mounted-sheet) ·
+  [Notification guide](docs/NOTIFICATION_COMPOSITION.md#choose-report-visibility-in-retained-c)
 - **Data-heavy and workspace components.** Retained C can claim and copy
   bounded DataTable row windows, preserving selection through eviction.
   Immediate Base and Styled C can bind borrowed windows with real keys and
@@ -210,7 +214,8 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 
 1. **Close known C component API gaps.** Resolve reported API regressions
    and document consistent component events, state and composition in runnable
-   C examples. Verify the changed paths.
+   C examples. Verify the changed paths, then move to layout and typography.
+   Schedule the full 78-family end-to-end comparison as later work.
 2. **Finish layout and typography.** Start with same-frame multiline reflow
    when siblings determine the available width. Verify responsive layout and
    text styling in composed C applications and the WASM gallery.
@@ -758,9 +763,11 @@ Check reported regressions against the current gallery as each slice lands.
 | Video/audio/speech | Verify physical audio and media lifecycle on advertised hosts, and expand native codec coverage. Keep browser decoding, native dummy audio and physical audio output as separate checks. |
 | Every other family | Track known demo regressions and documented limitations. Full end-to-end comparison with the frozen baseline is deferred. |
 
-For each family, verify applicable state ownership, callbacks/results,
-keyboard/pointer/touch, focus/accessibility, visual states, responsive bounds,
-omission/removal and resource lifetime. Record justified nonvisual/host exceptions.
+For each changed path, verify applicable state ownership, callbacks and
+results, keyboard, pointer and touch input, focus and semantics, visual states,
+responsive bounds, omission and resource lifetime. Record justified
+nonvisual and host exceptions. Apply the same coverage family by family
+when the deferred frozen-baseline audit resumes.
 
 ### Reported regressions: closure checklist
 

@@ -236,7 +236,11 @@ Retained applications can attach copied description text to each direct
 RadioGroup Item with the existing detail setter. The runnable delivery forms
 use that path. [Retained descriptions](BRIDGE_COMPONENTS.md#describe-retained-radio-options)
 The C bridge and all five language bindings can opt into children from a
-bounded set of decorative nodes. [Retained decorative content](BRIDGE_COMPONENTS.md#compose-retained-radio-option-content)
+bounded set of decorative nodes. In retained C, set the group's accessible
+name with `cui_bridge_set_text`. Both Radio and RadioGroup can be mounted in
+a Notification Body or Actions slot.
+[Retained decorative content](BRIDGE_COMPONENTS.md#compose-retained-radio-option-content) ·
+[Report visibility example](NOTIFICATION_COMPOSITION.md#choose-report-visibility-in-retained-c)
 
 ## Add a tooltip
 

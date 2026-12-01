@@ -680,6 +680,70 @@ static void data_table_palette(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void static_table_palette(void) {
+    cui_bridge_node root, table, row, cell;
+    picker_fixture f = setup_root(16, 460, 420, &root);
+    assert(cui_bridge_node_create(f.app, root, CUI_BRIDGE_TABLE, "Workspaces", &table) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, table, 108, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(f.app, table, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, table, CUI_BRIDGE_ITEM, "Design", &row) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, row, CUI_BRIDGE_ITEM, "Accent", &cell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_cell_live_content_create_v1(f.app, cell, "Accent controls", &f.group) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, f.group, CUI_BRIDGE_COLOR_PICKER, "Accent color",
+                                  &f.picker) == CUI_BRIDGE_OK);
+    cui_bridge_node_record *record = bridge_node(f.app, f.picker);
+    f.trigger = record->id;
+    assert(record->size == CUI_BRIDGE_SIZE_XS && record->color_popup);
+    cui_overlay *overlay = &record->color_popup->state.overlay;
+    const uint32_t green = UINT32_C(0x008866ff), purple = UINT32_C(0x9e63f680);
+    assert(cui_bridge_set_color_rgba(f.app, f.picker, green) == CUI_BRIDGE_OK);
+    step(&f);
+    assert(cui_semantic_parent(f.app->ui, f.trigger) == bridge_node(f.app, cell)->id);
+    const cui_rect b = cui_bounds(f.app->ui, f.trigger);
+    assert(b.w > 0 && b.w <= 108);
+    click(&f, f.trigger);
+    step(&f);
+    assert(overlay->open && !overlay->modal && semantic(&f, CUI_ROLE_TEXTBOX, "Hex color"));
+    key(&f, CUI_BRIDGE_KEY_ESCAPE, 0);
+    step(&f);
+    assert(!overlay->open && cui_focused(f.app->ui) == f.trigger);
+    empty(&f);
+
+    configure(&f, true);
+    open_a11y(&f);
+    const cui_semantic *swatch = semantic(&f, CUI_ROLE_RADIO, "#9E63F680");
+    assert(swatch);
+    activate(&f, swatch->id);
+    step(&f);
+    take(&f, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_COLOR_RGBA, "#9E63F680");
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1, false,
+           CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    assert(notice(&f, CUI_BRIDGE_NOTIFY_COMMIT, CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1, false,
+                  CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0)
+               .rgba == purple);
+    empty(&f);
+
+    open_a11y(&f);
+    queue_hex(&f, "#11223344");
+    assert(cui_bridge_set_visual_size(f.app, table, 205, 0) == CUI_BRIDGE_OK);
+    step(&f);
+    cui_text_input_state input;
+    assert(!overlay->open && !cui_get_text_input_config(f.app->ui, &input) && color(&f) == purple);
+    empty(&f);
+    step(&f);
+    open_a11y(&f);
+    cui_str draft = cui_edit_get_text(record->color_popup->state.entry.edit);
+    assert(draft.length == 9 && !memcmp(draft.data, "#9E63F680", 9));
+    queue_hex(&f, "#11223344");
+    assert(cui_bridge_color_picker_set_popup_v1(f.app, f.picker, NULL) == CUI_BRIDGE_OK);
+    step(&f);
+    assert(!overlay->open && record->color_popup->palette_count == 0 && color(&f) == purple);
+    empty(&f);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1);
     observed_colors();
@@ -689,5 +753,6 @@ int main(void) {
     overflow();
     notification_palette();
     data_table_palette();
+    static_table_palette();
     return 0;
 }

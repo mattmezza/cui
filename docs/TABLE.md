@@ -353,15 +353,16 @@ After each step, poll the Button's activation by its own handle. The
 WASM Table preview shows this composition in immediate C.
 
 The live slot accepts the display kinds listed above plus Button, Checkbox,
-Switch, Toggle, Slider, Input, NumberInput, Rating, Select, Combobox, Menu
-and DropdownButton. The slot or its nested Rows and Columns lay out
+Switch, Toggle, Slider, Input, NumberInput, Rating, Select, Combobox, Menu,
+DropdownButton, DatePicker, DateTimePicker and palette ColorPicker. The slot
+or its nested Rows and Columns lay out
 controls within the cell's padding and alignment.
 An Item supplies the cell name and any visible controls have their own
 names and focus stops. A control fully clipped by the cell leaves the
 completed focus and accessibility snapshot. Queued input uses the previous
 painted geometry, following the normal frame contract. Each cell accepts
-one live or passive slot. These helpers are available in C. Calendar and
-color pickers and nested viewports are outside the retained cell contract.
+one live or passive slot. These helpers are available in C. Nested viewports
+are outside the retained cell contract.
 
 ### Put a choice menu in a retained Table cell
 
@@ -381,6 +382,29 @@ accessible cell name and grid position, and introduces no table selection.
 The [runnable review queue](../bindings/bridge/examples/table_summary.c)
 sets the caption to **Review queued** after a primary Click or **Draft
 approved** after a menu command. The headless invocation exercises both.
+
+### Put a date, time or color picker in a retained Table cell
+
+Create DatePicker, DateTimePicker or ColorPicker under the same live cell
+Row. The calendar or palette opens outside the cell's clip. Choose the
+Table's row size and the picker's design size to fit the controls. When
+using Clear, set the trigger width with `cui_bridge_set_visual_size` and
+leave room beside it. ColorPicker starts with the compact theme palette.
+Use `cui_bridge_color_picker_set_popup_v1` to copy a custom set of RGBA
+swatches. Pass NULL to restore the theme palette.
+
+Poll DATE, DATE_RANGE, DATE_TIME or COLOR_RGBA as for a standalone picker.
+Opt into DATE_PICKER_POPUP or COLOR_PICKER_POPUP to observe the respective
+popup events. A cell size change or movement of its enclosing Scrollable
+retires the open popup silently and discards stale input. The committed
+value remains. See the [appointment source](../bindings/bridge/examples/date_time_appointment.c).
+The example changes an appointment's minute and copies the typed value to a
+summary label. Run it headless with:
+
+```sh
+cmake --build build --target bridge_date_time_appointment_example
+./build/bridge_date_time_appointment_example --table
+```
 
 ## Virtual DataTable
 

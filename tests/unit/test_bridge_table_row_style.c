@@ -683,8 +683,8 @@ static void check_live_cells(cui_bridge_app *app, cui_bridge_node root) {
            CUI_BRIDGE_OK);
     assert(cui_bridge_table_cell_content_create_v1(app, cell, "inert-duplicate", &extra) ==
            CUI_BRIDGE_INVALID_STATE);
-    assert(cui_bridge_node_create(app, slot, CUI_BRIDGE_DATE_PICKER, "unsupported-popup", &extra) ==
-           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, slot, CUI_BRIDGE_SCROLLABLE, "unsupported-viewport",
+                                  &extra) == CUI_BRIDGE_INVALID_STATE);
     assert(extra.slot == unchanged.slot && extra.generation == unchanged.generation);
     step(app);
     assert(docs_label.w > 0); /* Empty slot keeps the built-in label. */

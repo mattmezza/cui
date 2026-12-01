@@ -1307,6 +1307,8 @@ static bool bridge_is_selected_item(const cui_bridge_app *app, const cui_bridge_
 static const cui_bridge_node_record *
 bridge_data_table_cell_slot(const cui_bridge_app *app, const cui_bridge_node_record *node);
 static bool bridge_static_table_choice(const cui_bridge_app *, const cui_bridge_node_record *);
+static bool bridge_static_table_live_content(const cui_bridge_app *,
+                                             const cui_bridge_node_record *);
 
 static bool bridge_bounded_choice_kind(cui_bridge_kind kind) {
     return kind == CUI_BRIDGE_SELECT || kind == CUI_BRIDGE_COMBOBOX;
@@ -1320,17 +1322,18 @@ static bool bridge_bounded_popup_kind(cui_bridge_kind kind) {
     return bridge_command_popup_kind(kind) || bridge_bounded_choice_kind(kind);
 }
 
-static bool bridge_data_table_picker_kind(cui_bridge_kind kind) {
+static bool bridge_table_picker_kind(cui_bridge_kind kind) {
     return bridge_calendar_popup_kind(kind) || kind == CUI_BRIDGE_COLOR_PICKER;
 }
 
-static bool bridge_data_table_popup_kind(cui_bridge_kind kind) {
-    return bridge_bounded_popup_kind(kind) || bridge_data_table_picker_kind(kind);
+static bool bridge_table_popup_kind(cui_bridge_kind kind) {
+    return bridge_bounded_popup_kind(kind) || bridge_table_picker_kind(kind);
 }
 
-static bool bridge_data_table_picker(const cui_bridge_app *app,
+static bool bridge_table_cell_picker(const cui_bridge_app *app,
                                      const cui_bridge_node_record *node) {
-    return bridge_data_table_picker_kind(node->kind) && bridge_data_table_cell_slot(app, node);
+    return bridge_table_picker_kind(node->kind) &&
+           (bridge_data_table_cell_slot(app, node) || bridge_static_table_live_content(app, node));
 }
 
 static bool bridge_sidebar_sized_popup_kind(cui_bridge_kind kind) {
@@ -3491,8 +3494,8 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
              !bridge_passive_content_kind(kind)) ||
             (!cell_choice && p->table_content == BRIDGE_TABLE_CONTENT_LIVE &&
              !bridge_live_table_content_kind(kind) &&
-             !(bridge_data_table_popup_kind(kind) && bridge_data_table_cell_slot(app, p)) &&
-             !(bridge_bounded_popup_kind(kind) && bridge_static_table_live_content(app, p))))
+             !(bridge_table_popup_kind(kind) &&
+               (bridge_data_table_cell_slot(app, p) || bridge_static_table_live_content(app, p)))))
             return CUI_BRIDGE_INVALID_STATE;
         if (kind == CUI_BRIDGE_ROOT_VIEW ||
             (p->settings_description_content &&
@@ -3781,7 +3784,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
     if (kind == CUI_BRIDGE_COLOR_PICKER) {
         node->color = (cui_color){0, 0, 0, 255};
         node->value = 255;
-        if (bridge_data_table_picker(app, node)) {
+        if (bridge_table_cell_picker(app, node)) {
             node->color_popup = bridge_color_popup_create(node->color);
             if (!node->color_popup) {
                 bridge_free_node_resources(node);
@@ -7851,7 +7854,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     if ((node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
          node->kind == CUI_BRIDGE_COMBOBOX || node->kind == CUI_BRIDGE_SIDEBAR || node->dock ||
          node->plot_viewport || node->in_passive_item_content || node->in_dock_toolbar ||
-         pinned_popup || table_command || bridge_data_table_picker(app, node) ||
+         pinned_popup || table_command || bridge_static_table_choice(app, node) ||
+         node->kind == CUI_BRIDGE_TABLE || bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node)) &&
         (node->visual_width != width || node->visual_height != height)) {
@@ -8881,7 +8885,7 @@ cui_bridge_status cui_bridge_set_open(cui_bridge_app *app, cui_bridge_node handl
             return CUI_BRIDGE_INVALID_ARGUMENT;
         cui_overlay *overlay = bridge_popup_overlay(node);
         bool inline_popup = bridge_notification_popup_owner(app, node) ||
-                            bridge_data_table_picker(app, node) ||
+                            bridge_table_cell_picker(app, node) ||
                             bridge_dock_toolbar_calendar(node);
         if (open) {
             cui_overlay_open(app->ui, overlay, node->id);
@@ -9695,7 +9699,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
         node->notification_slot_role || node->sidebar_slot_role ||
         node->kind == CUI_BRIDGE_SIDEBAR || node->dialog || node->data_table ||
         bridge_data_table_choice(app, node) || bridge_data_table_choice_item(app, node) ||
-        bridge_data_table_picker(app, node) || node->dock || app->nodes[node->parent].dock ||
+        bridge_table_cell_picker(app, node) || node->dock || app->nodes[node->parent].dock ||
         node->table_content == BRIDGE_TABLE_CONTENT_LIVE || node->in_command_slot ||
         node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
         (node->settings_description &&
@@ -10887,7 +10891,7 @@ cui_bridge_color_picker_set_popup_v1(cui_bridge_app *app, cui_bridge_node handle
     if (node->kind != CUI_BRIDGE_COLOR_PICKER)
         return CUI_BRIDGE_INVALID_STATE;
     bridge_color_popup *popup = node->color_popup;
-    const bool table = bridge_data_table_picker(app, node);
+    const bool table = bridge_table_cell_picker(app, node);
     if (!config && !table) {
         if (popup) {
             if (bridge_notification_popup_owner(app, node))
@@ -13293,7 +13297,7 @@ static void bridge_retire_surface_descendants(cui_bridge_app *app,
                                               const cui_bridge_node_record *parent) {
     for (uint32_t slot = parent->first_child; slot; slot = app->nodes[slot].next_sibling) {
         cui_bridge_node_record *child = &app->nodes[slot];
-        if (bridge_bounded_popup_kind(child->kind) || bridge_data_table_picker(app, child) ||
+        if (bridge_bounded_popup_kind(child->kind) || bridge_table_cell_picker(app, child) ||
             bridge_dock_toolbar_calendar(child)) {
             if (bridge_popup_overlay(child)->open)
                 bridge_retire_bounded_popup(app, child);
@@ -16924,7 +16928,7 @@ static bool bridge_suspend_data_table_live_popup(cui_bridge_app *app,
     const cui_id trigger = bridge_popup_trigger(node);
     const bool split = node->kind == CUI_BRIDGE_DROPDOWN_BUTTON;
     const cui_overlay *overlay = bridge_popup_overlay(node);
-    const bool picker = bridge_data_table_picker_kind(node->kind);
+    const bool picker = bridge_table_picker_kind(node->kind);
     const bool had_targets = overlay->open || cui_core_previous_pointer_region(app->ui, trigger) ||
                              (split && cui_core_previous_pointer_region(
                                            app->ui, bridge_dropdown_part_id(node->id, false)));
@@ -17101,7 +17105,7 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
         bool toolbar_popup = bridge_dock_toolbar_choice(node) || bridge_dock_toolbar_calendar(node);
         bool static_table_choice = bridge_static_table_choice(app, node);
         bool table_choice = bridge_data_table_choice(app, node);
-        bool table_picker = bridge_data_table_picker(app, node);
+        bool table_picker = bridge_table_cell_picker(app, node);
         if (!pinned && !static_table_choice && !table_choice && !table_picker &&
             !bridge_description_choice(node) && !notification && !toolbar_popup)
             continue;
@@ -21640,7 +21644,7 @@ static void bridge_render_color_picker(cui_bridge_app *app, uint32_t slot,
                                        cui_bridge_node_record *node) {
     float width = node->visual_width > 0 ? node->visual_width : 240;
     const cui_bridge_node_record *card = bridge_notification_popup_owner(app, node);
-    const bool table = app->data_table_live_cell != NULL;
+    const bool table = app->static_table_cell || app->data_table_live_cell;
     const bool inline_popup = table || card;
     const bool disabled = node->disabled || (card && app->notification_slot_ending);
     float slot_width = card ? bridge_notification_popup_width(app, 0) : 0;
@@ -21810,7 +21814,7 @@ static bool bridge_prepare_inline_calendar(cui_bridge_app *app, cui_bridge_node_
                                            cui_id clear, cui_date_picker_options *options) {
     const cui_bridge_node_record *card =
         app->notification_slot_width > 0 ? bridge_notification_popup_owner(app, node) : NULL;
-    const bool table = app->data_table_live_cell != NULL;
+    const bool table = app->static_table_cell || app->data_table_live_cell;
     const bool toolbar = bridge_dock_toolbar_calendar(node);
     if (!card && !table && !toolbar)
         return false;
@@ -22519,8 +22523,8 @@ static bool bridge_suspend_dock_toolbar_control(cui_bridge_app *app, cui_bridge_
     return suspended;
 }
 
-static bool bridge_suspend_static_table_choice(cui_bridge_app *app, cui_bridge_node_record *node) {
-    if (!app->static_table_cell || !bridge_bounded_popup_kind(node->kind))
+static bool bridge_suspend_static_table_popup(cui_bridge_app *app, cui_bridge_node_record *node) {
+    if (!app->static_table_cell || !bridge_table_popup_kind(node->kind))
         return false;
     const bool moved = app->scrollable_moved || app->static_table_cell_resized;
     if (bridge_popup_overlay(node)->open &&
@@ -22550,12 +22554,13 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
         return;
     }
     if (node->kind != CUI_BRIDGE_ROW && node->kind != CUI_BRIDGE_COLUMN) {
-        bool picker_cell = app->data_table_live_cell && bridge_data_table_picker_kind(node->kind);
-        bool calendar_row = (picker_cell && bridge_calendar_popup_kind(node->kind)) ||
-                            bridge_dock_toolbar_calendar(node);
+        bool picker_cell = app->data_table_live_cell && bridge_table_picker_kind(node->kind);
+        bool calendar_row =
+            ((app->static_table_cell || picker_cell) && bridge_calendar_popup_kind(node->kind)) ||
+            bridge_dock_toolbar_calendar(node);
         bool suspended = bridge_suspend_description_control(app, node) ||
                          bridge_suspend_dock_toolbar_control(app, node) ||
-                         bridge_suspend_static_table_choice(app, node);
+                         bridge_suspend_static_table_popup(app, node);
         if (picker_cell && bridge_suspend_data_table_live_popup(app, node)) {
             suspended = true;
             if (bridge_popup_overlay(node)->open)

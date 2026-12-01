@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Table cells accept DatePicker, DateTimePicker and palette
+  ColorPicker. Scrolling or resizing the cell retires a popup and keeps the
+  committed value. Run the appointment example with `--table`.
+
 - Retained C Table cells accept Select, Combobox, Menu and DropdownButton.
   The review queue example exercises the split button's primary Click and
   typed Item command. Scrolling or resizing a cell retires its open choice.

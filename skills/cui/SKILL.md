@@ -1665,6 +1665,9 @@ events. A cell accepts one slot. See `docs/TABLE.md#put-live-controls-in-a-cell`
 Retained C also accepts Select, Combobox, Menu and DropdownButton with Item
 children. Poll ordinary selection, query or command records. Moving a cell's
 Scrollable retires open menus. See `docs/TABLE.md#put-a-choice-menu-in-a-retained-table-cell`.
+Use the same live slot for DatePicker, DateTimePicker and palette ColorPicker.
+Poll ordinary typed value and optional popup records. For an example, see
+`docs/TABLE.md#put-a-date-time-or-color-picker-in-a-retained-table-cell`.
 
 Use `cui_bridge_table_section_create_v1` and
 `cui_bridge_table_caption_create_v1` to make a grouped retained Table with a

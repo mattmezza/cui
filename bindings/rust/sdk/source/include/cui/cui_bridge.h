@@ -1108,8 +1108,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_table_cell_content_create_v1(cui_bri
 /* Create a live retained Row in a static Table cell. One passive or live
  * slot is permitted. The passive display kinds, Button, Checkbox, Switch,
  * Toggle, Slider, Input, NumberInput, Rating, Select, Combobox, Menu and
- * DropdownButton may be placed in the slot or nested Rows and Columns.
- * Choices take Item children and fit their triggers to the cell. Their
+ * DropdownButton, DatePicker, DateTimePicker and palette ColorPicker may
+ * be placed in the slot or nested Rows and Columns. Choices take Item
+ * children. Choice and picker triggers fit the containing width. Their
  * nonmodal popups can extend beyond the cell and retire when the anchor
  * becomes unavailable. Children own their ordinary events and values.
  * The cell keeps its name and grid coordinates. Fully clipped controls leave
@@ -4026,8 +4027,8 @@ typedef struct {
     uint32_t palette_rgba[CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1];
 } cui_bridge_color_picker_popup_config_v1;
 /* Copy an optional popup palette and options on the app owner thread between
- * steps. NULL returns to inline mode outside keyed DataTable cells. In a
- * keyed live cell, ColorPicker starts with an XS theme palette. NULL restores
+ * steps. NULL returns to inline mode outside live Table and DataTable cells.
+ * In a live cell, ColorPicker starts with an XS theme palette. NULL restores
  * that palette, and a successful config change closes an open cell palette
  * silently. Zero palette_count uses theme swatches. The node owns all popup
  * state. The existing RGBA setter replaces the draft silently. Use

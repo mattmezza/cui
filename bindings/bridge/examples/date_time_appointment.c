@@ -48,8 +48,8 @@ static cui_bridge_status click(cui_bridge_app *app, cui_bridge_rect bounds) {
     return cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y);
 }
 
-static cui_bridge_status add_appointment_table(cui_bridge_app *app, cui_bridge_node root,
-                                               cui_bridge_node *out_cell) {
+static cui_bridge_status add_appointment_data_table(cui_bridge_app *app, cui_bridge_node root,
+                                                    cui_bridge_node *out_cell) {
     const char *headers[] = {"Team", "Appointment"};
     const char *cells[] = {"Design", "2026-12-01 09:30", "Operations", "Follow up next week"};
     const uint32_t rows[] = {101, 202};
@@ -72,6 +72,24 @@ static cui_bridge_status add_appointment_table(cui_bridge_app *app, cui_bridge_n
     return status;
 }
 
+static cui_bridge_status add_appointment_table(cui_bridge_app *app, cui_bridge_node root,
+                                               cui_bridge_node *out_cell) {
+    cui_bridge_node table, row, cell;
+    cui_bridge_status status =
+        cui_bridge_node_create(app, root, CUI_BRIDGE_TABLE, "Team appointment", &table);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_visual_size(app, table, 328, 0);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_design_size(app, table, CUI_BRIDGE_SIZE_LG);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, table, CUI_BRIDGE_ITEM, "Design review", &row);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, row, CUI_BRIDGE_ITEM, "Appointment", &cell);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_table_cell_live_content_create_v1(app, cell, "Schedule", out_cell);
+    return status;
+}
+
 #define CHECK(expression)                                                                          \
     do {                                                                                           \
         if (!(expression)) {                                                                       \
@@ -82,17 +100,19 @@ static cui_bridge_status add_appointment_table(cui_bridge_app *app, cui_bridge_n
     } while (0)
 
 int main(int argc, char **argv) {
-    int notification = 0, data_table = 0;
+    enum { STANDALONE, NOTIFICATION, DATA_TABLE, TABLE } mode = STANDALONE;
     const char *font = NULL;
     for (int i = 1; i < argc; i++) {
-        if (!notification && !data_table && !strcmp(argv[i], "--notification"))
-            notification = 1;
-        else if (!notification && !data_table && !strcmp(argv[i], "--datatable"))
-            data_table = 1;
+        if (mode == STANDALONE && !strcmp(argv[i], "--notification"))
+            mode = NOTIFICATION;
+        else if (mode == STANDALONE && !strcmp(argv[i], "--datatable"))
+            mode = DATA_TABLE;
+        else if (mode == STANDALONE && !strcmp(argv[i], "--table"))
+            mode = TABLE;
         else if (!font && argv[i][0] != '-')
             font = argv[i];
         else {
-            fprintf(stderr, "Usage: %s [--notification|--datatable] [font.ttf]\n", argv[0]);
+            fprintf(stderr, "Usage: %s [--notification|--datatable|--table] [font.ttf]\n", argv[0]);
             return EXIT_FAILURE;
         }
     }
@@ -103,7 +123,7 @@ int main(int argc, char **argv) {
                                         .font_path_utf8 = font,
                                         .title_utf8 = "Team appointment",
                                         .width = 560,
-                                        .height = data_table ? 680 : 560};
+                                        .height = mode == DATA_TABLE ? 680 : 560};
     cui_bridge_status status;
     appointment_view view = {.app = cui_bridge_create(&options, &status)};
     CHECK(view.app && status == CUI_BRIDGE_OK);
@@ -114,7 +134,7 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "Scheduled appointment",
                                  &view.summary) == CUI_BRIDGE_OK);
     cui_bridge_node picker_parent = root, card = {0};
-    if (notification) {
+    if (mode == NOTIFICATION) {
         CHECK(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_DATE_TIME_PICKER));
         CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_NOTIFICATION, "review-card",
                                      &card) == CUI_BRIDGE_OK);
@@ -123,7 +143,9 @@ int main(int argc, char **argv) {
                   view.app, card, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "review-actions",
                   &picker_parent) == CUI_BRIDGE_OK);
         CHECK(cui_bridge_set_open(view.app, card, 1) == CUI_BRIDGE_OK);
-    } else if (data_table) {
+    } else if (mode == DATA_TABLE) {
+        CHECK(add_appointment_data_table(view.app, root, &picker_parent) == CUI_BRIDGE_OK);
+    } else if (mode == TABLE) {
         CHECK(add_appointment_table(view.app, root, &picker_parent) == CUI_BRIDGE_OK);
     }
     CHECK(cui_bridge_node_create(view.app, picker_parent, CUI_BRIDGE_DATE_TIME_PICKER,
@@ -149,7 +171,7 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_date_time_picker_set_value_v1(view.app, view.picker, &initial) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_date_picker_set_popup_events_v1(view.app, view.picker, 1) == CUI_BRIDGE_OK);
-    if (data_table) {
+    if (mode == DATA_TABLE || mode == TABLE) {
         CHECK(cui_bridge_set_design_size(view.app, view.picker, CUI_BRIDGE_SIZE_XS) ==
               CUI_BRIDGE_OK);
         CHECK(cui_bridge_set_visual_size(view.app, view.picker, 196, 0) == CUI_BRIDGE_OK);
@@ -160,7 +182,7 @@ int main(int argc, char **argv) {
     } else {
         cui_bridge_rect bounds;
         CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
-        if (notification) {
+        if (mode == NOTIFICATION) {
             CHECK(cui_bridge_step(view.app, .4f) == CUI_BRIDGE_OK);
             CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
         }
@@ -180,7 +202,7 @@ int main(int argc, char **argv) {
         CHECK(cui_bridge_get_text(view.app, view.summary, summary, sizeof summary, &needed) ==
               CUI_BRIDGE_OK);
         CHECK(!strcmp(summary, "2026-12-01T09:31:15"));
-        if (data_table) {
+        if (mode == DATA_TABLE) {
             cui_bridge_node owner;
             uint32_t row, column;
             CHECK(cui_bridge_data_table_cell_control_address_v1(view.app, view.picker, &owner, &row,
@@ -191,7 +213,7 @@ int main(int argc, char **argv) {
                                                   &sort, &direction) == CUI_BRIDGE_OK);
             CHECK(selected_row == 0 && selected_column == 0);
         }
-        if (notification) {
+        if (mode == NOTIFICATION) {
             uint32_t card_open;
             CHECK(cui_bridge_get_open(view.app, card, &card_open) == CUI_BRIDGE_OK && card_open);
         }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Command can style the frame, Search bar and action rows in immediate and
+  retained C. Each part accepts a solid fill, physical border widths and
+  individual corners. Draw V2 adds Search brushes for normal, focused and
+  disabled states. Retained action Items can override shared row styles.
+
 - Command exposes its current submitted highlight as the selected result in
   the WASM accessibility mirror and the optional Linux AccessKit adapter.
   Both hosts report the active option while CUI keyboard focus stays in the

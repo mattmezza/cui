@@ -5,7 +5,7 @@
 #include "cui/cui_button_styles.h"
 #include "cui/cui_carousel.h"
 #include "cui/cui_chart.h"
-#include "cui/cui_command.h"
+#include "cui/cui_command_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_dock.h"
 #include "cui/cui_draw_v2.h"
@@ -121,6 +121,7 @@ typedef struct {
     bridge_button_paints *button_paints;
     /* One palette per target, or an array for a control with styled parts. */
     cui_state_background_snapshot *state_backgrounds;
+    cui_command_part_style_v1 *command_part_styles;
     cui_bridge_disclosure_config_v1 *disclosure_config;
     cui_disclosure_trigger_style *disclosure_style;
     bridge_disclosure_headings *disclosure_headings;

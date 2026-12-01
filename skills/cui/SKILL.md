@@ -811,9 +811,11 @@ With palette focus, the visible highlight is the active option. An offscreen
 result becomes active after reveal. See `docs/COMMAND.md#expose-the-highlighted-result`
 for browser and Linux scope. Custom C widgets use the Core active-option
 setter and finalized accessor in `docs/ACCESSIBILITY.md#active-options`.
-Use `cui_command_with_backgrounds_v1` in a Draw V2 frame for palette and
-result brushes. The retained C setter copies one phase onto a Command or
-action Item. ROOT or MAIN shadows target the same boxes. The language
+Use `cui_command_with_surfaces_v1` for frame, search and action-row fills,
+borders and corners. Draw V2 supports phase-specific brushes on all three
+parts. Retained C copies styles with `cui_bridge_command_set_part_style_v1`
+and search brushes with `cui_bridge_command_set_search_background_v1`.
+ROOT and MAIN shadows target the frame and action rows. The language
 builders omit these C authoring APIs. See `docs/COMMAND.md#style-the-frame-and-results`.
 In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with

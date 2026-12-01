@@ -138,6 +138,51 @@ cui_command_with_backgrounds_v1(cui_context *, cui_id, const cui_theme *, cui_co
                                 const cui_command_entry *, size_t, cui_command_options,
                                 cui_command_event_handler, const cui_command_action_host_v2 *,
                                 cui_command_backgrounds, cui_command_background_status *);
+
+typedef enum {
+    CUI_COMMAND_PART_FRAME_V1,
+    CUI_COMMAND_PART_SEARCH_V1,
+    CUI_COMMAND_PART_RESULT_V1
+} cui_command_part_v1;
+enum {
+    CUI_COMMAND_STYLE_BACKGROUND_V1 = 1u << 0,
+    CUI_COMMAND_STYLE_BORDER_V1 = 1u << 1,
+    CUI_COMMAND_STYLE_CORNERS_V1 = 1u << 2
+};
+typedef struct {
+    uint32_t fields; /* Explicit zero or transparent values are supported. */
+    cui_color background, border;
+    cui_border_edges border_widths;
+    cui_corner_radii corners;
+} cui_command_part_style_v1;
+typedef struct {
+    cui_command_part_style_v1 frame, search, result;
+    cui_command_backgrounds backgrounds;
+    const cui_background *search_normal, *search_focused, *search_disabled;
+} cui_command_surfaces_v1;
+typedef struct {
+    unsigned rejected_parts; /* 1u << cui_command_part_v1; invalid fields or lengths. */
+    cui_command_background_status backgrounds;
+    unsigned search_rejected_phases; /* 1u << cui_state_background_phase. */
+} cui_command_surface_status_v1;
+/* Named Search bar paint box, submitted only by a searchable palette. Editing
+ * and focus still belong to cui_command_input_id. */
+cui_id cui_command_search_surface_id(cui_id);
+/* Scalar styles work in Draw V1 and V2. Active lengths are finite [0,4096]
+ * logical pixels. Frame border widths also set its physical inner insets.
+ * Search and result borders paint inside their existing geometry. Parts with
+ * no style retain the default. The result style applies only to action rows.
+ * A result's solid fill applies when it is unhighlighted.
+ * Negotiated Draw V2 brushes override a part's solid fill for their phase.
+ * Search uses disabled > focused > normal. Missing or invalid brushes keep
+ * the solid fill for that phase. Values are snapshotted before callbacks.
+ * Invalid parts and brushes fall back independently and set status bits.
+ * NULL surfaces means ordinary paint. Existing events keep their timing. */
+cui_command_event_result
+cui_command_with_surfaces_v1(cui_context *, cui_id, const cui_theme *, cui_command_state *,
+                             const cui_command_entry *, size_t, cui_command_options,
+                             cui_command_event_handler, const cui_command_action_host_v2 *,
+                             const cui_command_surfaces_v1 *, cui_command_surface_status_v1 *);
 #ifdef __cplusplus
 }
 #endif

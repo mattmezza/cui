@@ -6,7 +6,8 @@ widths and four corner radii for each part. Unspecified fields retain the
 theme and presentation defaults. An authored frame border reserves its four
 edges as insets, even for an otherwise borderless palette. Search and result
 borders paint within their existing boxes. Their dimensions and hit targets
-keep the existing input and virtual-row contracts.
+keep the existing input and virtual-row contracts. A solid result fill keeps
+the theme highlight paint on the selected row.
 
 Give the Search bar its own stable paint ID, distinct from the editor's
 focus ID. A searchless palette submits neither box. The search owner gains

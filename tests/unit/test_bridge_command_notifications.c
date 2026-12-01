@@ -1777,7 +1777,8 @@ static void check_command_surfaces(cui_draw_list_v2 list, unsigned fills, unsign
         if (cmd->kind == CUI_DRAW_V2_BACKGROUND) {
             const cui_background *brush = &cmd->payload.background.brush;
             assert(brush->kind == CUI_BACKGROUND_SOLID);
-            assert(brush->solid.r == .25f || brush->solid.r == .5f || brush->solid.r == .75f);
+            assert(brush->solid.r == .25f || brush->solid.r == .5f || brush->solid.r == .75f ||
+                   brush->solid.r == 1.0f);
             actual_fills |= 1u << (unsigned)(4 * brush->solid.r);
         } else if (cmd->kind == CUI_DRAW_DROP_SHADOW) {
             const cui_drop_shadow_paint *shadow = &cmd->payload.legacy.shadow;
@@ -1787,6 +1788,80 @@ static void check_command_surfaces(cui_draw_list_v2 list, unsigned fills, unsign
         }
     }
     assert(actual_fills == fills && actual_shadows == shadows);
+}
+
+static const cui_draw_command *retained_command_border(cui_draw_list_v2 list, cui_rect bounds,
+                                                       unsigned red) {
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command_v2 *cmd = &list.commands[i];
+        if (cmd->kind != CUI_DRAW_BORDER || cmd->payload.legacy.color.r != red)
+            continue;
+        const cui_rect actual = cmd->payload.legacy.bounds;
+        if (actual.x == bounds.x && actual.y == bounds.y && actual.w == bounds.w &&
+            actual.h == bounds.h)
+            return &cmd->payload.legacy;
+    }
+    return NULL;
+}
+
+static void check_retained_command_parts(palette *p, cui_bridge_node item, cui_bridge_node group,
+                                         const cui_frame_v2_options *frame) {
+    cui_bridge_app *app = p->app;
+    const cui_id command = bridge_node(app, p->command)->id;
+    const cui_id search = cui_command_search_surface_id(command);
+    const cui_id item_id = bridge_node(app, item)->id;
+    const cui_command_part_style_v1 border = {.fields = CUI_COMMAND_STYLE_BORDER_V1,
+                                              .border = {49, 18, 30, 255},
+                                              .border_widths = {.bottom = 2}};
+    cui_command_part_style_v1 corners = {.fields = CUI_COMMAND_STYLE_CORNERS_V1,
+                                         .corners = {4, 5, 6, 7}};
+    assert(cui_bridge_command_set_part_style_v1(app, group, CUI_COMMAND_PART_RESULT_V1, &border) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_set_part_style_v1(app, item, CUI_COMMAND_PART_SEARCH_V1, &border) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_set_part_style_v1(app, p->command, CUI_COMMAND_PART_RESULT_V1,
+                                                &border) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_part_style_v1(app, p->command, CUI_COMMAND_PART_SEARCH_V1,
+                                                &border) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_part_style_v1(app, item, CUI_COMMAND_PART_RESULT_V1, &corners) ==
+           CUI_BRIDGE_OK);
+    corners.corners.bottom_right = -1;
+    assert(cui_bridge_command_set_part_style_v1(app, item, CUI_COMMAND_PART_RESULT_V1, &corners) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_background brush;
+    assert(cui_background_make_solid((cui_background_color){1, 0, 0, 1}, &brush));
+    assert(cui_bridge_command_set_search_background_v1(app, item, CUI_STATE_BACKGROUND_NORMAL,
+                                                       &brush) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_set_search_background_v1(
+               app, p->command, CUI_STATE_BACKGROUND_FOCUSED, &brush) == CUI_BRIDGE_OK);
+    brush.solid.r = 0;
+    focus_query(p);
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, .016f, frame, &list) == CUI_BRIDGE_OK);
+    const cui_draw_command *result =
+        retained_command_border(list, cui_bounds(app->ui, item_id), 49);
+    assert(result && result->border_edges.bottom == 2 && result->corner_radii.bottom_right == 7);
+    assert(retained_command_border(list, cui_bounds(app->ui, search), 49));
+    check_command_surfaces(list, (1u << 1) | (1u << 4), 0);
+    empty(p);
+
+    assert(cui_bridge_command_set_presentation_v1(
+               app, p->command, CUI_BRIDGE_COMMAND_HIDE_SEARCH_V1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .016f, frame, &list) == CUI_BRIDGE_OK);
+    check_command_surfaces(list, 1u << 1, 0);
+    assert(!cui_bounds(app->ui, search).h);
+    assert(cui_bridge_command_set_part_style_v1(app, item, CUI_COMMAND_PART_RESULT_V1, NULL) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_part_style_v1(app, p->command, CUI_COMMAND_PART_RESULT_V1,
+                                                NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_search_background_v1(
+               app, p->command, CUI_STATE_BACKGROUND_FOCUSED, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_presentation_v1(app, p->command, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .016f, frame, &list) == CUI_BRIDGE_OK);
+    check_command_surfaces(list, 1u << 1, 0);
+    assert(!retained_command_border(list, cui_bounds(app->ui, item_id), 49));
+    assert(retained_command_border(list, cui_bounds(app->ui, search), 49));
+    empty(p);
 }
 
 static void command_surfaces(void) {
@@ -1885,6 +1960,7 @@ static void command_surfaces(void) {
     assert(cui_bridge_step_draw_v2(p.app, .016f, &frame, &list) == CUI_BRIDGE_OK);
     check_command_surfaces(list, 1u << 1, 0);
     empty(&p);
+    check_retained_command_parts(&p, report, group, &frame);
     cui_bridge_destroy(p.app);
 }
 

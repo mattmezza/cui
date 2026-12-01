@@ -2,6 +2,7 @@
 #ifndef CUI_BRIDGE_DRAW_V2_H
 #define CUI_BRIDGE_DRAW_V2_H
 #include "cui_bridge.h"
+#include "cui_command_events.h"
 #include "cui_draw_v2.h"
 #include "cui_slider_palette.h"
 #ifdef __cplusplus
@@ -121,6 +122,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_background_v1(cui_bridge
                                                                       cui_bridge_node,
                                                                       uint32_t phase,
                                                                       const cui_background *);
+/* Copy a Search bar brush for NORMAL, FOCUSED or DISABLED on a Command node.
+ * The existing frame/Item setter is independent. Same copies, fallback and
+ * thread rules. Search paint is dormant while the palette hides Search. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_search_background_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t phase, const cui_background *);
+/* Copy a frame, Search or default result style on a Command. An action Item
+ * accepts RESULT and overrides only its supplied fields. NULL or zero fields
+ * restores the inherited style. Scalars work in Draw V1 and V2. Invalid
+ * styles preserve the old copy. Owner thread between steps. No events. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_part_style_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t part, const cui_command_part_style_v1 *);
 #ifdef __cplusplus
 }
 #endif

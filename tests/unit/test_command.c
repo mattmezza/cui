@@ -1400,6 +1400,125 @@ static void count_painted_activation(void *user, const cui_command_activation *e
     ++*count;
 }
 
+static const cui_draw_command *find_surface_border(cui_draw_list list, cui_rect bounds,
+                                                   unsigned red) {
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command *cmd = &list.commands[i];
+        if (cmd->type == CUI_DRAW_BORDER && same_rect(cmd->bounds, bounds) && cmd->color.r == red)
+            return cmd;
+    }
+    return NULL;
+}
+
+static void replace_search_surface(cui_context *ui, const cui_theme *theme,
+                                   const cui_command_state *state, void *user) {
+    (void)ui;
+    (void)theme;
+    (void)state;
+    cui_command_surfaces_v1 *style = user;
+    style->search.border.r = 255;
+}
+
+static void test_command_surface_parts(cui_context *ui, const cui_theme *theme,
+                                       cui_command_state *state, const cui_command_entry *entries,
+                                       const cui_frame_v2_options *frame) {
+    cui_command_options options = cui_command_default();
+    options.width = 280;
+    options.bordered = false;
+    const cui_command_event_handler handler = {0};
+    const cui_id query = cui_command_input_id(42);
+    const cui_id search = cui_command_search_surface_id(42);
+    const cui_id list_id = cui_command_list_id(42);
+    const cui_id first = cui_command_row_id(42, (cui_command_index){0, 0});
+    const cui_background normal = command_solid(.125f), focused = command_solid(.375f);
+    const cui_background disabled = command_solid(.625f);
+    cui_command_surfaces_v1 styles = {
+        .frame = {.fields = CUI_COMMAND_STYLE_BORDER_V1 | CUI_COMMAND_STYLE_CORNERS_V1,
+                  .border = {41, 12, 24, 255},
+                  .border_widths = {4.75f, 9.5f, 3, 5},
+                  .corners = {11, 0, 7, 9}},
+        .search = {.fields = CUI_COMMAND_STYLE_BACKGROUND_V1 | CUI_COMMAND_STYLE_BORDER_V1,
+                   .background = {43, 26, 9, 255},
+                   .border = {42, 18, 30, 255},
+                   .border_widths = {.bottom = 3}},
+        .result = {.fields = CUI_COMMAND_STYLE_BORDER_V1 | CUI_COMMAND_STYLE_CORNERS_V1,
+                   .border = {44, 18, 30, 255},
+                   .border_widths = {.left = 2},
+                   .corners = {0, 4, 5, 6}},
+        .search_normal = &normal,
+        .search_focused = &focused,
+        .search_disabled = &disabled};
+    options.header = replace_search_surface;
+    options.header_user = &styles;
+    cui_focus(ui, 0);
+    assert(cui_begin_frame(ui, 500, 400, 0));
+    cui_command_surface_status_v1 status;
+    assert(cui_command_with_surfaces_v1(ui, 42, theme, state, entries, 3, options, handler, NULL,
+                                        &styles, &status)
+               .control);
+    cui_draw_list list = cui_end_frame(ui);
+    const cui_rect palette = cui_bounds(ui, 42);
+    const cui_rect query_bar = cui_bounds(ui, search);
+    const cui_rect results = cui_bounds(ui, list_id);
+    assert(cui_last_error(ui) == CUI_OK && !status.rejected_parts && styles.search.border.r == 255);
+    assert(query_bar.x - palette.x == 4 && query_bar.y - palette.y == 3 &&
+           fabsf(query_bar.w - 267) < .01f && fabsf(results.w - query_bar.w) < .01f);
+    assert(cui_bounds(ui, query).x >= query_bar.x && !semantic(ui, search));
+    const cui_draw_command *paint = find_surface_border(list, palette, 41);
+    assert(paint && paint->border_edges.left == 4 && paint->border_edges.right == 9 &&
+           paint->corner_radii.top_left == 11 && paint->corner_radii.top_right == 0);
+    assert(find_surface_border(list, query_bar, 42));
+    paint = find_surface_border(list, cui_bounds(ui, first), 44);
+    assert(paint && paint->border_edges.left == 2 && paint->corner_radii.bottom_left == 5);
+    bool solid_search = false;
+    for (size_t i = 0; i < list.count; ++i)
+        solid_search |= list.commands[i].type == CUI_DRAW_RECT && list.commands[i].color.r == 43 &&
+                        same_rect(list.commands[i].bounds, query_bar);
+    assert(solid_search);
+
+    options.header = NULL;
+    styles.result.corners.top_left = NAN;
+    for (unsigned phase = 0; phase <= 2; ++phase) {
+        if (phase == 1)
+            cui_command_focus(ui, 42, options);
+        options.disabled = phase == 2;
+        cui_draw_list_v2 v2;
+        assert(cui_begin_frame_v2(ui, 500, 400, 0, frame));
+        assert(cui_command_with_surfaces_v1(ui, 42, theme, state, entries, 3, options, handler,
+                                            NULL, &styles, &status)
+                   .control);
+        assert(status.rejected_parts == (1u << CUI_COMMAND_PART_RESULT_V1) &&
+               !status.search_rejected_phases);
+        assert(cui_end_frame_v2(ui, &v2));
+        const cui_background_draw_v2 *brush = command_fill(v2, query_bar);
+        assert(brush && brush->brush.solid.r == .125f + phase * .25f);
+    }
+
+    options.disabled = false;
+    options.searchable = false;
+    styles.frame.border_widths = (cui_border_edges){0};
+    cui_draw_list_v2 v2;
+    assert(cui_begin_frame_v2(ui, 500, 400, 0, frame));
+    assert(cui_command_with_surfaces_v1(ui, 42, theme, state, entries, 3, options, handler, NULL,
+                                        &styles, &status)
+               .control);
+    assert(cui_end_frame_v2(ui, &v2) && !cui_bounds(ui, search).h && !semantic(ui, query));
+    assert(fabsf(cui_bounds(ui, list_id).w - options.width) < .01f);
+    for (size_t i = 0; i < v2.count; ++i)
+        assert(v2.commands[i].kind != CUI_DRAW_V2_BACKGROUND);
+
+    options.searchable = true;
+    options.width = 10;
+    styles.frame.border_widths = (cui_border_edges){5, 5, 1, 1};
+    assert(cui_begin_frame(ui, 500, 400, 0));
+    assert(cui_command_with_surfaces_v1(ui, 42, theme, state, entries, 3, options, handler, NULL,
+                                        &styles, NULL)
+               .control);
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(cui_bounds(ui, first).w == 0);
+}
+
 static void test_command_backgrounds(void) {
     const cui_command_entry entries[] = {
         {.item = {.label = cui_string("One")}},
@@ -1512,6 +1631,7 @@ static void test_command_backgrounds(void) {
                .control);
     assert(cui_end_frame(ui).count && !status.frame_rejected_phases &&
            !status.result_rejected_phases && cui_last_error(ui) == CUI_OK);
+    test_command_surface_parts(ui, &theme, &state, entries, &frame);
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }

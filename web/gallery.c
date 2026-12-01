@@ -1176,7 +1176,9 @@ static void gallery_command_results(cui_context *ctx, float width, void *user) {
     if (command_surface_style) {
         const cui_color tint = {67, 144, 230, 255};
         const cui_theme *theme = work->theme;
-        cui_background shell, selection;
+        const cui_color edge = cui_color_mix_oklab(theme->border, tint, .55f);
+        const cui_corner_radii corners = {14, 14, 10, 10};
+        cui_background shell, search, selection;
         (void)cui_background_make_linear(
             CUI_BACKGROUND_CSS, CUI_BACKGROUND_OKLAB, 115,
             (cui_background_stop){cui_background_color_from_srgba8(theme->popover), 0},
@@ -1186,18 +1188,35 @@ static void gallery_command_results(cui_context *ctx, float width, void *user) {
             &shell);
         (void)cui_background_make_linear(
             CUI_BACKGROUND_CSS, CUI_BACKGROUND_OKLAB, 90,
+            (cui_background_stop){cui_background_color_from_srgba8(theme->popover), 0},
+            (cui_background_stop){
+                cui_background_color_from_srgba8(cui_color_mix_oklab(theme->popover, tint, .32f)),
+                1},
+            &search);
+        (void)cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_OKLAB, 90,
             (cui_background_stop){cui_background_color_from_srgba8(theme->accent), 0},
             (cui_background_stop){
                 cui_background_color_from_srgba8(cui_color_mix_oklab(theme->accent, tint, .4f)), 1},
             &selection);
-        if (cui_command_with_backgrounds_v1(
-                ctx, work->id, theme, &command_state, work->entries, work->count, work->options,
-                (cui_command_event_handler){0}, work->host,
-                (cui_command_backgrounds){.frame = &shell, .result_selected = &selection}, NULL)
+        const cui_command_surfaces_v1 style = {
+            .frame = {.fields = CUI_COMMAND_STYLE_BORDER_V1 | CUI_COMMAND_STYLE_CORNERS_V1,
+                      .border = edge,
+                      .border_widths = {2, 4, 2, 2},
+                      .corners = corners},
+            .search = {.fields = CUI_COMMAND_STYLE_BORDER_V1 | CUI_COMMAND_STYLE_CORNERS_V1,
+                       .border = edge,
+                       .border_widths = {.bottom = 2},
+                       .corners = {11, 10, 0, 0}},
+            .result = {.fields = CUI_COMMAND_STYLE_CORNERS_V1, .corners = {6, 6, 6, 6}},
+            .backgrounds = {.frame = &shell, .result_selected = &selection},
+            .search_normal = &search,
+            .search_focused = &search};
+        if (cui_command_with_surfaces_v1(ctx, work->id, theme, &command_state, work->entries,
+                                         work->count, work->options, (cui_command_event_handler){0},
+                                         work->host, &style, NULL)
                 .control) {
-            const float r = work->options.bordered ? theme->radius_lg : 0;
-            (void)cui_element_set_shadow_preset(ctx, work->id, CUI_SHADOW_MD,
-                                                (cui_corner_radii){r, r, r, r});
+            (void)cui_element_set_shadow_preset(ctx, work->id, CUI_SHADOW_MD, corners);
         }
     } else {
         (void)cui_command_with_actions_v2(ctx, work->id, work->theme, &command_state, work->entries,

@@ -11962,7 +11962,13 @@
           "name": "Command frame and result brushes and shadows",
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "tests/unit/test_bridge_command_notifications.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#style-the-frame-and-results"],
-          "scope": "Immediate C snapshots the normal and disabled frame brushes and the normal, selected and disabled result brushes before callbacks. Retained C copies them per Command or action Item and uses existing ROOT and MAIN shadow targets. The WASM example verifies custom paint with pointer and touch. Frame corner and border refinement, search surface and full inherited typography remain open."
+          "scope": "Immediate C snapshots the normal and disabled frame brushes and the normal, selected and disabled result brushes before callbacks. Retained C copies them per Command or action Item and uses existing ROOT and MAIN shadow targets. The WASM example verifies custom paint with pointer and touch."
+        },
+        {
+          "name": "Command frame, search and action-row part styles",
+          "status": "tested",
+          "evidence": ["tests/unit/test_command.c", "tests/unit/test_bridge_command_notifications.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#style-the-frame-and-results"],
+          "scope": "Immediate and retained C share scalar fills, physical border widths and independent corners for the frame, Search bar and action rows. The frame reserves its edges during layout. Search and action rows keep their existing hit bounds. Retained Items can override shared row fields. Draw V2 adds copied normal, focused and disabled search brushes. Headless Chromium verifies the gallery treatment with mouse and touch. Broader typography, a retained Search shadow role, language builder authoring and hosted qualification remain open."
         },
         {
           "name": "selected Command result semantics",

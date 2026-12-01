@@ -402,19 +402,31 @@ def command_surface_style(audit, touch):
     audit.configure('command-surface-style', True)
     if not touch:
         snippet = page.locator('#snippet').inner_text()
-        assert 'cui_command_with_backgrounds_v1' in snippet
+        assert 'cui_command_with_surfaces_v1' in snippet
         compile_usage(snippet)
-    fills = page.evaluate('''() => {
+    paint = page.evaluate('''() => {
         const e=cuiGallery.exports;
-        return Array.from({length:e.gallery_count()},(_,i)=>i)
-            .filter(i=>e.gallery_command(i,0)===9)
-            .map(i=>[1,2,3,4].map(f=>e.gallery_command(i,f)));
+        const commands=Array.from({length:e.gallery_count()},(_,i)=>i);
+        const f=(i,a,b)=>Array.from({length:b-a},(_,j)=>e.gallery_command(i,a+j));
+        return {
+            fills:commands.filter(i=>e.gallery_command(i,0)===9).map(i=>f(i,1,5)),
+            borders:commands.filter(i=>e.gallery_command(i,0)===1)
+                .map(i=>({box:f(i,1,5),radii:f(i,13,17),edges:f(i,18,22)}))
+        };
     }''')
+    fills = paint['fills']
     assert page.evaluate('cuiGallery.exports.gallery_draw_version()') == 2, audit.errors
     highlighted = audit.target(role=14, predicate=lambda s: s['f'][11])['f'][1:5]
-    assert len(fills) == 2 and any(
+    assert len(fills) == 3 and any(
         all(abs(a - b) < .5 for a, b in zip(box, highlighted)) for box in fills
     ), (fills, highlighted, audit.errors)
+    frame = next(border for border in paint['borders'] if border['edges'] == [2, 4, 2, 2])
+    assert frame['radii'] == [14, 14, 10, 10]
+    search = next(border['box'] for border in paint['borders']
+                  if border['edges'] == [0, 0, 0, 2])
+    panel = audit.target(role=13)['f'][1:5]
+    assert abs(search[0] - frame['box'][0] - 2) < .5
+    assert abs(search[2] - panel[2]) < .5 and search in fills
     assert page.evaluate('''([x,y,w]) => {
         const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
         const scale=canvas.width/canvas.getBoundingClientRect().width;
@@ -422,7 +434,7 @@ def command_surface_style(audit, touch):
         const left=at(.2),right=at(.8);
         return left[3]===255 && right[3]===255 &&
             left.slice(0,3).some((channel,i)=>Math.abs(channel-right[i])>=4);
-    }''', fills[0][:3]), fills
+    }''', search[:3]), fills
     stats = 'cuiGallery.exports.gallery_command_palette_stats(2)'
     confirms = page.evaluate(stats)
     press(audit, audit.target('Open file', 14), touch, rx=.94)

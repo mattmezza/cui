@@ -2110,6 +2110,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->button_paints = NULL;
     free(node->state_backgrounds);
     node->state_backgrounds = NULL;
+    free(node->command_part_styles);
+    node->command_part_styles = NULL;
     free(node->disclosure_config);
     free(node->disclosure_style);
     free(node->disclosure_headings);
@@ -11820,7 +11822,8 @@ static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
                                                      uint32_t phase,
                                                      const cui_background *background) {
     size_t count = 1;
-    if (node->kind == CUI_BRIDGE_SWITCH || node->kind == CUI_BRIDGE_PROGRESS)
+    if (node->kind == CUI_BRIDGE_SWITCH || node->kind == CUI_BRIDGE_PROGRESS ||
+        node->kind == CUI_BRIDGE_COMMAND)
         count = 2;
     else if (node->kind == CUI_BRIDGE_SLIDER_MODEL)
         count = CUI_SLIDER_BACKGROUND_COUNT;
@@ -12013,6 +12016,62 @@ cui_bridge_status cui_bridge_command_set_background_v1(cui_bridge_app *app, cui_
         !(action && phase == CUI_STATE_BACKGROUND_SELECTED))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     return bridge_set_state_background(app, node, 0, phase, background);
+}
+
+cui_bridge_status cui_bridge_command_set_search_background_v1(cui_bridge_app *app,
+                                                              cui_bridge_node handle,
+                                                              uint32_t phase,
+                                                              const cui_background *background) {
+    cui_bridge_node_record *node;
+    const cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (phase != CUI_STATE_BACKGROUND_NORMAL && phase != CUI_STATE_BACKGROUND_FOCUSED &&
+        phase != CUI_STATE_BACKGROUND_DISABLED)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_set_state_background(app, node, 1, phase, background);
+}
+
+cui_bridge_status cui_bridge_command_set_part_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       uint32_t part,
+                                                       const cui_command_part_style_v1 *style) {
+    cui_bridge_node_record *node;
+    const cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const bool palette = node->kind == CUI_BRIDGE_COMMAND;
+    if (!palette && !bridge_command_action_item(app, node))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (part > CUI_COMMAND_PART_RESULT_V1 || (!palette && part != CUI_COMMAND_PART_RESULT_V1) ||
+        (style && !cui_command_private_style_valid(style)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const size_t count = palette ? CUI_COMMAND_PART_RESULT_V1 + 1u : 1u;
+    const size_t index = palette ? part : 0;
+    cui_command_part_style_v1 *styles = node->command_part_styles;
+    if (style && style->fields) {
+        if (!styles) {
+            styles = calloc(count, sizeof *styles);
+            if (!styles)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+            node->command_part_styles = styles;
+        }
+        styles[index] = *style;
+    } else {
+        if (!styles || !styles[index].fields)
+            return CUI_BRIDGE_OK;
+        styles[index] = (cui_command_part_style_v1){0};
+        uint32_t fields = 0;
+        for (size_t i = 0; i < count; ++i)
+            fields |= styles[i].fields;
+        if (!fields) {
+            free(styles);
+            node->command_part_styles = NULL;
+        }
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
 }
 
 cui_bridge_status cui_bridge_slider_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -19071,6 +19130,10 @@ static void bridge_paint_command_row(cui_context *ui, cui_id id, const cui_comma
     }
     bridge_apply_target(node->owner, id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
 }
+static const cui_command_part_style_v1 *bridge_style_command_row(const cui_command_item *item) {
+    const cui_bridge_node_record *node = item->action_user;
+    return node->command_part_styles;
+}
 
 static void bridge_render_command_content(cui_context *ui, const cui_theme *theme,
                                           const cui_command_state *state, void *user) {
@@ -19133,13 +19196,20 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         theme = &scoped;
     }
     bool active = cui_frame_sequence(app->ui) != 0;
+    const cui_command_part_style_v1 *styles = node->command_part_styles;
+    const cui_state_background_snapshot *brushes = node->state_backgrounds;
     cui_command_render_policy policy = {
         .search_keys_only = header || footer || empty,
         .replace_search = active && hide_search != node->command_search_hidden,
         .silent_query_sync = hide_search || node->command_search_hidden,
         .update_highlight = active && !options.disabled && node->command_highlight != 0,
         .highlight = {SIZE_MAX, 0},
-        .frame_backgrounds = node->state_backgrounds,
+        .frame_style = styles ? &styles[CUI_COMMAND_PART_FRAME_V1] : NULL,
+        .search_style = styles ? &styles[CUI_COMMAND_PART_SEARCH_V1] : NULL,
+        .result_style = styles ? &styles[CUI_COMMAND_PART_RESULT_V1] : NULL,
+        .frame_backgrounds = brushes,
+        .search_backgrounds = brushes ? &brushes[1] : NULL,
+        .style_result = bridge_style_command_row,
         .paint_result = bridge_paint_command_row,
     };
     policy.suppress_hover_highlight =

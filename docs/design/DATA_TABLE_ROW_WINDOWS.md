@@ -62,3 +62,45 @@ wheel behavior, real-key typed activation, atomic range rejection and stale hit
 rejection after cache eviction. Check loaded and unloaded frames through the
 same reducer and renderer. Exercise retained demand, source changes and copied
 response lifetime separately when the retained API is implemented.
+
+## Retained C ownership and requests
+
+The retained C bridge will replace a table's source with an empty sparse
+window and a known logical count. The owner chooses a resident capacity up
+to the existing retained row limit. Source replacement clears row selection,
+resets vertical position and retires outstanding requests. Compatible column
+geometry, sort indicators and event configuration survive. A dense bind can
+replace the sparse source. The resident rows, strings and key index share the
+existing app-wide DataTable byte budget, independent of logical total.
+
+A successful eligible submission records its exact visible range. The owner
+claims a contiguous buffered range around that viewport only when part of the
+visible slice is unavailable. If the viewport is taller than capacity, demand
+covers its leading rows up to capacity. At most one claim is current. The claim
+contains copied bounds, a globally unique ID and the originating frame. Claiming
+and fulfilling it use the owner thread between steps. The app supplies a complete
+contiguous response for that receipt with unique nonzero keys and current source
+columns. The bridge validates and copies it before replacing resident data.
+Replacement within the same source keeps vertical position and applied keyed
+selection even when the selected rows leave the cache. Successful completion is
+silent. Failure leaves the receipt and previous data available for a retry.
+
+Rapid scrolling retires a claim if its range can no longer cover the visible
+slice. A programmatic row jump also retires an existing claim when it changes the
+scroll offset. A disabled, loading, omitted or unsuccessful step prevents a
+previous observation from authorizing a response. Retry cancellation permits a
+fresh ID for the same range. Cancellation without retry suppresses demand for the
+current viewport until its visible range changes. Cancellation is logical;
+transport and threads stay application-owned. Responses to old or mismatched
+receipts are rejected. Reading a hole by logical index returns EMPTY. Body cell
+bounds likewise report EMPTY for holes. Existing keyed child, selection, sort
+and context records retain their payload, order and lifetime. Query APIs do not
+dispatch callbacks.
+
+An owner-provided cache callback would add in-frame mutation and lifetime rules.
+An explicit app-driven window setter would transfer viewport races and stale
+request checks to each app. The retained bridge instead records the completed
+viewport and accepts data only against its matching current claim. The first
+retained version caches one contiguous range. Test delayed arrival, window
+replacement at a distant offset, request invalidation, retry, allocation and
+validation rollback, dense compatibility, and live cell behavior on eviction.

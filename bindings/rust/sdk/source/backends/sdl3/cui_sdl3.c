@@ -46,6 +46,7 @@ struct cui_sdl3 {
     float density_x, density_y, text_density;
     bool quit, glyph_ok, ime_composing, ime_commit_pending, input_suspended;
     bool ime_uses_input_state;
+    bool close_guard;
     cui_id ime_focus;
     cui_text_input_state input_state;
     bool input_active;
@@ -62,7 +63,7 @@ struct cui_sdl3 {
     SDL_Cursor *cursors[CUI_CURSOR_HELP + 1];
     bool v2_busy, v2_faulted;
     uint8_t pointer_modifiers;
-    bool timed_frame, close_guard;
+    bool timed_frame;
 };
 static bool sdl_v2_blocked(const cui_sdl3 *s) {
     return s && (s->v2_busy || s->v2_faulted);

@@ -457,6 +457,85 @@ def check_paged_data_table(audit):
     assert rows() == 32 and wake() == 0
 
 
+def check_indexed_data_table(audit):
+    page = audit.page
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    page.clock.install()
+    audit.route('DataTable')
+    audit.configure('table-mode', 7)
+    grid = page.locator('#accessible [role="grid"][aria-label="Indexed workspace files"]')
+    assert grid.get_attribute('aria-rowcount') == '100000'
+    assert not page.locator('#table-pin').is_visible()
+    assert not page.locator('#table-selection').is_visible()
+    assert 'cui_table_bind_window_v1' in page.locator('#snippet').text_content()
+    assert 'cui_table_window_focus_index_v1' in page.locator('#snippet').text_content()
+
+    def wait_status(text):
+        page.locator(f'#accessible [role="status"][aria-label*="{text}"]').wait_for(state='attached')
+
+    def file_cell(key):
+        return audit.target(f'File {key:06}', 30)
+
+    def cells():
+        return [item for item in audit.snapshot() if item['f'][0] == 30]
+
+    wait_status('Loading rows 1–16')
+    assert not cells()
+    page.clock.fast_forward(950)
+    wait_status('of 100,000')
+    first = file_cell(1)
+    assert first['f'][22] == 1
+    audit.tap(first)
+    assert audit.value(first, 11) == 1 and audit.value(first, 7) == 1
+    page.keyboard.press('End')
+    wait_status('Loading rows 99985–100000')
+    assert audit.target('Indexed workspace files', 31)['f'][7]
+    assert not cells()
+    page.keyboard.press('Enter')
+    page.clock.fast_forward(950)
+    wait_status('of 100,000')
+    last = file_cell(100000)
+    assert last['f'][22] == 100000 and last['f'][7] and not last['f'][11]
+    audit.assert_shows_text('Selected file 000001')
+    page.keyboard.press('Enter')
+    page.wait_for_function('''()=>document.querySelector(
+        '#accessible [role="gridcell"][aria-label="File 100000"][aria-selected="true"]')''')
+    audit.assert_shows_text('Selected file 100000')
+
+    page.keyboard.press('Home')
+    wait_status('Loading rows 1–16')
+    audit.configure('disabled', True)
+    wait_status('Loading paused')
+    page.clock.fast_forward(950)
+    assert not cells()
+    audit.configure('disabled', False)
+    wait_status('Loading rows 1–16')
+    audit.tap(audit.target('Jump to row 75,001', 1))
+    wait_status('Loading rows 74997–75012')
+    page.clock.fast_forward(950)
+    wait_status('of 100,000')
+    assert file_cell(75001)['f'][22] == 75001
+    audit.assert_shows_text('Selected file 100000')
+
+    page.set_viewport_size({'width': 390, 'height': 900})
+    page.wait_for_function('''()=>{const canvas=document.querySelector('canvas');
+        return canvas.clientWidth<390&&canvas.width===Math.round(
+            canvas.clientWidth*Math.min(devicePixelRatio||1,3));}''')
+    body = audit.target('Rows', 34)
+    audit.drag(body, 0, -150, rx=.4, ry=.9)
+    audit.drag(audit.target('Rows', 34), 0, -120, rx=.4, ry=.8)
+    assert audit.value(body, 19) > body['f'][19]
+    wait_status('Loading rows')
+    page.clock.fast_forward(950)
+    wait_status('of 100,000')
+    assert any(item['f'][22] > 75008 for item in cells())
+    audit.configure('table-mode', 0)
+    assert audit.target('Workspace files', 31)['f'][24] == 1000
+    assert page.evaluate('cuiGallery.exports.gallery_next_wake()') == 0
+    assert page.evaluate('cuiGallery.exports.gallery_error()') == 0
+    assert not audit.errors, audit.errors
+
+
 def check_data_table_footer(audit):
     audit.page.set_viewport_size({'width': 1280, 'height': 900})
     audit.route('DataTable')
@@ -555,6 +634,8 @@ def main():
    check_data_table_footer(appearance)
    assert appearance.page.evaluate('cuiGallery.exports.gallery_error()') == 0
    assert not appearance.errors, appearance.errors
+   appearance.page.close()
+   check_indexed_data_table(Audit(browser,f'http://127.0.0.1:{server.server_port}'))
    browser.close()
  finally:server.shutdown()
  print('Table selection contracts browser passed')

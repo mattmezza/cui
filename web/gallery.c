@@ -3389,13 +3389,17 @@ typedef enum {
     TABLE_EMPTY,
     TABLE_LIVE,
     TABLE_PAGED,
-    TABLE_SUMMARY
+    TABLE_SUMMARY,
+    TABLE_WINDOW
 } table_story;
 enum {
     TABLE_INITIAL_ROWS = 1000,
     TABLE_MAX_ROWS = TABLE_INITIAL_ROWS + 32,
     TABLE_PAGE_SIZE = 16,
-    TABLE_PAGED_ROWS = 3 * TABLE_PAGE_SIZE
+    TABLE_PAGED_ROWS = 3 * TABLE_PAGE_SIZE,
+    TABLE_WINDOW_ROWS = 16,
+    TABLE_WINDOW_TOTAL = 100000,
+    TABLE_WINDOW_JUMP = 75000
 };
 static table_story table_mode;
 static int table_row_hooks, table_inspections;
@@ -3407,6 +3411,21 @@ static double table_arrival_at;
 static bool table_page_failed;
 static cui_table_column table_columns[3];
 static char table_names[TABLE_MAX_ROWS][24], table_sizes[TABLE_MAX_ROWS][24];
+typedef struct {
+    cui_table_row rows[TABLE_WINDOW_ROWS];
+    char names[TABLE_WINDOW_ROWS][24];
+} table_window_buffer;
+static struct {
+    cui_table_model *model;
+    cui_table_state state;
+    table_window_buffer buffers[2];
+    size_t first, count, pending_first;
+    unsigned active;
+} table_window;
+static cui_table_column table_window_columns[] = {
+    {.key = 1, .label = {"Name", 4}, .width = 180},
+    {.key = 2, .label = {"Status", 6}, .width = 90},
+};
 static cui_surface_state dialog_surface, alert_dialog_surface, sheet_surface, popover_surface,
     nested_surface;
 static cui_dialog_layout_v1 dialog_layout, alert_dialog_layout, nested_dialog_layout;
@@ -3684,6 +3703,100 @@ static void gallery_table_schedule_wake(void) {
     if (table_arrival_at > 0 && (!next_wake || table_arrival_at < next_wake))
         next_wake = table_arrival_at;
 }
+static cui_str gallery_table_window_label(void *user, size_t index, cui_id column) {
+    cui_table_row row;
+    if (!cui_table_get_row(user, index, &row))
+        return (cui_str){0};
+    return column == 1 ? row.label : cui_string(index % 3 ? "Ready" : "Queued");
+}
+
+static bool gallery_table_window_load(size_t first) {
+    const unsigned spare = 1 - table_window.active;
+    table_window_buffer *next = &table_window.buffers[spare];
+    for (size_t i = 0; i < TABLE_WINDOW_ROWS; ++i) {
+        size_t key = first + i + 1;
+        snprintf(next->names[i], sizeof next->names[i], "File %06zu", key);
+        next->rows[i] = (cui_table_row){key, cui_string(next->names[i]), false};
+    }
+    const cui_table_row_window_v1 window = {next->rows, TABLE_WINDOW_TOTAL, first,
+                                            TABLE_WINDOW_ROWS};
+    if (cui_table_bind_window_v1(table_window.model, window, table_window_columns, 2) !=
+        CUI_TABLE_OK)
+        return false;
+    table_window.active = spare;
+    table_window.first = first;
+    table_window.count = TABLE_WINDOW_ROWS;
+    return true;
+}
+
+static void gallery_table_window_scene(cui_context *context, const cui_theme *theme, float width,
+                                       bool disabled) {
+    cui_table_options options = {.width = width,
+                                 .height = 224,
+                                 .row_height = 32,
+                                 .header_height = 32,
+                                 .disabled = disabled,
+                                 .striped = table_striped,
+                                 .bordered = true,
+                                 .row_header = true,
+                                 .row_header_width = 60,
+                                 .scrollbars = true,
+                                 .scrollbar_style = &theme->scrollbar,
+                                 .accessible_name = cui_string("Indexed workspace files")};
+    table_window_columns[0].width = fmaxf(106, fminf(240, width - 168));
+    if (cui_button_ex(context, cui_id_from(context, "table-window-jump"), theme,
+                      cui_string("Jump to row 75,001"),
+                      (cui_button_options){.size = CUI_CONTROL_SMALL, .disabled = disabled})) {
+        cui_table_cancel_window_focus_v1(table_window.model);
+        table_window.state.scroll_y = TABLE_WINDOW_JUMP * options.row_height;
+    }
+    cui_table_result result = cui_data_table(context, cui_id_from(context, "table-window"), theme,
+                                             table_window.model, &table_window.state, options,
+                                             gallery_table_window_label, NULL, table_window.model);
+    size_t desired = result.rows.begin > 4 ? result.rows.begin - 4 : 0;
+    if (desired > TABLE_WINDOW_TOTAL - TABLE_WINDOW_ROWS)
+        desired = TABLE_WINDOW_TOTAL - TABLE_WINDOW_ROWS;
+    size_t focus;
+    if (cui_table_window_focus_index_v1(table_window.model, &focus) &&
+        (focus < desired || focus >= desired + TABLE_WINDOW_ROWS))
+        desired = focus < desired ? focus : focus + 1 - TABLE_WINDOW_ROWS;
+
+    const bool loaded = table_window.count && table_window.first <= result.rows.begin &&
+                        table_window.first + table_window.count >= result.rows.end;
+    if (disabled || loaded) {
+        table_arrival_at = 0;
+    } else if (!table_arrival_at || table_window.pending_first != desired) {
+        table_window.pending_first = desired;
+        table_arrival_at = (double)host_seconds + .7;
+    } else if (host_seconds >= table_arrival_at) {
+        /* The current draw still borrows the previous bank. Its text survives
+         * this transactional replacement through the end of the frame. */
+        if (gallery_table_window_load(desired))
+            redraw = true;
+        table_arrival_at = 0;
+    }
+    gallery_table_schedule_wake();
+    char text[96];
+    if (disabled)
+        snprintf(text, sizeof text, "Loading paused");
+    else if (loaded)
+        snprintf(text, sizeof text, "Rows %zu–%zu of 100,000", result.rows.begin + 1,
+                 result.rows.end);
+    else
+        snprintf(text, sizeof text, "Loading rows %zu–%zu", desired + 1,
+                 desired + TABLE_WINDOW_ROWS);
+    cui_id status = cui_id_from(context, "table-window-status");
+    cui_begin_box(context, status, (cui_box){.width = -1});
+    cui_interact(context, status, CUI_ROLE_STATUS, cui_string(text), false, false, 0);
+    cui_label(context, theme, cui_string(text));
+    cui_end_box(context);
+    if (table_window.state.row)
+        snprintf(text, sizeof text, "Selected file %06zu", (size_t)table_window.state.row);
+    else
+        snprintf(text, sizeof text, "Focus a row, then press Home or End.");
+    cui_label(context, theme, cui_string(text));
+}
+
 static void gallery_table_live_controls(cui_context *context, const cui_theme *theme,
                                         cui_table_options options) {
     if (options.disabled) {
@@ -4391,6 +4504,7 @@ int gallery_init(void) {
             return 0;
     }
     table = cui_table_create(TABLE_MAX_ROWS);
+    table_window.model = cui_table_create(TABLE_WINDOW_ROWS);
     table_state.selection = table_selection;
     table_state.selection_capacity = 64;
     for (size_t i = 0; i < TABLE_MAX_ROWS; i++) {
@@ -4409,7 +4523,7 @@ int gallery_init(void) {
                                               .sortable = true,
                                               .resizable = true,
                                               .movable = true};
-    if (!table ||
+    if (!table || !table_window.model ||
         cui_table_bind(table, table_rows, TABLE_INITIAL_ROWS, table_columns, 3) != CUI_TABLE_OK)
         return 0;
     size_t tree_count = sizeof tree_nodes / sizeof *tree_nodes;
@@ -8142,6 +8256,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 45: {
         table_story_disabled = disabled != 0;
+        if (table_mode == TABLE_WINDOW) {
+            gallery_table_window_scene(ui, &t, width - 48, disabled != 0);
+            break;
+        }
         bool live = table_mode == TABLE_LIVE, composed = table_mode == TABLE_COMPOSED;
         bool paged = table_mode == TABLE_PAGED, summary = table_mode == TABLE_SUMMARY;
         cui_begin_box(ui, cui_id_from(ui, "table-contract-controls"),
@@ -10185,8 +10303,20 @@ void gallery_table_pin(int pinned) {
         table_pinned = pinned != 0;
 }
 void gallery_table_mode(int mode) {
-    if (!table || mode == (int)table_mode || mode < TABLE_BASIC || mode > TABLE_SUMMARY)
+    if (!table || mode == (int)table_mode || mode < TABLE_BASIC || mode > TABLE_WINDOW)
         return;
+    if (mode == TABLE_WINDOW) {
+        const cui_table_row_window_v1 empty = {.logical_count = TABLE_WINDOW_TOTAL};
+        if (cui_table_bind_window_v1(table_window.model, empty, table_window_columns, 2) ==
+            CUI_TABLE_OK) {
+            cui_table_cancel_window_focus_v1(table_window.model);
+            table_window.state = (cui_table_state){0};
+            table_window.first = table_window.count = 0;
+            table_arrival_at = 0;
+            table_mode = TABLE_WINDOW;
+        }
+        return;
+    }
     cui_table_row *rows = table_rows;
     unsigned buffer = 0;
     size_t count = mode == TABLE_EMPTY ? 0 : TABLE_INITIAL_ROWS;

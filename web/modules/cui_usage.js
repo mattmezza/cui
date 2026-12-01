@@ -463,6 +463,38 @@ cui_table_error apply_data_table_page(cui_table_model *model, cui_table_state *s
     return result;
 }`;
 
+export const windowDataTableUsage = `#include <cui/cui_table.h>
+
+/* Initialize the model with cui_table_create(16), then bind an empty window
+ * with the known total. Call again with worker data on the UI thread.
+ * Keep the descriptors and their strings alive through their last draw. */
+cui_table_error bind_file_window(cui_table_model *model, cui_table_column *columns,
+    size_t column_count, size_t total, size_t first, const cui_table_row *rows, size_t count) {
+    const cui_table_row_window_v1 window = {rows, total, first, count};
+    return cui_table_bind_window_v1(model, window, columns, column_count);
+}
+
+/* After drawing, fetch if this range is outside your current cache.
+ * Keep one current request and apply only its matching response. */
+cui_table_result draw_indexed_inbox(cui_context *ui, cui_id id, const cui_theme *theme,
+    cui_table_model *model, cui_table_state *state, cui_table_options options,
+    size_t capacity, size_t *first, size_t *count) {
+    options.selection_mode = CUI_TABLE_SELECT_ROW;
+    options.row_header = true;
+    cui_table_result result = cui_data_table(ui, id, theme, model, state, options,
+        NULL, NULL, NULL);
+    size_t total = cui_table_rows(model);
+    *count = capacity < total ? capacity : total;
+    *first = result.rows.begin;
+    size_t focus;
+    if (*count && cui_table_window_focus_index_v1(model, &focus) &&
+        focus >= *first + *count)
+        *first = focus + 1 - *count;
+    if (*first > total - *count)
+        *first = total - *count;
+    return result;
+}`;
+
 export const virtualInboxUsage = `#include <cui/cui_virtual_scroll.h>
 
 /* Retain list and state. Supply the updated key order before drawing.

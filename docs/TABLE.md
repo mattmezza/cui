@@ -514,6 +514,11 @@ retain the numeric scroll offset when the top position is unloaded.
 
 #### Reach unloaded rows from the keyboard
 
+Open **Indexed inbox** in the DataTable gallery. It simulates loading 16
+rows at a time from 100,000 positions. Use **Jump to row 75,001** or focus a
+loaded row and press Home or End. The gallery includes a copyable C excerpt
+for binding the response and prioritizing the pending focus index.
+
 From a body cell or row-number heading, plain Up, Down, PageUp and
 PageDown seek across holes and window edges. Home and End jump to the
 logical ends in Row mode and from a row-number heading. Cell and Column

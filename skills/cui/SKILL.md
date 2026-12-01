@@ -1244,7 +1244,8 @@ For a known logical count with a bounded borrowed window, immediate C can use
 `cui_table_bind_window_v1`. Fetch missing positions using the reported viewport.
 Prioritize `cui_table_window_focus_index_v1` after a keyboard seek.
 Delivery restores focus without selecting or activating a row. See
-`docs/TABLE.md#show-a-bounded-window-of-remote-rows`.
+`docs/TABLE.md#show-a-bounded-window-of-remote-rows` and the DataTable
+gallery's **Indexed inbox** for copyable C.
 Retained C uses `cui_bridge_data_table_set_window_source_v1`, then claims missing
 rows after a successful step and completes a copied range on the UI thread.
 See `docs/BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window` for the

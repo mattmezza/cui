@@ -4,7 +4,7 @@ import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_sha
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,toggleGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,summaryDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,toggleGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,summaryDataTableUsage,liveDataTableUsage,pagedDataTableUsage,windowDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -1794,8 +1794,13 @@ function render(){
  canvas.style.height=`${height}px`;
  ctx.setTransform(dpr,0,0,dpr,0,0);
  wasm.gallery_scrollbar_options(Number($('scrollbar-policy').value),Number($('scrollbar-width').value),Number($('scrollbar-radius').value),Number($('scrollbar-track').checked));
- wasm.gallery_table_pin(Number($('table-pin').value));
+ const indexedTable=selected.name==='DataTable'&&$('table-mode').value==='7';
  wasm.gallery_table_mode(Number($('table-mode').value));
+ if(!indexedTable)wasm.gallery_table_pin(Number($('table-pin').value));
+ if(selected.name==='DataTable'){
+  $('table-pin').hidden=indexedTable;
+  $('table-selection').hidden=indexedTable;
+ }
  wasm.gallery_table_selection_mode(Number($('table-selection').value));
  wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked,$('table-cell-styles').checked);
  const sheetEdge=Number($('surface-variant').value),sheetStyle=Number(sheetAppearance.value);
@@ -2072,7 +2077,7 @@ function render(){
   $('virtual-axis').value==='2'?virtualInboxUsage:snippets.VirtualList;
  if(selected.name==='DataTable'){
   const mode=$('table-mode').value;
-  $('snippet').textContent=mode==='6'?summaryDataTableUsage:mode==='5'?pagedDataTableUsage:
+  $('snippet').textContent=mode==='7'?windowDataTableUsage:mode==='6'?summaryDataTableUsage:mode==='5'?pagedDataTableUsage:
     mode==='4'?liveDataTableUsage:
     mode==='1'?composedDataTableUsage:snippets.DataTable;
  }
@@ -2169,7 +2174,7 @@ function syncSemantics(){
   const componentLink=['DropdownButton','TextView'].includes(selected.name)&&role==='link';
   const treeControl=['Tree','Sidebar','Settings'].includes(selected.name)&&(role==='treeitem'||role==='button');
   const settingsField=selected.name==='Settings'&&['switch','checkbox'].includes(role);
-  const tableControl=(selected.name==='DataTable'&&['columnheader','rowheader','gridcell'].includes(role))||
+  const tableControl=(selected.name==='DataTable'&&['grid','columnheader','rowheader','gridcell'].includes(role))||
    (selected.name==='Table'&&role==='button');
   if(((orderedFocus||commandQuery)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet)&&f(38)){
    el.tabIndex=-1;

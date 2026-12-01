@@ -12314,9 +12314,10 @@
           "evidence": [
             "tests/unit/test_table.c",
             "tests/unit/test_table_events.c",
+            "tests/web/test_table_selection_contracts.py",
             "docs/TABLE.md#show-a-bounded-window-of-remote-rows"
           ],
-          "scope": "A borrowed C row window bounds descriptor storage and key indexing independently of the logical row count. The Styled table reserves unloaded height without publishing synthetic cells. Headless checks cover far-offset layout and logical indices, wheel input through unloaded space, actual-key activation and exact selection notices, stale targets, and atomic Shift selection across missing data. Keyboard navigation seeks missing logical rows and silently hands focus to the loaded key. A gallery example remains open."
+          "scope": "A borrowed C row window bounds descriptor storage and key indexing independently of the logical row count. The Styled table reserves unloaded height without publishing synthetic cells. Headless checks cover far-offset layout and logical indices, wheel input through unloaded space, actual-key activation and exact selection notices, stale targets, and atomic Shift selection across missing data. Keyboard navigation seeks missing logical rows and silently hands focus to the loaded key. The WASM Indexed inbox verifies a far jump, touch scrolling and exact keyboard focus in headless Chromium."
         },
         {
           "name": "retained C sparse row windows with copied range demand",

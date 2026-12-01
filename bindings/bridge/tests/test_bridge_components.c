@@ -1176,6 +1176,11 @@ static void test_carousel_controls(void) {
     assert(cui_bridge_node_create(app, next_slot, CUI_BRIDGE_LABEL, "next-label", &label) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, label, "+") == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 typography = {.struct_size = sizeof typography,
+                                                    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                    .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                                    .line_height = 18};
+    assert(cui_bridge_set_text_defaults_v2(app, next_slot, &typography) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, next_slot, CUI_BRIDGE_BUTTON, "interactive", &invalid) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_set_selected(app, rail, next_slot) == CUI_BRIDGE_INVALID_ARGUMENT);
@@ -1213,6 +1218,7 @@ static void test_carousel_controls(void) {
     assert(last.x >= frame.x && last.x + last.width <= frame.x + frame.width);
     cui_bridge_rect custom;
     assert(cui_bridge_node_bounds(app, label, &custom) == CUI_BRIDGE_OK);
+    assert(custom.height == 18);
     assert(custom.x >= next.x && custom.x + custom.width <= next.x + next.width);
     assert(custom.y >= next.y && custom.y + custom.height <= next.y + next.height);
     assert(cui_bridge_node_bounds(app, marker_label, &custom) == CUI_BRIDGE_OK);

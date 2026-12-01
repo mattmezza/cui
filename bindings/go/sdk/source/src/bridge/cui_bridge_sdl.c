@@ -8,9 +8,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+enum { BRIDGE_FONT_FACE_LIMIT = 64 };
 typedef struct {
     cui_font *font;
     cui_sdl3 *host;
+    uint64_t font_face_keys[BRIDGE_FONT_FACE_LIMIT];
+    size_t font_face_count;
 #ifdef CUI_BRIDGE_WITH_ACCESSKIT
     cui_accessibility *accessibility;
     Uint32 accessibility_wake_event;
@@ -93,6 +96,23 @@ static cui_bridge_status bridge_sdl_draw_v2_render(cui_bridge_app *app,
     return error == CUI_OK ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
 }
 
+static cui_bridge_status bridge_sdl_register_font_face(void *user, cui_text_style style,
+                                                       const char *path) {
+    bridge_native *native = user;
+    const uint64_t key = ((uint64_t)style.family << 4) | (uint64_t)style.weight |
+                         ((uint64_t)style.italic << 2) | ((uint64_t)style.monospace << 3);
+    size_t slot = 0;
+    while (slot < native->font_face_count && native->font_face_keys[slot] != key)
+        ++slot;
+    if (slot == BRIDGE_FONT_FACE_LIMIT)
+        return CUI_BRIDGE_CAPACITY;
+    if (!cui_font_register_style(native->font, style, path))
+        return CUI_BRIDGE_CORE_ERROR;
+    if (slot == native->font_face_count)
+        native->font_face_keys[native->font_face_count++] = key;
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *title,
                                            const char *font_path, cui_config *config,
                                            bool initially_hidden) {
@@ -113,6 +133,7 @@ cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *titl
     app->native_draw_v2_options = bridge_sdl_draw_v2_options;
     app->native_draw_v2_render = bridge_sdl_draw_v2_render;
     app->edit_clipboard = cui_sdl3_clipboard_interface(native->host);
+    app->register_font_face = bridge_sdl_register_font_face;
     if (bridge_set_font_placeholders(native, false))
         app->set_font_placeholders = bridge_set_font_placeholders;
     config->measure = cui_font_measure;

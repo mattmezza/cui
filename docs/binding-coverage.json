@@ -335,7 +335,7 @@
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "types": ["cui_kbd_stroke", "cui_kbd_options", "cui_kbd_style", "cui_kbd_binding_scope", "cui_kbd_binding_query", "cui_kbd_lookup_fn", "cui_kbd_binding_source"],
           "symbols": ["cui_kbd_ex", "cui_kbd_format_stroke", "cui_kbd_styled", "cui_kbd_label_styled", "cui_kbd_binding_stroke"],
-          "note": "An optional retained provider formats a typed Unicode stroke with platform labels, outline or plain appearance, and a copied accessibility name in all five languages. Plain hints pick up scoped size and solid color on supporting providers. Full box-scoped typography is immediate C. A separate optional retained style supports responsive width, wrapping, box paint, typography and solid or block-linear text paint. Exact immediate-mode types, host lookup hook, arbitrary box overrides, font-family IDs, letter spacing, line-anchored gradients and standalone formatting remain C-only. Bindings pass their host's resolved stroke to the retained node. Earlier providers keep the default pill."
+          "note": "An optional retained provider formats a typed Unicode stroke with platform labels, outline or plain appearance, and a copied accessibility name in all five languages. Plain hints pick up scoped size and solid color on supporting providers. Box-scoped typography V2 uses C. A separate optional retained style supports responsive width, wrapping, box paint, typography and solid or block-linear text paint. Exact immediate-mode types, host lookup hook, arbitrary box overrides, font-family IDs, letter spacing, line-anchored gradients and standalone formatting remain C-only. Bindings pass their host's resolved stroke to the retained node. Earlier providers keep the default pill."
         }
       ]
     },
@@ -354,7 +354,14 @@
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "types": ["cui_text_defaults", "cui_text_defaults_v2"],
           "symbols": ["cui_set_text_defaults", "cui_get_text_defaults", "cui_set_text_defaults_v2", "cui_get_text_defaults_v2"],
-          "note": "The direct submission-box functions and full scoped typography are immediate C. Retained Label inherits size and foreground from Row and Column defaults through the optional bridge setter. Retained apps in all five languages can opt into shared missing-glyph placeholders on SDL builds with bidi text."
+          "note": "The direct submission-box functions are immediate C. The language builders expose inherited size and foreground and can opt into shared missing-glyph placeholders on SDL with bidi text."
+        },
+        {
+          "header": "include/cui/cui_bridge.h",
+          "languages": ["python", "javascript", "typescript", "go", "rust"],
+          "types": ["cui_bridge_text_defaults_v2"],
+          "symbols": ["cui_bridge_set_text_defaults_v2", "cui_bridge_register_font_face_v1"],
+          "note": "Field-specific retained typography and SDL-owned font face registration are available in C."
         }
       ]
     },
@@ -812,7 +819,7 @@
         "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
         "Retained C Input and InputGroup support opt-in masking with redacted Change and Submit. Settings fields and Python, JavaScript, TypeScript, Go and Rust builders use the plain-text contract.",
-        "Retained box scopes can supply size and foreground. Full Input Group typography authoring uses immediate C."
+        "Immediate and retained C can set full single-line Input Group typography in a box scope. The language builders expose size and foreground."
       ]
     },
     {

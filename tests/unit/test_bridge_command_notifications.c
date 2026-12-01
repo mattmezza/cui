@@ -434,6 +434,28 @@ static void inherited_text_defaults(void) {
     assert(styled.height == ordinary.height && painted_text("Résumé")->font_size == 14);
     selected_item(&p, p.second);
     empty(&p);
+
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+        .font_size = 20,
+        .line_height = 32,
+        .family = 7,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD};
+    assert(cui_bridge_set_text_defaults_v2(p.app, p.root, &typography) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    label = painted_text("Résumé");
+    placeholder = painted_text("Type a command or search...");
+    assert(label && placeholder && label->font_size == 20 && label->bounds.h == 32 &&
+           label->text_style.family == 7 && label->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+    assert(placeholder->font_size == 20 && placeholder->bounds.h == 32 &&
+           placeholder->text_style.family == 7);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, p.second, &styled) == CUI_BRIDGE_OK);
+    assert(styled.height > ordinary.height);
+    selected_item(&p, p.second);
+    empty(&p);
     cui_bridge_destroy(p.app);
 }
 

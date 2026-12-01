@@ -131,19 +131,20 @@ The text-family choices there are mapped by the Canvas host.
 
 ### Share defaults in a retained UI
 
-Set defaults on a retained **Row** or **Column**. Nested containers can set size
-and color independently. Each call replaces that container's refinements.
-An omitted field inherits from the parent. Clearing both restores both parent
-values. The app copies the settings and uses them on the next step.
+Set defaults on a retained **Row** or **Column**. The app copies the
+settings and applies them on the next step. Nested containers inherit fields
+they leave unspecified. Label, plain typed Kbd hints, Input, Textarea,
+single-line Input Group and Command use the typography they support in a
+submission box. Icon reads size and tint. Both Spinner presentations follow
+the tint and keep their own size. Per-Icon size and tint options and rotating
+Spinner's explicit tint still take priority. A Badge indicator keeps its
+semantic paint while its contents can inherit. A Row or Column created as an Attachment
+slot or a Carousel control slot can also supply local defaults.
 
-Icon, Label and Command read the container defaults. Both Spinner presentations follow the tint
-and keep their own size. Per-Icon size and tint options and rotating Spinner's
-explicit tint still take priority. A Badge indicator keeps its semantic paint
-while the contents inside the Badge can inherit.
-
-In retained C, call the optional setter after creating the Row or Column and
-between bridge steps. The last argument distinguishes inheritance from an
-explicit transparent tint.
+The legacy retained C setter and the five language builders set size and
+foreground independently. The last argument in C distinguishes inheritance
+from explicit transparent tint. Each call replaces the local size and tint
+and keeps any other local typography set by V2.
 
 ```c
 /* app, status_column and status_row are already created. */
@@ -168,6 +169,64 @@ Python, Node, Go and Rust offer a native window option in their source examples.
 For mixed provider versions, call `supports_text_defaults()` in Python, JS/TS
 or Rust, or `SupportsTextDefaults()` in Go, before authoring this option. An
 older provider can still mount and render a tree with these settings omitted.
+
+### Select faces and formatting in retained C
+
+Use `cui_bridge_set_text_defaults_v2` on a Row or Column to set family, weight,
+italic, monospace, letter spacing and line height in addition to size and
+foreground. Use zero to select the component's own size, default family,
+regular weight, natural line height or no added tracking as applicable. Set
+italic and monospace to zero to turn them off. A zero RGBA value is transparent.
+Omitted fields inherit. Pass NULL to clear all local refinements. Set these
+values between steps. A rejected setter leaves the previous scope active. With
+the headless provider, letter spacing must be zero. SDL with a tracking-capable
+text provider can measure and draw nonzero letter spacing.
+
+Register a face once per family and variant on the SDL app's owning thread.
+Use the same application-defined family ID in the scope and registration. The
+default regular face comes from app creation. Each app can own up to 64 other
+face combinations. A failed replacement keeps the existing face. When a face
+combination is missing, the font provider uses a fallback variant.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status set_heading_type(cui_bridge_app *app, cui_bridge_node heading,
+                                  const char *headline_font) {
+    const uint32_t headline = 7;
+    cui_bridge_status status = cui_bridge_register_font_face_v1(
+        app, headline, CUI_BRIDGE_FONT_WEIGHT_BOLD, 0, 0, headline_font);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = headline,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .font_size = 24,
+        .line_height = 32
+    };
+    return cui_bridge_set_text_defaults_v2(app, heading, &type);
+}
+```
+
+The [workspace example](../bindings/bridge/examples/typography.c) pairs a
+headline face with body text and a multiline note. Its button changes the
+headline size and reflows the layout while keeping the note's text. From the
+repository root, use the SDL dependencies in the [native start guide](NATIVE_APP_STARTER.md)
+and run the following commands.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON -DCUI_BUILD_NATIVE=ON
+cmake --build build --target bridge_typography_example
+./build/bridge_typography_example --native third_party/inter/Inter-Regular.otf third_party/inter/Inter-Bold.otf
+```
+
+Run the executable without arguments for a headless layout and click check.
+Python, JavaScript, TypeScript, Go and Rust currently expose the V1 size and
+foreground subset. Registration and V2 authoring are available to C callers.
 
 ## Use multiple font families
 

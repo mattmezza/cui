@@ -69,8 +69,9 @@ the theme's muted color. Selection and the caret keep their theme colors.
 The immediate Styled variants use the same effective typography for
 wrapping, hit testing, scrolling, drawing and the IME anchor. Base uses the
 caller-supplied metrics, and `cui_textarea_measure` still measures only the
-preset. Retained Rows and Columns can supply their existing size and color
-defaults. The retained setters currently author those two fields.
+preset. Retained C Rows and Columns can supply the same typography through
+`cui_bridge_set_text_defaults_v2`. The language builders expose size and
+foreground. [Retained typography](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 
 ## Configure a retained Textarea in C
 

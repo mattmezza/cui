@@ -254,8 +254,12 @@ uses the scope for measured and shaped hit testing, alignment, selection,
 horizontal scroll, IME geometry and masked bullets. Command applies the same
 scope to search, headings, result rows and its empty message. Single-line
 Input Group shares the font across editor geometry and addons, with inferred
-widths that fit a narrower row. Other compound fields and retained authoring
-of the broader scope remain open.
+widths that fit a narrower row. Retained C Rows and Columns can set the same
+field-by-field defaults. SDL apps can register and replace owned font faces.
+Private Xvfb verifies a face replacement and fresh measurements. Headless C
+checks nested defaults and activation-driven reflow in the workspace example.
+Other compound fields and broader language authoring remain open.
+[Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·
 [Textarea](docs/TEXTAREA.md#share-a-writing-style-with-the-containing-box) ·
 [Input](docs/INPUT.md#use-the-boxs-typography) ·

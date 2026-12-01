@@ -171,8 +171,10 @@ cui_input_group_result draw_address(cui_context *ui, const cui_theme *theme,
 ```
 <!-- input-group-typography-example-end -->
 
-Choose **Shared typography** in the gallery. In retained UIs, the existing
-Row and Column text defaults supply size and foreground.
+Choose **Shared typography** in the gallery. Use the same font scope from
+retained C through `cui_bridge_set_text_defaults_v2` on a Row or Column that
+contains the Input Group. The language builders expose size and foreground.
+[Retained typography](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 
 The group inherits the currently implemented Input/Editor slice. Multiline
 editors compose with block addons, but sophisticated Textarea row auto-growth,

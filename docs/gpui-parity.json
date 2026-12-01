@@ -2558,7 +2558,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Typed single-stroke hints are available in immediate C, retained C and all five language bindings. Retained C and all five language bindings offer optional width constraints, wrapping, padding, border, rounding, typography and solid or block-linear text paint. The C binding lookup accepts a host resolver; application action identity, context predicates, focus history and dispatch remain host responsibilities. In immediate C, plain typed hints inherit scoped typography and solid color. The retained box-level scope covers size and solid color."
+        "Typed single-stroke hints are available in immediate C, retained C and all five language bindings. Retained C and all five language bindings offer optional width constraints, wrapping, padding, border, rounding, typography and solid or block-linear text paint. The C binding lookup accepts a host resolver; application action identity, context predicates, focus history and dispatch remain host responsibilities. Plain typed hints inherit scoped typography and solid color in immediate and retained C. The language builders expose scoped size and solid color."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2702,7 +2702,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Secondary text, Unicode lowercase highlighting, scalar masking, control association, copied colored wrapping and left/center/right alignment have scoped tests. Immediate plain and rich Labels support scoped family, weight, italic, monospace, letter spacing and line height in addition to size and foreground. Retained authors can scope size and foreground. Broader platform visual acceptance remains open."
+        "Secondary text, Unicode lowercase highlighting, scalar masking, control association, copied colored wrapping and left/center/right alignment have scoped tests. Immediate plain and rich Labels support scoped family, weight, italic, monospace, letter spacing and line height in addition to size and foreground. Retained C can scope the same fields and load owned family faces with SDL. The language builders expose size and foreground. Broader platform visual acceptance remains open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2766,6 +2766,17 @@
           "limitations": [
             "Pinned reference wrap candidates are implemented with grapheme/shaping-cluster fallback; this is not a general Unicode line-break algorithm."
           ]
+        },
+        {
+          "name": "retained C box typography and SDL-owned font faces",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_badge.c",
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/examples/typography.c",
+            "docs/TYPOGRAPHY.md"
+          ],
+          "scope": "Headless C covers inheritance, explicit reset, V1 coexistence, invalid writes and live heading resize. SDL under a private display covers registered faces, cluster tracking and replacement."
         },
         {
           "name": "left, center and right paragraph alignment",
@@ -6925,7 +6936,7 @@
             "tests/web/test_ime.py",
             "docs/FORMS.md"
           ],
-          "scope": "Styled immediate C shares font metrics between the value, affixes and built-in actions. Inferred addon widths shrink to protect the text lane."
+          "scope": "Styled immediate C and retained C share font metrics between the value and built-in addon labels. Inferred addon widths shrink to protect the text lane. Immediate C also supports passive affixes."
         },
         {
           "name": "retained C password Change and Submit redaction",
@@ -7797,7 +7808,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent. The default width and a growing field in an unclipped column with a resolvable width rewrap in the same frame, including fixed and percentage widths and a fitting grow cap. The C-only cui_textarea_reflow_v1 opts plain wrapped fields with hidden bars into same-frame sibling-dependent wrap and auto-grow. Legacy allocation still settles on a following frame where the width is unresolved. Styled Textarea uses scoped typography for wrapping, painting and input geometry. Headless C covers a click and edit across a font and line-height change. Broader visible-bar, retained and physical input acceptance remain open. See docs/TEXTAREA.md and docs/IME.md.",
+        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent. The default width and a growing field in an unclipped column with a resolvable width rewrap in the same frame, including fixed and percentage widths and a fitting grow cap. The C-only cui_textarea_reflow_v1 opts plain wrapped fields with hidden bars into same-frame sibling-dependent wrap and auto-grow. Legacy allocation still settles on a following frame where the width is unresolved. Styled Textarea uses scoped typography for wrapping, painting and input geometry. Headless C covers a click and edit across a font and line-height change. Retained C also accepts box typography. Visible-bar reflow, retained sibling-width adoption and physical input acceptance remain open. See docs/TEXTAREA.md and docs/IME.md.",
         "Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
       ],
       "owner": "integrator",
@@ -11998,7 +12009,7 @@
           "name": "box-scoped typography in Command",
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "tests/unit/test_bridge_command_notifications.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#inherit-size-and-foreground-from-the-containing-box"],
-          "scope": "Immediate C applies the box's font family, weight, style, size and line height to query geometry, headings, results and the empty message. Selected and disabled labels retain theme paint. Retained C supplies size and foreground. Headless C checks hit tests, exact line metrics and reset. The WASM gallery exercises the larger serif preset with pointer and touch activation."
+          "scope": "Immediate and retained C apply box typography to query geometry, headings, results and the empty message. Selected and disabled labels retain theme paint. The language builders expose size and foreground. Headless C checks hit tests, exact line metrics and reset. The WASM gallery exercises the larger serif preset with pointer and touch activation."
         },
         {
           "name": "Command frame and result brushes and shadows",

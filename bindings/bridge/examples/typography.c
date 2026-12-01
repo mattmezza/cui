@@ -1,0 +1,194 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_bridge.h"
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { HEADLINE_FACE = 7 };
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node header, title, note, toggle;
+    bool large;
+} workspace;
+
+static void require(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+        exit(EXIT_FAILURE);
+    }
+}
+
+static void verify(bool value, const char *message) {
+    if (!value) {
+        fprintf(stderr, "%s\n", message);
+        exit(EXIT_FAILURE);
+    }
+}
+
+static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                           const char *key, const char *text) {
+    cui_bridge_node node;
+    require(cui_bridge_node_create(app, parent, kind, key, &node));
+    if (text)
+        require(cui_bridge_set_text(app, node, text));
+    return node;
+}
+
+static cui_bridge_status set_heading(const workspace *view) {
+    const cui_bridge_text_defaults_v2 typography = {.struct_size = sizeof typography,
+                                                    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                    .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY |
+                                                              CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                              CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                                    .family = HEADLINE_FACE,
+                                                    .font_size = view->large ? 30 : 24,
+                                                    .line_height = view->large ? 40 : 32};
+    return cui_bridge_set_text_defaults_v2(view->app, view->header, &typography);
+}
+
+static void build(workspace *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    require(cui_bridge_set_gap(app, root, 10));
+    view->header = add(app, root, CUI_BRIDGE_COLUMN, "header", NULL);
+    require(set_heading(view));
+    view->title = add(app, view->header, CUI_BRIDGE_LABEL, "title", "Workspace overview");
+
+    cui_bridge_node notes = add(app, root, CUI_BRIDGE_COLUMN, "notes", NULL);
+    const cui_bridge_text_defaults_v2 body = {.struct_size = sizeof body,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                              .line_height = 24};
+    require(cui_bridge_set_text_defaults_v2(app, notes, &body));
+    (void)add(app, notes, CUI_BRIDGE_LABEL, "caption", "Release note");
+    view->note = add(app, notes, CUI_BRIDGE_TEXTAREA, "draft", "Prepare the next update.");
+    view->toggle = add(app, root, CUI_BRIDGE_BUTTON, "scale", "Change heading size");
+}
+
+static cui_bridge_status after_frame(void *user) {
+    workspace *view = user;
+    cui_bridge_event event;
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_event(view->app, &event)) == CUI_BRIDGE_OK) {
+        if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == view->toggle.slot) {
+            view->large = !view->large;
+            status = set_heading(view);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+        }
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+static cui_bridge_rect bounds(workspace *view, cui_bridge_node node) {
+    cui_bridge_rect rect;
+    require(cui_bridge_node_bounds(view->app, node, &rect));
+    return rect;
+}
+
+static void check_headless(workspace *view) {
+    require(cui_bridge_step(view->app, .016f));
+    const cui_bridge_rect title = bounds(view, view->title), button = bounds(view, view->toggle);
+    const float x = button.x + button.width / 2, y = button.y + button.height / 2;
+    require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
+    require(cui_bridge_step(view->app, .016f));
+    require(after_frame(view));
+    require(cui_bridge_step(view->app, .016f));
+    const cui_bridge_rect large = bounds(view, view->title);
+    verify(title.height == 32 && large.height == 40 && large.width > title.width,
+           "The heading did not reflow after activation.");
+    char text[64];
+    uint32_t length;
+    require(cui_bridge_get_text(view->app, view->note, text, sizeof text, &length));
+    verify(!strcmp(text, "Prepare the next update."), "The edit model changed during reflow.");
+}
+
+static void check_native(workspace *view, const char *regular, const char *alternate) {
+    require(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE,
+                                             CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, regular));
+    require(cui_bridge_step(view->app, .016f));
+    const cui_bridge_rect initial = bounds(view, view->title);
+    require(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE,
+                                             CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, alternate));
+    require(cui_bridge_step(view->app, .016f));
+    const cui_bridge_rect updated = bounds(view, view->title);
+    verify(initial.width != updated.width && initial.height == 32 && updated.height == 32,
+           "Replacing the native face did not refresh text measurement.");
+    verify(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL,
+                                            0, 0, "") == CUI_BRIDGE_INVALID_ARGUMENT,
+           "An empty font path was accepted.");
+    verify(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL,
+                                            0, 0,
+                                            "cui-missing-test-font.otf") == CUI_BRIDGE_CORE_ERROR,
+           "An unreadable font path was accepted.");
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).width == updated.width,
+           "A rejected font replacement changed the active face.");
+
+    for (uint32_t family = 100; family < 163; ++family)
+        require(cui_bridge_register_font_face_v1(view->app, family, CUI_BRIDGE_FONT_WEIGHT_BOLD, 0,
+                                                 0, regular));
+    verify(cui_bridge_register_font_face_v1(view->app, 163, CUI_BRIDGE_FONT_WEIGHT_BOLD, 0, 0,
+                                            regular) == CUI_BRIDGE_CAPACITY,
+           "The retained font registry exceeded its limit.");
+    require(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE,
+                                             CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, regular));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).width == initial.width,
+           "Replacing an existing face at capacity failed.");
+
+    const cui_bridge_text_defaults_v2 tracked = {
+        .struct_size = sizeof tracked,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT | CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING,
+        .family = HEADLINE_FACE,
+        .font_size = 24,
+        .line_height = 32,
+        .letter_spacing = 2};
+    cui_bridge_status status = cui_bridge_set_text_defaults_v2(view->app, view->header, &tracked);
+    if (status == CUI_BRIDGE_BACKEND_UNAVAILABLE && !getenv("CUI_TEST_BRIDGE_TRACKING"))
+        return;
+    require(status);
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).width > initial.width + 10,
+           "Native tracking did not expand the heading.");
+}
+
+int main(int argc, char **argv) {
+    const bool hidden = argc == 4 && !strcmp(argv[1], "--check-native");
+    const bool native = hidden || (argc == 4 && !strcmp(argv[1], "--native"));
+    if (argc != 1 && !native) {
+        fprintf(stderr, "Usage: %s [--native BODY_FONT HEADLINE_FONT]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = native ? CUI_BRIDGE_BACKEND_SDL
+                                                          : CUI_BRIDGE_BACKEND_NONE,
+                                        .font_path_utf8 = native ? argv[2] : NULL,
+                                        .title_utf8 = "Workspace typography",
+                                        .width = 520,
+                                        .height = 340};
+    const cui_bridge_window_options window = {
+        .struct_size = sizeof window, .version = 1, .initially_hidden = hidden};
+    cui_bridge_status status;
+    workspace view = {.app = cui_bridge_create_with_window_options(&options, &window, &status)};
+    require(status);
+    build(&view);
+    if (hidden)
+        check_native(&view, argv[2], argv[3]);
+    else if (native) {
+        require(cui_bridge_register_font_face_v1(view.app, HEADLINE_FACE,
+                                                 CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, argv[3]));
+        status = cui_bridge_run(view.app, after_frame, &view);
+    } else
+        check_headless(&view);
+    cui_bridge_destroy(view.app);
+    if (status != CUI_BRIDGE_CLOSED)
+        require(status);
+    return EXIT_SUCCESS;
+}

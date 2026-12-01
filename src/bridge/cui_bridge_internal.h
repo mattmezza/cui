@@ -270,7 +270,7 @@ typedef struct {
     uint32_t own_slot;
     float pagination_custom_size;
     int radio_tab_index;
-    cui_text_defaults text_defaults;
+    cui_text_defaults_v2 text_defaults;
     uint8_t button_focus_mode, button_group_mode, button_group_style_flags;
     bool button_group_vertical;
     cui_bridge_button_group_shell_v1 *button_group_shell;
@@ -383,6 +383,7 @@ struct cui_bridge_app {
     cui_button_group_surface_workspace *button_group_workspace;
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);
+    cui_bridge_status (*register_font_face)(void *native, cui_text_style, const char *path);
     size_t data_table_selection_bytes;        /* Mutable sets plus undrained snapshots. */
     bridge_tree_membership *tree_memberships; /* Shared scratch for multiple selection. */
     bridge_tree_context *tree_contexts;       /* Shared scratch for context-enabled Trees. */

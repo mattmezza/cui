@@ -671,8 +671,12 @@ See `docs/TYPOGRAPHY_TOKENS.md` at the matching revision.
 Use `cui_set_text_defaults_v2` on an open box so ordinary and rich Labels
 and plain typed Kbd hints inherit field-specific typography. Set each
 override bit in `fields`. An explicit zero weight or line height resets
-that property to regular weight or natural height. Retained box defaults
-cover size and foreground. See `docs/TYPOGRAPHY.md`.
+that property to regular weight or natural height. In retained C, use
+`cui_bridge_set_text_defaults_v2` on a Row or Column and
+`cui_bridge_register_font_face_v1` to load a family or variant into an SDL app.
+The language builders expose size and foreground. See
+`docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c` and
+`bindings/bridge/examples/typography.c`.
 
 Input, Textarea and Editor default to Ctrl/Command+A, Ctrl/Alt+Left/Right word
 movement, Home/End and Shift selection. Immediate C can consume a targeted key

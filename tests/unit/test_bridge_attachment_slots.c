@@ -155,11 +155,18 @@ static void present_and_activate(void) {
     cui_bridge_node actions = slot(app, card, CUI_BRIDGE_ATTACHMENT_SLOT_ACTIONS_V1, "actions", 80);
     cui_bridge_node fallback = add(app, media, CUI_BRIDGE_BUTTON, "media-button", "M");
     cui_bridge_node badge = add(app, overlay, CUI_BRIDGE_BUTTON, "overlay-button", "P");
+    const cui_bridge_text_defaults_v2 typography = {.struct_size = sizeof typography,
+                                                    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                    .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                                    .line_height = 19};
+    assert(cui_bridge_set_text_defaults_v2(app, metadata, &typography) == CUI_BRIDGE_OK);
+    cui_bridge_node description = add(app, metadata, CUI_BRIDGE_LABEL, "metadata-label", "PDF");
     cui_bridge_node note = add(app, metadata, CUI_BRIDGE_BUTTON, "metadata-button", "Details");
     cui_bridge_node action = add(app, actions, CUI_BRIDGE_BUTTON, "action-button", "Copy");
     step(app);
     assert(semantic(app, fallback) && semantic(app, badge) && semantic(app, note) &&
            semantic(app, action));
+    assert(bounds(app, description).h == 19);
     cui_rect m = bounds(app, media), v = bounds(app, overlay), c = bounds(app, card);
     cui_rect d = bounds(app, metadata), a = bounds(app, actions), b = bounds(app, badge);
     assert(m.w > 0 && m.h > 0 && m.x == v.x && m.y == v.y && m.w == v.w && m.h == v.h);

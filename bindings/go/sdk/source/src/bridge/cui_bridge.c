@@ -20,6 +20,7 @@
 #include "../components/cui_settings_appearance_internal.h"
 #include "../components/cui_state_backgrounds_internal.h"
 #include "../components/cui_status_internal.h"
+#include "../components/cui_text_defaults_internal.h"
 #include "../components/cui_tree_paint_internal.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_focus_entry_internal.h"
@@ -394,8 +395,9 @@ struct bridge_questionnaire_owned {
 };
 struct bridge_dock_toolbar_layout {
     cui_size extent, window;
+    cui_text_defaults_v2 inherited_text;
     cui_id group;
-    uint64_t frame;
+    uint64_t frame, text_metrics_revision;
     unsigned built_in_count;
     bool dirty, suspended;
 };
@@ -11861,6 +11863,38 @@ cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node handle
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+_Static_assert(sizeof(cui_bridge_text_defaults_v2) == 44, "retained text defaults V2 ABI");
+_Static_assert((int)CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE == (int)CUI_TEXT_DEFAULT_FONT_SIZE &&
+                   (int)CUI_BRIDGE_TEXT_DEFAULT_COLOR == (int)CUI_TEXT_DEFAULT_COLOR &&
+                   (int)CUI_BRIDGE_TEXT_DEFAULT_FAMILY == (int)CUI_TEXT_DEFAULT_FAMILY &&
+                   (int)CUI_BRIDGE_TEXT_DEFAULT_WEIGHT == (int)CUI_TEXT_DEFAULT_WEIGHT &&
+                   (int)CUI_BRIDGE_TEXT_DEFAULT_ITALIC == (int)CUI_TEXT_DEFAULT_ITALIC &&
+                   (int)CUI_BRIDGE_TEXT_DEFAULT_MONOSPACE == (int)CUI_TEXT_DEFAULT_MONOSPACE &&
+                   (int)CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING ==
+                       (int)CUI_TEXT_DEFAULT_LETTER_SPACING &&
+                   (int)CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT == (int)CUI_TEXT_DEFAULT_LINE_HEIGHT &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_NORMAL == (int)CUI_TEXT_WEIGHT_NORMAL &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_MEDIUM == (int)CUI_TEXT_WEIGHT_MEDIUM &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD == (int)CUI_TEXT_WEIGHT_SEMIBOLD &&
+                   (int)CUI_BRIDGE_FONT_WEIGHT_BOLD == (int)CUI_TEXT_WEIGHT_BOLD,
+               "bridge typography mapping");
+
+static bool bridge_text_geometry_matches(cui_text_defaults_v2 a, cui_text_defaults_v2 b) {
+    return ((a.fields ^ b.fields) & ~CUI_TEXT_DEFAULT_COLOR) == 0 && a.font_size == b.font_size &&
+           a.line_height == b.line_height && cui_text_style_matches(a.style, b.style);
+}
+
+static void bridge_assign_text_defaults(cui_bridge_node_record *node, cui_text_defaults_v2 next) {
+    if (node->in_dock_toolbar && !bridge_text_geometry_matches(node->text_defaults, next))
+        bridge_dock_toolbar_relayout(node);
+    node->text_defaults = next;
+    cui_invalidate(node->owner->ui);
+}
+
+static bool bridge_text_scope_kind(const cui_bridge_node_record *node) {
+    return node->kind == CUI_BRIDGE_ROW || node->kind == CUI_BRIDGE_COLUMN;
+}
+
 cui_bridge_status cui_bridge_set_text_defaults_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                   float font_size, uint32_t color_rgba,
                                                   uint32_t custom_color) {
@@ -11868,18 +11902,70 @@ cui_bridge_status cui_bridge_set_text_defaults_v1(cui_bridge_app *app, cui_bridg
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if ((node->kind != CUI_BRIDGE_ROW && node->kind != CUI_BRIDGE_COLUMN) || !isfinite(font_size) ||
-        font_size < 0 || font_size > 4096 || custom_color > 1)
+    if (!bridge_text_scope_kind(node) || !(font_size >= 0 && font_size <= 4096) || custom_color > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (node->in_dock_toolbar && node->text_defaults.font_size != font_size)
-        bridge_dock_toolbar_relayout(node);
-    node->text_defaults =
-        (cui_text_defaults){.font_size = font_size,
-                            .color = bridge_rgba_color(custom_color ? color_rgba : 0),
-                            .custom_color = custom_color != 0};
-    cui_invalidate(app->ui);
+    cui_text_defaults_v2 next = node->text_defaults;
+    next.fields &= ~(CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR);
+    if (font_size > 0)
+        next.fields |= CUI_TEXT_DEFAULT_FONT_SIZE;
+    if (custom_color)
+        next.fields |= CUI_TEXT_DEFAULT_COLOR;
+    next.font_size = font_size;
+    next.color = bridge_rgba_color(custom_color ? color_rgba : 0);
+    bridge_assign_text_defaults(node, next);
     return CUI_BRIDGE_OK;
 }
+
+cui_bridge_status cui_bridge_set_text_defaults_v2(cui_bridge_app *app, cui_bridge_node handle,
+                                                  const cui_bridge_text_defaults_v2 *options) {
+    const uint32_t supported = (CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT << 1) - 1;
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_text_scope_kind(node))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_text_defaults_v2 next = {0};
+    if (options) {
+        if (options->struct_size != sizeof *options ||
+            options->schema_version != CUI_BRIDGE_TEXT_DEFAULTS_V2)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        const uint32_t f = options->fields;
+        if ((f & ~supported) ||
+            ((f & CUI_TEXT_DEFAULT_FONT_SIZE) &&
+             !(options->font_size >= 0 && options->font_size <= 4096)) ||
+            ((f & CUI_TEXT_DEFAULT_LINE_HEIGHT) &&
+             !(options->line_height >= 0 && options->line_height <= 65535)) ||
+            ((f & CUI_TEXT_DEFAULT_WEIGHT) && options->weight > CUI_BRIDGE_FONT_WEIGHT_BOLD) ||
+            ((f & CUI_TEXT_DEFAULT_ITALIC) && options->italic > 1) ||
+            ((f & CUI_TEXT_DEFAULT_MONOSPACE) && options->monospace > 1) ||
+            ((f & CUI_TEXT_DEFAULT_LETTER_SPACING) && !isfinite(options->letter_spacing)))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if ((f & CUI_TEXT_DEFAULT_LETTER_SPACING) && options->letter_spacing != 0 &&
+            !(cui_text_capabilities(app->ui) & CUI_TEXT_CAP_LETTER_SPACING))
+            return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+        next = (cui_text_defaults_v2){
+            .fields = f,
+            .font_size = f & CUI_TEXT_DEFAULT_FONT_SIZE ? options->font_size : 0,
+            .line_height = f & CUI_TEXT_DEFAULT_LINE_HEIGHT ? options->line_height : 0,
+            .color = bridge_rgba_color(f & CUI_TEXT_DEFAULT_COLOR ? options->color_rgba : 0),
+            .style = {.family = f & CUI_TEXT_DEFAULT_FAMILY ? options->family : 0,
+                      .weight = f & CUI_TEXT_DEFAULT_WEIGHT ? (cui_text_weight)options->weight
+                                                            : CUI_TEXT_WEIGHT_NORMAL,
+                      .italic = (f & CUI_TEXT_DEFAULT_ITALIC) && options->italic,
+                      .monospace = (f & CUI_TEXT_DEFAULT_MONOSPACE) && options->monospace,
+                      .letter_spacing =
+                          f & CUI_TEXT_DEFAULT_LETTER_SPACING ? options->letter_spacing : 0}};
+    }
+    bridge_assign_text_defaults(node, next);
+    return CUI_BRIDGE_OK;
+}
+
+static void bridge_apply_text_defaults(cui_context *ui, const cui_bridge_node_record *node) {
+    if (node->text_defaults.fields)
+        (void)cui_set_text_defaults_v2(ui, node->text_defaults);
+}
+
 cui_bridge_status cui_bridge_set_root_padding(cui_bridge_app *app, cui_bridge_node handle,
                                               float padding) {
     cui_bridge_node_record *node;
@@ -12766,6 +12852,30 @@ cui_bridge_status cui_bridge_set_font_fallbacks(cui_bridge_app *app, const char 
         cui_text_metrics_changed(app->ui);
     return status;
 }
+cui_bridge_status cui_bridge_register_font_face_v1(cui_bridge_app *app, uint32_t family,
+                                                   uint32_t weight, uint32_t italic,
+                                                   uint32_t monospace, const char *path) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (weight > CUI_BRIDGE_FONT_WEIGHT_BOLD || italic > 1 || monospace > 1 ||
+        (!family && !weight && !italic && !monospace) || !path || !path[0])
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    size_t length;
+    if (!bridge_utf8(path, &length))
+        return CUI_BRIDGE_INVALID_UTF8;
+    if (!app->register_font_face)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    status = app->register_font_face(app->native,
+                                     (cui_text_style){.family = family,
+                                                      .weight = (cui_text_weight)weight,
+                                                      .italic = italic != 0,
+                                                      .monospace = monospace != 0},
+                                     path);
+    if (status == CUI_BRIDGE_OK)
+        cui_text_metrics_changed(app->ui);
+    return status;
+}
 cui_bridge_status cui_bridge_font_placeholders_supported_v1(cui_bridge_app *app,
                                                             uint32_t *out_supported) {
     cui_bridge_status status = bridge_ready(app);
@@ -13526,8 +13636,7 @@ static void bridge_render_passive_item_content(cui_bridge_node_record *slot, flo
                             .align_y = CUI_ALIGN_CENTER,
                             .clip = true,
                             .inert = true});
-    if (slot->text_defaults.font_size || slot->text_defaults.custom_color)
-        (void)cui_set_text_defaults(app->ui, slot->text_defaults);
+    bridge_apply_text_defaults(app->ui, slot);
     bridge_item_content(app->ui, slot);
     cui_end_box(app->ui);
     app->theme.text = previous;
@@ -13544,15 +13653,21 @@ static void bridge_prepare_dock_toolbar(const cui_dock_panel *panel, cui_id grou
     cui_bridge_app *app = item->owner;
     bridge_dock_toolbar_layout *layout = app->nodes[item->dock_toolbar].dock_toolbar_layout;
     const cui_size window = {app->width, app->height};
+    const cui_text_defaults_v2 inherited = cui_get_text_defaults_v2(app->ui);
+    const uint64_t metrics_revision = cui_text_metrics_revision(app->ui);
     const bool changed =
         layout->dirty || layout->group != group || layout->extent.width != extent.width ||
         layout->extent.height != extent.height || layout->window.width != window.width ||
-        layout->window.height != window.height || layout->built_in_count != built_in_count;
+        layout->window.height != window.height || layout->built_in_count != built_in_count ||
+        layout->text_metrics_revision != metrics_revision ||
+        !bridge_text_geometry_matches(layout->inherited_text, inherited);
     const bool suspended = layout->frame && (changed || layout->frame != app->last_paint_frame);
     *layout = (bridge_dock_toolbar_layout){.extent = extent,
                                            .window = window,
+                                           .inherited_text = inherited,
                                            .group = group,
                                            .frame = app->last_core_frame,
+                                           .text_metrics_revision = metrics_revision,
                                            .built_in_count = built_in_count,
                                            .suspended = suspended};
     if (suspended)
@@ -14492,6 +14607,7 @@ static void bridge_attachment_slot_render(cui_context *ui, cui_id id, void *user
                             .row = slot->kind == CUI_BRIDGE_ROW,
                             .align_x = preview ? CUI_ALIGN_CENTER : CUI_ALIGN_START,
                             .align_y = CUI_ALIGN_CENTER});
+    bridge_apply_text_defaults(ui, slot);
     bridge_item_content(ui, slot);
     cui_end_box(ui);
     bridge_apply_shadows(app, slot);
@@ -15432,6 +15548,7 @@ static void bridge_carousel_slot_content(cui_context *ui, const cui_theme *theme
                             .gap = slot->gap,
                             .align_x = CUI_ALIGN_CENTER,
                             .align_y = CUI_ALIGN_CENTER});
+    bridge_apply_text_defaults(ui, slot);
     for (uint32_t child = slot->first_child; child; child = app->nodes[child].next_sibling)
         bridge_render_node(app, child);
     cui_end_box(ui);
@@ -16514,8 +16631,7 @@ static void bridge_render_table_content(cui_bridge_app *app, const cui_bridge_no
                             .gap = slot->gap});
     if (live && slot->data_table_region == BRIDGE_DATA_TABLE_SUMMARY_FOOTER)
         cui_core_clip_semantic_descendants(app->ui, slot->id, false);
-    if (slot->text_defaults.font_size || slot->text_defaults.custom_color)
-        (void)cui_set_text_defaults(app->ui, slot->text_defaults);
+    bridge_apply_text_defaults(app->ui, slot);
     for (uint32_t child = slot->first_child; child; child = app->nodes[child].next_sibling)
         bridge_render_node(app, child);
     if (keyed_live) {
@@ -20956,8 +21072,7 @@ static void bridge_render_notification_slot(cui_bridge_node_record *card, uint32
         cui_begin_box(
             app->ui, child->id,
             (cui_box){.width = width, .fixed_width = true, .gap = child->gap, .inert = disabled});
-        if (child->text_defaults.font_size || child->text_defaults.custom_color)
-            (void)cui_set_text_defaults(app->ui, child->text_defaults);
+        bridge_apply_text_defaults(app->ui, child);
         for (uint32_t at = child->first_child; at; at = app->nodes[at].next_sibling)
             bridge_render_node(app, at);
         cui_end_box(app->ui);
@@ -22606,8 +22721,7 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
     cui_begin_box(app->ui, node->id, box);
     if (dock_toolbar)
         cui_core_clip_semantic_descendants(app->ui, node->id, true);
-    if (node->text_defaults.font_size || node->text_defaults.custom_color)
-        (void)cui_set_text_defaults(app->ui, node->text_defaults);
+    bridge_apply_text_defaults(app->ui, node);
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
         bridge_render_node(app, child);
     cui_end_box(app->ui);

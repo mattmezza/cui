@@ -316,9 +316,9 @@ bool draw_large_palette(cui_context *ui, cui_id palette_id, const cui_theme *the
 
 Pick **Large serif text** in the gallery to see these settings on a palette.
 Use a family ID registered by your host. Nonzero letter spacing requires
-a capable font provider. For retained C, use `cui_bridge_set_text_defaults_v1`
-on a Row or Column for size and foreground. The existing text defaults
-methods in the language builders call the same provider.
+a capable font provider. Use `cui_bridge_set_text_defaults_v2` on a retained C
+Row or Column for the same typography. The language builders expose size and
+foreground.
 [Text defaults guide](TYPOGRAPHY.md#share-defaults-in-a-retained-ui)
 
 ## Style the frame and results

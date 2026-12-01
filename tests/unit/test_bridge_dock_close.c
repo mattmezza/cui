@@ -686,6 +686,27 @@ static void test_panel_toolbar_editing(void) {
     assert(cui_bridge_get_selected(app, select, &selected) == CUI_BRIDGE_OK &&
            same(selected, ready));
 
+    click(app, select_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && select_popup->open);
+    cui_bridge_text_defaults_v2 typography = {.struct_size = sizeof typography,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+                                              .color_rgba = 0x315466FF};
+    assert(cui_bridge_set_text_defaults_v2(app, w.root, &typography) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && select_popup->open);
+    assert(cui_queue_accessibility_action(app->ui, bridge_node(app, reviewed)->id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    typography.fields |= CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT;
+    typography.line_height = 28;
+    assert(cui_bridge_set_text_defaults_v2(app, w.root, &typography) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !select_popup->open);
+    assert(cui_bridge_get_selected(app, select, &selected) == CUI_BRIDGE_OK &&
+           same(selected, ready));
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_text_defaults_v2(app, w.root, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
     click(app, combo_id);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && combo_popup->open);
     assert(cui_bridge_queue_text(app, "Rob") == CUI_BRIDGE_OK);

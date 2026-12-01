@@ -2363,6 +2363,11 @@ Scrollable currently uses a vertical viewport and caller-supplied extents.
 All strings are copied and all event payloads are snapshots; none of these
 limited variants implies full source component parity.
 
+Use `cui_bridge_set_text_defaults_v2` with a Row or Column to share typography
+across descendants. An SDL app can load its headline, body or monospace faces
+through `cui_bridge_register_font_face_v1`.
+[Retained typography example](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
+
 SDL applications can call `cui_bridge_set_font_fallbacks` with up to 32 explicit
 UTF-8 font paths. The native font loader opens an owned replacement chain
 transactionally; an invalid path leaves the old chain intact. A render failure

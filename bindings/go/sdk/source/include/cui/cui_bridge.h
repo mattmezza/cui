@@ -4288,12 +4288,47 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bri
 /* Optional retained Row/Column defaults. Call between steps. A zero font size
  * or custom_color=0 inherits that field. Size must be finite and in [0,4096].
  * custom_color=1 sets RGBA in 0xRRGGBBAA order, including transparent zero.
- * Passing zero size and no custom color clears this box's refinements.
+ * Passing zero size and no custom color clears this box's size and tint.
+ * Other refinements set through V2 stay active.
  * Values are copied. Invalid calls preserve the previous defaults. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_defaults_v1(cui_bridge_app *, cui_bridge_node,
                                                                  float font_size,
                                                                  uint32_t color_rgba,
                                                                  uint32_t custom_color);
+enum {
+    CUI_BRIDGE_TEXT_DEFAULTS_V2 = 2,
+    CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE = 1u << 0,
+    CUI_BRIDGE_TEXT_DEFAULT_COLOR = 1u << 1,
+    CUI_BRIDGE_TEXT_DEFAULT_FAMILY = 1u << 2,
+    CUI_BRIDGE_TEXT_DEFAULT_WEIGHT = 1u << 3,
+    CUI_BRIDGE_TEXT_DEFAULT_ITALIC = 1u << 4,
+    CUI_BRIDGE_TEXT_DEFAULT_MONOSPACE = 1u << 5,
+    CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING = 1u << 6,
+    CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT = 1u << 7
+};
+enum {
+    CUI_BRIDGE_FONT_WEIGHT_NORMAL,
+    CUI_BRIDGE_FONT_WEIGHT_MEDIUM,
+    CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+    CUI_BRIDGE_FONT_WEIGHT_BOLD
+};
+typedef struct {
+    uint32_t struct_size, schema_version, fields, color_rgba;
+    float font_size, line_height, letter_spacing;
+    uint32_t family, weight, italic, monospace;
+} cui_bridge_text_defaults_v2;
+/* Replace the local typography of a Row or Column. NULL or zero fields
+ * restores inheritance. Each selected field overrides the parent, including
+ * zero family, regular weight, false italic/monospace, component-default
+ * size (0) and natural line height (0) or tracking (0). RGBA is 0xRRGGBBAA.
+ * Active sizes must be finite in [0,4096], line heights in [0,65535], flags
+ * 0 or 1 and tracking finite. Nonzero tracking requires a capable text
+ * provider, otherwise returns CUI_BRIDGE_BACKEND_UNAVAILABLE. Inactive
+ * fields are ignored. The fixed-size record is copied.
+ * Call on the owner thread between steps. Errors preserve the prior scope.
+ * Applies to descendants that accept box typography. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_defaults_v2(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_text_defaults_v2 *);
 /* Optional Button focus treatment, including named Dialog and Notification
  * actions. Mode zero restores classic paint. Call between steps on the app's
  * owner thread. Rejected calls preserve the mode. Applies to focus-visible paint;
@@ -4420,6 +4455,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_queue_scroll(cui_bridge_app *, float
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_font_fallbacks(cui_bridge_app *,
                                                                const char *const *paths_utf8,
                                                                uint32_t count);
+/* SDL-only. Load or replace an owned face for the family/weight/italic/
+ * monospace combination. Family 0 is the default family. Its regular
+ * non-monospace face comes from Create and cannot be replaced here.
+ * At most 64 additional face combinations per app. Replacement preserves
+ * the old face on failure. Path is nonempty UTF-8 and borrowed for this call.
+ * Call on the owner thread between steps. Successful calls refresh metrics. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_register_font_face_v1(cui_bridge_app *, uint32_t family,
+                                                                  uint32_t weight, uint32_t italic,
+                                                                  uint32_t monospace,
+                                                                  const char *path_utf8);
 /* Query support on this app. SDL with bidi text supports placeholders. Headless
  * apps report 0. Errors preserve out_supported. Call on the owning UI thread. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_font_placeholders_supported_v1(cui_bridge_app *,

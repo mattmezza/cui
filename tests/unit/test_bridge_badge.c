@@ -511,6 +511,94 @@ static void text_defaults(void) {
     cui_bridge_destroy(app);
 }
 
+static const cui_draw_command *find_styled_text(const char *value, const cui_draw_list *draw) {
+    size_t length = strlen(value);
+    for (size_t i = 0; i < draw->count; i++) {
+        const cui_draw_command *command = &draw->commands[i];
+        if (command->type == CUI_DRAW_TEXT && command->text.length == length &&
+            !memcmp(command->text.data, value, length))
+            return command;
+    }
+    assert(!"missing styled text");
+    return NULL;
+}
+
+static void text_defaults_v2(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "body");
+    cui_bridge_node row = create(app, root, CUI_BRIDGE_ROW, "heading");
+    cui_bridge_node heading = create(app, row, CUI_BRIDGE_LABEL, "heading-label");
+    cui_bridge_node group = create(app, root, CUI_BRIDGE_INPUT_GROUP, "address");
+    cui_bridge_node action = create(app, group, CUI_BRIDGE_ITEM, "open");
+    assert(cui_bridge_set_text(app, heading, "Heading") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, group, "example.org") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Open") == CUI_BRIDGE_OK);
+
+    cui_bridge_text_defaults_v2 options = {
+        .struct_size = sizeof options,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_ITALIC | CUI_BRIDGE_TEXT_DEFAULT_MONOSPACE |
+                  CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+        .font_size = 23,
+        .line_height = 32,
+        .color_rgba = 0x234567FF,
+        .family = 7,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+        .italic = 1,
+        .monospace = 1,
+        .letter_spacing = NAN}; /* Unselected fields are ignored. */
+    assert(cui_bridge_set_text_defaults_v2(app, root, &options) == CUI_BRIDGE_OK);
+    options = (cui_bridge_text_defaults_v2){
+        .struct_size = sizeof options,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_ITALIC | CUI_BRIDGE_TEXT_DEFAULT_MONOSPACE |
+                  CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING};
+    assert(cui_bridge_set_text_defaults_v2(app, row, &options) == CUI_BRIDGE_OK);
+
+    options.letter_spacing = 1;
+    assert(cui_bridge_set_text_defaults_v2(app, row, &options) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
+    options.letter_spacing = INFINITY;
+    assert(cui_bridge_set_text_defaults_v2(app, row, &options) == CUI_BRIDGE_INVALID_ARGUMENT);
+    options.letter_spacing = 0;
+    assert(cui_bridge_set_text_defaults_v2(app, heading, &options) == CUI_BRIDGE_INVALID_ARGUMENT);
+    options.struct_size -= 4;
+    assert(cui_bridge_set_text_defaults_v2(app, root, &options) == CUI_BRIDGE_INVALID_ARGUMENT);
+    app->stepping = true;
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_INVALID_STATE);
+    app->stepping = false;
+
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_text("Heading", 23, bridge_rgba_color(0x234567FF));
+    expect_text("example.org", 23, bridge_rgba_color(0x234567FF));
+    expect_text("Open", 23, bridge_rgba_color(0x234567FF));
+    const cui_draw_command *command = find_styled_text("Heading", &bridge_draw);
+    assert(command->bounds.h == 32 && command->text_style.family == 0 &&
+           command->text_style.weight == CUI_TEXT_WEIGHT_NORMAL && !command->text_style.italic &&
+           !command->text_style.monospace);
+    command = find_styled_text("example.org", &bridge_draw);
+    assert(command->bounds.h == 32 && command->text_style.family == 7 &&
+           command->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD && command->text_style.italic &&
+           command->text_style.monospace);
+    command = find_styled_text("Open", &bridge_draw);
+    assert(command->bounds.h == 32 && command->text_style.family == 7 &&
+           command->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+
+    assert(cui_bridge_set_text_defaults_v1(app, row, 29, 0xB04580FF, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_text("Heading", 29, bridge_rgba_color(0xB04580FF));
+    assert(find_styled_text("Heading", &bridge_draw)->text_style.family == 0);
+    assert(cui_bridge_set_text_defaults_v2(app, row, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_text("Heading", 23, bridge_rgba_color(0x234567FF));
+    assert(find_styled_text("Heading", &bridge_draw)->text_style.family == 7);
+    assert(cui_bridge_node_remove(app, row) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(app, row, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 static void shared_badge_sizes(void) {
     cui_bridge_app *app = make_app();
     cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
@@ -579,5 +667,6 @@ int main(void) {
     badge_visuals();
     badge_admission();
     text_defaults();
+    text_defaults_v2();
     shared_badge_sizes();
 }

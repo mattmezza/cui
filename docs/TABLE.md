@@ -324,7 +324,7 @@ require(cui_bridge_set_text(app, label, "1 of 3 files approved"));
 Use Row, Column, Label, Badge, Avatar, Kbd, Tag, Icon or Image children.
 Compose within the cell's padding and first column's alignment. The cell
 clips content to its bounds and uses its existing design size for height.
-Style composed text through `cui_bridge_set_text_defaults_v1`. The Item's
+Style a composed Row or Column through `cui_bridge_set_text_defaults_v2`. The Item's
 cell text color override still styles the built-in label.
 
 Each cell accepts one content Row. A slot with children replaces the

@@ -155,6 +155,21 @@ add_executable(bridge_button_group_style_example
 target_link_libraries(bridge_button_group_style_example PRIVATE cui_bridge)
 cui_warnings(bridge_button_group_style_example)
 add_test(NAME bridge_button_group_style_example COMMAND bridge_button_group_style_example)
+add_executable(bridge_typography_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/typography.c)
+target_link_libraries(bridge_typography_example PRIVATE cui_bridge)
+cui_warnings(bridge_typography_example)
+add_test(NAME bridge_typography_example COMMAND bridge_typography_example)
+if(TARGET cui_sdl3)
+ add_test(NAME bridge_typography_native COMMAND bridge_typography_example --check-native
+  ${CUI_BRIDGE_ROOT}/third_party/inter/Inter-Regular.otf
+  ${CUI_BRIDGE_ROOT}/third_party/inter/Inter-Bold.otf)
+ set_tests_properties(bridge_typography_native PROPERTIES TIMEOUT 20
+  ENVIRONMENT "SDL_RENDER_DRIVER=software")
+ if(TARGET cui_bidi)
+  set_property(TEST bridge_typography_native APPEND PROPERTY ENVIRONMENT "CUI_TEST_BRIDGE_TRACKING=1")
+ endif()
+endif()
 add_executable(bridge_form_sizes_example ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/form_sizes.c)
 target_link_libraries(bridge_form_sizes_example PRIVATE cui_bridge)
 cui_warnings(bridge_form_sizes_example)

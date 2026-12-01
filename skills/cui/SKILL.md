@@ -764,7 +764,10 @@ For retained C Textarea sizing, wrapping, read-only and Tab behavior, use
 `textarea_layout` and `detail` with the `supports_textarea_layout` probe.
 Go uses `TextareaLayout` and `Detail` with the `SupportsTextareaLayout` probe.
 Rust uses `textarea_layout` and `detail_text` with `supports_textarea_layout`.
-See `docs/TEXTAREA.md` for working examples and provider compatibility.
+Use Styled C `cui_textarea_reflow_v1` for a field whose width a sibling
+allocates. Plain wrapped and unwrapped rows and visible overlays use the new
+width in that frame. The retained bridge applies this path to eligible growing
+fields. See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep
 the committed option until activation. In a modal, Escape closes the Styled

@@ -1723,13 +1723,13 @@ typedef float (*cui_width_height_fn)(cui_context *, float width, const void *pay
 /* Copy data for sharing between a private layout hook and a paint hook. */
 void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
 bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
-/* Resolve an already-submitted vertical overlay from a width/height measure.
+/* Resolve an already-submitted scrollbar overlay from a width/height measure.
  * Track and thumb are floating children of the viewport and track respectively.
- * Rectangles are relative to those parents. A zero-height track is omitted from
+ * Rectangles are relative to those parents. A zero-length track is omitted from
  * the completed hit map and semantics. No input is processed during layout. */
-bool cui_core_project_vertical_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
-                                         cui_rect track, cui_rect thumb, float scroll,
-                                         float maximum, bool disabled);
+bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1761,8 +1761,9 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
                                             cui_scroll_state *, cui_scroll_options);
 /* Submit floating placeholders whose geometry is resolved with the viewport. */
-void cui_scroll_private_projected_vertical(cui_context *, cui_id owner, cui_id thumb,
-                                           const cui_theme *, cui_scroll_options, float opacity);
+void cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
+                                          const cui_theme *, cui_scroll_options, bool vertical,
+                                          float opacity);
 #endif
 
 /* SPDX-License-Identifier: MIT */

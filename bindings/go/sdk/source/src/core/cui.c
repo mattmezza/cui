@@ -4663,16 +4663,18 @@ bool cui_core_prepaint_frame_text(cui_prepaint_writer *writer, const cui_draw_co
         return false;
     return cui_core_prepaint_emit(writer, command, false, true);
 }
-void cui_core_prepaint_text_scroll(cui_prepaint_writer *writer, cui_id owner, float offset,
-                                   float maximum) {
+void cui_core_prepaint_text_scroll(cui_prepaint_writer *writer, cui_id owner, cui_size offset,
+                                   cui_size maximum) {
     if (!cui_core_writer(writer))
         return;
     cui_context *ui = writer->ui;
     for (size_t i = 0; i < ui->semantic_count; ++i) {
         cui_semantic *node = &ui->semantics[i];
         if (node->id == owner && node->details.multiline && node->details.scrollable) {
-            node->details.scroll_y = offset;
-            node->details.scroll_max_y = maximum;
+            node->details.scroll_x = offset.width;
+            node->details.scroll_y = offset.height;
+            node->details.scroll_max_x = maximum.width;
+            node->details.scroll_max_y = maximum.height;
             return;
         }
     }

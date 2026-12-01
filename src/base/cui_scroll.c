@@ -197,27 +197,33 @@ bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
 
 bool cui_base_scrollbar_prepare_projection(cui_context *ui, cui_id root, float *offset,
                                            cui_size viewport, float maximum, cui_scroll_options o,
-                                           float *opacity) {
-    cui_id bar = cui_scrollbar_id(root, true);
-    cui_scroll_state empty = {.y = *offset};
+                                           bool vertical, float *opacity) {
+    const cui_id bar = cui_scrollbar_id(root, vertical);
+    cui_scroll_state empty = {0};
     cui_scroll_state *state = &empty;
-    bool had_overflow = viewport.width > 0 && viewport.height > 0 && maximum > 0;
+    const bool had_overflow = viewport.width > 0 && viewport.height > 0 && maximum > 0;
     if (had_overflow) {
         state = cui_resource_get(ui, root, CUI_SCROLL_OVERLAY_STATE, sizeof *state, NULL, NULL);
         if (!state)
             return false;
-        state->y = *offset;
+    } else {
+        cui_scroll_state *previous = cui_resource_find(ui, root, CUI_SCROLL_OVERLAY_STATE);
+        if (previous)
+            state = previous;
     }
+    float *value = vertical ? &state->y : &state->x;
+    bool *dragging = vertical ? &state->dragging_y : &state->dragging_x;
+    *value = had_overflow ? *offset : 0;
     const cui_scroll_geometry geometry = {.viewport = viewport,
-                                          .maximum_y = had_overflow ? maximum : 0};
-    *opacity = had_overflow ? cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, state->y,
-                                                    state->dragging_y)
-                            : 1;
-    bool changed = cui_scrollbar_reduce(ui, root, state, geometry, o, true, *opacity > 0, true);
+                                          .maximum_x = had_overflow && !vertical ? maximum : 0,
+                                          .maximum_y = had_overflow && vertical ? maximum : 0};
+    *opacity = had_overflow
+                   ? cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, *value, *dragging)
+                   : 1;
+    bool changed = cui_scrollbar_reduce(ui, root, state, geometry, o, vertical, *opacity > 0, true);
     if (changed) {
-        *offset = state->y;
-        *opacity =
-            cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, state->y, state->dragging_y);
+        *offset = *value;
+        *opacity = cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, *value, *dragging);
         cui_invalidate(ui);
     }
     return changed;

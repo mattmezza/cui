@@ -188,6 +188,9 @@ both fit and clip the longest line. It checks that each resize calls the host
 text measurer fewer than 1,000 times, including a resize with a late edit. The
 previous width-sensitive cache caused measurements across the entire document
 on each width change. The same fixture checks scroll ranges and caret geometry.
+It also exercises the width assigned by a later sibling with a 4 KiB frame
+arena. Unwrapped paint copies the viewport's paragraphs so this step can
+display the last row of the document within the frame budget.
 
 ```sh
 cmake --build build --target test_textarea

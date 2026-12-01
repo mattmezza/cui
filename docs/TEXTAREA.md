@@ -266,11 +266,11 @@ demand should honor the redraw request during resize.
 ### Wrap at the width allocated by a sibling
 
 Use `cui_textarea_reflow_v1` from `cui/cui_multiline_events.h` to opt into
-same-frame wrapping inside a growing pane. The fixed-width Details pane
+same-frame layout inside a growing pane. The fixed-width Details pane
 below is submitted after Textarea. Layout allocates the widths, then
-Textarea wraps and sizes its height before layout positions later content.
-The WASM gallery uses this path for the wrapping **With details panel**
-preview when the panes sit side by side.
+Textarea resolves its rows and height before layout positions later content.
+The WASM gallery uses this path for **With details panel** when the panes sit
+side by side, including with wrapping disabled.
 
 ```c
 const cui_scrollbar_style overlay = {.visibility = CUI_SCROLLBAR_AUTO_HIDE};
@@ -308,18 +308,20 @@ If resolved wrapping exhausts the row array, the frame fails with
 `CUI_ERROR_LAYOUT` and the state reports `CUI_TEXTAREA_CAPACITY`. Clear the
 frame error before retrying with more row space or a wider field.
 
-This path supports plain wrapped text, preedit, one-line placeholders, fixed
-height and auto-grow. The viewport height follows `height`, `rows` or the
-auto-grow limits as usual. Visible and auto-hide overlays
-place their track, thumb and accessible scroll range at the new size in the
-same frame. A drag or keyboard scroll uses the track and range displayed
-before the input, then clamps the result to the new range. The overlay
-disappears when the text fits. Hidden overlays still allow scrolling.
-No-wrap mode, folds and inline tokens use the existing Textarea layout path.
+This path supports plain text, preedit, one-line placeholders, fixed height and
+auto-grow. The viewport height follows `height`, `rows` or the auto-grow limits
+as usual. Visible and auto-hide overlays place their tracks, thumbs and
+accessible scroll ranges at the new size in the same frame. When both axes
+overflow, the tracks leave the shared corner clear. A drag or keyboard scroll
+uses the displayed track and range, then clamps the result to the new range.
+Each overlay disappears when its axis fits. Hidden overlays still allow
+scrolling. Folds and inline tokens use the existing Textarea layout path.
 
-In no-wrap mode, resizing reuses plain-text row measurements while the font
-and other text metrics stay the same. It recalculates scroll limits for the
-new width. When a single edit arrives with the resize, rows before the edited
+With `.no_wrap = true`, resizing reuses measured rows while the font and other
+text metrics stay the same. The field copies the viewport's rows and complete
+paragraphs needed to shape them. It recalculates scroll limits for the
+new width. Changing the wrapping mode keeps a visible focused caret in view.
+When a single edit arrives with the resize, rows before the edited
 paragraph can also keep their measurements. See the
 [large-document regression](PERFORMANCE.md#textarea-width-resize).
 
@@ -342,6 +344,7 @@ const cui_bridge_textarea_layout_v1 notes_layout = {
 cui_bridge_status status = cui_bridge_textarea_configure_layout_v1(app, notes, &notes_layout);
 ```
 
+Include `CUI_BRIDGE_TEXTAREA_NO_WRAP_V1` in `flags` for horizontal scrolling.
 Query the final bounds after a successful step. A click during resize uses
 the previously painted rows. An edit is applied once and reports the
 ordinary queued Textarea Change. Layout-only changes preserve the draft and

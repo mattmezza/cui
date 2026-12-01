@@ -551,7 +551,8 @@ bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
  * unsupported here. The public writer still copies application text. */
 bool cui_core_prepaint_frame_text(cui_prepaint_writer *, const cui_draw_command *);
 /* Publish a textbox's current scroll range after resolving its viewport. */
-void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, float offset, float maximum);
+void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, cui_size offset,
+                                   cui_size maximum);
 #endif
 
 

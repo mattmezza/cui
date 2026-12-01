@@ -22475,7 +22475,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         cui_textarea_options options = bridge_textarea_options(node);
         cui_str label = cui_string(node->text);
         cui_textarea_result result;
-        if (options.width < 0 && !options.no_wrap)
+        if (options.width < 0)
             result = cui_textarea_reflow_v1(app->ui, node->id, &app->theme, label, node->edit,
                                             &node->textarea_state, options,
                                             (cui_component_text_handler){0})

@@ -347,10 +347,12 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
     return CUI_TEXTAREA_OK;
 }
 
-cui_textarea_error cui_textarea_project_wrap(cui_context *ui, cui_textarea_state *state,
-                                             cui_str text, float width) {
+cui_textarea_error cui_textarea_project_width(cui_context *ui, cui_textarea_state *state,
+                                              cui_str text, float width) {
     if (state->wrap_width != width) {
         state->wrap_width = width;
+        if (!state->layout_wrap)
+            return state->error;
         state->error = cui_textarea_build_rows(ui, state, (cui_edit_content){.text = text}, 0, 0);
         if (state->error != CUI_TEXTAREA_OK)
             state->initialized = false;
@@ -360,14 +362,20 @@ cui_textarea_error cui_textarea_project_wrap(cui_context *ui, cui_textarea_state
     return state->error;
 }
 
-void cui_textarea_project_viewport(cui_textarea_state *state, cui_rect bounds, bool reveal_caret) {
+static void cui_textarea_reveal_position(cui_textarea_state *state, float x, float y) {
+    const float next_x = fmaxf(x + 1 - state->viewport.w, fminf(state->scroll_x, x));
+    const float next_y =
+        fmaxf(y + state->line_height - state->viewport.h, fminf(state->scroll_y, y));
+    state->scroll_x = fminf(state->maximum_x, fmaxf(0, next_x));
+    state->scroll_y = fminf(state->maximum_y, fmaxf(0, next_y));
+}
+
+void cui_textarea_project_viewport(cui_textarea_state *state, cui_rect bounds, bool reveal_caret,
+                                   float caret_x) {
     state->viewport = bounds;
     cui_textarea_update_scroll_limits(state);
-    if (reveal_caret) {
-        const float y = state->caret_line * state->line_height;
-        const float next = fmaxf(y + state->line_height - bounds.h, fminf(state->scroll_y, y));
-        state->scroll_y = fminf(state->maximum_y, fmaxf(0, next));
-    }
+    if (reveal_caret)
+        cui_textarea_reveal_position(state, caret_x, state->caret_line * state->line_height);
 }
 
 static bool cui_textarea_valid_metrics(cui_context *ui, cui_textarea_metrics metrics,
@@ -737,7 +745,7 @@ size_t cui_textarea_hit_test(cui_context *ui, cui_edit *edit, cui_textarea_state
     state->upstream_affinity = cursor == state->lines[row].end && !state->lines[row].hard_break;
     return cursor;
 }
-static float cui_textarea_caret_x(cui_context *ui, cui_str text, const cui_textarea_state *state) {
+float cui_textarea_caret_x(cui_context *ui, cui_str text, const cui_textarea_state *state) {
     cui_textarea_line line = state->lines[state->caret_line];
     size_t cursor = state->cursor < line.end ? state->cursor : line.end;
     return cui_textarea_visual_x(ui, text, line, cursor, state->font_size, state->text_style,
@@ -745,18 +753,17 @@ static float cui_textarea_caret_x(cui_context *ui, cui_str text, const cui_texta
                                      ? state->visual_affinity
                                      : CUI_TEXT_DOWNSTREAM);
 }
-static bool cui_textarea_keep_caret_on_resize(cui_context *ui, cui_edit *edit,
-                                              const cui_textarea_state *state, float width) {
+static bool cui_textarea_caret_was_visible(cui_context *ui, cui_edit *edit,
+                                           const cui_textarea_state *state, float viewport_height) {
     if (!state->initialized || state->error != CUI_TEXTAREA_OK || state->layout_model != edit ||
         !state->lines || state->layout_lines != state->lines ||
         state->layout_capacity != state->capacity || state->count > state->capacity ||
-        state->caret_line >= state->count || state->wrap_width == width ||
-        !(state->wrap_width >= 1) ||
+        state->caret_line >= state->count || !(state->wrap_width >= 1) ||
         state->text_metrics_revision != cui_text_metrics_revision(ui) ||
         state->layout_composing != (state->composition && state->composition->active))
         return false;
     float y = state->caret_line * state->line_height - state->scroll_y;
-    if (y + state->line_height <= 0 || y >= state->viewport.h)
+    if (y + state->line_height <= 0 || y >= viewport_height)
         return false;
     cui_str text = cui_edit_composition_view(edit, state->composition);
     cui_textarea_line line = state->lines[state->caret_line];
@@ -769,18 +776,9 @@ static bool cui_textarea_keep_caret_on_resize(cui_context *ui, cui_edit *edit,
     return x + 1 > 0 && x < state->wrap_width;
 }
 static void cui_textarea_reveal(cui_context *ui, cui_edit *edit, cui_textarea_state *state) {
-    float x = cui_textarea_caret_x(ui, cui_edit_composition_view(edit, state->composition), state);
-    float y = state->caret_line * state->line_height;
-    if (x < state->scroll_x)
-        state->scroll_x = x;
-    if (x + 1 > state->scroll_x + state->viewport.w)
-        state->scroll_x = x + 1 - state->viewport.w;
-    if (y < state->scroll_y)
-        state->scroll_y = y;
-    if (y + state->line_height > state->scroll_y + state->viewport.h)
-        state->scroll_y = y + state->line_height - state->viewport.h;
-    state->scroll_x = fminf(state->maximum_x, fmaxf(0, state->scroll_x));
-    state->scroll_y = fminf(state->maximum_y, fmaxf(0, state->scroll_y));
+    const float x =
+        cui_textarea_caret_x(ui, cui_edit_composition_view(edit, state->composition), state);
+    cui_textarea_reveal_position(state, x, state->caret_line * state->line_height);
 }
 static cui_edit_result cui_textarea_clipboard(cui_edit *edit, cui_event event,
                                               cui_textarea_options options) {
@@ -888,6 +886,7 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         metrics.line_height = state->line_height;
         options.text_style = state->text_style;
     }
+    const float painted_height = state->viewport.h;
     if (viewport.width > 0 && !pointer_resize) {
         state->viewport.w = viewport.width;
         state->viewport.h = viewport.height;
@@ -895,8 +894,11 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
     float width = state->wrap_width;
     if (!pointer_resize && state->viewport.w > 0)
         width = state->viewport.w;
+    const bool wrap_changed = intent && state->layout_wrap == options.no_wrap;
     bool keep_caret = !external && !options.disabled && cui_focused(ui) == id &&
-                      cui_textarea_keep_caret_on_resize(ui, edit, state, width);
+                      (state->wrap_width != width || wrap_changed) &&
+                      cui_textarea_caret_was_visible(ui, edit, state,
+                                                     intent ? painted_height : state->viewport.h);
     result.error = cui_textarea_layout_ex(ui, edit, state, metrics, width, !options.no_wrap,
                                           options.text_style);
     if (result.error != CUI_TEXTAREA_OK)

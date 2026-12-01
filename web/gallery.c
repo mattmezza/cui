@@ -5532,9 +5532,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             cui_begin_box(
                 ui, cui_id_from(ui, "notes-workspace"),
                 (cui_box){.width = available, .fixed_width = true, .row = row, .gap = gap});
-        bool deferred_wrap = row && !textarea_no_wrap;
         bool fill = !textarea_details && width > 48 && width <= 430;
-        float panel = textarea_details ? (row ? panes[0] : available) : width > 430 ? 380 : 1;
+        float panel = textarea_details ? available : width > 430 ? 380 : 1;
         cui_id notes_id = cui_id_from(ui, "textarea-preview");
         cui_str name = cui_string("Project notes");
         cui_textarea_options options = {
@@ -5550,7 +5549,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             .placeholder = cui_string("Write project notes"),
             .clipboard = &gallery_edit_clipboard,
         };
-        if (deferred_wrap) {
+        if (row) {
             textarea_result =
                 cui_textarea_reflow_v1(ui, notes_id, &t, name, textarea_edit, &textarea_state,
                                        options, (cui_component_text_handler){0})

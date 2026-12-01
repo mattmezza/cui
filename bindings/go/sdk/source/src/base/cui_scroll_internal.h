@@ -11,9 +11,9 @@ static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
            (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
             options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
 }
-/* Reserve a vertical overlay for post-measurement placement. Input uses the
+/* Reserve an axis overlay for post-measurement placement. Input uses the
  * previous viewport and range. The reserved semantic is finalized by layout. */
 bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
                                            cui_size previous_viewport, float previous_maximum,
-                                           cui_scroll_options, float *opacity);
+                                           cui_scroll_options, bool vertical, float *opacity);
 #endif

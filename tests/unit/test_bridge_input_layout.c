@@ -411,12 +411,12 @@ static void test_textarea_sibling_reflow(void) {
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "row");
     cui_bridge_node field = add(app, root, CUI_BRIDGE_TEXTAREA, "notes");
     cui_bridge_node sibling = add(app, root, CUI_BRIDGE_INPUT, "details");
-    const cui_bridge_textarea_layout_v1 notes = {.struct_size = sizeof notes,
-                                                 .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
-                                                 .width = -1,
-                                                 .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
-                                                 .min_rows = 1,
-                                                 .max_rows = 96};
+    cui_bridge_textarea_layout_v1 notes = {.struct_size = sizeof notes,
+                                           .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                           .width = -1,
+                                           .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                           .min_rows = 1,
+                                           .max_rows = 96};
     cui_bridge_input_layout_v1 details = input_layout();
     assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
     assert(cui_bridge_textarea_configure_layout_v1(app, field, &notes) == CUI_BRIDGE_OK);
@@ -491,6 +491,20 @@ static void test_textarea_sibling_reflow(void) {
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     assert(bounds(app, field).width == narrow.width && bounds(app, field).height == narrow.height);
     assert(state->wrap_width == 144);
+
+    notes.flags |= CUI_BRIDGE_TEXTAREA_NO_WRAP_V1;
+    assert(cui_bridge_textarea_configure_layout_v1(app, field, &notes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(state->count == 1 && state->wrap_width == 144 && state->maximum_x > 0);
+    const float original_range = state->maximum_x;
+    details.width = 180;
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bounds(app, field).width == wide.width && bounds(app, field).height == 38);
+    assert(state->count == 1 && state->wrap_width == 394);
+    assert(state->maximum_x == original_range - 250);
+    const cui_rect track = cui_bounds(app->ui, cui_scrollbar_id(node->id, false));
+    assert(track.w == 394 && track.h > 0);
     cui_bridge_destroy(app);
 }
 

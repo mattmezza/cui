@@ -24,8 +24,8 @@ cui_multiline_event_result cui_base_textarea_events(cui_context *, cui_id, cui_s
 cui_multiline_event_result cui_textarea_events(cui_context *, cui_id, const cui_theme *,
                                                cui_str name, cui_edit *, cui_textarea_state *,
                                                cui_textarea_options, cui_component_text_handler);
-/* Opt-in resolved-width paint and height for a growing, wrapping Textarea
- * with plain unfolded content. Vertical overlays follow the resolved viewport.
+/* Opt-in resolved-width paint and height for a growing Textarea with plain
+ * unfolded content. Both scrollbar axes follow the resolved viewport.
  * Unsupported cases use cui_textarea_events. Keep state and its line array
  * exclusively available through cui_end_frame. Text and paint options are copied.
  * Visible paint uses the shared frame command capacity. The result and callback

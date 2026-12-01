@@ -397,49 +397,61 @@ def check_textarea_details_layout(page):
     assert (wide['rows'], wide['height']) == (wide_again['rows'], wide_again['height']), samples
 
 
-def check_textarea_details_scrollbar(page):
+def check_textarea_details_scrollbar(page, no_wrap=False):
     page.locator('#textarea-layout').select_option('1')
-    samples = page.evaluate("""() => {
+    samples = page.evaluate("""noWrap => {
         const canvas = document.querySelector('canvas');
         const controls = ['textarea-rows', 'scrollbar-policy', 'scrollbar-width']
             .map(id => document.getElementById(id));
+        const wrapOption = document.querySelector('#textarea-nowrap');
+        const previousWrap = wrapOption.checked;
         const previousWidth = canvas.style.width;
         const previousValues = controls.map(control => control.value);
         const gallery = cuiGallery, e = gallery.exports;
         const semantic = role => {
             for (let i = 0; i < e.gallery_semantic_count(); ++i)
                 if (e.gallery_semantic(i, 0) === role)
-                    return [1, 2, 3, 4, 8, 13].map(field => e.gallery_semantic(i, field));
+                    return [1, 2, 3, 4, 8, 13, 18, 20].map(field => e.gallery_semantic(i, field));
             return null;
         };
         try {
             ['1', '1', '6'].forEach((value, i) => { controls[i].value = value; });
+            wrapOption.checked = noWrap;
             return [550, 430, 550].map(width => {
                 canvas.style.width = width + 'px';
                 const before = gallery.frame;
                 gallery.render();
+                const aria = document.querySelector('#accessible [role=scrollbar]');
                 return {frames: gallery.frame - before, error: e.gallery_error(),
                         field: semantic(6), bar: semantic(32), height: e.gallery_textarea_stats(5),
-                        aria: document.querySelector('#accessible [role=scrollbar]')
-                            ?.getAttribute('aria-valuemax')};
+                        aria: aria?.getAttribute('aria-valuemax'),
+                        orientation: aria?.getAttribute('aria-orientation'),
+                        caretX: e.gallery_ime_rect(0)};
             });
         } finally {
             canvas.style.width = previousWidth;
+            wrapOption.checked = previousWrap;
             previousValues.forEach((value, i) => { controls[i].value = value; });
             gallery.render();
         }
-    }""")
+    }""", no_wrap)
     page.locator('#textarea-layout').select_option('0')
     for sample in samples:
         assert sample['frames'] == 1 and not sample['error'], sample
         assert sample['bar'], samples
-        x, y, width, height, value, maximum = sample['bar']
-        field_x, field_y, field_width, _, _, _ = sample['field']
-        assert width == 6 and height == sample['height'] and maximum > 0, sample
+        x, y, width, height, value, maximum, _, _ = sample['bar']
+        field_x, field_y, field_width, _, _, _, scroll_x, max_x = sample['field']
         assert field_x < x and x + width < field_x + field_width and field_y < y, sample
         assert 0 <= value <= maximum and float(sample['aria']) == maximum, sample
+        if no_wrap:
+            assert height == 6 and sample['orientation'] == 'horizontal', sample
+            assert maximum == max_x == scroll_x and maximum > 0, sample
+            assert abs(sample['caretX'] + 1 - (x + width)) < .02, sample
+        else:
+            assert width == 6 and height == sample['height'] and maximum > 0, sample
     wide, narrow, wide_again = (sample['bar'] for sample in samples)
-    assert wide[0] - narrow[0] == 120 and wide[5] < narrow[5], samples
+    assert wide[2 if no_wrap else 0] - narrow[2 if no_wrap else 0] == 120, samples
+    assert wide[5] < narrow[5], samples
     assert wide[0:4] == wide_again[0:4] and wide[5] == wide_again[5], samples
 
 
@@ -512,6 +524,7 @@ def main():
                     check_textarea_pointer_resize(page)
                     check_textarea_details_layout(page)
                     check_textarea_details_scrollbar(page)
+                    check_textarea_details_scrollbar(page, no_wrap=True)
             check_input_group_typography(page)
             page.evaluate('location.hash="Input"')
             page.wait_for_function('cuiGallery.renderedComponent==="Input"')

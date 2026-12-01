@@ -1537,13 +1537,13 @@ typedef float (*cui_width_height_fn)(cui_context *, float width, const void *pay
 /* Copy data for sharing between a private layout hook and a paint hook. */
 void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
 bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
-/* Resolve an already-submitted vertical overlay from a width/height measure.
+/* Resolve an already-submitted scrollbar overlay from a width/height measure.
  * Track and thumb are floating children of the viewport and track respectively.
- * Rectangles are relative to those parents. A zero-height track is omitted from
+ * Rectangles are relative to those parents. A zero-length track is omitted from
  * the completed hit map and semantics. No input is processed during layout. */
-bool cui_core_project_vertical_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
-                                         cui_rect track, cui_rect thumb, float scroll,
-                                         float maximum, bool disabled);
+bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1738,7 +1738,8 @@ bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
  * unsupported here. The public writer still copies application text. */
 bool cui_core_prepaint_frame_text(cui_prepaint_writer *, const cui_draw_command *);
 /* Publish a textbox's current scroll range after resolving its viewport. */
-void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, float offset, float maximum);
+void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, cui_size offset,
+                                   cui_size maximum);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -13662,16 +13663,18 @@ bool cui_core_prepaint_frame_text(cui_prepaint_writer *writer, const cui_draw_co
         return false;
     return cui_core_prepaint_emit(writer, command, false, true);
 }
-void cui_core_prepaint_text_scroll(cui_prepaint_writer *writer, cui_id owner, float offset,
-                                   float maximum) {
+void cui_core_prepaint_text_scroll(cui_prepaint_writer *writer, cui_id owner, cui_size offset,
+                                   cui_size maximum) {
     if (!cui_core_writer(writer))
         return;
     cui_context *ui = writer->ui;
     for (size_t i = 0; i < ui->semantic_count; ++i) {
         cui_semantic *node = &ui->semantics[i];
         if (node->id == owner && node->details.multiline && node->details.scrollable) {
-            node->details.scroll_y = offset;
-            node->details.scroll_max_y = maximum;
+            node->details.scroll_x = offset.width;
+            node->details.scroll_y = offset.height;
+            node->details.scroll_max_x = maximum.width;
+            node->details.scroll_max_y = maximum.height;
             return;
         }
     }
@@ -14649,7 +14652,7 @@ bool cui_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 
 }
 
 /* SPDX-License-Identifier: MIT */
-/* Private vertical track geometry during layout; no input dispatch. */
+/* Private track geometry during layout; no input dispatch. */
 _Static_assert(sizeof(cui_scrollbar_track_layout_v1) == 48, "scrollbar track V1 ABI");
 _Static_assert(offsetof(cui_scrollbar_track_layout_v1, viewport) == 16, "track viewport offset");
 _Static_assert(offsetof(cui_scrollbar_track_layout_v1, bar) == 24, "track bar offset");
@@ -14665,9 +14668,9 @@ static cui_semantic *cui_core_sl_track_semantic(cui_context *ui, cui_id id) {
         }
     return found;
 }
-bool cui_core_project_vertical_scrollbar(cui_context *ui, cui_id track_id, cui_id thumb_id,
-                                         cui_rect track, cui_rect thumb, float scroll,
-                                         float maximum, bool disabled) {
+bool cui_core_project_scrollbar(cui_context *ui, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical) {
     if (!ui || !ui->resolving_layout || ui->measuring_depth != 1 || !isfinite(scroll) ||
         !isfinite(maximum) || scroll < 0 || scroll > maximum)
         return false;
@@ -14694,9 +14697,11 @@ bool cui_core_project_vertical_scrollbar(cui_context *ui, cui_id track_id, cui_i
             box->floatingChildrenCount != (i == 0 ? 1 : 0))
             return false;
     }
+    const cui_orientation orientation =
+        vertical ? CUI_ORIENTATION_VERTICAL : CUI_ORIENTATION_HORIZONTAL;
     cui_semantic *semantic = cui_core_sl_track_semantic(ui, track_id);
-    if (semantic && (semantic->role != CUI_ROLE_SCROLLBAR ||
-                     semantic->details.orientation != CUI_ORIENTATION_VERTICAL))
+    if (semantic &&
+        (semantic->role != CUI_ROLE_SCROLLBAR || semantic->details.orientation != orientation))
         return false;
     for (size_t i = 0; i < 2; ++i) {
         Clay_LayoutElement *box = boxes[i];
@@ -14706,7 +14711,7 @@ bool cui_core_project_vertical_scrollbar(cui_context *ui, cui_id track_id, cui_i
         box->dimensions.width = box->minDimensions.width = r.w;
         cui_core_sl_fixed_height(box, r.h);
         box->config.floating.offset = (Clay_Vector2){r.x, r.y};
-        ui->nodes[nodes[i]].scrollbar_hidden = track.h == 0;
+        ui->nodes[nodes[i]].scrollbar_hidden = (vertical ? track.h : track.w) == 0;
     }
     if (semantic) {
         semantic->disabled = disabled;

@@ -30,54 +30,79 @@ static float cui_textarea_prefix(cui_context *ui, cui_str text, cui_textarea_lin
     return cui_textarea_visual_x(ui, text, line, offset, font, style, CUI_TEXT_DOWNSTREAM);
 }
 typedef struct {
+    cui_id thumb;
+    float opacity;
+    bool start_idle;
+} cui_textarea_reflow_bar;
+
+typedef struct {
     cui_context *ui;
     cui_id id;
     cui_textarea_state *state;
     cui_str text;
     size_t first, last, preedit_start, preedit_end, min_rows, max_rows;
+    size_t byte_offset, first_row, last_row;
     cui_color foreground, muted, selection, caret;
-    float px, py, fixed_height;
+    float px, py, fixed_height, unwrapped_caret_x;
     cui_size previous_viewport;
-    cui_id scrollbar_thumb;
+    cui_textarea_reflow_bar bars[2];
     float scrollbar_thickness, scrollbar_min_thumb;
-    bool scrollbar_visible, start_scrollbar_idle, disabled;
-    bool placeholder, focused, reveal, keep_caret;
+    bool disabled, placeholder, focused, reveal, keep_caret;
 } cui_textarea_reflow;
 
 static void cui_textarea_reflow_viewport(const cui_textarea_reflow *flow, cui_rect bounds) {
     const bool resized =
         bounds.w != flow->previous_viewport.width || bounds.h != flow->previous_viewport.height;
     cui_textarea_project_viewport(flow->state, bounds,
-                                  flow->reveal || (resized && flow->keep_caret));
+                                  flow->reveal || (resized && flow->keep_caret),
+                                  flow->unwrapped_caret_x);
+}
+
+static bool cui_textarea_reflow_bars(const cui_textarea_reflow *flow, float width, float height) {
+    const cui_textarea_state *state = flow->state;
+    const float bar = fminf(flow->scrollbar_thickness, fminf(width, height) * .5f);
+    const float maximum[] = {state->maximum_x, state->maximum_y};
+    const float offset[] = {state->scroll_x, state->scroll_y};
+    const bool show_horizontal = flow->bars[0].opacity > 0 && bar > 0 && maximum[0] > 0;
+    const bool show_vertical = flow->bars[1].opacity > 0 && bar > 0 && maximum[1] > 0;
+    const cui_rect tracks[] = {
+        {0, height - bar, show_horizontal ? width - (show_vertical ? bar : 0) : 0, bar},
+        {width - bar, 0, bar, show_vertical ? height - (show_horizontal ? bar : 0) : 0},
+    };
+    for (unsigned axis = 0; axis < 2; ++axis) {
+        if (!flow->bars[axis].thumb)
+            continue;
+        const bool vertical = axis != 0;
+        const float extent = vertical ? height : width;
+        const cui_rect track = tracks[axis];
+        const cui_rect thumb =
+            cui_scrollbar_thumb_ex((cui_rect){0, 0, track.w, track.h}, offset[axis], extent,
+                                   extent + maximum[axis], vertical, flow->scrollbar_min_thumb);
+        if (!cui_core_project_scrollbar(flow->ui, cui_scrollbar_id(flow->id, vertical),
+                                        flow->bars[axis].thumb, track, thumb, offset[axis],
+                                        maximum[axis], flow->disabled, vertical))
+            return false;
+    }
+    return true;
 }
 
 static float cui_textarea_measure_reflow(cui_context *ui, float width, const void *payload) {
     cui_textarea_reflow *flow = *(cui_textarea_reflow *const *)payload;
     cui_textarea_state *state = flow->state;
-    if (cui_textarea_project_wrap(ui, state, flow->placeholder ? (cui_str){0} : flow->text,
-                                  fmaxf(1, width - 2 * flow->px)) != CUI_TEXTAREA_OK)
+    const float inner_w = fmaxf(0, width - 2 * flow->px);
+    if (cui_textarea_project_width(ui, state, flow->placeholder ? (cui_str){0} : flow->text,
+                                   fmaxf(1, inner_w)) != CUI_TEXTAREA_OK)
         return NAN;
     size_t rows = state->count < flow->min_rows ? flow->min_rows : state->count;
     if (rows > flow->max_rows)
         rows = flow->max_rows;
     float height =
         flow->fixed_height > 0 ? flow->fixed_height : rows * state->line_height + 2 * flow->py;
-    if (flow->scrollbar_thumb) {
-        const float inner_w = fmaxf(0, width - 2 * flow->px);
+    if (flow->bars[0].thumb || flow->bars[1].thumb) {
         const float inner_h = fmaxf(0, height - 2 * flow->py);
         cui_textarea_reflow_viewport(
             flow, (cui_rect){state->viewport.x, state->viewport.y, inner_w, inner_h});
-        const float bar = fminf(flow->scrollbar_thickness, fminf(inner_w, inner_h) * .5f);
-        const bool visible = flow->scrollbar_visible && bar > 0 && state->maximum_y > 0;
-        const cui_rect track = {inner_w - bar, 0, bar, visible ? inner_h : 0};
-        const cui_rect thumb =
-            visible ? cui_scrollbar_thumb_ex((cui_rect){0, 0, bar, inner_h}, state->scroll_y,
-                                             inner_h, inner_h + state->maximum_y, true,
-                                             flow->scrollbar_min_thumb)
-                    : (cui_rect){0};
-        if (!cui_core_project_vertical_scrollbar(ui, cui_scrollbar_id(flow->id, true),
-                                                 flow->scrollbar_thumb, track, thumb,
-                                                 state->scroll_y, state->maximum_y, flow->disabled))
+        if (!cui_textarea_reflow_bars(flow, inner_w, inner_h))
             return NAN;
     }
     return height;
@@ -89,6 +114,49 @@ static bool cui_textarea_reflow_rect(cui_prepaint_writer *writer, cui_rect bound
            cui_prepaint_emit(
                writer, &(cui_draw_command){.type = CUI_DRAW_RECT, .bounds = bounds, .color = color},
                false);
+}
+
+static size_t cui_textarea_reflow_row(const cui_textarea_state *state, double y) {
+    const double row = fmax(0, floor(y / state->line_height));
+    return row >= (double)state->count ? state->count : (size_t)row;
+}
+
+static size_t cui_textarea_reflow_offset(size_t offset, size_t base) {
+    return offset < base ? 0 : offset - base;
+}
+
+/* Without wrapping, width cannot change vertical coverage. Copy just those
+ * rows and their complete shaping paragraphs before the edit may change. */
+static cui_str cui_textarea_reflow_unwrapped(cui_textarea_reflow *flow, cui_str display) {
+    cui_textarea_state *state = flow->state;
+    if (flow->focused)
+        flow->unwrapped_caret_x = cui_textarea_caret_x(flow->ui, display, state);
+    if (flow->keep_caret) {
+        const float x = flow->unwrapped_caret_x - state->scroll_x;
+        flow->keep_caret = x + 1 > 0 && x < state->viewport.w;
+    }
+    cui_textarea_project_viewport(state, state->viewport, flow->reveal, flow->unwrapped_caret_x);
+    const float scroll_x = state->scroll_x, scroll_y = state->scroll_y;
+    if (flow->keep_caret)
+        cui_textarea_project_viewport(state, state->viewport, true, flow->unwrapped_caret_x);
+    size_t first = cui_textarea_reflow_row(state, fminf(scroll_y, state->scroll_y));
+    if (first)
+        --first;
+    const size_t last = cui_textarea_reflow_row(state, (double)fmaxf(scroll_y, state->scroll_y) +
+                                                           state->viewport.h);
+    state->scroll_x = scroll_x;
+    state->scroll_y = scroll_y;
+    const cui_textarea_line end = state->lines[last < state->count ? last : state->count - 1];
+    const size_t offset = state->lines[first].paragraph_start;
+    const size_t limit = end.next > end.paragraph_end ? end.next : end.paragraph_end;
+    flow->first_row = first;
+    flow->last_row = last;
+    flow->byte_offset = offset;
+    flow->first = cui_textarea_reflow_offset(flow->first, offset);
+    flow->last = cui_textarea_reflow_offset(flow->last, offset);
+    flow->preedit_start = cui_textarea_reflow_offset(flow->preedit_start, offset);
+    flow->preedit_end = cui_textarea_reflow_offset(flow->preedit_end, offset);
+    return (cui_str){display.data ? display.data + offset : "", limit - offset};
 }
 
 static bool cui_textarea_reflow_range(cui_prepaint_writer *writer, const cui_textarea_reflow *flow,
@@ -123,36 +191,42 @@ static bool cui_textarea_paint_reflow(const cui_prepaint_info *info, const void 
     cui_textarea_state *state = flow->state;
     const float line_height = state->line_height;
     cui_textarea_reflow_viewport(flow, info->bounds);
-    if (flow->start_scrollbar_idle && state->maximum_y > 0 && info->bounds.w > 0 &&
-        info->bounds.h > 0)
+    if (info->bounds.w > 0 && info->bounds.h > 0 &&
+        ((flow->bars[0].start_idle && state->maximum_x > 0) ||
+         (flow->bars[1].start_idle && state->maximum_y > 0)))
         cui_prepaint_request_frame(writer);
-    cui_core_prepaint_text_scroll(writer, flow->id, state->scroll_y, state->maximum_y);
-    float x = info->bounds.x, y = info->bounds.y - state->scroll_y;
+    cui_core_prepaint_text_scroll(writer, flow->id, (cui_size){state->scroll_x, state->scroll_y},
+                                  (cui_size){state->maximum_x, state->maximum_y});
+    const float x = info->bounds.x - state->scroll_x;
+    const double y = (double)info->bounds.y - state->scroll_y;
     cui_rect caret = {0};
     bool draw_caret = false;
     if (flow->focused && info->bounds.w > 0 && info->bounds.h > 0) {
-        cui_text_affinity affinity =
-            state->visual_affinity_valid && state->visual_caret_byte == state->cursor
-                ? state->visual_affinity
-                : CUI_TEXT_DOWNSTREAM;
-        float offset =
-            cui_textarea_visual_x(flow->ui, flow->placeholder ? (cui_str){0} : flow->text,
-                                  state->lines[state->caret_line], state->cursor, state->font_size,
-                                  state->text_style, affinity);
-        caret = (cui_rect){x + fminf(offset, fmaxf(0, info->bounds.w - 1)),
-                           y + state->caret_line * line_height, 1, line_height};
+        float offset = flow->unwrapped_caret_x;
+        if (state->layout_wrap) {
+            offset = cui_textarea_caret_x(flow->ui, flow->placeholder ? (cui_str){0} : flow->text,
+                                          state);
+            offset = fminf(offset, fmaxf(0, info->bounds.w - 1));
+        }
+        caret = (cui_rect){x + offset, y + (double)state->caret_line * line_height, 1, line_height};
         draw_caret = cui_core_prepaint_edit_caret(writer, flow->id, caret);
     }
     if (info->visible_bounds.w <= 0 || info->visible_bounds.h <= 0)
         return true;
-    double first_row = fmax(0, floor(((double)info->visible_bounds.y - y) / line_height));
-    if (first_row >= (double)state->count)
-        return true;
-    size_t start = (size_t)first_row;
-    float bottom = info->visible_bounds.y + info->visible_bounds.h;
-    for (size_t row = start; row < state->count && y + row * line_height < bottom; ++row) {
-        cui_rect band = {x, y + row * line_height, info->bounds.w, line_height};
+    const size_t start = cui_textarea_reflow_row(state, info->visible_bounds.y - y);
+    const double bottom = (double)info->visible_bounds.y + info->visible_bounds.h;
+    for (size_t row = start; row < state->count && y + (double)row * line_height < bottom; ++row) {
+        cui_rect band = {x, y + (double)row * line_height, info->bounds.w, line_height};
         cui_textarea_line line = state->lines[row];
+        if (!state->layout_wrap && !flow->placeholder) {
+            if (row < flow->first_row || row > flow->last_row)
+                return false;
+            line.start -= flow->byte_offset;
+            line.end -= flow->byte_offset;
+            line.next -= flow->byte_offset;
+            line.paragraph_start -= flow->byte_offset;
+            line.paragraph_end -= flow->byte_offset;
+        }
         if (!cui_textarea_reflow_range(writer, flow, line, flow->first, flow->last, band,
                                        flow->selection, true))
             return false;
@@ -225,7 +299,7 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     float border = !options.no_appearance && !options.no_border ? 1 : 0;
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
     const cui_size previous_viewport = {state->viewport.w, state->viewport.h};
-    const float previous_maximum = state->maximum_y;
+    const float previous_maximum[] = {state->maximum_x, state->maximum_y};
     const float default_width = 280;
     float outer_width = options.width != 0 ? options.width : default_width;
     float available_width =
@@ -288,21 +362,30 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
                                                                       : theme->text;
     size_t min_rows = cui_textarea_visible_rows(options, 0);
     size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
-    reflow = reflow && outer_width < 0 && available_width == 0 && !options.no_wrap &&
-             cui_frame_paint_enabled(ui) && !state->fold_count &&
-             !cui_edit_get_content(edit).token_count;
+    reflow = reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui) &&
+             !state->fold_count && !cui_edit_get_content(edit).token_count;
     cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
     bool placeholder = !display.length && options.placeholder.length;
     reflow = reflow && (!placeholder ||
                         (!memchr(options.placeholder.data, '\r', options.placeholder.length) &&
                          !memchr(options.placeholder.data, '\n', options.placeholder.length)));
     bool project_scrollbar = reflow && cui_scroll_overlay_enabled(bars);
-    float scrollbar_opacity = 0;
+    cui_textarea_reflow_bar projected[2] = {0};
     if (project_scrollbar) {
-        if (cui_base_scrollbar_prepare_projection(ui, id, &state->scroll_y, previous_viewport,
-                                                  previous_maximum, bars, &scrollbar_opacity)) {
-            result.scrolled = true;
-            intent = CUI_TEXTAREA_PRESERVE_SCROLL;
+        for (unsigned axis = options.no_wrap ? 0 : 1; axis < 2; ++axis) {
+            const bool vertical = axis != 0;
+            float *offset = vertical ? &state->scroll_y : &state->scroll_x;
+            projected[axis].thumb = cui_textarea_child(id, 0, vertical ? 14 : 15);
+            projected[axis].start_idle =
+                bars.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE &&
+                (previous_maximum[axis] <= 0 || previous_viewport.width <= 0 ||
+                 previous_viewport.height <= 0);
+            if (cui_base_scrollbar_prepare_projection(ui, id, offset, previous_viewport,
+                                                      previous_maximum[axis], bars, vertical,
+                                                      &projected[axis].opacity)) {
+                result.scrolled = true;
+                intent = CUI_TEXTAREA_PRESERVE_SCROLL;
+            }
         }
     } else {
         result.scrolled |= cui_base_scrollbar_overlay(ui, id, &state->scroll_x, &state->scroll_y,
@@ -330,14 +413,9 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
             .py = py,
             .fixed_height = options.height,
             .previous_viewport = previous_viewport,
-            .scrollbar_thumb = project_scrollbar ? cui_textarea_child(id, 0, 14) : 0,
+            .bars = {projected[0], projected[1]},
             .scrollbar_thickness = bars.bar_thickness > 0 ? bars.bar_thickness : 10,
             .scrollbar_min_thumb = project_scrollbar ? bars.scrollbar_style->min_thumb : 0,
-            .scrollbar_visible = scrollbar_opacity > 0,
-            .start_scrollbar_idle = project_scrollbar &&
-                                    bars.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE &&
-                                    (previous_maximum <= 0 || previous_viewport.width <= 0 ||
-                                     previous_viewport.height <= 0),
             .disabled = options.disabled,
             .placeholder = placeholder,
             .focused = focused,
@@ -350,6 +428,8 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
             snapshot.preedit_end = state->composition->start + state->composition->length;
         }
         cui_str bytes = placeholder ? options.placeholder : display;
+        if (options.no_wrap && !placeholder)
+            bytes = cui_textarea_reflow_unwrapped(&snapshot, display);
         flow =
             cui_core_copy_layout_payload(ui, &snapshot, sizeof snapshot, bytes.data, bytes.length);
         if (!flow)
@@ -389,7 +469,7 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
                             .height = flow ? -1 : state->viewport.h,
                             .fixed_height = !flow,
                             .clip = true,
-                            .offset_x = -state->scroll_x,
+                            .offset_x = flow ? 0 : -state->scroll_x,
                             .offset_y = flow ? 0 : -state->scroll_y});
     if (flow) {
         if (focused && !options.readonly)
@@ -397,8 +477,9 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
         if (!cui_core_set_prepaint_shared(ui, cui_textarea_paint_reflow, &flow, sizeof flow))
             result.error = CUI_TEXTAREA_CAPACITY;
         if (project_scrollbar)
-            cui_scroll_private_projected_vertical(ui, id, flow->scrollbar_thumb, theme, bars,
-                                                  scrollbar_opacity);
+            for (unsigned axis = options.no_wrap ? 0 : 1; axis < 2; ++axis)
+                cui_scroll_private_projected_overlay(ui, id, flow->bars[axis].thumb, theme, bars,
+                                                     axis != 0, flow->bars[axis].opacity);
     } else {
         cui_track_bounds(ui, cui_textarea_viewport_id(id), &state->viewport);
         float content_width = width + state->maximum_x;

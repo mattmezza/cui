@@ -87,10 +87,10 @@ static void cui_scrollbar_paint_boxes(cui_context *ui, cui_id bar, const cui_the
         .radius = style && isfinite(style->thumb_radius) ? fmaxf(0, style->thumb_radius) : 0};
 }
 
-void cui_scroll_private_projected_vertical(cui_context *ui, cui_id owner, cui_id thumb_id,
-                                           const cui_theme *theme, cui_scroll_options options,
-                                           float opacity) {
-    cui_id bar = cui_scrollbar_id(owner, true);
+void cui_scroll_private_projected_overlay(cui_context *ui, cui_id owner, cui_id thumb_id,
+                                          const cui_theme *theme, cui_scroll_options options,
+                                          bool vertical, float opacity) {
+    cui_id bar = cui_scrollbar_id(owner, vertical);
     cui_box track, thumb;
     cui_scrollbar_paint_boxes(ui, bar, theme, options, !options.disabled, opacity, &track, &thumb);
     cui_begin_absolute_box(ui, bar, track, (cui_rect){0, 0, 1, 1});

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* Private vertical track geometry during layout; no input dispatch. */
+/* Private track geometry during layout; no input dispatch. */
 _Static_assert(sizeof(cui_scrollbar_track_layout_v1) == 48, "scrollbar track V1 ABI");
 _Static_assert(offsetof(cui_scrollbar_track_layout_v1, viewport) == 16, "track viewport offset");
 _Static_assert(offsetof(cui_scrollbar_track_layout_v1, bar) == 24, "track bar offset");
@@ -15,9 +15,9 @@ static cui_semantic *cui_core_sl_track_semantic(cui_context *ui, cui_id id) {
         }
     return found;
 }
-bool cui_core_project_vertical_scrollbar(cui_context *ui, cui_id track_id, cui_id thumb_id,
-                                         cui_rect track, cui_rect thumb, float scroll,
-                                         float maximum, bool disabled) {
+bool cui_core_project_scrollbar(cui_context *ui, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical) {
     if (!ui || !ui->resolving_layout || ui->measuring_depth != 1 || !isfinite(scroll) ||
         !isfinite(maximum) || scroll < 0 || scroll > maximum)
         return false;
@@ -44,9 +44,11 @@ bool cui_core_project_vertical_scrollbar(cui_context *ui, cui_id track_id, cui_i
             box->floatingChildrenCount != (i == 0 ? 1 : 0))
             return false;
     }
+    const cui_orientation orientation =
+        vertical ? CUI_ORIENTATION_VERTICAL : CUI_ORIENTATION_HORIZONTAL;
     cui_semantic *semantic = cui_core_sl_track_semantic(ui, track_id);
-    if (semantic && (semantic->role != CUI_ROLE_SCROLLBAR ||
-                     semantic->details.orientation != CUI_ORIENTATION_VERTICAL))
+    if (semantic &&
+        (semantic->role != CUI_ROLE_SCROLLBAR || semantic->details.orientation != orientation))
         return false;
     for (size_t i = 0; i < 2; ++i) {
         Clay_LayoutElement *box = boxes[i];
@@ -56,7 +58,7 @@ bool cui_core_project_vertical_scrollbar(cui_context *ui, cui_id track_id, cui_i
         box->dimensions.width = box->minDimensions.width = r.w;
         cui_core_sl_fixed_height(box, r.h);
         box->config.floating.offset = (Clay_Vector2){r.x, r.y};
-        ui->nodes[nodes[i]].scrollbar_hidden = track.h == 0;
+        ui->nodes[nodes[i]].scrollbar_hidden = (vertical ? track.h : track.w) == 0;
     }
     if (semantic) {
         semantic->disabled = disabled;

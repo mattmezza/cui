@@ -246,10 +246,12 @@ cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
                                      cui_textarea_state *, cui_textarea_options,
                                      cui_textarea_metrics, cui_component_text_handler,
                                      cui_size viewport, cui_textarea_view_intent *);
-/* Rebuild plain wrapped rows from an owned display snapshot. The caller
- * already ran the synchronous reducer and owns the row workspace. */
-cui_textarea_error cui_textarea_project_wrap(cui_context *, cui_textarea_state *, cui_str, float);
-void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret);
+/* Apply a resolved width. Wrapped rows rebuild from the submitted display
+ * snapshot. Unwrapped rows keep their measurements. */
+cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_str, float);
+void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
+                                   float caret_x);
+float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,
@@ -1863,10 +1865,12 @@ cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
                                      cui_textarea_state *, cui_textarea_options,
                                      cui_textarea_metrics, cui_component_text_handler,
                                      cui_size viewport, cui_textarea_view_intent *);
-/* Rebuild plain wrapped rows from an owned display snapshot. The caller
- * already ran the synchronous reducer and owns the row workspace. */
-cui_textarea_error cui_textarea_project_wrap(cui_context *, cui_textarea_state *, cui_str, float);
-void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret);
+/* Apply a resolved width. Wrapped rows rebuild from the submitted display
+ * snapshot. Unwrapped rows keep their measurements. */
+cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_str, float);
+void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
+                                   float caret_x);
+float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,

@@ -7808,7 +7808,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent. The default width and a growing field in an unclipped column with a resolvable width rewrap in the same frame, including fixed and percentage widths and a fitting grow cap. The immediate C cui_textarea_reflow_v1 opts plain wrapped fields into same-frame sibling-dependent wrap and auto-grow, including visible, hidden and auto-hide vertical overlays. Retained C uses it automatically for eligible growing fields. Legacy immediate allocation still settles on a following frame where the width is unresolved. Styled Textarea uses scoped typography for wrapping, painting and input geometry. Headless C covers a click and edit across a font and line-height change. Retained C also accepts box typography. Reflow with folds and inline tokens and physical input acceptance remain open. See docs/TEXTAREA.md and docs/IME.md.",
+        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent. The default width and a growing field in an unclipped column with a resolvable width rewrap in the same frame, including fixed and percentage widths and a fitting grow cap. The immediate C cui_textarea_reflow_v1 opts plain fields into same-frame sibling-dependent layout and auto-grow, including visible, hidden and auto-hide overlays on both axes. No-wrap fields reuse measured rows and copy viewport paragraphs for paint. Retained C uses it automatically for eligible growing fields. Legacy immediate allocation still settles on a following frame where the width is unresolved. Styled Textarea uses scoped typography for wrapping, painting and input geometry. Headless C covers a click and edit across a font and line-height change. Retained C also accepts box typography. Reflow with folds and inline tokens and physical input acceptance remain open. See docs/TEXTAREA.md and docs/IME.md.",
         "Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
       ],
       "owner": "integrator",
@@ -7883,6 +7883,17 @@
             "docs/TEXTAREA.md"
           ],
           "scope": "A 50-row selected viewport shrinks and expands around a sibling in one frame with a 128-command configuration. Row paint, selection, caret, scroll range and later sibling position follow the new layout. Retained C uses the same path with a taller configured row limit. Shared paint still honors frame capacity and fixed reservations."
+        },
+        {
+          "name": "same-frame horizontal scrolling in sibling-sized Textarea",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_textarea.c",
+            "tests/unit/test_bridge_input_layout.c",
+            "tests/web/test_ime.py",
+            "docs/TEXTAREA.md"
+          ],
+          "scope": "Plain unwrapped rows reuse measurements when widths change. Focused caret and IME, horizontal paint and accessible offsets use the new viewport in the same frame. An in-flight thumb drag uses the previously displayed track. Both tracks leave the shared corner clear. Headless C exercises overflow disappearing, copied text after submission, and a 200,000-line document with a 4 KiB frame arena. The retained bridge and the WASM Details preview exercise the same horizontal path."
         },
         {
           "name": "soft-wrap word modifiers and full-width caret placement",

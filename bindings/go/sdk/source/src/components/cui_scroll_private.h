@@ -8,6 +8,7 @@
 bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
                                             cui_scroll_state *, cui_scroll_options);
 /* Submit floating placeholders whose geometry is resolved with the viewport. */
-void cui_scroll_private_projected_vertical(cui_context *, cui_id owner, cui_id thumb,
-                                           const cui_theme *, cui_scroll_options, float opacity);
+void cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
+                                          const cui_theme *, cui_scroll_options, bool vertical,
+                                          float opacity);
 #endif

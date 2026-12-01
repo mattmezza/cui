@@ -105,11 +105,11 @@ static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
            (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
             options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
 }
-/* Reserve a vertical overlay for post-measurement placement. Input uses the
+/* Reserve an axis overlay for post-measurement placement. Input uses the
  * previous viewport and range. The reserved semantic is finalized by layout. */
 bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
                                            cui_size previous_viewport, float previous_maximum,
-                                           cui_scroll_options, float *opacity);
+                                           cui_scroll_options, bool vertical, float *opacity);
 #endif
 
 #include <math.h>
@@ -307,27 +307,33 @@ bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
 
 bool cui_base_scrollbar_prepare_projection(cui_context *ui, cui_id root, float *offset,
                                            cui_size viewport, float maximum, cui_scroll_options o,
-                                           float *opacity) {
-    cui_id bar = cui_scrollbar_id(root, true);
-    cui_scroll_state empty = {.y = *offset};
+                                           bool vertical, float *opacity) {
+    const cui_id bar = cui_scrollbar_id(root, vertical);
+    cui_scroll_state empty = {0};
     cui_scroll_state *state = &empty;
-    bool had_overflow = viewport.width > 0 && viewport.height > 0 && maximum > 0;
+    const bool had_overflow = viewport.width > 0 && viewport.height > 0 && maximum > 0;
     if (had_overflow) {
         state = cui_resource_get(ui, root, CUI_SCROLL_OVERLAY_STATE, sizeof *state, NULL, NULL);
         if (!state)
             return false;
-        state->y = *offset;
+    } else {
+        cui_scroll_state *previous = cui_resource_find(ui, root, CUI_SCROLL_OVERLAY_STATE);
+        if (previous)
+            state = previous;
     }
+    float *value = vertical ? &state->y : &state->x;
+    bool *dragging = vertical ? &state->dragging_y : &state->dragging_x;
+    *value = had_overflow ? *offset : 0;
     const cui_scroll_geometry geometry = {.viewport = viewport,
-                                          .maximum_y = had_overflow ? maximum : 0};
-    *opacity = had_overflow ? cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, state->y,
-                                                    state->dragging_y)
-                            : 1;
-    bool changed = cui_scrollbar_reduce(ui, root, state, geometry, o, true, *opacity > 0, true);
+                                          .maximum_x = had_overflow && !vertical ? maximum : 0,
+                                          .maximum_y = had_overflow && vertical ? maximum : 0};
+    *opacity = had_overflow
+                   ? cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, *value, *dragging)
+                   : 1;
+    bool changed = cui_scrollbar_reduce(ui, root, state, geometry, o, vertical, *opacity > 0, true);
     if (changed) {
-        *offset = state->y;
-        *opacity =
-            cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, state->y, state->dragging_y);
+        *offset = *value;
+        *opacity = cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, *value, *dragging);
         cui_invalidate(ui);
     }
     return changed;
@@ -529,11 +535,11 @@ static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
            (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
             options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
 }
-/* Reserve a vertical overlay for post-measurement placement. Input uses the
+/* Reserve an axis overlay for post-measurement placement. Input uses the
  * previous viewport and range. The reserved semantic is finalized by layout. */
 bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
                                            cui_size previous_viewport, float previous_maximum,
-                                           cui_scroll_options, float *opacity);
+                                           cui_scroll_options, bool vertical, float *opacity);
 #endif
 
 
@@ -546,8 +552,9 @@ bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
 bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
                                             cui_scroll_state *, cui_scroll_options);
 /* Submit floating placeholders whose geometry is resolved with the viewport. */
-void cui_scroll_private_projected_vertical(cui_context *, cui_id owner, cui_id thumb,
-                                           const cui_theme *, cui_scroll_options, float opacity);
+void cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
+                                          const cui_theme *, cui_scroll_options, bool vertical,
+                                          float opacity);
 #endif
 
 #include <math.h>
@@ -635,10 +642,10 @@ static void cui_scrollbar_paint_boxes(cui_context *ui, cui_id bar, const cui_the
         .radius = style && isfinite(style->thumb_radius) ? fmaxf(0, style->thumb_radius) : 0};
 }
 
-void cui_scroll_private_projected_vertical(cui_context *ui, cui_id owner, cui_id thumb_id,
-                                           const cui_theme *theme, cui_scroll_options options,
-                                           float opacity) {
-    cui_id bar = cui_scrollbar_id(owner, true);
+void cui_scroll_private_projected_overlay(cui_context *ui, cui_id owner, cui_id thumb_id,
+                                          const cui_theme *theme, cui_scroll_options options,
+                                          bool vertical, float opacity) {
+    cui_id bar = cui_scrollbar_id(owner, vertical);
     cui_box track, thumb;
     cui_scrollbar_paint_boxes(ui, bar, theme, options, !options.disabled, opacity, &track, &thumb);
     cui_begin_absolute_box(ui, bar, track, (cui_rect){0, 0, 1, 1});

@@ -101,7 +101,11 @@ visible and auto-hide tracks during the text height measurement. The final
 track and thumb use the ordinary layout, paint and semantic paths. Tall
 viewports use the bounded prepaint commands left after fixed reservations.
 The renderer charges for the visible rows and their clip commands as they
-are emitted. See the [retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
+are emitted. No-wrap resolves the horizontal range and both tracks in the same
+measurement, leaving a clear shared corner. Existing row measurements supply
+height without traversing the full document on width-only changes. The frame
+copies the visible rows and the full paragraphs they need for shaping.
+See the [retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
 
 ## Acceptance
 

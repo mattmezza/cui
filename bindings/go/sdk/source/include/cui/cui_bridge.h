@@ -228,9 +228,9 @@ typedef struct {
  * most 512. Zero rows selects 3. Auto-grow defaults to min 1 and max 10,
  * with an omitted maximum raised to the effective minimum if necessary.
  * A positive height overrides row sizing. With no-indent, Tab moves focus.
- * Growing plain wrapped fields reflow at the allocated width in the same
- * paint frame when the placeholder is at most one line. Vertical overlays
- * use the resolved viewport. Visible paint uses the shared frame capacity.
+ * Growing plain fields use the allocated width in the same paint frame when
+ * the placeholder is at most one line. Visible and auto-hide overlays use the
+ * resolved viewport on both axes. Visible paint uses the shared frame capacity.
  * Configuration does not mutate text, selection, history or the event queue.
  * Use set_detail_text to copy a placeholder (empty clears it). */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_textarea_configure_layout_v1(

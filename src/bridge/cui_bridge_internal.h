@@ -394,7 +394,7 @@ struct cui_bridge_app {
     uint64_t last_paint_frame; /* Cleared on a failed step. */
     float notification_slot_width;
     bool notification_slot_ending, dock_toolbar_input_suspended;
-    bool building_chart_tooltip, chart_tooltip_paint_failed;
+    bool building_tooltip, tooltip_paint_failed;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

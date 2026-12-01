@@ -179,6 +179,10 @@ relationship flag associates an admitted card with its trigger in CUI's
 semantic snapshot. Read the existing bridge Change event for the final open
 model and Click for the child's activation. Resetting the configuration with
 size zero and NULL restores the legacy path while preserving the open model.
+When an enclosing retained surface closes, the card clears its open state
+and pending input without queuing a Change. The enclosing surface owns focus
+restoration. A tap-to-toggle card needs a fresh trigger activation after
+the surface reopens.
 
 Build and run the [complete example](../bindings/bridge/examples/hover_card.c)
 from a checkout with the [native prerequisites](NATIVE_APP_STARTER.md#prerequisites).

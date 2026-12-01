@@ -7,7 +7,24 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node plot, pan, zoom, reset, readout, detail;
+    unsigned tooltip_count;
 } workspace;
+
+static bool build_request_tooltip(const cui_bridge_plot_tooltip_info_v1 *hit,
+                                   cui_chart_tooltip_builder *builder, void *user) {
+    workspace *view = user;
+    ++view->tooltip_count;
+    char minute[32], requests[32];
+    snprintf(minute, sizeof minute, "+%.0f min", hit->point.x);
+    snprintf(requests, sizeof requests, "%.0f", hit->point.y);
+    const cui_chart_tooltip_row time_row = {.label = {"Since 09:00", 11},
+                                            .value = {minute, strlen(minute)}};
+    const cui_chart_tooltip_row count_row = {.label = {"Requests", 8},
+                                             .value = {requests, strlen(requests)}};
+    return cui_bridge_chart_tooltip_set_title_v1(builder, (cui_str){"Traffic sample", 14}) &&
+           cui_bridge_chart_tooltip_add_row_v1(builder, &time_row) &&
+           cui_bridge_chart_tooltip_add_row_v1(builder, &count_row);
+}
 
 static void require(cui_bridge_status status) {
     if (status != CUI_BRIDGE_OK) {
@@ -142,6 +159,11 @@ int main(int argc, char **argv) {
     require(cui_bridge_plot_set_axis_ticks_v1(app, view.plot, CUI_BRIDGE_PLOT_X_AXIS_V1, times,
                                               sizeof times / sizeof times[0]));
     require(cui_bridge_plot_set_hover_radius_v1(app, view.plot, 9));
+    const cui_bridge_plot_tooltip_v1 tooltip = {.struct_size = sizeof tooltip,
+                                                .schema_version = 1,
+                                                .build = build_request_tooltip,
+                                                .user = &view};
+    require(cui_bridge_plot_set_tooltip_v1(app, view.plot, &tooltip));
     require(cui_bridge_plot_capture_activation_v1(app, view.plot, 9));
     require(cui_bridge_plot_set_point_navigation_v1(app, view.plot, 1));
     view.detail = child(app, root, CUI_BRIDGE_LABEL, "point-detail",
@@ -170,8 +192,13 @@ int main(int argc, char **argv) {
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect plot_bounds;
         require(cui_bridge_plot_get_viewport_bounds_v1(app, view.plot, &plot_bounds));
-        click_at(&view, plot_bounds.x + plot_bounds.width * (4.f / 60.f),
-                 plot_bounds.y + plot_bounds.height * (1.f - 80.f / 400.f));
+        float point_x = plot_bounds.x + plot_bounds.width * (4.f / 60.f);
+        float point_y = plot_bounds.y + plot_bounds.height * (1.f - 80.f / 400.f);
+        unsigned tooltip_count = view.tooltip_count;
+        require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, point_x, point_y));
+        require(cui_bridge_step(app, .016f));
+        passed = passed && view.tooltip_count == tooltip_count + 1;
+        click_at(&view, point_x, point_y);
         char detail[96];
         uint32_t required;
         require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));

@@ -296,6 +296,10 @@ when to open the menu. An empty options record opts into anchored placement.
 Python, JavaScript and TypeScript use `popover_options`. Go uses
 `Node.PopoverOptions`. Rust uses `App::popover_options`. Older providers keep the
 original `anchor`, `open` and close event. Check support before opting in.
+A nested retained Popover closes silently when its enclosing surface closes,
+including when dismissal requests are enabled. The parent restores focus.
+After the parent reopens, call `cui_bridge_set_open` or use a fresh configured
+trigger input to open the Popover again.
 
 ```python
 from cui_bridge import App, button, column, popover

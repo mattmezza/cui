@@ -371,13 +371,13 @@
           "scope": "Guarded composed Dialog and AlertDialog keep the open draft while named actions, default controls, Escape or an enabled backdrop propose dismissal. The wide collection poll copies proposals from the same FIFO. Headless tests exercise pointer, keyboard and injected accessibility, multiple proposals, stale owners, overflow, explicit close results and legacy events. Foreign guard bindings remain open."
         },
         {
-          "name": "retained choice and menu popup retirement",
+          "name": "retained child popup retirement",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_dialog_composition.c",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker and palette ColorPicker popups also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
+          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker, palette ColorPicker, Popover, HoverCard and Tooltip panels also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
         }
       ],
       "upstream_doc": {
@@ -2242,6 +2242,15 @@
             "docs/HOVER_CARD_EXTENDED.md"
           ],
           "scope": "Opt-in immediate C placement with signed logical gap, inside margins, fit and intrinsic caps. Trigger movement and omission schedule a measured follow-up. Legacy auto-flip remains available. The WASM gallery covers all eight anchors and wrapped content after touch activation."
+        },
+        {
+          "name": "retained withdrawal on parent surface close",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/HOVER_CARD_EXTENDED.md"
+          ],
+          "scope": "Retained tap-to-toggle HoverCards withdraw on Dialog close or when a Sheet starts its exit. Stale child clicks are rejected and a fresh activation and Escape work after reopening."
         },
         {
           "name": "routed Escape for an interactive card inside a dialog",
@@ -5152,6 +5161,15 @@
             "tests/web/test_hover_card_release.py"
           ],
           "scope": "Themed immediate C Tooltip with literal/custom body, centered shortcut row or narrow stack, preserved trigger description and borrowed lifecycle observers. Desktop headless WASM exercises the three single-trigger examples and compiles their copied code. Other hosts and language builders retain existing coverage."
+        },
+        {
+          "name": "retained withdrawal during parent Sheet exit",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "An open retained Tooltip leaves the frame as its containing Sheet begins exit. The dismissal emits no child Change, and the trigger can show the Tooltip normally after reopening."
         },
         {
           "name": "managed trigger group and transition timing",
@@ -8505,13 +8523,13 @@
           "scope": "Guarded composed Dialog and AlertDialog keep the open draft while named actions, default controls, Escape or an enabled backdrop propose dismissal. The wide collection poll copies proposals from the same FIFO. Headless tests exercise pointer, keyboard and injected accessibility, multiple proposals, stale owners, overflow, explicit close results and legacy events. Foreign guard bindings remain open."
         },
         {
-          "name": "retained choice and menu popup retirement",
+          "name": "retained child popup retirement",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_dialog_composition.c",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker and palette ColorPicker popups also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
+          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker, palette ColorPicker, Popover, HoverCard and Tooltip panels also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
         }
       ],
       "upstream_doc": {
@@ -9261,13 +9279,13 @@
           ]
         },
         {
-          "name": "retained choice and menu popup retirement",
+          "name": "retained child popup retirement",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_dialog_composition.c",
             "docs/POPOVER_ANCHORS.md"
           ],
-          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker and palette ColorPicker popups also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
+          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker, palette ColorPicker, Popover, HoverCard and Tooltip panels also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
         }
       ],
       "upstream_doc": {
@@ -10023,13 +10041,13 @@
           "scope": "Copied dismissal proposals precede explicit owner close. Modal and nonmodal input, proposal order, overflow, and animated completion pass headless C checks."
         },
         {
-          "name": "retained choice and menu popup retirement",
+          "name": "retained child popup retirement",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_dialog_composition.c",
             "docs/SURFACES.md"
           ],
-          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker and palette ColorPicker popups also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent. An animated Sheet retires these popups as its exit begins."
+          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker, palette ColorPicker, Popover, HoverCard and Tooltip panels also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent. An animated Sheet retires these popups as its exit begins."
         }
       ],
       "upstream_doc": {
@@ -12542,10 +12560,21 @@
           "scope": "Independent copied X and Y ticks with optional UTF-8 labels. Headless C verifies shared log and reversed projection, inclusive endpoints, clearing, label fit, capacity, zoom filtering, exact grid placement and unaffected pointer picking. Retained automatic Band and Point scales remain open."
         },
         {
+          "name": "retained C custom pointer tooltips",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Optional copied appearance and callback-built title and rows for the current mouse or pen point, using Chart's bounded builder. Headless C verifies typed data and stable ties, text copying, modal and inert gating, replacement and removal, paint capacity and failure recovery. Keyboard readout keeps its existing behavior. Foreign builders and touch long-press remain open."
+        },
+        {
           "name": "complete zoom/hover/selection composition",
           "status": "not_started",
           "evidence": [],
-          "scope": "The retained viewport, authored and numeric axes, point hover, pointer picking and keyboard browsing have separate focused evidence. Custom retained tooltips, touch long-press hover, retained Band and Point scale models, callbacks for automatically generated labels, persistent point identity and native screen-reader traversal remain open."
+          "scope": "The retained viewport, authored and numeric axes, stock hover and custom point details, pointer picking and keyboard browsing have separate focused evidence. Touch long-press hover, retained Band and Point scale models, callbacks for automatically generated labels, persistent point identity and native screen-reader traversal remain open."
         },
         {
           "name": "headless geometry and themed output",

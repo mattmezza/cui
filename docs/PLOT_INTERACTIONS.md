@@ -138,9 +138,9 @@ The SDL_Renderer host delivers Shift-drag, Ctrl-wheel and touch pinch. An
 embedded caller can drive the viewport with owner commands. Disabled or inert
 Plot nodes decline user interaction. The owner can still reset the viewport.
 A configured Plot draws dots and can add axes, authored tick labels and
-hover feedback. Use immediate C for Band or Point scales, paths and custom
-tooltip content. Python,
-JavaScript, TypeScript, Go and Rust expose their pixel-coordinate Plot.
+hover feedback. Use immediate C for Band or Point scales, paths and arbitrary
+tooltip composition. Python, JavaScript, TypeScript, Go and Rust expose their
+pixel-coordinate Plot.
 
 Build and run the [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c).
 
@@ -269,6 +269,64 @@ the shared [notification contract](BRIDGE_NOTIFICATIONS.md). Picking leaves
 the event unconsumed. Capture allocates one snapshot for up to 256 points
 when enabled. Each activation uses an existing queue slot. The app owns any
 resulting selection or details state.
+
+### Customize the retained pointer tooltip
+
+Keep the hover radius enabled and register a builder with
+`cui_bridge_plot_set_tooltip_v1` from `cui/cui_bridge_plot.h`. Plot and Chart
+share the copying title and row helpers. Here the Plot's Y axis contains
+request counts.
+
+```c
+#include <cui/cui_bridge_plot.h>
+#include <stdio.h>
+#include <string.h>
+
+static bool format_requests(const cui_bridge_plot_tooltip_info_v1 *hit,
+                            cui_chart_tooltip_builder *builder, void *user) {
+    (void)user;
+    char value[32];
+    snprintf(value, sizeof value, "%.0f", hit->point.y);
+    const cui_chart_tooltip_row row = {
+        .label = {"Requests", 8},
+        .value = {value, strlen(value)},
+    };
+    return cui_bridge_chart_tooltip_set_title_v1(builder, (cui_str){"Traffic", 7}) &&
+           cui_bridge_chart_tooltip_add_row_v1(builder, &row);
+}
+
+cui_bridge_status enable_request_tooltip(cui_bridge_app *app, cui_bridge_node plot) {
+    const cui_bridge_plot_tooltip_v1 tooltip = {
+        .struct_size = sizeof tooltip,
+        .schema_version = 1,
+        .build = format_requests,
+    };
+    cui_bridge_status status = cui_bridge_plot_set_hover_radius_v1(app, plot, 9);
+    return status == CUI_BRIDGE_OK ? cui_bridge_plot_set_tooltip_v1(app, plot, &tooltip)
+                                   : status;
+}
+```
+
+The builder runs at most once per step for an unobstructed mouse or pen hit.
+It receives the current source index, unprojected X and Y, the projected
+point in logical window coordinates, and the pointer type. The nearest
+point and ties follow the stock hover rules. The result is clipped to the
+visible data rectangle. Empty or oversized content leaves only the marker.
+Keyboard browsing keeps its standard point readout and semantic description.
+
+Use the optional `style` field for a copied boxed or bare
+`cui_chart_tooltip_style`. Style alone keeps the stock coordinate text. A
+null or empty descriptor restores the stock badge. Numeric viewport and
+point updates preserve the registration. Clearing the viewport frees it.
+Keep callback and userdata valid through replacement, clear, node removal
+or app destruction. The callback-local builder copies up to 32 rows,
+4,096 total UTF-8 bytes, and 1,024 bytes per string. Stack text is safe.
+Returning false or exceeding a builder limit fails that step. Use owner
+operations between steps. The tooltip takes no focus and creates no events.
+
+The [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c)
+uses the callback with point picking and keyboard browsing. Language
+builders currently omit the custom tooltip registration.
 
 ### Browse points in retained C
 

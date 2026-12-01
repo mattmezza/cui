@@ -1478,6 +1478,153 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
     cui_bridge_destroy(app);
 }
 
+static void test_surface_closes_anchored_child(cui_bridge_kind parent_kind,
+                                               cui_bridge_kind kind) {
+    const bool animated = parent_kind == CUI_BRIDGE_SHEET;
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root =
+        make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open workspace");
+    const cui_bridge_node surface = make_node(app, root, parent_kind, "Workspace settings");
+    cui_bridge_node body;
+    if (animated) {
+        const cui_bridge_sheet_config_v1 config = {.thickness = 325, .animation_seconds = .16f};
+        assert(cui_bridge_sheet_configure_v1(app, surface, sizeof config, &config) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_sheet_header_create_v1(app, surface, "Tools", &body) == CUI_BRIDGE_OK);
+    } else if (parent_kind == CUI_BRIDGE_POPOVER) {
+        const cui_bridge_popover_config_v1 config = {.width = 360, .height = 270};
+        assert(cui_bridge_set_anchor(app, surface, launch) == CUI_BRIDGE_OK);
+        assert(cui_bridge_popover_configure_v1(app, surface, sizeof config, &config) ==
+               CUI_BRIDGE_OK);
+        body = surface;
+    } else {
+        const cui_bridge_dialog_config_v1 config = {.width = 360, .height = 270};
+        assert(cui_bridge_dialog_configure_v1(app, surface, sizeof config, &config) ==
+               CUI_BRIDGE_OK);
+        body = make_slot(app, surface, CUI_BRIDGE_DIALOG_BODY_V1, "Tools");
+    }
+    /* Give the modal a different initial focus target from the Tooltip anchor. */
+    (void)make_node(app, body, CUI_BRIDGE_BUTTON, "Overview");
+    const cui_bridge_node anchor = make_node(app, body, CUI_BRIDGE_BUTTON, "Account");
+    const cui_bridge_node panel = make_node(app, body, kind, "Account details");
+    const cui_id anchor_id = app->nodes[anchor.slot].id;
+    const bool tip = kind == CUI_BRIDGE_TOOLTIP;
+    const bool popover = kind == CUI_BRIDGE_POPOVER;
+    const cui_bridge_node_record *panel_node = &app->nodes[panel.slot];
+    const cui_id panel_id = popover ? panel_node->surface_state.overlay.id : panel_node->id;
+    cui_bridge_node action = {0};
+    if (!tip)
+        action = make_node(app, panel, CUI_BRIDGE_BUTTON, "View profile");
+    assert(cui_bridge_set_anchor(app, panel, anchor) == CUI_BRIDGE_OK);
+    if (popover) {
+        const cui_bridge_popover_config_v1 config = {
+            .flags = CUI_BRIDGE_POPOVER_FOCUS_CONTENT_V1 | CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1,
+            .width = 200, .height = 135};
+        assert(cui_bridge_popover_configure_v1(app, panel, sizeof config, &config) == CUI_BRIDGE_OK);
+    } else if (!tip) {
+        const cui_bridge_hover_card_config_v1 config = {
+            .flags = CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1 | CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
+                     CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1 | CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1,
+            .width = 200, .height = 110};
+        assert(cui_bridge_hover_card_configure_v1(app, panel, sizeof config, &config) ==
+               CUI_BRIDGE_OK);
+    }
+
+    step(app);
+    click(app, launch);
+    next_event(app, launch, CUI_BRIDGE_EVENT_CLICK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, app->width - 1,
+                                    app->height - 1) == CUI_BRIDGE_OK);
+    set_open(app, surface, true);
+    for (unsigned i = 0; i < (animated ? 12U : 2U); ++i)
+        step(app);
+    expect_empty(app);
+    if (popover) {
+        set_open(app, panel, true);
+    } else if (tip) {
+        cui_focus(app->ui, anchor_id);
+        step(app);
+        assert(next_event(app, panel, CUI_BRIDGE_EVENT_CHANGE).checked);
+    } else {
+        click(app, anchor);
+        next_event(app, anchor, CUI_BRIDGE_EVENT_CLICK);
+        assert(next_event(app, panel, CUI_BRIDGE_EVENT_CHANGE).checked);
+    }
+    step(app);
+    assert(is_open(app, panel) && cui_bounds(app->ui, panel_id).w > 0);
+    expect_empty(app);
+
+    if (!tip)
+        cui_focus(app->ui, app->nodes[action.slot].id);
+    assert(cui_bridge_set_open(app, surface, 0) == CUI_BRIDGE_OK);
+    if (!tip) {
+        /* The close step must reject a click at an action from the last successful frame. */
+        click(app, action);
+    } else {
+        step(app);
+    }
+    assert(!is_open(app, panel) && cui_bounds(app->ui, panel_id).w == 0);
+    if (animated) {
+        assert(is_open(app, surface));
+        expect_empty(app);
+        if (popover) {
+            /* Explicit requests while the parent is exiting are withdrawn too. */
+            set_open(app, panel, true);
+            assert(!is_open(app, panel) && cui_bounds(app->ui, panel_id).w == 0);
+            expect_empty(app);
+        }
+        for (unsigned i = 0; i < 12; ++i)
+            step(app);
+    }
+    expect_close(app, surface, CUI_BRIDGE_SURFACE_CLOSED);
+    assert(cui_focused(app->ui) == app->nodes[launch.slot].id);
+    expect_empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, app->width - 1,
+                                    app->height - 1) == CUI_BRIDGE_OK);
+    set_open(app, surface, true);
+    for (unsigned i = 0; i < (animated ? 12U : 2U); ++i)
+        step(app);
+    assert(!is_open(app, panel) && cui_bounds(app->ui, panel_id).w == 0);
+    expect_empty(app);
+    if (popover) {
+        set_open(app, panel, true);
+    } else if (tip) {
+        cui_focus(app->ui, anchor_id);
+        step(app);
+        assert(next_event(app, panel, CUI_BRIDGE_EVENT_CHANGE).checked);
+    } else {
+        click(app, anchor);
+        next_event(app, anchor, CUI_BRIDGE_EVENT_CLICK);
+        assert(next_event(app, panel, CUI_BRIDGE_EVENT_CHANGE).checked);
+    }
+    assert(is_open(app, panel) && cui_bounds(app->ui, panel_id).w > 0);
+    if (!tip)
+        key(app, CUI_BRIDGE_KEY_ESCAPE);
+    if (popover) {
+        cui_bridge_notification_v1 notice;
+        uint32_t required;
+        char text[1];
+        assert(cui_bridge_poll_value_notification_v1(app, sizeof notice,
+                                                     CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &notice,
+                                                     text, sizeof text, &required) == CUI_BRIDGE_OK);
+        assert(same_node(notice.node, panel) && notice.kind == CUI_BRIDGE_NOTIFY_REQUEST &&
+               notice.payload.popover_dismiss.cause == CUI_BRIDGE_POPOVER_DISMISS_ESCAPE_V1 &&
+               notice.payload.popover_dismiss.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+        assert(is_open(app, panel) && is_open(app, surface));
+        set_open(app, panel, false);
+        expect_close(app, panel, CUI_BRIDGE_SURFACE_CLOSED);
+        assert(is_open(app, surface) && cui_focused(app->ui) == anchor_id);
+        expect_empty(app);
+    } else if (!tip) {
+        assert(!next_event(app, panel, CUI_BRIDGE_EVENT_CHANGE).checked);
+        assert(!is_open(app, panel) && is_open(app, surface));
+        assert(cui_focused(app->ui) == anchor_id);
+    }
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_text_view_escape();
     test_composed_choice_shadows();
@@ -1490,6 +1637,12 @@ int main(void) {
     test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, true);
     test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, true, false);
     test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, true, false);
+    test_surface_closes_anchored_child(CUI_BRIDGE_DIALOG, CUI_BRIDGE_POPOVER);
+    test_surface_closes_anchored_child(CUI_BRIDGE_SHEET, CUI_BRIDGE_POPOVER);
+    test_surface_closes_anchored_child(CUI_BRIDGE_POPOVER, CUI_BRIDGE_POPOVER);
+    test_surface_closes_anchored_child(CUI_BRIDGE_ALERT_DIALOG, CUI_BRIDGE_HOVER_CARD);
+    test_surface_closes_anchored_child(CUI_BRIDGE_SHEET, CUI_BRIDGE_HOVER_CARD);
+    test_surface_closes_anchored_child(CUI_BRIDGE_SHEET, CUI_BRIDGE_TOOLTIP);
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
     cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Open settings");

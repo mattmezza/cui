@@ -11,6 +11,21 @@ typedef struct {
 
 bool cui_chart_tooltip_style_valid_internal(const cui_chart_tooltip_style *);
 
+enum { CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL = 32 };
+struct cui_chart_tooltip_builder {
+    bool failed, has_title;
+    cui_str title;
+    cui_chart_tooltip_row rows[CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL];
+    size_t count, used;
+    char bytes[4096];
+};
+
+/* Paint a compact typed tooltip inside the visible data rectangle. */
+bool cui_chart_tooltip_emit_clamped_internal(cui_prepaint_writer *,
+                                             const cui_chart_tooltip_builder *,
+                                             const cui_chart_tooltip_style *, cui_rect clip,
+                                             float x, float y);
+
 /* Current-frame presenter. readout and its text remain borrowed through
  * end-frame paint, so the owner can update them after input admission.
  * tooltip_failed, if supplied, is set on a tooltip prepaint failure. */

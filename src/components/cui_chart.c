@@ -800,16 +800,11 @@ bool cui_chart_tooltip_style_project(const cui_theme *theme, float rem_size,
     *out = next;
     return true;
 }
-struct cui_chart_tooltip_builder {
-    bool failed, has_title;
-    cui_str title;
-    cui_chart_tooltip_row rows[32];
-    size_t count, used;
-    char bytes[4096];
-};
 typedef struct {
     float width, height, label_offset, row_height;
-    float value_width[32], label_height[32], value_height[32], title_height;
+    float value_width[CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL];
+    float label_height[CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL];
+    float value_height[CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL], title_height;
     bool swatched;
 } chart_tooltip_layout;
 static bool chart_tooltip_string_valid(cui_str s) {
@@ -857,7 +852,7 @@ bool cui_chart_tooltip_set_title(cui_chart_tooltip_builder *b, cui_str title) {
 bool cui_chart_tooltip_add_row(cui_chart_tooltip_builder *b, const cui_chart_tooltip_row *row) {
     if (!b)
         return false;
-    if (b->failed || !row || b->count == 32 || !chart_tooltip_string_valid(row->label) ||
+    if (b->failed || !row || b->count == CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL || !chart_tooltip_string_valid(row->label) ||
         !chart_tooltip_string_valid(row->value) ||
         row->label.length + row->value.length > sizeof b->bytes - b->used) {
         b->failed = true;
@@ -1025,8 +1020,7 @@ static cui_size chart_tooltip_measure_paint(void *user, cui_str text, float font
 static bool chart_tooltip_measure(const cui_chart_tooltip_builder *b,
                                   chart_tooltip_measure_fn measure, void *user,
                                   chart_tooltip_layout *layout,
-                                  const cui_chart_tooltip_style *style, float plot_width,
-                                  float plot_height) {
+                                  const cui_chart_tooltip_style *style, const cui_size *bare_extent) {
     if (style) {
         bool bare = style->appearance == CUI_CHART_TOOLTIP_BARE;
         float pad = bare ? 0 : style->padding;
@@ -1063,11 +1057,11 @@ static bool chart_tooltip_measure(const cui_chart_tooltip_builder *b,
                          (float)b->count * layout->row_height +
                          (entries ? (float)(entries - 1) * style->row_gap : 0);
         if (!isfinite(layout->width) || !isfinite(layout->height) || layout->width > 16384 ||
-            layout->height > 16384 || (bare && layout->width > plot_width))
+            layout->height > 16384 || (bare && bare_extent && layout->width > bare_extent->width))
             return false;
-        if (bare) {
-            layout->width = plot_width;
-            layout->height = plot_height;
+        if (bare && bare_extent) {
+            layout->width = bare_extent->width;
+            layout->height = bare_extent->height;
         }
         return true;
     }
@@ -1119,15 +1113,13 @@ static cui_drop_shadow chart_tooltip_shadow(const cui_chart_tooltip_style *style
         layer.color = style->ring_color;
     return layer;
 }
-static bool chart_tooltip_emit_styled(const cui_prepaint_info *info, cui_prepaint_writer *writer,
-                                      const cui_chart_state *state, const cui_chart_options *o,
+static bool chart_tooltip_emit_styled(cui_prepaint_writer *writer,
+                                      const cui_chart_tooltip_style *style, cui_rect rect,
+                                      float alpha, bool deferred,
                                       const cui_chart_tooltip_builder *b,
                                       const chart_tooltip_layout *layout) {
-    const cui_chart_tooltip_style *style = o->tooltip_style;
     bool bare = style->appearance == CUI_CHART_TOOLTIP_BARE;
     float pad = bare ? 0 : style->padding;
-    cui_rect rect = chart_tooltip_placement(info->bounds, state, style, layout);
-    float alpha = state->tooltip_focus;
     if (!bare) {
         size_t count = style->shadow_count ? style->shadow_count : 1;
         for (size_t i = 0; i < count; i++) {
@@ -1137,7 +1129,7 @@ static bool chart_tooltip_emit_styled(const cui_prepaint_info *info, cui_prepain
                 .caster = rect,
                 .radii = {style->radius, style->radius, style->radius, style->radius},
                 .layer = layer};
-            if (!cui_prepaint_drop_shadow(writer, &shadow, true))
+            if (!cui_prepaint_drop_shadow(writer, &shadow, deferred))
                 return false;
         }
     }
@@ -1146,7 +1138,7 @@ static bool chart_tooltip_emit_styled(const cui_prepaint_info *info, cui_prepain
                                                 .bounds = rect,
                                                 .radius = style->radius,
                                                 .color = chart_alpha(style->background, alpha)},
-                             true))
+                             deferred))
         return false;
     float row_y = rect.y + pad;
     if (b->has_title) {
@@ -1160,7 +1152,7 @@ static bool chart_tooltip_emit_styled(const cui_prepaint_info *info, cui_prepain
                             .text_style = {.weight = CUI_TEXT_WEIGHT_SEMIBOLD},
                             .text = b->title,
                             .color = chart_alpha(style->foreground, alpha)},
-                        true))
+                        deferred))
             return false;
         row_y += style->line_height + style->row_gap;
     }
@@ -1176,7 +1168,7 @@ static bool chart_tooltip_emit_styled(const cui_prepaint_info *info, cui_prepain
                                               style->swatch_size, style->swatch_size},
                                    .radius = style->swatch_radius,
                                    .color = chart_alpha(row->swatch, alpha)},
-                true))
+                deferred))
             return false;
         if (!chart_emit(writer,
                         (cui_draw_command){
@@ -1187,7 +1179,7 @@ static bool chart_tooltip_emit_styled(const cui_prepaint_info *info, cui_prepain
                             .font_size = style->font_size,
                             .text = row->label,
                             .color = chart_alpha(style->muted_foreground, alpha)},
-                        true) ||
+                        deferred) ||
             !chart_emit(
                 writer,
                 (cui_draw_command){
@@ -1199,11 +1191,33 @@ static bool chart_tooltip_emit_styled(const cui_prepaint_info *info, cui_prepain
                     .text = row->value,
                     .color = chart_alpha(
                         row->has_value_color ? row->value_color : style->foreground, alpha)},
-                true))
+                deferred))
             return false;
         row_y += layout->row_height + style->row_gap;
     }
     return true;
+}
+bool cui_chart_tooltip_emit_clamped_internal(cui_prepaint_writer *writer,
+                                             const cui_chart_tooltip_builder *builder,
+                                             const cui_chart_tooltip_style *style, cui_rect clip,
+                                             float x, float y) {
+    if (builder->failed)
+        return false;
+    if (!builder->has_title && !builder->count)
+        return true;
+    chart_tooltip_layout layout;
+    if (!chart_tooltip_measure(builder, chart_tooltip_measure_paint, writer, &layout, style, NULL))
+        return false;
+    if (layout.width > clip.w || layout.height > clip.h)
+        return true;
+    float left = fmaxf(clip.x, fminf(x - layout.width / 2, clip.x + clip.w - layout.width));
+    float top = y - layout.height - style->cursor_gap;
+    if (top < clip.y)
+        top = y + style->cursor_gap;
+    top = fmaxf(clip.y, fminf(top, clip.y + clip.h - layout.height));
+    return chart_tooltip_emit_styled(writer, style,
+                                     (cui_rect){left, top, layout.width, layout.height}, 1, false,
+                                     builder, &layout);
 }
 static void chart_tooltip_text_box(cui_context *ui, cui_id id, cui_rect rect, cui_str text,
                                    cui_color color, const cui_chart_tooltip_style *style,
@@ -1302,7 +1316,10 @@ static bool chart_tooltip_emit(const cui_prepaint_info *info, cui_prepaint_write
                                const cui_chart_tooltip_builder *b,
                                const chart_tooltip_layout *layout) {
     if (o->tooltip_style)
-        return chart_tooltip_emit_styled(info, writer, state, o, b, layout);
+        return chart_tooltip_emit_styled(
+            writer, o->tooltip_style,
+            chart_tooltip_placement(info->bounds, state, o->tooltip_style, layout),
+            state->tooltip_focus, true, b, layout);
     float cx = state->tooltip_cursor_valid ? state->tooltip_cursor_x : 0;
     float cy = state->tooltip_cursor_valid ? state->tooltip_cursor_y : 0;
     float x = info->bounds.x + (cx < info->bounds.w / 2 ? cx + 8 : cx - 8 - layout->width);
@@ -1453,7 +1470,8 @@ static bool chart_paint_tooltip(const cui_prepaint_info *info, cui_prepaint_writ
         chart_tooltip_layout layout;
         return chart_tooltip_collect(state, o, name, &builder) &&
                chart_tooltip_measure(&builder, chart_tooltip_measure_paint, writer, &layout,
-                                     o->tooltip_style, info->bounds.w, info->bounds.h) &&
+                                     o->tooltip_style,
+                                     &(cui_size){info->bounds.w, info->bounds.h}) &&
                chart_tooltip_emit(info, writer, state, o, &builder, &layout);
     }
     float w = info->bounds.w, h = info->bounds.h;
@@ -2032,7 +2050,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         if (typed_active && !o->tooltip_content &&
             (!chart_tooltip_collect(state, o, name, &staged_builder) ||
              !chart_tooltip_measure(&staged_builder, chart_tooltip_measure_ui, ui, &staged_layout,
-                                    o->tooltip_style, w, h)))
+                                    o->tooltip_style, &(cui_size){w, h})))
             return false;
         if (typed_active && o->tooltip_content && o->tooltip_style) {
             const cui_chart_tooltip_style *style = o->tooltip_style;

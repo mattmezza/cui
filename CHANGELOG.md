@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Plot can build custom pointer tooltip titles and rows with the
+  same copying builder as Chart. The callback receives the source point,
+  projected position and mouse or pen type. Tooltips stay within the plot.
+
 - Closing a retained Dialog, AlertDialog, Sheet or Popover dismisses its
   nested Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker
   and palette ColorPicker popups. Animated Sheets dismiss them when exit
@@ -173,6 +177,10 @@
 - Retained choice shadow targets now follow controls into dialogs, scrolling
   regions, tab panels and other composed C layouts. Settings Select supports
   separate trigger and popup shadows through the same field handle.
+
+- Closing a retained surface withdraws nested Popover, HoverCard and Tooltip
+  panels without emitting child dismissal or change events. Animated Sheets
+  withdraw them when exit begins.
 
 - Retained C can shadow the control and popup independently for Select,
   Combobox, Menu and DropdownButton. The keyed Workflow Select in the

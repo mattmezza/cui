@@ -2,7 +2,7 @@
 #ifndef CUI_BRIDGE_PLOT_H
 #define CUI_BRIDGE_PLOT_H
 #include "cui.h"
-#include "cui_bridge.h"
+#include "cui_bridge_chart.h"
 #include "cui_plot.h"
 #ifdef __cplusplus
 extern "C" {
@@ -119,6 +119,40 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_point_navigation_v1(cui_bri
  * Hover never consumes input, takes focus or creates a queue record. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_hover_radius_v1(cui_bridge_app *,
                                                                      cui_bridge_node, float radius);
+
+typedef struct {
+    cui_bridge_plot_point point;   /* Unprojected data values. */
+    uint32_t point_index;          /* Zero-based index in the current copied point array. */
+    cui_pointer_type pointer_type; /* Mouse or pen. */
+    cui_plot_point position;       /* Point center in window-local logical pixels. */
+} cui_bridge_plot_tooltip_info_v1;
+
+typedef bool (*cui_bridge_plot_tooltip_build_v1)(const cui_bridge_plot_tooltip_info_v1 *,
+                                                 cui_chart_tooltip_builder *, void *user);
+typedef struct {
+    uint32_t struct_size, schema_version;
+    cui_bridge_plot_tooltip_build_v1 build;
+    void *user;
+    const cui_chart_tooltip_style *style;
+} cui_bridge_plot_tooltip_v1;
+
+/* Configure on the owner thread between steps with sizeof and version 1.
+ * Requires a numeric viewport and a positive hover radius to present. The
+ * descriptor and optional style are copied. Style alone formats stock
+ * coordinates. NULL or an empty descriptor restores the stock badge.
+ * Errors preserve the registration. It survives numeric viewport and data
+ * edits. Callback and user are borrowed until replacement, clear, viewport
+ * clear, node removal or app destruction.
+ *
+ * Builds at most once per step for a visible pointer hit during paint.
+ * Info and builder are callback-local. Use the copying Chart tooltip helpers.
+ * Empty content or a panel larger than the visible data area draws only the
+ * point marker. False or failed builder operation fails the step.
+ * Do not call app operations or compose CUI in the callback. Destroying the
+ * app inside it has no effect. Hover never takes focus or queues an event.
+ * Keyboard point navigation keeps its standard readout and announcements. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_tooltip_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_plot_tooltip_v1 *);
 
 /* Opt into pointer ACTIVATE records for a configured viewport. A positive
  * radius up to 32 logical pixels enables capture. Zero disables it. The

@@ -414,8 +414,12 @@ completed Close notification for actions that depend on dismissal.
 Escape dismisses an open child popup before the dialog and restores focus
 to its trigger. When the app closes the dialog, open choice and menu popups
 are dismissed silently, as are DatePicker, DateTimePicker and palette
-ColorPicker popups. Reopening the dialog starts with those popups closed
-and preserves the child values. The surface restores focus to its own opener.
+ColorPicker popups. The close also withdraws nested retained Popover,
+HoverCard and Tooltip panels. It emits the parent Close without a child
+dismissal request or Change for the withdrawal. Reopening preserves child
+values and clears the old popup state. A freshly focused or hovered trigger
+can show its Tooltip normally. The surface restores focus to its own opener.
+An animated Sheet withdraws these panels when its exit begins.
 
 ### Guard dismissal in retained C
 

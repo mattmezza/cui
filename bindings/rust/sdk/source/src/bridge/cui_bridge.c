@@ -197,6 +197,13 @@ typedef struct {
     bridge_plot_owned_tick items[];
 } bridge_plot_owned_ticks;
 
+typedef struct {
+    cui_bridge_plot_tooltip_build_v1 build;
+    void *user;
+    bool has_style;
+    cui_chart_tooltip_style style;
+} bridge_plot_tooltip_owned;
+
 struct bridge_plot_viewport_owned {
     cui_plot_viewport viewport;
     cui_plot_viewport_options navigation;
@@ -206,6 +213,7 @@ struct bridge_plot_viewport_owned {
     bridge_plot_picking *picking;
     cui_bridge_plot_axes_v1 axes;
     bridge_plot_owned_ticks *authored_ticks[2];
+    bridge_plot_tooltip_owned *tooltip;
     uint32_t point_index;
     float hover_radius;
     bool point_navigation;
@@ -216,6 +224,7 @@ static void bridge_plot_free_viewport(bridge_plot_viewport_owned *owned) {
         free(owned->picking);
         free(owned->authored_ticks[CUI_BRIDGE_PLOT_X_AXIS_V1]);
         free(owned->authored_ticks[CUI_BRIDGE_PLOT_Y_AXIS_V1]);
+        free(owned->tooltip);
         free(owned);
     }
 }
@@ -2993,7 +3002,7 @@ static void bridge_consume_event(cui_bridge_app *app) {
     --app->event_count;
 }
 void cui_bridge_destroy(cui_bridge_app *app) {
-    if (!app || app->building_chart_tooltip)
+    if (!app || app->building_tooltip)
         return;
     if (app->icons && app->icons->busy)
         return; /* No destruction inside a resource operation; caller retries. */
@@ -6286,6 +6295,7 @@ cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui
         next.point_navigation = node->plot_viewport->point_navigation;
         next.point_index = node->plot_viewport->point_index;
         next.hover_radius = node->plot_viewport->hover_radius;
+        next.tooltip = node->plot_viewport->tooltip;
         if (next.picking)
             next.picking->frame = 0;
     } else {
@@ -6486,6 +6496,39 @@ cui_bridge_status cui_bridge_plot_set_hover_radius_v1(cui_bridge_app *app, cui_b
         node->plot_viewport->hover_radius = radius;
         cui_invalidate(app->ui);
     }
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_set_tooltip_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 const cui_bridge_plot_tooltip_v1 *tooltip) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (tooltip && (tooltip->struct_size != sizeof *tooltip || tooltip->schema_version != 1 ||
+                    (tooltip->user && !tooltip->build) ||
+                    !cui_chart_tooltip_style_valid_internal(tooltip->style)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    bridge_plot_viewport_owned *viewport = node->plot_viewport;
+    if (!tooltip || (!tooltip->build && !tooltip->style)) {
+        if (viewport->tooltip) {
+            free(viewport->tooltip);
+            viewport->tooltip = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    if (!viewport->tooltip) {
+        viewport->tooltip = malloc(sizeof *viewport->tooltip);
+        if (!viewport->tooltip)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *viewport->tooltip = (bridge_plot_tooltip_owned){
+        .build = tooltip->build, .user = tooltip->user, .has_style = tooltip->style != NULL};
+    if (tooltip->style)
+        viewport->tooltip->style = *tooltip->style;
+    cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 
@@ -11979,6 +12022,14 @@ static bool bridge_dialog_decide(void *user, const cui_dialog_close_evidence *ev
     return false;
 }
 
+static bool bridge_inside_exiting_sheet(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *node) {
+    for (uint32_t slot = node->parent; slot; slot = app->nodes[slot].parent)
+        if (app->nodes[slot].surface_state.sheet_closing)
+            return true;
+    return false;
+}
+
 static void bridge_retire_surface_popups(cui_bridge_app *app,
                                          const cui_bridge_node_record *parent) {
     for (uint32_t slot = parent->first_child; slot; slot = app->nodes[slot].next_sibling) {
@@ -11986,6 +12037,24 @@ static void bridge_retire_surface_popups(cui_bridge_app *app,
         if (bridge_bounded_popup_kind(child->kind)) {
             if (bridge_popup_overlay(child)->open)
                 bridge_retire_bounded_popup(app, child);
+        } else if (child->kind == CUI_BRIDGE_POPOVER) {
+            cui_surface_state *state = &child->surface_state;
+            if (state->overlay.open) {
+                cui_surface_init(state, state->overlay.id, CUI_SURFACE_POPOVER);
+                cui_invalidate(app->ui);
+            }
+            child->popover_focus_pending = false;
+            if (child->popover) {
+                child->popover->secondary_pressed = false;
+                child->popover->secondary_frame = 0;
+            }
+        } else if (child->kind == CUI_BRIDGE_HOVER_CARD || child->kind == CUI_BRIDGE_TOOLTIP) {
+            if (child->hover_state.open || child->hover_state.pending)
+                cui_invalidate(app->ui);
+            child->hover_state = (cui_hover_state){0};
+            child->checked = false;
+            if (child->hover_card)
+                child->hover_card->contact = (cui_hover_card_contact){0};
         } else {
             cui_overlay *popup = NULL;
             if (child->kind == CUI_BRIDGE_DATE_PICKER) {
@@ -14549,9 +14618,9 @@ static bool bridge_build_chart_tooltip(const cui_chart_tooltip_info *info,
                                        cui_chart_tooltip_builder *builder, void *user) {
     cui_bridge_node_record *node = user;
     const bridge_chart_tooltip_owned *tooltip = node->chart_tooltip;
-    node->owner->building_chart_tooltip = true;
+    node->owner->building_tooltip = true;
     bool built = tooltip->build(info, builder, tooltip->user);
-    node->owner->building_chart_tooltip = false;
+    node->owner->building_tooltip = false;
     return built;
 }
 
@@ -14622,7 +14691,7 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
     }
     if (!cui_chart_with_focus_internal(app->ui, node->id, &chart->state, &options, name,
                                        navigation ? &chart->focus_readout : NULL,
-                                       tooltip ? &app->chart_tooltip_paint_failed : NULL)) {
+                                       tooltip ? &app->tooltip_paint_failed : NULL)) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
@@ -16484,17 +16553,24 @@ static void bridge_plot_describe_point(cui_bridge_app *app, const cui_bridge_nod
 
 typedef struct {
     const cui_plot_sample *points; /* Owned by the node throughout the step. */
+    const bridge_plot_tooltip_owned *tooltip;
+    cui_bridge_app *app;
     uint32_t count;
     cui_plot_scale x, y;
     float radius;
+    cui_pointer_type pointer;
     cui_color background, border, text, marker;
 } bridge_plot_hover_paint;
+
+static cui_str bridge_plot_hover_label(char label[64], const cui_plot_sample *point) {
+    snprintf(label, 64, "X %.7g  Y %.7g", point->x, point->y1);
+    return cui_string(label);
+}
 
 static bool bridge_plot_hover_badge(cui_prepaint_writer *writer, const bridge_plot_hover_paint *p,
                                     cui_rect clip, const cui_plot_sample *point, float x, float y) {
     char label[64];
-    snprintf(label, sizeof label, "X %.7g  Y %.7g", point->x, point->y1);
-    cui_str text = cui_string(label);
+    cui_str text = bridge_plot_hover_label(label, point);
     const float font = 12, horizontal = 6, vertical = 4;
     cui_size measured = cui_prepaint_measure(writer, text, font, (cui_text_style){0});
     float width = measured.width + 2 * horizontal, height = measured.height + 2 * vertical;
@@ -16520,9 +16596,38 @@ static bool bridge_plot_hover_badge(cui_prepaint_writer *writer, const bridge_pl
            cui_prepaint_emit(writer, &caption, false);
 }
 
+static bool bridge_plot_hover_tooltip(cui_prepaint_writer *writer, const bridge_plot_hover_paint *p,
+                                      cui_rect clip, const cui_plot_sample *point, float x, float y) {
+    const bridge_plot_tooltip_owned *tooltip = p->tooltip;
+    const cui_chart_tooltip_style *style = &tooltip->style;
+    cui_chart_tooltip_style fallback;
+    if (!tooltip->has_style) {
+        float font = p->app->theme.font_size;
+        if (!cui_chart_tooltip_style_project(&p->app->theme, font, font, &fallback))
+            return false;
+        fallback.min_width = 0;
+        style = &fallback;
+    }
+    cui_chart_tooltip_builder builder = {0};
+    bool built;
+    if (tooltip->build) {
+        const cui_bridge_plot_tooltip_info_v1 info = {.point = {point->x, point->y1},
+                                                      .point_index = (uint32_t)(point - p->points),
+                                                      .pointer_type = p->pointer,
+                                                      .position = {x, y}};
+        p->app->building_tooltip = true;
+        built = tooltip->build(&info, &builder, tooltip->user);
+        p->app->building_tooltip = false;
+    } else {
+        char label[64];
+        built = cui_chart_tooltip_set_title(&builder, bridge_plot_hover_label(label, point));
+    }
+    return built && cui_chart_tooltip_emit_clamped_internal(writer, &builder, style, clip, x, y);
+}
+
 static bool bridge_plot_prepaint_hover(const cui_prepaint_info *info, const void *data,
                                        cui_prepaint_writer *writer) {
-    if (!info->pointer_visible || info->capture)
+    if (!info->pointer_visible || info->capture || !info->modal_allowed || info->inert)
         return true;
     const bridge_plot_hover_paint *p = data;
     const cui_rect clip = info->visible_bounds;
@@ -16555,8 +16660,13 @@ static bool bridge_plot_prepaint_hover(const cui_prepaint_info *info, const void
                                    .color = p->marker,
                                    .radius = 6,
                                    .stroke = 2};
-    return cui_prepaint_emit(writer, &ring, false) &&
-           bridge_plot_hover_badge(writer, p, clip, nearest, nearest_x, nearest_y);
+    if (!p->tooltip)
+        return cui_prepaint_emit(writer, &ring, false) &&
+               bridge_plot_hover_badge(writer, p, clip, nearest, nearest_x, nearest_y);
+    bool painted = cui_prepaint_emit(writer, &ring, false) &&
+                   bridge_plot_hover_tooltip(writer, p, clip, nearest, nearest_x, nearest_y);
+    p->app->tooltip_paint_failed |= !painted;
+    return painted;
 }
 
 static bool bridge_plot_submit_hover(cui_bridge_app *app, const cui_bridge_node_record *node,
@@ -16566,21 +16676,28 @@ static bool bridge_plot_submit_hover(cui_bridge_app *app, const cui_bridge_node_
         !cui_pointer_source(app->ui, &pointer) || pointer == CUI_POINTER_TOUCH)
         return true;
     const bridge_plot_hover_paint paint = {.points = node->plot_samples,
+                                           .tooltip = node->plot_viewport->tooltip,
+                                           .app = app,
                                            .count = node->plot_count,
                                            .x = viewport->x,
                                            .y = viewport->y,
                                            .radius = node->plot_viewport->hover_radius,
+                                           .pointer = pointer,
                                            .background = app->theme.background,
                                            .border = app->theme.border,
                                            .text = app->theme.text,
                                            .marker = app->theme.focus};
     cui_begin_absolute_box(app->ui, node->id ^ UINT64_C(0x286b83f1496f9401), (cui_box){0},
                            (cui_rect){0, 0, size.width, size.height});
+    /* Local stream reserves its two clips, marker, title, fill and shadows. */
+    size_t budget = paint.tooltip
+                        ? 3 * CUI_CHART_TOOLTIP_MAX_ROWS_INTERNAL + 5 + CUI_DROP_SHADOW_MAX
+                        : 6;
     bool registered =
         cui_set_prepaint(app->ui, (cui_prepaint_options){.callback = bridge_plot_prepaint_hover,
                                                          .payload = &paint,
                                                          .payload_bytes = sizeof paint,
-                                                         .command_budget = 6,
+                                                         .command_budget = budget,
                                                          .hover_hitbox = true});
     cui_end_box(app->ui);
     return registered;
@@ -18752,6 +18869,8 @@ static bool bridge_popover_decide(void *user, const cui_popover_dismiss_request_
 
 static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                   cui_bridge_node_record *node) {
+    if (node->kind == CUI_BRIDGE_POPOVER && bridge_inside_exiting_sheet(app, node))
+        return;
     cui_context *ui = app->ui;
     cui_surface_state *state = &node->surface_state;
     cui_surface_options options = {.viewport = {0, 0, app->width, app->height},
@@ -19316,7 +19435,7 @@ static bool bridge_hover_card_trigger_disabled(cui_context *ui,
 
 static void bridge_render_hover(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
     cui_bridge_node_record *trigger = bridge_node(app, node->anchor);
-    if (!trigger)
+    if (!trigger || bridge_inside_exiting_sheet(app, node))
         return;
     cui_context *ui = app->ui;
     cui_hover_options options = {.trigger = trigger->id,
@@ -19996,8 +20115,8 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
     }
     /* A failed retained tooltip must not leave the opaque Core context unusable.
      * Report the failed step before clearing its sticky diagnostic on retry. */
-    if (v2 || app->chart_tooltip_paint_failed) {
-        app->chart_tooltip_paint_failed = false;
+    if (v2 || app->tooltip_paint_failed) {
+        app->tooltip_paint_failed = false;
         cui_clear_error(app->ui);
     }
     if (v2) {

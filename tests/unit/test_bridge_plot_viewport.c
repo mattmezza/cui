@@ -1014,6 +1014,232 @@ static void test_current_hover(void) {
     cui_bridge_destroy(app);
 }
 
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node plot;
+    cui_bridge_plot_tooltip_info_v1 hit;
+    unsigned calls;
+    bool fail, invalid_row, empty;
+} plot_tooltip_probe;
+
+static bool build_plot_tooltip(const cui_bridge_plot_tooltip_info_v1 *hit,
+                               cui_chart_tooltip_builder *builder, void *user) {
+    plot_tooltip_probe *probe = user;
+    probe->hit = *hit;
+    if (++probe->calls == 1) {
+        assert(cui_bridge_plot_set_tooltip_v1(probe->app, probe->plot, NULL) ==
+               CUI_BRIDGE_INVALID_STATE);
+        assert(cui_bridge_node_remove(probe->app, probe->plot) == CUI_BRIDGE_INVALID_STATE);
+        assert(cui_bridge_step(probe->app, .016f) == CUI_BRIDGE_INVALID_STATE);
+        cui_bridge_destroy(probe->app);
+    }
+    if (probe->fail)
+        return false;
+    if (probe->invalid_row) {
+        assert(!cui_bridge_chart_tooltip_add_row_v1(builder, NULL));
+        return true;
+    }
+    if (probe->empty)
+        return true;
+    char value[32];
+    snprintf(value, sizeof value, "%.1f ms", hit->point.x);
+    const cui_chart_tooltip_row row = {.label = cui_string("Latency"),
+                                       .value = cui_string(value),
+                                       .swatch = {115, 65, 180, 255},
+                                       .has_swatch = true};
+    bool built = cui_bridge_chart_tooltip_set_title_v1(builder, cui_string("Sample details")) &&
+                 cui_bridge_chart_tooltip_add_row_v1(builder, &row);
+    memset(value, '!', sizeof value);
+    return built;
+}
+
+static const cui_draw_command *plot_tooltip_text(const char *text) {
+    size_t length = strlen(text);
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == length &&
+            !memcmp(cmd->text.data, text, length))
+            return cmd;
+    }
+    return NULL;
+}
+
+static const cui_draw_command *plot_tooltip_panel(cui_color color) {
+    for (size_t i = 0; i < rendered.count; ++i)
+        if (rendered.commands[i].type == CUI_DRAW_RECT &&
+            same_color(rendered.commands[i].color, color))
+            return &rendered.commands[i];
+    return NULL;
+}
+
+static void test_custom_hover_tooltip(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    plot_tooltip_probe probe = {.app = app, .plot = plot};
+    const cui_color background = {19, 37, 61, 255};
+    cui_chart_tooltip_style style;
+    assert(cui_chart_tooltip_style_project(&app->theme, 16, 16, &style));
+    style.background = background;
+    const cui_chart_tooltip_style original_style = style;
+    cui_bridge_plot_tooltip_v1 tooltip = {.struct_size = sizeof tooltip,
+                                          .schema_version = 1,
+                                          .build = build_plot_tooltip,
+                                          .user = &probe,
+                                          .style = &style};
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &tooltip) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_plot_set_tooltip_v1(app, root, &tooltip) == CUI_BRIDGE_INVALID_STATE);
+    const cui_bridge_plot_viewport_v1 config = configuration();
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &tooltip) == CUI_BRIDGE_OK);
+    style.font_size = NAN;
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &tooltip) == CUI_BRIDGE_INVALID_ARGUMENT);
+    tooltip.style = &original_style;
+    tooltip.struct_size--;
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &tooltip) == CUI_BRIDGE_INVALID_ARGUMENT);
+    tooltip.struct_size++;
+    const cui_bridge_plot_point points[] = {{25, 25}, {35, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, points, 2) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect area = data_bounds(app, plot);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 60, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    assert(probe.calls == 0);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 12) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 1 && probe.hit.point_index == 1 && probe.hit.point.x == 35 &&
+           probe.hit.point.y == 25 && probe.hit.pointer_type == CUI_POINTER_MOUSE &&
+           near(probe.hit.position.x, area.x + 70) && near(probe.hit.position.y, area.y + 50));
+    expect_hover(app, area, "", 70, 50);
+    const cui_draw_command *panel = plot_tooltip_panel(background);
+    assert(panel && plot_tooltip_text("Sample details") && plot_tooltip_text("Latency") &&
+           plot_tooltip_text("35.0 ms"));
+    assert(panel->bounds.x >= area.x && panel->bounds.y >= area.y &&
+           panel->bounds.x + panel->bounds.w <= area.x + area.width &&
+           panel->bounds.y + panel->bounds.h <= area.y + area.height);
+
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 54, 50, CUI_POINTER_PEN, 0, 0);
+    step(app);
+    assert(probe.calls == 2 && probe.hit.point_index == 0 &&
+           probe.hit.pointer_type == CUI_POINTER_PEN && plot_tooltip_text("25.0 ms"));
+    assert(!cui_event_consumed(app->ui, 0));
+    assert(cui_bridge_set_disabled(app, plot, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 2 && !plot_tooltip_panel(background));
+    assert(cui_bridge_set_disabled(app, plot, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node dialog = create_node(app, root, CUI_BRIDGE_DIALOG, "Other view");
+    assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 2 && !plot_tooltip_text("Sample details"));
+    assert(cui_bridge_node_remove(app, dialog) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point replacement[] = {{26, 25}, {35, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, replacement, 2) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 3 && probe.hit.point.x == 26 && plot_tooltip_text("26.0 ms"));
+
+    probe.fail = true;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    assert(probe.calls == 4 && !app->event_count);
+    probe.fail = false;
+    probe.invalid_row = true;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    assert(probe.calls == 5 && !app->event_count);
+    probe.invalid_row = false;
+    probe.empty = true;
+    step(app);
+    expect_hover(app, area, "", 52, 50);
+    assert(probe.calls == 6 && !plot_tooltip_panel(background));
+
+    cui_bridge_plot_tooltip_v1 styled_stock = {.struct_size = sizeof styled_stock,
+                                               .schema_version = 1,
+                                               .style = &original_style};
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &styled_stock) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, "X 26  Y 25", 52, 50);
+    assert(probe.calls == 6 && plot_tooltip_panel(background));
+    style = original_style;
+    style.appearance = CUI_CHART_TOOLTIP_BARE;
+    styled_stock.style = &style;
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &styled_stock) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, "X 26  Y 25", 52, 50);
+    assert(!plot_tooltip_panel(background));
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, "X 26  Y 25", 52, 50);
+    assert(!plot_tooltip_panel(background));
+
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &tooltip) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 12) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, "X 26  Y 25", 52, 50);
+    assert(probe.calls == 6);
+    assert(cui_bridge_node_remove(app, plot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &tooltip) == CUI_BRIDGE_STALE_HANDLE);
+    step(app);
+    assert(probe.calls == 6 && !plot_tooltip_text("Sample details"));
+    cui_bridge_destroy(app);
+}
+
+static bool build_all_tooltip_rows(const cui_bridge_plot_tooltip_info_v1 *hit,
+                                   cui_chart_tooltip_builder *builder, void *user) {
+    (void)hit;
+    unsigned count = *(const unsigned *)user;
+    const cui_chart_tooltip_row row = {.label = {"Metric", 6},
+                                       .value = {"42", 2},
+                                       .swatch = {5, 73, 137, 255},
+                                       .has_swatch = true};
+    assert(cui_bridge_chart_tooltip_set_title_v1(builder, cui_string("Full tooltip")));
+    for (unsigned i = 0; i < count; ++i)
+        assert(cui_bridge_chart_tooltip_add_row_v1(builder, &row) == (i < 32U));
+    return true;
+}
+
+static void test_full_tooltip_budget(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const cui_bridge_plot_viewport_v1 config = configuration();
+    const cui_bridge_plot_point point = {25, 25};
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_points(app, plot, &point, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, plot, 200, 420) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 8) == CUI_BRIDGE_OK);
+    cui_chart_tooltip_style style;
+    assert(cui_chart_tooltip_style_project(&app->theme, 12, 10, &style));
+    style.row_gap = 0;
+    style.shadow_count = CUI_DROP_SHADOW_MAX;
+    for (size_t i = 1; i < style.shadow_count; ++i)
+        style.shadows[i] = style.shadows[0];
+    unsigned rows = 32;
+    const cui_bridge_plot_tooltip_v1 tooltip = {.struct_size = sizeof tooltip,
+                                                .schema_version = 1,
+                                                .build = build_all_tooltip_rows,
+                                                .user = &rows,
+                                                .style = &style};
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, &tooltip) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect area = data_bounds(app, plot);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 50, 210, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    unsigned swatches = 0;
+    for (size_t i = 0; i < rendered.count; ++i)
+        if (rendered.commands[i].type == CUI_DRAW_RECT &&
+            same_color(rendered.commands[i].color, (cui_color){5, 73, 137, 255}))
+            ++swatches;
+    assert(swatches == 32 && plot_tooltip_text("Full tooltip"));
+    rows = 33;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    assert(cui_bridge_plot_set_tooltip_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!plot_tooltip_text("Full tooltip"));
+    expect_hover(app, area, "X 25  Y 25", 50, 210);
+    cui_bridge_destroy(app);
+}
+
 static void test_authored_axis_ticks(void) {
     cui_bridge_node root;
     cui_bridge_app *app = create(&root, 0);
@@ -1165,5 +1391,7 @@ int main(void) {
     test_point_navigation_queue_capacity();
     test_authored_axis_ticks();
     test_current_hover();
+    test_custom_hover_tooltip();
+    test_full_tooltip_budget();
     return 0;
 }

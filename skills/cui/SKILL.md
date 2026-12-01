@@ -292,7 +292,7 @@ Read these with `read PATH --source CUI_SOURCE`:
 | Responsive Pagination | `docs/NUMERIC.md#pagination` covers wrapping at the current inner `available_width`, localized chevrons, jump menus and themed states for the extended pager. Set `custom_size` (1–512 logical px, zero restores named sizing) in immediate C or use `cui_bridge_pagination_set_custom_size` in retained C. Python, JS/TS, Go and Rust require a provider with both height exports. Check support in the examples in `docs/BINDING_BUILDERS.md`, `docs/GO_BUILDERS.md` and `docs/RUST_BUILDERS.md`. |
 | Chart display density | Use bitmap pixels for `cui_chart_options.line_width`. For a uniformly scaled Line or Area bitmap, multiply the desired logical width by the bitmap-to-display scale. In C, use `CUI_CHART_LAYOUT_SOURCE_POINT` and set `show_dots` for eight-logical-pixel Line markers. See `docs/CHART.md`. |
 | Retained Chart data | `cui_bridge_chart_set_model_v1` copies data, optional series and Sankey links between steps. Enable `cui_bridge_chart_capture_activation_v1` for pointer activation or `cui_bridge_chart_set_datum_navigation_v1` for a Tab stop with arrow browsing and Enter/Space. Both reuse the copied datum record on the wide collection poll. Use `cui/cui_bridge_chart.h` for a retained typed tooltip builder and copied style. See the dashboard in `bindings/bridge/examples/chart_workspace.c`. Foreign builders keep the scalar subset. |
-| Plot | Retain `cui_plot_viewport`, reduce before projecting, and bind after submission. `CUI_PLOT_TOUCH_YIELD_VERTICAL` offers vertical pans to the host. Retained C supports numeric axes, copied labels via `cui_bridge_plot_set_axis_ticks_v1`, and hover coordinate badges. Pointer picks and keyboard browsing use the same typed collection poll. The five language builders use pixel coordinates. See `docs/PLOT_INTERACTIONS.md`. |
+| Plot | Retain `cui_plot_viewport`, reduce before projecting, and bind after submission. `CUI_PLOT_TOUCH_YIELD_VERTICAL` offers vertical pans to the host. Retained C supports numeric axes, copied labels via `cui_bridge_plot_set_axis_ticks_v1`, and mouse or pen tooltips. `cui_bridge_plot_set_tooltip_v1` copies optional style and uses Chart’s title and row builder with callback-scoped point data. Pointer picks and keyboard browsing use the same typed collection poll. The five language builders use pixel coordinates. See `docs/PLOT_INTERACTIONS.md`. |
 | Plot categories | In immediate C, project named labels with `cui_plot_band_axis_labels` or `cui_plot_point_axis_labels`. Share the Band scale between bar marks and labels. Labels borrow text through rendering. See `docs/PLOT.md` and `examples/plot_recipes/weekly_deployments.h`. |
 | Plot bar values | Use `cui_plot_bars_with_labels` for one or more labels at a bar's projected value end. The synchronous collector borrows its arguments. Keep label text live until submission returns. See `docs/PLOT.md`. |
 | Stacked plots | Compute a series-major matrix with `cui_plot_stack`, then project each row with `cui_plot_project_stack_series` using the same Band and value scales. Overlay the marks at one origin. See the stacked chart in `examples/plot_recipes/weekly_deployments.h`. |
@@ -1389,8 +1389,9 @@ For retained C, use `cui_bridge_dialog_configure_v1`,
 steps. A typed Footer Button queues a click and, by default, an owner CLOSE.
 Retained Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker
 and palette ColorPicker keep their own events in a surface. Closing the
-parent dismisses their popups silently and preserves child values. An
-animated Sheet dismisses them when its exit begins. See
+parent dismisses their popups and nested Popover, HoverCard and Tooltip
+panels silently, preserving child values. An animated Sheet withdraws
+these panels when exit begins. See
 `docs/DIALOG_COMPOSITION.md#place-a-choice-or-menu-in-the-footer`.
 For retained C validation, opt into `CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1`.
 Drain `CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2` through

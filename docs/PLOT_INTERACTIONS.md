@@ -335,7 +335,7 @@ cui_bridge_status show_request_area(cui_bridge_app *app, cui_bridge_node plot) {
     const cui_bridge_plot_connected_v1 area = {
         .struct_size = sizeof area,
         .schema_version = 1,
-        .curve = CUI_PLOT_CURVE_LINEAR,
+        .curve = CUI_PLOT_CURVE_NATURAL,
         .area = true,
         .baseline = 0,
         .stroke_width = 2,
@@ -345,12 +345,15 @@ cui_bridge_status show_request_area(cui_bridge_app *app, cui_bridge_node plot) {
 }
 ```
 
-Set `.area = false` for Line or select `CUI_PLOT_CURVE_STEP_AFTER` for steps.
+Set `.area = false` for Line. Linear connects adjacent samples directly.
 With Step After, the previous sample's Y extends to the next X, including
-the terminal interval. Area accepts ascending or descending X, including
-ties and zero-based Band or Point coordinates. On a log10 Y scale, choose a
-positive baseline such as 1. Unmappable samples split the path. Connections
-that enter the viewport remain visible during pan, zoom and resize.
+the terminal interval. Natural uses the same cubic curve as immediate Plot.
+It can overshoot between samples. If it folds back in X, Area fills to the
+baseline using the even-odd rule, so translucent layers blend once.
+Area accepts ascending or descending X, including ties and zero-based Band
+or Point coordinates. On a log10 Y scale, choose a positive baseline such
+as 1. Unmappable samples split the path. Connections that enter the viewport
+remain visible during pan, zoom and resize.
 
 `stroke_width` uses logical pixels and defaults to 2. A zero-alpha `stroke`
 uses the theme chart color. A zero-alpha `fill` uses one quarter of the
@@ -361,11 +364,15 @@ The line and fill have no separate target.
 The setter copies the options between owner steps and replaces any bar
 style. Pass NULL to clear the connected style. Compatible point and
 viewport edits keep the style. Invalid edits leave the current data and
-style intact. The C bridge supports one point list and Linear or Step After
-curves. Use immediate Plot for custom curves and multi-series composition.
+style intact. Natural curves are tessellated in viewport coordinates with
+a one-eighth logical pixel flatness tolerance. The retained tessellator has
+a budget of 8,192 path entries and at most 65,536 vertices for a folded fill.
+Extreme projected geometry can exhaust the tessellation budget and return
+`CUI_BRIDGE_CAPACITY` from the step. The C bridge supports a single point
+list. Use immediate Plot for custom curves and multi-series composition.
 
 Run `./build/bridge_plot_viewport_example --line` or
-`./build/bridge_plot_viewport_example --categories --area`. Add
+`./build/bridge_plot_viewport_example --categories --area --natural`. Add
 `--native /path/to/font.ttf` to run the example in a native window.
 
 ### Show details for a point in retained C

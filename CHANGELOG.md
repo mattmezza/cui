@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Retained C Plot can connect its samples with a Linear or Step After line
-  and optionally fill to a numeric baseline. The path follows pan and zoom,
-  while hover and activation continue to use original source points.
+- Retained C Plot can connect its samples with a Linear, Natural or Step
+  After line and optionally fill to a numeric baseline. Natural Area uses
+  even-odd fill across folds. Pan and zoom update the path, and hover and
+  activation use original source points.
 
 - Retained C Plot can draw vertical or horizontal bars on its existing
   viewport and point list. Band widths follow resize and zoom. Picking and

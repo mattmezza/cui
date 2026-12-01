@@ -135,10 +135,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_bars_v1(cui_bridge_app *, c
 
 typedef struct {
     uint32_t struct_size, schema_version;
-    cui_plot_curve curve;  /* Linear or Step After. */
+    cui_plot_curve curve; /* Linear, Natural or Step After. */
     bool area, show_dots;
-    double baseline;       /* Numeric Y for Area. Ignored for Line. */
-    float stroke_width;    /* Logical pixels, 0 selects 2; maximum 64. */
+    double baseline;        /* Numeric Y for Area. Ignored for Line. */
+    float stroke_width;     /* Logical pixels, 0 selects 2; maximum 64. */
     cui_color stroke, fill; /* Alpha zero uses the theme stroke or a quarter-alpha stroke fill. */
 } cui_bridge_plot_connected_v1;
 
@@ -148,12 +148,13 @@ typedef struct {
  * monotonically increasing or decreasing X (ties allowed) and numeric Y.
  * A log10 Y scale requires a positive Area baseline. Unmappable points
  * split a run. Edges are clipped after projection, including edges between
- * offscreen points. Valid viewport and point edits preserve the style.
+ * offscreen points. Natural Area uses even-odd fill where the curve folds.
+ * Extreme projected paths can exceed the bounded mesh budget and return
+ * CUI_BRIDGE_CAPACITY from the step. Valid edits preserve the style.
  * Sources remain pickable by radius even when dots are hidden. The stroke
  * and fill themselves add no input targets. Edits are atomic and silent. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_connected_v1(cui_bridge_app *,
-                                                                  cui_bridge_node,
-                                                                  const cui_bridge_plot_connected_v1 *);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_connected_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_plot_connected_v1 *);
 
 /* Window-local data rectangle from the latest successful step. The gutters
  * are outside this rectangle. Returns INVALID_STATE before a matching paint

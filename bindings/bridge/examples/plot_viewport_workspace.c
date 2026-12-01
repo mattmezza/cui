@@ -126,7 +126,7 @@ static void click(workspace *view, cui_bridge_node node) {
 int main(int argc, char **argv) {
     const char *font = NULL;
     enum { DOTS, BARS, LINE, AREA } mark = DOTS;
-    bool categorical = false;
+    bool categorical = false, natural = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--categories") && !categorical)
             categorical = true;
@@ -136,13 +136,21 @@ int main(int argc, char **argv) {
             mark = LINE;
         else if (!strcmp(argv[i], "--area") && mark == DOTS)
             mark = AREA;
+        else if (!strcmp(argv[i], "--natural") && !natural)
+            natural = true;
         else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
             font = argv[++i];
         else {
-            fprintf(stderr, "Usage: %s [--categories] [--bars|--line|--area] [--native FONT_PATH]\n",
+            fprintf(stderr,
+                    "Usage: %s [--categories] [--bars|--line|--area] [--natural] [--native "
+                    "FONT_PATH]\n",
                     argv[0]);
             return EXIT_FAILURE;
         }
+    }
+    if (natural && mark != LINE && mark != AREA) {
+        fputs("--natural requires --line or --area\n", stderr);
+        return EXIT_FAILURE;
     }
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -218,7 +226,7 @@ int main(int argc, char **argv) {
         const cui_bridge_plot_connected_v1 connected = {
             .struct_size = sizeof connected,
             .schema_version = 1,
-            .curve = CUI_PLOT_CURVE_LINEAR,
+            .curve = natural ? CUI_PLOT_CURVE_NATURAL : CUI_PLOT_CURVE_LINEAR,
             .area = mark == AREA,
             .baseline = 0,
             .show_dots = true,

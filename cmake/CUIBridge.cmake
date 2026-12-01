@@ -113,6 +113,7 @@ add_test(NAME bridge_plot_categories_example COMMAND bridge_plot_viewport_exampl
 add_test(NAME bridge_plot_bars_example COMMAND bridge_plot_viewport_example --categories --bars)
 add_test(NAME bridge_plot_line_example COMMAND bridge_plot_viewport_example --line)
 add_test(NAME bridge_plot_area_example COMMAND bridge_plot_viewport_example --categories --area)
+add_test(NAME bridge_plot_natural_example COMMAND bridge_plot_viewport_example --categories --area --natural)
 add_executable(test_bridge_scrollbar_style ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_scrollbar_style.c)
 target_link_libraries(test_bridge_scrollbar_style PRIVATE cui_software)
 cui_warnings(test_bridge_scrollbar_style)

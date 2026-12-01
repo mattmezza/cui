@@ -221,6 +221,10 @@ typedef struct {
     cui_bridge_plot_connected_v1 style;
     cui_mesh_vertex *vertices;
     size_t vertex_capacity;
+    cui_plot_path_command *flat_path;
+    size_t flat_capacity;
+    cui_mesh_vertex *fold_fill;
+    size_t fold_capacity;
 } bridge_plot_connected_owned;
 
 struct bridge_plot_viewport_owned {
@@ -244,6 +248,8 @@ struct bridge_plot_viewport_owned {
 static void bridge_plot_free_connected(bridge_plot_connected_owned *connected) {
     if (connected) {
         free(connected->vertices);
+        free(connected->flat_path);
+        free(connected->fold_fill);
         free(connected);
     }
 }
@@ -6695,7 +6701,7 @@ cui_bridge_status cui_bridge_plot_set_connected_v1(cui_bridge_app *app, cui_brid
     bridge_plot_viewport_owned *owned = node->plot_viewport;
     if (style) {
         if (style->struct_size != sizeof *style || style->schema_version != 1 ||
-            (style->curve != CUI_PLOT_CURVE_LINEAR && style->curve != CUI_PLOT_CURVE_STEP_AFTER) ||
+            (style->curve < CUI_PLOT_CURVE_LINEAR || style->curve > CUI_PLOT_CURVE_STEP_AFTER) ||
             !isfinite(style->stroke_width) || style->stroke_width < 0 || style->stroke_width > 64)
             return CUI_BRIDGE_INVALID_ARGUMENT;
         if (style->area &&
@@ -16801,36 +16807,45 @@ static void bridge_plot_mesh_quad(cui_mesh_vertex **cursor, cui_plot_point a, cu
     *cursor += 6;
 }
 
-static void bridge_plot_area_strip(cui_mesh_vertex **out, cui_plot_line edge, double height,
-                                   double baseline) {
-    cui_plot_point a = {edge.start.x, fmax(0, fmin(height, edge.start.y))};
-    cui_plot_point b = {edge.end.x, fmax(0, fmin(height, edge.end.y))};
-    if (a.x != b.x && (a.y != baseline || b.y != baseline))
-        bridge_plot_mesh_quad(out, a, b, (cui_plot_point){b.x, baseline},
-                              (cui_plot_point){a.x, baseline});
+static size_t bridge_plot_area_segments(cui_plot_line edge, cui_size size, double baseline,
+                                        cui_plot_line strips[4]) {
+    if (edge.start.x == edge.end.x)
+        return 0;
+    if (edge.start.y == edge.end.y) {
+        /* A flat edge may lie exactly on a boundary shared by two bands. */
+        const cui_plot_rect x_clip = {0, -DBL_MAX, size.width, DBL_MAX};
+        if (cui_plot_clip_line(edge, x_clip, &strips[0]) != CUI_PLOT_OK)
+            return 0;
+        const double y = fmax(0, fmin(size.height, edge.start.y));
+        strips[0].start.y = strips[0].end.y = y;
+        return strips[0].start.x != strips[0].end.x;
+    }
+    /* Split where the top intersects a viewport edge or the baseline. */
+    const double cuts[] = {-DBL_MAX, 0, baseline, size.height, DBL_MAX};
+    size_t count = 0;
+    for (size_t i = 1; i < sizeof cuts / sizeof cuts[0]; ++i) {
+        if (cuts[i - 1] == cuts[i])
+            continue;
+        const cui_plot_rect band = {0, cuts[i - 1], size.width, cuts[i]};
+        cui_plot_line strip;
+        if (cui_plot_clip_line(edge, band, &strip) == CUI_PLOT_OK && strip.start.x != strip.end.x) {
+            strip.start.y = fmax(0, fmin(size.height, strip.start.y));
+            strip.end.y = fmax(0, fmin(size.height, strip.end.y));
+            strips[count++] = strip;
+        }
+    }
+    return count;
 }
 
 static void bridge_plot_area_edge(cui_mesh_vertex **out, cui_plot_line edge, cui_size size,
                                   double baseline) {
-    if (edge.start.x == edge.end.x)
-        return;
-    if (edge.start.y == edge.end.y) {
-        /* A flat edge may lie exactly on a boundary shared by two bands. */
-        cui_plot_rect x_clip = {0, -DBL_MAX, size.width, DBL_MAX};
-        if (cui_plot_clip_line(edge, x_clip, &edge) == CUI_PLOT_OK)
-            bridge_plot_area_strip(out, edge, size.height, baseline);
-        return;
-    }
-    /* A strip bends where the top intersects a viewport edge. Splitting at
-     * the baseline also keeps the two triangles from folding over. */
-    const double cuts[] = {-DBL_MAX, 0, baseline, size.height, DBL_MAX};
-    for (size_t i = 1; i < sizeof cuts / sizeof cuts[0]; ++i) {
-        if (cuts[i - 1] == cuts[i])
-            continue;
-        cui_plot_rect band = {0, cuts[i - 1], size.width, cuts[i]};
-        cui_plot_line strip;
-        if (cui_plot_clip_line(edge, band, &strip) == CUI_PLOT_OK)
-            bridge_plot_area_strip(out, strip, size.height, baseline);
+    cui_plot_line strips[4];
+    const size_t count = bridge_plot_area_segments(edge, size, baseline, strips);
+    for (size_t i = 0; i < count; ++i) {
+        const cui_plot_point a = strips[i].start, b = strips[i].end;
+        if (a.y != baseline || b.y != baseline)
+            bridge_plot_mesh_quad(out, a, b, (cui_plot_point){b.x, baseline},
+                                  (cui_plot_point){a.x, baseline});
     }
 }
 
@@ -16895,7 +16910,9 @@ static bool bridge_plot_mesh(cui_context *ui, cui_id id, cui_size size, cui_colo
         return true;
     cui_background_color linear = cui_background_color_from_srgba8(color);
     const cui_mesh_paint paint = {
-        .vertices = first, .vertex_count = (size_t)(end - first), .scale = 1,
+        .vertices = first,
+        .vertex_count = (size_t)(end - first),
+        .scale = 1,
         .color = {linear.r * linear.a, linear.g * linear.a, linear.b * linear.a, linear.a},
     };
     /* Use the data origin and keep the mesh out of the parent flow. */
@@ -16904,6 +16921,302 @@ static bool bridge_plot_mesh(cui_context *ui, cui_id id, cui_size size, cui_colo
                              (cui_box){.fixed_width = true, .fixed_height = true});
     cui_end_box(ui);
     return ok;
+}
+
+enum {
+    BRIDGE_PLOT_FLAT_LIMIT = 8192,
+    BRIDGE_PLOT_FOLD_LIMIT = 65536,
+    BRIDGE_PLOT_FOLD_WORK = 1048576,
+};
+
+static cui_plot_result bridge_plot_grow(cui_bridge_app *app, void **buffer, size_t *capacity,
+                                        size_t needed, size_t stride, size_t limit) {
+    if (needed > limit)
+        return CUI_PLOT_CAPACITY;
+    if (needed <= *capacity)
+        return CUI_PLOT_OK;
+    size_t next = *capacity ? *capacity * 2 : 32;
+    if (next < needed)
+        next = needed;
+    if (next > limit)
+        next = limit;
+    void *grown = realloc(*buffer, next * stride);
+    if (!grown) {
+        app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+        return CUI_PLOT_CAPACITY;
+    }
+    *buffer = grown;
+    *capacity = next;
+    return CUI_PLOT_OK;
+}
+
+typedef struct {
+    cui_bridge_app *app;
+    bridge_plot_connected_owned *owned;
+    cui_plot_rect clip;
+    size_t count;
+} bridge_plot_flat_path;
+
+static cui_plot_result bridge_plot_flat_append(bridge_plot_flat_path *path, cui_plot_path_kind kind,
+                                               cui_plot_point point) {
+    void *storage = path->owned->flat_path;
+    cui_plot_result result =
+        bridge_plot_grow(path->app, &storage, &path->owned->flat_capacity, path->count + 1,
+                         sizeof *path->owned->flat_path, BRIDGE_PLOT_FLAT_LIMIT);
+    if (result != CUI_PLOT_OK)
+        return result;
+    path->owned->flat_path = storage;
+    path->owned->flat_path[path->count++] = (cui_plot_path_command){.kind = kind, .point = point};
+    return CUI_PLOT_OK;
+}
+
+static cui_plot_point bridge_plot_midpoint(cui_plot_point a, cui_plot_point b) {
+    return (cui_plot_point){a.x / 2 + b.x / 2, a.y / 2 + b.y / 2};
+}
+
+static bool bridge_plot_curve_outside(cui_plot_rect clip, cui_plot_point a, cui_plot_point b,
+                                      cui_plot_point c, cui_plot_point d) {
+    return (a.x < clip.x_min && b.x < clip.x_min && c.x < clip.x_min && d.x < clip.x_min) ||
+           (a.x > clip.x_max && b.x > clip.x_max && c.x > clip.x_max && d.x > clip.x_max) ||
+           (a.y < clip.y_min && b.y < clip.y_min && c.y < clip.y_min && d.y < clip.y_min) ||
+           (a.y > clip.y_max && b.y > clip.y_max && c.y > clip.y_max && d.y > clip.y_max);
+}
+
+static double bridge_plot_chord_distance(cui_plot_point point, cui_plot_point start,
+                                         cui_plot_point end, cui_plot_point direction,
+                                         double length) {
+    const double x = point.x - start.x, y = point.y - start.y;
+    const double along = x * direction.x + y * direction.y;
+    if (along <= 0)
+        return hypot(x, y);
+    if (along >= length)
+        return hypot(point.x - end.x, point.y - end.y);
+    return fabs(x * direction.y - y * direction.x);
+}
+
+static bool bridge_plot_curve_flat(cui_plot_point a, cui_plot_point b, cui_plot_point c,
+                                   cui_plot_point d) {
+    /* The convex hull of controls bounds the curve's distance to the chord.
+     * Normalize direction without squaring a potentially huge projected span. */
+    const double dx = d.x - a.x, dy = d.y - a.y;
+    const double length = hypot(dx, dy), tolerance = .125;
+    if (length == 0)
+        return hypot(b.x - a.x, b.y - a.y) <= tolerance && hypot(c.x - a.x, c.y - a.y) <= tolerance;
+    if (!isfinite(length))
+        return false;
+    const cui_plot_point direction = {dx / length, dy / length};
+    return bridge_plot_chord_distance(b, a, d, direction, length) <= tolerance &&
+           bridge_plot_chord_distance(c, a, d, direction, length) <= tolerance;
+}
+
+static cui_plot_result bridge_plot_flatten_curve(bridge_plot_flat_path *path, cui_plot_point a,
+                                                 cui_plot_point b, cui_plot_point c,
+                                                 cui_plot_point d, unsigned depth) {
+    /* Outside a single clip half-plane the chord has the same visible stroke
+     * and contributes the same winding inside the Area viewport. */
+    if (bridge_plot_curve_outside(path->clip, a, b, c, d) || bridge_plot_curve_flat(a, b, c, d))
+        return bridge_plot_flat_append(path, CUI_PLOT_PATH_LINE, d);
+    if (depth == 48)
+        return CUI_PLOT_CAPACITY;
+    const cui_plot_point ab = bridge_plot_midpoint(a, b), bc = bridge_plot_midpoint(b, c);
+    const cui_plot_point cd = bridge_plot_midpoint(c, d);
+    const cui_plot_point left = bridge_plot_midpoint(ab, bc), right = bridge_plot_midpoint(bc, cd);
+    const cui_plot_point mid = bridge_plot_midpoint(left, right);
+    cui_plot_result result = bridge_plot_flatten_curve(path, a, ab, left, mid, depth + 1);
+    return result == CUI_PLOT_OK ? bridge_plot_flatten_curve(path, mid, right, cd, d, depth + 1)
+                                 : result;
+}
+
+static bool bridge_plot_area_folds(const cui_plot_path_command *path, size_t count, double width) {
+    bool increasing = false, decreasing = false;
+    double previous = fmax(0, fmin(width, path[0].point.x));
+    for (size_t i = 1; i < count; ++i) {
+        const double x = fmax(0, fmin(width, path[i].point.x));
+        increasing |= x > previous;
+        decreasing |= x < previous;
+        if (increasing && decreasing)
+            return true;
+        previous = x;
+    }
+    return false;
+}
+
+static size_t bridge_plot_fold_edges(const cui_plot_path_command *path, size_t count, cui_size size,
+                                     double baseline, cui_plot_line *edges) {
+    size_t used = 0, first = 0;
+    for (size_t i = 1; i <= count; ++i) {
+        if (i == count || path[i].kind == CUI_PLOT_PATH_MOVE) {
+            /* The vertical closing edges have no width in the sweep. */
+            const cui_plot_line bottom = {{path[first].point.x, baseline},
+                                          {path[i - 1].point.x, baseline}};
+            used += bridge_plot_area_segments(bottom, size, baseline, edges + used);
+            first = i;
+        } else {
+            const cui_plot_line top = {path[i - 1].point, path[i].point};
+            used += bridge_plot_area_segments(top, size, baseline, edges + used);
+        }
+    }
+    for (size_t i = 0; i < used; ++i) {
+        if (edges[i].start.x > edges[i].end.x)
+            edges[i] = (cui_plot_line){edges[i].end, edges[i].start};
+    }
+    return used;
+}
+
+static int bridge_plot_compare_edge_x(const void *first, const void *second) {
+    const cui_plot_line *a = first, *b = second;
+    return (a->start.x > b->start.x) - (a->start.x < b->start.x);
+}
+
+static int bridge_plot_compare_x(const void *first, const void *second) {
+    const double a = *(const double *)first, b = *(const double *)second;
+    return (a > b) - (a < b);
+}
+
+static double bridge_plot_edge_y(cui_plot_line edge, double x) {
+    const double t = (x - edge.start.x) / (edge.end.x - edge.start.x);
+    return (1 - t) * edge.start.y + t * edge.end.y;
+}
+
+static bool bridge_plot_crossing_x(cui_plot_line a, cui_plot_line b, double *out) {
+    const double lo = b.start.x, hi = fmin(a.end.x, b.end.x);
+    const double d0 = bridge_plot_edge_y(a, lo) - b.start.y;
+    const double d1 = bridge_plot_edge_y(a, hi) - bridge_plot_edge_y(b, hi);
+    if (!((d0 < 0 && d1 > 0) || (d0 > 0 && d1 < 0)))
+        return false;
+    *out = lo + (hi - lo) * (d0 / (d0 - d1));
+    return *out > lo && *out < hi;
+}
+
+static cui_plot_result bridge_plot_fold_events(cui_bridge_app *app, const cui_plot_line *edges,
+                                               size_t count, void **storage, size_t *used,
+                                               size_t *work) {
+    size_t capacity = 0;
+    cui_plot_result result = bridge_plot_grow(app, storage, &capacity, count * 2, sizeof(double),
+                                              BRIDGE_PLOT_FOLD_LIMIT);
+    if (result != CUI_PLOT_OK)
+        return result;
+    double *xs = *storage;
+    for (size_t i = 0; i < count; ++i) {
+        xs[2 * i] = edges[i].start.x;
+        xs[2 * i + 1] = edges[i].end.x;
+    }
+    *used = count * 2;
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t j = i + 1; j < count && edges[j].start.x < edges[i].end.x; ++j) {
+            if (!*work)
+                return CUI_PLOT_CAPACITY;
+            --*work;
+            double x;
+            if (!bridge_plot_crossing_x(edges[i], edges[j], &x))
+                continue;
+            result = bridge_plot_grow(app, storage, &capacity, *used + 1, sizeof(double),
+                                      BRIDGE_PLOT_FOLD_LIMIT);
+            if (result != CUI_PLOT_OK)
+                return result;
+            xs = *storage;
+            xs[(*used)++] = x;
+        }
+    }
+    qsort(xs, *used, sizeof *xs, bridge_plot_compare_x);
+    return CUI_PLOT_OK;
+}
+
+static cui_plot_result bridge_plot_sweep_fold(cui_bridge_app *app,
+                                              bridge_plot_connected_owned *owned,
+                                              const cui_plot_line *edges, size_t edge_count,
+                                              const double *xs, size_t count, cui_plot_line *active,
+                                              size_t *used, size_t work) {
+    size_t next = 0, active_count = 0;
+    for (size_t i = 1; i < count; ++i) {
+        const double lo = xs[i - 1], hi = xs[i];
+        if (lo == hi)
+            continue;
+        size_t kept = 0;
+        for (size_t j = 0; j < active_count; ++j)
+            if (active[j].end.x > lo)
+                active[kept++] = active[j];
+        active_count = kept;
+        for (; next < edge_count && edges[next].start.x <= lo; ++next)
+            if (edges[next].end.x > lo)
+                active[active_count++] = edges[next];
+        if (active_count < 2)
+            continue;
+        if (work < active_count)
+            return CUI_PLOT_CAPACITY;
+        work -= active_count;
+        const double mid = lo + (hi - lo) / 2;
+        for (size_t j = 1; j < active_count; ++j) {
+            const cui_plot_line edge = active[j];
+            const double y = bridge_plot_edge_y(edge, mid);
+            size_t k = j;
+            while (k && bridge_plot_edge_y(active[k - 1], mid) > y) {
+                if (!work)
+                    return CUI_PLOT_CAPACITY;
+                --work;
+                active[k] = active[k - 1];
+                --k;
+            }
+            active[k] = edge;
+        }
+        /* Every edge toggles parity, so adjacent pairs bound filled strips.
+         * Splitting at crossings keeps pairs ordered throughout each slab. */
+        for (size_t j = 0; j + 1 < active_count; j += 2) {
+            const cui_plot_line a = active[j], b = active[j + 1];
+            if (bridge_plot_edge_y(a, mid) == bridge_plot_edge_y(b, mid))
+                continue;
+            void *storage = owned->fold_fill;
+            cui_plot_result result =
+                bridge_plot_grow(app, &storage, &owned->fold_capacity, *used + 6,
+                                 sizeof *owned->fold_fill, BRIDGE_PLOT_FOLD_LIMIT);
+            if (result != CUI_PLOT_OK)
+                return result;
+            owned->fold_fill = storage;
+            cui_mesh_vertex *out = owned->fold_fill + *used;
+            bridge_plot_mesh_quad(&out, (cui_plot_point){lo, bridge_plot_edge_y(a, lo)},
+                                  (cui_plot_point){hi, bridge_plot_edge_y(a, hi)},
+                                  (cui_plot_point){hi, bridge_plot_edge_y(b, hi)},
+                                  (cui_plot_point){lo, bridge_plot_edge_y(b, lo)});
+            *used += 6;
+        }
+    }
+    return CUI_PLOT_OK;
+}
+
+static cui_plot_result bridge_plot_fold_fill(cui_bridge_app *app,
+                                             bridge_plot_connected_owned *owned,
+                                             const cui_plot_path_command *path, size_t count,
+                                             cui_size size, double baseline, size_t *used) {
+    /* At most four clipped edges per flat edge or closing baseline. */
+    cui_plot_line *edges = malloc(4 * count * sizeof *edges);
+    if (!edges) {
+        app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+        return CUI_PLOT_CAPACITY;
+    }
+    size_t edge_count = bridge_plot_fold_edges(path, count, size, baseline, edges);
+    if (edge_count < 2) {
+        free(edges);
+        return CUI_PLOT_OK;
+    }
+    qsort(edges, edge_count, sizeof *edges, bridge_plot_compare_edge_x);
+    void *storage = NULL;
+    size_t event_count = 0, work = BRIDGE_PLOT_FOLD_WORK;
+    cui_plot_result result =
+        bridge_plot_fold_events(app, edges, edge_count, &storage, &event_count, &work);
+    if (result == CUI_PLOT_OK) {
+        cui_plot_line *active = malloc(edge_count * sizeof *active);
+        if (active) {
+            result = bridge_plot_sweep_fold(app, owned, edges, edge_count, storage, event_count,
+                                            active, used, work);
+            free(active);
+        } else {
+            app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+            result = CUI_PLOT_CAPACITY;
+        }
+    }
+    free(storage);
+    free(edges);
+    return result;
 }
 
 static cui_plot_result bridge_plot_paint_connected(cui_bridge_app *app,
@@ -16919,23 +17232,41 @@ static cui_plot_result bridge_plot_paint_connected(cui_bridge_app *app,
         const cui_plot_sample point = node->plot_samples[i];
         cui_plot_sample *sample = &samples[i];
         *sample = (cui_plot_sample){0};
-        sample->defined =
-            bridge_plot_project_axis(&projection->x, projection->x_categories, point.x, false,
-                                     &sample->x) &&
-            bridge_plot_project_axis(&projection->y, projection->y_categories, point.y1, false,
-                                     &sample->y1);
+        sample->defined = bridge_plot_project_axis(&projection->x, projection->x_categories,
+                                                   point.x, false, &sample->x) &&
+                          bridge_plot_project_axis(&projection->y, projection->y_categories,
+                                                   point.y1, false, &sample->y1);
     }
-    cui_plot_path_command path[2 * BRIDGE_PLOT_POINT_LIMIT];
+    cui_plot_path_command commands[2 * BRIDGE_PLOT_POINT_LIMIT];
+    const cui_plot_path_command *path = commands;
     size_t path_count;
     cui_plot_result result =
-        cui_plot_path(samples, node->plot_count, style.curve, CUI_PLOT_GAPS_SPLIT, false, path,
-                      sizeof path / sizeof path[0], &path_count);
+        cui_plot_path(samples, node->plot_count, style.curve, CUI_PLOT_GAPS_SPLIT, false, commands,
+                      sizeof commands / sizeof commands[0], &path_count);
     if (result != CUI_PLOT_OK || path_count < 2)
         return result;
 
+    const double width = style.stroke_width > 0 ? style.stroke_width : 2;
+    const cui_plot_rect clip = {-width, -width, size.width + width, size.height + width};
+    if (style.curve == CUI_PLOT_CURVE_NATURAL) {
+        bridge_plot_flat_path flat = {.app = app, .owned = connected, .clip = clip};
+        for (size_t i = 0; i < path_count; ++i) {
+            const cui_plot_path_command cmd = path[i];
+            result = cmd.kind == CUI_PLOT_PATH_CUBIC
+                         ? bridge_plot_flatten_curve(&flat, path[i - 1].point, cmd.control1,
+                                                     cmd.control2, cmd.point, 0)
+                         : bridge_plot_flat_append(&flat, cmd.kind, cmd.point);
+            if (result != CUI_PLOT_OK)
+                return result;
+        }
+        path = connected->flat_path;
+        path_count = flat.count;
+    }
+    const bool folds = style.area && style.curve == CUI_PLOT_CURVE_NATURAL &&
+                       bridge_plot_area_folds(path, path_count, size.width);
     /* Each path edge emits at most one stroke quad and four area quads. */
     const size_t stroke_capacity = (path_count - 1) * 6;
-    const size_t needed = stroke_capacity * (style.area ? 5 : 1);
+    const size_t needed = stroke_capacity * (style.area && !folds ? 5 : 1);
     if (connected->vertex_capacity < needed) {
         cui_mesh_vertex *vertices = realloc(connected->vertices, needed * sizeof *vertices);
         if (!vertices) {
@@ -16954,8 +17285,6 @@ static cui_plot_result bridge_plot_paint_connected(cui_bridge_app *app,
         if (cui_plot_map(&y, style.baseline, &baseline) != CUI_PLOT_OK)
             return CUI_PLOT_INVALID;
     }
-    const double width = style.stroke_width > 0 ? style.stroke_width : 2;
-    const cui_plot_rect clip = {-width, -width, size.width + width, size.height + width};
     bridge_plot_stroke_edge stroke = {0};
     for (size_t i = 1; i < path_count; ++i) {
         if (path[i].kind == CUI_PLOT_PATH_MOVE) {
@@ -16966,17 +17295,27 @@ static cui_plot_result bridge_plot_paint_connected(cui_bridge_app *app,
         }
         cui_plot_line edge = {path[i - 1].point, path[i].point};
         bridge_plot_stroke_append(&stroke_end, &stroke, edge, clip, width / 2);
-        if (style.area)
+        if (style.area && !folds)
             bridge_plot_area_edge(&fill_end, edge, size, baseline);
     }
     if (stroke.pending)
         bridge_plot_stroke_emit(&stroke_end, stroke, stroke.normal);
+    if (folds) {
+        size_t used = 0;
+        result = bridge_plot_fold_fill(app, connected, path, path_count, size, baseline, &used);
+        if (result != CUI_PLOT_OK)
+            return result;
+        if (used) {
+            fill_start = connected->fold_fill;
+            fill_end = fill_start + used;
+        }
+    }
     const cui_color color = style.stroke.a ? style.stroke : app->theme.chart_2;
     cui_color fill = style.fill.a ? style.fill : color;
     if (!style.fill.a)
         fill.a = (uint8_t)(fill.a / 4u);
-    if (!bridge_plot_mesh(app->ui, node->id ^ UINT64_C(0xed861234dab15c5e), size, fill,
-                          fill_start, fill_end) ||
+    if (!bridge_plot_mesh(app->ui, node->id ^ UINT64_C(0xed861234dab15c5e), size, fill, fill_start,
+                          fill_end) ||
         !bridge_plot_mesh(app->ui, node->id ^ UINT64_C(0x2e921b97dad2543d), size, color,
                           stroke_start, stroke_end))
         return cui_last_error(app->ui) == CUI_ERROR_CAPACITY ? CUI_PLOT_CAPACITY : CUI_PLOT_INVALID;

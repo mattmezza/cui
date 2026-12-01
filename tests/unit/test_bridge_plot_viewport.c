@@ -1690,14 +1690,18 @@ static void test_connected_line(void) {
     cui_bridge_node plot = create_plot(app, root);
     const cui_color red = {255, 0, 0, 255};
     cui_bridge_plot_connected_v1 style = {
-        .struct_size = sizeof style, .schema_version = 1, .stroke = red, .stroke_width = 4,
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .stroke = red,
+        .stroke_width = 4,
     };
     assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_INVALID_STATE);
     cui_bridge_plot_viewport_v1 config = configuration();
     config.navigation.zoom_y = false;
     assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
     const cui_bridge_plot_axes_v1 axes = {
-        .struct_size = sizeof axes, .schema_version = 1,
+        .struct_size = sizeof axes,
+        .schema_version = 1,
         .y_flags = CUI_BRIDGE_PLOT_AXIS_LABELS_V1,
     };
     assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
@@ -1761,8 +1765,12 @@ static void test_connected_area(void) {
     const cui_color surface = app->theme.surface;
     cui_bridge_plot_viewport_v1 config = configuration();
     const cui_bridge_plot_connected_v1 style = {
-        .struct_size = sizeof style, .schema_version = 1, .area = true, .baseline = 25,
-        .stroke = red, .fill = blue,
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .area = true,
+        .baseline = 25,
+        .stroke = red,
+        .fill = blue,
     };
     const cui_bridge_plot_point samples[] = {{-50, 100}, {50, 25}, {150, -50}};
     assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
@@ -1823,7 +1831,8 @@ static void test_connected_area(void) {
     cui_bridge_plot_connected_v1 invalid = stepped;
     invalid.baseline = 0;
     assert(cui_bridge_plot_set_connected_v1(app, plot, &invalid) == CUI_BRIDGE_OK);
-    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
     assert(scales(app, plot).x.domain_max == 2);
     assert(cui_bridge_plot_set_connected_v1(app, plot, &stepped) == CUI_BRIDGE_OK);
 
@@ -1841,6 +1850,133 @@ static void test_connected_area(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_connected_natural_line(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const cui_color red = {255, 0, 0, 255};
+    const cui_color surface = app->theme.surface;
+    cui_bridge_plot_viewport_v1 config = configuration();
+    config.navigation.zoom_y = false;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point samples[] = {{0, 0}, {25, 40}, {75, 40}, {100, 0}};
+    assert(cui_bridge_plot_set_points(app, plot, samples, 4) == CUI_BRIDGE_OK);
+    cui_bridge_plot_connected_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .stroke_width = 4,
+        .stroke = red,
+    };
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 4) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect area = data_bounds(app, plot);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 100, 20), red));
+    assert(same_plot_rgb(plot_pixel(area, 100, 10), surface));
+
+    style.curve = CUI_PLOT_CURVE_NATURAL;
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 100, 10), red));
+    assert(same_plot_rgb(plot_pixel(area, 100, 20), surface));
+    assert(!has_dot(area, 50, 20));
+    tap(app, area, 100, 10, CUI_POINTER_TOUCH, 42);
+    step(app); /* An interpolated point has no source record. */
+    tap(app, area, 50, 20, CUI_POINTER_TOUCH, 42);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 1, 25, 40, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    assert(!app->event_count);
+
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, 0, 0, 4, (cui_plot_point){.5, .5}) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 0, 11), red));
+    assert(same_plot_rgb(plot_pixel(area, 100, 10), red));
+    assert(same_plot_rgb(plot_pixel(area, 199, 11), red));
+    assert(!same_plot_rgb(plot_pixel(area, 200, 11), red));
+
+    const cui_bridge_plot_point wide[] = {{-16384, 25}, {16384, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, wide, 2) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 0, 50), red));
+    assert(same_plot_rgb(plot_pixel(area, 199, 50), red));
+
+    /* A near-horizontal projected chord needs no subdivisions even when
+     * the two finite endpoints fall many orders of magnitude outside. */
+    config.x.maximum = 1e-40;
+    const cui_bridge_plot_point diagonal[] = {{-1, 10}, {1, 40}};
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_points(app, plot, diagonal, 2) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 0, 50), red));
+    assert(same_plot_rgb(plot_pixel(area, 199, 50), red));
+    cui_bridge_destroy(app);
+}
+
+static void test_connected_natural_fold(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const cui_color surface = app->theme.surface;
+    cui_bridge_plot_viewport_v1 config = configuration();
+    config.navigation.zoom_y = false;
+    const cui_bridge_plot_connected_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .curve = CUI_PLOT_CURVE_NATURAL,
+        .area = true,
+        .baseline = 25,
+        .stroke_width = .5f,
+        .fill = {0, 0, 255, 128},
+        .stroke = {255, 0, 0, 255},
+    };
+    const cui_bridge_plot_point samples[] = {{0, 10}, {49, 10}, {50, 40}, {100, 40}};
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_points(app, plot, samples, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect area = data_bounds(app, plot);
+    render_plot_pixels();
+    const cui_color blended = plot_pixel(area, 40, 65);
+    assert(!same_plot_rgb(blended, surface) && !same_plot_rgb(blended, style.fill));
+    assert(same_plot_rgb(plot_pixel(area, 160, 35), blended));
+
+    /* At x=97.5 the folded curve crosses y≈22, 45, 80. The baseline
+     * closes at 50. Fill only between paired crossings, once each. */
+    assert(same_plot_rgb(plot_pixel(area, 97, 30), blended));
+    assert(same_plot_rgb(plot_pixel(area, 97, 47), surface));
+    assert(same_plot_rgb(plot_pixel(area, 97, 65), blended));
+    assert(same_plot_rgb(plot_pixel(area, 97, 90), surface));
+    /* At x=101.5 the middle crossing has moved below the baseline. */
+    assert(same_plot_rgb(plot_pixel(area, 101, 35), blended));
+    assert(same_plot_rgb(plot_pixel(area, 101, 54), surface));
+    assert(same_plot_rgb(plot_pixel(area, 101, 68), blended));
+
+    config.x.reversed = true;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 102, 30), blended));
+    assert(same_plot_rgb(plot_pixel(area, 102, 47), surface));
+    assert(same_plot_rgb(plot_pixel(area, 102, 65), blended));
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, 0, 0, 8, (cui_plot_point){.5, .5}) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 119, 30), blended));
+    assert(same_plot_rgb(plot_pixel(area, 119, 47), surface));
+    assert(same_plot_rgb(plot_pixel(area, 119, 65), blended));
+    assert(same_plot_rgb(plot_pixel(area, 0, 35), blended));
+    assert(same_plot_rgb(plot_pixel(area, 199, 65), blended));
+    assert(!same_plot_rgb(plot_pixel(area, 200, 65), blended));
+    cui_bridge_destroy(app);
+}
+
 static void test_connected_missing_segments(void) {
     cui_bridge_node root;
     cui_bridge_app *app = create(&root, 0);
@@ -1851,15 +1987,26 @@ static void test_connected_missing_segments(void) {
     config.y.minimum = 1;
     config.y.maximum = 100;
     assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
-    const cui_bridge_plot_connected_v1 style = {
-        .struct_size = sizeof style, .schema_version = 1,
-        .area = true, .baseline = 1, .stroke = red,
+    cui_bridge_plot_connected_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .area = true,
+        .baseline = 1,
+        .stroke = red,
     };
     const cui_bridge_plot_point samples[] = {{10, 10}, {30, 10}, {50, 0}, {70, 10}, {90, 10}};
     assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_OK);
     assert(cui_bridge_plot_set_points(app, plot, samples, 5) == CUI_BRIDGE_OK);
     step(app);
     const cui_bridge_rect area = data_bounds(app, plot);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 40, 50), red));
+    assert(same_plot_rgb(plot_pixel(area, 160, 50), red));
+    assert(same_plot_rgb(plot_pixel(area, 100, 50), app->theme.surface));
+    assert(same_plot_rgb(plot_pixel(area, 100, 75), app->theme.surface));
+    style.curve = CUI_PLOT_CURVE_NATURAL;
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_OK);
+    step(app);
     render_plot_pixels();
     assert(same_plot_rgb(plot_pixel(area, 40, 50), red));
     assert(same_plot_rgb(plot_pixel(area, 160, 50), red));
@@ -1887,6 +2034,8 @@ int main(void) {
     test_bar_band_and_log_scales();
     test_connected_line();
     test_connected_area();
+    test_connected_natural_line();
+    test_connected_natural_fold();
     test_connected_missing_segments();
     test_current_hover();
     test_custom_hover_tooltip();

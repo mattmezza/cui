@@ -275,16 +275,21 @@ selection nor confirmation.
 
 ### Inherit size and foreground from the containing box
 
-Set `cui_set_text_defaults` on an ancestor to change Command's text size.
-Command sizes the search field, result rows and group headings during
-submission. The query caret, selection and hit testing use the same size
-as the painted text. Larger type also expands the empty viewport up to
-`max_height`. A custom row's measure callback receives the resolved font.
+Set `cui_set_text_defaults_v2` on an ancestor to share font family, weight,
+italic, monospace, letter spacing, size, line height and foreground.
+Command sizes its search field, result rows and group headings during
+submission. The search caret, selection and hit tests use the same font
+as the painted query and placeholder. Larger type also expands the empty
+viewport up to `max_height`. A positive line height applies to headings and
+results. Set it to zero for the font provider's natural line height. With only
+a size override, the original proportions still apply.
 
 The scoped foreground applies to query text and ordinary result labels.
 Selected and disabled results, headings, placeholders, empty messages, icons
-and keycaps keep their theme colors. Text uses a proportional line height.
-Spacing, icons and scrollbar dimensions keep their normal theme density.
+and keycaps keep their theme colors. Spacing, icons and scrollbar dimensions
+keep their theme density. A custom row's measure callback receives the
+resolved font size and returns the full row height. Its content callback can
+read `cui_get_text_defaults_v2` to use the same family and style.
 
 <!-- command-text-defaults-example-begin -->
 ```c
@@ -292,9 +297,14 @@ Spacing, icons and scrollbar dimensions keep their normal theme density.
 
 bool draw_large_palette(cui_context *ui, cui_id palette_id, const cui_theme *theme,
                         cui_command_state *state, const cui_command_entry *items,
-                        size_t count) {
+                        size_t count, uint32_t family) {
     cui_begin_box(ui, 0, (cui_box){.width = -1});
-    bool styled = cui_set_text_defaults(ui, (cui_text_defaults){.font_size = 24});
+    bool styled = cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+        .font_size = 24, .line_height = 36,
+        .style = {.family = family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}
+    });
     cui_command_options options = cui_command_default();
     options.width = -1;
     bool submitted = styled && cui_command(ui, palette_id, theme, state, items, count, options);
@@ -304,10 +314,11 @@ bool draw_large_palette(cui_context *ui, cui_id palette_id, const cui_theme *the
 ```
 <!-- command-text-defaults-example-end -->
 
-Pick **Large text** in the gallery to see the query and rows resize together.
-In retained C place Command inside a Row or Column and use
-`cui_bridge_set_text_defaults_v1` on that container. The existing text
-defaults methods in the language builders call the same provider.
+Pick **Large serif text** in the gallery to see these settings on a palette.
+Use a family ID registered by your host. Nonzero letter spacing requires
+a capable font provider. For retained C, use `cui_bridge_set_text_defaults_v1`
+on a Row or Column for size and foreground. The existing text defaults
+methods in the language builders call the same provider.
 [Text defaults guide](TYPOGRAPHY.md#share-defaults-in-a-retained-ui)
 
 ## Style the frame and results

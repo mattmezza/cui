@@ -11984,10 +11984,10 @@
           "scope": "Immediate C checks a caller-owned generation before dispatch and again after an action runs. A retired owner suppresses its confirmation. Headless checks cover live and absent host actions, explicit item callbacks, repeated Enter, pointer and accessibility evidence, and a fresh owner. The WASM example closes its palette session after submission. Existing C timing and retained queues are preserved."
         },
         {
-          "name": "inherited font size and ordinary foreground in Command",
+          "name": "box-scoped typography in Command",
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "tests/unit/test_bridge_command_notifications.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#inherit-size-and-foreground-from-the-containing-box"],
-          "scope": "Immediate and retained C read the containing box's text defaults. Font size changes query and caret metrics, heading and result heights, and custom row measurement. Selected and disabled labels retain theme paint. The WASM gallery exercises larger text with pointer and touch activation. Independent line height, family, weight and full inherited styling remain open."
+          "scope": "Immediate C applies the box's font family, weight, style, size and line height to query geometry, headings, results and the empty message. Selected and disabled labels retain theme paint. Retained C supplies size and foreground. Headless C checks hit tests, exact line metrics and reset. The WASM gallery exercises the larger serif preset with pointer and touch activation."
         },
         {
           "name": "Command frame and result brushes and shadows",

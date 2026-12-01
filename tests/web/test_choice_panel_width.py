@@ -369,21 +369,26 @@ def command_scoped_text(audit, touch):
     audit.configure('command-large-text', True)
     if not touch:
         snippet = page.locator('#snippet').inner_text()
-        assert 'cui_set_text_defaults' in snippet
+        assert 'cui_set_text_defaults_v2' in snippet
         compile_usage(snippet)
     row = audit.target('Open file', 14)
     field = audit.target('Command palette', 6)['f']
     assert row['f'][3] == before[3] and row['f'][4] > before[4] * 1.35, (before, row)
     assert field[4] > input_before[4] * 1.35, (input_before, field)
-    font = page.evaluate('''() => {
-        const e=cuiGallery.exports,d=new TextDecoder();
-        return Array.from({length:e.gallery_count()},(_,i)=>i)
-            .filter(i=>e.gallery_command(i,0)===2 &&
-                d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
-                                       e.gallery_command_length(i)))==='Open file')
-            .map(i=>e.gallery_command(i,11));
+    typography = page.evaluate('''() => {
+        const e=cuiGallery.exports,d=new TextDecoder(),out={};
+        for(let i=0;i<e.gallery_count();i++){
+            if(e.gallery_command(i,0)!==2)continue;
+            const text=d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                                e.gallery_command_length(i)));
+            if(['Open file','Workspace','Type a command or search...'].includes(text))
+                out[text]=[e.gallery_command(i,11),e.gallery_command(i,4),
+                           e.gallery_command_family(i)>>>0,e.gallery_command(i,22)];
+        }
+        return out;
     }''')
-    assert font == [24], font
+    for part in ('Open file', 'Workspace', 'Type a command or search...'):
+        assert typography.get(part) == [24, 36, 2, 2], (part, typography)
     assert page.evaluate(stats) == confirms
     point = audit.point(row, rx=.75, ry=.86)
     if touch:

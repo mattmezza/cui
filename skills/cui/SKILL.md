@@ -703,7 +703,9 @@ the viewport. Growing single-line Input uses the current layout width. Set
 single-line Input inherits `cui_set_text_defaults_v2` for typography and
 foreground. Wrap it in a box to style its hit tests, caret and painted text
 together. Explicit component sizes keep their font size. See
-`docs/INPUT.md#use-the-boxs-typography`. Textarea
+`docs/INPUT.md#use-the-boxs-typography`. Command also inherits this scope
+for its query, headings, result rows and empty message. Custom row measure
+callbacks receive the resolved font size. See `docs/COMMAND.md`. Textarea
 rewraps in the same frame with an explicit width or with `width = -1` inside
 an unclipped column with a fixed or resolvable percentage width. Percentage
 widths can use the viewport or a fixed ancestor across nested columns and

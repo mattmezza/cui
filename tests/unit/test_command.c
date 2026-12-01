@@ -407,19 +407,20 @@ static const cui_semantic *semantic(cui_context *ui, cui_id id) {
     return NULL;
 }
 
-static void check_command_text(cui_draw_list draw_list, const char *label, float size,
-                               cui_color color) {
+static const cui_draw_command *check_command_text(cui_draw_list draw_list, const char *label,
+                                                  float size, cui_color color) {
     size_t length = strlen(label);
     for (size_t i = 0; i < draw_list.count; ++i) {
         const cui_draw_command *cmd = &draw_list.commands[i];
         if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == length &&
             !memcmp(cmd->text.data, label, length)) {
             assert(cmd->font_size == size && !memcmp(&cmd->color, &color, sizeof color));
-            return;
+            return cmd;
         }
     }
     fprintf(stderr, "Missing Command text: %s\n", label);
     assert(!"Missing Command text");
+    return NULL;
 }
 
 static float measure_command_font(float width, float font, void *user) {
@@ -431,10 +432,10 @@ static float measure_command_font(float width, float font, void *user) {
 static cui_draw_list draw_scoped_command(cui_context *ui, const cui_theme *theme,
                                          cui_command_state *state, const cui_command_entry *items,
                                          size_t count, cui_command_options options,
-                                         cui_text_defaults scope) {
+                                         cui_text_defaults_v2 scope) {
     assert(cui_begin_frame(ui, 500, 400, .016f));
     cui_begin_box(ui, 55, (cui_box){.width = 470});
-    assert(cui_set_text_defaults(ui, scope));
+    assert(cui_set_text_defaults_v2(ui, scope));
     assert(cui_command(ui, 42, theme, state, items, count, options));
     cui_end_box(ui);
     assert(cui_get_text_defaults(ui).font_size == 0);
@@ -476,13 +477,15 @@ static void test_inherited_text_defaults(void) {
     order_count = 0;
     cui_command_focus(ui, 42, options);
     cui_draw_list drawn =
-        draw_scoped_command(ui, &theme, &state, entries, 3, options, (cui_text_defaults){0});
+        draw_scoped_command(ui, &theme, &state, entries, 3, options, (cui_text_defaults_v2){0});
     check_command_text(drawn, "Second", 14, theme.popover_foreground);
     float normal_width = cui_bounds(ui, second).w;
     assert(cui_bounds(ui, query).h == 32 && rows[2].height == 28 && measured_font == 14);
 
     const cui_color ink = {26, 86, 164, 255};
-    cui_text_defaults scope = {.font_size = 28, .color = ink, .custom_color = true};
+    cui_text_defaults_v2 scope = {.fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR,
+                                  .font_size = 28,
+                                  .color = ink};
     drawn = draw_scoped_command(ui, &theme, &state, entries, 3, options, scope);
     check_command_text(drawn, "deploy", 28, ink);
     check_command_text(drawn, "First", 28, theme.accent_foreground);
@@ -533,6 +536,78 @@ static void test_inherited_text_defaults(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static cui_size command_measure_style(void *user, cui_str text, float font, cui_text_style style) {
+    (void)user;
+    return (cui_size){text.length * font * (style.family == 3 ? 1 : .5f),
+                      style.family == 3 ? 24 : 16};
+}
+
+static void test_inherited_font_style(void) {
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = command_measure_style});
+    char buffer[64] = "deploy";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_row rows[8];
+    cui_command_state state;
+    assert(ui && edit && cui_command_init(&state, rows, 8, edit));
+    const cui_theme theme = cui_theme_light();
+    cui_command_options options = cui_command_default();
+    options.filterable = false;
+    const cui_command_item item = {.label = cui_string("Open file")};
+    const cui_command_entry group = {.kind = CUI_COMMAND_GROUP,
+                                     .heading = cui_string("Workspace"),
+                                     .items = &item,
+                                     .item_count = 1};
+    cui_text_defaults_v2 scope = {.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                            CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_MONOSPACE |
+                                            CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                  .style = {.family = 3,
+                                            .weight = CUI_TEXT_WEIGHT_SEMIBOLD,
+                                            .italic = true,
+                                            .monospace = true},
+                                  .line_height = 35};
+    const cui_id query = cui_command_input_id(42);
+    cui_command_focus(ui, 42, options);
+    cui_draw_list draw_list = draw_scoped_command(ui, &theme, &state, &group, 1, options, scope);
+    const cui_draw_command *commands[] = {
+        check_command_text(draw_list, "deploy", 14, theme.text),
+        check_command_text(draw_list, "Workspace", 12, theme.muted),
+        check_command_text(draw_list, "Open file", 14, theme.accent_foreground)};
+    for (size_t i = 0; i < sizeof commands / sizeof commands[0]; ++i) {
+        assert(commands[i]->text_style.family == 3 &&
+               commands[i]->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD &&
+               commands[i]->text_style.italic && commands[i]->text_style.monospace);
+        assert(commands[i]->bounds.h == 35);
+    }
+    cui_rect viewport = cui_bounds(ui, cui_input_viewport_id(query));
+    assert(rows[0].height == 47 && rows[1].height == 47 && cui_bounds(ui, query).h == 47);
+    cui_event tap = {
+        .type = CUI_EVENT_POINTER_DOWN, .x = viewport.x + 28, .y = viewport.y + viewport.h / 2};
+    assert(cui_queue_event(ui, tap));
+    tap.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, tap));
+    (void)draw_scoped_command(ui, &theme, &state, &group, 1, options, scope);
+    assert(cui_edit_get_state(edit).cursor == 2);
+    cui_rect caret;
+    assert(cui_text_input_rect(ui, &caret) && caret.h == 35 && caret.x == tap.x);
+
+    /* Natural line height is measured with the scoped face and resets both
+     * the row envelopes and the query's IME geometry in the same frame. */
+    scope.line_height = 0;
+    (void)draw_scoped_command(ui, &theme, &state, &group, 1, options, scope);
+    assert(rows[0].height == 36 && rows[1].height == 36 && cui_bounds(ui, query).h == 36);
+    assert(cui_text_input_rect(ui, &caret) && caret.h == 24 && caret.x == tap.x);
+
+    options.filterable = true;
+    options.empty_message = cui_string("No matching action");
+    draw_list = draw_scoped_command(ui, &theme, &state, &group, 1, options, scope);
+    const cui_draw_command *empty =
+        check_command_text(draw_list, "No matching action", 14, theme.muted);
+    assert(!state.row_count && empty->text_style.family == 3 && empty->bounds.h == 24);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void test_panel_width(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     char buffer[32] = {0};
@@ -1646,6 +1721,7 @@ int main(void) {
     test_virtual_geometry();
     test_panel_width();
     test_inherited_text_defaults();
+    test_inherited_font_style();
     test_grow_panel_width();
     test_grow_custom_measure();
     test_responsive_panes_measure_current_width();

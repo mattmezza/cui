@@ -476,9 +476,14 @@ cui_form_private_input_group(cui_context *, cui_id, cui_id, cui_edit *, cui_inpu
 #ifndef CUI_INPUT_PRIVATE_H
 #define CUI_INPUT_PRIVATE_H
 
+typedef struct {
+    cui_input_metrics metrics;
+    cui_text_style style;
+} cui_input_query_presentation;
+
 cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
                                       cui_input_state *, cui_input_options,
-                                      const cui_input_metrics *);
+                                      const cui_input_query_presentation *);
 /* Prepare and reduce once, never paint. Actual behavior owner remains observable
  * during callbacks; local hit scratch does not escape the synchronous call. */
 cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,

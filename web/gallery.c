@@ -1146,14 +1146,14 @@ static void gallery_workspace_result_content(cui_context *ctx, const cui_theme *
                     cui_command_index_equal(selection, (cui_command_index){1, 0});
     cui_color text = selected ? theme->accent_foreground : theme->popover_foreground;
     const float line = 1.25f * row->font;
+    const cui_text_style style = cui_get_text_defaults_v2(ctx).style;
     cui_begin_box(ctx, 0, (cui_box){.width = -1, .clip = true});
-    cui_text_line(ctx, cui_string("Switch workspace"), row->font, text, line, (cui_text_style){0});
+    cui_text_line(ctx, cui_string("Switch workspace"), row->font, text, line, style);
     cui_text_line(ctx,
                   cui_string(row->compact ? "Move to another" : "Move to another project quickly."),
-                  row->font * .875f, text, line, (cui_text_style){0});
+                  row->font * .875f, text, line, style);
     if (row->compact)
-        cui_text_line(ctx, cui_string("project quickly."), row->font * .875f, text, line,
-                      (cui_text_style){0});
+        cui_text_line(ctx, cui_string("project quickly."), row->font * .875f, text, line, style);
     cui_end_box(ctx);
 }
 
@@ -1171,8 +1171,13 @@ static void gallery_command_results(cui_context *ctx, float width, void *user) {
     const gallery_command_workspace *work = user;
     if (command_large_text) {
         cui_begin_box(ctx, 0, (cui_box){.width = -1});
-        (void)cui_set_text_defaults(
-            ctx, (cui_text_defaults){.font_size = work->theme->font_size * 1.5f});
+        (void)cui_set_text_defaults_v2(
+            ctx, (cui_text_defaults_v2){
+                     .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                               CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+                     .font_size = work->theme->font_size * 1.5f,
+                     .line_height = work->theme->font_size * 2.25f,
+                     .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}});
     }
     if (command_surface_style) {
         const cui_color tint = {67, 144, 230, 255};

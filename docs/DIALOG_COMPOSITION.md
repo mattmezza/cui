@@ -405,6 +405,18 @@ closing. `cui_bridge_set_open(app, dialog, 0)` schedules
 `CUI_BRIDGE_SURFACE_CLOSED` for the next admitted submission. Immediate C
 continues to offer a synchronous decision callback.
 
+### Place a choice or menu in the Footer
+
+Add Select, Combobox, Menu or DropdownButton to the Footer as an ordinary
+retained child. Add Item nodes to define its choices or commands. Handle
+changes and commands from the control's own handle. Use the dialog's
+completed Close notification for actions that depend on dismissal.
+Escape dismisses an open child popup before the dialog and restores focus
+to its trigger. When the app closes the dialog, open choice and menu popups
+are dismissed silently, as are DatePicker, DateTimePicker and palette
+ColorPicker popups. Reopening the dialog starts with those popups closed
+and preserves the child values. The surface restores focus to its own opener.
+
 ### Guard dismissal in retained C
 
 Add `CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1` when configuring a composed

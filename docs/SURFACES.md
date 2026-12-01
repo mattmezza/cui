@@ -262,6 +262,12 @@ The Button queues its ordinary Click under its own handle. Handle it after
 With motion enabled, the Sheet queues its own Close when the exit completes.
 Remove the Footer with `cui_bridge_node_remove` to remove its descendants.
 The Footer uses ordinary retained node limits and is currently exposed in C.
+Select, Combobox, Menu and DropdownButton can also live in the Header or
+Footer and keep their ordinary events. Their popups and the DatePicker,
+DateTimePicker and palette ColorPicker popups close when the Sheet starts
+exiting. The popups stay closed throughout the exit, including when the
+application requests that a nested picker open during the animation.
+Reopening the Sheet preserves the controls' values.
 In immediate C, call `cui_surface_footer_begin` once after submitting the body,
 then submit actions and end the Surface.
 

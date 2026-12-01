@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Closing a retained Dialog, AlertDialog, Sheet or Popover dismisses its
+  nested Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker
+  and palette ColorPicker popups. Animated Sheets dismiss them when exit
+  begins. Child values and the parent's focus restoration are preserved.
+
 - Composed Dialog and AlertDialog support tinted or clear backdrops in immediate
   and retained C. Both gallery examples expose the setting and copyable C usage.
 

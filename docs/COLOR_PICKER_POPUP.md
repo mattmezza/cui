@@ -137,7 +137,11 @@ for open and close edges and explicit confirmation. A changed swatch or
 valid hex confirmation yields Change, Lifecycle, then Commit. Confirming the
 current color yields Lifecycle and Commit. Incomplete hex text leaves
 the popup open. Escape and outside press close without committing the draft.
-Disabled or omitted nodes withdraw silently, as do owner configuration changes.
+Disabled or omitted nodes and owner configuration changes withdraw silently.
+Closing a retained Dialog, AlertDialog, Sheet or Popover also withdraws the
+color popup silently and preserves the applied RGBA. An animated Sheet
+withdraws it when exit begins. Observe the enclosing surface's Close for
+that lifecycle.
 
 The popup notice is a fixed-size copy with the reason, flagged source and
 frame-local index when available. A Commit also contains the previous and

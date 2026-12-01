@@ -193,6 +193,12 @@ date and time. The Base counterparts use the same ownership and timing.
 Pass the variant's typed value handler as `.selection` and the shared
 lifecycle handler as `.popup`.
 
+In retained C, closing a containing Dialog, AlertDialog, Sheet or Popover
+silently dismisses the DatePicker or DateTimePicker popup. The applied date,
+range and time stay available. Animated Sheets dismiss the popup when exit
+begins. Observe the owner's completed Close for this case. Escape directed
+to a picker still produces its own popup lifecycle event.
+
 ```c
 #include "cui/cui_date_time_picker.h"
 

@@ -1039,7 +1039,7 @@ static cui_popup_side bridge_sidebar_popup_side(const cui_bridge_node_record *pi
                : CUI_POPUP_BELOW;
 }
 
-static void bridge_suspend_bounded_choice(cui_bridge_app *app, cui_overlay *overlay) {
+static void bridge_retire_popup_overlay(cui_bridge_app *app, cui_overlay *overlay) {
     /* The anchor can disappear. Retire the popup without moving focus. */
     overlay->open = false;
     overlay->has_bounds = false;
@@ -1061,7 +1061,7 @@ static cui_overlay *bridge_popup_overlay(cui_bridge_node_record *node) {
 }
 
 static void bridge_retire_bounded_popup(cui_bridge_app *app, cui_bridge_node_record *node) {
-    bridge_suspend_bounded_choice(app, bridge_popup_overlay(node));
+    bridge_retire_popup_overlay(app, bridge_popup_overlay(node));
     if (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON) {
         node->menu_state.depth = 0;
         node->menu_state.scroll_pending = node->menu_state.scroll_dragging = false;
@@ -1085,7 +1085,7 @@ static void bridge_prepare_inline_popup(cui_bridge_app *app, cui_overlay *overla
             event->y >= bounds.y + bounds.h) {
             /* Leave the outside press and its focus target with the receiving
              * control. The normal trigger activation toggles the popup. */
-            bridge_suspend_bounded_choice(app, overlay);
+            bridge_retire_popup_overlay(app, overlay);
             break;
         }
     }
@@ -11979,8 +11979,35 @@ static bool bridge_dialog_decide(void *user, const cui_dialog_close_evidence *ev
     return false;
 }
 
+static void bridge_retire_surface_popups(cui_bridge_app *app,
+                                         const cui_bridge_node_record *parent) {
+    for (uint32_t slot = parent->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        cui_bridge_node_record *child = &app->nodes[slot];
+        if (bridge_bounded_popup_kind(child->kind)) {
+            if (bridge_popup_overlay(child)->open)
+                bridge_retire_bounded_popup(app, child);
+        } else {
+            cui_overlay *popup = NULL;
+            if (child->kind == CUI_BRIDGE_DATE_PICKER) {
+                popup = &child->date_picker_state.overlay;
+                child->date_picker_range_refocus = false;
+            } else if (child->date_time) {
+                popup = &child->date_time->state.actions.picker.overlay;
+            } else if (child->color_popup) {
+                popup = &child->color_popup->state.overlay;
+            }
+            if (popup && popup->open)
+                bridge_retire_popup_overlay(app, popup);
+        }
+        bridge_retire_surface_popups(app, child);
+    }
+}
+
 static void bridge_surface_close(cui_bridge_app *app, uint32_t slot, cui_surface_result result,
                                  const cui_dialog_close_evidence *evidence) {
+    /* The surface owns focus restoration. Its popup triggers leave the frame
+       with it, even when the application requested the close. */
+    bridge_retire_surface_popups(app, &app->nodes[slot]);
     if (app->event_count == app->max_events) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
         return;
@@ -12474,7 +12501,7 @@ static void bridge_prepare_notification_popup(cui_bridge_app *app, cui_overlay *
                                               cui_id trigger, cui_choice_popup_options *options) {
     options->disabled |= app->notification_slot_ending;
     if (overlay->open && (options->disabled || !cui_core_previous_pointer_region(app->ui, trigger)))
-        bridge_suspend_bounded_choice(app, overlay);
+        bridge_retire_popup_overlay(app, overlay);
     bridge_prepare_inline_popup(app, overlay, trigger);
 }
 
@@ -12841,7 +12868,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             cui_overlay *overlay = &node->choice_popup.overlay;
             if (overlay->open &&
                 (options.disabled || !cui_core_previous_pointer_region(app->ui, node->id)))
-                bridge_suspend_bounded_choice(app, overlay);
+                bridge_retire_popup_overlay(app, overlay);
             options.side = bridge_sidebar_popup_side(pinned);
         }
         if (toolbar_choice || pinned) {
@@ -18657,7 +18684,12 @@ static void bridge_render_sheet_header(cui_context *ui, const cui_theme *theme, 
     (void)ui;
     (void)theme;
     const bridge_panel_binding *binding = user;
-    bridge_render_node(binding->app, binding->slot);
+    cui_bridge_app *app = binding->app;
+    const cui_bridge_node_record *sheet = &app->nodes[app->nodes[binding->slot].parent];
+    /* The header submits inside the begin call, before the rest of the sheet. */
+    if (sheet->surface_state.sheet_closing)
+        bridge_retire_surface_popups(app, sheet);
+    bridge_render_node(app, binding->slot);
 }
 _Static_assert(sizeof(cui_bridge_popover_dismiss_notice_v1) ==
                        sizeof(cui_bridge_table_notification_v1) &&
@@ -18833,6 +18865,8 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                               node->kind == CUI_BRIDGE_DIALOG ? &evidence : NULL);
     }
     if (admitted) {
+        if (state->sheet_closing && !header.slot)
+            bridge_retire_surface_popups(app, node);
         if (node->kind == CUI_BRIDGE_POPOVER || node->kind == CUI_BRIDGE_SHEET)
             bridge_apply_target(app, state->overlay.id,
                                 bridge_target_style(node, CUI_BRIDGE_SHADOW_POPUP));
@@ -19797,7 +19831,7 @@ static bool bridge_suspend_description_control(cui_bridge_app *app, cui_bridge_n
     if (moving_choice)
         cui_invalidate(app->ui); /* Readmit using the completed geometry. */
     if ((clipped || moving_choice) && node->choice_popup.overlay.open)
-        bridge_suspend_bounded_choice(app, &node->choice_popup.overlay);
+        bridge_retire_popup_overlay(app, &node->choice_popup.overlay);
     return clipped || moving_choice;
 }
 
@@ -19813,7 +19847,7 @@ static bool bridge_suspend_dock_toolbar_control(cui_bridge_app *app, cui_bridge_
     if (choice && overlay->open &&
         (suspended || node->disabled || app->render_disabled ||
          !cui_core_previous_pointer_region(app->ui, trigger)))
-        bridge_suspend_bounded_choice(app, overlay);
+        bridge_retire_popup_overlay(app, overlay);
     if (suspended && (input || node->kind == CUI_BRIDGE_COMBOBOX)) {
         cui_input_behavior_state *behavior =
             input ? &node->input_state.behavior : &node->choice_popup.query_behavior;

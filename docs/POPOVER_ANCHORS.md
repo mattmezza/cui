@@ -334,6 +334,11 @@ the node restores the trigger if the body owns focus and drops the panel
 without a close event. Retained options use the Popover theme colors and link the trigger while the panel is
 admitted. Arrow paint requires a compatible renderer.
 
+Closing the panel also dismisses any child Select, Combobox, Menu,
+DropdownButton, DatePicker, DateTimePicker or palette ColorPicker popup.
+The child keeps its applied value. Poll the Popover's completed Close
+independently of any child change or command.
+
 Placement uses the trigger's most recently completed layout. Showing or
 moving an anchor can require a follow-up frame. A hidden anchor can temporarily
 leave the panel logically open with no rendered bounds. The application can

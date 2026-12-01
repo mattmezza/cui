@@ -369,6 +369,15 @@
             "docs/DIALOG_COMPOSITION.md"
           ],
           "scope": "Guarded composed Dialog and AlertDialog keep the open draft while named actions, default controls, Escape or an enabled backdrop propose dismissal. The wide collection poll copies proposals from the same FIFO. Headless tests exercise pointer, keyboard and injected accessibility, multiple proposals, stale owners, overflow, explicit close results and legacy events. Foreign guard bindings remain open."
+        },
+        {
+          "name": "retained choice and menu popup retirement",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker and palette ColorPicker popups also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
         }
       ],
       "upstream_doc": {
@@ -5389,7 +5398,8 @@
         "tests/distribution/color_picker_popup.c",
         "tests/web/test_color_entry_gallery.py",
         "tests/unit/test_bridge_color_picker_popup.c",
-        "bindings/bridge/examples/color_picker_preferences.c"
+        "bindings/bridge/examples/color_picker_preferences.c",
+        "tests/unit/test_bridge_dialog_composition.c"
       ],
       "status": "tested",
       "platforms": {
@@ -5514,6 +5524,15 @@
             "docs/design/RETAINED_COLOR_PICKER_POPUP.md"
           ],
           "scope": "Retained C only. Headless validation covers byte-exact swatches and hex, live channel changes, keyboard, pointer and targeted accessibility input, silent withdrawal, queue overflow and original legacy projections."
+        },
+        {
+          "name": "retained popup retirement on surface close",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/COLOR_PICKER_POPUP.md"
+          ],
+          "scope": "Closing a containing retained surface withdraws the palette popup silently and preserves its applied RGBA. Headless C tests reject stale option clicks and preserve normal Escape notifications and focus restoration after reopening."
         }
       ],
       "upstream_doc": {
@@ -5778,7 +5797,8 @@
         "tests/unit/test_date_time_picker_styled.c",
         "tests/distribution/date_time_picker.c",
         "tests/web/test_date_time_picker_gallery.py",
-        "tests/unit/test_bridge_date_availability.c"
+        "tests/unit/test_bridge_date_availability.c",
+        "tests/unit/test_bridge_dialog_composition.c"
       ],
       "status": "tested",
       "platforms": {
@@ -6062,6 +6082,15 @@
             "docs/DATE_LOCALE_YEAR.md"
           ],
           "scope": "Retained C selects available dates with bounds and copied blackout spans, including keyboard traversal, blocked accessibility actions, typed range validation, programmatic setters and available presets. Range interiors may cross closed dates. Headless native evidence covers Calendar, DatePicker and civil DateTime. Wider language bindings omit the configuration and query."
+        },
+        {
+          "name": "retained popup retirement on surface close",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/PICKER_EVENTS.md"
+          ],
+          "scope": "Closing a containing retained surface dismisses DatePicker and DateTimePicker popups silently and preserves their applied values. Headless C tests reject stale option clicks and preserve normal Escape notifications and focus restoration after reopening."
         }
       ],
       "upstream_doc": {
@@ -8287,7 +8316,8 @@
         "tests/unit/test_root_dialog_composition.c",
         "tests/unit/test_surface.c",
         "tests/unit/test_dialog_composition_actions.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_dialog_composition.c"
       ],
       "status": "tested",
       "platforms": {
@@ -8473,6 +8503,15 @@
             "docs/DIALOG_COMPOSITION.md"
           ],
           "scope": "Guarded composed Dialog and AlertDialog keep the open draft while named actions, default controls, Escape or an enabled backdrop propose dismissal. The wide collection poll copies proposals from the same FIFO. Headless tests exercise pointer, keyboard and injected accessibility, multiple proposals, stale owners, overflow, explicit close results and legacy events. Foreign guard bindings remain open."
+        },
+        {
+          "name": "retained choice and menu popup retirement",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker and palette ColorPicker popups also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
         }
       ],
       "upstream_doc": {
@@ -9088,7 +9127,8 @@
         "tests/integration/test_popover_surface_native.c",
         "tests/web/test_mesh_canvas.py",
         "tests/web/test_popover_anchor_gallery.py",
-        "tests/unit/test_bridge_popover.c"
+        "tests/unit/test_bridge_popover.c",
+        "tests/unit/test_bridge_dialog_composition.c"
       ],
       "status": "tested",
       "platforms": {
@@ -9219,6 +9259,15 @@
           "limitations": [
             "Physical screen-reader acceptance and arbitrary cross-family dismissal combinations remain open."
           ]
+        },
+        {
+          "name": "retained choice and menu popup retirement",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/POPOVER_ANCHORS.md"
+          ],
+          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker and palette ColorPicker popups also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent."
         }
       ],
       "upstream_doc": {
@@ -9820,7 +9869,8 @@
         "tests/unit/test_surface.c",
         "bindings/bridge/tests/test_bridge_sheet.c",
         "examples/native_starter/test_app.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_dialog_composition.c"
       ],
       "status": "tested",
       "platforms": {
@@ -9971,6 +10021,15 @@
             "docs/SURFACES.md"
           ],
           "scope": "Copied dismissal proposals precede explicit owner close. Modal and nonmodal input, proposal order, overflow, and animated completion pass headless C checks."
+        },
+        {
+          "name": "retained choice and menu popup retirement",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/SURFACES.md"
+          ],
+          "scope": "Retained Select, Combobox, Menu and DropdownButton popups retire on parent close. Nested DatePicker, DateTimePicker and palette ColorPicker popups also close. No child value, command or popup notice is emitted by that close. A fresh Escape after opening a child popup still goes to the child before the parent. An animated Sheet retires these popups as its exit begins."
         }
       ],
       "upstream_doc": {

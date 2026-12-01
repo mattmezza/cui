@@ -161,6 +161,10 @@ The styled group uses Input's paint code and the same font for its shaped or
 measured hit tests. It reduces the editor once. Its additional implementation link is
 components/theme, already required by styled Input.
 
+A retained C InputGroup can also mount in a Notification Body or Actions
+slot. The card sets the available width. The editor and its Item actions keep
+their ordinary event targets. [Edit a title in a Notification](NOTIFICATION_COMPOSITION.md#edit-a-title-in-retained-c)
+
 ### Share typography across the field and addons
 
 A Styled single-line group uses `cui_set_text_defaults_v2` on its containing

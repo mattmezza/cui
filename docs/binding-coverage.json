@@ -418,7 +418,8 @@
         "Retained C and all five language builders query eligibility for Alert, GroupBox, Collapsible and Rating descendants. Python, Node and Go preflight authored trees before creating native nodes. Rust can probe ordinary Kind values before creation and uses native factory checks at creation. Older providers with the slot factory keep the original supported kinds.",
         "Retained C adds Select and Combobox with Item options under either named slot. Python is verified headlessly through its existing builders and typed callbacks. Node, TypeScript, Go and Rust can probe the same provider capability. Their slot choice flows are unverified. Older providers continue to report their own set of eligible kinds.",
         "Retained C supports standalone Radio and RadioGroup in either Notification slot. The five language builders have no validation for this composition.",
-        "Immediate C observes built-in activations, host responses and completed-close causes. Retained C queues typed views of card and Close-control activation and completed close causes. The language builders keep ordinary Click and Close and omit the new typed views."
+        "Immediate C observes built-in activations, host responses and completed-close causes. Retained C queues typed views of card and Close-control activation and completed close causes. The language builders keep ordinary Click and Close and omit the new typed views.",
+        "Retained C verifies InputGroup with Item addons in both slots. Language composition coverage is open."
       ]
     },
     {
@@ -825,7 +826,8 @@
         "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
         "Retained C Input and InputGroup support opt-in masking with redacted Change and Submit. Settings fields and Python, JavaScript, TypeScript, Go and Rust builders use the plain-text contract.",
-        "Immediate and retained C can set full single-line Input Group typography in a box scope. The language builders expose size and foreground."
+        "Immediate and retained C can set full single-line Input Group typography in a box scope. The language builders expose size and foreground.",
+        "Only retained C is verified for composition inside both Notification slots. The ordinary language authoring subset stays documented separately."
       ]
     },
     {

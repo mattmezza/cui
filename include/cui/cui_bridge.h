@@ -2745,6 +2745,9 @@ enum { CUI_BRIDGE_NOTIFICATION_BODY_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1 =
  * viewport-bounded Calendar.
  * ColorPicker accepts the inline HSV control or a nonmodal palette popup.
  * Radio and RadioGroup use their ordinary value and selection events.
+ * InputGroup fits the slot and keeps its ordinary text and addon events.
+ * A positive visual width caps its width. A slot too narrow for the group
+ * omits it. The edit and its Items survive closing the card.
  * See NOTIFICATION_COMPOSITION.md for descendant and layout rules. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t role, const char *key_utf8,
@@ -2752,8 +2755,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
 /* Query structural eligibility as a descendant of either Notification slot.
  * Returns 1 for an eligible cui_bridge_kind and 0 otherwise. Ordinary parent,
  * factory and capacity rules still apply. Items belong to Menu,
- * DropdownButton, Select, Combobox or RadioGroup. The popup Items are leaves.
- * RadioGroup Items can contain passive content. No app or thread affinity
+ * DropdownButton, Select, Combobox, RadioGroup or InputGroup. RadioGroup
+ * Items can contain passive content. The other Items are leaves. No app or thread affinity
  * is needed. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind);
 /* Configure the next opening of an in-app Notification. 0 is persistent

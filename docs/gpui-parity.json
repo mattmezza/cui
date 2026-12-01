@@ -3256,6 +3256,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained InputGroup with inline actions in Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Retained C fits a group and its addon to the card in either slot. Ordinary Change, opt-in Submit and Item Click retain their existing targets. Headless tests verify narrow layout, typed text, pointer, touch, accessibility, disabled and ending behavior, and a draft surviving reopen."
+        },
+        {
           "name": "retained Radio and RadioGroup in Notification Body and Actions",
           "status": "tested",
           "evidence": [
@@ -6957,6 +6967,16 @@
       "owner": "forms",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained InputGroup with inline actions in Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Retained C fits a group and its addon to the card in either slot. Ordinary Change, opt-in Submit and Item Click retain their existing targets. Headless tests verify narrow layout, typed text, pointer, touch, accessibility, disabled and ending behavior, and a draft surviving reopen."
+        },
         {
           "name": "retained applied text callbacks in all five language builders",
           "status": "tested",

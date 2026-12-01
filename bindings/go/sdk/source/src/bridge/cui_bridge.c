@@ -15,6 +15,7 @@
 #include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_dock_close_internal.h"
+#include "../components/cui_input_group_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
 #include "../components/cui_rating_presentation_internal.h"
@@ -1482,6 +1483,7 @@ uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     case CUI_BRIDGE_INPUT:
     case CUI_BRIDGE_TEXTAREA:
     case CUI_BRIDGE_NUMBER_INPUT:
+    case CUI_BRIDGE_INPUT_GROUP:
     case CUI_BRIDGE_SPINNER:
     case CUI_BRIDGE_SKELETON:
     case CUI_BRIDGE_BADGE_CONFIGURED:
@@ -3708,6 +3710,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
                     : cui_bridge_notification_slot_supports_kind_v1(kind) &&
                           p->kind != CUI_BRIDGE_ITEM &&
                           (kind != CUI_BRIDGE_ITEM || p->kind == CUI_BRIDGE_RADIO_GROUP ||
+                           p->kind == CUI_BRIDGE_INPUT_GROUP ||
                            bridge_bounded_popup_kind(p->kind));
             if (!allowed)
                 return CUI_BRIDGE_INVALID_STATE;
@@ -7934,7 +7937,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_COMBOBOX || node->kind == CUI_BRIDGE_SIDEBAR || node->dock ||
          node->plot_viewport || node->in_passive_item_content || node->in_dock_toolbar ||
          pinned_popup || table_command || bridge_static_table_choice(app, node) ||
-         node->kind == CUI_BRIDGE_TABLE || bridge_table_cell_picker(app, node) ||
+         node->kind == CUI_BRIDGE_TABLE || node->kind == CUI_BRIDGE_INPUT_GROUP ||
+         bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node)) &&
         (node->visual_width != width || node->visual_height != height)) {
@@ -13966,8 +13970,21 @@ static void bridge_render_input(cui_bridge_app *app, cui_bridge_node_record *nod
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
 
+static float bridge_notification_content_width(cui_bridge_app *app, float requested) {
+    float limit = cui_core_inherited_width_limit(app->ui);
+    float width =
+        limit > 0 ? fminf(limit, app->notification_slot_width) : app->notification_slot_width;
+    return requested > 0 ? fminf(requested, width) : width;
+}
+
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
+    const bool bounded = app->notification_slot_width > 0;
+    const float requested = node->visual_width;
+    const float width = bounded ? bridge_notification_content_width(app, requested)
+                                : requested > 0 ? requested : 280;
+    if (bounded && width <= 2)
+        return;
     cui_input_group_addon addons[64];
     uint32_t slots[64];
     size_t count = 0;
@@ -13982,24 +13999,34 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                     .disabled = item->disabled};
         count++;
     }
-    cui_input_group_options options = {.width = node->visual_width > 0 ? node->visual_width : 280,
-                                       .name = cui_string(node->key),
-                                       .placeholder = cui_string(node->detail),
-                                       .input = {.disabled = node->disabled,
-                                                 .masked = node->input_password_purpose != 0,
-                                                 .content_type = node->input_password_purpose},
-                                       .design_size = (cui_design_size)node->size};
+    cui_input_group_options options = {
+        .width = width,
+        .name = cui_string(node->key),
+        .placeholder = cui_string(node->detail),
+        .input = {.disabled = node->disabled || (bounded && app->notification_slot_ending),
+                  .masked = node->input_password_purpose != 0,
+                  .content_type = node->input_password_purpose},
+        .design_size = (cui_design_size)node->size};
     node->input_used = true;
     cui_id field = bridge_input_group_field_id(node->id);
-    cui_input_group_result result =
-        node->input_submit_notifications
-            ? cui_input_group_events(
-                  app->ui, node->id, field, &app->theme, node->edit, &node->input_group_state,
-                  addons, count, options,
-                  (cui_input_group_handler){.on_text = bridge_input_submit, .user = node})
-                  .control
-            : cui_input_group(app->ui, node->id, field, &app->theme, node->edit,
-                              &node->input_group_state, addons, count, options);
+    cui_input_group_result result;
+    if (bounded) {
+        cui_component_text_handler handler = {
+            .callback = node->input_submit_notifications ? bridge_input_submit : NULL,
+            .user = node};
+        result = cui_input_group_bounded_internal(app->ui, node->id, field, &app->theme,
+                                                  node->edit, &node->input_group_state, addons,
+                                                  count, options, handler);
+    } else if (node->input_submit_notifications) {
+        result = cui_input_group_events(
+                     app->ui, node->id, field, &app->theme, node->edit, &node->input_group_state,
+                     addons, count, options,
+                     (cui_input_group_handler){.on_text = bridge_input_submit, .user = node})
+                     .control;
+    } else {
+        result = cui_input_group(app->ui, node->id, field, &app->theme, node->edit,
+                                 &node->input_group_state, addons, count, options);
+    }
     if (result.error != CUI_FORM_OK || result.input.error != CUI_EDIT_OK)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     if (result.input.changed)
@@ -14055,13 +14082,6 @@ static void bridge_prepare_notification_popup(cui_bridge_app *app, cui_overlay *
     if (overlay->open && (options->disabled || !cui_core_previous_pointer_region(app->ui, trigger)))
         bridge_retire_popup_overlay(app, overlay);
     bridge_prepare_inline_popup(app, overlay, trigger);
-}
-
-static float bridge_notification_popup_width(cui_bridge_app *app, float requested) {
-    float limit = cui_core_inherited_width_limit(app->ui);
-    float width =
-        limit > 0 ? fminf(limit, app->notification_slot_width) : app->notification_slot_width;
-    return requested > 0 ? fminf(requested, width) : width;
 }
 
 static float bridge_inline_popup_width(cui_bridge_app *app, float requested, float default_width) {
@@ -14296,7 +14316,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             } else if (notification) {
                 bridge_prepare_notification_popup(app, &node->choice_popup.overlay, node->id,
                                                   &options);
-                options.width = trigger_size.width = bridge_notification_popup_width(app, 0);
+                options.width = trigger_size.width = bridge_notification_content_width(app, 0);
                 trigger_size.height = bridge_fitted_choice_height(&app->theme, options.design_size);
             }
             changed =
@@ -14392,7 +14412,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             options.menu.popup.disabled = options.disabled;
             bridge_prepare_notification_popup(app, &node->menu_state.overlay, trigger,
                                               &options.menu.popup);
-            width = bridge_notification_popup_width(app, 0);
+            width = bridge_notification_content_width(app, 0);
         }
         cui_dropdown_button_result result =
             cui_dropdown_button_sized_events_internal(
@@ -14451,7 +14471,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         if (notification_choice) {
             bridge_prepare_notification_popup(app, &node->choice_popup.overlay, node->id, &options);
             options.width = trigger_size.width =
-                bridge_notification_popup_width(app, trigger_size.width);
+                bridge_notification_content_width(app, trigger_size.width);
             if (node->kind == CUI_BRIDGE_SELECT)
                 trigger_size.height = bridge_fitted_choice_height(&app->theme, options.design_size);
         }
@@ -22001,7 +22021,7 @@ static void bridge_render_color_picker(cui_bridge_app *app, uint32_t slot,
         app->static_table_cell || app->data_table_live_cell || bridge_dock_toolbar_picker(node);
     const bool inline_popup = bounded || card;
     const bool disabled = node->disabled || (card && app->notification_slot_ending);
-    float slot_width = card ? bridge_notification_popup_width(app, 0) : 0;
+    float slot_width = card ? bridge_notification_content_width(app, 0) : 0;
     bridge_color_popup *popup = node->color_popup;
     if (card && slot_width <= 0) {
         if (popup && popup->state.overlay.open)
@@ -22183,7 +22203,7 @@ static bool bridge_prepare_inline_calendar(cui_bridge_app *app, cui_bridge_node_
     if (table || toolbar) {
         options->viewport = bridge_picker_anchor_viewport(app, node->id, clear, options->viewport);
     } else {
-        options->width = bridge_notification_popup_width(app, options->width);
+        options->width = bridge_notification_content_width(app, options->width);
         options->viewport =
             bridge_notification_popup_viewport(app, card, node->id, clear, options->viewport);
     }

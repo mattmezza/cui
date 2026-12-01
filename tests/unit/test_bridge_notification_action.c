@@ -524,6 +524,126 @@ static void choice_key(cui_bridge_app *app, cui_bridge_key key) {
     assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, key, 0, 0) == CUI_BRIDGE_OK);
 }
 
+static void notification_input_group(uint32_t role) {
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_INPUT_GROUP));
+    cui_bridge_app *app = create(12);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "notice", "Report ready");
+    cui_bridge_node slot = add_slot(app, note, role, "edit");
+    cui_bridge_node column = add(app, slot, CUI_BRIDGE_COLUMN, "title block", NULL);
+    cui_bridge_node group = add(app, column, CUI_BRIDGE_INPUT_GROUP, "Report title", NULL);
+    cui_bridge_node save = add(app, group, CUI_BRIDGE_ITEM, "save", "Apply report title");
+    assert(cui_bridge_set_step_status(app, save, CUI_INPUT_GROUP_INLINE_END) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_set_submit_notifications_v1(app, group, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node invalid = {99, 100};
+    assert(cui_bridge_node_create(app, save, CUI_BRIDGE_BUTTON, "child", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, column, CUI_BRIDGE_ITEM, "stray", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(invalid.slot == 99 && invalid.generation == 100);
+
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    cui_id field = bridge_input_group_field_id(id(app, group));
+    float wide = cui_bounds(app->ui, id(app, group)).w;
+    assert(wide > 90);
+    assert(cui_bridge_set_visual_size(app, group, 84, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, id(app, group)).w == 84);
+    assert(cui_bridge_set_visual_size(app, group, 0, 0) == CUI_BRIDGE_OK);
+    app->width = 150;
+    step(app);
+    step(app);
+    cui_rect bounds = cui_bounds(app->ui, id(app, group));
+    cui_rect input = cui_bounds(app->ui, field);
+    cui_rect addon = cui_bounds(app->ui, id(app, save));
+    cui_rect close = cui_bounds(app->ui, part(app, note, CUI_NOTIFICATION_PART_CLOSE));
+    assert(bounds.w > 0 && bounds.w < wide);
+    assert(input.w > 8 && addon.w > 8 && input.x < addon.x);
+    assert(input.y < addon.y + addon.h && addon.y < input.y + input.h);
+    assert(addon.x + addon.w <= bounds.x + bounds.w + .01f &&
+           bounds.x + bounds.w <= close.x);
+    expect_empty(app);
+
+    tap(app, field, CUI_POINTER_TOUCH);
+    assert(cui_bridge_queue_text(app, "Revised") == CUI_BRIDGE_OK);
+    choice_key(app, CUI_BRIDGE_KEY_ENTER);
+    step(app);
+    assert(cui_focused(app->ui) == field);
+    const uint32_t mask = CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 | CUI_BRIDGE_VALUE_TEXT_V1;
+    cui_bridge_notification_v1 event;
+    char text[32];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text,
+                                                sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_SUBMIT &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT &&
+           event.node.slot == group.slot && event.node.generation == group.generation);
+    assert(event.payload.input_submit.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 &&
+           (event.payload.input_submit.flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    assert(!strcmp(text, "Revised"));
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text,
+                                                sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
+           event.node.slot == group.slot && !strcmp(text, "Revised"));
+    expect_empty(app);
+    assert(open(app, note));
+
+    tap(app, id(app, save), CUI_POINTER_MOUSE);
+    step(app);
+    expect_event(app, save, CUI_BRIDGE_EVENT_CLICK);
+    assert(cui_queue_accessibility_action(app->ui, id(app, save), CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    expect_event(app, save, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+    assert(open(app, note));
+
+    cui_focus(app->ui, field);
+    assert(cui_bridge_queue_text(app, " omitted") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, 2, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_bounds(app->ui, field).w && cui_focused(app->ui) != field);
+    expect_empty(app);
+    assert(cui_bridge_set_visual_size(app, group, 0, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    cui_focus(app->ui, field);
+    assert(cui_bridge_queue_text(app, " disabled") == CUI_BRIDGE_OK);
+    choice_key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_set_disabled(app, slot, 1) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, slot, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    cui_focus(app->ui, field);
+    assert(cui_bridge_queue_text(app, " closing") == CUI_BRIDGE_OK);
+    choice_key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_queue_accessibility_action(app->ui, id(app, save), CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) != field);
+    expect_empty(app);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(cui_bridge_get_text(app, group, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(!strcmp(text, "Revised") && cui_bounds(app->ui, field).w > 8);
+    tap(app, id(app, save), CUI_POINTER_TOUCH);
+    step(app);
+    assert(cui_bridge_node_remove(app, note) == CUI_BRIDGE_OK);
+    expect_empty(app);
+    assert(cui_bridge_node_remove(app, group) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_node_remove(app, save) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 static void expect_choice_notice(cui_bridge_app *app, cui_bridge_node node, uint32_t payload,
                                  uint32_t reason, cui_bridge_node selected, const char *text) {
     cui_bridge_notification_v1 event;
@@ -2157,6 +2277,8 @@ int main(void) {
     slot_ownership();
     render_slots();
     expanded_slot_content();
+    notification_input_group(CUI_BRIDGE_NOTIFICATION_BODY_V1);
+    notification_input_group(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_radios(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_radios(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_choices();

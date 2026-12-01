@@ -9,10 +9,11 @@ display several actions without crowding its separate Close target.
 The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
 shows a report visibility RadioGroup, a Review split button and an Archive
 Button. A details panel contains an information Alert, a three-star Rating,
-an export format Select, a searchable reviewer Combobox and a localized
+an inline title editor, an export format Select, a searchable reviewer Combobox
+and a localized
 DatePicker. The Actions column includes a Menu for additional report actions.
 The headless example chooses the audience, reviews and rates the draft, assigns
-a reviewer, chooses a review date, selects an action and verifies that the card
+a reviewer, applies a title, chooses a review date, selects an action and verifies that the card
 closes. On an SDL-enabled build, run
 `build/bridge_notification_composition_example --native FONT_PATH` for the
 interactive window.
@@ -52,8 +53,9 @@ before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. The controlled Slider model requires Row/Column ancestry.
 The current C provider also admits Menu, DropdownButton, Select, Combobox,
-DatePicker, DateTimePicker, ColorPicker, Radio and RadioGroup. Items under
-Menu, DropdownButton, Select and Combobox are leaves. RadioGroup Items can
+DatePicker, DateTimePicker, ColorPicker, Radio, RadioGroup and InputGroup.
+Items under Menu, DropdownButton, Select, Combobox and InputGroup are leaves.
+RadioGroup Items can
 hold passive decorative content.
 Independently managed surfaces such as other Notifications and Dialogs need
 their own placement and focus scopes.
@@ -108,6 +110,46 @@ like a Badge. The option remains the input and focus target. Check the shared
 provider's slot capability before mounting either kind.
 [RadioGroup guide](RADIO_GROUP.md#add-descriptions-and-custom-content) ·
 [Runnable C example](../bindings/bridge/examples/notification_composition.c)
+
+## Edit a title in retained C
+
+Use InputGroup when a short edit and its action should share a frame. For a
+shared provider, resolve the optional capability query and check
+`CUI_BRIDGE_INPUT_GROUP` before mounting it.
+
+```c
+#include <cui/cui_bridge.h>
+#include <cui/cui_form.h>
+
+/* In the existing Reports workspace, with its app, Body and check helper. */
+if (cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_INPUT_GROUP)) {
+    cui_bridge_node title, save;
+    check(cui_bridge_node_create(app, body, CUI_BRIDGE_INPUT_GROUP, "Report title", &title));
+    check(cui_bridge_set_text(app, title, "Quarterly draft"));
+    check(cui_bridge_set_detail_text(app, title, "Report title"));
+    check(cui_bridge_node_create(app, title, CUI_BRIDGE_ITEM, "save-title", &save));
+    check(cui_bridge_set_text(app, save, "Save"));
+    check(cui_bridge_set_step_status(app, save, CUI_INPUT_GROUP_INLINE_END));
+    check(cui_bridge_input_set_submit_notifications_v1(app, title, 1));
+}
+```
+
+The group fills the slot by default. In a Row, use a positive width with
+`cui_bridge_set_visual_size(app, title, width, 0)` to leave room for siblings.
+Inferred addon widths shrink on a narrow card. A slot with no room for the
+field temporarily omits the group and keeps its text.
+
+Read the queue after stepping. A Save click targets the Item, so the app can
+read the group's current text. With `CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` enabled
+in the poll, Enter targets the group and delivers the copied text from that
+Enter. Change remains an ordinary edit notice. Choose the same save function
+for Save and Enter. The card remains open until the app, its close control or
+its timer closes it. An ending card ignores child input. Reopening restores
+the committed edit buffer, including text the app has yet to save.
+
+Both slot roles use the same rules. This composition is verified in retained
+C. [InputGroup](FORMS.md#inputgroup) ·
+[Runnable Reports workspace](../bindings/bridge/examples/notification_composition.c)
 
 ## Choose a format or reviewer
 

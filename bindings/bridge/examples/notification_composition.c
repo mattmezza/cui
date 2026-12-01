@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
+#include "cui/cui_form.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,16 +37,17 @@ static void press(cui_bridge_app *app, cui_bridge_node node) {
     press_rect(app, rect);
 }
 
-static cui_bridge_status next_notice(cui_bridge_app *app, cui_bridge_notification_v1 *event) {
+static cui_bridge_status next_notice(cui_bridge_app *app, cui_bridge_notification_v1 *event,
+                                     char *text, uint32_t capacity) {
     const uint64_t mask = CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
                           CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 |
                           CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
-                          CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1;
+                          CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 |
+                          CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
     cui_bridge_collection_notification_v1 record;
-    char text[4097];
     uint32_t required_text, required_selection;
     cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
-        app, sizeof record, mask, &record, text, sizeof text, &required_text, NULL, 0,
+        app, sizeof record, mask, &record, text, capacity, &required_text, NULL, 0,
         &required_selection, NULL);
     if (status == CUI_BRIDGE_OK)
         *event = record.notification;
@@ -59,7 +61,7 @@ static bool same_node(cui_bridge_node a, cui_bridge_node b) {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node heading, card, review, archive;
-    cui_bridge_node format, reviewer, date, more, visibility;
+    cui_bridge_node format, reviewer, date, more, visibility, title, save_title;
 } workspace;
 
 static void show_choice(workspace *view, const char *label, cui_bridge_node item) {
@@ -74,7 +76,16 @@ static cui_bridge_status update_workspace(void *user) {
     workspace *view = user;
     cui_bridge_notification_v1 event;
     cui_bridge_status status;
-    while ((status = next_notice(view->app, &event)) == CUI_BRIDGE_OK) {
+    char text[4097];
+    while ((status = next_notice(view->app, &event, text, sizeof text)) == CUI_BRIDGE_OK) {
+        if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event.node, view->save_title)) {
+            uint32_t required;
+            check(cui_bridge_get_text(view->app, view->title, text, sizeof text, &required));
+            check(cui_bridge_set_text(view->app, view->heading, text));
+        }
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT &&
+            same_node(event.node, view->title))
+            check(cui_bridge_set_text(view->app, view->heading, text));
         if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event.node, view->review))
             check(cui_bridge_set_text(view->app, view->heading, "Reviewing the latest draft"));
         if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event.node, view->archive)) {
@@ -208,6 +219,11 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_total(app, rating, 3));
     check(cui_bridge_set_design_size(app, rating, CUI_BRIDGE_SIZE_SM));
     check(cui_bridge_set_control_cursor_v1(app, rating, CUI_BRIDGE_CURSOR_POINTER_V1));
+    cui_bridge_node title = child(app, details, CUI_BRIDGE_INPUT_GROUP, "Report title", "Draft");
+    check(cui_bridge_set_detail_text(app, title, "Report title"));
+    check(cui_bridge_input_set_submit_notifications_v1(app, title, 1));
+    cui_bridge_node save_title = child(app, title, CUI_BRIDGE_ITEM, "save-title", "Save");
+    check(cui_bridge_set_step_status(app, save_title, CUI_INPUT_GROUP_INLINE_END));
     cui_bridge_node format = child(app, details, CUI_BRIDGE_SELECT, "format", "Export format");
     cui_bridge_node pdf = child(app, format, CUI_BRIDGE_ITEM, "pdf", "PDF");
     (void)child(app, format, CUI_BRIDGE_ITEM, "csv", "CSV");
@@ -237,8 +253,18 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_notification_set_close_activation_v1(app, card, 1));
     check(cui_bridge_set_open(app, card, 1));
-    workspace view = {app,    heading,  card, review, archive,
-                      format, reviewer, date, more,   visibility};
+    workspace view = {.app = app,
+                      .heading = heading,
+                      .card = card,
+                      .review = review,
+                      .archive = archive,
+                      .format = format,
+                      .reviewer = reviewer,
+                      .date = date,
+                      .more = more,
+                      .visibility = visibility,
+                      .title = title,
+                      .save_title = save_title};
     if (font) {
         status = cui_bridge_run(app, update_workspace, &view);
         cui_bridge_destroy(app);
@@ -307,6 +333,14 @@ int main(int argc, char **argv) {
         !open)
         exit(1);
     puts("Draft rated 2 of 3");
+    check(cui_bridge_set_text(app, title, "Quarterly report"));
+    press(app, save_title);
+    check(update_workspace(&view));
+    check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
+    if (strcmp(heading_text, "Quarterly report"))
+        exit(1);
+    puts(heading_text);
+
     press(app, reviewer);
     check(cui_bridge_queue_text(app, "Ma"));
     check(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
@@ -337,7 +371,7 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_set_open(app, card, 0));
     check(cui_bridge_step(app, .4f));
-    check(next_notice(app, &change));
+    check(next_notice(app, &change, text, sizeof text));
     if (change.payload_kind != CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE ||
         !same_node(change.node, card) ||
         change.payload.notification_close.cause != CUI_BRIDGE_NOTIFICATION_CLOSE_EXPLICIT_V1)

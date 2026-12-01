@@ -1613,6 +1613,10 @@ are leaves. RadioGroup Items can carry passive decorations using
 `cui_bridge_set_text` and poll `CUI_BRIDGE_VALUE_SELECTION_V1` for the selected
 Item handle. Standalone Radio uses its ordinary Change event.
 See `docs/NOTIFICATION_COMPOSITION.md#choose-report-visibility-in-retained-c`.
+Probe the same capability for `CUI_BRIDGE_INPUT_GROUP`. In a card it fills
+the slot, with a positive visual width as a cap. Item clicks target the addon.
+Enter can deliver the group's usual copied Submit text. The edit survives
+card closure. See `docs/NOTIFICATION_COMPOSITION.md#edit-a-title-in-retained-c`.
 The nonmodal lists fit their controls. A DropdownButton fills the slot with two
 independent halves. Its primary half emits Click. Poll
 `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after step for Menu and DropdownButton commands.

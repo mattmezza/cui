@@ -512,6 +512,7 @@ cui_form_private_input_group(cui_context *, cui_id, cui_id, cui_edit *, cui_inpu
 
 
 
+
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_INPUT_PRIVATE_H
 #define CUI_INPUT_PRIVATE_H
@@ -824,7 +825,7 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
                               cui_edit *edit, cui_input_group_state *state,
                               const cui_input_group_addon *a, size_t count,
                               cui_input_group_options o, cui_input_group_handler handler,
-                              cui_input_group_event_result *notifications) {
+                              cui_input_group_event_result *notifications, bool fit_width) {
     if (!theme || o.design_size < CUI_DESIGN_INHERIT || o.design_size > CUI_DESIGN_9XL)
         return (cui_input_group_result){.error = CUI_FORM_INVALID,
                                         .input.error = CUI_EDIT_INVALID_ARGUMENT};
@@ -876,7 +877,7 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
     const bool scoped_geometry = metrics->font_size != preset.font_size ||
                                  metrics->line_height != preset.line_height ||
                                  !cui_text_style_matches(presentation.style, (cui_text_style){0});
-    const bool bound_width = o.design_size != CUI_DESIGN_INHERIT || scoped_geometry;
+    const bool bound_width = fit_width || o.design_size != CUI_DESIGN_INHERIT || scoped_geometry;
     cui_theme t = *theme;
     t.control_height = metrics->height;
     t.font_size = metrics->font_size;
@@ -1021,7 +1022,7 @@ cui_input_group_result cui_input_group(cui_context *ui, cui_id group, cui_id inp
                                        const cui_input_group_addon *addons, size_t count,
                                        cui_input_group_options options) {
     return cui_form_private_styled_group(ui, group, input, theme, edit, state, addons, count,
-                                         options, (cui_input_group_handler){0}, NULL);
+                                         options, (cui_input_group_handler){0}, NULL, false);
 }
 cui_input_group_event_result cui_input_group_events(cui_context *ui, cui_id group, cui_id input,
                                                     const cui_theme *theme, cui_edit *edit,
@@ -1031,8 +1032,19 @@ cui_input_group_event_result cui_input_group_events(cui_context *ui, cui_id grou
                                                     cui_input_group_handler handler) {
     cui_input_group_event_result result = {0};
     result.control = cui_form_private_styled_group(ui, group, input, theme, edit, state, addons,
-                                                   count, options, handler, &result);
+                                                   count, options, handler, &result, false);
     return result;
+}
+
+cui_input_group_result cui_input_group_bounded_internal(
+    cui_context *ui, cui_id group, cui_id input, const cui_theme *theme, cui_edit *edit,
+    cui_input_group_state *state, const cui_input_group_addon *addons, size_t count,
+    cui_input_group_options options, cui_component_text_handler text_handler) {
+    cui_input_group_event_result observed = {0};
+    return cui_form_private_styled_group(
+        ui, group, input, theme, edit, state, addons, count, options,
+        (cui_input_group_handler){.on_text = text_handler.callback, .user = text_handler.user},
+        text_handler.callback ? &observed : NULL, true);
 }
 
 #endif

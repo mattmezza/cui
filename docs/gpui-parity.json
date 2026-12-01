@@ -11482,6 +11482,43 @@
           ]
         },
         {
+          "name": "retained C category density, grid guides and value-axis placement",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_chart.h",
+            "tests/unit/test_bridge_chart_model.c",
+            "bindings/bridge/examples/chart_workspace.c",
+            "docs/CHART.md"
+          ],
+          "scope": "Copied versioned options for explicit category counts or strides, axis visibility and grid guides. Line, Area and Bar show value labels inside or outside the plot. Candlestick supports category labels and grids. Headless tests cover defaults, replacement and dormant legacy configuration, bitmap changes and pointer activation against prior painted geometry."
+        },
+        {
+          "name": "measured category label fitting",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_chart.h",
+            "include/cui/cui_bridge_chart.h",
+            "tests/unit/test_chart_source_point_axis.c",
+            "tests/unit/test_bridge_chart_model.c",
+            "tests/web/test_chart_appearance_gallery.py",
+            "docs/CHART.md"
+          ],
+          "scope": "Opt-in immediate and retained C fit actual label intervals to the logical category axis on Line, Area, Bar and Candlestick. Legacy defaults and explicit label density remain available. Native tests cover narrow and wide layouts, both Bar orientations, endpoint precedence, scaled bitmaps and unchanged chart pixels. The WASM gallery tests long labels through a desktop to mobile resize and back."
+        },
+        {
+          "name": "measured value label fitting",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_chart.h",
+            "include/cui/cui_bridge_chart.h",
+            "tests/unit/test_chart_source_point_axis.c",
+            "tests/unit/test_bridge_chart_model.c",
+            "tests/web/test_chart_appearance_gallery.py",
+            "docs/CHART.md"
+          ],
+          "scope": "Opt-in immediate and retained C fit measured value captions along the logical axis. Immediate Candlestick also supports value captions. Native tests verify resize, both horizontal Bar directions, formatter behavior and unchanged chart pixels. The WASM gallery exercises dense Line, Area and Bar value axes. Tick values and grid guides are independent of caption fitting."
+        },
+        {
           "name": "complete source chart layout, motion, tooltip and accessibility parity",
           "status": "not_started",
           "evidence": []

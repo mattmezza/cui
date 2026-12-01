@@ -178,6 +178,14 @@
   regions, tab panels and other composed C layouts. Settings Select supports
   separate trigger and popup shadows through the same field handle.
 
+- Chart can fit category and value captions independently using measured text.
+  Immediate C and the retained bridge expose opt-ins. The gallery demonstrates
+  long category labels and dense value axes.
+
+- Retained C Chart models accept copied category label density, grid guides
+  and inside or outside value labels. Queued pointer picks keep using the
+  previously painted axes.
+
 - Closing a retained surface withdraws nested Popover, HoverCard and Tooltip
   panels without emitting child dismissal or change events. Animated Sheets
   withdraw them when exit begins.

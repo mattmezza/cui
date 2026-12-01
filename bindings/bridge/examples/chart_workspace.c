@@ -150,6 +150,16 @@ int main(int argc, char **argv) {
     cui_bridge_node sales = child(app, root, CUI_BRIDGE_CHART, "sales", NULL);
     require(cui_bridge_set_visual_size(app, sales, 420, 170));
     set_sales(app, sales);
+    const cui_bridge_chart_axes_v1 sales_axes = {
+        .struct_size = sizeof sales_axes,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1 | CUI_BRIDGE_CHART_AXES_SOLID_GRID_V1 |
+                 CUI_BRIDGE_CHART_AXES_EXPLICIT_CATEGORY_COUNT_V1 |
+                 CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1,
+        .category_count = 3,
+        .value_tick_count = 12,
+    };
+    require(cui_bridge_chart_set_axes_v1(app, sales, &sales_axes));
     const cui_bridge_chart_tooltip_v1 sales_tooltip = {
         .struct_size = sizeof sales_tooltip,
         .schema_version = 1,

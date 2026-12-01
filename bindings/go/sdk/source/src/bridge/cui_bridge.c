@@ -255,6 +255,8 @@ struct bridge_chart_owned {
     char focus_text[BRIDGE_CHART_LABEL_BYTES + 48];
     unsigned activation_width, activation_height;
     cui_chart_sankey_margins activation_margins;
+    cui_bridge_chart_axes_v1 axes, activation_axes;
+    float activation_value_axis_gutter;
 };
 enum { BRIDGE_SIDEBAR_SIBLING_LIMIT = 64, BRIDGE_SIDEBAR_DEPTH_LIMIT = 32 };
 struct bridge_sidebar_owned {
@@ -4458,6 +4460,7 @@ static void bridge_chart_publish(cui_bridge_app *app, cui_bridge_node_record *no
     bridge_chart_owned *previous = node->chart;
     if (previous) {
         next->state.revision = previous->state.revision;
+        next->axes = previous->axes;
         if (next->count) {
             next->state.pixels = previous->state.pixels;
             next->state.byte_capacity = previous->state.byte_capacity;
@@ -4696,6 +4699,40 @@ cui_bridge_status cui_bridge_chart_set_model_v1(cui_bridge_app *app, cui_bridge_
     bridge_chart_publish(app, node, next);
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_chart_set_axes_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                               const cui_bridge_chart_axes_v1 *axes) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_CHART || !node->chart || (!node->chart->model_v1 && axes))
+        return CUI_BRIDGE_INVALID_STATE;
+    const uint32_t valid_flags =
+        CUI_BRIDGE_CHART_AXES_HIDE_GRID_V1 | CUI_BRIDGE_CHART_AXES_HIDE_AXES_V1 |
+        CUI_BRIDGE_CHART_AXES_HIDE_CATEGORY_V1 | CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1 |
+        CUI_BRIDGE_CHART_AXES_VALUE_INSIDE_V1 | CUI_BRIDGE_CHART_AXES_SOLID_GRID_V1 |
+        CUI_BRIDGE_CHART_AXES_EXPLICIT_CATEGORY_COUNT_V1 | CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1 |
+        CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1;
+    if (axes) {
+        const bool counted = (axes->flags & CUI_BRIDGE_CHART_AXES_EXPLICIT_CATEGORY_COUNT_V1) != 0;
+        if (axes->struct_size != sizeof *axes || axes->schema_version != 1 ||
+            (axes->flags & ~valid_flags) ||
+            ((axes->flags & CUI_BRIDGE_CHART_AXES_VALUE_INSIDE_V1) &&
+             !(axes->flags & CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1)) ||
+            (counted ? axes->category_stride != 0 : axes->category_count != 0) ||
+            ((axes->flags & CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1) &&
+             (counted || axes->category_stride)) ||
+            axes->category_count > CUI_BRIDGE_CHART_AXES_TICK_LIMIT_V1 ||
+            axes->category_stride > CUI_BRIDGE_CHART_AXES_TICK_LIMIT_V1 ||
+            axes->value_tick_count > CUI_BRIDGE_CHART_AXES_TICK_LIMIT_V1 ||
+            axes->grid_columns > CUI_BRIDGE_CHART_AXES_TICK_LIMIT_V1)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+    }
+    node->chart->axes = axes ? *axes : (cui_bridge_chart_axes_v1){0};
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_chart_set_tooltip_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                   const cui_bridge_chart_tooltip_v1 *tooltip) {
     cui_bridge_node_record *node;
@@ -14540,6 +14577,27 @@ static uint8_t bridge_datum_activation_source(cui_context *ui, cui_id id, const 
                : CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1;
 }
 
+static void bridge_chart_apply_axes(cui_chart_options *options,
+                                    const cui_bridge_chart_axes_v1 *axes) {
+    if (options->kind == CUI_CHART_PIE || options->kind == CUI_CHART_RADAR ||
+        options->kind == CUI_CHART_SANKEY)
+        return;
+    uint32_t flags = axes->flags;
+    options->hide_axes = (flags & CUI_BRIDGE_CHART_AXES_HIDE_AXES_V1) != 0;
+    options->hide_x_axis = options->hide_axes || (flags & CUI_BRIDGE_CHART_AXES_HIDE_CATEGORY_V1);
+    options->hide_grid = (flags & CUI_BRIDGE_CHART_AXES_HIDE_GRID_V1) != 0;
+    options->grid_solid = (flags & CUI_BRIDGE_CHART_AXES_SOLID_GRID_V1) != 0;
+    options->show_y_axis = !options->hide_axes && options->kind != CUI_CHART_CANDLESTICK &&
+                           (flags & CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1);
+    options->y_axis_inside =
+        options->show_y_axis && (flags & CUI_BRIDGE_CHART_AXES_VALUE_INSIDE_V1);
+    options->custom_x_tick_count = (flags & CUI_BRIDGE_CHART_AXES_EXPLICIT_CATEGORY_COUNT_V1) != 0;
+    options->x_tick_count = axes->category_count;
+    options->x_tick_margin = axes->category_stride;
+    options->tick_count = axes->value_tick_count;
+    options->grid_columns = axes->grid_columns;
+}
+
 static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_record *node,
                                  cui_chart_options painted, bool pointer, bool navigation) {
     bridge_chart_owned *chart = node->chart;
@@ -14556,6 +14614,8 @@ static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_reco
     painted.logical_width = bounds.w;
     painted.logical_height = bounds.h;
     painted.sankey_margins = chart->activation_margins;
+    bridge_chart_apply_axes(&painted, &chart->activation_axes);
+    painted.value_axis_gutter = chart->activation_value_axis_gutter;
     size_t count;
     const cui_event *events = cui_frame_events(app->ui, &count);
     bool queue_ready = true;
@@ -14667,6 +14727,16 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
                                  .interaction_mode = chart->model_v1
                                                          ? CUI_PLOT_INTERACTION_CURRENT_FRAME
                                                          : CUI_PLOT_INTERACTION_AUTO};
+    if (chart->model_v1) {
+        bridge_chart_apply_axes(&options, &chart->axes);
+        if (options.show_y_axis && !options.y_axis_inside) {
+            options.value_axis_gutter = cui_chart_measure_value_axis_gutter(app->ui, &options);
+            if (options.value_axis_gutter <= 0) {
+                app->frame_error = CUI_BRIDGE_CORE_ERROR;
+                return;
+            }
+        }
+    }
     options = cui_chart_theme(options, &app->theme);
     cui_str name = cui_string(chart->primary_name[0] ? chart->primary_name : node->key);
     bool interactive = chart->model_v1 && !node->disabled && cui_frame_paint_enabled(app->ui);
@@ -14689,7 +14759,11 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
         }
         options.custom_sankey_margins = true;
     }
-    if (!cui_chart_with_focus_internal(app->ui, node->id, &chart->state, &options, name,
+    const uint32_t axis_flags = chart->model_v1 ? chart->axes.flags : 0;
+    const uint32_t fit_flags =
+        (axis_flags & CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1 ? CUI_CHART_FIT_CATEGORY_V1 : 0) |
+        (axis_flags & CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1 ? CUI_CHART_FIT_VALUE_V1 : 0);
+    if (!cui_chart_with_focus_internal(app->ui, node->id, &chart->state, &options, name, fit_flags,
                                        navigation ? &chart->focus_readout : NULL,
                                        tooltip ? &app->tooltip_paint_failed : NULL)) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
@@ -14706,6 +14780,8 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
         chart->activation_width = width;
         chart->activation_height = height;
         chart->activation_margins = options.sankey_margins;
+        chart->activation_axes = chart->axes;
+        chart->activation_value_axis_gutter = options.value_axis_gutter;
     }
 }
 _Static_assert(sizeof(cui_bridge_table_row_style_v1) == 24 &&

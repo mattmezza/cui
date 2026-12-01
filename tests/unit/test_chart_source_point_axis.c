@@ -2,6 +2,7 @@
 #include "cui/cui_chart.h"
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 static void geometry(void) {
     cui_chart_datum data[] = {{.label = {"A", 1}, .value = 0},
@@ -229,9 +230,242 @@ static void styled(void) {
     assert(cui_end_frame(ui).count == 0);
     cui_destroy(ui);
 }
+static unsigned fitted_labels(cui_context *ui, cui_chart_state *state,
+                              const cui_chart_options *options, bool fit, bool vertical) {
+    assert(cui_begin_frame(ui, 520, 200, .016f));
+    if (fit)
+        assert(cui_chart_with_category_fit_v1(ui, 1, state, options, cui_string("Chart")));
+    else
+        assert(cui_chart(ui, 1, state, options, cui_string("Chart")));
+    cui_draw_list draw = cui_end_frame(ui);
+    unsigned mask = 0;
+    float previous = -4;
+    for (size_t i = 0; i < draw.count; i++) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT)
+            continue;
+        for (size_t label = 0; label < options->count; label++) {
+            cui_str text = options->data[label].label;
+            if (cmd->text.length != text.length || memcmp(cmd->text.data, text.data, text.length))
+                continue;
+            assert(!(mask & (1u << label)));
+            mask |= 1u << label;
+            if (fit && !options->x_tick_margin && !options->custom_x_tick_count &&
+                !options->x_tick_count) {
+                float start = vertical ? cmd->bounds.y : cmd->bounds.x;
+                float end = start + (vertical ? cmd->bounds.h : cmd->bounds.w);
+                assert(start + .01f >= previous + 4 &&
+                       end <= (vertical ? options->logical_height : options->logical_width) + .01f);
+                previous = end;
+            }
+        }
+    }
+    assert(cui_last_error(ui) == CUI_OK);
+    return mask;
+}
+
+static void category_fitting(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128,
+                                              .max_commands = 1024,
+                                              .frame_bytes = 65536,
+                                              .measure_styled = measure});
+    assert(ui);
+    static unsigned char pixels[440 * 240 * 4];
+    cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels, .hovered = SIZE_MAX};
+    cui_chart_datum data[] = {
+        {.label = cui_string("First week"), .value = 4, .open = 3, .high = 5, .low = 1, .close = 4},
+        {.label = cui_string("Second week"),
+         .value = 5,
+         .open = 4,
+         .high = 8,
+         .low = 2,
+         .close = 5},
+        {.label = cui_string("Regional launches"),
+         .value = 9,
+         .open = 5,
+         .high = 9,
+         .low = 4,
+         .close = 9},
+        {.label = cui_string("Final week"),
+         .value = 7,
+         .open = 9,
+         .high = 10,
+         .low = 6,
+         .close = 7},
+    };
+    cui_chart_options options = {.kind = CUI_CHART_LINE,
+                                 .data = data,
+                                 .count = 4,
+                                 .width = 320,
+                                 .height = 200,
+                                 .logical_width = 160,
+                                 .logical_height = 100,
+                                 .data_revision = 1,
+                                 .noninteractive = true,
+                                 .disable_appear = true,
+                                 .layout_mode = CUI_CHART_LAYOUT_SOURCE_POINT};
+    assert(fitted_labels(ui, &state, &options, false, false) == 15);
+    uint64_t revision = state.revision;
+    assert(fitted_labels(ui, &state, &options, true, false) == 9);
+    assert(state.revision == revision);
+    options.logical_width = 420;
+    assert(fitted_labels(ui, &state, &options, true, false) == 15);
+    options.logical_width = 75;
+    assert(fitted_labels(ui, &state, &options, true, false) == 1);
+    options.logical_width = 160;
+    options.x_tick_margin = 1;
+    assert(fitted_labels(ui, &state, &options, true, false) == 15);
+    options.x_tick_margin = 0;
+    options.custom_x_tick_count = true;
+    assert(fitted_labels(ui, &state, &options, true, false) == 0);
+    options.custom_x_tick_count = false;
+    options.hide_x_axis = true;
+    assert(fitted_labels(ui, &state, &options, true, false) == 0);
+    options.hide_x_axis = false;
+
+    options.kind = CUI_CHART_AREA;
+    assert(fitted_labels(ui, &state, &options, true, false) == 9);
+    options.layout_mode = CUI_CHART_LAYOUT_LEGACY;
+    const cui_chart_kind banded[] = {CUI_CHART_BAR, CUI_CHART_CANDLESTICK};
+    for (size_t i = 0; i < sizeof banded / sizeof banded[0]; i++) {
+        options.kind = banded[i];
+        options.logical_width = 420;
+        assert(fitted_labels(ui, &state, &options, true, false) == 15);
+        options.logical_width = 160;
+        unsigned narrow = fitted_labels(ui, &state, &options, true, false);
+        assert(narrow > 0 && narrow < 15);
+    }
+    options.kind = CUI_CHART_BAR;
+    options.bar_alignment = CUI_CHART_BAR_LEFT;
+    options.logical_width = 320;
+    options.logical_height = 120;
+    assert(fitted_labels(ui, &state, &options, true, true) == 15);
+    options.logical_height = 48;
+    unsigned short_axis = fitted_labels(ui, &state, &options, true, true);
+    assert(short_axis > 0 && short_axis < 15);
+    cui_destroy(ui);
+}
+
+typedef struct {
+    double values[16];
+    unsigned count;
+} tick_probe;
+
+static size_t format_axis_value(double value, char *out, size_t capacity, void *user) {
+    tick_probe *probe = user;
+    assert(probe->count < sizeof probe->values / sizeof probe->values[0]);
+    unsigned index = probe->count++;
+    probe->values[index] = value;
+    int length = snprintf(out, capacity, "V%02u units", index);
+    assert(length > 0 && (size_t)length < capacity);
+    return (size_t)length;
+}
+
+static unsigned value_labels(cui_context *ui, cui_chart_state *state,
+                             const cui_chart_options *options, uint32_t fit, bool horizontal,
+                             bool reversed) {
+    tick_probe *probe = options->format_user;
+    probe->count = 0;
+    assert(cui_begin_frame(ui, 590, 420, .016f));
+    assert(cui_chart_with_axis_fit_v1(ui, 1, state, options, cui_string("Values"), fit));
+    cui_draw_list draw = cui_end_frame(ui);
+    unsigned mask = 0;
+    float previous = -4;
+    for (size_t i = 0; i < draw.count; i++) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT || cmd->text.length < 3 || cmd->text.data[0] != 'V')
+            continue;
+        unsigned tick =
+            (unsigned)(cmd->text.data[1] - '0') * 10 + (unsigned)(cmd->text.data[2] - '0');
+        assert(tick < options->tick_count && !(mask & (1u << tick)));
+        mask |= 1u << tick;
+        if (fit & CUI_CHART_FIT_VALUE_V1) {
+            float extent = horizontal ? options->logical_width : options->logical_height;
+            float start = horizontal ? cmd->bounds.x : cmd->bounds.y;
+            float span = horizontal ? cmd->bounds.w : cmd->bounds.h;
+            if (reversed)
+                start = extent - (start + span);
+            assert(start + .01f >= previous + 4 && start + span <= extent + .01f);
+            previous = start + span;
+        }
+    }
+    assert(probe->count == options->tick_count && cui_last_error(ui) == CUI_OK);
+    return mask;
+}
+
+static void value_axis_fitting(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128,
+                                              .max_commands = 1024,
+                                              .frame_bytes = 65536,
+                                              .measure_styled = measure});
+    assert(ui);
+    static unsigned char pixels[360 * 260 * 4];
+    cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels, .hovered = SIZE_MAX};
+    const cui_chart_datum data[] = {{.value = -3, .open = 3, .high = 5, .low = 1, .close = 4},
+                                    {.value = 5, .open = 4, .high = 8, .low = 2, .close = 5},
+                                    {.value = 9, .open = 5, .high = 9, .low = 4, .close = 9}};
+    tick_probe probe;
+    const unsigned all = (1u << 7) - 1;
+    cui_chart_options o = {.kind = CUI_CHART_LINE,
+                           .data = data,
+                           .count = 3,
+                           .width = 320,
+                           .height = 200,
+                           .logical_width = 180,
+                           .logical_height = 80,
+                           .data_revision = 1,
+                           .noninteractive = true,
+                           .disable_appear = true,
+                           .hide_x_axis = true,
+                           .show_y_axis = true,
+                           .value_axis_gutter = 110,
+                           .tick_count = 7,
+                           .y_tick_format = format_axis_value,
+                           .format_user = &probe};
+    assert(value_labels(ui, &state, &o, 0, false, false) == all);
+    uint64_t revision = state.revision;
+    double baseline[7];
+    memcpy(baseline, probe.values, sizeof baseline);
+    unsigned short_axis = value_labels(
+        ui, &state, &o, CUI_CHART_FIT_VALUE_V1 | CUI_CHART_FIT_CATEGORY_V1, false, false);
+    assert(short_axis < all && (short_axis & 1u) && (short_axis & (1u << 6)));
+    assert(memcmp(baseline, probe.values, sizeof baseline) == 0 && state.revision == revision);
+    o.logical_height = 260;
+    assert(value_labels(ui, &state, &o, CUI_CHART_FIT_VALUE_V1, false, false) == all);
+    o.logical_height = 80;
+    o.y_axis_inside = true;
+    o.kind = CUI_CHART_AREA;
+    short_axis = value_labels(ui, &state, &o, CUI_CHART_FIT_VALUE_V1, false, false);
+    assert(short_axis > 1 && short_axis < all);
+
+    o.kind = CUI_CHART_BAR;
+    o.logical_height = 130;
+    o.y_axis_inside = false;
+    const cui_chart_bar_alignment alignments[] = {CUI_CHART_BAR_LEFT, CUI_CHART_BAR_RIGHT};
+    for (size_t i = 0; i < sizeof alignments / sizeof alignments[0]; i++) {
+        o.bar_alignment = alignments[i];
+        assert(value_labels(ui, &state, &o, 0, true, i != 0) == all);
+        unsigned narrow = value_labels(ui, &state, &o, CUI_CHART_FIT_VALUE_V1, true, i != 0);
+        assert(narrow < all && (narrow & 1u) && (narrow & (1u << 6)));
+        o.logical_width = 520;
+        assert(value_labels(ui, &state, &o, CUI_CHART_FIT_VALUE_V1, true, i != 0) == all);
+        o.logical_width = 180;
+    }
+
+    o.kind = CUI_CHART_CANDLESTICK;
+    assert(value_labels(ui, &state, &o, CUI_CHART_FIT_VALUE_V1, false, false) != 0);
+    assert(cui_begin_frame(ui, 590, 420, .016f));
+    revision = state.revision;
+    assert(!cui_chart_with_axis_fit_v1(ui, 1, &state, &o, cui_string("Values"), UINT32_MAX));
+    assert(state.revision == revision && cui_end_frame(ui).count == 0);
+    cui_destroy(ui);
+}
+
 int main(void) {
     geometry();
     line_markers();
     styled();
+    category_fitting();
+    value_axis_fitting();
     return 0;
 }

@@ -514,7 +514,7 @@ static cui_text_view_error text_view_error;
 static bool gallery_text_view_load(void);
 static unsigned char chart_pixels[1600 * 800 * 4];
 static cui_chart_state chart_state;
-static int chart_kind, chart_curve, chart_dots, chart_labels, chart_animate;
+static int chart_kind, chart_curve, chart_dots, chart_labels, chart_animate, chart_value_axis;
 static bool chart_custom_rows;
 static int chart_tooltip_appearance;
 static unsigned chart_tooltip_calls;
@@ -763,11 +763,11 @@ float gallery_speech_stats(int field) {
 const char *gallery_speech_text(void) {
     return cui_speech_transcript(&speech_state).data;
 }
-void gallery_chart_options(int kind, int curve, int dots, int labels, int animate) {
+void gallery_chart_options(int kind, int curve, int dots, int labels, int animate, int value_axis) {
     if (kind < CUI_CHART_LINE || kind > CUI_CHART_SANKEY)
         kind = CUI_CHART_LINE;
     if (chart_kind != kind || chart_curve != curve || chart_dots != dots ||
-        chart_labels != labels || chart_animate != animate) {
+        chart_labels != labels || chart_animate != animate || chart_value_axis != value_axis) {
         chart_revision++;
         redraw = true;
     }
@@ -776,6 +776,7 @@ void gallery_chart_options(int kind, int curve, int dots, int labels, int animat
     chart_dots = dots;
     chart_labels = labels;
     chart_animate = animate;
+    chart_value_axis = value_axis;
 }
 void gallery_chart_content(int custom_rows) {
     bool next = custom_rows != 0;
@@ -5536,35 +5537,48 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             {.label = {"Jun", 3}, .value = 53, .open = 39, .high = 57, .low = 37, .close = 53}};
         static const cui_chart_link links[] = {{0, 2, 16, {0}}, {0, 3, 12, {0}}, {1, 3, 18, {0}},
                                                {2, 4, 16, {0}}, {3, 5, 30, {0}}, {4, 5, 16, {0}}};
+        const bool point_chart = chart_kind == CUI_CHART_LINE || chart_kind == CUI_CHART_AREA;
+        const bool show_value_axis =
+            chart_value_axis && (point_chart || chart_kind == CUI_CHART_BAR);
+        const cui_chart_datum *points = data;
+        if (point_chart && chart_labels) {
+            static const char *names[] = {"January planning", "February review", "March rollout",
+                                          "April training",   "May migration",   "June reporting"};
+            static cui_chart_datum named[sizeof data / sizeof data[0]];
+            memcpy(named, data, sizeof data);
+            for (size_t i = 0; i < sizeof named / sizeof named[0]; i++)
+                named[i].label = cui_string(names[i]);
+            points = named;
+        }
         const unsigned raster_scale = 2;
         const float logical_height = 280;
         float logical_width = fminf(width - 48, 720);
-        cui_chart_options options = {
-            .kind = (cui_chart_kind)chart_kind,
-            .interaction_mode = CUI_PLOT_INTERACTION_CURRENT_FRAME,
-            .layout_mode = (chart_kind == CUI_CHART_LINE || chart_kind == CUI_CHART_AREA)
-                               ? CUI_CHART_LAYOUT_SOURCE_POINT
-                               : CUI_CHART_LAYOUT_LEGACY,
-            .data = data,
-            .count = sizeof(data) / sizeof(data[0]),
-            .links = links,
-            .link_count = sizeof(links) / sizeof(links[0]),
-            .width = (unsigned)(logical_width * raster_scale),
-            .height = (unsigned)(logical_height * raster_scale),
-            .logical_width = logical_width,
-            .logical_height = logical_height,
-            .line_width = 2.0f * raster_scale,
-            .data_revision = chart_revision,
-            .appear_key = chart_revision,
-            .disable_appear = !chart_animate,
-            .reduced_motion = reduced_motion,
-            .curve = (cui_chart_curve)chart_curve,
-            .show_dots = chart_dots != 0,
-            .show_bar_values = chart_labels != 0,
-            .pie_show_labels = chart_labels != 0,
-            .sankey_show_labels = chart_labels != 0,
-            .sankey_show_values = chart_labels != 0,
-            .inner_radius = chart_labels ? 42 : 0};
+        cui_chart_options options = {.kind = (cui_chart_kind)chart_kind,
+                                     .interaction_mode = CUI_PLOT_INTERACTION_CURRENT_FRAME,
+                                     .layout_mode = point_chart ? CUI_CHART_LAYOUT_SOURCE_POINT
+                                                                : CUI_CHART_LAYOUT_LEGACY,
+                                     .data = points,
+                                     .count = sizeof(data) / sizeof(data[0]),
+                                     .links = links,
+                                     .link_count = sizeof(links) / sizeof(links[0]),
+                                     .width = (unsigned)(logical_width * raster_scale),
+                                     .height = (unsigned)(logical_height * raster_scale),
+                                     .logical_width = logical_width,
+                                     .logical_height = logical_height,
+                                     .line_width = 2.0f * raster_scale,
+                                     .data_revision = chart_revision,
+                                     .appear_key = chart_revision,
+                                     .disable_appear = !chart_animate,
+                                     .reduced_motion = reduced_motion,
+                                     .curve = (cui_chart_curve)chart_curve,
+                                     .show_dots = chart_dots != 0,
+                                     .show_y_axis = show_value_axis,
+                                     .tick_count = show_value_axis ? 24 : 0,
+                                     .show_bar_values = chart_labels != 0,
+                                     .pie_show_labels = chart_labels != 0,
+                                     .sankey_show_labels = chart_labels != 0,
+                                     .sankey_show_values = chart_labels != 0,
+                                     .inner_radius = chart_labels ? 42 : 0};
         options = cui_chart_theme(options, &t);
         options.tooltip_build = chart_custom_rows ? gallery_chart_tooltip : NULL;
         cui_chart_tooltip_style tooltip_style;
@@ -5580,8 +5594,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         chart_result = cui_chart_render_animated(ui, &chart_state, &options);
         if (chart_result == CUI_PLOT_OK)
-            (void)cui_chart(ui, cui_id_from(ui, "chart-preview"), &chart_state, &options,
-                            cui_string("Project activity chart"));
+            (void)cui_chart_with_axis_fit_v1(ui, cui_id_from(ui, "chart-preview"), &chart_state,
+                                             &options, cui_string("Project activity chart"),
+                                             CUI_CHART_FIT_CATEGORY_V1 | CUI_CHART_FIT_VALUE_V1);
         break;
     }
     case 78: {

@@ -6,6 +6,7 @@ import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 import threading
 from playwright.sync_api import sync_playwright
 from test_touch_components import Audit
@@ -114,6 +115,80 @@ def verify_stroke_pixels(browser, url):
             page.close()
 
 
+def verify_category_fit(browser, url):
+    names = {'January planning', 'February review', 'March rollout',
+             'April training', 'May migration', 'June reporting'}
+    for kind in ['0', '1']:
+        page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
+        try:
+            page.goto(url + '/#Chart')
+            page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
+            if kind != '0':
+                wait_for_chart_change(page, lambda: page.locator('#chart-kind').select_option(kind))
+            wait_for_chart_change(page, page.get_by_role('checkbox', name='Long category labels').check)
+
+            def visible_labels():
+                commands = page.evaluate(COMMANDS)
+                image = next(c for c in commands if c['type'] == 5)
+                left, _, width, _ = image['rect']
+                labels = [c for c in commands if c['type'] == 2 and c['text'] in names]
+                labels.sort(key=lambda c: c['rect'][0])
+                previous = left - 4
+                for c in labels:
+                    x, _, w, _ = c['rect']
+                    assert x + .1 >= previous + 4 and x + w <= left + width + .1, labels
+                    previous = x + w
+                return {c['text'] for c in labels}
+
+            assert visible_labels() == names
+            page.set_viewport_size({'width': 390, 'height': 900})
+            page.wait_for_function('(' + COMMANDS + ')().some(c=>c.type===5&&c.rect[2]<350)')
+            narrow = visible_labels()
+            assert {'January planning', 'June reporting'}.issubset(narrow) and narrow < names, narrow
+            page.set_viewport_size({'width': 1280, 'height': 900})
+            page.wait_for_function('(' + COMMANDS + ')().some(c=>c.type===5&&c.rect[2]>500)')
+            assert visible_labels() == names
+        finally:
+            page.close()
+
+
+def verify_value_axis_fit(browser, url):
+    page = browser.new_page(viewport={'width': 390, 'height': 900}, device_scale_factor=2)
+    try:
+        page.goto(url + '/#Chart')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
+        value_axis = page.get_by_role('checkbox', name='Value axis')
+        kind = page.locator('#chart-kind')
+
+        def value_captions():
+            commands = page.evaluate(COMMANDS)
+            image = next(c for c in commands if c['type'] == 5)
+            _, top, _, height = image['rect']
+            labels = [c for c in commands if c['type'] == 2 and c['alpha'] > 0 and
+                      re.fullmatch(r'-?\d+(?:\.\d+)?', c['text'])]
+            labels.sort(key=lambda c: c['rect'][1])
+            previous = top - 4
+            for label in labels:
+                _, y, _, h = label['rect']
+                assert y + .1 >= previous + 4 and y + h <= top + height + .1, labels
+                previous = y + h
+            return labels
+
+        for chart_kind in ['0', '1', '2']:
+            if kind.input_value() != chart_kind:
+                wait_for_chart_change(page, lambda: kind.select_option(chart_kind))
+            assert not value_captions()
+            wait_for_chart_change(page, value_axis.check)
+            captions = value_captions()
+            assert 1 < len(captions) < 24, (chart_kind, captions)
+            wait_for_chart_change(page, value_axis.uncheck)
+            assert not value_captions()
+        wait_for_chart_change(page, lambda: kind.select_option('4'))
+        assert value_axis.is_hidden()
+    finally:
+        page.close()
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--directory',type=Path,default=Path('build/web'))
@@ -128,6 +203,8 @@ def main():
             browser=pw.chromium.launch(headless=True,**({'executable_path':args.chromium} if args.chromium else {}))
             url=f'http://127.0.0.1:{server.server_port}'
             verify_stroke_pixels(browser, url)
+            verify_category_fit(browser, url)
+            verify_value_axis_fit(browser, url)
             audit=Audit(browser,url)
             for width in [1280,390]:
                 audit.page.set_viewport_size({'width':width,'height':900})
@@ -163,7 +240,7 @@ def main():
             assert audit.page.locator('#doc-opt-in-chart-tooltip-appearance').count()==1
             assert not audit.errors,audit.errors
             browser.close()
-        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, tooltip placement, rows and linked guide')
+        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive category and value labels, tooltip placement, rows and linked guide')
     finally:
         server.shutdown()
 

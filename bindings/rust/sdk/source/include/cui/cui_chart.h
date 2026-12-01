@@ -418,6 +418,22 @@ cui_chart_hit cui_chart_update_hover(cui_chart_state *, const cui_chart_options 
                                      float y);
 /* Renders and draws the caller-owned bitmap, labels and a named image semantic. */
 bool cui_chart(cui_context *, cui_id, cui_chart_state *, const cui_chart_options *, cui_str name);
+/* Draw with opt-in category label fitting. Line, Area, Bar and Candlestick
+ * omit labels that exceed or overlap along the logical category axis.
+ * Preserve both endpoints when they fit, otherwise prefer the first.
+ * Explicit count or stride takes precedence. Data and hit testing are
+ * unchanged, and other chart kinds keep their existing presentation. */
+bool cui_chart_with_category_fit_v1(cui_context *, cui_id, cui_chart_state *,
+                                    const cui_chart_options *, cui_str name);
+enum { CUI_CHART_FIT_CATEGORY_V1 = 1u << 0, CUI_CHART_FIT_VALUE_V1 = 1u << 1 };
+/* Independently fit category and value captions along their logical axes.
+ * Value fitting applies to displayed value captions on Line, Area, Bar and
+ * Candlestick. It can omit an overlapping caption and clamps its position
+ * at the axis ends. Tick values, grid geometry, format callback order and
+ * hit testing are unchanged. Category fitting uses the policy above.
+ * Zero flags use the legacy presenter. Unknown flags are rejected. */
+bool cui_chart_with_axis_fit_v1(cui_context *, cui_id, cui_chart_state *, const cui_chart_options *,
+                                cui_str name, uint32_t flags);
 /* Colors from the active theme; caller options override individual fields. */
 cui_chart_options cui_chart_theme(cui_chart_options, const cui_theme *);
 #ifdef __cplusplus

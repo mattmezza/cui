@@ -59,6 +59,125 @@ With the SDL host configured, pass `--native /path/to/font.ttf` to
 `./build/bridge_chart_workspace_example` to open the dashboard.
 The [native starter guide](NATIVE_APP_STARTER.md) lists host dependencies.
 
+## Configure axes on a retained Chart
+
+After setting a versioned model, call `cui_bridge_chart_set_axes_v1` to choose
+category label density, grid guides and value-axis placement. The operations
+dashboard shows three category labels and four value ticks on its sales chart.
+
+```c
+#include <cui/cui_bridge_chart.h>
+
+cui_bridge_status set_sales_axes(cui_bridge_app *app, cui_bridge_node chart) {
+    const cui_bridge_chart_axes_v1 axes = {
+        .struct_size = sizeof axes,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_CHART_AXES_EXPLICIT_CATEGORY_COUNT_V1 |
+                 CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1 | CUI_BRIDGE_CHART_AXES_SOLID_GRID_V1,
+        .category_count = 3,
+        .value_tick_count = 4,
+    };
+    return cui_bridge_chart_set_axes_v1(app, chart, &axes);
+}
+```
+
+A positive explicit count selects evenly spaced category indices. An
+explicit zero omits the labels and keeps the category axis. Use
+`CUI_BRIDGE_CHART_AXES_HIDE_CATEGORY_V1` to omit the whole category axis and
+release its gutter. Without explicit count, set `category_stride` to show
+every *n*th label. A zero stride shows every label.
+
+Value labels default to outside placement when enabled. Set
+`CUI_BRIDGE_CHART_AXES_VALUE_INSIDE_V1` for labels inside the plot. Line, Area
+and Bar support both placements. Candlestick supports category labels,
+grids and grid tick counts. Pie, Radar and Sankey leave this configuration
+dormant. All counts are bounded by `CUI_BRIDGE_CHART_AXES_TICK_LIMIT_V1`.
+
+The descriptor is copied and persists across model edits. Pass NULL to
+restore the default axes. The legacy scalar model uses its existing
+appearance. Pointer activation uses the last painted chart geometry, even
+when a queued click and an axis change are handled in the same step.
+The five language builders continue to expose the scalar Chart API.
+
+### Fit category labels as a chart resizes
+
+Use `cui_chart_with_category_fit_v1` for immediate C. Use
+`CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1` with `cui_bridge_chart_set_axes_v1`
+for a versioned retained Chart. Either route works with Line, Area,
+Bar and Candlestick. The gallery's **Long category labels** option shows
+the same fitting policy on Line and Area.
+
+```c
+#include <cui/cui_bridge_chart.h>
+
+bool draw_activity(cui_context *ui, cui_id id, cui_chart_state *state,
+                   const cui_chart_options *options) {
+    return cui_chart_with_category_fit_v1(ui, id, state, options, cui_string("Activity"));
+}
+
+cui_bridge_status fit_activity(cui_bridge_app *app, cui_bridge_node chart) {
+    const cui_bridge_chart_axes_v1 axes = {
+        .struct_size = sizeof axes,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1,
+    };
+    return cui_bridge_chart_set_axes_v1(app, chart, &axes);
+}
+```
+
+The presenter measures labels with the host font metrics. It keeps at least
+four logical pixels between labels along the category axis and leaves out
+labels that exceed that span. It reserves both endpoint labels when they fit
+together, gives the first priority when they collide, and fills the space
+between them in source order. Horizontal Bar fits along its vertical
+category axis. Labels can return as the chart grows. Data, hit targets and
+tooltip content stay available.
+
+Explicit counts and strides take precedence in immediate C. In retained C,
+leave both fields zero and omit the explicit-count flag when enabling
+automatic fitting. The legacy `cui_chart` and scalar bridge routes keep
+their existing label policy.
+
+### Fit value labels along an axis
+
+Use `CUI_CHART_FIT_VALUE_V1` with `cui_chart_with_axis_fit_v1` on immediate
+Line, Area, Bar and Candlestick charts with `show_y_axis` enabled. Combine
+it with `CUI_CHART_FIT_CATEGORY_V1` to fit both axes. Retained Line, Area
+and Bar use `CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1` together with
+`CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1`. Enable **Value axis** in the Chart
+preview to try the policy on a dense axis.
+
+```c
+#include <cui/cui_bridge_chart.h>
+
+bool draw_dense_activity(cui_context *ui, cui_id id, cui_chart_state *state,
+                         const cui_chart_options *options) {
+    cui_chart_options chart = *options;
+    chart.show_y_axis = true;
+    chart.tick_count = 12;
+    return cui_chart_with_axis_fit_v1(ui, id, state, &chart, cui_string("Activity"),
+                                     CUI_CHART_FIT_CATEGORY_V1 | CUI_CHART_FIT_VALUE_V1);
+}
+
+cui_bridge_status fit_activity_values(cui_bridge_app *app, cui_bridge_node chart) {
+    const cui_bridge_chart_axes_v1 axes = {
+        .struct_size = sizeof axes,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1 | CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1,
+        .value_tick_count = 12,
+    };
+    return cui_bridge_chart_set_axes_v1(app, chart, &axes);
+}
+```
+
+The presenter clamps caption positions to the axis span and leaves four
+logical pixels between retained captions. When space permits, the final tick
+can replace an interior label. The first fitting caption keeps priority.
+Vertical charts use measured label height and horizontal Bars use measured text
+width. Tick values, grid guides, formatter call order and hit testing keep their
+existing behavior. Outside value axes still reserve the same gutter width.
+The flag is optional, and the five language builders keep their scalar Chart API.
+
 ## Open details from a retained chart datum
 
 Call `cui_bridge_chart_capture_activation_v1(app, chart, 1)` to enable

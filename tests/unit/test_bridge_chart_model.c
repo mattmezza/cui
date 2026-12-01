@@ -604,6 +604,175 @@ static void test_activation_uses_painted_geometry(void) {
     cui_bridge_destroy(app);
 }
 
+static unsigned chart_text_count(void) {
+    unsigned count = 0;
+    for (size_t i = 0; i < rendered.count; i++)
+        count += rendered.commands[i].type == CUI_DRAW_TEXT;
+    return count;
+}
+
+static void test_retained_axes(void) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    const cui_bridge_chart_datum_v1 data[] = {
+        {.label_utf8 = "Mon", .value = 10}, {.label_utf8 = "Tue", .value = 40},
+        {.label_utf8 = "Wed", .value = 20}, {.label_utf8 = "Thu", .value = 70},
+        {.label_utf8 = "Fri", .value = 50},
+    };
+    cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                       .schema_version = 1,
+                                       .kind = CUI_BRIDGE_CHART_LINE_V1,
+                                       .datum_count = sizeof data / sizeof data[0],
+                                       .data = data};
+    cui_bridge_chart_axes_v1 axes = {
+        .struct_size = sizeof axes,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_CHART_AXES_EXPLICIT_CATEGORY_COUNT_V1 |
+                 CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1 | CUI_BRIDGE_CHART_AXES_SOLID_GRID_V1,
+        .category_count = 2,
+        .value_tick_count = 3,
+        .grid_columns = 2,
+    };
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 5 && has_text("Tue") && has_text("Thu"));
+    uint64_t revision = bridge_node(app, chart)->chart->state.revision;
+
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 45, 69);
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    const cui_bridge_chart_axes_v1 outside = axes;
+    axes.category_stride = 2;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_INVALID_ARGUMENT);
+    axes = outside;
+    axes.value_tick_count = CUI_BRIDGE_CHART_AXES_TICK_LIMIT_V1 + 1;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_INVALID_ARGUMENT);
+    axes = outside;
+    axes.flags |= UINT32_C(1) << 31;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_INVALID_ARGUMENT);
+
+    /* A queued click still uses the previous plot bounds and previously measured gutter. */
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Tue", 40, CUI_BRIDGE_CHART_LINE_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    expect_no_datum(app);
+    const bridge_chart_owned *current = bridge_node(app, chart)->chart;
+    assert(current->state.revision > revision && current->activation_value_axis_gutter >= 32);
+    /* Park the pointer outside before counting labels so the hover tooltip is omitted. */
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, 452, 332) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 5 && has_text("Mon") && has_text("Fri") && !has_text("Tue") &&
+           !has_text("Wed") && !has_text("Thu"));
+
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 45, 69);
+    axes = outside;
+    axes.flags |= CUI_BRIDGE_CHART_AXES_VALUE_INSIDE_V1;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Mon", 10, CUI_BRIDGE_CHART_LINE_V1, 0,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    assert(current->activation_value_axis_gutter == 0);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 45, 69);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Tue", 40, CUI_BRIDGE_CHART_LINE_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    expect_no_datum(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, 452, 332) == CUI_BRIDGE_OK);
+    axes.category_count = 0;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 3);
+
+    size_t byte_count = (size_t)current->width * current->height * 4;
+    unsigned char *with_grid = malloc(byte_count);
+    assert(with_grid);
+    memcpy(with_grid, current->state.pixels, byte_count);
+    axes.flags |= CUI_BRIDGE_CHART_AXES_HIDE_GRID_V1;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 3 && memcmp(with_grid, current->state.pixels, byte_count) != 0);
+    free(with_grid);
+
+    axes.category_count = 2;
+    axes.flags |= CUI_BRIDGE_CHART_AXES_HIDE_CATEGORY_V1;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 3 && !has_text("Mon") && !has_text("Fri"));
+
+    axes.category_count = 0;
+
+    axes.flags = CUI_BRIDGE_CHART_AXES_HIDE_GRID_V1;
+    axes.category_stride = 2;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    for (uint32_t kind = CUI_BRIDGE_CHART_LINE_V1; kind <= CUI_BRIDGE_CHART_CANDLESTICK_V1;
+         kind++) {
+        if (kind == CUI_BRIDGE_CHART_PIE_V1 || kind == CUI_BRIDGE_CHART_RADAR_V1)
+            continue;
+        model.kind = kind;
+        assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+        step(app);
+        assert(chart_text_count() == 2 && has_text("Tue") && has_text("Thu"));
+    }
+
+    model.kind = CUI_BRIDGE_CHART_LINE_V1;
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    axes.flags = CUI_BRIDGE_CHART_AXES_HIDE_AXES_V1;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 0 &&
+           bridge_node(app, chart)->chart->activation_value_axis_gutter == 0);
+    assert(cui_bridge_chart_set_kind(app, chart, CUI_BRIDGE_CHART_LINE_V1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 5); /* Legacy scalar presentation is unchanged. */
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 0);
+    assert(cui_bridge_chart_set_axes_v1(app, chart, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 5);
+
+    const cui_bridge_chart_datum_v1 named[] = {
+        {.label_utf8 = "First week", .value = 10},
+        {.label_utf8 = "Second week", .value = 40},
+        {.label_utf8 = "Regional launches", .value = 20},
+        {.label_utf8 = "Final week", .value = 50},
+    };
+    model.data = named;
+    model.datum_count = sizeof named / sizeof named[0];
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    axes.flags = CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1;
+    axes.category_stride = 0;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    axes.category_stride = 2;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_INVALID_ARGUMENT);
+    axes.category_stride = 0;
+    axes.flags |= CUI_BRIDGE_CHART_AXES_EXPLICIT_CATEGORY_COUNT_V1;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, chart, 160, 200) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 2 && has_text("First week") && has_text("Final week"));
+    assert(cui_bridge_set_visual_size(app, chart, 420, 200) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 4 && has_text("Second week") && has_text("Regional launches"));
+
+    axes.flags = CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1 | CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1 |
+                 CUI_BRIDGE_CHART_AXES_HIDE_CATEGORY_V1;
+    axes.value_tick_count = 12;
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, chart, 320, 80) == CUI_BRIDGE_OK);
+    step(app);
+    unsigned fewer = chart_text_count();
+    assert(fewer > 1 && fewer < 12 && has_text("0") && has_text("50"));
+    assert(cui_bridge_set_visual_size(app, chart, 320, 280) == CUI_BRIDGE_OK);
+    step(app);
+    assert(chart_text_count() == 12 && has_text("0") && has_text("50"));
+    assert(cui_bridge_node_remove(app, chart) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 static void chart_key(cui_bridge_app *app, cui_event_type type, cui_key key, bool repeat,
                       unsigned modifiers) {
     assert(cui_queue_event(
@@ -775,5 +944,6 @@ int main(void) {
     test_retained_tooltip();
     test_activation_uses_ordered_release_evidence();
     test_activation_uses_painted_geometry();
+    test_retained_axes();
     test_chart_datum_navigation();
 }

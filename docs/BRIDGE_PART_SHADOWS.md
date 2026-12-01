@@ -19,6 +19,7 @@ The legacy six-root `box_shadows` API keeps its original scope. See the
 | Keyed DataTable Select | Fitted or composed trigger | ROOT | POPUP, conditional |
 | Keyed DataTable Combobox | Composed query field | ROOT | POPUP, conditional |
 | Settings Select | Field trigger | ROOT | Checked menu POPUP, conditional |
+| Command and its action Items | Palette frame or submitted result row | ROOT | None |
 | Popover | Unsupported | Unsupported | POPUP, conditional |
 | Composed Dialog and AlertDialog | Unsupported | Unsupported | POPUP, conditional |
 
@@ -51,6 +52,15 @@ The last indicator reset or removal returns the group to its legacy anonymous
 route. Reorder associates styles/derived IDs with stable retained item identity,
 not array position. No partial-naming C API or per-item interactive Radio reducer
 is introduced.
+
+## Command frame and result rows
+
+Set ROOT or MAIN on the Command frame or an individual action Item. The two
+handles control separate shadows. An Item retains its shadow while filtering
+or scrolling omits the row. When the row is submitted, its shadow follows
+the list's clip. Group headings and separators have no retained shadow target.
+These roles also work when the palette is hosted inside a composed surface.
+[Command guide](COMMAND.md#style-the-frame-and-results)
 
 ## Choice controls and their popup panels
 

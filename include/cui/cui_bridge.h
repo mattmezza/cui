@@ -2952,7 +2952,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * Item panels. Settings Select and keyed DataTable Select and Combobox
  * controls use the same roles.
  * DropdownButton ROOT is the split box and POPUP is the main menu. CARD and
- * POPUP may be authored while closed. See docs/BRIDGE_PART_SHADOWS.md. */
+ * POPUP may be authored while closed. Command and its action Items expose
+ * ROOT (also MAIN). Row shadows are painted only for submitted result rows.
+ * See docs/BRIDGE_PART_SHADOWS.md. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_info_v1_size(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_target_query_v1(

@@ -129,7 +129,8 @@ def main():
     command_guide = (ROOT / 'docs/COMMAND.md').read_text(encoding='utf-8')
     for marker, placeholder in [('command-panes-example', '__CUI_COMMAND_PANES__'),
                                 ('command-owner-example', '__CUI_COMMAND_OWNER__'),
-                                ('command-text-defaults-example', '__CUI_COMMAND_TEXT_DEFAULTS__')]:
+                                ('command-text-defaults-example', '__CUI_COMMAND_TEXT_DEFAULTS__'),
+                                ('command-surface-example', '__CUI_COMMAND_SURFACE__')]:
         example = re.search(rf'<!-- {marker}-begin -->\n```c\n(.*?)\n```\n'
                             rf'<!-- {marker}-end -->', command_guide, re.S)
         if not example:

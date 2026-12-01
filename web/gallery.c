@@ -497,7 +497,7 @@ static cui_command_row command_rows[32];
 static cui_command_state command_state;
 static cui_surface_state command_surface;
 static int command_modal, command_loading, command_filterable = 1;
-static bool command_details, command_large_text;
+static bool command_details, command_large_text, command_surface_style;
 static unsigned command_actions, command_confirms, command_cancels, command_session_closes;
 static unsigned command_open_pending;
 static cui_command_index command_last;
@@ -1173,9 +1173,37 @@ static void gallery_command_results(cui_context *ctx, float width, void *user) {
         (void)cui_set_text_defaults(
             ctx, (cui_text_defaults){.font_size = work->theme->font_size * 1.5f});
     }
-    cui_command_with_actions_v2(ctx, work->id, work->theme, &command_state, work->entries,
-                                work->count, work->options, (cui_command_event_handler){0},
-                                work->host);
+    if (command_surface_style) {
+        const cui_color tint = {67, 144, 230, 255};
+        const cui_theme *theme = work->theme;
+        cui_background shell, selection;
+        (void)cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_OKLAB, 115,
+            (cui_background_stop){cui_background_color_from_srgba8(theme->popover), 0},
+            (cui_background_stop){
+                cui_background_color_from_srgba8(cui_color_mix_oklab(theme->popover, tint, .24f)),
+                1},
+            &shell);
+        (void)cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_OKLAB, 90,
+            (cui_background_stop){cui_background_color_from_srgba8(theme->accent), 0},
+            (cui_background_stop){
+                cui_background_color_from_srgba8(cui_color_mix_oklab(theme->accent, tint, .4f)), 1},
+            &selection);
+        if (cui_command_with_backgrounds_v1(
+                ctx, work->id, theme, &command_state, work->entries, work->count, work->options,
+                (cui_command_event_handler){0}, work->host,
+                (cui_command_backgrounds){.frame = &shell, .result_selected = &selection}, NULL)
+                .control) {
+            const float r = work->options.bordered ? theme->radius_lg : 0;
+            (void)cui_element_set_shadow_preset(ctx, work->id, CUI_SHADOW_MD,
+                                                (cui_corner_radii){r, r, r, r});
+        }
+    } else {
+        (void)cui_command_with_actions_v2(ctx, work->id, work->theme, &command_state, work->entries,
+                                          work->count, work->options,
+                                          (cui_command_event_handler){0}, work->host);
+    }
     if (command_large_text)
         cui_end_box(ctx);
 }
@@ -1211,12 +1239,13 @@ static void gallery_submit_command(gallery_command_workspace *work, float width)
 }
 
 void gallery_command_palette_options(int modal, int loading, int filterable, int details,
-                                     int large_text) {
+                                     int large_text, int surface_style) {
     command_modal = modal != 0;
     command_loading = loading != 0;
     command_filterable = filterable != 0;
     command_details = details != 0;
     command_large_text = large_text != 0;
+    command_surface_style = surface_style != 0;
 }
 float gallery_command_palette_stats(int field) {
     return field == 0   ? (float)command_state.row_count
@@ -4958,7 +4987,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     /* Apply host preferences before begin resets invalidation and dispatches input.
      * Updating after begin needlessly schedules a second preference-only frame. */
     cui_set_reduced_motion(ui, reduced_motion);
-    bool background_frame = ((story >= 0 && story <= 5) || (story == 9 && !progress_shape)) &&
+    bool background_frame = ((story >= 0 && story <= 5) || (story == 9 && !progress_shape) ||
+                             (story == 74 && command_surface_style)) &&
                             gallery_backgrounds_enabled;
     draw = (cui_draw_list){0};
     draw_v2 = (cui_draw_list_v2){0};

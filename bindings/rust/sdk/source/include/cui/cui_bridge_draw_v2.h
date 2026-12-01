@@ -112,6 +112,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_progress_set_background_v1(cui_bridg
                                                                        cui_bridge_node,
                                                                        uint32_t part,
                                                                        const cui_background *);
+/* Copy a Command frame's NORMAL or DISABLED brush, or an action Item's
+ * NORMAL, SELECTED or DISABLED brush. Disabled takes precedence. NULL clears
+ * a phase and restores that phase's theme paint. Group and separator handles
+ * are unsupported. V1 keeps theme fills. The bridge owns each copy and emits
+ * no event. Call on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_background_v1(cui_bridge_app *,
+                                                                      cui_bridge_node,
+                                                                      uint32_t phase,
+                                                                      const cui_background *);
 #ifdef __cplusplus
 }
 #endif

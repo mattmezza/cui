@@ -292,6 +292,64 @@ In retained C place Command inside a Row or Column and use
 defaults methods in the language builders call the same provider.
 [Text defaults guide](TYPOGRAPHY.md#share-defaults-in-a-retained-ui)
 
+## Style the frame and results
+
+Pick **Surface style** in the gallery to see a tinted frame, a selected-row
+gradient and a shadow. The frame and action rows each anchor their gradient to
+their own bounds. The applicable brush replaces the fill. The theme still
+supplies border and text colors, and each phase without a brush uses its normal
+theme paint. Disabled results take precedence over selected results. Headings
+and separators keep their ordinary appearance.
+
+Use a Draw V2 frame with backgrounds enabled to submit the brushes. A V1
+frame paints the theme fills and can still render the box shadow
+where the adapter supports shadows. Pass existing typed observers or a hosted
+action descriptor to the same entry point. [Draw V2 guide](CORE_DRAW_V2.md)
+
+<!-- command-surface-example-begin -->
+```c
+#include <cui/cui_command_events.h>
+
+bool draw_tinted_palette(cui_context *ui, cui_id id, const cui_theme *theme,
+                         cui_command_state *state, const cui_command_entry *items,
+                         size_t count) {
+    cui_background frame, selected;
+    const cui_color tint = {67, 144, 230, 255};
+    if (!cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_OKLAB, 115,
+            (cui_background_stop){cui_background_color_from_srgba8(theme->popover), 0},
+            (cui_background_stop){cui_background_color_from_srgba8(
+                                      cui_color_mix_oklab(theme->popover, tint, .24f)), 1},
+            &frame) ||
+        !cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_OKLAB, 90,
+            (cui_background_stop){cui_background_color_from_srgba8(theme->accent), 0},
+            (cui_background_stop){cui_background_color_from_srgba8(
+                                      cui_color_mix_oklab(theme->accent, tint, .4f)), 1},
+            &selected))
+        return false;
+    cui_command_options options = cui_command_default();
+    cui_command_event_result result = cui_command_with_backgrounds_v1(
+        ui, id, theme, state, items, count, options, (cui_command_event_handler){0},
+        NULL, (cui_command_backgrounds){.frame = &frame, .result_selected = &selected},
+        NULL);
+    if (!result.control)
+        return false;
+    const float r = theme->radius_lg;
+    return cui_element_set_shadow_preset(ui, id, CUI_SHADOW_MD, (cui_corner_radii){r, r, r, r});
+}
+```
+<!-- command-surface-example-end -->
+
+In retained C, `cui_bridge_command_set_background_v1` copies one brush
+onto the Command frame or an individual action Item. For example, call
+`cui_bridge_command_set_background_v1(app, item, CUI_STATE_BACKGROUND_SELECTED, &selected)`
+before the next step. Pass NULL to restore that phase's theme fill. A style
+set on a grouped Item stays with that Item when the query hides it. The
+existing ROOT and MAIN [shadow roles](BRIDGE_PART_SHADOWS.md) target the Command
+frame and each action Item's submitted row. Language builders currently omit
+these Command-specific authoring calls.
+
 ## Put a palette beside a flexible panel
 
 Pass the current available width and both pane declarations to

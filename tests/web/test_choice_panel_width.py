@@ -258,6 +258,7 @@ def command(audit, touch):
     command_panes(audit, touch)
     command_owner_lifetime(audit, touch)
     command_scoped_text(audit, touch)
+    command_surface_style(audit, touch)
 
 
 def command_panes(audit, touch):
@@ -392,6 +393,42 @@ def command_scoped_text(audit, touch):
     page.wait_for_function(f'({stats})==={confirms + 1}')
     audit.configure('command-large-text', False)
     assert audit.target('Open file', 14)['f'][3:5] == before[3:5]
+
+
+def command_surface_style(audit, touch):
+    page = audit.page
+    before = audit.target('Open file', 14)['f'][1:5]
+    audit.configure('command-surface-style', True)
+    if not touch:
+        snippet = page.locator('#snippet').inner_text()
+        assert 'cui_command_with_backgrounds_v1' in snippet
+        compile_usage(snippet)
+    fills = page.evaluate('''() => {
+        const e=cuiGallery.exports;
+        return Array.from({length:e.gallery_count()},(_,i)=>i)
+            .filter(i=>e.gallery_command(i,0)===9)
+            .map(i=>[1,2,3,4].map(f=>e.gallery_command(i,f)));
+    }''')
+    assert page.evaluate('cuiGallery.exports.gallery_draw_version()') == 2, audit.errors
+    highlighted = audit.target(role=14, predicate=lambda s: s['f'][6])['f'][1:5]
+    assert len(fills) == 2 and any(
+        all(abs(a - b) < .5 for a, b in zip(box, highlighted)) for box in fills
+    ), (fills, highlighted, audit.errors)
+    assert page.evaluate('''([x,y,w]) => {
+        const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+        const scale=canvas.width/canvas.getBoundingClientRect().width;
+        const at=f=>Array.from(ctx.getImageData((x+w*f)*scale,(y+5)*scale,1,1).data);
+        const left=at(.2),right=at(.8);
+        return left[3]===255 && right[3]===255 &&
+            left.slice(0,3).some((channel,i)=>Math.abs(channel-right[i])>=4);
+    }''', fills[0][:3]), fills
+    stats = 'cuiGallery.exports.gallery_command_palette_stats(2)'
+    confirms = page.evaluate(stats)
+    press(audit, audit.target('Open file', 14), touch, rx=.94)
+    page.wait_for_function(f'({stats})==={confirms + 1}')
+    audit.configure('command-surface-style', False)
+    assert page.evaluate('cuiGallery.exports.gallery_draw_version()') == 1
+    assert audit.target('Open file', 14)['f'][1:5] == before
 
 
 def tabs_accessibility(audit):
@@ -972,7 +1009,7 @@ def main():
                         command(audit, touch)
                         assert not audit.errors, audit.errors
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                        print(f'PASS Command panes, typography and hosted actions touch={touch}',
+                        print(f'PASS Command layout, actions and styling touch={touch}',
                               flush=True)
                         audit.page.context.close()
                         continue

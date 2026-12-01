@@ -6,6 +6,12 @@
 #include "cui/cui_draw_v2.h"
 
 static inline const cui_background *
+cui_state_background_for_phase(const cui_state_background_snapshot *colors,
+                               cui_state_background_phase phase) {
+    return colors && (colors->present & (1u << phase)) ? &colors->values[phase] : NULL;
+}
+
+static inline const cui_background *
 cui_state_background_for_state(const cui_state_background_snapshot *colors, cui_interaction state,
                                bool selected, bool disabled) {
     if (!colors)

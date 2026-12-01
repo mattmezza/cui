@@ -18,6 +18,7 @@
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
 #include "../components/cui_settings_appearance_internal.h"
+#include "../components/cui_state_backgrounds_internal.h"
 #include "../components/cui_status_internal.h"
 #include "../components/cui_tree_paint_internal.h"
 #include "../core/cui_column_width_internal.h"
@@ -1247,6 +1248,11 @@ static bool bridge_command_stable_rows(const cui_bridge_node_record *command) {
     return command->command_groups || command->command_use_item_ids;
 }
 
+static bool bridge_command_action_item(const cui_bridge_app *app,
+                                       const cui_bridge_node_record *node) {
+    return !node->command_group && !node->command_separator && bridge_command_owner(app, node);
+}
+
 static void bridge_command_invalidate_model(cui_bridge_app *app, cui_bridge_node_record *node) {
     cui_bridge_node_record *command =
         node->kind == CUI_BRIDGE_COMMAND ? node : bridge_command_owner(app, node);
@@ -1736,6 +1742,10 @@ static bool bridge_choice_shadow_path(const cui_bridge_app *app,
 
 static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_record *node,
                                    uint32_t role) {
+    if (node->kind == CUI_BRIDGE_COMMAND || bridge_command_action_item(app, node))
+        return role == CUI_BRIDGE_SHADOW_ROOT || role == CUI_BRIDGE_SHADOW_MAIN
+                   ? CUI_BRIDGE_SHADOW_ROOT
+                   : UINT32_MAX;
     if (node->dialog)
         return role == CUI_BRIDGE_SHADOW_POPUP ? role : UINT32_MAX;
     if (bridge_bounded_popup_kind(node->kind)) {
@@ -1791,7 +1801,8 @@ cui_bridge_status cui_bridge_shadow_target_query_v1(cui_bridge_app *app, cui_bri
     uint32_t flags = role == UINT32_MAX ? 0 : CUI_BRIDGE_SHADOW_SUPPORTED;
     if (role == CUI_BRIDGE_SHADOW_INDICATOR)
         flags |= CUI_BRIDGE_SHADOW_NAMED_INDICATOR;
-    if (role == CUI_BRIDGE_SHADOW_CARD || role == CUI_BRIDGE_SHADOW_POPUP)
+    if (role == CUI_BRIDGE_SHADOW_CARD || role == CUI_BRIDGE_SHADOW_POPUP ||
+        (role == CUI_BRIDGE_SHADOW_ROOT && bridge_command_action_item(app, node)))
         flags |= CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION;
     *out = (cui_bridge_shadow_target_info_v1){sizeof(*out), 1, role, flags};
     return CUI_BRIDGE_OK;
@@ -1824,6 +1835,8 @@ cui_bridge_status cui_bridge_set_target_box_shadows_v1(cui_bridge_app *app, cui_
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (role == CUI_BRIDGE_SHADOW_ROOT) {
         node->shadows = *style;
+        if (node->kind == CUI_BRIDGE_COMMAND || bridge_command_action_item(app, node))
+            cui_invalidate(app->ui);
         return CUI_BRIDGE_OK;
     }
     if (!node->part_shadows) {
@@ -1851,9 +1864,11 @@ cui_bridge_reset_target_box_shadows_v1(cui_bridge_app *app, cui_bridge_node hand
     uint32_t role = bridge_target_role(app, node, target->role);
     if (role == UINT32_MAX)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (role == CUI_BRIDGE_SHADOW_ROOT)
+    if (role == CUI_BRIDGE_SHADOW_ROOT) {
         memset(&node->shadows, 0, sizeof(node->shadows));
-    else if (node->part_shadows) {
+        if (node->kind == CUI_BRIDGE_COMMAND || bridge_command_action_item(app, node))
+            cui_invalidate(app->ui);
+    } else if (node->part_shadows) {
         unsigned slot = bridge_target_slot(role);
         memset(&node->part_shadows->values[slot], 0, sizeof(node->part_shadows->values[slot]));
         node->part_shadows->mask &= ~(1u << slot);
@@ -11984,6 +11999,22 @@ cui_bridge_status cui_bridge_progress_set_background_v1(cui_bridge_app *app, cui
     return bridge_set_state_background(app, node, part, CUI_STATE_BACKGROUND_NORMAL, brush);
 }
 
+cui_bridge_status cui_bridge_command_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       uint32_t phase,
+                                                       const cui_background *background) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    bool action = bridge_command_action_item(app, node);
+    if (node->kind != CUI_BRIDGE_COMMAND && !action)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (phase != CUI_STATE_BACKGROUND_NORMAL && phase != CUI_STATE_BACKGROUND_DISABLED &&
+        !(action && phase == CUI_STATE_BACKGROUND_SELECTED))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_set_state_background(app, node, 0, phase, background);
+}
+
 cui_bridge_status cui_bridge_slider_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                       uint32_t part, uint32_t phase,
                                                       const cui_background *background) {
@@ -19029,6 +19060,18 @@ static bool bridge_command_row_binding(const cui_command_item *item, cui_kbd_str
     return true;
 }
 
+static void bridge_paint_command_row(cui_context *ui, cui_id id, const cui_command_item *item,
+                                     cui_state_background_phase phase) {
+    const cui_bridge_node_record *node = item->action_user;
+    if (node->state_backgrounds && cui_frame_backgrounds_enabled(ui)) {
+        const cui_background *brush =
+            cui_state_background_for_phase(node->state_backgrounds, phase);
+        if (brush)
+            (void)cui_set_background(ui, brush);
+    }
+    bridge_apply_target(node->owner, id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+}
+
 static void bridge_render_command_content(cui_context *ui, const cui_theme *theme,
                                           const cui_command_state *state, void *user) {
     (void)theme;
@@ -19096,6 +19139,8 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         .silent_query_sync = hide_search || node->command_search_hidden,
         .update_highlight = active && !options.disabled && node->command_highlight != 0,
         .highlight = {SIZE_MAX, 0},
+        .frame_backgrounds = node->state_backgrounds,
+        .paint_result = bridge_paint_command_row,
     };
     policy.suppress_hover_highlight =
         policy.update_highlight || node->command_highlight_wait_for_motion;
@@ -19125,11 +19170,14 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
              bridge_command_row_binding, policy)
              .control)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
-    else if (active) {
-        node->command_search_hidden = hide_search;
-        node->command_highlight_wait_for_motion = policy.suppress_hover_highlight;
-        if (policy.update_highlight)
-            node->command_highlight = 0;
+    else {
+        bridge_apply_target(app, node->id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+        if (active) {
+            node->command_search_hidden = hide_search;
+            node->command_highlight_wait_for_motion = policy.suppress_hover_highlight;
+            if (policy.update_highlight)
+                node->command_highlight = 0;
+        }
     }
     cui_command_index selected;
     if (cui_command_selected(&node->command_state, &selected))

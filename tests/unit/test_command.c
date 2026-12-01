@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_command.h"
 #ifndef CUI_COMMAND_BASE_ONLY
+#include "cui/cui_command_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_dialog_composition.h"
+#include "cui/cui_draw_v2.h"
 #include "cui/cui_responsive.h"
 #include "cui/cui_responsive_panes.h"
 #include "cui/cui_surface.h"
@@ -1327,6 +1329,156 @@ static void test_composed_dialog_narrow_row(bool sibling_sizes_palette) {
     cui_destroy(ui);
 }
 
+static cui_background command_solid(float red) {
+    cui_background brush;
+    assert(cui_background_make_solid((cui_background_color){red, 0, 0, 1}, &brush));
+    return brush;
+}
+
+static bool same_rect(cui_rect a, cui_rect b) {
+    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
+static const cui_background_draw_v2 *command_fill(cui_draw_list_v2 list, cui_rect bounds) {
+    for (size_t i = 0; i < list.count; i++) {
+        const cui_draw_command_v2 *cmd = &list.commands[i];
+        if (cmd->kind == CUI_DRAW_V2_BACKGROUND &&
+            same_rect(cmd->payload.background.bounds, bounds))
+            return &cmd->payload.background;
+    }
+    return NULL;
+}
+
+static void replace_result_brush(cui_context *ui, const cui_theme *theme,
+                                 const cui_command_state *state, void *user) {
+    (void)ui;
+    (void)theme;
+    (void)state;
+    *(cui_background *)user = command_solid(.875f);
+}
+
+static void count_painted_activation(void *user, const cui_command_activation *event) {
+    unsigned *count = user;
+    assert(event->value.section == 0 && event->value.row == 1);
+    ++*count;
+}
+
+static void test_command_backgrounds(void) {
+    const cui_command_entry entries[] = {
+        {.item = {.label = cui_string("One")}},
+        {.item = {.label = cui_string("Two")}},
+        {.item = {.label = cui_string("Unavailable"), .disabled = true}},
+    };
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    char buffer[64] = {0};
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_state state;
+    cui_command_row rows[8];
+    assert(ui && edit && cui_command_init(&state, rows, 8, edit));
+    cui_command_options options = cui_command_default();
+    const cui_theme theme = cui_theme_light();
+    cui_background shell;
+    assert(cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+                                      (cui_background_stop){{.125f, 0, 0, 1}, 0},
+                                      (cui_background_stop){{.625f, 0, 0, 1}, 1}, &shell));
+    cui_background normal = command_solid(.25f), selected = command_solid(.5f);
+    cui_background disabled = command_solid(.75f), invalid = command_solid(.125f);
+    invalid.solid.r = 2;
+    const cui_id first = cui_command_row_id(42, (cui_command_index){0, 0});
+    const cui_id second = cui_command_row_id(42, (cui_command_index){0, 1});
+    const cui_id third = cui_command_row_id(42, (cui_command_index){0, 2});
+    (void)draw(ui, &state, entries, 3, options);
+    const cui_rect row = cui_bounds(ui, second);
+    const cui_rect selected_row = cui_bounds(ui, first);
+    const cui_rect third_row = cui_bounds(ui, third);
+    const cui_rect frame_bounds = cui_bounds(ui, 42);
+    options.header = replace_result_brush;
+    options.header_user = &normal;
+    cui_command_backgrounds brushes = {&shell, &invalid, &normal, &selected, &disabled};
+    const cui_frame_v2_options frame = {
+        .size = sizeof frame,
+        .support = {.size = sizeof(cui_draw_v2_support),
+                    .abi_version = CUI_DRAW_ABI_V2,
+                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                    .features = CUI_DRAW_V2_FEATURE_BACKGROUNDS,
+                    .max_commands = 256,
+                    .max_backgrounds = 8,
+                    .max_pixels = 1024 * 1024,
+                    .max_pixels_per_background = 1024 * 1024,
+                    .cpu_bytes = 4 * 1024 * 1024,
+                    .texture_bytes = 4 * 1024 * 1024,
+                    .transfer_bytes = 4 * 1024 * 1024,
+                    .metadata_bytes = 8192},
+        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_draw_list_v2 list;
+    cui_command_background_status status;
+    assert(cui_begin_frame_v2(ui, 500, 400, .016f, &frame));
+    cui_command_event_result result =
+        cui_command_with_backgrounds_v1(ui, 42, &theme, &state, entries, 3, options,
+                                        (cui_command_event_handler){0}, NULL, brushes, &status);
+    assert(result.control && !result.activation_count && !status.result_rejected_phases &&
+           status.frame_rejected_phases == (1u << CUI_STATE_BACKGROUND_DISABLED));
+    assert(cui_end_frame_v2(ui, &list));
+    const cui_background_draw_v2 *paint = command_fill(list, frame_bounds);
+    assert(paint && paint->brush.kind == CUI_BACKGROUND_LINEAR &&
+           paint->brush.stops[1].color.r == .625f);
+    paint = command_fill(list, selected_row);
+    assert(paint && paint->brush.solid.r == .5f);
+    paint = command_fill(list, row);
+    assert(paint && paint->brush.solid.r == .25f && normal.solid.r == .875f);
+    paint = command_fill(list, third_row);
+    assert(paint && paint->brush.solid.r == .75f);
+
+    brushes.result_selected = NULL;
+    options.header = NULL;
+    assert(cui_begin_frame_v2(ui, 500, 400, .016f, &frame));
+    assert(cui_command_with_backgrounds_v1(ui, 42, &theme, &state, entries, 3, options,
+                                           (cui_command_event_handler){0}, NULL, brushes, NULL)
+               .control);
+    assert(cui_end_frame_v2(ui, &list) && !command_fill(list, selected_row));
+    bool theme_accent = false;
+    for (size_t i = 0; i < list.count; i++) {
+        const cui_draw_command_v2 *cmd = &list.commands[i];
+        if (cmd->kind == CUI_DRAW_RECT && same_rect(cmd->payload.legacy.bounds, selected_row)) {
+            cui_color color = cmd->payload.legacy.color;
+            theme_accent = color.r == theme.accent.r && color.g == theme.accent.g &&
+                           color.b == theme.accent.b && color.a == theme.accent.a;
+        }
+    }
+    assert(theme_accent && cui_queue_accessibility_action(ui, second, CUI_ACCESSIBILITY_ACTIVATE));
+
+    unsigned activations = 0;
+    assert(cui_begin_frame_v2(ui, 500, 400, .016f, &frame));
+    result = cui_command_with_backgrounds_v1(
+        ui, 42, &theme, &state, entries, 3, options,
+        (cui_command_event_handler){.on_activate = count_painted_activation, .user = &activations},
+        NULL, brushes, NULL);
+    assert(result.control && result.activation_count == 1 && activations == 1);
+    assert(cui_end_frame_v2(ui, &list) && same_rect(cui_bounds(ui, second), row));
+    options.disabled = true;
+    brushes.frame_disabled = &disabled;
+    assert(cui_begin_frame_v2(ui, 500, 400, .016f, &frame));
+    assert(cui_command_with_backgrounds_v1(ui, 42, &theme, &state, entries, 3, options,
+                                           (cui_command_event_handler){0}, NULL, brushes, NULL)
+               .control);
+    assert(cui_end_frame_v2(ui, &list));
+    paint = command_fill(list, frame_bounds);
+    assert(paint && paint->brush.solid.r == .75f);
+    paint = command_fill(list, row);
+    assert(paint && paint->brush.solid.r == .75f);
+    assert(cui_last_error(ui) == CUI_OK);
+
+    brushes.frame_disabled = &invalid;
+    assert(cui_begin_frame(ui, 500, 400, .016f));
+    assert(cui_command_with_backgrounds_v1(ui, 42, &theme, &state, entries, 3, options,
+                                           (cui_command_event_handler){0}, NULL, brushes, &status)
+               .control);
+    assert(cui_end_frame(ui).count && !status.frame_rejected_phases &&
+           !status.result_rejected_phases && cui_last_error(ui) == CUI_OK);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 #endif
 int main(void) {
     test_unicode_filter();
@@ -1350,6 +1502,7 @@ int main(void) {
     test_composed_dialog_narrow_row(false);
     test_composed_dialog_narrow_row(true);
     test_slots_and_loading();
+    test_command_backgrounds();
 #endif
     return 0;
 }

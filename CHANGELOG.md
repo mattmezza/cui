@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Command supports independently styled frame and result fills in immediate
+  and retained C. Retained Command and its action Items accept shared shadow
+  targets. The WASM gallery previews the gradient frame and selection.
+
 - Command reads its containing box's text size and foreground in immediate and
   retained C. Search, caret and result geometry resize together. The WASM
   gallery includes a Large text preview.

@@ -294,6 +294,14 @@ cui_bridge_status configure_upload_bar(cui_bridge_app *app, cui_bridge_node prog
 Motion also works on Draw V1. These settings are available through the C API.
 [Progress value and loading guide](PROGRESS.md#retained-c)
 
+## Style a retained Command palette
+
+Use `cui_bridge_command_set_background_v1` on a Command for its normal or
+disabled frame fill. Use it on an action Item for its normal, selected or
+disabled result fill. The bridge copies each brush. Clearing a phase restores
+that phase's theme fill. One Item's style tracks it through filtering and
+grouping. [Palette style guide](COMMAND.md#style-the-frame-and-results)
+
 ## Present to a software target you own
 
 Use this after creating a bridge app with `CUI_BRIDGE_BACKEND_NONE`, mounting

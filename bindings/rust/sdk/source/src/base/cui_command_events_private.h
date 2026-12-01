@@ -32,6 +32,8 @@ bool cui_command_events_private_confirm(cui_command_state *, cui_command_options
 typedef cui_id (*cui_command_row_identity_fn)(const cui_command_item *);
 typedef bool (*cui_command_row_binding_fn)(const cui_command_item *, cui_kbd_stroke *,
                                            cui_kbd_options *);
+typedef void (*cui_command_row_paint_fn)(cui_context *, cui_id, const cui_command_item *,
+                                         cui_state_background_phase);
 typedef struct {
     bool search_keys_only;
     bool replace_search;
@@ -39,6 +41,8 @@ typedef struct {
     bool update_highlight;
     bool suppress_hover_highlight;
     cui_command_index highlight;
+    const cui_state_background_snapshot *frame_backgrounds, *result_backgrounds;
+    cui_command_row_paint_fn paint_result;
 } cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,

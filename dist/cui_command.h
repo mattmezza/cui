@@ -153,6 +153,8 @@ bool cui_command_events_private_confirm(cui_command_state *, cui_command_options
 typedef cui_id (*cui_command_row_identity_fn)(const cui_command_item *);
 typedef bool (*cui_command_row_binding_fn)(const cui_command_item *, cui_kbd_stroke *,
                                            cui_kbd_options *);
+typedef void (*cui_command_row_paint_fn)(cui_context *, cui_id, const cui_command_item *,
+                                         cui_state_background_phase);
 typedef struct {
     bool search_keys_only;
     bool replace_search;
@@ -160,6 +162,8 @@ typedef struct {
     bool update_highlight;
     bool suppress_hover_highlight;
     cui_command_index highlight;
+    const cui_state_background_snapshot *frame_backgrounds, *result_backgrounds;
+    cui_command_row_paint_fn paint_result;
 } cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,
@@ -1714,6 +1718,8 @@ bool cui_command_events_private_confirm(cui_command_state *, cui_command_options
 typedef cui_id (*cui_command_row_identity_fn)(const cui_command_item *);
 typedef bool (*cui_command_row_binding_fn)(const cui_command_item *, cui_kbd_stroke *,
                                            cui_kbd_options *);
+typedef void (*cui_command_row_paint_fn)(cui_context *, cui_id, const cui_command_item *,
+                                         cui_state_background_phase);
 typedef struct {
     bool search_keys_only;
     bool replace_search;
@@ -1721,6 +1727,8 @@ typedef struct {
     bool update_highlight;
     bool suppress_hover_highlight;
     cui_command_index highlight;
+    const cui_state_background_snapshot *frame_backgrounds, *result_backgrounds;
+    cui_command_row_paint_fn paint_result;
 } cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,
@@ -1782,6 +1790,109 @@ cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, con
  * the viewport and content fill the current horizontal allocation. */
 bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
                                             cui_scroll_state *, cui_scroll_options);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_STATE_BACKGROUNDS_INTERNAL_H
+#define CUI_STATE_BACKGROUNDS_INTERNAL_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_BACKGROUND_VALID_INTERNAL_H
+#define CUI_BACKGROUND_VALID_INTERNAL_H
+
+#include <math.h>
+static inline bool cui_background_unit_internal(float x) {
+    return isfinite(x) && x >= 0 && x <= 1;
+}
+static inline bool cui_background_color_valid_internal(cui_background_color c) {
+    return cui_background_unit_internal(c.r) && cui_background_unit_internal(c.g) &&
+           cui_background_unit_internal(c.b) && cui_background_unit_internal(c.a);
+}
+static inline bool cui_background_value_valid_internal(const cui_background *bg) {
+    if (!bg)
+        return false;
+    if (bg->kind == CUI_BACKGROUND_SOLID)
+        return cui_background_color_valid_internal(bg->solid);
+    return bg->kind == CUI_BACKGROUND_LINEAR &&
+           (bg->model == CUI_BACKGROUND_CSS || bg->model == CUI_BACKGROUND_SOURCE_038) &&
+           (bg->space == CUI_BACKGROUND_SRGB || bg->space == CUI_BACKGROUND_OKLAB) &&
+           isfinite(bg->angle_degrees) && bg->angle_degrees >= 0 && bg->angle_degrees <= 360 &&
+           cui_background_color_valid_internal(bg->stops[0].color) &&
+           cui_background_color_valid_internal(bg->stops[1].color) &&
+           cui_background_unit_internal(bg->stops[0].position) &&
+           cui_background_unit_internal(bg->stops[1].position) &&
+           (bg->model != CUI_BACKGROUND_CSS || bg->stops[0].position <= bg->stops[1].position);
+}
+#endif
+
+
+
+static inline const cui_background *
+cui_state_background_for_phase(const cui_state_background_snapshot *colors,
+                               cui_state_background_phase phase) {
+    return colors && (colors->present & (1u << phase)) ? &colors->values[phase] : NULL;
+}
+
+static inline const cui_background *
+cui_state_background_for_state(const cui_state_background_snapshot *colors, cui_interaction state,
+                               bool selected, bool disabled) {
+    if (!colors)
+        return NULL;
+    if (disabled)
+        return colors->present & (1u << CUI_STATE_BACKGROUND_DISABLED)
+                   ? &colors->values[CUI_STATE_BACKGROUND_DISABLED]
+                   : NULL;
+    if (state.focus_visible && (colors->present & (1u << CUI_STATE_BACKGROUND_FOCUSED)))
+        return &colors->values[CUI_STATE_BACKGROUND_FOCUSED];
+    cui_state_background_phase phase = CUI_STATE_BACKGROUND_NORMAL;
+    if (selected)
+        phase = CUI_STATE_BACKGROUND_SELECTED;
+    else if (state.pressed)
+        phase = CUI_STATE_BACKGROUND_PRESSED;
+    else if (state.hovered)
+        phase = CUI_STATE_BACKGROUND_HOVERED;
+    if (colors->present & (1u << phase))
+        return &colors->values[phase];
+    return colors->present & (1u << CUI_STATE_BACKGROUND_NORMAL)
+               ? &colors->values[CUI_STATE_BACKGROUND_NORMAL]
+               : NULL;
+}
+
+static inline unsigned cui_copy_state_backgrounds(cui_state_background_snapshot *snapshot,
+                                                  cui_state_backgrounds backgrounds) {
+    const cui_background *brushes[] = {
+        [CUI_STATE_BACKGROUND_NORMAL] = backgrounds.normal,
+        [CUI_STATE_BACKGROUND_HOVERED] = backgrounds.hovered,
+        [CUI_STATE_BACKGROUND_PRESSED] = backgrounds.pressed,
+        [CUI_STATE_BACKGROUND_SELECTED] = backgrounds.selected,
+        [CUI_STATE_BACKGROUND_DISABLED] = backgrounds.disabled,
+        [CUI_STATE_BACKGROUND_FOCUSED] = backgrounds.focused,
+    };
+    snapshot->present = 0;
+    unsigned rejected = 0;
+    for (unsigned phase = 0; phase < sizeof brushes / sizeof brushes[0]; ++phase) {
+        const cui_background *brush = brushes[phase];
+        if (!brush)
+            continue;
+        if (!cui_background_value_valid_internal(brush)) {
+            rejected |= 1u << phase;
+            continue;
+        }
+        snapshot->present |= 1u << phase;
+        snapshot->values[phase] = *brush;
+    }
+    return rejected;
+}
+
+static inline const cui_background *
+cui_state_background_for_control(cui_context *ui, cui_id id,
+                                 const cui_state_background_snapshot *backgrounds, bool checked,
+                                 bool disabled, bool hide_focus) {
+    if (!backgrounds || !backgrounds->present)
+        return NULL;
+    cui_interaction state = cui_interaction_state(ui, id);
+    state.focus_visible &= !hide_focus;
+    return cui_state_background_for_state(backgrounds, state, checked, disabled);
+}
 #endif
 
 #include <math.h>
@@ -2087,6 +2198,14 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                             .border = t->border,
                             .border_width = o.bordered ? 1 : 0,
                             .radius = o.bordered ? t->radius_lg : 0});
+    bool backgrounds_enabled = cui_frame_backgrounds_enabled(ui);
+    if (backgrounds_enabled) {
+        const cui_background *brush = cui_state_background_for_phase(
+            policy.frame_backgrounds,
+            o.disabled ? CUI_STATE_BACKGROUND_DISABLED : CUI_STATE_BACKGROUND_NORMAL);
+        if (brush)
+            (void)cui_set_background(ui, brush);
+    }
     const cui_id query_id = cui_command_input_id(id);
     if (policy.replace_search) {
         if (!o.searchable) {
@@ -2269,6 +2388,20 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                           .radius = o.bordered ? fmaxf(0, t->radius_lg - inset - 1) : t->radius,
                           .background = selected ? t->accent : (cui_color){0}},
                 (cui_rect){0, r->offset, row_width, r->height});
+            if (r->item && (policy.result_backgrounds || policy.paint_result)) {
+                cui_state_background_phase phase = o.disabled || r->item->disabled
+                                                       ? CUI_STATE_BACKGROUND_DISABLED
+                                                   : selected ? CUI_STATE_BACKGROUND_SELECTED
+                                                              : CUI_STATE_BACKGROUND_NORMAL;
+                if (backgrounds_enabled) {
+                    const cui_background *brush =
+                        cui_state_background_for_phase(policy.result_backgrounds, phase);
+                    if (brush)
+                        (void)cui_set_background(ui, brush);
+                }
+                if (policy.paint_result)
+                    policy.paint_result(ui, row, r->item, phase);
+            }
             cui_begin_box(ui, 0, (cui_box){.width = 2 * density, .height = 1});
             cui_end_box(ui);
             cui_begin_box(
@@ -2428,17 +2561,15 @@ cui_command_event_result cui_command_events(cui_context *ui, cui_id id, const cu
     return cui_command_with_actions_v1(ui, id, theme, state, entries, count, options, handler,
                                        NULL);
 }
-static cui_command_event_result
-cui_command_render_hosted(cui_context *ui, cui_id id, const cui_theme *theme,
-                          cui_command_state *state, const cui_command_entry *entries, size_t count,
-                          cui_command_options options, cui_command_event_handler handler,
-                          const cui_command_action_host_v1 *host,
-                          cui_command_owner_current_fn owner_is_current) {
+static cui_command_event_result cui_command_render_hosted(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
+    const cui_command_entry *entries, size_t count, cui_command_options options,
+    cui_command_event_handler handler, const cui_command_action_host_v1 *host,
+    cui_command_owner_current_fn owner_is_current, cui_command_render_policy policy) {
     cui_command_events_private_observer observer = {
         .target = id, .handler = handler, .host = host, .owner_is_current = owner_is_current};
-    observer.result.control =
-        cui_command_styled_events_common(ui, id, theme, state, entries, count, options, &observer,
-                                         NULL, NULL, (cui_command_render_policy){0});
+    observer.result.control = cui_command_styled_events_common(
+        ui, id, theme, state, entries, count, options, &observer, NULL, NULL, policy);
     return observer.result;
 }
 cui_command_event_result cui_command_with_actions_v1(
@@ -2446,15 +2577,43 @@ cui_command_event_result cui_command_with_actions_v1(
     const cui_command_entry *entries, size_t count, cui_command_options options,
     cui_command_event_handler handler, const cui_command_action_host_v1 *host) {
     return cui_command_render_hosted(ui, id, theme, state, entries, count, options, handler, host,
-                                     NULL);
+                                     NULL, (cui_command_render_policy){0});
 }
 cui_command_event_result cui_command_with_actions_v2(
     cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
     const cui_command_entry *entries, size_t count, cui_command_options options,
     cui_command_event_handler handler, const cui_command_action_host_v2 *host) {
+    return cui_command_render_hosted(
+        ui, id, theme, state, entries, count, options, handler, host ? &host->actions : NULL,
+        host ? host->owner_is_current : NULL, (cui_command_render_policy){0});
+}
+
+cui_command_event_result cui_command_with_backgrounds_v1(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
+    const cui_command_entry *entries, size_t count, cui_command_options options,
+    cui_command_event_handler handler, const cui_command_action_host_v2 *host,
+    cui_command_backgrounds backgrounds, cui_command_background_status *status) {
+    cui_command_background_status rejected = {0};
+    cui_state_background_snapshot frame, result;
+    cui_command_render_policy policy = {0};
+    if (ui && cui_frame_backgrounds_enabled(ui)) {
+        rejected.frame_rejected_phases = cui_copy_state_backgrounds(
+            &frame, (cui_state_backgrounds){.normal = backgrounds.frame,
+                                            .disabled = backgrounds.frame_disabled});
+        rejected.result_rejected_phases = cui_copy_state_backgrounds(
+            &result, (cui_state_backgrounds){.normal = backgrounds.result,
+                                             .selected = backgrounds.result_selected,
+                                             .disabled = backgrounds.result_disabled});
+        if (frame.present)
+            policy.frame_backgrounds = &frame;
+        if (result.present)
+            policy.result_backgrounds = &result;
+    }
+    if (status)
+        *status = rejected;
     return cui_command_render_hosted(ui, id, theme, state, entries, count, options, handler,
                                      host ? &host->actions : NULL,
-                                     host ? host->owner_is_current : NULL);
+                                     host ? host->owner_is_current : NULL, policy);
 }
 
 #endif

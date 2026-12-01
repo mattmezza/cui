@@ -1746,6 +1746,124 @@ static void owner_focus_respects_modal_admission(void) {
     cui_bridge_destroy(app);
 }
 
+static void check_command_surfaces(cui_draw_list_v2 list, unsigned fills, unsigned shadows) {
+    unsigned actual_fills = 0, actual_shadows = 0;
+    for (size_t i = 0; i < list.count; i++) {
+        const cui_draw_command_v2 *cmd = &list.commands[i];
+        if (cmd->kind == CUI_DRAW_V2_BACKGROUND) {
+            const cui_background *brush = &cmd->payload.background.brush;
+            assert(brush->kind == CUI_BACKGROUND_SOLID);
+            assert(brush->solid.r == .25f || brush->solid.r == .5f || brush->solid.r == .75f);
+            actual_fills |= 1u << (unsigned)(4 * brush->solid.r);
+        } else if (cmd->kind == CUI_DRAW_DROP_SHADOW) {
+            const cui_drop_shadow_paint *shadow = &cmd->payload.legacy.shadow;
+            assert(shadow->layer.color.r == 26 || shadow->layer.color.r == 53);
+            assert(shadow->caster.w > 250 && shadow->caster.h > 0);
+            actual_shadows |= shadow->layer.color.r == 26 ? 1u : 2u;
+        }
+    }
+    assert(actual_fills == fills && actual_shadows == shadows);
+}
+
+static void command_surfaces(void) {
+    palette p = create(16);
+    cui_bridge_node group = command_group(&p, "Reports");
+    cui_bridge_node report = action(&p, group, "Export report");
+    const cui_bridge_shadow_target_v1 root = {sizeof root, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
+    const cui_bridge_shadow_target_v1 main = {sizeof main, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(p.app, report, sizeof main, &main, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    assert(info.canonical_role == CUI_BRIDGE_SHADOW_ROOT &&
+           info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+    assert(cui_bridge_shadow_target_query_v1(p.app, group, sizeof main, &main, sizeof info,
+                                             &info) == CUI_BRIDGE_OK &&
+           !(info.flags & CUI_BRIDGE_SHADOW_SUPPORTED));
+    cui_bridge_box_shadows_v1 shadow = {
+        .struct_size = sizeof shadow,
+        .schema_version = 1,
+        .count = 1,
+        .layers = {{.offset_y = 2, .sigma = 1, .rgba = 0x1a0000f0}}};
+    assert(cui_bridge_set_target_box_shadows_v1(p.app, p.command, sizeof main, &main, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
+    shadow.layers[0].rgba = 0x350000f0;
+    assert(cui_bridge_set_target_box_shadows_v1(p.app, report, sizeof root, &root, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
+    cui_background brush;
+    assert(cui_background_make_solid((cui_background_color){.25f, 0, 0, 1}, &brush));
+    assert(cui_bridge_command_set_background_v1(p.app, p.command, CUI_STATE_BACKGROUND_NORMAL,
+                                                &brush) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_background_v1(p.app, group, CUI_STATE_BACKGROUND_NORMAL,
+                                                &brush) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_set_background_v1(p.app, p.command, CUI_STATE_BACKGROUND_SELECTED,
+                                                &brush) == CUI_BRIDGE_INVALID_ARGUMENT);
+    brush.solid.r = .5f;
+    assert(cui_bridge_command_set_background_v1(p.app, report, CUI_STATE_BACKGROUND_SELECTED,
+                                                &brush) == CUI_BRIDGE_OK);
+    brush.solid.r = .75f;
+    assert(cui_bridge_command_set_background_v1(p.app, report, CUI_STATE_BACKGROUND_DISABLED,
+                                                &brush) == CUI_BRIDGE_OK);
+    brush.solid.r = 2;
+    assert(cui_bridge_command_set_background_v1(p.app, report, CUI_STATE_BACKGROUND_SELECTED,
+                                                &brush) == CUI_BRIDGE_INVALID_ARGUMENT);
+    const cui_frame_v2_options frame = {
+        .size = sizeof frame,
+        .support = {.size = sizeof(cui_draw_v2_support),
+                    .abi_version = CUI_DRAW_ABI_V2,
+                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                    .features = CUI_DRAW_V2_FEATURE_BACKGROUNDS,
+                    .max_commands = 256,
+                    .max_backgrounds = 8,
+                    .max_pixels = 1024 * 1024,
+                    .max_pixels_per_background = 1024 * 1024,
+                    .cpu_bytes = 4 * 1024 * 1024,
+                    .texture_bytes = 4 * 1024 * 1024,
+                    .transfer_bytes = 4 * 1024 * 1024,
+                    .metadata_bytes = 8192},
+        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(p.app, .016f, &frame, &list) == CUI_BRIDGE_OK);
+    check_command_surfaces(list, 1u << 1, 3);
+    empty(&p);
+    assert(cui_bridge_command_set_highlight_v1(p.app, p.command, report) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(p.app, .016f, &frame, &list) == CUI_BRIDGE_OK);
+    check_command_surfaces(list, (1u << 1) | (1u << 2), 3);
+    empty(&p);
+    assert(cui_bridge_set_disabled(p.app, group, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(p.app, .016f, &frame, &list) == CUI_BRIDGE_OK);
+    check_command_surfaces(list, (1u << 1) | (1u << 3), 3);
+
+    assert(cui_bridge_set_text(p.app, p.command, "Open") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(p.app, .016f, &frame, &list) == CUI_BRIDGE_OK);
+    check_command_surfaces(list, 1u << 1, 1);
+    assert(cui_bridge_set_text(p.app, p.command, "") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(p.app, group, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(p.app, .016f, &frame, &list) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 event;
+    char query[96];
+    uint32_t required;
+    while (poll(&p, CUI_BRIDGE_VALUE_COMMAND_V1, &event, query, sizeof query, &required) ==
+           CUI_BRIDGE_OK)
+        assert(event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE);
+    click_item(&p, report);
+    assert(cui_bridge_step_draw_v2(p.app, .016f, &frame, &list) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            report, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, report,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    empty(&p);
+    assert(cui_bridge_reset_target_box_shadows_v1(p.app, p.command, sizeof root, &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_reset_target_box_shadows_v1(p.app, report, sizeof main, &main) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_background_v1(p.app, report, CUI_STATE_BACKGROUND_SELECTED,
+                                                NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(p.app, .016f, &frame, &list) == CUI_BRIDGE_OK);
+    check_command_surfaces(list, 1u << 1, 0);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COMMAND_V1);
@@ -1776,4 +1894,5 @@ int main(void) {
     owner_reveal_keeps_routed_row_activation();
     owner_focus_after_input_and_layout();
     owner_focus_respects_modal_admission();
+    command_surfaces();
 }

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_COMMAND_EVENTS_H
 #define CUI_COMMAND_EVENTS_H
+#include "cui_background.h"
 #include "cui_command.h"
 #include "cui_component_events.h"
 #include "cui_kbd.h"
@@ -119,6 +120,24 @@ cui_command_event_result cui_command_with_actions_v2(cui_context *, cui_id, cons
                                                      size_t, cui_command_options,
                                                      cui_command_event_handler,
                                                      const cui_command_action_host_v2 *);
+typedef struct {
+    const cui_background *frame, *frame_disabled;
+    const cui_background *result, *result_selected, *result_disabled;
+} cui_command_backgrounds;
+typedef struct {
+    unsigned frame_rejected_phases, result_rejected_phases; /* 1u << cui_state_background_phase */
+} cui_command_background_status;
+/* Draw V2 override for the palette and its action rows. Disabled takes
+ * precedence over selected; a missing/invalid brush keeps that phase's theme
+ * fill. Headings and separators keep their paint. Brushes are copied before
+ * any callbacks. Status is optional, zeroed on entry, and reports invalid
+ * supplied values only when the V2 background feature is available.
+ * The existing typed events and optional V2 action owner keep their timing. */
+cui_command_event_result
+cui_command_with_backgrounds_v1(cui_context *, cui_id, const cui_theme *, cui_command_state *,
+                                const cui_command_entry *, size_t, cui_command_options,
+                                cui_command_event_handler, const cui_command_action_host_v2 *,
+                                cui_command_backgrounds, cui_command_background_status *);
 #ifdef __cplusplus
 }
 #endif

@@ -235,6 +235,18 @@ add_executable(bridge_dock_workspace_example
 target_link_libraries(bridge_dock_workspace_example PRIVATE cui_bridge)
 cui_warnings(bridge_dock_workspace_example)
 add_test(NAME bridge_dock_workspace_example COMMAND bridge_dock_workspace_example)
+add_executable(test_bridge_responsive_panes
+ ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_responsive_panes.c)
+target_link_libraries(test_bridge_responsive_panes PRIVATE cui cui_software)
+cui_warnings(test_bridge_responsive_panes)
+add_test(NAME bridge_responsive_panes COMMAND test_bridge_responsive_panes)
+add_executable(bridge_responsive_workspace_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/responsive_workspace.c)
+target_link_libraries(bridge_responsive_workspace_example PRIVATE cui_bridge)
+cui_warnings(bridge_responsive_workspace_example)
+add_test(NAME bridge_responsive_workspace_wide COMMAND bridge_responsive_workspace_example)
+add_test(NAME bridge_responsive_workspace_narrow
+ COMMAND bridge_responsive_workspace_example --narrow)
 add_executable(test_bridge_message ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_message.c)
 target_link_libraries(test_bridge_message PRIVATE cui_software)
 cui_warnings(test_bridge_message)

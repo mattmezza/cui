@@ -353,6 +353,10 @@ closing an overlay at a breakpoint. The starter also uses auto-measured
 reveals focused controls in short windows. Its Projects page keeps separate
 Resizable state per axis, sizes a bounded Tabs strip from the detail pane,
 and restores tab focus when the overflow button leaves the layout.
+In retained C, use `cui_bridge_set_responsive_panes_v1` on an ordinary Row
+or Column with direct Row or Column children. The bridge copies per-pane
+minimums and grow weights, uses a row when the current inner width fits,
+and stacks otherwise. See the retained workspace in `docs/RESPONSIVE_LAYOUT.md`.
 For a retained C icon rail, see `docs/SIDEBAR.md`. Create separate expanded and
 compact regions with `cui_bridge_sidebar_slot_create_v1`. Put one decorative
 Icon child in each Item and set the Item text for its accessible name. Nest

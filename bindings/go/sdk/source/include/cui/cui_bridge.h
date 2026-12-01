@@ -4327,6 +4327,21 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_get_selected(cui_bridge_app *, cui_b
                                                          cui_bridge_node *out_item);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node node,
                                                     float gap);
+#define CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1 32u
+typedef struct {
+    cui_bridge_node pane;
+    float minimum, grow;
+} cui_bridge_responsive_pane_v1;
+/* Opt an ordinary Row or Column into width-based layout. Direct children are
+ * Rows or Columns. Copy up to 32 hints for unique, live direct children.
+ * Unlisted and newly mounted panes default to minimum 0 and grow 1. A
+ * grow weight of zero keeps a pane fixed at its minimum in a row. Use the
+ * existing gap. Panes stack at full width when their minima and gaps do not
+ * fit. An unresolved parent uses intrinsic stacked layout. Reset with NULL
+ * and count 0. Use between steps on the owner thread. Errors preserve layout. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_responsive_panes_v1(
+    cui_bridge_app *, cui_bridge_node container, const cui_bridge_responsive_pane_v1 *,
+    uint32_t count);
 /* Optional retained Row/Column defaults. Call between steps. A zero font size
  * or custom_color=0 inherits that field. Size must be finite and in [0,4096].
  * custom_color=1 sets RGBA in 0xRRGGBBAA order, including transparent zero.

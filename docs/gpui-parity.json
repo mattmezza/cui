@@ -7917,7 +7917,8 @@
         "bindings/python/test_components.py",
         "bindings/node/test/components.test.cjs",
         "bindings/typescript/components.typecheck.ts",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -7931,6 +7932,18 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "same-frame Textarea reflow inside responsive retained panes",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "limitations": [
+            "Headless C exercises declared widths and focus while switching between a row and stacked panes. The layout setter has no foreign builder facade."
+          ]
+        },
         {
           "name": "retained applied text callbacks in all five language builders",
           "status": "tested",

@@ -1448,6 +1448,15 @@ static bool bridge_passive_content_kind(uint32_t kind) {
     }
 }
 
+struct bridge_responsive_panes {
+    uint32_t count;
+    cui_bridge_responsive_pane_v1 panes[];
+};
+
+static bool bridge_layout_kind(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_ROW || kind == CUI_BRIDGE_COLUMN;
+}
+
 static bool bridge_live_table_content_kind(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_BUTTON:
@@ -2178,6 +2187,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->sheet_style = NULL;
     free(node->sheet_insets);
     node->sheet_insets = NULL;
+    free(node->responsive_panes);
+    node->responsive_panes = NULL;
     bridge_slider_remove(node->owner, node->own_slot);
     bridge_time_remove(node->owner, node->own_slot);
     bridge_skeleton_remove(node->owner, node->own_slot);
@@ -3512,6 +3523,14 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         p = bridge_node(app, parent);
         if (!p)
             return CUI_BRIDGE_STALE_HANDLE;
+        if (p->responsive_panes) {
+            if (!bridge_layout_kind(kind))
+                return CUI_BRIDGE_INVALID_STATE;
+            uint32_t count = 0;
+            for (uint32_t i = p->first_child; i; i = app->nodes[i].next_sibling)
+                if (++count >= CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1)
+                    return CUI_BRIDGE_CAPACITY;
+        }
         if (p->command_separator || p->table_part == BRIDGE_TABLE_CAPTION ||
             (p->kind == CUI_BRIDGE_TABLE && !table_part && bridge_table_has_sections(app, p)))
             return CUI_BRIDGE_INVALID_STATE;
@@ -4010,8 +4029,9 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
     bridge_command_invalidate_model(app, node);
     if (p && p->in_dock_toolbar)
         bridge_dock_toolbar_relayout(p);
-    if (notification_descendant || node->table_content || sidebar_role || sidebar_descendant ||
-        table_part || node->sheet_slot || sheet_slot_descendant ||
+    if ((p && p->responsive_panes) || notification_descendant || node->table_content ||
+        sidebar_role || sidebar_descendant || table_part || node->sheet_slot ||
+        sheet_slot_descendant ||
         bridge_static_table_row(app, node) || bridge_is_static_table_cell(app, node) ||
         node->settings_description_content || node->in_command_slot ||
         node->in_passive_item_content || node->in_dock_toolbar || bridge_in_message(node))
@@ -4513,6 +4533,8 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
         }
         if (parent->kind == CUI_BRIDGE_NOTIFICATION)
             bridge_notification_slots_changed(parent);
+        if (parent->responsive_panes)
+            cui_invalidate(app->ui);
     } else
         app->root = 0;
     if (node->attachment_role || node->carousel_slot_role || notification_descendant ||
@@ -11955,13 +11977,73 @@ cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node handle
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (node->in_dock_toolbar && node->gap != gap)
         bridge_dock_toolbar_relayout(node);
+    const bool responsive_changed = node->responsive_panes && node->gap != gap;
     node->gap = gap;
-    if (node->table_content || node->sheet_slot || node->in_passive_item_content ||
-        node->in_dock_toolbar ||
+    if (responsive_changed || node->table_content || node->sheet_slot ||
+        node->in_passive_item_content || node->in_dock_toolbar ||
         node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+static bool bridge_responsive_container(const cui_bridge_node_record *node) {
+    return bridge_layout_kind(node->kind) && !node->attachment_role && !node->carousel_slot_role &&
+           !node->dialog_slot_role && !node->message_slot_role && !node->notification_slot_role &&
+           !node->sheet_slot && !node->sidebar_slot_role && !node->table_content &&
+           !node->in_command_slot && !node->in_dock_toolbar && !node->in_passive_item_content &&
+           !node->settings_description_content;
+}
+
+cui_bridge_status cui_bridge_set_responsive_panes_v1(
+    cui_bridge_app *app, cui_bridge_node container, const cui_bridge_responsive_pane_v1 *panes,
+    uint32_t count) {
+    cui_bridge_node_record *owner;
+    cui_bridge_status status = bridge_valid_node(app, container, &owner);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_responsive_container(owner))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (count > CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1)
+        return CUI_BRIDGE_CAPACITY;
+    if ((panes == NULL) != (count == 0))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    bridge_responsive_panes *copy = NULL;
+    if (count) {
+        uint32_t children = 0;
+        for (uint32_t i = owner->first_child; i; i = app->nodes[i].next_sibling) {
+            if (!bridge_responsive_container(&app->nodes[i]))
+                return CUI_BRIDGE_INVALID_STATE;
+            if (++children > CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1)
+                return CUI_BRIDGE_CAPACITY;
+        }
+        for (uint32_t i = 0; i < count; ++i) {
+            const cui_bridge_responsive_pane_v1 *hint = &panes[i];
+            const cui_bridge_node_record *pane = bridge_node(app, hint->pane);
+            if (!pane)
+                return CUI_BRIDGE_STALE_HANDLE;
+            if (pane->parent != container.slot)
+                return CUI_BRIDGE_INVALID_STATE;
+            if (!isfinite(hint->minimum) || hint->minimum < 0 ||
+                !isfinite(hint->grow) || hint->grow < 0)
+                return CUI_BRIDGE_INVALID_ARGUMENT;
+            for (uint32_t j = 0; j < i; ++j)
+                if (panes[j].pane.slot == hint->pane.slot)
+                    return CUI_BRIDGE_INVALID_ARGUMENT;
+        }
+        copy = malloc(sizeof *copy + count * sizeof copy->panes[0]);
+        if (!copy)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        copy->count = count;
+        memcpy(copy->panes, panes, count * sizeof panes[0]);
+    }
+    if (copy || owner->responsive_panes) {
+        free(owner->responsive_panes);
+        owner->responsive_panes = copy;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
 _Static_assert(sizeof(cui_bridge_text_defaults_v2) == 44, "retained text defaults V2 ABI");
 _Static_assert((int)CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE == (int)CUI_TEXT_DEFAULT_FONT_SIZE &&
                    (int)CUI_BRIDGE_TEXT_DEFAULT_COLOR == (int)CUI_TEXT_DEFAULT_COLOR &&
@@ -22934,42 +23016,35 @@ static bool bridge_suspend_static_table_popup(cui_bridge_app *app, cui_bridge_no
     return moved;
 }
 
-/* Keep legal structural recursion away from component-specific stack locals. */
-static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
-    cui_bridge_node_record *node = &app->nodes[slot];
-    if (node->kind == CUI_BRIDGE_BADGE_CONFIGURED) {
-        bool previous = app->render_disabled;
-        app->render_disabled = previous || node->disabled;
-        bridge_panel_binding binding = {app, slot};
-        bridge_badge_render(app, node->id, bridge_badge_node(app, slot), bridge_root_content,
-                            &binding);
-        app->render_disabled = previous;
-        return;
-    }
-    if (node->kind != CUI_BRIDGE_ROW && node->kind != CUI_BRIDGE_COLUMN) {
-        bool picker_cell = app->data_table_live_cell && bridge_bounded_picker_kind(node->kind);
-        bool calendar_row =
-            ((app->static_table_cell || picker_cell) && bridge_calendar_popup_kind(node->kind)) ||
-            bridge_dock_toolbar_calendar(node);
-        bool suspended = bridge_suspend_description_control(app, node) ||
-                         bridge_suspend_dock_toolbar_control(app, node) ||
-                         bridge_suspend_static_table_popup(app, node);
-        if (picker_cell && bridge_suspend_data_table_live_popup(app, node)) {
-            suspended = true;
-            if (bridge_popup_overlay(node)->open)
-                bridge_retire_bounded_popup(app, node);
-            cui_invalidate(app->ui);
+static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_record *owner,
+                                     float available, float *widths) {
+    cui_responsive_column columns[CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1];
+    const bridge_responsive_panes *layout = owner->responsive_panes;
+    uint32_t count = 0;
+    for (uint32_t slot = owner->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *pane = &app->nodes[slot];
+        cui_responsive_column width = {.grow = 1};
+        for (uint32_t i = 0; i < layout->count; ++i) {
+            const cui_bridge_responsive_pane_v1 *hint = &layout->panes[i];
+            if (hint->pane.slot == slot && hint->pane.generation == pane->generation) {
+                width = (cui_responsive_column){hint->minimum, hint->grow};
+                break;
+            }
         }
-        if (calendar_row || suspended)
-            cui_begin_box(app->ui, 0,
-                          (cui_box){.row = calendar_row,
-                                    .gap = calendar_row ? app->theme.gap : 0,
-                                    .inert = suspended});
-        bridge_render_node_other(app, slot);
-        if (calendar_row || suspended)
-            cui_end_box(app->ui);
-        return;
+        columns[count++] = width;
     }
+    if (!count)
+        return false;
+    if (cui_responsive_columns(cui_responsive_query(available, NULL), columns, count,
+                               (uint16_t)owner->gap, widths))
+        return true;
+    for (uint32_t i = 0; i < count; ++i)
+        widths[i] = available;
+    return false;
+}
+
+static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assigned_width) {
+    cui_bridge_node_record *node = &app->nodes[slot];
     const bool previous_disabled = node->disabled;
     const bool previous_render_disabled = app->render_disabled;
     node->disabled = node->disabled || previous_render_disabled;
@@ -22996,16 +23071,88 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
         box.inert = node->disabled;
         app->render_disabled = node->disabled;
     }
+    float widths[CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1];
+    bool allocated = false;
+    if (assigned_width > 0) {
+        box.width = assigned_width;
+        box.fixed_width = true;
+    }
+    if (node->responsive_panes) {
+        float available = assigned_width;
+        if (slot == app->root) {
+            box.width = app->width;
+            box.fixed_width = true;
+            available = fmaxf(0, app->width - 2 * BRIDGE_ROOT_PADDING);
+        } else if (available < 0) {
+            if (node->parent == app->root && app->nodes[app->root].kind == CUI_BRIDGE_COLUMN)
+                available = fmaxf(0, app->width - 2 * BRIDGE_ROOT_PADDING);
+            else {
+                float enclosing = cui_core_definite_column_inner_width(app->ui);
+                if (enclosing > 0)
+                    available = enclosing;
+            }
+            if (available >= 0) {
+                box.width = available;
+                box.fixed_width = true;
+            }
+        }
+        allocated = available >= 0;
+        box.row = allocated && bridge_responsive_widths(app, node, available, widths);
+    }
     cui_begin_box(app->ui, node->id, box);
     if (dock_toolbar)
         cui_core_clip_semantic_descendants(app->ui, node->id, true);
     bridge_apply_text_defaults(app->ui, node);
-    for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
-        bridge_render_node(app, child);
+    uint32_t pane = 0;
+    for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
+        if (!allocated)
+            bridge_render_node(app, child);
+        else if (widths[pane] > 0)
+            bridge_render_layout(app, child, widths[pane]);
+        ++pane;
+    }
     cui_end_box(app->ui);
     bridge_apply_shadows(app, node);
     node->disabled = previous_disabled;
     app->render_disabled = previous_render_disabled;
+}
+/* Keep legal structural recursion away from component-specific stack locals. */
+static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
+    cui_bridge_node_record *node = &app->nodes[slot];
+    if (node->kind == CUI_BRIDGE_BADGE_CONFIGURED) {
+        bool previous = app->render_disabled;
+        app->render_disabled = previous || node->disabled;
+        bridge_panel_binding binding = {app, slot};
+        bridge_badge_render(app, node->id, bridge_badge_node(app, slot), bridge_root_content,
+                            &binding);
+        app->render_disabled = previous;
+        return;
+    }
+    if (!bridge_layout_kind(node->kind)) {
+        bool picker_cell = app->data_table_live_cell && bridge_bounded_picker_kind(node->kind);
+        bool calendar_row =
+            ((app->static_table_cell || picker_cell) && bridge_calendar_popup_kind(node->kind)) ||
+            bridge_dock_toolbar_calendar(node);
+        bool suspended = bridge_suspend_description_control(app, node) ||
+                         bridge_suspend_dock_toolbar_control(app, node) ||
+                         bridge_suspend_static_table_popup(app, node);
+        if (picker_cell && bridge_suspend_data_table_live_popup(app, node)) {
+            suspended = true;
+            if (bridge_popup_overlay(node)->open)
+                bridge_retire_bounded_popup(app, node);
+            cui_invalidate(app->ui);
+        }
+        if (calendar_row || suspended)
+            cui_begin_box(app->ui, 0,
+                          (cui_box){.row = calendar_row,
+                                    .gap = calendar_row ? app->theme.gap : 0,
+                                    .inert = suspended});
+        bridge_render_node_other(app, slot);
+        if (calendar_row || suspended)
+            cui_end_box(app->ui);
+        return;
+    }
+    bridge_render_layout(app, slot, -1);
 }
 cui_bridge_status cui_bridge_run(cui_bridge_app *app, cui_bridge_run_callback callback,
                                  void *user) {

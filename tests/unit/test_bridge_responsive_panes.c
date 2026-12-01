@@ -1,0 +1,197 @@
+/* SPDX-License-Identifier: MIT */
+#define CUI_BRIDGE_BUILD 1
+#include "../../src/bridge/cui_bridge.c"
+#include <assert.h>
+
+static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                           const char *key) {
+    cui_bridge_node node;
+    assert(cui_bridge_node_create(app, parent, kind, key, &node) == CUI_BRIDGE_OK);
+    return node;
+}
+
+static cui_bridge_rect bounds(cui_bridge_app *app, cui_bridge_node node) {
+    cui_bridge_rect result;
+    cui_bridge_status status = cui_bridge_node_bounds(app, node, &result);
+    if (status != CUI_BRIDGE_OK)
+        fprintf(stderr, "Bounds for node %u at width %.2f: %s\n", node.slot, app->width,
+                cui_bridge_status_message(status));
+    assert(status == CUI_BRIDGE_OK);
+    return result;
+}
+
+static void step_width(cui_bridge_app *app, float width) {
+    app->width = width;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+}
+
+static void empty(cui_bridge_app *app) {
+    cui_bridge_event_ex event;
+    char text[128];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_EMPTY);
+}
+
+static void workspace(bool root_is_group) {
+    cui_bridge_status status;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 644,
+                                        .height = 440,
+                                        .max_nodes = 64};
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    cui_bridge_node group = root_is_group ? root : add(app, root, CUI_BRIDGE_ROW, "Workspace");
+    cui_bridge_node nav = add(app, group, CUI_BRIDGE_COLUMN, "Navigation");
+    cui_bridge_node home = add(app, nav, CUI_BRIDGE_BUTTON, "Home");
+    assert(cui_bridge_set_text(app, home, "Home") == CUI_BRIDGE_OK);
+    cui_bridge_node content = add(app, group, CUI_BRIDGE_COLUMN, "Content");
+    cui_bridge_node edit = add(app, content, CUI_BRIDGE_COLUMN, "Editor");
+    cui_bridge_node notes = add(app, edit, CUI_BRIDGE_TEXTAREA, "Notes");
+    cui_bridge_node meta = add(app, content, CUI_BRIDGE_COLUMN, "Metadata");
+    cui_bridge_node label = add(app, meta, CUI_BRIDGE_LABEL, "Hint");
+    assert(cui_bridge_set_text(app, label, "Draft") == CUI_BRIDGE_OK);
+
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                 .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                 .width = -1,
+                                                 .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                 .min_rows = 1,
+                                                 .max_rows = 12};
+    assert(cui_bridge_textarea_configure_layout_v1(app, notes, &layout) == CUI_BRIDGE_OK);
+    char draft[101];
+    memset(draft, 'W', sizeof draft - 1);
+    draft[sizeof draft - 1] = '\0';
+    assert(cui_bridge_set_text(app, notes, draft) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, group, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, content, 8) == CUI_BRIDGE_OK);
+    cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = content, .minimum = 260, .grow = 1},
+        {.pane = nav, .minimum = 180},
+    };
+    const cui_bridge_responsive_pane_v1 inner[] = {
+        {.pane = edit, .minimum = 160, .grow = 2},
+        {.pane = meta, .minimum = 124, .grow = 1},
+    };
+    assert(cui_bridge_set_responsive_panes_v1(app, group, panes, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_responsive_panes_v1(app, content, inner, 2) == CUI_BRIDGE_OK);
+    panes[1].minimum = 1000; /* The active policy owns a copy. */
+    const cui_bridge_responsive_pane_v1 duplicate[] = {panes[0], panes[0]};
+    assert(cui_bridge_set_responsive_panes_v1(app, group, duplicate, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_responsive_panes_v1(app, group, inner, 2) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_responsive_pane_v1 invalid = {.pane = nav, .minimum = NAN};
+    assert(cui_bridge_set_responsive_panes_v1(app, group, &invalid, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_responsive_panes_v1(app, group, panes, 33) == CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_BUTTON, "wrong", &home) ==
+           CUI_BRIDGE_INVALID_STATE);
+
+    /* The padded root has 612px. The inner row gets 420px and divides its
+       extra 128px in the ratio 2:1. The editor uses that width immediately. */
+    step_width(app, 644);
+    cui_bridge_rect n = bounds(app, nav), c = bounds(app, content);
+    assert(n.width == 180 && c.width == 420 && c.x == n.x + n.width + 12 && c.y == n.y);
+    assert(fabsf(bounds(app, edit).width - (160 + 256.f / 3)) < .02f);
+    assert(fabsf(bounds(app, meta).width - (124 + 128.f / 3)) < .02f);
+    float initial = bounds(app, notes).height;
+    assert(fabsf(bounds(app, notes).width - bounds(app, edit).width) < .02f);
+
+    const cui_id field = app->nodes[notes.slot].id;
+    cui_focus(app->ui, field);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "!") == CUI_BRIDGE_OK);
+    step_width(app, 484);
+    n = bounds(app, nav);
+    c = bounds(app, content);
+    assert(n.width == 180 && c.width == 260 && c.y == n.y);
+    assert(bounds(app, edit).width == 260 && bounds(app, meta).y > bounds(app, edit).y);
+    assert(cui_focused(app->ui) == field);
+    cui_bridge_event_ex event;
+    char current[104];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == notes.slot);
+    assert(strlen(current) == sizeof draft && strchr(current, '!'));
+    assert(cui_bridge_get_text(app, notes, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(strlen(current) == sizeof draft && strchr(current, '!'));
+    empty(app);
+
+    step_width(app, 483);
+    n = bounds(app, nav);
+    c = bounds(app, content);
+    assert(n.width == 451 && c.width == 451 && c.x == n.x && c.y > n.y);
+    assert(bounds(app, edit).y == bounds(app, meta).y && cui_focused(app->ui) == field);
+    step_width(app, 332);
+    assert(bounds(app, edit).width > 0 && bounds(app, notes).height > initial);
+    step_width(app, 644);
+    assert(bounds(app, notes).height == initial && cui_focused(app->ui) == field);
+    empty(app);
+
+    assert(cui_bridge_node_remove(app, nav) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement = add(app, group, CUI_BRIDGE_COLUMN, "Replacement");
+    assert(nav.slot == replacement.slot && nav.generation != replacement.generation);
+    label = add(app, replacement, CUI_BRIDGE_LABEL, "Replacement label");
+    assert(cui_bridge_set_text(app, label, "New navigation") == CUI_BRIDGE_OK);
+    step_width(app, 644);
+    /* The new pane uses its default grow weight. It cannot inherit the old
+       generation's fixed width. */
+    assert(bounds(app, replacement).width == 170 && bounds(app, content).width == 430);
+    assert(cui_bridge_set_responsive_panes_v1(app, group, panes + 1, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_responsive_panes_v1(app, group, NULL, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_LABEL, "Legacy", &label) == CUI_BRIDGE_OK);
+    step_width(app, 644);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void capacity_and_empty_pane(void) {
+    cui_bridge_status status;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 232,
+                                        .height = 300,
+                                        .max_nodes = 64};
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "root");
+    assert(cui_bridge_set_gap(app, root, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node fixed = add(app, root, CUI_BRIDGE_COLUMN, "fixed");
+    cui_bridge_node remaining = add(app, root, CUI_BRIDGE_COLUMN, "remaining");
+    cui_bridge_node button = add(app, remaining, CUI_BRIDGE_BUTTON, "action");
+    assert(cui_bridge_set_text(app, button, "Open") == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v1 hint = {.pane = fixed, .minimum = 200};
+    assert(cui_bridge_set_responsive_panes_v1(app, root, &hint, 1) == CUI_BRIDGE_OK);
+    step_width(app, 233);
+    assert(bounds(app, remaining).width == 1);
+    step_width(app, 232);
+    assert(cui_bounds(app->ui, app->nodes[button.slot].id).w == 0);
+    step_width(app, 231);
+    assert(bounds(app, remaining).width == 199 && bounds(app, button).width > 0);
+    empty(app);
+
+    for (unsigned i = 2; i < CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1; ++i) {
+        char key[16];
+        snprintf(key, sizeof key, "pane-%u", i);
+        (void)add(app, root, CUI_BRIDGE_COLUMN, key);
+    }
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "extra", &remaining) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_set_responsive_panes_v1(app, root, NULL, 0) == CUI_BRIDGE_OK);
+    (void)add(app, root, CUI_BRIDGE_COLUMN, "extra");
+    assert(cui_bridge_set_responsive_panes_v1(app, root, &hint, 1) == CUI_BRIDGE_CAPACITY);
+    cui_bridge_destroy(app);
+}
+
+int main(void) {
+    workspace(true);
+    workspace(false);
+    capacity_and_empty_pane();
+    return 0;
+}

@@ -332,6 +332,11 @@ fixed-width sibling. The bridge owns the row workspace and uses same-frame
 reflow automatically under the conditions above. Apply the layout to an
 existing Textarea node between steps.
 
+For a flexible editing pane beside navigation, put the Textarea in an
+[explicitly allocated retained pane](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit).
+The same field rewraps when the pane moves between the horizontal and
+stacked layouts.
+
 ```c
 const cui_bridge_textarea_layout_v1 notes_layout = {
     .struct_size = sizeof notes_layout,

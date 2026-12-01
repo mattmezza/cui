@@ -76,6 +76,10 @@ supply no CSS parser, automatic drawer/modal scope, or host event loop. The
 [dashboard fixture](../examples/responsive_dashboard/app.c) demonstrates the
 working composition; its guide includes native and headless run commands.
 
+For [retained C panes](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit),
+set minimum widths and grow weights on an existing Row or Column. The panes
+stack when those minimums and the gap exceed the current inner width.
+
 Text can use [body/heading/code role tokens](TYPOGRAPHY_TOKENS.md) inside these
 containers. Wrapping still requires a constrained parent and matching measurement
 and renderer fonts; tokens do not replace those contracts.

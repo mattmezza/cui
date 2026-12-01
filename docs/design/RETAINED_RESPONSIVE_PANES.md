@@ -21,8 +21,9 @@ default as well. A reused handle slot never inherits a removed pane's hint.
 Clearing the record restores the original axis and intrinsic layout. Invalid
 input or allocation failure leaves the active policy in place.
 
-Width is the padded root's current logical allocation, an explicit width from
-another responsive group, or the current definite inner width of the containing
+Width is the padded root's current logical allocation for the root and its
+direct children under a root Column, an explicit width from another
+responsive group, or the current definite inner width of the containing
 column. When no definite width is available, use intrinsic stacked layout.
 Use the same minimum and weight allocator as immediate C. Fit the gaps and
 minimums for a row, or stack full-width panes. Unallocated width in an

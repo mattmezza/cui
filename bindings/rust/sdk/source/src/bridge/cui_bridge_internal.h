@@ -64,6 +64,7 @@ typedef struct bridge_popover_owned bridge_popover_owned;
 typedef struct bridge_hover_card_owned bridge_hover_card_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
 typedef struct bridge_command_groups bridge_command_groups;
+typedef struct bridge_responsive_panes bridge_responsive_panes;
 enum { BRIDGE_TREE_ITEM_LIMIT = 64 };
 typedef struct {
     cui_tree_selection set;
@@ -98,6 +99,7 @@ typedef struct {
     bridge_kbd_owned *kbd;
     cui_bridge_kbd_style_v1 *kbd_style;
     float gap, custom_radius;
+    bridge_responsive_panes *responsive_panes;
     cui_bridge_button_variant variant;
     cui_bridge_button_size size;
     char *avatar_placeholder;

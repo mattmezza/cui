@@ -154,6 +154,54 @@ results and a details pane using the same model at both sizes. For general rows
 whose sibling widths depend on intrinsic content submitted later, use the
 ordinary box layout and follow the component's width-settling contract.
 
+## Stack retained panes when they no longer fit
+
+Create a Row or Column and put each pane's contents inside a direct Row or
+Column child. Once the children exist, give the container its policy.
+
+```c
+const cui_bridge_responsive_pane_v1 panes[] = {
+    {.pane = navigation, .minimum = 174},
+    {.pane = page, .minimum = 340, .grow = 1},
+};
+cui_bridge_set_gap(app, workspace, 16);
+cui_bridge_status status = cui_bridge_set_responsive_panes_v1(app, workspace, panes, 2);
+```
+
+At an inner width of 530 logical units or more, navigation stays 174 units
+wide and the page receives the remaining width after the gap. Below 530, both
+panes fill the available width and stack in child order. Use a growing width
+such as `width = -1` on the Textarea inside the page so it can wrap at the
+current allocation. Pane handles, control values and queued event contracts
+stay the same across the breakpoint. A pane allocated zero width is omitted
+from that frame.
+
+The bridge can resolve the current width at the root, in a direct child of
+the root Column, in a pane with an explicit allocation, or in another column
+whose inner width is already definite. When the surrounding layout still needs
+intrinsic measurement, the group stacks at its intrinsic width. Use ordinary
+Rows and Columns for the group and its direct panes. Component-managed slots
+govern their own layout.
+
+The setter copies the hints for up to 32 panes. Unlisted panes and new children
+start at zero minimum with grow weight one. Clear the policy with
+`cui_bridge_set_responsive_panes_v1(app, workspace, NULL, 0)` to restore the
+container's original axis.
+
+The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
+shows Projects and Account navigation beside an editable page. Build and run
+either layout from the repository root.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_responsive_workspace_example
+./build/bridge_responsive_workspace_example
+./build/bridge_responsive_workspace_example --narrow
+```
+
+With the SDL bridge available, open a resizable window using
+`./build/bridge_responsive_workspace_example --native third_party/inter/Inter-Regular.otf`.
+
 ## Build and run
 
 Portable assertions, including repeated resizing without a window:

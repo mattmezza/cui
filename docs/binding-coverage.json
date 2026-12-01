@@ -1416,6 +1416,22 @@
       "bindings/rust/tests/notification_slots.rs"
     ]
   },
+  "retained_responsive_panes_v1": {
+    "scope": "Optional width-based layout for ordinary retained C Rows and Columns. The bridge copies direct pane width hints and preserves the same component model and event FIFO across reflow.",
+    "symbols": [
+      "cui_bridge_set_responsive_panes_v1"
+    ],
+    "languages": [],
+    "omissions": "Language builders keep their existing Row and Column APIs. Component-managed slots keep their own placement rules.",
+    "docs": [
+      "docs/RESPONSIVE_LAYOUT.md",
+      "docs/TEXTAREA.md"
+    ],
+    "tests": [
+      "tests/unit/test_bridge_responsive_panes.c",
+      "bindings/bridge/examples/responsive_workspace.c"
+    ]
+  },
   "part_shadow_authoring_v1": {
     "status": "tested_subset_pending_integration",
     "roles": {

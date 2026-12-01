@@ -2064,7 +2064,7 @@ function render(){
   $('settings-reveal-workspace').disabled=settingsWorkspaces&&!wasm.gallery_settings_stats(13);
   $('snippet').textContent=settingsWorkspaces?settingsWorkspaceExample:settingsAlertDescriptionExample;
  }
- if(selected.name==='Command')$('snippet').textContent=$('command-details').checked?'__CUI_COMMAND_PANES__':snippets.Command;
+ if(selected.name==='Command')$('snippet').textContent=$('command-details').checked?'__CUI_COMMAND_PANES__':$('command-modal').checked?'__CUI_COMMAND_OWNER__':snippets.Command;
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);
  if(selected.name==='VirtualList')$('snippet').textContent=

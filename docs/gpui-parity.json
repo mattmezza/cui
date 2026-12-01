@@ -11945,7 +11945,13 @@
           "scope": "Immediate C computes fixed and flexible pane widths before submission and stacks them when their minima and gap do not fit. Custom rows use the current width on open and resize, including zero result width at a known narrow allocation. Measurement and input callbacks keep their existing timing."
         },
         {
-          "name": "complete source layout and host Action lifecycle parity",
+          "name": "owner retirement during hosted Command dispatch",
+          "status": "tested",
+          "evidence": ["tests/unit/test_command_events.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#retire-an-action-owner"],
+          "scope": "Immediate C checks a caller-owned generation before dispatch and again after an action runs. A retired owner suppresses its confirmation. Headless checks cover live and absent host actions, explicit item callbacks, repeated Enter, pointer and accessibility evidence, and a fresh owner. The WASM example closes its palette session after submission. Existing C timing and retained queues are preserved."
+        },
+        {
+          "name": "complete source layout and inherited styling parity",
           "status": "not_started",
           "evidence": []
         },

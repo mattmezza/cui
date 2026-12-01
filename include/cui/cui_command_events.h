@@ -99,6 +99,26 @@ cui_command_event_result cui_command_with_actions_v1(cui_context *, cui_id, cons
                                                      size_t, cui_command_options,
                                                      cui_command_event_handler,
                                                      const cui_command_action_host_v1 *);
+typedef bool (*cui_command_owner_current_fn)(void *user);
+typedef struct {
+    cui_command_action_host_v1 actions;
+    cui_command_owner_current_fn owner_is_current;
+} cui_command_action_host_v2;
+/* The optional read-only predicate uses actions.user. False before confirmation
+ * skips action and observers. False after an executed action suppresses legacy
+ * confirmation and typed activation, while the Base control result remains true.
+ * The predicate gates confirmations only. Input consumption stays independent.
+ * Keep all borrowed data and the active UI alive through the call. Retire the
+ * owner logically during dispatch and perform teardown after the call. */
+cui_command_event_result cui_command_confirm_with_actions_v2(cui_command_state *, cui_id target,
+                                                             cui_command_options,
+                                                             cui_command_event_handler,
+                                                             const cui_command_action_host_v2 *);
+cui_command_event_result cui_command_with_actions_v2(cui_context *, cui_id, const cui_theme *,
+                                                     cui_command_state *, const cui_command_entry *,
+                                                     size_t, cui_command_options,
+                                                     cui_command_event_handler,
+                                                     const cui_command_action_host_v2 *);
 #ifdef __cplusplus
 }
 #endif

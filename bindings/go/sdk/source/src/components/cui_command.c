@@ -618,13 +618,31 @@ cui_command_event_result cui_command_events(cui_context *ui, cui_id id, const cu
     return cui_command_with_actions_v1(ui, id, theme, state, entries, count, options, handler,
                                        NULL);
 }
-cui_command_event_result cui_command_with_actions_v1(
-    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
-    const cui_command_entry *entries, size_t count, cui_command_options options,
-    cui_command_event_handler handler, const cui_command_action_host_v1 *host) {
-    cui_command_events_private_observer observer = {.target = id, .handler = handler, .host = host};
+static cui_command_event_result
+cui_command_render_hosted(cui_context *ui, cui_id id, const cui_theme *theme,
+                          cui_command_state *state, const cui_command_entry *entries, size_t count,
+                          cui_command_options options, cui_command_event_handler handler,
+                          const cui_command_action_host_v1 *host,
+                          cui_command_owner_current_fn owner_is_current) {
+    cui_command_events_private_observer observer = {
+        .target = id, .handler = handler, .host = host, .owner_is_current = owner_is_current};
     observer.result.control =
         cui_command_styled_events_common(ui, id, theme, state, entries, count, options, &observer,
                                          NULL, NULL, (cui_command_render_policy){0});
     return observer.result;
+}
+cui_command_event_result cui_command_with_actions_v1(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
+    const cui_command_entry *entries, size_t count, cui_command_options options,
+    cui_command_event_handler handler, const cui_command_action_host_v1 *host) {
+    return cui_command_render_hosted(ui, id, theme, state, entries, count, options, handler, host,
+                                     NULL);
+}
+cui_command_event_result cui_command_with_actions_v2(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
+    const cui_command_entry *entries, size_t count, cui_command_options options,
+    cui_command_event_handler handler, const cui_command_action_host_v2 *host) {
+    return cui_command_render_hosted(ui, id, theme, state, entries, count, options, handler,
+                                     host ? &host->actions : NULL,
+                                     host ? host->owner_is_current : NULL);
 }

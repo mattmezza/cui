@@ -264,6 +264,12 @@ bool cui_command_events_private_confirm(cui_command_state *s, cui_command_option
     cui_command_row row = s->rows[s->selected];
     if (!row.item || row.item->disabled)
         return false;
+    const cui_command_action_host_v1 *host =
+        observer && !observer->suppress ? observer->host : NULL;
+    cui_command_owner_current_fn owner_is_current = host ? observer->owner_is_current : NULL;
+    void *owner = owner_is_current ? host->user : NULL;
+    if (owner_is_current && !owner_is_current(owner))
+        return false;
     void (*confirm)(cui_command_index, void *) = o.on_confirm;
     void *user = o.user;
     cui_command_activation activation = {0};
@@ -272,16 +278,19 @@ bool cui_command_events_private_confirm(cui_command_state *s, cui_command_option
             cui_command_events_private_metadata(observer, CUI_COMPONENT_EVENT_ACTIVATE);
         activation.value = row.index;
     }
-    if (row.item->action)
+    bool dispatched = row.item->action != NULL;
+    if (dispatched)
         row.item->action(row.item->action_user);
-    else if (observer && !observer->suppress) {
-        const cui_command_action_host_v1 *host = observer->host;
+    else if (host) {
         cui_id action = cui_command_host_action(host, row.index, row.item);
         if (action) {
             const cui_command_host_activation_v1 request = {activation, action};
             host->dispatch(host->user, &request);
+            dispatched = true;
         }
     }
+    if (dispatched && owner_is_current && !owner_is_current(owner))
+        return true;
     if (confirm)
         confirm(row.index, user);
     if (observer && !observer->suppress && observer->handler.on_activate) {
@@ -340,13 +349,27 @@ cui_command_event_result cui_command_confirm_events(cui_command_state *s, cui_id
                                                     cui_command_event_handler handler) {
     return cui_command_confirm_with_actions_v1(s, target, options, handler, NULL);
 }
+static cui_command_event_result
+cui_command_confirm_hosted(cui_command_state *s, cui_id target, cui_command_options options,
+                           cui_command_event_handler handler,
+                           const cui_command_action_host_v1 *host,
+                           cui_command_owner_current_fn owner_is_current) {
+    cui_command_events_private_observer observer = {
+        .target = target, .handler = handler, .host = host, .owner_is_current = owner_is_current};
+    if (target)
+        observer.result.control = cui_command_events_private_confirm(s, options, &observer);
+    return observer.result;
+}
 cui_command_event_result
 cui_command_confirm_with_actions_v1(cui_command_state *s, cui_id target,
                                     cui_command_options options, cui_command_event_handler handler,
                                     const cui_command_action_host_v1 *host) {
-    cui_command_events_private_observer observer = {
-        .target = target, .handler = handler, .host = host};
-    if (target)
-        observer.result.control = cui_command_events_private_confirm(s, options, &observer);
-    return observer.result;
+    return cui_command_confirm_hosted(s, target, options, handler, host, NULL);
+}
+cui_command_event_result
+cui_command_confirm_with_actions_v2(cui_command_state *s, cui_id target,
+                                    cui_command_options options, cui_command_event_handler handler,
+                                    const cui_command_action_host_v2 *host) {
+    return cui_command_confirm_hosted(s, target, options, handler, host ? &host->actions : NULL,
+                                      host ? host->owner_is_current : NULL);
 }

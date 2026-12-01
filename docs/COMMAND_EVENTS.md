@@ -172,3 +172,35 @@ ordinary Command rules. A disabled item or palette, inert interaction or an
 omitted palette dispatches no work. The app can enqueue a copy and run it after
 frame completion. The retained C action ID is available from the post-step
 queue. Language builders continue to use Item handles on that queue.
+
+### Guard confirmation with owner lifetime
+
+Use `cui_command_with_actions_v2` in Styled C or
+`cui_command_confirm_with_actions_v2` in Base C with
+`cui_command_action_host_v2`. Supply the optional read-only
+`owner_is_current` predicate. It borrows `actions.user`. The usual action
+identity, dispatch and shortcut fields live under `actions`.
+
+- Disabled items and controls follow the regular admission checks. For an
+  eligible item a false predicate skips dispatch and both confirmation
+  callbacks. An enabled item with no executable action still confirms when
+  its owner is current. Live identification can return zero when an action
+  is unregistered.
+- When an explicit item action or a hosted action runs, CUI rechecks the owner.
+  A retired owner skips legacy confirmation and typed activation. When the
+  check passes, CUI calls legacy confirmation then the typed observer, as one
+  admitted pair. A close requested by the legacy confirmation keeps that
+  confirmation's typed record. Each subsequent confirmation checks again.
+- The Base `control` result is false for an owner already retired. It is true
+  when the action ran and retired the owner. Styled `control` continues to mean
+  successful submission. `activation_count` covers only delivered typed
+  callbacks. Selection, query, cancel, input consumption and focus routing keep
+  their existing rules.
+- Use a live generation or close flag so the predicate can remain read-only.
+  Keep the host, entries, editor and callback data alive throughout the call.
+  Schedule UI teardown outside submission. A null predicate gives V1 behavior.
+
+Retained C consumers validate their owner or action generation when they drain
+the existing copied queue. Its historical activation keeps the captured ID.
+The immediate owner predicate is available in C.
+[Example](COMMAND.md#retire-an-action-owner)

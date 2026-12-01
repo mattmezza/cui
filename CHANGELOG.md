@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Immediate C Command can guard confirmation with a caller-owned session or
+  generation. A hosted action can retire the owner before confirmation.
+  The WASM Dialog palette shows how to apply the close after submission.
+
 - Immediate C can submit fixed and flexible responsive panes with their final
   widths in the same frame. The Command gallery uses the helper to measure
   custom results beside a details pane or above it on narrow screens.

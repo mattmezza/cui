@@ -781,6 +781,10 @@ with the keymap. Default rows can look up a focus-scoped binding before the
 global fallback. Copy `cui_command_host_activation_v1` during dispatch to process
 it after the frame. Use one observation path for the effect. See
 `docs/COMMAND.md#connect-a-palette-to-your-apps-actions`.
+Use `cui_command_with_actions_v2` when actions can retire their owner.
+Its read-only predicate suppresses confirmation after retirement. Keep
+borrowed data alive through the call and close afterward. See
+`docs/COMMAND.md#retire-an-action-owner`.
 For retained C, use `cui_bridge_command_item_set_action_v1` to copy the ID
 and optional resolved key. Drain `CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2`
 with the wide poll after step for the captured ID. Language builders keep

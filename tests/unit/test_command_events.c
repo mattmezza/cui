@@ -775,6 +775,190 @@ static void host_action_cases(void) {
     styled_finish(&f);
     assert(actions.activations[4].action == 42 && actions.activations[4].activation.value.row == 1);
 }
+
+typedef struct {
+    char trace[16];
+    size_t length, dispatched;
+    unsigned generation, expected;
+    bool registered, retire, retire_on_confirm;
+    cui_command_host_activation_v1 last;
+} command_owner;
+
+static void owner_trace(command_owner *owner, char call) {
+    assert(owner->length < sizeof owner->trace);
+    owner->trace[owner->length++] = call;
+}
+
+static void owner_expect(command_owner *owner, const char *trace) {
+    assert(owner->length == strlen(trace) && !memcmp(owner->trace, trace, owner->length));
+    owner->length = 0;
+}
+
+static bool owner_is_current(void *user) {
+    command_owner *owner = user;
+    owner_trace(owner, 'G');
+    return owner->generation == owner->expected;
+}
+
+static cui_id owner_identify(void *user, cui_command_index index, const cui_command_item *item) {
+    const command_owner *owner = user;
+    return owner->registered ? identify_host_action(NULL, index, item) : 0;
+}
+
+static void owner_dispatch(void *user, const cui_command_host_activation_v1 *event) {
+    command_owner *owner = user;
+    assert(event->action == 42 && event->activation.value.row == 1);
+    owner_trace(owner, 'D');
+    owner->last = *event;
+    owner->dispatched++;
+    if (owner->retire)
+        owner->generation++;
+}
+
+static void owner_item_action(void *user) {
+    command_owner *owner = user;
+    owner_trace(owner, 'I');
+    owner->generation++;
+}
+
+static void owner_confirm(cui_command_index index, void *user) {
+    command_owner *owner = user;
+    assert(index.section == 0 && index.row == 1);
+    owner_trace(owner, 'C');
+    if (owner->retire_on_confirm)
+        owner->generation++;
+}
+
+static void owner_observe(void *user, const cui_command_activation *event) {
+    assert(event->event.target == 90 && event->value.row == 1);
+    owner_trace(user, 'A');
+}
+
+static cui_command_action_host_v2 owner_host(command_owner *owner) {
+    return (cui_command_action_host_v2){
+        .actions = {.identify = owner_identify, .dispatch = owner_dispatch, .user = owner},
+        .owner_is_current = owner_is_current};
+}
+
+static void host_owner_base(void) {
+    fixture f;
+    init(&f);
+    command_owner owner = {.generation = 1, .expected = 1, .registered = true};
+    cui_command_action_host_v2 host = owner_host(&owner);
+    cui_command_event_handler observe = {.on_activate = owner_observe, .user = &owner};
+    f.options.on_confirm = owner_confirm;
+    f.options.user = &owner;
+    assert(cui_command_rebuild(&f.state, f.entries, 3, (cui_str){0}, false, f.options));
+    assert(cui_command_select(&f.state, (cui_command_index){0, 1}, false, f.options));
+
+    cui_command_event_result result =
+        cui_command_confirm_with_actions_v2(&f.state, 90, f.options, observe, &host);
+    assert(result.control && result.activation_count == 1 && owner.dispatched == 1);
+    metadata(&owner.last.activation.event, CUI_COMPONENT_EVENT_ACTIVATE);
+    owner_expect(&owner, "GDGCA");
+
+    owner.retire = true;
+    result = cui_command_confirm_with_actions_v2(&f.state, 90, f.options, observe, &host);
+    assert(result.control && !result.activation_count && owner.dispatched == 2);
+    owner_expect(&owner, "GDG");
+    result = cui_command_confirm_with_actions_v2(&f.state, 90, f.options, observe, &host);
+    assert(!result.control && !result.activation_count && owner.dispatched == 2);
+    owner_expect(&owner, "G");
+
+    owner.expected = owner.generation;
+    f.entries[1].item.disabled = true;
+    assert(!cui_command_confirm_with_actions_v2(&f.state, 90, f.options, observe, &host).control);
+    owner_expect(&owner, "");
+    f.entries[1].item.disabled = false;
+    owner.registered = false;
+    result = cui_command_confirm_with_actions_v2(&f.state, 90, f.options, observe, &host);
+    assert(result.control && result.activation_count == 1 && owner.dispatched == 2);
+    owner_expect(&owner, "GCA");
+
+    owner.registered = true;
+    f.entries[1].item.action = owner_item_action;
+    f.entries[1].item.action_user = &owner;
+    result = cui_command_confirm_with_actions_v2(&f.state, 90, f.options, observe, &host);
+    assert(result.control && !result.activation_count && owner.dispatched == 2);
+    owner_expect(&owner, "GIG");
+
+    host.owner_is_current = NULL;
+    f.entries[1].item.action = NULL;
+    result = cui_command_confirm_with_actions_v2(&f.state, 90, f.options, observe, &host);
+    assert(result.control && result.activation_count == 1 && owner.dispatched == 3);
+    owner_expect(&owner, "DCA");
+
+    host.owner_is_current = owner_is_current;
+    owner.expected = owner.generation;
+    owner.retire = false;
+    owner.retire_on_confirm = true;
+    result = cui_command_confirm_with_actions_v2(&f.state, 90, f.options, observe, &host);
+    assert(result.control && result.activation_count == 1 && owner.dispatched == 4);
+    owner_expect(&owner, "GDGCA");
+}
+
+static cui_command_event_result owner_frame(styled_fixture *f, command_owner *owner,
+                                            size_t consumed_enters) {
+    assert(cui_begin_frame(f->ui, 500, 400, .016f));
+    cui_theme theme = cui_theme_light();
+    const cui_command_action_host_v2 host = owner_host(owner);
+    cui_command_event_result result = cui_command_with_actions_v2(
+        f->ui, 90, &theme, &f->base.state, f->base.entries, 3, f->base.options,
+        (cui_command_event_handler){.on_activate = owner_observe, .user = owner}, &host);
+    assert(result.control);
+    for (size_t i = 0; i < consumed_enters; ++i)
+        assert(cui_event_consumed(f->ui, i));
+    f->draw = cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK);
+    return result;
+}
+
+static void host_owner_styled(void) {
+    styled_fixture f;
+    styled_init(&f, false);
+    command_owner owner = {.generation = 1, .expected = 1, .registered = true, .retire = true};
+    f.base.options.searchable = false;
+    f.base.options.on_confirm = owner_confirm;
+    f.base.options.user = &owner;
+    owner_frame(&f, &owner, 0);
+    const cui_command_index path = {0, 1};
+    assert(cui_command_select(&f.base.state, path, false, f.base.options));
+    cui_command_focus(f.ui, 90, f.base.options);
+    styled_key(&f, CUI_KEY_ENTER);
+    styled_key(&f, CUI_KEY_ENTER);
+    assert(!owner_frame(&f, &owner, 2).activation_count);
+    assert(owner.dispatched == 1);
+    assert(owner.last.activation.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    assert((owner.last.activation.event.flags & CUI_COMPONENT_EVENT_HAS_INDEX) &&
+           owner.last.activation.event.event_index == 0);
+    owner_expect(&owner, "GDGG");
+
+    owner.expected = owner.generation;
+    cui_id row = cui_command_row_id(90, path);
+    cui_rect hit = cui_bounds(f.ui, row);
+    for (size_t i = 0; i < 2; ++i) {
+        assert(cui_queue_event(
+            f.ui, (cui_event){.type = i ? CUI_EVENT_POINTER_UP : CUI_EVENT_POINTER_DOWN,
+                              .x = hit.x + 10,
+                              .y = hit.y + 10,
+                              .pointer_button = CUI_POINTER_PRIMARY}));
+        assert(!owner_frame(&f, &owner, 0).activation_count);
+    }
+    assert(owner.dispatched == 2 &&
+           owner.last.activation.event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    owner_expect(&owner, "GDG");
+
+    owner.retire = false;
+    owner.expected = owner.generation;
+    assert(cui_queue_accessibility_action(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(owner_frame(&f, &owner, 0).activation_count == 1);
+    assert(owner.dispatched == 3 &&
+           owner.last.activation.event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    owner_expect(&owner, "GDGCA");
+    styled_finish(&f);
+    assert(owner.last.action == 42 && owner.last.activation.value.row == 1);
+}
+
 int main(void) {
     styled_cases();
     predicates();
@@ -782,5 +966,7 @@ int main(void) {
     ordering_and_realloc();
     failures_and_copy();
     host_action_cases();
+    host_owner_base();
+    host_owner_styled();
     return 0;
 }

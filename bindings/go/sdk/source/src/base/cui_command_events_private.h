@@ -9,6 +9,7 @@ typedef struct {
     cui_component_event_metadata cause;
     bool has_cause, suppress;
     const cui_command_action_host_v1 *host;
+    cui_command_owner_current_fn owner_is_current;
 } cui_command_events_private_observer;
 static inline cui_id cui_command_host_action(const cui_command_action_host_v1 *host,
                                              cui_command_index index,

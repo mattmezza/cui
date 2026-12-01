@@ -498,10 +498,10 @@ static cui_command_state command_state;
 static cui_surface_state command_surface;
 static int command_modal, command_loading, command_filterable = 1;
 static bool command_details;
-static unsigned command_actions, command_confirms, command_cancels;
+static unsigned command_actions, command_confirms, command_cancels, command_session_closes;
 static unsigned command_open_pending;
 static cui_command_index command_last;
-static bool command_focus_pending;
+static bool command_focus_pending, command_reset_on_open;
 static cui_text_view_state text_view_state;
 static char text_view_source[4096], text_view_rendered[4096], text_view_document[4096];
 static cui_text_view_mapping text_view_mapping[4096];
@@ -1048,18 +1048,30 @@ float gallery_root_stats(int field) {
            : field == 13 ? root_activity_surface.overlay.open
                          : 0;
 }
-enum { GALLERY_COMMAND_OPEN = 1 };
+enum { GALLERY_COMMAND_OPEN = 1, GALLERY_COMMAND_CLOSE };
+
+typedef struct {
+    bool retire_requested;
+} gallery_command_session;
 
 static cui_id gallery_command_action_id(void *user, cui_command_index path,
                                         const cui_command_item *item) {
     (void)user;
     (void)item;
-    return path.section == 0 && path.row == 0 ? GALLERY_COMMAND_OPEN : 0;
+    if (path.section != 0)
+        return 0;
+    return path.row == 0 ? GALLERY_COMMAND_OPEN : path.row == 3 ? GALLERY_COMMAND_CLOSE : 0;
 }
 static void gallery_command_dispatch(void *user, const cui_command_host_activation_v1 *event) {
-    (void)user;
+    gallery_command_session *session = user;
     if (event->action == GALLERY_COMMAND_OPEN)
         command_open_pending++;
+    else if (event->action == GALLERY_COMMAND_CLOSE)
+        session->retire_requested = true;
+}
+static bool gallery_command_owner_current(void *user) {
+    const gallery_command_session *session = user;
+    return !session->retire_requested;
 }
 static size_t gallery_command_binding(void *user, const cui_kbd_binding_query *query,
                                       const cui_kbd_stroke **strokes) {
@@ -1150,13 +1162,13 @@ typedef struct {
     const cui_command_entry *entries;
     size_t count;
     cui_command_options options;
-    const cui_command_action_host_v1 *host;
+    const cui_command_action_host_v2 *host;
 } gallery_command_workspace;
 
 static void gallery_command_results(cui_context *ctx, float width, void *user) {
     (void)width;
     const gallery_command_workspace *work = user;
-    cui_command_with_actions_v1(ctx, work->id, work->theme, &command_state, work->entries,
+    cui_command_with_actions_v2(ctx, work->id, work->theme, &command_state, work->entries,
                                 work->count, work->options, (cui_command_event_handler){0},
                                 work->host);
 }
@@ -1207,6 +1219,7 @@ float gallery_command_palette_stats(int field) {
            : field == 6 ? (float)command_last.section
            : field == 7 ? (float)command_last.row
            : field == 8 ? (float)command_surface.overlay.open
+           : field == 9 ? (float)command_session_closes
                         : 0;
 }
 void gallery_settings_options(int size, int variant, int workspaces, int reveal_workspace) {
@@ -5583,7 +5596,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             {.kind = CUI_COMMAND_GROUP,
              .heading = cui_string("Workspace"),
              .items = workspace,
-             .item_count = 2}};
+             .item_count = 2},
+            {.kind = CUI_COMMAND_ITEM,
+             .item = {.label = cui_string("Close palette session"), .icon = cui_string("x")}}};
         cui_command_options options = cui_command_default();
         options.width = fminf(width - 64, 520);
         options.max_height = 260;
@@ -5594,15 +5609,26 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.clipboard = &gallery_edit_clipboard;
         options.disabled = disabled != 0;
         cui_id palette = cui_id_from(ui, "command-preview");
-        const cui_command_action_host_v1 host = {.identify = gallery_command_action_id,
-                                                 .dispatch = gallery_command_dispatch,
-                                                 .bindings = {gallery_command_binding, &palette}};
-        const size_t count = sizeof entries / sizeof *entries;
+        gallery_command_session session = {0};
+        const cui_command_action_host_v2 host = {
+            .actions = {.identify = gallery_command_action_id,
+                        .dispatch = gallery_command_dispatch,
+                        .user = &session,
+                        .bindings = {gallery_command_binding, &palette}},
+            .owner_is_current = gallery_command_owner_current};
+        const size_t count = sizeof entries / sizeof *entries - (command_modal ? 0u : 1u);
         gallery_command_workspace work = {palette, &t, entries, count, options, &host};
         command_state.loading = command_loading != 0;
         if (command_modal) {
             cui_id trigger = cui_id_from(ui, "command-trigger");
             if (cui_button(ui, trigger, &t, cui_string("Open command palette"), disabled)) {
+                if (command_reset_on_open) {
+                    const size_t query_length = cui_edit_get_text(command_query).length;
+                    (void)cui_edit_select(command_query, 0, query_length);
+                    (void)cui_edit_insert(command_query, cui_string(""));
+                    (void)cui_command_init(&command_state, command_rows, 32, command_query);
+                    command_reset_on_open = false;
+                }
                 cui_surface_open(ui, &command_surface, trigger);
                 command_focus_pending = true;
             }
@@ -5618,21 +5644,29 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 const float pane_width =
                     cui_surface_geometry(CUI_SURFACE_DIALOG, placement).w - 2 * t.padding;
                 gallery_submit_command(&work, fmaxf(1, pane_width));
-                if (command_focus_pending) {
+                if (session.retire_requested) {
+                    command_focus_pending = false;
+                    command_reset_on_open = true;
+                    cui_surface_request_close(ui, &command_surface, CUI_SURFACE_CLOSED);
+                    command_session_closes++;
+                    redraw = true;
+                } else if (command_focus_pending) {
                     cui_command_focus(ui, palette, work.options);
                     command_focus_pending = false;
                 }
-                if (!disabled)
-                    gallery_command_shortcut(palette, host.bindings);
+                if (!disabled && !session.retire_requested)
+                    gallery_command_shortcut(palette, host.actions.bindings);
                 cui_surface_end(ui);
             }
         } else {
             gallery_submit_command(&work, fmaxf(1, fminf(width - 64, 680)));
             if (!disabled)
-                gallery_command_shortcut(palette, host.bindings);
+                gallery_command_shortcut(palette, host.actions.bindings);
         }
         if (command_actions)
             cui_label(ui, &t, cui_string("Demo file opened"));
+        if (command_modal && command_session_closes)
+            cui_label(ui, &t, cui_string("Palette session closed"));
         break;
     }
     case 75: {

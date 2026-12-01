@@ -88,8 +88,8 @@ selection remains cleared until navigation or a query change. A changed query
 resets to the first enabled result and calls selection before query. Callbacks
 run synchronously after the model update; callers may inspect state, but must
 not destroy the UI/editor/state or invalidate borrowed model storage while a
-render call is in progress. Unlike GPUI deferred callbacks, CUI has no window
-lease or liveness object: application dispatch owns that lifecycle boundary.
+render call is in progress. A hosted action can
+[retire its owner](#retire-an-action-owner) before CUI delivers confirmation.
 
 `action` and `binding` share an `action_user`; the host resolves a live binding
 for the same executable action. The default row draws its resolved hint using
@@ -152,6 +152,68 @@ The WASM preview uses a scoped shortcut in the Dialog and the global fallback
 inline. Activating **Open file** queues the same demo operation as the app's
 shortcut. It displays the completed action after the current frame.
 [Hosted dispatch contract](COMMAND_EVENTS.md#hosted-action-dispatch)
+
+### Retire an action owner
+
+Use the optional owner predicate in `cui_command_with_actions_v2` when an
+action can close or replace its workspace. Keep the token and callback
+storage live through submission. Mark the owner retired during dispatch.
+When the predicate detects retirement after the action, CUI skips both
+confirmation callbacks. Apply the requested close after Command returns.
+Use a new owner token or generation when the workspace opens again.
+
+<!-- command-owner-example-begin -->
+```c
+#include <cui/cui_command_events.h>
+
+enum { CLOSE_WORKSPACE = 1 };
+
+typedef struct {
+    bool close_requested;
+} workspace_actions;
+
+static bool workspace_is_current(void *user) {
+    const workspace_actions *workspace = user;
+    return !workspace->close_requested;
+}
+
+static cui_id workspace_action(void *user, cui_command_index path,
+                               const cui_command_item *item) {
+    (void)user;
+    (void)item;
+    return path.section == 0 && path.row == 0 ? CLOSE_WORKSPACE : 0;
+}
+
+static void dispatch_workspace_action(void *user, const cui_command_host_activation_v1 *event) {
+    workspace_actions *workspace = user;
+    if (event->action == CLOSE_WORKSPACE)
+        workspace->close_requested = true;
+}
+
+/* Call inside the Dialog. When true, request close in the caller. */
+bool draw_workspace_actions(cui_context *ui, cui_id id, const cui_theme *theme,
+                             cui_command_state *state, cui_command_options options,
+                             workspace_actions *workspace) {
+    static const cui_command_entry entries[] = {
+        {.kind = CUI_COMMAND_ITEM, .item = {.label = CUI_STR("Close workspace")}},
+    };
+    const cui_command_action_host_v2 host = {
+        .actions = {.identify = workspace_action, .dispatch = dispatch_workspace_action,
+                    .user = workspace},
+        .owner_is_current = workspace_is_current,
+    };
+    options.width = -1;
+    cui_command_with_actions_v2(ui, id, theme, state, entries, 1, options,
+                                (cui_command_event_handler){0}, &host);
+    return workspace->close_requested;
+}
+```
+<!-- command-owner-example-end -->
+
+In the gallery, enable **Dialog palette**, search for **Close palette session**
+and confirm it. The action closes the Dialog and the preview reports that the
+session closed. Other actions in a newly opened session confirm normally.
+See [timing and result rules](COMMAND_EVENTS.md#guard-confirmation-with-owner-lifetime).
 
 Default list maximum is 300 logical pixels. Frame uses popover colors, a
 one-pixel border and radius_lg; bordered=false removes that frame. List inset is

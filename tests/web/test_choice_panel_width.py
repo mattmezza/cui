@@ -256,6 +256,7 @@ def command(audit, touch):
     audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(8)===0')
     drawn_label(audit, 'Demo file opened')
     command_panes(audit, touch)
+    command_owner_lifetime(audit, touch)
 
 
 def command_panes(audit, touch):
@@ -320,6 +321,40 @@ def command_panes(audit, touch):
     audit.configure('command-details', False)
     audit.configure('command-modal', False)
     page.set_viewport_size(initial_viewport)
+
+
+def command_owner_lifetime(audit, touch):
+    page = audit.page
+    stats = 'cuiGallery.exports.gallery_command_palette_stats'
+    confirms = page.evaluate(f'{stats}(2)')
+    closes = page.evaluate(f'{stats}(9)')
+    audit.configure('command-modal', True)
+    if not touch:
+        snippet = page.locator('#snippet').inner_text()
+        assert 'cui_command_with_actions_v2' in snippet
+        compile_usage(snippet)
+    press(audit, audit.target('Open command palette', 1), touch)
+    page.wait_for_function(f'{stats}(8)===1')
+    page.keyboard.type('session')
+    page.wait_for_function(f'{stats}(1)===1')
+    if touch:
+        press(audit, audit.target('Close palette session', 14), touch)
+    else:
+        page.keyboard.press('Enter')
+    page.wait_for_function(f'{stats}(8)===0 && {stats}(9)==={closes + 1}')
+    assert page.evaluate(f'{stats}(2)') == confirms
+    drawn_label(audit, 'Palette session closed')
+
+    press(audit, audit.target('Open command palette', 1), touch)
+    page.wait_for_function(f'{stats}(8)===1 && {stats}(5)===0')
+    page.locator('#accessible').get_by_role('option', name='Open file', exact=True).wait_for(
+        state='attached')
+    press(audit, audit.target('Open file', 14), touch)
+    page.wait_for_function(f'{stats}(2)==={confirms + 1}')
+    assert page.evaluate(f'{stats}(9)') == closes + 1
+    page.keyboard.press('Escape')
+    page.wait_for_function(f'{stats}(8)===0')
+    audit.configure('command-modal', False)
 
 
 def tabs_accessibility(audit):
@@ -900,7 +935,7 @@ def main():
                         command(audit, touch)
                         assert not audit.errors, audit.errors
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                        print(f'PASS Command hints, hosted actions and responsive panes touch={touch}',
+                        print(f'PASS Command hints, hosted actions, owner lifetime and panes touch={touch}',
                               flush=True)
                         audit.page.context.close()
                         continue

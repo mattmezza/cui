@@ -311,6 +311,30 @@ typedef struct {
      * Host legacy custom children must apply this typography themselves. */
     const cui_chart_tooltip_style *tooltip_style;
 } cui_chart_options;
+
+typedef struct {
+    cui_chart_options options;
+    cui_str primary_name;
+    uint8_t source_series[8]; /* Source slot for each compacted visible slot. */
+    cui_chart_series extra_series[7];
+} cui_chart_series_view_v1;
+
+/* Build an allocation-free presentation for Line, Area or Radar. Bit 0 hides
+ * the primary series. Bits 1..7 hide the corresponding extras. Unknown slots
+ * are rejected. The first visible series becomes primary, while the labels
+ * and indices of the datums stay in source order. The compact view's
+ * callbacks receive its displayed series order.
+ *
+ * When promoting an extra, supply at least source->count datums of separate
+ * scratch. The view and scratch must stay at stable addresses through paint,
+ * and borrowed strings/series values must stay live. If all series are hidden,
+ * returns CUI_PLOT_EMPTY; present an empty state with the same legend controls.
+ * Errors and EMPTY leave outputs untouched. A filtered view starts with
+ * data_revision zero; when caching, update the revision for data or mask edits.
+ * Set source->hide_legend when composing a separate legend. */
+cui_plot_result cui_chart_project_series_v1(const cui_chart_options *source, cui_str primary_name,
+                                            uint32_t hidden_series, cui_chart_datum *scratch,
+                                            size_t scratch_count, cui_chart_series_view_v1 *out);
 typedef struct {
     unsigned char *pixels; /* caller-owned RGBA8, width*height*4 bytes */
     size_t byte_capacity;
@@ -556,6 +580,74 @@ static size_t cui_chart_point_slots(const cui_chart_options *o) {
         return slots;
     return o->point_count ? o->point_count : o->count;
 }
+cui_plot_result cui_chart_project_series_v1(const cui_chart_options *source, cui_str primary_name,
+                                            uint32_t hidden_series, cui_chart_datum *scratch,
+                                            size_t scratch_count, cui_chart_series_view_v1 *out) {
+    if (!source || !out || !source->data || !source->count || source->count > CUI_CHART_MAX_ITEMS ||
+        (source->kind != CUI_CHART_LINE && source->kind != CUI_CHART_AREA &&
+         source->kind != CUI_CHART_RADAR) ||
+        source->extra_series_count > 7 || (source->extra_series_count && !source->extra_series) ||
+        !cui_chart_valid_str(primary_name))
+        return CUI_PLOT_INVALID;
+    const uint32_t slots = (uint32_t)source->extra_series_count + 1;
+    const uint32_t available = (1u << slots) - 1;
+    if (hidden_series & ~available)
+        return CUI_PLOT_INVALID;
+    if (hidden_series == available)
+        return CUI_PLOT_EMPTY;
+    for (size_t i = 0; i < source->extra_series_count; ++i) {
+        const cui_chart_series *series = &source->extra_series[i];
+        if (!series->values || series->count != source->count || !cui_chart_valid_str(series->name))
+            return CUI_PLOT_INVALID;
+    }
+    if ((hidden_series & 1u) && (!scratch || scratch_count < source->count))
+        return CUI_PLOT_CAPACITY;
+    if ((hidden_series & 1u) && scratch == source->data)
+        return CUI_PLOT_INVALID;
+    static const char fallback_names[][9] = {"Series 1", "Series 2", "Series 3", "Series 4",
+                                             "Series 5", "Series 6", "Series 7", "Series 8"};
+    cui_chart_series_view_v1 view = {.options = *source, .primary_name = primary_name};
+    if (hidden_series)
+        view.options.data_revision = 0;
+    size_t count = 0;
+    for (uint32_t slot = 0; slot < slots; ++slot) {
+        if (hidden_series & (1u << slot))
+            continue;
+        view.source_series[count] = (uint8_t)slot;
+        if (slot) {
+            cui_chart_series series = source->extra_series[slot - 1];
+            if (!series.name.length)
+                series.name = (cui_str){fallback_names[slot], 8};
+            view.options.series[count] =
+                source->series[slot].a ? source->series[slot] : cui_chart_palette(source, 0);
+            if (count) {
+                if (!series.custom_curve && view.options.curve != source->curve) {
+                    series.custom_curve = true;
+                    series.curve = source->curve;
+                }
+                view.extra_series[count - 1] = series;
+            } else {
+                for (size_t i = 0; i < source->count; ++i) {
+                    scratch[i] = source->data[i];
+                    scratch[i].value = series.values[i];
+                }
+                view.options.data = scratch;
+                view.primary_name = series.name;
+                view.options.primary_fill = series.fill;
+                if (series.color.a)
+                    view.options.series[0] = series.color;
+                if (series.custom_curve)
+                    view.options.curve = series.curve;
+            }
+        }
+        ++count;
+    }
+    view.options.extra_series_count = count - 1;
+    *out = view;
+    out->options.extra_series = count > 1 ? out->extra_series : NULL;
+    return CUI_PLOT_OK;
+}
+
 static cui_plot_result cui_chart_validate(const cui_chart_state *s, const cui_chart_options *o) {
     if (!s || !cui_chart_layout_valid(o) || !s->pixels || !o->data || !o->count ||
         o->count > CUI_CHART_MAX_ITEMS || o->kind < CUI_CHART_LINE || o->kind > CUI_CHART_SANKEY ||
@@ -3959,7 +4051,7 @@ typedef struct {
     cui_chart_tooltip_style tooltip_style;
     bool has_tooltip_style;
     cui_chart_state *state;
-    cui_str name;
+    size_t name_length;
     const cui_chart_focus_readout *readout;
     bool *tooltip_failed;
     bool reduced;
@@ -3999,6 +4091,7 @@ static bool chart_paint_focus(cui_prepaint_writer *writer, cui_rect bounds,
 static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
                            cui_prepaint_writer *writer) {
     const chart_prepaint_payload *p = data;
+    cui_str name = {(const char *)(p + 1), p->name_length};
     cui_chart_options o = p->options;
     o.tooltip_style = p->has_tooltip_style ? &p->tooltip_style : NULL;
     cui_chart_state next = *p->state;
@@ -4144,7 +4237,7 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
     if (!info->inert && info->modal_allowed &&
         !chart_paint_focus(writer, info->bounds, &o, p->readout))
         return false;
-    if (!chart_paint_tooltip(info, writer, &next, &o, p->name)) {
+    if (!chart_paint_tooltip(info, writer, &next, &o, name)) {
         if (p->tooltip_failed)
             *p->tooltip_failed = true;
         return false;
@@ -4503,7 +4596,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
     bool current = o->interaction_mode == CUI_PLOT_INTERACTION_CURRENT_FRAME;
     chart_prepaint_payload payload = {.options = *o,
                                       .state = state,
-                                      .name = name,
+                                      .name_length = name.length,
                                       .readout = readout,
                                       .tooltip_failed = tooltip_failed,
                                       .reduced = cui_reduced_motion(ui)};
@@ -4520,14 +4613,6 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         cui_chart_state checked = *state;
         if (cui_chart_render(&checked, o) != CUI_PLOT_OK)
             return false;
-        char *saved_name =
-            cui_resource_get(ui, id, UINT64_C(0x79ed53a49b715104), name.length, NULL, NULL);
-        if (!saved_name)
-            return false;
-        memcpy(saved_name, name.data, name.length);
-        payload.name = (cui_str){saved_name, name.length};
-    }
-    if (current) {
         layout_state = *state;
         layout_options = *o;
         layout_options.noninteractive = true;
@@ -4634,12 +4719,14 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
     if (current) {
         size_t budget = 80 + (size_t)ceilf(h / 6) + (payload.options.tooltip_build ? 96 : 0) +
                         (payload.has_tooltip_style ? CUI_DROP_SHADOW_MAX : 0) + (readout ? 3 : 0);
-        ok = cui_set_prepaint(
-            ui, (cui_prepaint_options){.callback = chart_prepaint,
-                                       .payload = &payload,
-                                       .payload_bytes = sizeof payload,
-                                       .command_budget = budget,
-                                       .hover_hitbox = !payload.options.noninteractive});
+        ok = cui_set_prepaint_parts(
+            ui,
+            (cui_prepaint_options){.callback = chart_prepaint,
+                                   .payload = &payload,
+                                   .payload_bytes = sizeof payload,
+                                   .command_budget = budget,
+                                   .hover_hitbox = !payload.options.noninteractive},
+            name.data, name.length);
     } else {
         ok = cui_paint_bitmap(
             ui, id ^ UINT64_C(0x381c6b293497e8a1), paint,

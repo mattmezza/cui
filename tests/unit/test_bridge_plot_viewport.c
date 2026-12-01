@@ -1524,6 +1524,354 @@ static void test_category_axes(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_bar_picking(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const cui_color teal = {21, 148, 127, 255};
+    cui_bridge_plot_bars_v1 bars = {.struct_size = sizeof bars,
+                                    .schema_version = 1,
+                                    .baseline = 10,
+                                    .thickness = 20,
+                                    .corner_radius = 3,
+                                    .fill = teal};
+    assert(cui_bridge_plot_set_bars_v1(app, plot, &bars) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_plot_viewport_v1 config = configuration();
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point samples[] = {{25, 15}, {25, 30}, {75, -25}, {101, 75}, {50, 10}};
+    assert(cui_bridge_plot_set_points(app, plot, samples, sizeof samples / sizeof samples[0]) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_bars_v1(app, plot, &bars) == CUI_BRIDGE_OK);
+    bars.thickness = NAN;
+    assert(cui_bridge_plot_set_bars_v1(app, plot, &bars) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_point_navigation_v1(app, plot, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect area = data_bounds(app, plot);
+    const cui_rect second = {area.x + 40, area.y + 40, 20, 40};
+    size_t bar = find_axis_stroke(second, teal);
+    assert(bar != SIZE_MAX && rendered.commands[bar].radius == 3);
+    assert(find_axis_stroke((cui_rect){area.x + 140, area.y + 80, 20, 20}, teal) != SIZE_MAX);
+    assert(find_axis_stroke((cui_rect){area.x + 192, area.y, 8, 80}, teal) != SIZE_MAX);
+    assert(!has_dot(area, 50, 40));
+
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 50, 75, CUI_POINTER_PEN, 0, 0);
+    step(app);
+    assert(plot_tooltip_text("X 25  Y 30"));
+    tap(app, area, 50, 75, CUI_POINTER_TOUCH, 42);
+    tap(app, area, 196, 50, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 1, 25, 30, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    expect_point(app, plot, 3, 101, 75, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 3);
+    assert(!app->event_count);
+    tap(app, area, 39, 50, CUI_POINTER_MOUSE, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_DOWN, 50, 75, CUI_POINTER_MOUSE, 0, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_UP, 195, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+
+    const cui_id id = bridge_node(app, plot)->id;
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, 0, false);
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point_source(app, plot, 1, 25, 30, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 2);
+    assert(!app->event_count);
+
+    tap(app, area, 50, 75, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_plot_set_bars_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 1, 25, 30, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    assert(has_dot(area, 50, 40) && !app->event_count);
+    tap(app, area, 50, 75, CUI_POINTER_MOUSE, 0);
+    step(app);
+    cui_bridge_destroy(app);
+}
+
+static void test_bar_band_and_log_scales(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const cui_color blue = {30, 50, 170, 255};
+    const uint32_t x_axis = CUI_BRIDGE_PLOT_X_AXIS_V1, y_axis = CUI_BRIDGE_PLOT_Y_AXIS_V1;
+    cui_bridge_plot_bars_v1 bars = {.struct_size = sizeof bars, .schema_version = 1, .fill = blue};
+    cui_bridge_plot_categories_v1 bands = {.struct_size = sizeof bands,
+                                           .schema_version = 1,
+                                           .kind = CUI_BRIDGE_PLOT_CATEGORY_BAND_V1,
+                                           .count = 4,
+                                           .padding_inner = .2,
+                                           .padding_outer = .3};
+    cui_bridge_plot_viewport_v1 config = configuration();
+    config.navigation.zoom_y = false;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, x_axis, &bands) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_bars_v1(app, plot, &bars) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, y_axis, &bands) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    const cui_bridge_plot_point columns[] = {{0, 25}, {1, 35}, {2.5, 40}};
+    assert(cui_bridge_plot_set_points(app, plot, columns, sizeof columns / sizeof columns[0]) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect area = data_bounds(app, plot);
+    assert(find_axis_stroke((cui_rect){area.x + 15, area.y + 50, 40, 50}, blue) != SIZE_MAX);
+    assert(cui_bridge_set_visual_size(app, plot, 400, 100) == CUI_BRIDGE_OK);
+    step(app);
+    area = data_bounds(app, plot);
+    assert(find_axis_stroke((cui_rect){area.x + 30, area.y + 50, 80, 50}, blue) != SIZE_MAX);
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, 0, 0, 2, (cui_plot_point){.5, .5}) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(find_axis_stroke((cui_rect){area.x, area.y + 50, 20, 50}, blue) != SIZE_MAX);
+
+    bars.horizontal = true;
+    assert(cui_bridge_plot_set_bars_v1(app, plot, &bars) == CUI_BRIDGE_INVALID_ARGUMENT);
+    config.x.reversed = true;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_bars_v1(app, plot, &bars) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, y_axis, &bands) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point rows[] = {{25, 0}, {20, 1}, {-30, 2}};
+    assert(cui_bridge_plot_set_points(app, plot, rows, sizeof rows / sizeof rows[0]) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    area = data_bounds(app, plot);
+    assert(find_axis_stroke((cui_rect){area.x + 300, area.y + 72.5f, 100, 20}, blue) != SIZE_MAX);
+
+    config.x.kind = CUI_PLOT_LOG10;
+    config.x.minimum = 1;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(scales(app, plot).x.kind == CUI_PLOT_LINEAR && scales(app, plot).y.domain_min == -.5);
+    bars.baseline = 1;
+    assert(cui_bridge_plot_set_bars_v1(app, plot, &bars) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, y_axis, &bands) == CUI_BRIDGE_OK);
+    step(app);
+    const float left = 400 * (1 - (float)log10(25) / 2);
+    assert(find_axis_stroke((cui_rect){area.x + left, area.y + 72.5f, 400 - left, 20}, blue) !=
+           SIZE_MAX);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(has_dot(area, 25, 0));
+    cui_bridge_destroy(app);
+}
+
+static cui_color plot_pixel(cui_bridge_rect area, int x, int y) {
+    unsigned width, height;
+    const unsigned char *pixels = cui_software_pixels(software, &width, &height);
+    x += (int)area.x;
+    y += (int)area.y;
+    assert(x >= 0 && y >= 0 && (unsigned)x < width && (unsigned)y < height);
+    const unsigned char *p = pixels + 4 * ((size_t)y * width + (unsigned)x);
+    return (cui_color){p[0], p[1], p[2], p[3]};
+}
+
+static void render_plot_pixels(void) {
+    /* This fixture has no font provider. Retain the real paint and clips. */
+    cui_draw_command *commands = malloc(rendered.count * sizeof *commands);
+    assert(commands);
+    cui_draw_list shapes = rendered;
+    shapes.commands = commands;
+    shapes.count = 0;
+    for (size_t i = 0; i < rendered.count; ++i)
+        if (rendered.commands[i].type != CUI_DRAW_TEXT)
+            commands[shapes.count++] = rendered.commands[i];
+    assert(cui_software_render(software, &shapes, (cui_color){0, 0, 0, 255}));
+    free(commands);
+}
+
+static bool same_plot_rgb(cui_color a, cui_color b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b;
+}
+
+static void test_connected_line(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const cui_color red = {255, 0, 0, 255};
+    cui_bridge_plot_connected_v1 style = {
+        .struct_size = sizeof style, .schema_version = 1, .stroke = red, .stroke_width = 4,
+    };
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_plot_viewport_v1 config = configuration();
+    config.navigation.zoom_y = false;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_axes_v1 axes = {
+        .struct_size = sizeof axes, .schema_version = 1,
+        .y_flags = CUI_BRIDGE_PLOT_AXIS_LABELS_V1,
+    };
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point crossing[] = {{-10, 25}, {110, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, crossing, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_OK);
+    style.stroke_width = NAN;
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 4) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect area = data_bounds(app, plot);
+    render_plot_pixels();
+    for (int x = 0; x < (int)area.width; ++x)
+        assert(same_plot_rgb(plot_pixel(area, x, 50), red));
+    assert(!same_plot_rgb(plot_pixel(area, -1, 50), red));
+    assert(!same_plot_rgb(plot_pixel(area, (int)area.width, 50), red));
+    tap(app, area, 70, 50, CUI_POINTER_TOUCH, 42);
+    step(app); /* Stroke pixels alone have no source point. */
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, 20, 0, 2, (cui_plot_point){.5, .5}) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 70, 50), red));
+
+    assert(cui_bridge_plot_reset_viewport_v1(app, plot) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point samples[] = {{25, 10}, {50, 25}, {75, 35}};
+    assert(cui_bridge_plot_set_points(app, plot, samples, 3) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_point_navigation_v1(app, plot, 1) == CUI_BRIDGE_OK);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, area.width / 2, 50, CUI_POINTER_PEN, 0, 0);
+    step(app);
+    assert(plot_tooltip_text("X 50  Y 25"));
+    tap(app, area, area.width / 2, 50, CUI_POINTER_TOUCH, 42);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 1, 50, 25, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    assert(!app->event_count);
+    tap(app, area, area.width / 2, 50, CUI_POINTER_TOUCH, 42);
+    const cui_bridge_plot_point moved[] = {{10, 10}, {20, 20}, {30, 30}};
+    assert(cui_bridge_plot_set_points(app, plot, moved, 3) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 1, 50, 25, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    assert(!app->event_count);
+
+    const cui_id id = bridge_node(app, plot)->id;
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    plot_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, 0, false);
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point_source(app, plot, 1, 20, 20, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 2);
+    assert(!app->event_count);
+    cui_bridge_destroy(app);
+}
+
+static void test_connected_area(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const cui_color red = {255, 0, 0, 255};
+    const cui_color blue = {0, 0, 255, 128};
+    const cui_color surface = app->theme.surface;
+    cui_bridge_plot_viewport_v1 config = configuration();
+    const cui_bridge_plot_connected_v1 style = {
+        .struct_size = sizeof style, .schema_version = 1, .area = true, .baseline = 25,
+        .stroke = red, .fill = blue,
+    };
+    const cui_bridge_plot_point samples[] = {{-50, 100}, {50, 25}, {150, -50}};
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_points(app, plot, samples, 3) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point revisits[] = {{0, 10}, {60, 35}, {25, 20}};
+    assert(cui_bridge_plot_set_points(app, plot, revisits, 3) == CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_plot_point point;
+    assert(cui_bridge_plot_get_point(app, plot, 2, &point) == CUI_BRIDGE_OK && point.x == 150);
+    step(app);
+    cui_bridge_rect area = data_bounds(app, plot);
+    render_plot_pixels();
+    const cui_color blended = plot_pixel(area, 40, 30);
+    assert(!same_plot_rgb(blended, surface) && !same_plot_rgb(blended, blue));
+    assert(same_plot_rgb(plot_pixel(area, 0, 30), blended));
+    assert(same_plot_rgb(plot_pixel(area, 40, 70), surface));
+    assert(same_plot_rgb(plot_pixel(area, 160, 70), blended));
+    assert(same_plot_rgb(plot_pixel(area, 160, 30), surface));
+    assert(same_plot_rgb(plot_pixel(area, 199, 70), blended));
+    assert(same_plot_rgb(plot_pixel(area, 100, 50), red)); /* Stroke above the fill. */
+    assert(!has_dot(area, 100, 50));
+    config.x.reversed = true;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, plot, 300, 160) == CUI_BRIDGE_OK);
+    step(app);
+    area = data_bounds(app, plot);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 60, 110), blended));
+    assert(same_plot_rgb(plot_pixel(area, 240, 110), surface));
+    assert(same_plot_rgb(plot_pixel(area, 240, 50), blended));
+
+    const cui_bridge_plot_point steps[] = {{2, 10}, {1, 35}, {0, 15}};
+    const cui_bridge_plot_categories_v1 categories = {.struct_size = sizeof categories,
+                                                      .schema_version = 1,
+                                                      .kind = CUI_BRIDGE_PLOT_CATEGORY_POINT_V1,
+                                                      .count = 3};
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, CUI_BRIDGE_PLOT_Y_AXIS_V1,
+                                                  &categories) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, CUI_BRIDGE_PLOT_X_AXIS_V1,
+                                                  &categories) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_points(app, plot, steps, 3) == CUI_BRIDGE_OK);
+    cui_bridge_plot_connected_v1 stepped = style;
+    stepped.curve = CUI_PLOT_CURVE_STEP_AFTER;
+    stepped.show_dots = true;
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &stepped) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 65, 128), red));
+    assert(same_plot_rgb(plot_pixel(area, 149, 105), red));
+    assert(same_plot_rgb(plot_pixel(area, 210, 48), red));
+    assert(same_plot_rgb(plot_pixel(area, 65, 105), blended));
+    assert(same_plot_rgb(plot_pixel(area, 210, 65), blended));
+    assert(has_dot(area, 150, 48));
+
+    config.y.kind = CUI_PLOT_LOG10;
+    config.y.minimum = 1;
+    config.y.maximum = 100;
+    cui_bridge_plot_connected_v1 invalid = stepped;
+    invalid.baseline = 0;
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &invalid) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(scales(app, plot).x.domain_max == 2);
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &stepped) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_plot_set_bars_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 65, 128), red));
+    const cui_bridge_plot_bars_v1 bars = {.struct_size = sizeof bars, .schema_version = 1};
+    assert(cui_bridge_plot_set_bars_v1(app, plot, &bars) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_connected_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(!same_plot_rgb(plot_pixel(area, 65, 128), red));
+    assert(!has_dot(area, 150, 48));
+    cui_bridge_destroy(app);
+}
+
+static void test_connected_missing_segments(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const cui_color red = {255, 0, 0, 255};
+    cui_bridge_plot_viewport_v1 config = configuration();
+    config.y.kind = CUI_PLOT_LOG10;
+    config.y.minimum = 1;
+    config.y.maximum = 100;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_connected_v1 style = {
+        .struct_size = sizeof style, .schema_version = 1,
+        .area = true, .baseline = 1, .stroke = red,
+    };
+    const cui_bridge_plot_point samples[] = {{10, 10}, {30, 10}, {50, 0}, {70, 10}, {90, 10}};
+    assert(cui_bridge_plot_set_connected_v1(app, plot, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_points(app, plot, samples, 5) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect area = data_bounds(app, plot);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 40, 50), red));
+    assert(same_plot_rgb(plot_pixel(area, 160, 50), red));
+    assert(same_plot_rgb(plot_pixel(area, 100, 50), app->theme.surface));
+    assert(same_plot_rgb(plot_pixel(area, 100, 75), app->theme.surface));
+    assert(cui_bridge_plot_set_points(app, plot, NULL, 0) == CUI_BRIDGE_OK);
+    step(app);
+    render_plot_pixels();
+    assert(same_plot_rgb(plot_pixel(area, 40, 50), app->theme.surface));
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_projection_and_owner_actions();
     test_input_and_retirement();
@@ -1535,6 +1883,11 @@ int main(void) {
     test_point_navigation_queue_capacity();
     test_authored_axis_ticks();
     test_category_axes();
+    test_bar_picking();
+    test_bar_band_and_log_scales();
+    test_connected_line();
+    test_connected_area();
+    test_connected_missing_segments();
     test_current_hover();
     test_custom_hover_tooltip();
     test_full_tooltip_budget();

@@ -310,6 +310,30 @@ typedef struct {
      * Host legacy custom children must apply this typography themselves. */
     const cui_chart_tooltip_style *tooltip_style;
 } cui_chart_options;
+
+typedef struct {
+    cui_chart_options options;
+    cui_str primary_name;
+    uint8_t source_series[8]; /* Source slot for each compacted visible slot. */
+    cui_chart_series extra_series[7];
+} cui_chart_series_view_v1;
+
+/* Build an allocation-free presentation for Line, Area or Radar. Bit 0 hides
+ * the primary series. Bits 1..7 hide the corresponding extras. Unknown slots
+ * are rejected. The first visible series becomes primary, while the labels
+ * and indices of the datums stay in source order. The compact view's
+ * callbacks receive its displayed series order.
+ *
+ * When promoting an extra, supply at least source->count datums of separate
+ * scratch. The view and scratch must stay at stable addresses through paint,
+ * and borrowed strings/series values must stay live. If all series are hidden,
+ * returns CUI_PLOT_EMPTY; present an empty state with the same legend controls.
+ * Errors and EMPTY leave outputs untouched. A filtered view starts with
+ * data_revision zero; when caching, update the revision for data or mask edits.
+ * Set source->hide_legend when composing a separate legend. */
+cui_plot_result cui_chart_project_series_v1(const cui_chart_options *source, cui_str primary_name,
+                                            uint32_t hidden_series, cui_chart_datum *scratch,
+                                            size_t scratch_count, cui_chart_series_view_v1 *out);
 typedef struct {
     unsigned char *pixels; /* caller-owned RGBA8, width*height*4 bytes */
     size_t byte_capacity;

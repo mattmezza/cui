@@ -120,6 +120,12 @@ def main():
     javascript = javascript.replace("'__CUI_BADGE_INBOX__'", json.dumps(badge_example))
     plot_example = (ROOT / 'examples/plot_recipes/weekly_deployments.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_PLOT_WEEKLY_DEPLOYMENTS__'", json.dumps(plot_example))
+    chart_guide = (ROOT / 'docs/CHART.md').read_text(encoding='utf-8')
+    legend_example = re.search(r'<!-- chart-legend-example-begin -->\n```c\n(.*?)\n```\n'
+                               r'<!-- chart-legend-example-end -->', chart_guide, re.S)
+    if not legend_example:
+        raise SystemExit('Missing the Chart series legend example in docs/CHART.md')
+    javascript = javascript.replace("'__CUI_CHART_SERIES_LEGEND__'", json.dumps(legend_example[1]))
     settings_example = (ROOT / 'examples/settings_recipes/alert_description.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_SETTINGS_ALERT_DESCRIPTION__'", json.dumps(settings_example))
     model = (ROOT / 'examples/settings_recipes/workspace_pages.h').read_text(encoding='utf-8')

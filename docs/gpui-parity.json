@@ -11388,7 +11388,7 @@
         "Copied typed title/rows and opt-in appearance pass both consumers: rem typography, inherited line boxes, popover roles, mixed/transparent slots, boxed/bare placement and filled sigma-zero outside ring. The gallery exposes choices and copied callback usage. Inset shadows, arbitrary retained current-frame content, source wrapping and mobile long-press remain incomplete.",
         "Value-owned motion and independent pointer clocks pass headless and actual WASM tests. Existing zero/AUTO Chart options retain legacy manual-hover compatibility; explicit CURRENT_FRAME rejects arbitrary layout tooltip callbacks. Legacy composition remains available; this does not certify complete layout/tooltip parity.",
         "Bounded source-derived three-layer boxed-tooltip drop shadows pass both tooltip consumers and all five renderer consumers, including physical fractional clip masks and original corner radii. Uniform physical scales only for shadow frames; inset and native platform shader pixel identity are outside this proof. See docs/DROP_SHADOW.md.",
-        "The retained versioned model has stock or typed custom pointer tooltips, optional pointer activation and keyboard cursor navigation with focused datum readout. Headless Core tests cover targeted accessibility Focus and Activate. Arbitrary tooltip layout, native screen-reader traversal, interactive legends and foreign authoring for richer data remain open."
+        "The retained versioned model has stock or typed custom pointer tooltips, optional pointer activation and keyboard cursor navigation with focused datum readout. Headless Core tests cover targeted accessibility Focus and Activate. Arbitrary tooltip layout, native screen-reader traversal and foreign authoring for richer data remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -11399,6 +11399,18 @@
           "evidence": [
             "tests/unit/test_chart.c"
           ]
+        },
+        {
+          "name": "composable Line, Area and Radar series legends in C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_chart.c",
+            "tests/unit/test_bridge_chart_model.c",
+            "tests/web/test_chart_appearance_gallery.py",
+            "bindings/bridge/examples/chart_workspace.c",
+            "docs/CHART.md"
+          ],
+          "scope": "CUI extension. Immediate and retained charts use independent Checkbox events, visible-series scaling and compact tooltips. Native checks preserve the original retained activation payload and reject input when all series are hidden. Headless Chromium verifies touch selection, semantic checked state and visible-series pixels."
         },
         {
           "name": "retained C Chart model with copied series, candle data and Sankey links",
@@ -12540,6 +12552,27 @@
             "docs/PLOT_INTERACTIONS.md"
           ],
           "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Retained pointer picking, categorical projection and numeric axis ticks have separate evidence. Language authoring remains open."
+        },
+        {
+          "name": "retained C vertical and horizontal Plot bars",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "One copied point list with fixed or responsive Band thickness, numeric baselines, reversed/log10 domains and viewport clipping. Headless checks verify body picks in paint order, pen hover, copied input evidence, historical mark geometry and typed Core accessibility activation. Stacking, multiple series, physical devices and foreign authoring remain open."
+        },
+        {
+          "name": "retained C Linear and Step After Plot lines and areas",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "One copied point list with projected paths, clipped connected segments, numeric Area baseline and optional dots. Headless software pixel tests cover offscreen endpoints, pan and zoom, reverse and categorical X, baseline crossings, log-scale gaps and independent source-point events. Natural curves, multiple series, stacking, physical input and foreign authoring remain open."
         },
         {
           "name": "retained C Band and Point axes for dot plots",

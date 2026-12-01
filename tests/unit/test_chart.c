@@ -574,11 +574,71 @@ static void test_appearance_hover_gate(void) {
 }
 
 #endif
+static void test_visible_series_projection(void) {
+    const cui_chart_datum data[] = {{.label = {"A", 1}, .value = 10},
+                                    {.label = {"B", 1}, .value = 30},
+                                    {.label = {"C", 1}, .value = 20}};
+    const double plan[] = {50, 90, 60}, forecast[] = {20, 10, 40};
+    const cui_chart_series series[] = {{.values = plan,
+                                        .count = 3,
+                                        .name = {"Plan", 4},
+                                        .color = {4, 225, 21, 255},
+                                        .fill = {4, 225, 21, 24},
+                                        .custom_curve = true,
+                                        .curve = CUI_CHART_CURVE_LINEAR},
+                                       {.values = forecast, .count = 3, .name = {0}}};
+    cui_chart_options source = {
+        .data = data,
+        .count = 3,
+        .extra_series = series,
+        .extra_series_count = 2,
+        .series = {{230, 15, 5, 255}, {0}, {18, 30, 240, 255}},
+        .width = 180,
+        .height = 144,
+        .data_revision = 99,
+        .background = {255, 255, 255, 255},
+    };
+    const cui_str primary = {"Sales", 5};
+    cui_chart_datum scratch[3];
+    cui_chart_series_view_v1 view = {.source_series = {77}};
+    assert(cui_chart_project_series_v1(&source, primary, 1, scratch, 2, &view) ==
+           CUI_PLOT_CAPACITY);
+    assert(cui_chart_project_series_v1(&source, primary, 8, scratch, 3, &view) == CUI_PLOT_INVALID);
+    assert(cui_chart_project_series_v1(&source, primary, 7, NULL, 0, &view) == CUI_PLOT_EMPTY);
+    assert(view.source_series[0] == 77);
+    assert(cui_chart_project_series_v1(&source, primary, 2, NULL, 0, &view) == CUI_PLOT_OK);
+    assert(view.options.extra_series == view.extra_series && view.options.extra_series_count == 1 &&
+           view.extra_series[0].values == forecast && view.source_series[1] == 2 &&
+           view.options.series[1].b == 240 && view.options.data == data);
+    double lo, hi;
+    assert(cui_chart_value_domain(&view.options, &lo, &hi) && lo == 0 && hi == 40);
+    source.series[2] = (cui_color){0};
+    assert(cui_chart_project_series_v1(&source, primary, 1, scratch, 3, &view) == CUI_PLOT_OK);
+    assert(view.options.curve == CUI_CHART_CURVE_LINEAR && view.extra_series[0].custom_curve &&
+           view.extra_series[0].curve == source.curve && view.options.series[1].r == 230);
+    for (size_t i = 0; i < 3; i++) {
+        static const cui_chart_kind kinds[] = {CUI_CHART_LINE, CUI_CHART_AREA, CUI_CHART_RADAR};
+        source.kind = kinds[i];
+        assert(cui_chart_project_series_v1(&source, primary, 5, scratch, 3, &view) == CUI_PLOT_OK);
+        assert(view.source_series[0] == 1 && !view.options.extra_series_count &&
+               !view.options.extra_series && view.options.data == scratch && data[1].value == 30 &&
+               scratch[1].label.data == data[1].label.data && scratch[1].value == 90 &&
+               view.options.series[0].g == 225 && view.options.primary_fill.a == 24 &&
+               view.options.curve == CUI_CHART_CURVE_LINEAR && view.options.data_revision == 0 &&
+               view.primary_name.length == 4 && !memcmp(view.primary_name.data, "Plan", 4));
+        static unsigned char pixels[180 * 144 * 4];
+        cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels};
+        assert(cui_chart_render(&state, &view.options) == CUI_PLOT_OK);
+        assert(green_pixel(pixels, 180 * 144));
+    }
+}
+
 int main(void) {
 #ifndef CUI_CHART_BASE_ONLY
     test_appearance_hover_gate();
 #endif
     test_reusable_chart_hover();
+    test_visible_series_projection();
     shared_sankey_adapter();
     continuous_curve_stroke();
     cui_chart_datum points[] = {

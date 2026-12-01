@@ -1,14 +1,14 @@
 # /// script
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Actual gallery tooltip appearance and Chart stroke and marker pixels."""
+"""Actual gallery Chart pixels, tooltip appearance and series controls."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_touch_components import Audit
 
 COMMANDS = """()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.from(
@@ -189,6 +189,74 @@ def verify_value_axis_fit(browser, url):
         page.close()
 
 
+def verify_series_legend(browser, url):
+    audit = Audit(browser, url)
+    page = audit.page
+    page.set_viewport_size({'width': 390, 'height': 900})
+    page.emulate_media(color_scheme='light', reduced_motion='reduce')
+    try:
+        audit.route('Chart')
+        kind = page.locator('#chart-kind')
+        legend = page.get_by_role('checkbox', name='Series legend')
+        activity = page.get_by_role('checkbox', name='Activity', exact=True)
+        plan = page.get_by_role('checkbox', name='Plan', exact=True)
+        checkbox_role = 2  # CUI_ROLE_CHECKBOX
+        wait_for_chart_change(page, legend.check)
+        expect(page.locator('#snippet')).to_contain_text('cui_chart_project_series_v1(')
+
+        def verify_mask(mask, activity_color):
+            page.wait_for_function('m=>cuiGallery.exports.gallery_chart_stats(8)===m', arg=mask)
+            expected = [(mask & bit) == 0 for bit in (1, 2)]
+            expect(activity).to_have_attribute('aria-checked', str(expected[0]).lower())
+            expect(plan).to_have_attribute('aria-checked', str(expected[1]).lower())
+            pixels = page.evaluate('''primary=>{
+                const e=cuiGallery.exports;
+                const image=Array.from({length:e.gallery_count()},(_,i)=>i)
+                   .find(i=>e.gallery_command(i,0)===5&&e.gallery_command(i,4)>100);
+                if(image===undefined)return null;
+                const theme=cuiGallery.themes.find(t=>t.id==='default-light');
+                const swatches=[primary,'chart.3'].map(token=>
+                   [1,3,5].map(i=>parseInt(theme.colors[token].slice(i,i+2),16)));
+                const bytes=new Uint8Array(e.memory.buffer,e.gallery_bitmap_pixels(image),
+                   e.gallery_bitmap(image,1)*e.gallery_bitmap(image,2));
+                const counts=[0,0];
+                for(let i=0;i<bytes.length;i+=4){
+                   if(bytes[i+3]!==255)continue;
+                   for(let c=0;c<2;c++)if(swatches[c].every((v,k)=>bytes[i+k]===v))counts[c]++;
+                }
+                return counts;
+            }''', activity_color)
+            if mask == 3:
+                assert pixels is None, pixels
+                audit.assert_shows_text('No visible series')
+            else:
+                assert pixels and [n > 0 for n in pixels] == expected, (
+                    kind.input_value(), mask, pixels)
+            assert page.evaluate('cuiGallery.exports.gallery_error()') == 0
+
+        for value in ['0', '1', '4']:
+            if kind.input_value() != value:
+                wait_for_chart_change(page, lambda: kind.select_option(value))
+            color = 'chart.1' if value == '4' else 'chart.2'
+            verify_mask(0, color)
+            audit.tap(audit.target('Activity', checkbox_role))
+            verify_mask(1, color)
+            audit.tap(audit.target('Plan', checkbox_role))
+            verify_mask(3, color)
+            audit.tap(audit.target('Activity', checkbox_role))
+            verify_mask(2, color)
+            audit.tap(audit.target('Plan', checkbox_role))
+            verify_mask(0, color)
+        wait_for_chart_change(page, lambda: kind.select_option('2'))
+        expect(legend).to_be_hidden()
+        expect(page.locator('#snippet')).not_to_contain_text('cui_chart_project_series_v1(')
+        expect(activity).to_have_count(0)
+        expect(plan).to_have_count(0)
+        assert not audit.errors, audit.errors
+    finally:
+        page.close()
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--directory',type=Path,default=Path('build/web'))
@@ -205,6 +273,7 @@ def main():
             verify_stroke_pixels(browser, url)
             verify_category_fit(browser, url)
             verify_value_axis_fit(browser, url)
+            verify_series_legend(browser, url)
             audit=Audit(browser,url)
             for width in [1280,390]:
                 audit.page.set_viewport_size({'width':width,'height':900})
@@ -240,7 +309,7 @@ def main():
             assert audit.page.locator('#doc-opt-in-chart-tooltip-appearance').count()==1
             assert not audit.errors,audit.errors
             browser.close()
-        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive category and value labels, tooltip placement, rows and linked guide')
+        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels, touch series legends, tooltip placement, rows and linked guide')
     finally:
         server.shutdown()
 

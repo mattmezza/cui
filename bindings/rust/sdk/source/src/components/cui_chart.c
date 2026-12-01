@@ -1674,7 +1674,7 @@ typedef struct {
     cui_chart_tooltip_style tooltip_style;
     bool has_tooltip_style;
     cui_chart_state *state;
-    cui_str name;
+    size_t name_length;
     const cui_chart_focus_readout *readout;
     bool *tooltip_failed;
     bool reduced;
@@ -1714,6 +1714,7 @@ static bool chart_paint_focus(cui_prepaint_writer *writer, cui_rect bounds,
 static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
                            cui_prepaint_writer *writer) {
     const chart_prepaint_payload *p = data;
+    cui_str name = {(const char *)(p + 1), p->name_length};
     cui_chart_options o = p->options;
     o.tooltip_style = p->has_tooltip_style ? &p->tooltip_style : NULL;
     cui_chart_state next = *p->state;
@@ -1859,7 +1860,7 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
     if (!info->inert && info->modal_allowed &&
         !chart_paint_focus(writer, info->bounds, &o, p->readout))
         return false;
-    if (!chart_paint_tooltip(info, writer, &next, &o, p->name)) {
+    if (!chart_paint_tooltip(info, writer, &next, &o, name)) {
         if (p->tooltip_failed)
             *p->tooltip_failed = true;
         return false;
@@ -2218,7 +2219,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
     bool current = o->interaction_mode == CUI_PLOT_INTERACTION_CURRENT_FRAME;
     chart_prepaint_payload payload = {.options = *o,
                                       .state = state,
-                                      .name = name,
+                                      .name_length = name.length,
                                       .readout = readout,
                                       .tooltip_failed = tooltip_failed,
                                       .reduced = cui_reduced_motion(ui)};
@@ -2235,14 +2236,6 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         cui_chart_state checked = *state;
         if (cui_chart_render(&checked, o) != CUI_PLOT_OK)
             return false;
-        char *saved_name =
-            cui_resource_get(ui, id, UINT64_C(0x79ed53a49b715104), name.length, NULL, NULL);
-        if (!saved_name)
-            return false;
-        memcpy(saved_name, name.data, name.length);
-        payload.name = (cui_str){saved_name, name.length};
-    }
-    if (current) {
         layout_state = *state;
         layout_options = *o;
         layout_options.noninteractive = true;
@@ -2349,12 +2342,14 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
     if (current) {
         size_t budget = 80 + (size_t)ceilf(h / 6) + (payload.options.tooltip_build ? 96 : 0) +
                         (payload.has_tooltip_style ? CUI_DROP_SHADOW_MAX : 0) + (readout ? 3 : 0);
-        ok = cui_set_prepaint(
-            ui, (cui_prepaint_options){.callback = chart_prepaint,
-                                       .payload = &payload,
-                                       .payload_bytes = sizeof payload,
-                                       .command_budget = budget,
-                                       .hover_hitbox = !payload.options.noninteractive});
+        ok = cui_set_prepaint_parts(
+            ui,
+            (cui_prepaint_options){.callback = chart_prepaint,
+                                   .payload = &payload,
+                                   .payload_bytes = sizeof payload,
+                                   .command_budget = budget,
+                                   .hover_hitbox = !payload.options.noninteractive},
+            name.data, name.length);
     } else {
         ok = cui_paint_bitmap(
             ui, id ^ UINT64_C(0x381c6b293497e8a1), paint,

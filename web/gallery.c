@@ -515,7 +515,8 @@ static bool gallery_text_view_load(void);
 static unsigned char chart_pixels[1600 * 800 * 4];
 static cui_chart_state chart_state;
 static int chart_kind, chart_curve, chart_dots, chart_labels, chart_animate, chart_value_axis;
-static bool chart_custom_rows;
+static bool chart_custom_rows, chart_series_legend;
+static uint32_t chart_hidden_series;
 static int chart_tooltip_appearance;
 static unsigned chart_tooltip_calls;
 static cui_plot_result chart_result;
@@ -763,11 +764,15 @@ float gallery_speech_stats(int field) {
 const char *gallery_speech_text(void) {
     return cui_speech_transcript(&speech_state).data;
 }
-void gallery_chart_options(int kind, int curve, int dots, int labels, int animate, int value_axis) {
+void gallery_chart_options(int kind, int curve, int dots, int labels, int animate, int value_axis,
+                           int series_legend) {
     if (kind < CUI_CHART_LINE || kind > CUI_CHART_SANKEY)
         kind = CUI_CHART_LINE;
+    bool legend = series_legend &&
+                  (kind == CUI_CHART_LINE || kind == CUI_CHART_AREA || kind == CUI_CHART_RADAR);
     if (chart_kind != kind || chart_curve != curve || chart_dots != dots ||
-        chart_labels != labels || chart_animate != animate || chart_value_axis != value_axis) {
+        chart_labels != labels || chart_animate != animate || chart_value_axis != value_axis ||
+        chart_series_legend != legend) {
         chart_revision++;
         redraw = true;
     }
@@ -777,6 +782,9 @@ void gallery_chart_options(int kind, int curve, int dots, int labels, int animat
     chart_labels = labels;
     chart_animate = animate;
     chart_value_axis = value_axis;
+    chart_series_legend = legend;
+    if (!legend)
+        chart_hidden_series = 0;
 }
 void gallery_chart_content(int custom_rows) {
     bool next = custom_rows != 0;
@@ -824,8 +832,36 @@ float gallery_chart_stats(int field) {
            : field == 5 ? (float)chart_tooltip_calls
            : field == 6 ? (float)chart_custom_rows
            : field == 7 ? (float)chart_tooltip_appearance
+           : field == 8 ? (float)chart_hidden_series
                         : (float)chart_revision;
 }
+static void gallery_chart_legend(cui_context *ui, const cui_theme *theme, bool disabled,
+                                 cui_color actual, cui_color plan) {
+    const cui_color colors[] = {actual, plan};
+    const char *names[] = {"Activity", "Plan"};
+    cui_id group = cui_id_from(ui, "chart-series-legend");
+    cui_begin_box(ui, group, (cui_box){.row = true, .gap = 18, .align_y = CUI_ALIGN_CENTER});
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i) {
+        uint32_t bit = 1u << i;
+        bool visible = (chart_hidden_series & bit) == 0;
+        cui_id item = group ^ (UINT64_C(0x71aafe5d83d75e00) + 4 * i);
+        cui_begin_box(ui, item, (cui_box){.row = true, .gap = 6, .align_y = CUI_ALIGN_CENTER});
+        if (cui_checkbox(ui, item ^ 1, theme, cui_string(names[i]), &visible, disabled)) {
+            chart_hidden_series = visible ? chart_hidden_series & ~bit : chart_hidden_series | bit;
+            ++chart_revision;
+            redraw = true;
+        }
+        cui_color swatch = colors[i];
+        if (!visible)
+            swatch.a /= 3;
+        cui_begin_box(ui, item ^ 2,
+                      (cui_box){.width = 9, .height = 9, .radius = 3, .background = swatch});
+        cui_end_box(ui);
+        cui_end_box(ui);
+    }
+    cui_end_box(ui);
+}
+
 typedef struct {
     unsigned builds, prepares, styles, overlays, content, dialogs, sheets, notices;
 } gallery_root_counts;
@@ -5570,6 +5606,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                      .appear_key = chart_revision,
                                      .disable_appear = !chart_animate,
                                      .reduced_motion = reduced_motion,
+                                     .noninteractive = disabled != 0,
                                      .curve = (cui_chart_curve)chart_curve,
                                      .show_dots = chart_dots != 0,
                                      .show_y_axis = show_value_axis,
@@ -5592,10 +5629,46 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 chart_tooltip_appearance == 2 ? CUI_CHART_TOOLTIP_BARE : CUI_CHART_TOOLTIP_BOXED;
             options.tooltip_style = &tooltip_style;
         }
+        cui_str name = cui_string("Project activity chart");
+        cui_id chart_id = cui_id_from(ui, "chart-preview");
+        if (chart_series_legend) {
+            static const double plan[] = {23, 30, 34, 39, 43, 48};
+            static cui_chart_series extra;
+            static cui_chart_datum scratch[sizeof data / sizeof data[0]];
+            static cui_chart_series_view_v1 view;
+            extra = (cui_chart_series){.values = plan,
+                                       .count = sizeof plan / sizeof plan[0],
+                                       .name = {"Plan", 4},
+                                       .color = t.chart_3};
+            gallery_chart_legend(ui, &t, disabled != 0, options.series[0], extra.color);
+            options.extra_series = &extra;
+            options.extra_series_count = 1;
+            options.hide_legend = true;
+            chart_result =
+                cui_chart_project_series_v1(&options, cui_string("Activity"), chart_hidden_series,
+                                            scratch, sizeof scratch / sizeof scratch[0], &view);
+            if (chart_result == CUI_PLOT_EMPTY) {
+                chart_state.hovered = SIZE_MAX;
+                cui_begin_box(ui, chart_id,
+                              (cui_box){.width = logical_width,
+                                        .height = logical_height,
+                                        .fixed_width = true,
+                                        .fixed_height = true,
+                                        .align_x = CUI_ALIGN_CENTER,
+                                        .align_y = CUI_ALIGN_CENTER});
+                cui_label(ui, &t, cui_string("No visible series"));
+                cui_end_box(ui);
+                break;
+            }
+            if (chart_result != CUI_PLOT_OK)
+                break;
+            options = view.options;
+            options.data_revision = options.appear_key = chart_revision;
+            name = view.primary_name;
+        }
         chart_result = cui_chart_render_animated(ui, &chart_state, &options);
         if (chart_result == CUI_PLOT_OK)
-            (void)cui_chart_with_axis_fit_v1(ui, cui_id_from(ui, "chart-preview"), &chart_state,
-                                             &options, cui_string("Project activity chart"),
+            (void)cui_chart_with_axis_fit_v1(ui, chart_id, &chart_state, &options, name,
                                              CUI_CHART_FIT_CATEGORY_V1 | CUI_CHART_FIT_VALUE_V1);
         break;
     }

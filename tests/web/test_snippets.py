@@ -106,6 +106,11 @@ def extract_usage():
 def main():
     data = extract_usage()
     stories, snippets, standalone = data['stories'], data['snippets'], data['standalone']
+    chart_guide = (ROOT / 'docs/CHART.md').read_text()
+    chart_example = re.search(r'<!-- chart-legend-example-begin -->\n```c\n(.*?)\n```\n'
+                              r'<!-- chart-legend-example-end -->', chart_guide, re.S)
+    assert chart_example, 'Missing the Chart series legend example'
+    standalone['Chart'] = [chart_example[1]]
     assert all(standalone.values()) and set(standalone) <= set(stories)
     missing = sorted(set(stories) - set(snippets) - set(standalone))
     assert not missing, f'Usage excerpts missing for {missing}'

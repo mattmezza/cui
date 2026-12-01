@@ -119,8 +119,8 @@ cui_bridge_status status =
 ```
 
 Use a linear or log10 scale on each axis. Reversed Y puts the low values at the
-bottom. Plot owns the copied settings and data, and draws only points inside
-both domains. Logarithmic axes require positive domains. Optional bounds and
+bottom. Plot owns the copied settings and data, and draws dots inside both
+domains. Logarithmic axes require positive domains. Optional bounds and
 span limits use the same transformed units as the immediate C viewport. Failed
 configuration preserves the current viewport. Replacing points preserves the
 domains and the point getter continues to return the original values.
@@ -137,10 +137,10 @@ events still use the bridge queue. Point activation is a separate opt-in.
 The SDL_Renderer host delivers Shift-drag, Ctrl-wheel and touch pinch. An
 embedded caller can drive the viewport with owner commands. Disabled or inert
 Plot nodes decline user interaction. The owner can still reset the viewport.
-A configured Plot draws dots and can add numeric or categorical axes, authored
-labels and hover feedback. Immediate C also supports arbitrary category keys,
-paths and custom mark composition. Python, JavaScript, TypeScript, Go and Rust
-expose their pixel-coordinate Plot.
+A configured Plot draws dots or bars and can add numeric or categorical axes,
+authored labels and hover feedback. Immediate C also supports arbitrary
+category keys, paths and custom mark composition. Python, JavaScript,
+TypeScript, Go and Rust expose their pixel-coordinate Plot.
 
 Build and run the [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c).
 
@@ -277,6 +277,97 @@ Run `./build/bridge_plot_viewport_example --categories` to check a Band X axis
 with numeric Y values, viewport controls and typed point activation. Append
 `--native /path/to/font.ttf` to open the same UI with the SDL host.
 
+### Show retained Plot samples as bars
+
+After configuring a viewport and copying your data, call
+`cui_bridge_plot_set_bars_v1` on the owner thread between steps. This draws
+columns from zero to each Y value at its X position. With a Band X axis,
+the columns follow its width and padding as you resize or zoom the plot.
+
+```c
+#include <cui/cui_bridge_plot.h>
+
+cui_bridge_status show_request_bars(cui_bridge_app *app, cui_bridge_node plot) {
+    const cui_bridge_plot_bars_v1 bars = {
+        .struct_size = sizeof bars,
+        .schema_version = 1,
+        .baseline = 0,
+        .corner_radius = 3,
+    };
+    return cui_bridge_plot_set_bars_v1(app, plot, &bars);
+}
+```
+
+Use `.horizontal = true` when X holds the value and Y holds the category or
+position. The value axis uses numeric coordinates. For a log10 value axis,
+supply a positive baseline. A zero `thickness` fits Band marks or uses 12
+logical pixels on numeric or Point cross axes. Set a positive `thickness` for
+a fixed logical width or height. An alpha-zero `fill` selects the theme's
+chart color. Bars are clipped to the data area, including at the baseline and
+with reversed scales. A zero-length bar is omitted.
+
+Use the existing positive hover or activation radius to enable each behavior.
+For bars, the whole visible rectangle is the target and the latest bar drawn
+wins overlaps. Both the press and release must match. Typed activation and
+tooltip callbacks still report the original source index and unprojected X
+and Y. The tooltip's projected position follows the clipped value end.
+Keyboard and accessibility browsing keep source order.
+
+Pass NULL to restore dots. Replacing a compatible viewport keeps the copied
+style. Clearing the viewport also clears the style. Style changes leave the
+event queue alone. The bridge draws one point list. Use the immediate Plot
+recipe for custom multi-series or stacked bars.
+
+Run `./build/bridge_plot_viewport_example --categories --bars` to check
+projection, pan, zoom, hover and activation on a named Band axis. Add
+`--native /path/to/font.ttf` to open it using SDL.
+
+### Connect retained Plot samples
+
+After configuring a viewport, use a Line to connect the points in source
+order. Use an Area when you want to show the distance from a numeric Y
+baseline. This example fills the requests above or below zero.
+
+```c
+#include <cui/cui_bridge_plot.h>
+
+cui_bridge_status show_request_area(cui_bridge_app *app, cui_bridge_node plot) {
+    const cui_bridge_plot_connected_v1 area = {
+        .struct_size = sizeof area,
+        .schema_version = 1,
+        .curve = CUI_PLOT_CURVE_LINEAR,
+        .area = true,
+        .baseline = 0,
+        .stroke_width = 2,
+        .show_dots = true,
+    };
+    return cui_bridge_plot_set_connected_v1(app, plot, &area);
+}
+```
+
+Set `.area = false` for Line or select `CUI_PLOT_CURVE_STEP_AFTER` for steps.
+With Step After, the previous sample's Y extends to the next X, including
+the terminal interval. Area accepts ascending or descending X, including
+ties and zero-based Band or Point coordinates. On a log10 Y scale, choose a
+positive baseline such as 1. Unmappable samples split the path. Connections
+that enter the viewport remain visible during pan, zoom and resize.
+
+`stroke_width` uses logical pixels and defaults to 2. A zero-alpha `stroke`
+uses the theme chart color. A zero-alpha `fill` uses one quarter of the
+stroke alpha. Set `show_dots` to paint dots at the samples. Both presentations
+keep source-point hover and activation available with their existing radii.
+The line and fill have no separate target.
+
+The setter copies the options between owner steps and replaces any bar
+style. Pass NULL to clear the connected style. Compatible point and
+viewport edits keep the style. Invalid edits leave the current data and
+style intact. The C bridge supports one point list and Linear or Step After
+curves. Use immediate Plot for custom curves and multi-series composition.
+
+Run `./build/bridge_plot_viewport_example --line` or
+`./build/bridge_plot_viewport_example --categories --area`. Add
+`--native /path/to/font.ttf` to run the example in a native window.
+
 ### Show details for a point in retained C
 
 To show a point's coordinates when the mouse or pen passes over it, set a
@@ -297,10 +388,11 @@ enables hover and point picking independently.
 
 Use `cui_bridge_plot_capture_activation_v1(app, plot, 9)` to pick the
 nearest point within nine logical pixels. Pass zero to turn capture off.
-Only points inside both plotted domains can be picked. If two points are
-equally close, the point painted last wins. Both the primary press and
-release must match the same point. The viewport first handles navigation,
-so a claimed drag or pinch adds no activation.
+Samples inside both plotted domains are eligible, including when a Line or Area
+hides its dots. If two samples are equally close, the later source point wins.
+With bars, the visible rectangle is the target.
+Both the primary press and release must match the same mark. The viewport
+first handles navigation, so a claimed drag or pinch adds no activation.
 
 Use one collection poll for Plot and the app's other queued controls. Poll
 after a step with `CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2`. Read

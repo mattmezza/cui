@@ -44,6 +44,25 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_axes_v1(cui_bridge_app *, 
                                                               const cui_bridge_chart_axes_v1 *);
 
 typedef struct {
+    uint32_t struct_size, schema_version, hidden_series;
+    bool hide_text_legend;
+} cui_bridge_chart_series_visibility_v1;
+
+/* Owner thread, between steps. Requires a nonempty versioned Line, Area or
+ * Radar model. Set struct_size to sizeof and schema_version to 1. Bit zero
+ * hides the primary series; subsequent bits hide extras in model order.
+ * Unknown slots are rejected. A NULL descriptor or model replacement
+ * restores the default. All series hidden presents an empty Chart without
+ * an activation target.
+ *
+ * Changes only presentation. Auto scales and hover use visible series.
+ * Datum activation keeps the original model label, index and primary value.
+ * Compose the legend with ordinary controls and apply their events here.
+ * Emits no new records. Errors preserve the previous setting. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_series_visibility_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_chart_series_visibility_v1 *);
+
+typedef struct {
     uint32_t struct_size, schema_version;
     cui_chart_tooltip_build_fn build;
     void *user;

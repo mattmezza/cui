@@ -1211,7 +1211,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The five builders use the single-series Line, Area, Bar and Pie route. Retained C separately supports an owned model for all seven chart variants, optional additional series, OHLC, Sankey links, copied opt-in pointer activations and keyboard datum browsing with typed keyboard or accessibility activation. Retained C also accepts a typed synchronous pointer tooltip builder and copied appearance. The language builders omit the rich model, datum navigation, axis configuration and custom tooltip registration. Source point layout and optional Line markers are available through the direct C options."
+        "The five builders use the single-series Line, Area, Bar and Pie route. Retained C separately supports an owned model for all seven chart variants, optional additional series, OHLC, Sankey links, copied opt-in pointer activations and keyboard datum browsing with typed keyboard or accessibility activation. Retained C also accepts a typed synchronous pointer tooltip builder and copied appearance. The language builders omit the rich model, series visibility, datum navigation, axis configuration and custom tooltip registration. Source point layout and optional Line markers are available through the direct C options."
       ]
     },
     {
@@ -1257,7 +1257,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust expose pixel-coordinate Plot presentation. The retained viewport, Band and Point axes, authored and automatic numeric ticks, grid, domain commands, hover badges, custom pointer tooltips, and typed point activation through picking or keyboard and Core accessibility browsing are C-only. Arbitrary categorical keys, stacked Bar projection and custom mark composition use immediate C."
+        "Python, JavaScript, TypeScript, Go and Rust expose pixel-coordinate Plot presentation. The retained viewport, Band and Point axes, authored and automatic numeric ticks, grid, domain commands, vertical and horizontal bars, Linear and Step After lines and areas, hover badges, custom pointer tooltips, and typed point activation through picking or keyboard and Core accessibility browsing are C-only. Arbitrary categorical keys, stacked Bar projection and custom mark composition use immediate C."
       ]
     },
     {

@@ -158,6 +158,7 @@ function resetSliderControls(){
 }
 const badgeInboxExample='__CUI_BADGE_INBOX__';
 const plotWeeklyExample='__CUI_PLOT_WEEKLY_DEPLOYMENTS__';
+const chartLegendExample='__CUI_CHART_SERIES_LEGEND__';
 const settingsAlertDescriptionExample='__CUI_SETTINGS_ALERT_DESCRIPTION__';
 const settingsWorkspaceExample='__CUI_SETTINGS_WORKSPACE_EXAMPLE__';
 let settingsRevealWorkspace=false;
@@ -1836,11 +1837,19 @@ function render(){
  wasm.gallery_text_view_motion(Number($('motion-duration').value),Number($('motion-stagger').value),Number($('motion-easing').value));
  wasm.gallery_text_view_options(Number($('text-view-format').value),Number($('text-view-scroll').checked),Number($('text-view-fade').checked));
  const chartKind=Number($('chart-kind').value), chartHasDots=chartKind===0||chartKind===4;
+ const chartHasLegend=chartKind===0||chartKind===1||chartKind===4;
+ const chartShowsLegend=chartHasLegend&&$('chart-series-legend').checked;
+ $('chart-series-legend-control').hidden=selected.name!=='Chart'||!chartHasLegend;
  $('chart-dots-control').hidden=selected.name!=='Chart'||!chartHasDots;
  $('chart-value-axis-control').hidden=selected.name!=='Chart'||chartKind>2;
  $('chart-label-mode').textContent=chartKind===0||chartKind===1?'Long category labels':'Labels';
  wasm.gallery_chart_options(chartKind,Number($('chart-curve').value),Number(chartHasDots&&$('chart-dots').checked),
-  Number($('chart-labels').checked),Number($('chart-animate').checked),Number($('chart-value-axis').checked));
+  Number($('chart-labels').checked),Number($('chart-animate').checked),Number($('chart-value-axis').checked),
+  Number(chartShowsLegend));
+ if(selected.name==='Chart'){
+  const snippet=$('snippet'),usage=chartShowsLegend?chartLegendExample:snippets.Chart;
+  if(snippet.textContent!==usage)snippet.textContent=usage;
+ }
  wasm.gallery_chart_content(Number($('chart-custom-rows').checked));
  wasm.gallery_chart_appearance(Number($('chart-tooltip-appearance').value));
  wasm.gallery_speech_options(Number($('speech-size').value),Number($('speech-unavailable').checked));
@@ -2448,8 +2457,8 @@ function selectComponent(){
  for(const id of ['questionnaire-presentation','questionnaire-progress','questionnaire-size','questionnaire-shortcuts-control','questionnaire-numbers-control','questionnaire-custom-control'])$(id).hidden=selected.name!=='Questionnaire';
  questionnairePresentationControl.value='0';$('questionnaire-progress').value='0';$('questionnaire-size').value='0';$('questionnaire-shortcuts').checked=true;$('questionnaire-numbers').checked=false;$('questionnaire-custom').checked=false;
  $('speech-size').value='0';$('speech-unavailable').checked=false;
- for(const id of ['chart-kind','chart-curve','chart-dots-control','chart-labels-control','chart-value-axis-control','chart-animate-control','chart-custom-rows-control','chart-tooltip-appearance'])$(id).hidden=selected.name!=='Chart';
- $('chart-kind').value='0';$('chart-curve').value='0';$('chart-dots').checked=false;$('chart-labels').checked=false;$('chart-animate').checked=false;$('chart-custom-rows').checked=false;$('chart-tooltip-appearance').value='0';
+ for(const id of ['chart-kind','chart-curve','chart-dots-control','chart-labels-control','chart-value-axis-control','chart-series-legend-control','chart-animate-control','chart-custom-rows-control','chart-tooltip-appearance'])$(id).hidden=selected.name!=='Chart';
+ $('chart-kind').value='0';$('chart-curve').value='0';$('chart-dots').checked=false;$('chart-labels').checked=false;$('chart-value-axis').checked=false;$('chart-series-legend').checked=false;$('chart-animate').checked=false;$('chart-custom-rows').checked=false;$('chart-tooltip-appearance').value='0';
  for(const id of ['text-view-format','text-view-scroll-control','text-view-fade-control','motion-duration','motion-stagger','motion-easing'])$(id).hidden=selected.name!=='TextView';
  $('motion-duration').value='0.35';$('motion-stagger').value='0';$('motion-easing').value='0';$('text-view-format').value='0';$('text-view-scroll').checked=false;$('text-view-fade').checked=false;
  for(const id of ['command-modal-control','command-loading-control','command-filterable-control'])$(id).hidden=selected.name!=='Command';
@@ -2863,7 +2872,7 @@ for(const id of ['image-state','image-fit','image-grayscale','image-opacity','at
 for(const id of ['description-columns','description-size','description-vertical','description-plain','status-right','status-custom','resizable-nested','resizable-vertical','resizable-disabled','icon-choice','icon-size','icon-rotate','icon-color'])$(id).addEventListener('change',requestFrame);
 for(const id of ['toolbar-size','toolbar-grouped','toolbar-input'])$(id).addEventListener('change',requestFrame);
 for(const id of ['title-decoration','title-close','title-fullscreen'])$(id).addEventListener('change',requestFrame);
-for(const id of ['motion-duration','motion-stagger','motion-easing','questionnaire-size','questionnaire-shortcuts','questionnaire-numbers','questionnaire-custom','speech-size','speech-unavailable','chart-kind','chart-curve','chart-dots','chart-labels','chart-value-axis','chart-animate','chart-custom-rows','chart-tooltip-appearance','text-view-format','text-view-scroll','text-view-fade','settings-size','settings-variant','carousel-axis','carousel-loop','command-modal','command-loading','command-filterable','sidebar-mode','sidebar-side','sidebar-collapsed','textarea-rows','textarea-grow','textarea-readonly','textarea-nowrap'])$(id).addEventListener('change',requestFrame);
+for(const id of ['motion-duration','motion-stagger','motion-easing','questionnaire-size','questionnaire-shortcuts','questionnaire-numbers','questionnaire-custom','speech-size','speech-unavailable','chart-kind','chart-curve','chart-dots','chart-labels','chart-value-axis','chart-series-legend','chart-animate','chart-custom-rows','chart-tooltip-appearance','text-view-format','text-view-scroll','text-view-fade','settings-size','settings-variant','carousel-axis','carousel-loop','command-modal','command-loading','command-filterable','sidebar-mode','sidebar-side','sidebar-collapsed','textarea-rows','textarea-grow','textarea-readonly','textarea-nowrap'])$(id).addEventListener('change',requestFrame);
 for(const id of ['button-collection','control-size','choice-required','choice-invalid','choice-skip-tab','radio-mode','radio-accept','radio-tab-order','radio-styled-cards','switch-side','switch-color','toggle-variant','toggle-segmented','toggle-selection'])$(id).addEventListener('change',requestFrame);
 for(const id of ['design-size','design-radius','design-spacing'])$(id).addEventListener('change',requestFrame);
 $('checkbox-state').addEventListener('change',()=>{wasm.gallery_checkbox_state(Number($('checkbox-state').value));requestFrame();});

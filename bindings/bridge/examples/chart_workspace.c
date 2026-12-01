@@ -6,8 +6,10 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node details;
+    cui_bridge_node details, sales, legend[2];
+    uint32_t hidden_series;
     unsigned tooltip_paints;
+    size_t tooltip_values;
 } dashboard;
 
 static void require(cui_bridge_status status) {
@@ -30,22 +32,27 @@ static bool build_sales_tooltip(const cui_chart_tooltip_info *info,
                                 cui_chart_tooltip_builder *builder, void *user) {
     dashboard *view = user;
     ++view->tooltip_paints;
+    view->tooltip_values = info->value_count;
     char sales[32], variance[32];
     int sales_size = snprintf(sales, sizeof sales, "%.0f", info->values[0]);
-    int variance_size =
-        snprintf(variance, sizeof variance, "%+.0f", info->values[0] - info->values[1]);
-    if (sales_size < 0 || sales_size >= (int)sizeof sales || variance_size < 0 ||
-        variance_size >= (int)sizeof variance)
+    if (sales_size < 0 || sales_size >= (int)sizeof sales)
         return false;
     const cui_chart_tooltip_row actual = {.has_swatch = true,
                                           .swatch = info->series_colors[0],
-                                          .label = {"Sales", 5},
+                                          .label = info->series_labels[0],
                                           .value = {sales, (size_t)sales_size}};
+    if (!cui_bridge_chart_tooltip_set_title_v1(builder, info->fallback_title) ||
+        !cui_bridge_chart_tooltip_add_row_v1(builder, &actual))
+        return false;
+    if (info->value_count < 2)
+        return true;
+    int variance_size =
+        snprintf(variance, sizeof variance, "%+.0f", info->values[0] - info->values[1]);
+    if (variance_size < 0 || variance_size >= (int)sizeof variance)
+        return false;
     const cui_chart_tooltip_row from_target = {.label = {"From target", 11},
                                                .value = {variance, (size_t)variance_size}};
-    return cui_bridge_chart_tooltip_set_title_v1(builder, info->fallback_title) &&
-           cui_bridge_chart_tooltip_add_row_v1(builder, &actual) &&
-           cui_bridge_chart_tooltip_add_row_v1(builder, &from_target);
+    return cui_bridge_chart_tooltip_add_row_v1(builder, &from_target);
 }
 
 static void set_sales(cui_bridge_app *app, cui_bridge_node chart) {
@@ -96,6 +103,16 @@ static void set_pipeline(cui_bridge_app *app, cui_bridge_node chart) {
     require(cui_bridge_chart_set_model_v1(app, chart, &model));
 }
 
+static cui_bridge_status update_legend(dashboard *view) {
+    const cui_bridge_chart_series_visibility_v1 visibility = {
+        .struct_size = sizeof visibility,
+        .schema_version = 1,
+        .hidden_series = view->hidden_series,
+        .hide_text_legend = true,
+    };
+    return cui_bridge_chart_set_series_visibility_v1(view->app, view->sales, &visibility);
+}
+
 static cui_bridge_status show_datum(void *user) {
     dashboard *view = user;
     cui_bridge_collection_notification_v1 event;
@@ -106,6 +123,24 @@ static cui_bridge_status show_datum(void *user) {
                 view->app, sizeof event, CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2, &event, label,
                 sizeof label, &text_required, NULL, 0, &selection_required, NULL)) ==
            CUI_BRIDGE_OK) {
+        if (event.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+            event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN) {
+            for (size_t i = 0; i < sizeof view->legend / sizeof view->legend[0]; ++i) {
+                cui_bridge_node origin = event.notification.node;
+                if (origin.slot == view->legend[i].slot &&
+                    origin.generation == view->legend[i].generation) {
+                    const uint32_t bit = 1u << i;
+                    if (event.notification.payload.boolean_value)
+                        view->hidden_series &= ~bit;
+                    else
+                        view->hidden_series |= bit;
+                    status = update_legend(view);
+                    if (status != CUI_BRIDGE_OK)
+                        return status;
+                    break;
+                }
+            }
+        }
         if (event.notification.payload_kind != CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION)
             continue;
         char summary[192];
@@ -148,8 +183,16 @@ int main(int argc, char **argv) {
                                 "Click a datum, or Tab to a chart and use the arrows and Enter.")};
     (void)child(app, root, CUI_BRIDGE_LABEL, "sales-label", "Weekly sales");
     cui_bridge_node sales = child(app, root, CUI_BRIDGE_CHART, "sales", NULL);
+    view.sales = sales;
     require(cui_bridge_set_visual_size(app, sales, 420, 170));
     set_sales(app, sales);
+    cui_bridge_node legend = child(app, root, CUI_BRIDGE_ROW, "series-legend", NULL);
+    require(cui_bridge_set_gap(app, legend, 12));
+    view.legend[0] = child(app, legend, CUI_BRIDGE_CHECKBOX, "show-sales", "Sales");
+    view.legend[1] = child(app, legend, CUI_BRIDGE_CHECKBOX, "show-target", "Target");
+    require(cui_bridge_set_checked(app, view.legend[0], 1));
+    require(cui_bridge_set_checked(app, view.legend[1], 1));
+    require(update_legend(&view));
     const cui_bridge_chart_axes_v1 sales_axes = {
         .struct_size = sizeof sales_axes,
         .schema_version = 1,
@@ -203,6 +246,20 @@ int main(int argc, char **argv) {
         require(show_datum(&view));
         require(cui_bridge_get_text(app, view.details, label, sizeof label, &required));
         if (strcmp(label, "Tue: 57"))
+            status = CUI_BRIDGE_INVALID_STATE;
+        cui_bridge_rect legend_bounds;
+        require(cui_bridge_node_bounds(app, view.legend[0], &legend_bounds));
+        const float checkbox_x = legend_bounds.x + legend_bounds.width / 2;
+        const float checkbox_y = legend_bounds.y + legend_bounds.height / 2;
+        require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, checkbox_x, checkbox_y));
+        require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, checkbox_x, checkbox_y));
+        require(cui_bridge_step(app, .016f));
+        require(show_datum(&view));
+        if (view.hidden_series != 1)
+            status = CUI_BRIDGE_INVALID_STATE;
+        require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y));
+        require(cui_bridge_step(app, .016f));
+        if (view.tooltip_values != 1)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

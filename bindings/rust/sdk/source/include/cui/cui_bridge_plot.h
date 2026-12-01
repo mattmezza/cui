@@ -109,6 +109,52 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_axis_categories_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t axis, const cui_bridge_plot_categories_v1 *);
 
+typedef struct {
+    uint32_t struct_size, schema_version;
+    double baseline;
+    float thickness;     /* 0 follows a Band or uses 12 logical pixels otherwise. */
+    float corner_radius; /* Logical pixels. */
+    cui_color fill;      /* Alpha zero selects the theme's chart color. */
+    bool horizontal;
+} cui_bridge_plot_bars_v1;
+
+/* Copy bar presentation for the existing point list and viewport between
+ * steps. Supply sizeof the descriptor and version 1. Non-NULL replaces a
+ * connected style. NULL clears bars if active.
+ * Vertical bars use X as the cross axis and Y as the value; horizontal bars
+ * reverse these roles. The value axis must be numeric, with a positive
+ * baseline on a log10 scale. The cross axis can use Band or Point categories.
+ * A viewport replacement preserves the style and rejects an incompatible
+ * value scale. Clearing the viewport also removes its bar presentation.
+ * Positive pointer activation or hover radii enable their respective paths.
+ * Bars use the visible rectangle for hit testing, with later marks winning
+ * overlap. The original source index and unprojected values stay in the
+ * existing notification. Settings produce no events; errors are atomic. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_bars_v1(cui_bridge_app *, cui_bridge_node,
+                                                             const cui_bridge_plot_bars_v1 *);
+
+typedef struct {
+    uint32_t struct_size, schema_version;
+    cui_plot_curve curve;  /* Linear or Step After. */
+    bool area, show_dots;
+    double baseline;       /* Numeric Y for Area. Ignored for Line. */
+    float stroke_width;    /* Logical pixels, 0 selects 2; maximum 64. */
+    cui_color stroke, fill; /* Alpha zero uses the theme stroke or a quarter-alpha stroke fill. */
+} cui_bridge_plot_connected_v1;
+
+/* Copy connected presentation between owner steps. Requires a viewport.
+ * Non-NULL replaces bars. NULL clears the connected style if active.
+ * Line connects in source order. Area fills to its baseline and requires
+ * monotonically increasing or decreasing X (ties allowed) and numeric Y.
+ * A log10 Y scale requires a positive Area baseline. Unmappable points
+ * split a run. Edges are clipped after projection, including edges between
+ * offscreen points. Valid viewport and point edits preserve the style.
+ * Sources remain pickable by radius even when dots are hidden. The stroke
+ * and fill themselves add no input targets. Edits are atomic and silent. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_connected_v1(cui_bridge_app *,
+                                                                  cui_bridge_node,
+                                                                  const cui_bridge_plot_connected_v1 *);
+
 /* Window-local data rectangle from the latest successful step. The gutters
  * are outside this rectangle. Returns INVALID_STATE before a matching paint
  * or if omitted, and preserves the caller's output on error. */
@@ -142,9 +188,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_point_navigation_v1(cui_bri
                                                                          cui_bridge_node,
                                                                          uint32_t enabled);
 
-/* Show a coordinate badge for the nearest visible point under the mouse or
- * pen in the current presentation. Requires a configured viewport. Radius
- * is 0 (off) or up to 32 logical pixels. Ties favor the last painted point.
+/* Show a coordinate badge for a visible mark under the mouse or pen in
+ * the current presentation. Requires a configured viewport. Radius is 0
+ * (off) or up to 32 logical pixels. Dots use distance and bars use their
+ * rectangles. Ties favor the last painted mark.
  * Hover never consumes input, takes focus or creates a queue record. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_hover_radius_v1(cui_bridge_app *,
                                                                      cui_bridge_node, float radius);
@@ -153,7 +200,7 @@ typedef struct {
     cui_bridge_plot_point point;   /* Unprojected data values. */
     uint32_t point_index;          /* Zero-based index in the current copied point array. */
     cui_pointer_type pointer_type; /* Mouse or pen. */
-    cui_plot_point position;       /* Point center in window-local logical pixels. */
+    cui_plot_point position;       /* Dot center or visible bar tip, in window-local pixels. */
 } cui_bridge_plot_tooltip_info_v1;
 
 typedef bool (*cui_bridge_plot_tooltip_build_v1)(const cui_bridge_plot_tooltip_info_v1 *,
@@ -185,9 +232,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_tooltip_v1(cui_bridge_app *
 
 /* Opt into pointer ACTIVATE records for a configured viewport. A positive
  * radius up to 32 logical pixels enables capture. Zero disables it. The
- * last successfully presented data and scale define the nearest visible
- * point at each endpoint. Pick only when both endpoints match. Exact ties
- * favor the last painted point. Poll after step with
+ * last successfully presented data and scale define the pick at each
+ * endpoint. Dots use distance and bars use their rectangles. Pick only
+ * when both endpoints match. Ties favor the last painted mark. Poll after step with
  * CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 and at least one byte of text space.
  * Does not consume the event or change selection. No callback is retained. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_capture_activation_v1(cui_bridge_app *,

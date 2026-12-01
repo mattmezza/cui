@@ -938,6 +938,113 @@ static void test_chart_datum_navigation(void) {
     cui_bridge_destroy(app);
 }
 
+typedef struct {
+    unsigned calls;
+    size_t count;
+    double primary;
+    const char *name;
+} visibility_probe;
+
+static bool filtered_tooltip(const cui_chart_tooltip_info *info, cui_chart_tooltip_builder *builder,
+                             void *user) {
+    visibility_probe *probe = user;
+    if (info->index != 1)
+        return true;
+    ++probe->calls;
+    assert(info->value_count == probe->count && info->values[0] == probe->primary);
+    const cui_str name = info->series_labels[0];
+    assert(name.length == strlen(probe->name) && !memcmp(name.data, probe->name, name.length));
+    return cui_chart_tooltip_set_title(builder, name);
+}
+
+static void test_series_visibility(void) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    const cui_bridge_chart_datum_v1 data[] = {
+        {.label_utf8 = "Jan", .value = 10},
+        {.label_utf8 = "Feb", .value = 20},
+        {.label_utf8 = "Mar", .value = 30},
+    };
+    const double plan[] = {100, 150, 200}, forecast[] = {25, 30, 35};
+    const cui_bridge_chart_series_v1 extra[] = {
+        {.name_utf8 = "Plan", .values = plan, .count = 3, .color_rgba = 0x11af65ff},
+        {.name_utf8 = "Forecast", .values = forecast, .count = 3, .color_rgba = 0x1211ffff},
+    };
+    const cui_bridge_chart_model_v1 model = {
+        .struct_size = sizeof model,
+        .schema_version = 1,
+        .kind = CUI_BRIDGE_CHART_AREA_V1,
+        .primary_name_utf8 = "Sales",
+        .datum_count = 3,
+        .data = data,
+        .extra_series_count = 2,
+        .extra_series = extra,
+    };
+    cui_bridge_chart_series_visibility_v1 visibility = {
+        .struct_size = sizeof visibility,
+        .schema_version = 1,
+        .hidden_series = 1,
+        .hide_text_legend = true,
+    };
+    assert(cui_bridge_chart_set_series_visibility_v1(app, chart, &visibility) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(has_text("Plan") && has_text("Forecast"));
+    assert(cui_bridge_chart_set_series_visibility_v1(app, chart, &visibility) == CUI_BRIDGE_OK);
+    visibility.hidden_series = 8;
+    assert(cui_bridge_chart_set_series_visibility_v1(app, chart, &visibility) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+    assert(!has_text("Plan") && !has_text("Forecast"));
+    const cui_id id = bridge_node(app, chart)->id;
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    expect_chart_focus(app, id, "1/3  Jan: 100");
+    visibility_probe probe = {.count = 2, .primary = 150, .name = "Plan"};
+    const cui_bridge_chart_tooltip_v1 tip = {
+        .struct_size = sizeof tip,
+        .schema_version = 1,
+        .build = filtered_tooltip,
+        .user = &probe,
+    };
+    assert(cui_bridge_chart_set_tooltip_v1(app, chart, &tip) == CUI_BRIDGE_OK);
+    move(app, chart, 160, 50);
+    assert(probe.calls > 0);
+    read_datum(app, chart, "Feb", 20);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 160, 50);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Feb", 20, CUI_BRIDGE_CHART_AREA_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    expect_no_datum(app);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 160, 50);
+    visibility.hidden_series = 7;
+    assert(cui_bridge_chart_set_series_visibility_v1(app, chart, &visibility) == CUI_BRIDGE_OK);
+    step(app);
+    expect_no_datum(app);
+    assert(has_text("No visible series"));
+    cui_bridge_rect empty;
+    assert(cui_bridge_node_bounds(app, chart, &empty) == CUI_BRIDGE_OK && empty.width == 320 &&
+           empty.height == 200);
+    tap(app, chart, CUI_POINTER_TOUCH, 42, 160, 50);
+    step(app);
+    assert(has_text("No visible series"));
+    assert(cui_bridge_chart_set_series_visibility_v1(app, chart, NULL) == CUI_BRIDGE_OK);
+    probe.count = 3;
+    probe.primary = 20;
+    probe.name = "Sales";
+    step(app);
+    assert(has_text("Plan") && has_text("Forecast"));
+    visibility.hidden_series = 2;
+    assert(cui_bridge_chart_set_series_visibility_v1(app, chart, &visibility) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    step(app);
+    assert(has_text("Plan") && has_text("Forecast"));
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_series_and_atomic_replacement();
     test_radar_candle_and_sankey();
@@ -946,4 +1053,5 @@ int main(void) {
     test_activation_uses_painted_geometry();
     test_retained_axes();
     test_chart_datum_navigation();
+    test_series_visibility();
 }

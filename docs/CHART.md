@@ -178,6 +178,92 @@ width. Tick values, grid guides, formatter call order and hit testing keep their
 existing behavior. Outside value axes still reserve the same gutter width.
 The flag is optional, and the five language builders keep their scalar Chart API.
 
+## Compose an interactive series legend
+
+Use a Checkbox per series on a Line, Area or Radar Chart. The Checkbox owns
+the input interaction, and your application keeps a mask indexed by the
+original series order. Bit zero hides the primary series. The next bit hides
+the first extra series. The projection preserves colors and datum order and
+uses the visible values for auto scaling and tooltip rows.
+
+This immediate C example expects an initialized Chart with primary Activity
+data and one extra Plan series. Keep the view and scratch next to the Chart
+state so the current-frame renderer can read them through paint.
+
+<!-- chart-legend-example-begin -->
+```c
+#include <cui/cui_chart.h>
+#include <cui/cui_components.h>
+
+typedef struct {
+    uint32_t hidden;
+    cui_chart_series_view_v1 view;
+    cui_chart_datum scratch[24];
+} activity_legend;
+
+bool draw_activity(cui_context *ui, cui_id id, const cui_theme *theme,
+                   cui_chart_state *chart, cui_chart_options source,
+                   activity_legend *legend) {
+    if (source.count > sizeof legend->scratch / sizeof legend->scratch[0] ||
+        source.extra_series_count != 1)
+        return false;
+    bool activity = (legend->hidden & 1u) == 0;
+    bool plan = (legend->hidden & 2u) == 0;
+    cui_begin_box(ui, id ^ 1, (cui_box){.row = true, .gap = 12});
+    cui_checkbox(ui, id ^ 2, theme, cui_string("Activity"), &activity, false);
+    cui_checkbox(ui, id ^ 3, theme, cui_string("Plan"), &plan, false);
+    cui_end_box(ui);
+    legend->hidden = (activity ? 0u : 1u) | (plan ? 0u : 2u);
+
+    source = cui_chart_theme(source, theme);
+    source.hide_legend = true;
+    cui_plot_result result = cui_chart_project_series_v1(
+        &source, cui_string("Activity"), legend->hidden, legend->scratch,
+        sizeof legend->scratch / sizeof legend->scratch[0], &legend->view);
+    if (result == CUI_PLOT_EMPTY) {
+        cui_label(ui, theme, cui_string("No visible series"));
+        return true;
+    }
+    return result == CUI_PLOT_OK &&
+           cui_chart(ui, id, chart, &legend->view.options, legend->view.primary_name);
+}
+```
+<!-- chart-legend-example-end -->
+
+Zero-initialize `activity_legend` to show both series. A filtered view clears
+`data_revision` so Chart reads fresh values when the mask changes. If you opt
+back into caching, bump the revision on data and mask updates. The projected
+tooltip rows are compact, and `view.source_series` maps them back to the
+original slots. Keep the view at its original address through paint.
+
+In retained C, call `cui_bridge_chart_set_series_visibility_v1` on the owner
+thread between steps, after installing a versioned Line, Area or Radar model.
+Read a Checkbox's typed Boolean change after step and apply the updated mask
+with the following helper. The setter is silent and a model replacement resets
+the mask. Activation still reports the original datum index, label and primary
+value when a series remains visible. Hiding every series removes the Chart's
+interaction target while keeping its rectangle and the app's controls usable.
+
+```c
+#include <cui/cui_bridge_chart.h>
+
+cui_bridge_status set_activity_visibility(cui_bridge_app *app, cui_bridge_node chart,
+                                           uint32_t hidden) {
+    const cui_bridge_chart_series_visibility_v1 legend = {
+        .struct_size = sizeof legend,
+        .schema_version = 1,
+        .hidden_series = hidden,
+        .hide_text_legend = true,
+    };
+    return cui_bridge_chart_set_series_visibility_v1(app, chart, &legend);
+}
+```
+
+The [retained dashboard example](../bindings/bridge/examples/chart_workspace.c)
+creates both Checkboxes and applies their copied Boolean notifications. In the
+web gallery, enable **Series legend** on Line, Area or Radar to try the same
+interaction. The richer model and visibility controls are available through C.
+
 ## Open details from a retained chart datum
 
 Call `cui_bridge_chart_capture_activation_v1(app, chart, 1)` to enable
@@ -372,9 +458,9 @@ use the shared scale's overflow-safe inverse/map for horizontal tick values and
 category zero-line placement.
 
 The frozen seven Chart families expose no legend builder or composition.
-`hide_legend` and the CUI extra-series text legend are adapter additions, not
-source parity evidence; the existing legend still has fixed text placement
-and no swatch/layout API. This audit verifies the axis behavior with headless
+CUI offers a fixed extra-series text legend and an option to replace it with
+[ordinary controls](#compose-an-interactive-series-legend). Both are CUI
+extensions. This audit verifies the axis behavior with headless
 geometry and formatter assertions, including 65 ticks, explicit-zero selection,
 inside/outside bounds, scaled category endpoints, and extreme finite domains.
 It does not certify full Chart-family parity: tooltip portal layout, animation

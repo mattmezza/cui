@@ -3160,10 +3160,12 @@
         "cui_chart_hit_test",
         "cui_chart_with_category_fit_v1",
         "cui_chart_with_axis_fit_v1",
+        "cui_chart_project_series_v1",
         "cui_bridge_chart_set_model_v1",
         "cui_bridge_chart_capture_activation_v1",
         "cui_bridge_chart_set_datum_navigation_v1",
         "cui_bridge_chart_set_axes_v1",
+        "cui_bridge_chart_set_series_visibility_v1",
         "cui_bridge_chart_set_tooltip_v1",
         "cui_bridge_chart_tooltip_set_title_v1",
         "cui_bridge_chart_tooltip_add_row_v1"
@@ -3171,11 +3173,13 @@
       "state_types": [
         "cui_chart_state",
         "cui_chart_datum",
-        "cui_bridge_chart_axes_v1"
+        "cui_chart_series_view_v1",
+        "cui_bridge_chart_axes_v1",
+        "cui_bridge_chart_series_visibility_v1"
       ],
       "state_ownership": "Caller retains cui_chart_state, its RGBA pixel buffer/byte capacity, data arrays and resources used by options.",
       "interaction": "Direct C hit testing identifies data, and tooltip, format and paint callbacks customize presentation. Retained C can opt in to copied pointer activations and independent, silent keyboard datum browsing. Enter, Space and targeted accessibility Activate report through the same typed queue. The app owns selection. Retained C can build a typed pointer tooltip during paint.",
-      "usage": "Submit direct C data/options each frame. For a scaled Line or Area bitmap, convert the desired logical stroke width to bitmap pixels with the scale ratio. With CUI_CHART_LAYOUT_SOURCE_POINT, set show_dots on a Line to add eight-logical-pixel series markers. Route application actions from explicit hit testing or child controls. In retained C, use cui_bridge_chart_set_model_v1 between steps to atomically copy data and the kind, including optional series, OHLC and Sankey links. Use cui_bridge_chart_set_axes_v1 for copied category density, grid and value-axis options on versioned models. Use cui_chart_with_axis_fit_v1 in immediate C or the independent AUTO_CATEGORY_V1 and AUTO_VALUE_V1 bridge flags to fit measured captions. Use cui_bridge_chart_set_tooltip_v1 for copied appearance or a borrowed typed builder. The existing foreign builders use the scalar subset.",
+      "usage": "Submit direct C data/options each frame. For a scaled Line or Area bitmap, convert the desired logical stroke width to bitmap pixels with the scale ratio. With CUI_CHART_LAYOUT_SOURCE_POINT, set show_dots on a Line to add eight-logical-pixel series markers. Route application actions from explicit hit testing or child controls. In retained C, use cui_bridge_chart_set_model_v1 between steps to atomically copy data and the kind, including optional series, OHLC and Sankey links. Use cui_bridge_chart_set_axes_v1 for copied category density, grid and value-axis options on versioned models. Use cui_chart_with_axis_fit_v1 in immediate C or the independent AUTO_CATEGORY_V1 and AUTO_VALUE_V1 bridge flags to fit measured captions. Use cui_bridge_chart_set_tooltip_v1 for copied appearance or a borrowed typed builder. Compose a Checkbox legend for Line, Area or Radar using a source-order mask. In immediate C, pass an owned view and scratch through paint to cui_chart_project_series_v1. In retained C, use cui_bridge_chart_set_series_visibility_v1 between steps. The existing foreign builders use the scalar subset.",
       "docs": [
         "docs/CHART.md",
         "docs/CHART_TYPED_TOOLTIP.md",
@@ -3352,6 +3356,8 @@
         "cui_bridge_plot_configure_axes_v1",
         "cui_bridge_plot_set_axis_ticks_v1",
         "cui_bridge_plot_set_axis_categories_v1",
+        "cui_bridge_plot_set_bars_v1",
+        "cui_bridge_plot_set_connected_v1",
         "cui_bridge_plot_get_viewport_bounds_v1",
         "cui_bridge_plot_get_scales_v1",
         "cui_bridge_plot_transform_viewport_v1",
@@ -3377,12 +3383,14 @@
         "cui_bridge_plot_axes_v1",
         "cui_bridge_plot_axis_tick_v1",
         "cui_bridge_plot_categories_v1",
+        "cui_bridge_plot_bars_v1",
+        "cui_bridge_plot_connected_v1",
         "cui_bridge_plot_tooltip_v1",
         "cui_bridge_plot_tooltip_info_v1"
       ],
-      "state_ownership": "Immediate C callers retain scales, samples, paths, pixels, labels and callback state. An opted-in retained C Plot owns its viewport, samples, numeric ticks, category labels and optional tooltip style. The tooltip handler borrows its userdata through removal or reset and receives point data and a builder for the duration of the call.",
+      "state_ownership": "Immediate C callers retain scales, samples, paths, pixels, labels and callback state. An opted-in retained C Plot owns its viewport, samples, numeric ticks, category labels and optional bar, connected mark and tooltip styles. The tooltip handler borrows its userdata through removal or reset and receives point data and a builder for the duration of the call.",
       "interaction": "cui_plot_activate_fn receives validated pointer positions. The optional viewport handles Shift-drag, Ctrl-wheel, touch pan and pinch. CUI_PLOT_TOUCH_YIELD_VERTICAL offers unconsumed vertical touch pan to the host when the Y domain cannot move. Retained C can queue copied point coordinates from a pointer pick, focused keyboard activation or targeted Core accessibility Activate. Optional keyboard browsing has one Tab stop and follows source order. Set a retained hover radius for a current-frame mouse or pen coordinate badge. cui_bridge_plot_set_tooltip_v1 can style it or build custom rows with current point data.",
-      "usage": "For named categories, project explicit strings with immediate Band or Point axis helpers. The Weekly deployments recipe shares a Band scale with the bars. In retained C, use cui_bridge_plot_set_axis_categories_v1 for Band or Point axes with copied labels and zero-based point coordinates. For numeric axes, cui_bridge_plot_set_axis_ticks_v1 copies authored labels and data positions. For a bitmap plot, reduce the viewport before projection, keep label text and pixels alive through rendering, and bind after submission.",
+      "usage": "For named categories, project explicit strings with immediate Band or Point axis helpers. The Weekly deployments recipe shares a Band scale with the bars. In retained C, use cui_bridge_plot_set_axis_categories_v1 for Band or Point axes with copied labels and zero-based point coordinates. For numeric axes, cui_bridge_plot_set_axis_ticks_v1 copies authored labels and data positions. Use cui_bridge_plot_set_bars_v1 for bars and cui_bridge_plot_set_connected_v1 for a Linear or Step After line or area. Bars use the painted body for picks, while connected marks use the original sample positions. For a bitmap plot, reduce the viewport before projection, keep label text and pixels alive through rendering, and bind after submission.",
       "docs": [
         "docs/PLOT.md",
         "docs/PLOT_MODEL.md",

@@ -125,14 +125,22 @@ static void click(workspace *view, cui_bridge_node node) {
 
 int main(int argc, char **argv) {
     const char *font = NULL;
+    enum { DOTS, BARS, LINE, AREA } mark = DOTS;
     bool categorical = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--categories") && !categorical)
             categorical = true;
+        else if (!strcmp(argv[i], "--bars") && mark == DOTS)
+            mark = BARS;
+        else if (!strcmp(argv[i], "--line") && mark == DOTS)
+            mark = LINE;
+        else if (!strcmp(argv[i], "--area") && mark == DOTS)
+            mark = AREA;
         else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
             font = argv[++i];
         else {
-            fprintf(stderr, "Usage: %s [--categories] [--native FONT_PATH]\n", argv[0]);
+            fprintf(stderr, "Usage: %s [--categories] [--bars|--line|--area] [--native FONT_PATH]\n",
+                    argv[0]);
             return EXIT_FAILURE;
         }
     }
@@ -193,12 +201,30 @@ int main(int argc, char **argv) {
             .kind = CUI_BRIDGE_PLOT_CATEGORY_BAND_V1,
             .count = sizeof periods / sizeof periods[0],
             .labels_utf8 = periods,
+            .padding_inner = mark == BARS ? .24 : 0,
         };
         require(cui_bridge_plot_set_axis_categories_v1(app, view.plot, CUI_BRIDGE_PLOT_X_AXIS_V1,
                                                        &categories));
     } else
         require(cui_bridge_plot_set_axis_ticks_v1(app, view.plot, CUI_BRIDGE_PLOT_X_AXIS_V1, times,
                                                   sizeof times / sizeof times[0]));
+    if (mark == BARS) {
+        const cui_bridge_plot_bars_v1 bars = {.struct_size = sizeof bars,
+                                              .schema_version = 1,
+                                              .thickness = categorical ? 0 : 18,
+                                              .corner_radius = 3};
+        require(cui_bridge_plot_set_bars_v1(app, view.plot, &bars));
+    } else if (mark == LINE || mark == AREA) {
+        const cui_bridge_plot_connected_v1 connected = {
+            .struct_size = sizeof connected,
+            .schema_version = 1,
+            .curve = CUI_PLOT_CURVE_LINEAR,
+            .area = mark == AREA,
+            .baseline = 0,
+            .show_dots = true,
+        };
+        require(cui_bridge_plot_set_connected_v1(app, view.plot, &connected));
+    }
     require(cui_bridge_plot_set_hover_radius_v1(app, view.plot, 9));
     const cui_bridge_plot_tooltip_v1 tooltip = {.struct_size = sizeof tooltip,
                                                 .schema_version = 1,
@@ -238,7 +264,7 @@ int main(int argc, char **argv) {
         double first_point = categorical ? by_period[0].x : samples[0].x;
         float point_x =
             plot_bounds.x + plot_bounds.width * (float)((first_point - first) / (last - first));
-        float point_y = plot_bounds.y + plot_bounds.height * (1.f - 80.f / 400.f);
+        float point_y = plot_bounds.y + plot_bounds.height * (mark == BARS ? .9f : .8f);
         unsigned tooltip_count = view.tooltip_count;
         require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, point_x, point_y));
         require(cui_bridge_step(app, .016f));

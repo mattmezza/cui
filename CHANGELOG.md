@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Retained C Plot can connect its samples with a Linear or Step After line
+  and optionally fill to a numeric baseline. The path follows pan and zoom,
+  while hover and activation continue to use original source points.
+
+- Retained C Plot can draw vertical or horizontal bars on its existing
+  viewport and point list. Band widths follow resize and zoom. Picking and
+  hovering use the bar body and still report the original source coordinates.
+
+- Line, Area and Radar charts can compose checkbox legends in immediate and
+  retained C. Hiding a series updates the scale and tooltip rows while
+  retaining original datum identity. The WASM Chart gallery demonstrates it.
+
 - Retained C Plot can build custom pointer tooltip titles and rows with the
   same copying builder as Chart. The callback receives the source point,
   projected position and mouse or pen type. Tooltips stay within the plot.

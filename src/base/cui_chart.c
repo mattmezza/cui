@@ -104,6 +104,74 @@ static size_t cui_chart_point_slots(const cui_chart_options *o) {
         return slots;
     return o->point_count ? o->point_count : o->count;
 }
+cui_plot_result cui_chart_project_series_v1(const cui_chart_options *source, cui_str primary_name,
+                                            uint32_t hidden_series, cui_chart_datum *scratch,
+                                            size_t scratch_count, cui_chart_series_view_v1 *out) {
+    if (!source || !out || !source->data || !source->count || source->count > CUI_CHART_MAX_ITEMS ||
+        (source->kind != CUI_CHART_LINE && source->kind != CUI_CHART_AREA &&
+         source->kind != CUI_CHART_RADAR) ||
+        source->extra_series_count > 7 || (source->extra_series_count && !source->extra_series) ||
+        !cui_chart_valid_str(primary_name))
+        return CUI_PLOT_INVALID;
+    const uint32_t slots = (uint32_t)source->extra_series_count + 1;
+    const uint32_t available = (1u << slots) - 1;
+    if (hidden_series & ~available)
+        return CUI_PLOT_INVALID;
+    if (hidden_series == available)
+        return CUI_PLOT_EMPTY;
+    for (size_t i = 0; i < source->extra_series_count; ++i) {
+        const cui_chart_series *series = &source->extra_series[i];
+        if (!series->values || series->count != source->count || !cui_chart_valid_str(series->name))
+            return CUI_PLOT_INVALID;
+    }
+    if ((hidden_series & 1u) && (!scratch || scratch_count < source->count))
+        return CUI_PLOT_CAPACITY;
+    if ((hidden_series & 1u) && scratch == source->data)
+        return CUI_PLOT_INVALID;
+    static const char fallback_names[][9] = {"Series 1", "Series 2", "Series 3", "Series 4",
+                                             "Series 5", "Series 6", "Series 7", "Series 8"};
+    cui_chart_series_view_v1 view = {.options = *source, .primary_name = primary_name};
+    if (hidden_series)
+        view.options.data_revision = 0;
+    size_t count = 0;
+    for (uint32_t slot = 0; slot < slots; ++slot) {
+        if (hidden_series & (1u << slot))
+            continue;
+        view.source_series[count] = (uint8_t)slot;
+        if (slot) {
+            cui_chart_series series = source->extra_series[slot - 1];
+            if (!series.name.length)
+                series.name = (cui_str){fallback_names[slot], 8};
+            view.options.series[count] =
+                source->series[slot].a ? source->series[slot] : cui_chart_palette(source, 0);
+            if (count) {
+                if (!series.custom_curve && view.options.curve != source->curve) {
+                    series.custom_curve = true;
+                    series.curve = source->curve;
+                }
+                view.extra_series[count - 1] = series;
+            } else {
+                for (size_t i = 0; i < source->count; ++i) {
+                    scratch[i] = source->data[i];
+                    scratch[i].value = series.values[i];
+                }
+                view.options.data = scratch;
+                view.primary_name = series.name;
+                view.options.primary_fill = series.fill;
+                if (series.color.a)
+                    view.options.series[0] = series.color;
+                if (series.custom_curve)
+                    view.options.curve = series.curve;
+            }
+        }
+        ++count;
+    }
+    view.options.extra_series_count = count - 1;
+    *out = view;
+    out->options.extra_series = count > 1 ? out->extra_series : NULL;
+    return CUI_PLOT_OK;
+}
+
 static cui_plot_result cui_chart_validate(const cui_chart_state *s, const cui_chart_options *o) {
     if (!s || !cui_chart_layout_valid(o) || !s->pixels || !o->data || !o->count ||
         o->count > CUI_CHART_MAX_ITEMS || o->kind < CUI_CHART_LINE || o->kind > CUI_CHART_SANKEY ||

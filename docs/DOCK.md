@@ -319,6 +319,40 @@ the receiving control active. Escape restores focus to the menu trigger.
 Switching or moving the panel, clipping the trigger, or disabling its toolbar
 retires the popup and suppresses input routed to its previous placement.
 
+## Pick a date from a retained panel toolbar
+
+Create an ordinary DatePicker or DateTimePicker in the toolbar Row. The
+[Reports workspace](../bindings/bridge/examples/dock_workspace.c) keeps a
+review date beside its Activity filter and updates its panel body after a
+selection. Use SM or XS to fit the 32-pixel strip.
+
+```c
+cui_bridge_node due;
+cui_bridge_status status =
+    cui_bridge_node_create(app, toolbar, CUI_BRIDGE_DATE_PICKER, "Review date", &due);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_design_size(app, due, CUI_BRIDGE_SIZE_SM);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_visual_size(app, due, 120, 0);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_date(app, due, (cui_bridge_date){2026, 12, 1});
+```
+
+Poll with `CUI_BRIDGE_VALUE_DATE_V1` for a single date,
+`CUI_BRIDGE_VALUE_DATE_RANGE_V1` for a range, or
+`CUI_BRIDGE_VALUE_DATE_TIME_V1` for a civil appointment. Include
+`CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1` and enable capture with
+`cui_bridge_date_picker_set_popup_events_v1` if the application needs popup
+observations. Value changes and lifecycle observations use the ordinary queue.
+
+The calendar and DateTimePicker time segments use a nonmodal popup beyond
+the strip. Escape returns focus to the trigger. Outside presses can reach
+their own target. Leave room for an optional Clear button alongside the
+trigger. Use the panel body for DatePicker with its separate numeric entry.
+A clipped, disabled, moved or inactive toolbar retires the popup and any
+pending segment input. It keeps committed values. Toolbar placement is
+available through the retained C bridge.
+
 ## Place the built-in panel controls
 
 Call `cui_bridge_dock_set_panel_controls_v1` on a direct Item between steps.

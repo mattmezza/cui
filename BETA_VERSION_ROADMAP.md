@@ -50,6 +50,9 @@ qualification and release delivery still apply to that branch.
   and transfer focus on delivery. The Indexed inbox gallery demonstrates
   the immediate API with 100,000 rows and a 16-row window.
   [Retained row windows](docs/BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window)
+  Dock toolbars now mount DatePicker and DateTimePicker with ordinary
+  typed notices and safe retirement when moving or hiding a panel.
+  [Dock toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar)
   Finish remaining Dock and Sidebar composition and Command source
   layout and inherited styling. Keyed DataTable cells now mount DatePicker,
   DateTimePicker and palette ColorPicker with ordinary value and lifecycle

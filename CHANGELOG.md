@@ -155,6 +155,9 @@
   until their own confirmation completes. The Dock workspace keeps its
   window open until the user discards changes. Existing apps close directly.
 
+- Retained C Dock toolbars accept DatePicker and DateTimePicker. Their
+  nonmodal popup keeps ordinary typed changes and silently retires when its
+  anchor moves or is withdrawn. The Reports workspace edits a review date.
 - Retained C Dock toolbars accept Menu and DropdownButton with typed Item
   commands and an independent split-button primary action. The Reports
   workspace uses Refresh and Reset in the same control. Toolbars retire

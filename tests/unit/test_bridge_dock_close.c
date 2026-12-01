@@ -800,6 +800,163 @@ static void expect_dock_extent(workspace *w, float width, float height) {
     assert(actual.w == allocated.width && actual.h == allocated.height);
 }
 
+static cui_bridge_status poll_toolbar_calendar(cui_bridge_app *app,
+                                               cui_bridge_notification_v1 *event) {
+    uint32_t bytes;
+    char text[32];
+    return cui_bridge_poll_value_notification_v1(app, sizeof *event,
+                                                 CUI_BRIDGE_VALUE_DATE_V1 |
+                                                     CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 |
+                                                     CUI_BRIDGE_VALUE_DATE_TIME_V1,
+                                                 event, text, sizeof text, &bytes);
+}
+
+static void expect_calendar_edge(cui_bridge_app *app, cui_bridge_node picker, bool open,
+                                 uint32_t reason, uint32_t source) {
+    cui_bridge_notification_v1 event;
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_OK);
+    assert(same(event.node, picker) && event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP);
+    const cui_bridge_date_picker_popup_notice_v1 edge = event.payload.date_picker_popup;
+    assert(edge.open == open && edge.reason == reason && edge.source == source &&
+           edge.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+}
+
+static void test_panel_toolbar_calendars(void) {
+    workspace w = mount(16);
+    cui_bridge_app *app = w.app;
+    assert(cui_bridge_set_visual_size(app, w.dock, 560, 360) == CUI_BRIDGE_OK);
+    cui_bridge_node toolbar;
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, w.draft, "Draft tools", &toolbar) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node outside = add(app, w.root, CUI_BRIDGE_BUTTON, "Other task");
+    assert(cui_bridge_set_text(app, outside, "Other task") == CUI_BRIDGE_OK);
+    cui_bridge_node date = add(app, toolbar, CUI_BRIDGE_DATE_PICKER, "Review date");
+    cui_bridge_node time = add(app, toolbar, CUI_BRIDGE_DATE_TIME_PICKER, "Appointment");
+    assert(cui_bridge_set_visual_size(app, date, 126, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, time, 172, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, date, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, time, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_popup_events_v1(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(app, date, (cui_bridge_date){2026, 12, 1}) == CUI_BRIDGE_OK);
+    const cui_bridge_date_time_v1 appointment = {.date = {2026, 12, 1}, .time = {9, 30, 0}};
+    assert(cui_bridge_date_time_picker_set_value_v1(app, time, &appointment) == CUI_BRIDGE_OK);
+    const cui_bridge_date_picker_actions_config_v1 actions = {
+        .struct_size = sizeof actions,
+        .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+        .cleanable = 1};
+    assert(cui_bridge_date_picker_set_actions_v1(app, date, &actions, NULL) == CUI_BRIDGE_OK);
+    const cui_bridge_date_picker_entry_config_v1 entry = {
+        .struct_size = sizeof entry, .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1};
+    assert(cui_bridge_date_picker_set_entry_v1(app, date, &entry) == CUI_BRIDGE_INVALID_STATE);
+
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_node_record *date_node = bridge_node(app, date);
+    const cui_id date_id = date_node->id, time_id = bridge_node(app, time)->id;
+    const cui_id clear = date_node->date_actions->clear_id;
+    cui_overlay *date_popup = bridge_popup_overlay(date_node);
+    const cui_rect strip = cui_bounds(app->ui, bridge_node(app, toolbar)->id);
+    assert(cui_core_previous_pointer_region(app->ui, clear));
+    touch(app, date_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && date_popup->open && !date_popup->modal);
+    expect_calendar_edge(app, date, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                         CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    assert(date_popup->bounds.y >= strip.y + strip.h - 4);
+    assert(date_popup->bounds.y >= cui_bounds(app->ui, clear).y + cui_bounds(app->ui, clear).h);
+
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !date_popup->open);
+    expect_calendar_edge(app, date, false, CUI_BRIDGE_DATE_PICKER_POPUP_ESCAPE_V1,
+                         CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+    assert(cui_focused(app->ui) == date_id);
+
+    assert(cui_bridge_set_open(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && date_popup->open);
+    const cui_id outside_id = bridge_node(app, outside)->id;
+    click(app, outside_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !date_popup->open);
+    expect_calendar_edge(app, date, false, CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1,
+                         CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    cui_bridge_notification_v1 event;
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_OK && same(event.node, outside) &&
+           event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && cui_focused(app->ui) == outside_id);
+
+    assert(cui_bridge_set_open(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && date_popup->open);
+    const cui_id calendar = cui_date_picker_calendar_id(date_id);
+    const cui_id next_day = cui_calendar_day_id(calendar, (cui_date){2026, 12, 2});
+    assert(cui_queue_accessibility_action(app->ui, next_day, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !date_popup->open);
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_OK && same(event.node, date) &&
+           event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE && event.payload.date.day == 2);
+    expect_calendar_edge(app, date, false, CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1,
+                         CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_set_open(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && date_popup->open);
+    const cui_id stale_day = cui_calendar_day_id(calendar, (cui_date){2026, 12, 3});
+    assert(cui_queue_accessibility_action(app->ui, stale_day, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_dock_activate(app, w.dock, w.issues) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !date_popup->open);
+    assert(!cui_accessibility_action_supported(app->ui, date_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_OK && same(event.node, w.dock));
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_open(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !date_popup->open);
+    assert(cui_bridge_dock_activate(app, w.dock, w.draft) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !date_popup->open);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_OK && same(event.node, w.dock));
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_EMPTY);
+
+    cui_bridge_node_record *time_node = bridge_node(app, time);
+    cui_overlay *time_popup = bridge_popup_overlay(time_node);
+    const cui_id hour = cui_time_segment_id(cui_date_time_picker_time_id(time_id), 0);
+    assert(cui_bridge_set_open(app, time, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && time_popup->open && !time_popup->modal);
+    assert(cui_queue_accessibility_action(app->ui, hour, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && cui_focused(app->ui) == hour);
+    assert(cui_bridge_queue_text(app, "1") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(poll_toolbar_calendar(app, &event) == CUI_BRIDGE_OK && same(event.node, time) &&
+           event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_TIME &&
+           event.payload.date_time.time.hour == 1);
+    assert(time_node->date_time->state.time_field.digit_count == 1);
+
+    /* The new split moves/resizes the toolbar before it can reduce the queued digit. */
+    assert(cui_bridge_queue_text(app, "2") == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_move_split(app, w.dock, w.draft, w.issues, 1, .5, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !time_popup->open);
+    assert(!time_node->date_time->state.time_field.digit_count && cui_focused(app->ui) != hour);
+    cui_bridge_date_time_v1 value;
+    assert(cui_bridge_date_time_picker_get_value_v1(app, time, &value) == CUI_BRIDGE_OK &&
+           value.time.hour == 1);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, time, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && time_popup->open);
+    assert(cui_bridge_set_disabled(app, time, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !time_popup->open);
+    assert(!cui_accessibility_action_supported(app->ui, hour, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_bridge_set_disabled(app, time, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_set_open(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && date_popup->open);
+    assert(cui_bridge_set_gap(app, toolbar, 500) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !date_popup->open);
+    assert(!cui_core_previous_pointer_region(app->ui, time_id));
+    assert(cui_bridge_set_open(app, time, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && !time_popup->open);
+    cui_bridge_date retained;
+    assert(cui_bridge_get_date(app, date, &retained) == CUI_BRIDGE_OK && retained.day == 2);
+    cui_bridge_destroy(app);
+}
+
 static void test_fixed_panel_menu(void) {
     workspace w = mount_fill(CUI_BRIDGE_ROW);
     cui_bridge_app *app = w.app;
@@ -920,6 +1077,7 @@ int main(void) {
     test_panel_toolbar();
     test_panel_toolbar_editing();
     test_panel_toolbar_menus();
+    test_panel_toolbar_calendars();
     test_fixed_panel_menu();
     test_root_fill();
     test_measured_fill();

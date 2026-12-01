@@ -650,8 +650,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_set_panel_controls_v1(cui_bridg
                                                                        uint32_t flags);
 /* Create the one toolbar Row for a direct Dock Item, including a fixed roster.
  * Use ordinary Buttons, ButtonGroup, Checkbox, Switch, Toggle, Input, Select,
- * Combobox, Menu, DropdownButton or passive display children. Choice and
- * command controls take direct, leaf Items. Only visible active panels submit
+ * Combobox, Menu, DropdownButton, DatePicker, DateTimePicker or passive
+ * display children. Toolbar DatePicker omits its separate numeric entry.
+ * Choice and command controls take direct, leaf Items. Only visible active panels submit
  * their toolbar. Children keep ordinary event records. A layout transition
  * retires transient editing and popups. Removing the Row clears the toolbar.
  * Removing the Item also removes the Row and its descendants.

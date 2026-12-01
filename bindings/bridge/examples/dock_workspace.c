@@ -10,7 +10,7 @@ typedef struct {
     cui_bridge_node dock, overview, activity, open_button, close_button, report;
     cui_bridge_node sidebar, overview_route, activity_route;
     cui_bridge_node refresh_button, reset_refreshes, refresh_status, overview_title;
-    cui_bridge_node activity_filter, mentions, activity_status;
+    cui_bridge_node activity_filter, mentions, activity_status, review_date, review_status;
     bool overview_renamed;
     cui_bridge_node close_dialog, keep_button, discard_button, pending_close;
     uint64_t pending_window_close;
@@ -92,8 +92,18 @@ static cui_bridge_status build_activity_toolbar(workspace *view) {
         (status = cui_bridge_set_text(app, view->mentions, "Mentions")) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_selected(app, view->activity_filter, all)) != CUI_BRIDGE_OK)
         return status;
-    return add(app, view->activity, CUI_BRIDGE_LABEL, "Showing all activity",
-               &view->activity_status);
+    if ((status = add(app, view->activity, CUI_BRIDGE_LABEL, "Showing all activity",
+                      &view->activity_status)) != CUI_BRIDGE_OK ||
+        (status = add(app, tools, CUI_BRIDGE_DATE_PICKER, "Review date", &view->review_date)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, view->review_date, CUI_BRIDGE_SIZE_SM)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->review_date, 120, 0)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_date(app, view->review_date, (cui_bridge_date){2026, 12, 1})) !=
+            CUI_BRIDGE_OK)
+        return status;
+    return add(app, view->activity, CUI_BRIDGE_LABEL, "Review due 2026-12-01",
+               &view->review_status);
 }
 
 static cui_bridge_status build(workspace *view) {
@@ -219,7 +229,7 @@ static cui_bridge_status after_step(void *user) {
     while ((status = cui_bridge_poll_collection_notification_v2(
                 app, sizeof record,
                 CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
-                    CUI_BRIDGE_VALUE_MENU_COMMAND_V1,
+                    CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1,
                 &record, text, sizeof text, &bytes, NULL, 0, &selected, NULL)) == CUI_BRIDGE_OK) {
         cui_bridge_notification_v1 event = record.notification;
         if (event.kind == CUI_BRIDGE_NOTIFY_REQUEST && same(event.node, view->dock) &&
@@ -280,6 +290,14 @@ static cui_bridge_status after_step(void *user) {
             if (status == CUI_BRIDGE_OK)
                 view->overview_renamed = true;
         } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+                   event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE &&
+                   same(event.node, view->review_date)) {
+            const cui_bridge_date date = event.payload.date;
+            char review[48];
+            snprintf(review, sizeof review, "Review due %04d-%02d-%02d", date.year, date.month,
+                     date.day);
+            status = cui_bridge_set_text(app, view->review_status, review);
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
                    same(event.node, view->activity_filter)) {
             cui_bridge_node selected_filter;
             status = cui_bridge_get_selected(app, view->activity_filter, &selected_filter);
@@ -328,7 +346,7 @@ static cui_bridge_status test_workspace(workspace *view) {
     cui_bridge_rect navigation, dock;
     require(cui_bridge_node_bounds(view->app, view->sidebar, &navigation));
     require(cui_bridge_node_bounds(view->app, view->dock, &dock));
-    if (dock.x != navigation.x + navigation.width + 12 || dock.x + dock.width != 624)
+    if (dock.x != navigation.x + navigation.width + 12 || dock.x + dock.width != 844)
         return CUI_BRIDGE_INVALID_STATE;
     require(after_step(view));
     /* The split changes the toolbar geometry. Wait for the updated hit targets. */
@@ -355,6 +373,18 @@ static cui_bridge_status test_workspace(workspace *view) {
     require(after_step(view));
     if (!view->overview_renamed)
         return CUI_BRIDGE_INVALID_STATE;
+    click(view, view->review_date);
+    require(cui_bridge_queue_key(view->app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));
+    require(cui_bridge_step(view->app, .016f));
+    require(cui_bridge_queue_key(view->app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+    require(cui_bridge_step(view->app, .016f));
+    require(after_step(view));
+    char review[48];
+    uint32_t bytes;
+    require(cui_bridge_get_text(view->app, view->review_status, review, sizeof review, &bytes));
+    if (strcmp(review, "Review due 2026-12-02"))
+        return CUI_BRIDGE_INVALID_STATE;
+
     click(view, view->open_button);
     require(cui_bridge_step(view->app, .016f));
 
@@ -445,7 +475,7 @@ int main(int argc, char **argv) {
         .backend = font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
         .title_utf8 = "Reports workspace",
         .font_path_utf8 = font,
-        .width = 640,
+        .width = 860,
         .height = 440,
     };
     cui_bridge_status status;

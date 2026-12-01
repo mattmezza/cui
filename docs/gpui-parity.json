@@ -8837,6 +8837,17 @@
             "docs/DOCK.md"
           ],
           "scope": "Menu and DropdownButton mount leaf commands in a live toolbar. Native headless checks cover pointer, injected touch, Escape, Core accessibility Activate, focus return, copied Item identity, independent primary activation and suppression of stale input when a toolbar is clipped or retired. Language builders and dedicated browser examples remain open."
+        },
+        {
+          "name": "retained C calendar pickers in Dock panel toolbars",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/examples/dock_workspace.c",
+            "docs/DOCK.md"
+          ],
+          "scope": "DatePicker and DateTimePicker mount in the retained toolbar with ordinary typed values and lifecycle notices. Headless checks cover nonmodal placement, touch, keyboard, Core accessibility and retirement after split, clipping, disability or tab omission. Separate numeric entry belongs in the panel body. Foreign authorship remains open."
         }
       ],
       "upstream_doc": {

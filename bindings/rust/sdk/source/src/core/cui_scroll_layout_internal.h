@@ -526,7 +526,8 @@ static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p,
             continue;
         size_t target = cui_core_sl_node(ui, semantic->id);
         if (target >= ui->node_count || target == content || !cui_core_focusable(semantic) ||
-            !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal) ||
+            !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
+                                     ui->top_focus_trap) ||
             !cui_core_sl_descendant(ui, target, content))
             return offset;
 

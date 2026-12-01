@@ -38,8 +38,9 @@ qualification and release delivery still apply to that branch.
   and focus handoff in nested Dialog, Sheet, Popover and Notification content.
   Parent dismissal now retires nested retained modals and Sheets. Remaining
   focus and placement cases include mixed trapped-keyboard and pointer routing
-  and more child controls in Notification. The Sheet routing design is recorded.
-  [Sheet design](docs/design/SHEET_TRAPPED_FOCUS.md)
+  and more child controls in Notification. Core now verifies the split between
+  trapped focus and outside pointer activation in private Xvfb. Sheet and gallery
+  integration remain open. [Sheet design](docs/design/SHEET_TRAPPED_FOCUS.md)
 - **Data-heavy and workspace components.** Finish popup and sparse-data cases in
   DataTable, remaining Dock and Sidebar composition, and Command action lifecycle.
   Retained C Plot draws and picks vertical and horizontal bars. It also draws

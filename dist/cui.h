@@ -1571,6 +1571,8 @@ void cui_core_set_edit_caret_suspended(cui_context *, bool);
 #ifndef CUI_FOCUS_ENTRY_INTERNAL_H
 #define CUI_FOCUS_ENTRY_INTERNAL_H
 
+/* Trap keyboard focus while preserving the enclosing pointer policy. */
+bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
 /* Select among the current scope's eligible Tab stops submitted at or after
  * first_semantic. Run after submitting the content and before layout. */
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
@@ -8742,7 +8744,7 @@ typedef struct {
 typedef struct {
     cui_id id, escape_trigger;
     size_t parent;
-    bool modal, active, pass_escape, escape_self_only;
+    bool modal, trap_focus, active, pass_escape, escape_self_only;
 } cui_core_focus_scope;
 typedef struct {
     size_t node, offset, count, budget;
@@ -8850,7 +8852,8 @@ struct cui_context {
     cui_core_focus_scope focus_scopes[CUI_CORE_STACK_MAX],
         previous_focus_scopes[CUI_CORE_STACK_MAX];
     size_t focus_stack[CUI_CORE_STACK_MAX], focus_depth, focus_scope_count,
-        previous_focus_scope_count, top_modal, previous_top_modal;
+        previous_focus_scope_count, top_modal, previous_top_modal, top_focus_trap,
+        previous_top_focus_trap;
     size_t *semantic_scopes, *previous_semantic_scopes;
     cui_scroll_gesture *scroll_gestures, *previous_scroll_gestures;
     Clay_Context *clay;
@@ -9417,6 +9420,7 @@ cui_context *cui_create(cui_config config) {
     ui->text_metrics_revision = 1;
     ui->dirty = true;
     ui->top_modal = ui->previous_top_modal = SIZE_MAX;
+    ui->top_focus_trap = ui->previous_top_focus_trap = SIZE_MAX;
     ui->text_style_capacity = config.max_elements > 32767 ? 65535 : config.max_elements * 2;
     ui->text_sources = calloc(config.max_elements, sizeof(*ui->text_sources));
     ui->text_styles = calloc(ui->text_style_capacity, sizeof(*ui->text_styles));
@@ -9586,7 +9590,7 @@ static bool cui_core_scope_passes_escape(const cui_core_focus_scope *scope, cui_
 static bool cui_core_escape_owner(const cui_context *ui, size_t scope) {
     const cui_core_focus_scope *scopes = ui->previous_focus_scopes;
     return scopes[scope].active && !cui_core_scope_passes_escape(&scopes[scope], ui->focus) &&
-           cui_core_scope_contains(scopes, scope, ui->previous_top_modal);
+           cui_core_scope_contains(scopes, scope, ui->previous_top_focus_trap);
 }
 static cui_id cui_core_escape_target(const cui_context *ui) {
     const cui_core_focus_scope *scopes = ui->previous_focus_scopes;
@@ -9623,13 +9627,27 @@ static bool cui_core_ordered_retired(const cui_context *ui, cui_id id) {
             return true;
     return false;
 }
-static bool cui_core_previous_allowed(const cui_context *ui, size_t i) {
-    const cui_semantic *s = &ui->previous[i];
+static bool cui_core_previous_allowed_in_scope(const cui_context *ui, size_t index, size_t scope) {
+    const cui_semantic *s = &ui->previous[index];
     if (ui->retired_ordered_count && (cui_core_ordered_retired(ui, s->id) ||
                                       cui_core_ordered_retired(ui, s->details.focus_target)))
         return false;
-    return cui_core_scope_contains(ui->previous_focus_scopes, ui->previous_semantic_scopes[i],
-                                   ui->previous_top_modal);
+    return cui_core_scope_contains(ui->previous_focus_scopes, ui->previous_semantic_scopes[index],
+                                   scope);
+}
+static bool cui_core_previous_allowed(const cui_context *ui, size_t index) {
+    return cui_core_previous_allowed_in_scope(ui, index, ui->previous_top_modal);
+}
+static bool cui_core_previous_keyboard_allowed(const cui_context *ui, size_t index) {
+    return cui_core_previous_allowed_in_scope(ui, index, ui->previous_top_focus_trap);
+}
+static bool cui_core_previous_pointer_may_focus(const cui_context *ui, cui_id target) {
+    if (ui->previous_top_focus_trap == ui->previous_top_modal)
+        return true;
+    for (size_t i = 0; target && i < ui->previous_count; i++)
+        if (ui->previous[i].id == target)
+            return cui_core_previous_keyboard_allowed(ui, i);
+    return false;
 }
 bool cui_core_previous_pointer_region(const cui_context *ui, cui_id id) {
     for (size_t i = 0; i < ui->previous_count; ++i)
@@ -10013,19 +10031,21 @@ static bool cui_core_release_policy(const cui_context *ui, cui_id id) {
     for (size_t n = 0; n < ui->previous_count; n++)
         if (ui->previous[n].id == id)
             return ui->previous[n].details.release_key_activation &&
-                   cui_core_focusable(&ui->previous[n]) && cui_core_previous_allowed(ui, n);
+                   cui_core_focusable(&ui->previous[n]) &&
+                   cui_core_previous_keyboard_allowed(ui, n);
     return false;
 }
 static bool cui_core_release_current_allowed(const cui_context *ui, size_t index) {
     const cui_semantic *s = &ui->semantics[index];
     if (ui->focus != s->id || !s->details.release_key_activation || !cui_core_focusable(s) ||
-        !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[index], ui->top_modal))
+        !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[index], ui->top_focus_trap))
         return false;
     for (size_t n = 0; n < ui->previous_count; n++)
         if (ui->previous[n].id == s->id)
             return ui->previous[n].role == s->role &&
                    ui->previous[n].details.release_key_activation &&
-                   cui_core_focusable(&ui->previous[n]) && cui_core_previous_allowed(ui, n);
+                   cui_core_focusable(&ui->previous[n]) &&
+                   cui_core_previous_keyboard_allowed(ui, n);
     return false;
 }
 static bool cui_core_tab_stop(const cui_semantic *s) {
@@ -10052,7 +10072,8 @@ static bool cui_core_tab(cui_context *ui, bool reverse, bool host_tab) {
             found = i;
     for (size_t i = 0; i < ui->previous_count; ++i) {
         const cui_semantic *s = &ui->previous[i];
-        if (!cui_core_focusable(s) || !cui_core_tab_stop(s) || !cui_core_previous_allowed(ui, i))
+        if (!cui_core_focusable(s) || !cui_core_tab_stop(s) ||
+            !cui_core_previous_keyboard_allowed(ui, i))
             continue;
         if (wrap == SIZE_MAX ||
             (reverse ? cui_core_tab_compare(s, i, &ui->previous[wrap], wrap) > 0
@@ -10068,7 +10089,7 @@ static bool cui_core_tab(cui_context *ui, bool reverse, bool host_tab) {
         }
     }
     if (next == SIZE_MAX) {
-        if (host_tab && ui->previous_top_modal == SIZE_MAX &&
+        if (host_tab && ui->previous_top_focus_trap == SIZE_MAX &&
             (found != SIZE_MAX || wrap == SIZE_MAX)) {
             cui_core_set_focus(ui, 0);
             return true;
@@ -10227,9 +10248,9 @@ static bool cui_core_accessibility_ordered_root(const cui_context *ui, cui_id id
         for (size_t i = 0; i < count; ++i)
             if (items[i].id == id && items[i].role == CUI_ROLE_TIME_INPUT &&
                 cui_core_focusable(&items[i]))
-                return previous ? cui_core_previous_allowed(ui, i)
+                return previous ? cui_core_previous_keyboard_allowed(ui, i)
                                 : cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
-                                                          ui->top_modal);
+                                                          ui->top_focus_trap);
         break;
     }
     return false;
@@ -10246,7 +10267,7 @@ static cui_id cui_core_accessibility_focus_owner(const cui_context *ui, const cu
 }
 static cui_id cui_core_previous_accessibility_focus(const cui_context *ui, cui_id id) {
     for (size_t i = 0; i < ui->previous_count; ++i)
-        if (ui->previous[i].id == id && cui_core_previous_allowed(ui, i))
+        if (ui->previous[i].id == id && cui_core_previous_keyboard_allowed(ui, i))
             return cui_core_accessibility_focus_owner(ui, &ui->previous[i], true);
     return 0;
 }
@@ -10380,7 +10401,7 @@ static const cui_semantic *cui_core_text_input_semantic(const cui_context *ui, c
             (!s->details.multiline || !s->details.text_input_configured ||
              (s->details.text_input_config.type == CUI_TEXT_INPUT_TEXT &&
               s->details.text_input_config.purpose == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED)) &&
-            cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal))
+            cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_focus_trap))
             return s;
     }
     return NULL;
@@ -10708,7 +10729,7 @@ static bool cui_core_ordered_ready(const cui_context *ui, cui_id root) {
     for (size_t i = 0; i < ui->previous_count; ++i) {
         const cui_semantic *s = &ui->previous[i];
         if (s->id == root && cui_core_focusable(s) && cui_core_tab_stop(s) &&
-            !s->details.handles_tab && cui_core_previous_allowed(ui, i))
+            !s->details.handles_tab && cui_core_previous_keyboard_allowed(ui, i))
             return true;
     }
     return false;
@@ -10835,16 +10856,17 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     }
     if (isfinite(ui->frame_time + (double)dt))
         ui->frame_time += dt;
-    if (ui->previous_top_modal != SIZE_MAX) {
+    if (ui->previous_top_focus_trap != SIZE_MAX) {
         bool allowed = false;
         for (size_t i = 0; i < ui->previous_count; i++)
             if (ui->previous[i].id == ui->focus && cui_core_focusable(&ui->previous[i]) &&
-                cui_core_previous_allowed(ui, i))
+                cui_core_previous_keyboard_allowed(ui, i))
                 allowed = true;
         if (!allowed) {
             cui_core_set_focus(ui, 0);
             for (size_t i = 0; i < ui->previous_count; i++)
-                if (cui_core_focusable(&ui->previous[i]) && cui_core_previous_allowed(ui, i)) {
+                if (cui_core_focusable(&ui->previous[i]) &&
+                    cui_core_previous_keyboard_allowed(ui, i)) {
                     cui_core_set_focus(ui, ui->previous[i].id);
                     break;
                 }
@@ -11104,7 +11126,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                 ui->capture_start_valid = ui->capture != 0;
                 ui->capture_start = cui_core_pointer_sample(e);
             }
-            if (!blocked && !pointer_only) {
+            if (!blocked && !pointer_only && cui_core_previous_pointer_may_focus(ui, target)) {
                 if (hit || ui->previous_top_modal == SIZE_MAX)
                     cui_core_set_focus(ui, target);
                 ui->focus_visible = false;
@@ -11171,7 +11193,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                     for (size_t n = 0; n < ui->previous_count; n++)
                         if (ui->previous[n].id == ui->focus &&
                             ui->previous[n].details.handles_tab && !ui->previous[n].disabled &&
-                            cui_core_previous_allowed(ui, n)) {
+                            cui_core_previous_keyboard_allowed(ui, n)) {
                             handled = true;
                             break;
                         }
@@ -11251,7 +11273,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     ui->overflow_depth = 0;
     ui->focus_depth = ui->focus_scope_count = 0;
     ui->tab_depth = 0;
-    ui->top_modal = SIZE_MAX;
+    ui->top_modal = ui->top_focus_trap = SIZE_MAX;
     if (ui->element_count)
         memset(ui->box_ids, 0, 2 * ui->config.max_elements * sizeof(*ui->box_ids));
     ui->semantic_count = ui->element_count = ui->scope_count = ui->depth = ui->string_used = 0;
@@ -14564,7 +14586,8 @@ static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p,
             continue;
         size_t target = cui_core_sl_node(ui, semantic->id);
         if (target >= ui->node_count || target == content || !cui_core_focusable(semantic) ||
-            !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal) ||
+            !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
+                                     ui->top_focus_trap) ||
             !cui_core_sl_descendant(ui, target, content))
             return offset;
 
@@ -15360,10 +15383,11 @@ cui_core_commands_done:
         cui_id owner = action == CUI_ACCESSIBILITY_FOCUS && ui->event_targets[e]
                            ? cui_core_previous_accessibility_focus(ui, target)
                            : 0;
+        size_t scope = action == CUI_ACCESSIBILITY_FOCUS ? ui->top_focus_trap : ui->top_modal;
         bool allowed = false;
         for (size_t n = 0; n < ui->semantic_count; n++)
             if (ui->semantics[n].id == target &&
-                cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[n], ui->top_modal))
+                cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[n], scope))
                 for (size_t p = 0; p < ui->previous_count; p++)
                     if (ui->previous[p].id == ui->semantics[n].id &&
                         ui->previous[p].role == ui->semantics[n].role)
@@ -15424,7 +15448,8 @@ cui_core_commands_done:
                              : ((uint64_t)ui->nodes[node].paint_root << 32) | (uint64_t)(node + 1);
         if (cui_core_focusable(s)) {
             retained |= s->id == ui->focus;
-            if (cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal)) {
+            if (cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
+                                        ui->top_focus_trap)) {
                 space |= s->id == ui->space_capture;
             }
         }
@@ -15439,18 +15464,19 @@ cui_core_commands_done:
     }
     if (!retained)
         cui_core_set_focus(ui, 0);
-    if (ui->top_modal != SIZE_MAX) {
+    if (ui->top_focus_trap != SIZE_MAX) {
         bool allowed = false;
         for (size_t i = 0; i < ui->semantic_count; i++)
             if (ui->semantics[i].id == ui->focus && cui_core_focusable(&ui->semantics[i]) &&
-                cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal))
+                cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
+                                        ui->top_focus_trap))
                 allowed = true;
         if (!allowed) {
             cui_core_set_focus(ui, 0);
             for (size_t i = 0; i < ui->semantic_count; i++)
                 if (cui_core_focusable(&ui->semantics[i]) &&
                     cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
-                                            ui->top_modal)) {
+                                            ui->top_focus_trap)) {
                     cui_core_set_focus(ui, ui->semantics[i].id);
                     ui->focus_visible = true;
                     ui->dirty = true;
@@ -15478,6 +15504,7 @@ cui_core_commands_done:
            ui->focus_scope_count * sizeof(*ui->focus_scopes));
     ui->previous_focus_scope_count = ui->focus_scope_count;
     ui->previous_top_modal = ui->top_modal;
+    ui->previous_top_focus_trap = ui->top_focus_trap;
     memcpy(ui->previous_semantic_scopes, ui->semantic_scopes,
            ui->semantic_count * sizeof(*ui->semantic_scopes));
     for (size_t n = 0; n < ui->semantic_count; n++) {
@@ -15623,7 +15650,8 @@ bool cui_core_new_focus_bounds(const cui_context *ui, cui_id viewport, cui_rect 
         const cui_semantic *target = &ui->previous[i];
         if (target->id != ui->focus)
             continue;
-        if (target->focused || !cui_core_focusable(target) || !cui_core_previous_allowed(ui, i))
+        if (target->focused || !cui_core_focusable(target) ||
+            !cui_core_previous_keyboard_allowed(ui, i))
             return false;
         for (size_t p = ui->previous_parents[i]; p < ui->previous_count;
              p = ui->previous_parents[p]) {
@@ -15636,11 +15664,34 @@ bool cui_core_new_focus_bounds(const cui_context *ui, cui_id viewport, cui_rect 
     }
     return false;
 }
+static bool cui_core_explicit_focus_allowed(const cui_context *ui, cui_id id) {
+    if (ui->in_frame && ui->top_focus_trap != SIZE_MAX) {
+        if (ui->top_focus_trap == ui->top_modal)
+            return true;
+        for (size_t i = 0; i < ui->semantic_count; i++)
+            if (ui->semantics[i].id == id)
+                return cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
+                                               ui->top_focus_trap);
+        size_t active = ui->focus_depth ? ui->focus_stack[ui->focus_depth - 1] : SIZE_MAX;
+        return cui_core_scope_contains(ui->focus_scopes, active, ui->top_focus_trap);
+    }
+    if (ui->previous_top_focus_trap == ui->previous_top_modal)
+        return true;
+    if (ui->in_frame) {
+        cui_id old_trap = ui->previous_focus_scopes[ui->previous_top_focus_trap].id;
+        for (size_t i = 0; i < ui->focus_scope_count; i++)
+            if (ui->focus_scopes[i].id == old_trap && !ui->focus_scopes[i].active)
+                return true;
+    }
+    return cui_core_previous_pointer_may_focus(ui, id);
+}
 void cui_focus(cui_context *ui, cui_id id) {
     if (!cui_core_mutation(ui))
         return;
     if (ui && !cui_core_inert(ui)) {
         if (id) {
+            if (!cui_core_explicit_focus_allowed(ui, id))
+                return;
             const cui_semantic *items = ui->in_frame ? ui->semantics : ui->previous;
             size_t count = ui->in_frame ? ui->semantic_count : ui->previous_count;
             bool found = false;
@@ -16078,7 +16129,19 @@ bool cui_pointer_scope_allowed(cui_context *ui, cui_id owned_scope) {
 bool cui_begin_focus_scope(cui_context *ui, cui_id id, bool modal) {
     return cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.modal = modal});
 }
-bool cui_begin_focus_scope_v1(cui_context *ui, cui_id id, cui_focus_scope_options_v1 options) {
+static void cui_core_track_focus_scope(cui_context *ui, size_t index) {
+    const cui_core_focus_scope *scope = &ui->focus_scopes[index];
+    if (!scope->active)
+        return;
+    if (scope->modal) {
+        ui->top_modal = ui->top_focus_trap = index;
+    } else if (scope->trap_focus &&
+               cui_core_scope_contains(ui->focus_scopes, index, ui->top_modal)) {
+        ui->top_focus_trap = index;
+    }
+}
+static bool cui_core_begin_focus_scope(cui_context *ui, cui_id id,
+                                       cui_focus_scope_options_v1 options, bool trap_focus) {
     if (!cui_core_active(ui) ||
         (options.escape_trigger && (options.pass_escape || options.escape_trigger == id)))
         return false;
@@ -16095,19 +16158,24 @@ bool cui_begin_focus_scope_v1(cui_context *ui, cui_id id, cui_focus_scope_option
             cui_core_fail(ui, CUI_ERROR_DUPLICATE_ID);
             return false;
         }
-    bool active = !cui_core_inert(ui);
     size_t n = ui->focus_scope_count++;
     ui->focus_scopes[n] = (cui_core_focus_scope){
         .id = id,
         .escape_trigger = options.escape_trigger,
         .parent = ui->focus_depth ? ui->focus_stack[ui->focus_depth - 1] : SIZE_MAX,
         .modal = options.modal,
-        .active = active,
+        .trap_focus = trap_focus,
+        .active = !cui_core_inert(ui),
         .pass_escape = options.pass_escape};
     ui->focus_stack[ui->focus_depth++] = n;
-    if (options.modal && active)
-        ui->top_modal = n;
+    cui_core_track_focus_scope(ui, n);
     return true;
+}
+bool cui_begin_focus_scope_v1(cui_context *ui, cui_id id, cui_focus_scope_options_v1 options) {
+    return cui_core_begin_focus_scope(ui, id, options, false);
+}
+bool cui_core_begin_trapped_focus_scope(cui_context *ui, cui_id id) {
+    return cui_core_begin_focus_scope(ui, id, (cui_focus_scope_options_v1){0}, true);
 }
 void cui_core_focus_scope_own_escape_when_focused(cui_context *ui, cui_id id, bool enabled) {
     if (!cui_core_active(ui) || !ui->focus_depth)
@@ -16160,7 +16228,7 @@ static bool cui_core_scope_tab_candidate(cui_context *ui, size_t index, size_t o
     size_t scope = ui->semantic_scopes[index];
     if (!cui_core_focusable(candidate) || !cui_core_tab_stop(candidate) ||
         !cui_core_scope_contains(ui->focus_scopes, scope, owner) ||
-        !cui_core_scope_contains(ui->focus_scopes, scope, ui->top_modal))
+        !cui_core_scope_contains(ui->focus_scopes, scope, ui->top_focus_trap))
         return false;
     for (size_t n = scope; n != SIZE_MAX; n = ui->focus_scopes[n].parent)
         if (!ui->focus_scopes[n].active)
@@ -16763,10 +16831,9 @@ bool cui_core_withdraw_focus_scope(cui_context *ui, cui_id scope) {
         retained++;
     }
     ui->semantic_count = retained;
-    ui->top_modal = SIZE_MAX;
+    ui->top_modal = ui->top_focus_trap = SIZE_MAX;
     for (size_t i = 0; i < ui->focus_scope_count; i++)
-        if (ui->focus_scopes[i].active && ui->focus_scopes[i].modal)
-            ui->top_modal = i;
+        cui_core_track_focus_scope(ui, i);
     ui->dirty = true;
     return true;
 }

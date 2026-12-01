@@ -3464,6 +3464,8 @@ cui_text_view_error cui_text_view_selection_copy(const cui_text_view_selection *
 #ifndef CUI_FOCUS_ENTRY_INTERNAL_H
 #define CUI_FOCUS_ENTRY_INTERNAL_H
 
+/* Trap keyboard focus while preserving the enclosing pointer policy. */
+bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
 /* Select among the current scope's eligible Tab stops submitted at or after
  * first_semantic. Run after submitting the content and before layout. */
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);

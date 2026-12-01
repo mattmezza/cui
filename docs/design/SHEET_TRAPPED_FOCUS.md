@@ -1,6 +1,6 @@
 # Sheet with trapped keyboard focus and background pointer input
 
-Status: proposed. The pending modes and entry points described here are design, not supported API.
+Status: Core routing implemented behind a private entry point. The pending Sheet modes and public entry points described here are proposals.
 
 ## Existing routes
 

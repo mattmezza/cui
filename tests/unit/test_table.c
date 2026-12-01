@@ -290,6 +290,117 @@ static void key(cui_context *ui, cui_key k, unsigned mods) {
     assert(
         cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = k, .modifiers = mods}));
 }
+static void sparse_row_window(void) {
+    const size_t total = CUI_TABLE_WINDOW_ROW_LIMIT_V1, first = 62001;
+    cui_table_model *model = cui_table_create(4);
+    cui_context *ui = cui_create((cui_config){.max_elements = 128, .max_commands = 256});
+    assert(ui && model);
+    cui_table_row rows[] = {
+        {.key = 91, .label = {"First", 5}}, {0}, {.key = 92}, {.key = 93, .disabled = true}};
+    cui_table_column column = {.key = 10, .width = 148};
+    cui_table_row_window_v1 window = {
+        .rows = rows, .logical_count = total, .first = first, .count = 4};
+    assert(cui_table_bind_window_v1(model, window, &column, 1) == CUI_TABLE_OK);
+    size_t index = 0;
+    assert(cui_table_rows(model) == total && cui_table_row_index(model, 92, &index) &&
+           index == first + 2);
+    cui_table_row result_row = {.key = 800};
+    assert(!cui_table_get_row(model, first - 1, &result_row) && result_row.key == 800);
+    assert(!cui_table_get_row(model, first + 1, &result_row) && result_row.key == 800);
+    assert(cui_table_get_row(model, first + 2, &result_row) && result_row.key == 92);
+    cui_table_row replacement[] = {{.key = 15}, {.key = 15}};
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){replacement, total, 0, 2},
+                                    &column, 1) == CUI_TABLE_DUPLICATE_KEY);
+    replacement[1] = (cui_table_row){.disabled = true};
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){replacement, total, 0, 2},
+                                    &column, 1) == CUI_TABLE_INVALID);
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){rows, total, total, 1},
+                                    &column, 1) == CUI_TABLE_INVALID);
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){rows, total, first, 5},
+                                    &column, 1) == CUI_TABLE_CAPACITY);
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){NULL, total + 1, 0, 0},
+                                    &column, 1) == CUI_TABLE_CAPACITY);
+    assert(cui_table_rows(model) == total && cui_table_row_index(model, 91, &index) &&
+           index == first && !cui_table_row_index(model, 15, &index));
+
+    cui_table_selection items[4];
+    cui_table_state state = {
+        .scroll_y = (float)(first - 1) * 32, .selection = items, .selection_capacity = 4};
+    cui_table_options o = {.width = 220,
+                           .height = 160,
+                           .row_height = 32,
+                           .row_header = true,
+                           .multiple_selection = true,
+                           .selection_mode = CUI_TABLE_SELECT_CELL,
+                           .load_more = true,
+                           .load_more_threshold = total};
+    const cui_id first_cell = cui_table_cell_id(10, 91, 10),
+                 other_cell = cui_table_cell_id(10, 92, 10);
+    rendered = 0;
+    cui_table_result frame = scene(ui, model, &state, o);
+    assert(frame.rows.begin == first - 1 && frame.rows.end == first + 4 &&
+           frame.rows.total == (float)total * 32 && !frame.load_more && state.cursor_row == 91);
+    assert(!cui_table_capture_row_anchor(model, state.scroll_y, o).key);
+    assert(cui_table_capture_row_anchor(model, state.scroll_y + 32, o).key == 91);
+    size_t semantic_count;
+    const cui_semantic *semantics = cui_semantics(ui, &semantic_count);
+    size_t cells = 0;
+    for (size_t i = 0; i < semantic_count; ++i) {
+        if (semantics[i].id == 10)
+            assert(semantics[i].details.row_count == total);
+        if (semantics[i].role == CUI_ROLE_GRIDCELL) {
+            ++cells;
+            size_t logical_index = semantics[i].id == first_cell ? first : first + 2;
+            if (semantics[i].disabled)
+                logical_index = first + 3;
+            assert(semantics[i].details.row_index == logical_index + 1);
+        }
+    }
+    assert(cells == 3);
+#ifndef CUI_TABLE_BASE_ONLY
+    assert(rendered == 3 && cui_bounds(ui, first_cell).y == 64 &&
+           cui_bounds(ui, other_cell).y == 128);
+#endif
+    assert(cui_queue_accessibility_action(ui, first_cell, CUI_ACCESSIBILITY_ACTIVATE));
+    frame = scene(ui, model, &state, o);
+    assert(frame.activated_row == 91 && frame.activated_column == 10 && frame.selection_changed);
+    assert(state.selection_count == 1 && state.row == 91 && items[0].row == 91);
+    cui_focus(ui, first_cell);
+    key(ui, CUI_KEY_DOWN, CUI_MOD_SHIFT);
+    frame = scene(ui, model, &state, o);
+    assert(state.cursor_row == 92 && cui_focused(ui) == other_cell);
+    assert(!frame.selection_changed && state.selection_count == 1 && items[0].row == 91);
+
+    assert(cui_queue_accessibility_action(ui, other_cell, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){NULL, total, 0, 0}, &column,
+                                    1) == CUI_TABLE_OK);
+    rendered = 0;
+    frame = scene(ui, model, &state, o);
+    assert(!frame.activated_row && !frame.selection_changed && state.row == 91 &&
+           !state.cursor_row && !cui_focused(ui) && rendered == 0);
+    assert(frame.rows.begin == first - 1 && !frame.load_more);
+#ifndef CUI_TABLE_BASE_ONLY
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL, .x = 30, .y = 120, .dy = -1}));
+    frame = scene(ui, model, &state, o);
+    assert(state.scroll_y == (float)(first - 1) * 32 + 48 && frame.rows.begin == first &&
+           cui_event_consumed(ui, 0));
+#endif
+    assert(cui_table_bind_window_v1(model, (cui_table_row_window_v1){rows + 2, total, first + 2, 1},
+                                    &column, 1) == CUI_TABLE_OK);
+    scene(ui, model, &state, o);
+    cui_focus(ui, other_cell);
+    key(ui, CUI_KEY_ENTER, CUI_MOD_SHIFT);
+    frame = scene(ui, model, &state, o);
+    assert(frame.activated_row == 92 && !frame.selection_changed && items[0].row == 91);
+    assert(cui_table_bind_window_v1(model, window, &column, 1) == CUI_TABLE_OK);
+    frame = scene(ui, model, &state, o);
+    assert(!frame.selection_changed && cui_table_is_selected(&state, o, 91, 10));
+    assert(cui_table_bind(model, rows, 1, &column, 1) == CUI_TABLE_OK);
+    frame = scene(ui, model, &state, o);
+    assert(cui_table_rows(model) == 1 && frame.rows.begin == 0 && frame.load_more);
+    cui_destroy(ui);
+    cui_table_destroy(model);
+}
 static void events(void) {
     cui_table_model *m = cui_table_create(10);
     cui_table_row rows[] = {{1, {"One", 3}, false},
@@ -1214,6 +1325,7 @@ int main(void) {
     column_padding_configuration();
     models();
     row_anchors();
+    sparse_row_window();
     spans();
     columns_and_loading();
     events();

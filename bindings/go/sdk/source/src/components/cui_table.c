@@ -727,10 +727,18 @@ static cui_table_result cui_data_table_common(
                      t->muted);
         cui_end_box(ui);
     }
-    for (size_t r = rows.begin; r < rows.end && !o.loading; r++) {
+    for (size_t r = rows.begin; r < rows.end && !o.loading;) {
         cui_table_row rr;
-        if (!cui_table_get_row(m, r, &rr))
-            break;
+        if (!cui_table_get_row(m, r, &rr)) {
+            size_t next = cui_table_next_loaded_row_internal(m, r, rows.end);
+            cui_begin_box(ui, 0,
+                          (cui_box){.width = width,
+                                    .height = (float)(next - r) * row,
+                                    .background = t->muted_background});
+            cui_end_box(ui);
+            r = next;
+            continue;
+        }
         cui_id rid = cui_table_row_id(id, rr.key);
         cui_color background = o.striped && (r & 1) ? stripe : t->surface;
         cui_begin_box(ui, rid, (cui_box){.width = width, .height = row, .row = true});
@@ -780,6 +788,7 @@ static cui_table_result cui_data_table_common(
         cui_end_box(ui);
         cui_end_box(ui);
         cui_end_box(ui);
+        ++r;
     }
     cui_end_box(ui);
     if (original.scrollbars) {

@@ -25,7 +25,7 @@ typedef struct {
     size_t selection_calls, trace_length;
     char trace[128];
     bool observe_selection;
-    size_t sort_calls, renders;
+    size_t sort_calls, renders, first_row;
     bool render_started, remove_requested, consume_first;
     cui_draw_list draw;
 } fixture;
@@ -159,6 +159,8 @@ static void mode_requested(void *user, const cui_table_mode_request *event) {
 }
 static cui_str label(void *user, size_t row, cui_id column) {
     fixture *f = user;
+    assert(row >= f->first_row);
+    row -= f->first_row;
     assert(row < 2 && (column == COL_A || column == COL_B));
     f->render_started = true;
     f->renders++;
@@ -650,6 +652,41 @@ static void set_compare(set_fixture *a, set_fixture *b, cui_table_result ar, cui
     assert(a->f.state.selection_count == b->f.state.selection_count);
     assert(!memcmp(a->f.state.selection, b->f.state.selection,
                    a->f.state.selection_count * sizeof(cui_table_selection)));
+}
+static void sparse_set_events(unsigned mode) {
+    set_fixture s;
+    set_init(&s);
+    fixture *f = &s.f;
+    f->first_row = 84000;
+    f->state.scroll_y = (float)f->first_row * 32;
+    f->observe_actions = true;
+    const cui_id row = UINT64_C(9007199254740995);
+    f->rows[0].key = row;
+    cui_table_options o = options();
+    o.multiple_selection = true;
+    const cui_table_row_window_v1 window = {
+        .rows = f->rows, .logical_count = 100000, .first = f->first_row, .count = 2};
+    assert(cui_table_bind_window_v1(f->model, window, f->columns, 2) == CUI_TABLE_OK);
+    cui_table_set_event_result result = set_frame(&s, 2, false, true, 0, o, workspace(&s));
+    assert(result.preflight == CUI_TABLE_SET_PREFLIGHT_OK && result.events.valid);
+    cui_id cell = cui_table_cell_id(90, row, COL_A);
+    assert(cui_queue_accessibility_action(f->ui, cell, CUI_ACCESSIBILITY_ACTIVATE));
+    result = set_frame(&s, mode, false, true, 0, o, workspace(&s));
+    assert(result.events.selection_count == 1 && result.events.activation_count == 1 &&
+           result.events.control.activated_row == row && !strcmp(f->trace, "MA"));
+    assert(s.copied_after[0][0].row == row && s.copied_after[0][0].column == COL_A);
+    assert(f->activations[0].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY &&
+           f->activations[0].row == row && f->activations[0].column == COL_A);
+    set_frame(&s, 2, false, true, 0, o, workspace(&s));
+    assert(cui_queue_accessibility_action(f->ui, cui_table_cell_id(90, 2, COL_A),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_table_bind_window_v1(f->model, (cui_table_row_window_v1){NULL, 100000, 0, 0},
+                                    f->columns, 2) == CUI_TABLE_OK);
+    result = set_frame(&s, mode, false, true, 0, o, workspace(&s));
+    assert(result.preflight == CUI_TABLE_SET_PREFLIGHT_OK && !result.events.selection_count &&
+           !result.events.activation_count && !result.events.control.activated_row &&
+           f->state.row == row && f->trace_length == 2);
+    finish(f);
 }
 static void set_transitions(unsigned mode) {
     set_fixture a, b;
@@ -1847,6 +1884,7 @@ int main(void) {
         sorts(mode);
         selections(mode);
         set_transitions(mode);
+        sparse_set_events(mode);
         set_ranges_and_keys(mode);
         set_preflight(mode);
         column_changes(mode, false);

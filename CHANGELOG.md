@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Base and Styled C DataTable can bind a bounded borrowed row window at any
+  position in a known result set. Scrolling and semantic indices use the full
+  count. Unloaded positions keep their height and expose no selectable cells.
+
 - Retained C DataTable cells can mount a compact palette ColorPicker. Its
   preview and confirmation use the ordinary typed records. Row movement,
   clipping and palette replacement retire the session. Run the Appearance

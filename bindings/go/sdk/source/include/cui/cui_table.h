@@ -52,10 +52,25 @@ void cui_table_destroy(cui_table_model *);
  * Binding is transactional. Keys must be nonzero, unique within their dimension. */
 cui_table_error cui_table_bind(cui_table_model *, const cui_table_row *, size_t rows,
                                cui_table_column *, size_t columns);
+#define CUI_TABLE_WINDOW_ROW_LIMIT_V1 100000u
+typedef struct {
+    const cui_table_row *rows;
+    size_t logical_count, first, count;
+} cui_table_row_window_v1;
+/* Bind a borrowed window. count uses the model's capacity; logical_count
+ * determines scroll geometry. A zeroed row or an index outside the window
+ * represents unloaded data. Loaded keys are unique and stable within the
+ * result set. Row arrays, column arrays and strings follow cui_table_bind's
+ * borrowing rules. Rebind between submissions. Invalid binds leave the
+ * old model active. A dense bind restores the original behavior. */
+cui_table_error cui_table_bind_window_v1(cui_table_model *, cui_table_row_window_v1,
+                                         cui_table_column *, size_t columns);
+/* Number of logical rows, regardless of how many are loaded. */
 size_t cui_table_rows(const cui_table_model *);
 size_t cui_table_columns(const cui_table_model *);
 size_t cui_table_fixed_columns(const cui_table_model *);
 float cui_table_fixed_width(const cui_table_model *);
+/* The index is logical. Unloaded rows return false without writing out. */
 bool cui_table_get_row(const cui_table_model *, size_t, cui_table_row *);
 bool cui_table_get_column(const cui_table_model *, size_t, cui_table_column *);
 /* Copy physical content insets for an existing column between submissions.

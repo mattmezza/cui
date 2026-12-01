@@ -1240,6 +1240,10 @@ provider lacks the opt-in API. See `docs/GO_BUILDERS.md` and
 the app or builder. The query returns `None` when the provider lacks it.
 See `docs/RUST_BUILDERS.md` and
 `bindings/rust/examples/data_table_live.rs`.
+For a known logical count with a bounded borrowed window, immediate C can use
+`cui_table_bind_window_v1`. Fetch missing positions using the reported viewport.
+Only loaded rows expose actions and keyboard selection. See
+`docs/TABLE.md#show-a-bounded-window-of-remote-rows`.
 For paging, use `result.load_more` with an app-owned in-flight flag and keep
 the current rows interactive. See **Paged inbox** and the paging guide in
 `docs/TABLE.md`. Retained C owners configure the threshold with

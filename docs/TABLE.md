@@ -444,6 +444,79 @@ private-X11 inbox check shows how a custom cell can use `cui_hovered` with a
 stable row ID, while composition stays within the virtual viewport. See the
 [reproducible workload and timings](PERFORMANCE.md#native-datatable-inbox).
 
+### Show a bounded window of remote rows
+
+Use `cui_table_bind_window_v1` when you know the size of an ordered result
+set and can fetch ranges by position. The model's capacity bounds resident
+descriptors and key lookup. Its logical count, up to 100,000 rows, controls
+scrolling and the accessible grid size.
+
+The following immediate C example allocates room for 128 rows. It can show
+results around position 50,000 as soon as the application delivers that
+window. The row label supplies the default paint and accessible name for
+the single column.
+
+```c
+#include <cui/cui_table.h>
+
+typedef struct {
+    cui_table_model *model;
+    cui_table_column column;
+    cui_table_state state;
+} remote_inbox;
+
+bool remote_inbox_init(remote_inbox *inbox) {
+    *inbox = (remote_inbox){.model = cui_table_create(128),
+                           .column = {.key = 1, .label = {"Subject", 7}, .width = 280},
+                           .state = {.scroll_y = 50000 * 32.0f}};
+    return inbox->model != NULL;
+}
+
+cui_table_error remote_inbox_apply(remote_inbox *inbox, cui_context *ui,
+                                   const cui_table_row *rows, size_t count) {
+    const cui_table_row_window_v1 data = {
+        .rows = rows, .logical_count = 100000, .first = 50000, .count = count};
+    cui_table_error result = cui_table_bind_window_v1(inbox->model, data, &inbox->column, 1);
+    if (result == CUI_TABLE_OK)
+        cui_invalidate(ui);
+    return result;
+}
+
+cui_table_result remote_inbox_submit(remote_inbox *inbox, cui_context *ui,
+                                     const cui_theme *theme) {
+    cui_table_options options = cui_table_options_default();
+    options.width = 320;
+    options.height = 256;
+    options.row_height = 32;
+    options.accessible_name = cui_string("Remote inbox");
+    return cui_data_table(ui, cui_id_from(ui, "remote-inbox"), theme, inbox->model,
+                          &inbox->state, options, NULL, NULL, NULL);
+}
+```
+
+In an app, pass the response's logical count and starting position to the
+binder. Initially bind an empty window if the total is known. After each
+submission, check the half-open `result.rows.begin` and `result.rows.end`
+against the loaded range. Schedule missing ranges in the host, then apply
+the response between frames. Keep row and column arrays and strings alive
+until the next successful bind or destruction, and through their last draw
+list use. Call `cui_table_destroy` to release the model. Rebinding keeps the
+caller's scroll offset; a shorter result clamps during the next step.
+
+Represent a missing item within the window with a zeroed `cui_table_row`.
+Unloaded positions occupy the same vertical space as data rows and have no
+interactive or accessible row targets. Labels and render callbacks receive
+zero-based logical positions for loaded rows. Loaded rows keep their real
+keys, and applied selection survives eviction. Arrow and Page navigation
+operate on loaded enabled rows. A Shift selection spanning a hole or an
+evicted anchor leaves the applied selection intact. Use the scroll position
+or an app navigation control to reach an unloaded range. Near-end append
+`load_more` is for dense binds. A keyed row anchor requires a loaded row;
+retain the numeric scroll offset when the top position is unloaded.
+
+Direct Base and Styled C support this window. Retained C and language
+builders continue to use their dense snapshots and page-append APIs.
+
 ### Set padding on one DataTable column
 
 After binding the model, set physical content insets on a column key. The

@@ -53,10 +53,25 @@ void cui_table_destroy(cui_table_model *);
  * Binding is transactional. Keys must be nonzero, unique within their dimension. */
 cui_table_error cui_table_bind(cui_table_model *, const cui_table_row *, size_t rows,
                                cui_table_column *, size_t columns);
+#define CUI_TABLE_WINDOW_ROW_LIMIT_V1 100000u
+typedef struct {
+    const cui_table_row *rows;
+    size_t logical_count, first, count;
+} cui_table_row_window_v1;
+/* Bind a borrowed window. count uses the model's capacity; logical_count
+ * determines scroll geometry. A zeroed row or an index outside the window
+ * represents unloaded data. Loaded keys are unique and stable within the
+ * result set. Row arrays, column arrays and strings follow cui_table_bind's
+ * borrowing rules. Rebind between submissions. Invalid binds leave the
+ * old model active. A dense bind restores the original behavior. */
+cui_table_error cui_table_bind_window_v1(cui_table_model *, cui_table_row_window_v1,
+                                         cui_table_column *, size_t columns);
+/* Number of logical rows, regardless of how many are loaded. */
 size_t cui_table_rows(const cui_table_model *);
 size_t cui_table_columns(const cui_table_model *);
 size_t cui_table_fixed_columns(const cui_table_model *);
 float cui_table_fixed_width(const cui_table_model *);
+/* The index is logical. Unloaded rows return false without writing out. */
 bool cui_table_get_row(const cui_table_model *, size_t, cui_table_row *);
 bool cui_table_get_column(const cui_table_model *, size_t, cui_table_column *);
 /* Copy physical content insets for an existing column between submissions.
@@ -367,6 +382,9 @@ void cui_table_end(cui_context *);
 /* Bytes requested by cui_table_create, excluding allocator overhead. */
 size_t cui_table_model_allocation_size_internal(size_t capacity);
 
+/* Skip unloaded positions within a logical half-open interval. */
+size_t cui_table_next_loaded_row_internal(const cui_table_model *, size_t begin, size_t end);
+
 bool cui_table_column_padding_valid_internal(cui_border_edges);
 size_t cui_table_column_padding_allocation_size_internal(void);
 size_t cui_table_column_padding_bytes_internal(const cui_table_model *);
@@ -404,6 +422,8 @@ typedef struct {
 
 struct cui_table_model {
     size_t capacity, slots, count, columns, active;
+    size_t first_row, resident_rows;
+    bool windowed;
     const cui_table_row *rows;
     cui_table_column *cols;
     cui_table_padding_record *padding;
@@ -535,11 +555,13 @@ size_t cui_table_column_padding_allocation_size_internal(void) {
 size_t cui_table_column_padding_bytes_internal(const cui_table_model *m) {
     return m && m->padding ? cui_table_column_padding_allocation_size_internal() : 0;
 }
-cui_table_error cui_table_bind(cui_table_model *m, const cui_table_row *rows, size_t n,
-                               cui_table_column *cols, size_t nc) {
-    if (!m || (n && !rows) || !cols || !nc || nc > CUI_TABLE_COLUMN_LIMIT)
+static cui_table_error cui_table_bind_rows(cui_table_model *m, cui_table_row_window_v1 window,
+                                           cui_table_column *cols, size_t nc, bool windowed) {
+    if (!m || (window.count && !window.rows) || !cols || !nc || nc > CUI_TABLE_COLUMN_LIMIT ||
+        window.first > window.logical_count || window.count > window.logical_count - window.first)
         return CUI_TABLE_INVALID;
-    if (n > m->capacity)
+    if (window.count > m->capacity ||
+        (windowed && window.logical_count > CUI_TABLE_WINDOW_ROW_LIMIT_V1))
         return CUI_TABLE_CAPACITY;
     bool unpinned = false;
     for (size_t c = 0; c < nc; c++) {
@@ -559,25 +581,39 @@ cui_table_error cui_table_bind(cui_table_model *m, const cui_table_row *rows, si
     }
     size_t b = 1 - m->active;
     memset(m->keys[b], 0, m->slots * sizeof(cui_id));
-    for (size_t r = 0; r < n; r++) {
-        if (!rows[r].key || (rows[r].label.length && !rows[r].label.data))
+    for (size_t r = 0; r < window.count; r++) {
+        const cui_table_row *row = &window.rows[r];
+        if (windowed && !row->key && !row->label.length && !row->label.data && !row->disabled)
+            continue;
+        if (!row->key || (row->label.length && !row->label.data))
             return CUI_TABLE_INVALID;
-        size_t slot = (size_t)mix(rows[r].key) & (m->slots - 1);
+        size_t slot = (size_t)mix(row->key) & (m->slots - 1);
         while (m->keys[b][slot]) {
-            if (m->keys[b][slot] == rows[r].key)
+            if (m->keys[b][slot] == row->key)
                 return CUI_TABLE_DUPLICATE_KEY;
             slot = (slot + 1) & (m->slots - 1);
         }
-        m->keys[b][slot] = rows[r].key;
-        m->indices[b][slot] = r;
+        m->keys[b][slot] = row->key;
+        m->indices[b][slot] = window.first + r;
     }
     remap_column_padding(m, cols, nc);
     m->active = b;
-    m->rows = rows;
-    m->count = n;
+    m->rows = window.rows;
+    m->count = window.logical_count;
+    m->first_row = window.first;
+    m->resident_rows = window.count;
+    m->windowed = windowed;
     m->cols = cols;
     m->columns = nc;
     return CUI_TABLE_OK;
+}
+cui_table_error cui_table_bind(cui_table_model *m, const cui_table_row *rows, size_t n,
+                               cui_table_column *cols, size_t nc) {
+    return cui_table_bind_rows(m, (cui_table_row_window_v1){rows, n, 0, n}, cols, nc, false);
+}
+cui_table_error cui_table_bind_window_v1(cui_table_model *m, cui_table_row_window_v1 window,
+                                         cui_table_column *cols, size_t nc) {
+    return cui_table_bind_rows(m, window, cols, nc, true);
 }
 size_t cui_table_rows(const cui_table_model *m) {
     return m ? m->count : 0;
@@ -600,10 +636,27 @@ float cui_table_fixed_width(const cui_table_model *m) {
         width += m->cols[c].width;
     return width;
 }
+static const cui_table_row *cui_table_row_at(const cui_table_model *m, size_t index) {
+    if (index < m->first_row || index - m->first_row >= m->resident_rows)
+        return NULL;
+    const cui_table_row *row = &m->rows[index - m->first_row];
+    return row->key ? row : NULL;
+}
+size_t cui_table_next_loaded_row_internal(const cui_table_model *m, size_t begin, size_t end) {
+    size_t first = begin < m->first_row ? m->first_row : begin;
+    size_t limit = m->first_row + m->resident_rows;
+    if (end < limit)
+        limit = end;
+    for (size_t r = first; r < limit; r++)
+        if (cui_table_row_at(m, r))
+            return r;
+    return end;
+}
 bool cui_table_get_row(const cui_table_model *m, size_t r, cui_table_row *out) {
-    if (!m || !out || r >= m->count)
+    const cui_table_row *row = m && out ? cui_table_row_at(m, r) : NULL;
+    if (!row)
         return false;
-    *out = m->rows[r];
+    *out = *row;
     return true;
 }
 bool cui_table_get_column(const cui_table_model *m, size_t c, cui_table_column *out) {
@@ -855,8 +908,10 @@ cui_table_row_anchor cui_table_capture_row_anchor(const cui_table_model *m, floa
     float row = row_height(o);
     cui_table_view view = cui_table_viewport(m, scroll, height(o), row, 0);
     size_t index = view.begin < m->count ? view.begin : m->count - 1;
-    return (cui_table_row_anchor){m->rows[index].key, index,
-                                  fmaxf(0, view.scroll - (float)index * row)};
+    const cui_table_row *entry = cui_table_row_at(m, index);
+    if (!entry)
+        return (cui_table_row_anchor){0};
+    return (cui_table_row_anchor){entry->key, index, fmaxf(0, view.scroll - (float)index * row)};
 }
 float cui_table_restore_row_anchor(const cui_table_model *m, cui_table_row_anchor anchor,
                                    cui_table_options o) {
@@ -945,13 +1000,14 @@ static cui_table_error select(cui_table_model *m, cui_table_state *s, cui_table_
         return CUI_TABLE_OK;
     }
     size_t anchor_index = 0;
-    bool valid_anchor = column(m, s->anchor_column) != SIZE_MAX &&
-                        (o.selection_mode == CUI_TABLE_SELECT_COLUMN ||
-                         cui_table_row_index(m, s->anchor_row, &anchor_index));
+    const bool anchor_row_available = o.selection_mode == CUI_TABLE_SELECT_COLUMN ||
+                                      cui_table_row_index(m, s->anchor_row, &anchor_index);
+    if (m->windowed && (mods & CUI_MOD_SHIFT) && s->anchor_row && !anchor_row_available)
+        return CUI_TABLE_OK;
+    bool valid_anchor = column(m, s->anchor_column) != SIZE_MAX && anchor_row_available;
     if ((mods & CUI_MOD_SHIFT) && valid_anchor) {
-        size_t r = 0, ar = 0, c = column(m, col), ac = column(m, s->anchor_column);
-        if (o.selection_mode != CUI_TABLE_SELECT_COLUMN &&
-            (!cui_table_row_index(m, row, &r) || !cui_table_row_index(m, s->anchor_row, &ar)))
+        size_t r = 0, ar = anchor_index, c = column(m, col), ac = column(m, s->anchor_column);
+        if (o.selection_mode != CUI_TABLE_SELECT_COLUMN && !cui_table_row_index(m, row, &r))
             return CUI_TABLE_INVALID;
         if (o.selection_mode == CUI_TABLE_SELECT_ROW)
             c = ac = 0;
@@ -959,26 +1015,32 @@ static cui_table_error select(cui_table_model *m, cui_table_state *s, cui_table_
             return CUI_TABLE_INVALID;
         size_t r0 = r < ar ? r : ar, r1 = r > ar ? r : ar, c0 = c < ac ? c : ac,
                c1 = c > ac ? c : ac, needed = 0;
-        for (size_t ri = r0; ri <= r1; ri++)
+        for (size_t ri = r0; ri <= r1; ri++) {
+            const cui_table_row *entry = cui_table_row_at(m, ri);
+            if (o.selection_mode != CUI_TABLE_SELECT_COLUMN && !entry)
+                return CUI_TABLE_OK;
             for (size_t ci = c0; ci <= c1; ci++) {
-                if ((o.selection_mode != CUI_TABLE_SELECT_COLUMN && m->rows[ri].disabled) ||
+                if ((o.selection_mode != CUI_TABLE_SELECT_COLUMN && entry->disabled) ||
                     (o.selection_mode != CUI_TABLE_SELECT_ROW &&
                      (m->cols[ci].disabled || m->cols[ci].nonselectable)))
                     continue;
                 if (++needed > s->selection_capacity)
                     return CUI_TABLE_CAPACITY;
             }
+        }
         s->selection_count = 0;
-        for (size_t ri = r0; ri <= r1; ri++)
+        for (size_t ri = r0; ri <= r1; ri++) {
+            const cui_table_row *entry = cui_table_row_at(m, ri);
             for (size_t ci = c0; ci <= c1; ci++) {
-                if ((o.selection_mode != CUI_TABLE_SELECT_COLUMN && m->rows[ri].disabled) ||
+                if ((o.selection_mode != CUI_TABLE_SELECT_COLUMN && entry->disabled) ||
                     (o.selection_mode != CUI_TABLE_SELECT_ROW &&
                      (m->cols[ci].disabled || m->cols[ci].nonselectable)))
                     continue;
                 s->selection[s->selection_count++] = (cui_table_selection){
-                    o.selection_mode == CUI_TABLE_SELECT_COLUMN ? 0 : m->rows[ri].key,
+                    o.selection_mode == CUI_TABLE_SELECT_COLUMN ? 0 : entry->key,
                     o.selection_mode == CUI_TABLE_SELECT_ROW ? 0 : m->cols[ci].key};
             }
+        }
     } else if (mods & (CUI_MOD_CTRL | CUI_MOD_META)) {
         size_t found = SIZE_MAX;
         for (size_t i = 0; i < s->selection_count; i++)
@@ -1116,30 +1178,30 @@ static void apply_selection(cui_table_model *m, cui_table_state *s, cui_table_op
     cui_table_notify_selection(observer, previous, (cui_table_selection){s->row, s->column},
                                o.selection_mode, metadata, s);
 }
-static size_t enabled_row(const cui_table_model *m, size_t start, int direction, bool loop) {
-    if (!m->count)
-        return SIZE_MAX;
-    size_t p = start;
-    for (size_t i = 0; i < m->count; i++) {
-        if (direction < 0) {
-            if (!p) {
-                if (!loop)
-                    return SIZE_MAX;
-                p = m->count;
-            }
-            --p;
-        } else {
-            if (p + 1 >= m->count) {
-                if (!loop)
-                    return SIZE_MAX;
-                p = 0;
-            } else
-                ++p;
-        }
-        if (!m->rows[p].disabled)
-            return p;
+static bool row_enabled(const cui_table_model *m, size_t index) {
+    const cui_table_row *row = cui_table_row_at(m, index);
+    return row && !row->disabled;
+}
+static size_t table_edge_row(const cui_table_model *m, size_t first, size_t end, bool reverse) {
+    if (first < m->first_row)
+        first = m->first_row;
+    if (end > m->first_row + m->resident_rows)
+        end = m->first_row + m->resident_rows;
+    while (first < end) {
+        size_t index = reverse ? --end : first++;
+        if (row_enabled(m, index))
+            return index;
     }
     return SIZE_MAX;
+}
+static size_t enabled_row(const cui_table_model *m, size_t start, int direction, bool loop) {
+    const bool reverse = direction < 0;
+    const size_t split = reverse ? start : start + 1;
+    size_t next =
+        reverse ? table_edge_row(m, 0, split, true) : table_edge_row(m, split, m->count, false);
+    if (next != SIZE_MAX || !loop)
+        return next;
+    return reverse ? table_edge_row(m, split, m->count, true) : table_edge_row(m, 0, split, false);
 }
 static size_t enabled_col(const cui_table_model *m, size_t start, int direction, bool loop) {
     size_t p = start;
@@ -1349,22 +1411,25 @@ static bool row_header_event(cui_context *ui, cui_id id, cui_table_model *m, cui
     if (!o.row_header)
         return false;
     cui_table_view view = cui_table_viewport(m, s->scroll_y, height(o), row_height(o), o.overscan);
-    size_t r = SIZE_MAX;
-    for (size_t p = view.begin; p < view.end; p++)
-        if (target == cui_table_row_header_id(id, m->rows[p].key)) {
-            r = p;
+    const cui_table_row *entry = NULL;
+    for (size_t p = cui_table_next_loaded_row_internal(m, view.begin, view.end); p < view.end;
+         p = cui_table_next_loaded_row_internal(m, p + 1, view.end)) {
+        const cui_table_row *row = cui_table_row_at(m, p);
+        if (target == cui_table_row_header_id(id, row->key)) {
+            entry = row;
             break;
         }
-    if (r == SIZE_MAX)
+    }
+    if (!entry)
         return false;
-    if (m->rows[r].disabled)
+    if (entry->disabled)
         return true;
     const bool accessibility = event->type == CUI_EVENT_ACCESSIBILITY_ACTION;
     const bool focus_action =
         accessibility && event->accessibility_action == CUI_ACCESSIBILITY_FOCUS;
     if (!accessibility || focus_action) {
         if (*previous != target || focus_action)
-            s->cursor_row = m->rows[r].key;
+            s->cursor_row = entry->key;
         *previous = target;
     }
     if (focus_action) {
@@ -1374,7 +1439,7 @@ static bool row_header_event(cui_context *ui, cui_id id, cui_table_model *m, cui
     }
     if (event->type == CUI_EVENT_POINTER_DOWN && event->pointer_button == CUI_POINTER_SECONDARY) {
         out->context_requested = true;
-        out->context_row = m->rows[r].key;
+        out->context_row = entry->key;
         out->context_column = 0;
         cui_table_notify_context(input_observer, CUI_TABLE_CONTEXT_ROW_HEADER, out->context_row, 0);
     }
@@ -1382,7 +1447,7 @@ static bool row_header_event(cui_context *ui, cui_id id, cui_table_model *m, cui
     row_options.selection_mode = CUI_TABLE_SELECT_ROW;
     unsigned mods = o.selection_mode == CUI_TABLE_SELECT_ROW ? event->modifiers : 0;
     if (activation == target) {
-        cui_id row = accessibility ? m->rows[r].key : s->cursor_row;
+        cui_id row = accessibility ? entry->key : s->cursor_row;
         cui_table_activation change = {0};
         bool notify = cui_table_prepare_activation(input_observer, CUI_TABLE_ACTION_ROW_HEADER, row,
                                                    0, &change);
@@ -1408,17 +1473,10 @@ static bool row_header_event(cui_context *ui, cui_id id, cui_table_model *m, cui
         size_t next = SIZE_MAX;
         if (event->key == CUI_KEY_UP || event->key == CUI_KEY_DOWN)
             next = enabled_row(m, current, event->key == CUI_KEY_UP ? -1 : 1, o.loop_selection);
-        else if (event->key == CUI_KEY_HOME || event->key == CUI_KEY_END) {
-            for (size_t p = 0; p < m->count; p++) {
-                size_t candidate = event->key == CUI_KEY_HOME ? p : m->count - 1 - p;
-                if (!m->rows[candidate].disabled) {
-                    next = candidate;
-                    break;
-                }
-            }
-        }
+        else if (event->key == CUI_KEY_HOME || event->key == CUI_KEY_END)
+            next = table_edge_row(m, 0, m->count, event->key == CUI_KEY_END);
         if (next != SIZE_MAX) {
-            s->cursor_row = m->rows[next].key;
+            s->cursor_row = cui_table_row_at(m, next)->key;
             if (!o.manual_selection && !o.row_selection_disabled) {
                 cui_table_mode_request request = {0};
                 bool notify_mode =
@@ -1535,13 +1593,14 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
     uint64_t oldhash = o.multiple_selection ? selection_hash(s) : 0;
     cui_id oldrow = s->row, oldcol = s->column;
     size_t r = 0, c = column(m, s->cursor_column);
-    if (!cui_table_row_index(m, s->cursor_row, &r) || m->rows[r].disabled) {
-        s->cursor_row = 0;
-        for (r = 0; r < m->count; r++)
-            if (!m->rows[r].disabled) {
-                s->cursor_row = m->rows[r].key;
-                break;
-            }
+    if (!cui_table_row_index(m, s->cursor_row, &r) || !row_enabled(m, r)) {
+        if (m->windowed) {
+            cui_table_view view = cui_table_viewport(m, s->scroll_y, height(o), row_height(o), 0);
+            r = table_edge_row(m, view.begin, view.end, false);
+        } else {
+            r = table_edge_row(m, 0, m->count, false);
+        }
+        s->cursor_row = r == SIZE_MAX ? 0 : cui_table_row_at(m, r)->key;
     }
     if (c == SIZE_MAX || m->cols[c].disabled) {
         s->cursor_column = 0;
@@ -1644,7 +1703,7 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                              &reveal, &out, observer, &input_observer))
             continue;
         bool header = false, hit = false;
-        size_t hc = SIZE_MAX, hr = SIZE_MAX;
+        size_t hc = SIZE_MAX;
         for (size_t p = 0; p < m->columns; p++) {
             if (target == cui_table_resize_id(id, m->cols[p].key)) {
                 if (ev[e].type == CUI_EVENT_POINTER_DOWN &&
@@ -1666,28 +1725,31 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                 break;
             }
         }
+        const cui_table_row *hit_row = NULL;
         if (!hit) {
             cui_table_view view =
                 cui_table_viewport(m, s->scroll_y, height(o), row_height(o), o.overscan);
-            for (size_t p = view.begin; p < view.end && !hit; p++)
+            for (size_t p = cui_table_next_loaded_row_internal(m, view.begin, view.end);
+                 p < view.end && !hit; p = cui_table_next_loaded_row_internal(m, p + 1, view.end)) {
+                const cui_table_row *row = cui_table_row_at(m, p);
                 for (size_t q = 0; q < m->columns; q++)
-                    if (target == cui_table_cell_id(id, m->rows[p].key, m->cols[q].key)) {
+                    if (target == cui_table_cell_id(id, row->key, m->cols[q].key)) {
                         hit = true;
-                        hr = p;
+                        hit_row = row;
                         hc = q;
                         break;
                     }
+            }
         }
         if (hit && hc < m->columns && !m->cols[hc].disabled) {
             if (accessibility && (!column_mounted(m, s, o, hc) ||
                                   (header && !focus_action && !header_activatable(m, o, hc))))
                 continue;
             if (ev[e].type == CUI_EVENT_POINTER_DOWN &&
-                ev[e].pointer_button == CUI_POINTER_SECONDARY &&
-                (header || !m->rows[hr].disabled)) {
+                ev[e].pointer_button == CUI_POINTER_SECONDARY && (header || !hit_row->disabled)) {
                 out.context_requested = true;
                 out.context_column = m->cols[hc].key;
-                out.context_row = header ? 0 : m->rows[hr].key;
+                out.context_row = header ? 0 : hit_row->key;
                 cui_table_notify_context(&input_observer,
                                          header ? CUI_TABLE_CONTEXT_COLUMN_HEADER
                                                 : CUI_TABLE_CONTEXT_CELL,
@@ -1775,10 +1837,10 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                     out.columns_changed |=
                         cui_table_move_observed(m, m->cols[hc].key, dest, &input_observer);
                 }
-            } else if (!m->rows[hr].disabled) {
+            } else if (!hit_row->disabled) {
                 if (!accessibility || focus_action) {
                     if (previous != target || focus_action) {
-                        s->cursor_row = m->rows[hr].key;
+                        s->cursor_row = hit_row->key;
                         s->cursor_column = m->cols[hc].key;
                     }
                     previous = target;
@@ -1789,7 +1851,7 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                     continue;
                 }
                 if (activation == target) {
-                    cui_id row = accessibility ? m->rows[hr].key : s->cursor_row;
+                    cui_id row = accessibility ? hit_row->key : s->cursor_row;
                     cui_id col = accessibility ? m->cols[hc].key : s->cursor_column;
                     cui_table_activation change = {0};
                     bool notify = cui_table_prepare_activation(
@@ -1803,7 +1865,8 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                         cui_table_notify_activation(&input_observer, &change);
                 }
                 if (ev[e].type == CUI_EVENT_KEY_DOWN) {
-                    cui_table_row_index(m, s->cursor_row, &r);
+                    if (!cui_table_row_index(m, s->cursor_row, &r))
+                        continue;
                     c = column(m, s->cursor_column);
                     size_t nr = r, nc = c;
                     if (ev[e].key == CUI_KEY_UP || ev[e].key == CUI_KEY_DOWN) {
@@ -1818,7 +1881,7 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                         nr = ev[e].key == CUI_KEY_PAGEUP
                                  ? (r > page ? r - page : 0)
                                  : (page > m->count - 1 - r ? m->count - 1 : r + page);
-                        if (m->rows[nr].disabled) {
+                        if (!row_enabled(m, nr)) {
                             size_t n =
                                 enabled_row(m, nr, ev[e].key == CUI_KEY_PAGEUP ? -1 : 1, false);
                             if (n == SIZE_MAX)
@@ -1833,22 +1896,24 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                             nc = n;
                     }
                     if (ev[e].key == CUI_KEY_HOME || ev[e].key == CUI_KEY_END) {
-                        bool by_column = o.selection_mode != CUI_TABLE_SELECT_ROW;
-                        size_t length = by_column ? m->columns : m->count;
-                        for (size_t p = 0; p < length; p++) {
-                            size_t n = ev[e].key == CUI_KEY_HOME ? p : length - 1 - p;
-                            if (by_column ? !m->cols[n].disabled : !m->rows[n].disabled) {
-                                if (by_column)
+                        bool reverse = ev[e].key == CUI_KEY_END;
+                        if (o.selection_mode == CUI_TABLE_SELECT_ROW) {
+                            size_t n = table_edge_row(m, 0, m->count, reverse);
+                            if (n != SIZE_MAX)
+                                nr = n;
+                        } else {
+                            for (size_t p = 0; p < m->columns; p++) {
+                                size_t n = reverse ? m->columns - 1 - p : p;
+                                if (!m->cols[n].disabled) {
                                     nc = n;
-                                else
-                                    nr = n;
-                                break;
+                                    break;
+                                }
                             }
                         }
                     }
                     if (nr != r || nc != c) {
                         reveal = CUI_TABLE_REVEAL_ROW_AND_COLUMN;
-                        s->cursor_row = m->rows[nr].key;
+                        s->cursor_row = cui_table_row_at(m, nr)->key;
                         s->cursor_column = m->cols[nc].key;
                         if (!o.manual_selection)
                             apply_selection(m, s, o, s->cursor_row, s->cursor_column,
@@ -1923,7 +1988,7 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
     out.visible_columns_changed = !s->viewport_initialized ||
                                   s->column_begin != out.columns.begin ||
                                   s->column_end != out.columns.end;
-    bool near = m->count - out.rows.end <= o.load_more_threshold;
+    bool near = !m->windowed && m->count - out.rows.end <= o.load_more_threshold;
     if (!near || s->previous_row_count != m->count || !o.load_more)
         s->load_pending = false;
     out.load_more = o.load_more && !o.disabled && !o.loading && near && !s->load_pending;
@@ -2007,7 +2072,7 @@ static cui_table_set_preflight cui_table_set_preflight_check(
         !cui_table_memory(s->selection, s->selection_capacity, sizeof(*s->selection),
                           _Alignof(cui_table_selection), &owned[1]) ||
         !cui_table_memory(m, 1, sizeof(*m), _Alignof(cui_table_model), &owned[2]) ||
-        !cui_table_memory(m->rows, m->count, sizeof(*m->rows), _Alignof(cui_table_row),
+        !cui_table_memory(m->rows, m->resident_rows, sizeof(*m->rows), _Alignof(cui_table_row),
                           &owned[3]) ||
         !cui_table_memory(m->cols, m->columns, sizeof(*m->cols), _Alignof(cui_table_column),
                           &owned[4]))
@@ -2157,25 +2222,27 @@ void cui_table_submit_body_root(cui_context *ui, cui_id id, cui_table_model *m, 
 void cui_table_submit_row_internal(cui_context *ui, cui_id id, cui_table_model *m,
                                    cui_table_state *s, cui_table_options o, size_t r,
                                    unsigned row_offset) {
-    o = view_options(m, o);
-    if (!ui || !m || !s || r >= m->count)
+    if (!ui || !m || !s)
+        return;
+    const cui_table_row *entry = cui_table_row_at(m, r);
+    if (!entry)
         return;
     cui_id body = cui_table_body_id(id);
-    cui_id rid = cui_table_row_id(id, m->rows[r].key);
-    bool disabled = o.disabled || o.loading || m->rows[r].disabled;
-    cui_interact(ui, rid, CUI_ROLE_ROW, m->rows[r].label, disabled, false, (float)r);
+    cui_id rid = cui_table_row_id(id, entry->key);
+    bool disabled = o.disabled || o.loading || entry->disabled;
+    cui_interact(ui, rid, CUI_ROLE_ROW, entry->label, disabled, false, (float)r);
     cui_set_tab_stop(ui, rid, false);
     cui_set_semantic_details(
         ui, rid,
         (cui_semantic_details){.parent = body,
                                .row_index = (unsigned)r + 1 + row_offset,
                                .selected = o.selection_mode == CUI_TABLE_SELECT_ROW &&
-                                           cui_table_is_selected(s, o, m->rows[r].key, 0)});
+                                           cui_table_is_selected(s, o, entry->key, 0)});
     if (o.row_header) {
-        cui_id header = cui_table_row_header_id(id, m->rows[r].key);
+        cui_id header = cui_table_row_header_id(id, entry->key);
         cui_interact(ui, header, CUI_ROLE_ROWHEADER,
-                     m->rows[r].label.length ? m->rows[r].label : cui_string("Select row"),
-                     disabled, false, (float)r + 1);
+                     entry->label.length ? entry->label : cui_string("Select row"), disabled, false,
+                     (float)r + 1);
         cui_set_tab_stop(ui, header, false);
         cui_set_semantic_details(
             ui, header,
@@ -2185,7 +2252,7 @@ void cui_table_submit_row_internal(cui_context *ui, cui_id id, cui_table_model *
                                    .column_index = row_offset ? 1 : 0,
                                    .row_index = (unsigned)r + 1 + row_offset,
                                    .selected = o.selection_mode == CUI_TABLE_SELECT_ROW &&
-                                               cui_table_is_selected(s, o, m->rows[r].key, 0)});
+                                               cui_table_is_selected(s, o, entry->key, 0)});
     }
 }
 void cui_table_submit_row(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
@@ -2195,18 +2262,19 @@ void cui_table_submit_row(cui_context *ui, cui_id id, cui_table_model *m, cui_ta
 void cui_table_submit_cell_internal(cui_context *ui, cui_id id, cui_table_model *m,
                                     cui_table_state *s, cui_table_options o, size_t r, size_t c,
                                     cui_table_label_fn label, void *data, unsigned row_offset) {
-    o = view_options(m, o);
-    if (!ui || !m || !s || r >= m->count || c >= m->columns)
+    if (!ui || !m || !s || c >= m->columns)
         return;
-    cui_id rid = cui_table_row_id(id, m->rows[r].key);
-    cui_id cid = cui_table_cell_id(id, m->rows[r].key, m->cols[c].key);
+    const cui_table_row *entry = cui_table_row_at(m, r);
+    if (!entry)
+        return;
+    cui_id rid = cui_table_row_id(id, entry->key);
+    cui_id cid = cui_table_cell_id(id, entry->key, m->cols[c].key);
     bool selected = selection_allowed(m, o, m->cols[c].key) &&
-                    cui_table_is_selected(s, o, m->rows[r].key, m->cols[c].key);
-    bool disabled = o.disabled || o.loading || m->rows[r].disabled || m->cols[c].disabled;
-    cui_interact(ui, cid, CUI_ROLE_GRIDCELL,
-                 label ? label(data, r, m->cols[c].key) : m->rows[r].label, disabled, false, 0);
-    cui_set_tab_stop(ui, cid,
-                     s->cursor_row == m->rows[r].key && s->cursor_column == m->cols[c].key);
+                    cui_table_is_selected(s, o, entry->key, m->cols[c].key);
+    bool disabled = o.disabled || o.loading || entry->disabled || m->cols[c].disabled;
+    cui_interact(ui, cid, CUI_ROLE_GRIDCELL, label ? label(data, r, m->cols[c].key) : entry->label,
+                 disabled, false, 0);
+    cui_set_tab_stop(ui, cid, s->cursor_row == entry->key && s->cursor_column == m->cols[c].key);
     cui_set_semantic_details(
         ui, cid,
         (cui_semantic_details){.parent = rid,
@@ -2240,7 +2308,8 @@ void cui_table_submit_body(cui_context *ui, cui_id id, cui_table_model *m, cui_t
     cui_table_view rows = cui_table_viewport(m, s->scroll_y, height(o), row_height(o), o.overscan),
                    cols = cui_table_column_viewport(m, s->scroll_x, viewport_width(o),
                                                     o.column_overscan);
-    for (size_t r = rows.begin; r < rows.end; r++) {
+    for (size_t r = cui_table_next_loaded_row_internal(m, rows.begin, rows.end); r < rows.end;
+         r = cui_table_next_loaded_row_internal(m, r + 1, rows.end)) {
         cui_table_submit_row(ui, id, m, s, o, r);
         for (size_t c = 0; c < cui_table_fixed_columns(m); c++)
             cui_table_submit_cell(ui, id, m, s, o, r, c, label, data);
@@ -2372,6 +2441,9 @@ bool cui_table_span_width(const float *widths, size_t count, size_t start, size_
 
 /* Bytes requested by cui_table_create, excluding allocator overhead. */
 size_t cui_table_model_allocation_size_internal(size_t capacity);
+
+/* Skip unloaded positions within a logical half-open interval. */
+size_t cui_table_next_loaded_row_internal(const cui_table_model *, size_t begin, size_t end);
 
 bool cui_table_column_padding_valid_internal(cui_border_edges);
 size_t cui_table_column_padding_allocation_size_internal(void);
@@ -3126,10 +3198,18 @@ static cui_table_result cui_data_table_common(
                      t->muted);
         cui_end_box(ui);
     }
-    for (size_t r = rows.begin; r < rows.end && !o.loading; r++) {
+    for (size_t r = rows.begin; r < rows.end && !o.loading;) {
         cui_table_row rr;
-        if (!cui_table_get_row(m, r, &rr))
-            break;
+        if (!cui_table_get_row(m, r, &rr)) {
+            size_t next = cui_table_next_loaded_row_internal(m, r, rows.end);
+            cui_begin_box(ui, 0,
+                          (cui_box){.width = width,
+                                    .height = (float)(next - r) * row,
+                                    .background = t->muted_background});
+            cui_end_box(ui);
+            r = next;
+            continue;
+        }
         cui_id rid = cui_table_row_id(id, rr.key);
         cui_color background = o.striped && (r & 1) ? stripe : t->surface;
         cui_begin_box(ui, rid, (cui_box){.width = width, .height = row, .row = true});
@@ -3179,6 +3259,7 @@ static cui_table_result cui_data_table_common(
         cui_end_box(ui);
         cui_end_box(ui);
         cui_end_box(ui);
+        ++r;
     }
     cui_end_box(ui);
     if (original.scrollbars) {

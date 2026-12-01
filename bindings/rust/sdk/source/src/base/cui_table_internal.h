@@ -8,6 +8,9 @@
 /* Bytes requested by cui_table_create, excluding allocator overhead. */
 size_t cui_table_model_allocation_size_internal(size_t capacity);
 
+/* Skip unloaded positions within a logical half-open interval. */
+size_t cui_table_next_loaded_row_internal(const cui_table_model *, size_t begin, size_t end);
+
 bool cui_table_column_padding_valid_internal(cui_border_edges);
 size_t cui_table_column_padding_allocation_size_internal(void);
 size_t cui_table_column_padding_bytes_internal(const cui_table_model *);

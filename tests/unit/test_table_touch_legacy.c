@@ -3,6 +3,10 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+cui_table_model *dialog_frozen_cui_table_create(size_t);
+void dialog_frozen_cui_table_destroy(cui_table_model *);
+cui_table_error dialog_frozen_cui_table_bind(cui_table_model *, const cui_table_row *, size_t,
+                                             cui_table_column *, size_t);
 cui_table_event_result dialog_frozen_cui_table_reduce_events(cui_context *, cui_id,
                                                              cui_table_model *, cui_table_state *,
                                                              cui_table_options,
@@ -56,10 +60,11 @@ static void move(void *user, const cui_table_column_move_change *e) {
     d->trace[d->count].after = (double)e->index;
     d->trace[d->count++].event = e->event;
 }
-static void init(retained_driver *d) {
+static void init(retained_driver *d, bool frozen) {
     *d = (retained_driver){0};
     d->ui = cui_create((cui_config){.width = 300, .height = 200});
-    d->model = cui_table_create(1);
+    /* Each reducer owns a model with its respective private layout. */
+    d->model = frozen ? dialog_frozen_cui_table_create(1) : cui_table_create(1);
     assert(d->ui && d->model);
     for (size_t i = 0; i < 2; ++i) {
         d->columns[i] = cui_table_column_default(i + 1, cui_string("Column"));
@@ -68,7 +73,9 @@ static void init(retained_driver *d) {
         d->columns[i].maximum = 300;
         d->columns[i].resizable = d->columns[i].movable = true;
     }
-    assert(cui_table_bind(d->model, NULL, 0, d->columns, 2) == CUI_TABLE_OK);
+    cui_table_error result = frozen ? dialog_frozen_cui_table_bind(d->model, NULL, 0, d->columns, 2)
+                                    : cui_table_bind(d->model, NULL, 0, d->columns, 2);
+    assert(result == CUI_TABLE_OK);
 }
 static void frame(retained_driver *d, bool frozen, bool consumed, unsigned blocked) {
     assert(cui_begin_frame(d->ui, 300, 200, .016f));
@@ -228,8 +235,8 @@ static void queue(retained_driver *d, cui_id id, cui_event_type type, cui_key ke
 }
 int main(void) {
     retained_driver a, b;
-    init(&a);
-    init(&b);
+    init(&a, false);
+    init(&b, true);
     frame(&a, false, false, 0);
     frame(&b, true, false, 0);
     compare(&a, &b);
@@ -268,7 +275,7 @@ int main(void) {
     }
     assert(a.count > 0);
     cui_table_destroy(a.model);
-    cui_table_destroy(b.model);
+    dialog_frozen_cui_table_destroy(b.model);
     cui_destroy(a.ui);
     cui_destroy(b.ui);
     return 0;

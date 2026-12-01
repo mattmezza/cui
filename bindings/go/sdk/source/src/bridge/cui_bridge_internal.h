@@ -375,7 +375,7 @@ struct cui_bridge_app {
     bridge_data_table_owned *staged_table_load_more;                /* Only during a step. */
     const struct bridge_data_table_live_cell *data_table_live_cell; /* During child submission. */
     size_t data_table_capacity_bytes; /* Committed opt-in matrices and grouped headings. */
-    cui_id dialog_focus_restore;
+    cui_id removed_focus_scope, removed_focus_trigger;
     double presentation_wake_seconds;
     bool popover_anchor_requested, bounded_choice_open;
     bool static_table_cell, static_table_cell_resized, scrollable_moved;

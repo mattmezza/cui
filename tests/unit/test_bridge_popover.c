@@ -224,7 +224,7 @@ static void test_options(void) {
     cui_bridge_destroy(app);
 }
 
-static void test_remove_open_popover(void) {
+static void test_remove_open_popover(bool click_outside) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
                                   .width = 640,
@@ -236,6 +236,7 @@ static void test_remove_open_popover(void) {
     cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Account");
     cui_bridge_node popup = make_node(app, root, CUI_BRIDGE_POPOVER, "Account actions");
     cui_bridge_node action = make_node(app, popup, CUI_BRIDGE_BUTTON, "Profile");
+    cui_bridge_node other = make_node(app, root, CUI_BRIDGE_BUTTON, "Other tools");
     cui_bridge_popover_config_v1 config = {.flags = CUI_BRIDGE_POPOVER_FOCUS_CONTENT_V1};
     assert(cui_bridge_popover_configure_v1(app, popup, sizeof config, &config) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_anchor(app, popup, trigger) == CUI_BRIDGE_OK);
@@ -247,8 +248,13 @@ static void test_remove_open_popover(void) {
     assert(take_event(app, action, CUI_BRIDGE_EVENT_CLICK, 0));
     assert(cui_bridge_node_remove(app, popup) == CUI_BRIDGE_OK);
     assert(cui_needs_redraw(app->ui));
-    step(app);
-    assert(cui_focused(app->ui) == app->nodes[trigger.slot].id);
+    if (click_outside) {
+        click(app, other);
+        assert(take_event(app, other, CUI_BRIDGE_EVENT_CLICK, 0));
+    } else {
+        step(app);
+    }
+    assert(cui_focused(app->ui) == app->nodes[click_outside ? other.slot : trigger.slot].id);
     expect_link(app, trigger, 0);
     assert(!take_event(app, popup, CUI_BRIDGE_EVENT_CLOSE, 0));
     cui_bridge_destroy(app);
@@ -1224,6 +1230,7 @@ int main(void) {
     test_nested_escape_request();
     test_retained_hover_card_escape();
     test_hidden_anchor();
-    test_remove_open_popover();
+    test_remove_open_popover(false);
+    test_remove_open_popover(true);
     return 0;
 }

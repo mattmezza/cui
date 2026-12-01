@@ -37,9 +37,12 @@ qualification and release delivery still apply to that branch.
 
 - **Compound controls and overlays.** Finish child-slot support and dismissal
   and focus handoff in nested Dialog, Sheet, Popover and Notification content.
-  Parent dismissal now retires nested retained modals and Sheets. A scrolling
-  Sheet reveals newly focused Body controls. Styled Root can replace a mounted
-  Sheet and retain focus return to the original opener.
+  Parent dismissal now retires nested retained modals and Sheets. Removing
+  an open retained surface restores its eligible opener, including removal
+  of a Popover with a trapped-focus Sheet. A scrolling Sheet reveals newly
+  focused Body controls. Styled Root can replace a mounted Sheet and retain
+  its original opener.
+  [Focus after removal](docs/DIALOG_COMPOSITION.md#restore-focus-after-removing-a-retained-surface)
   Nested Popover controls can extend outside their parent's rectangle in
   immediate and retained C. Pressing one leaves the parent open, and Escape
   returns focus to the child opener. [Popover guide](docs/POPOVER_ANCHORS.md#dismiss-a-nested-popover-before-its-parent)

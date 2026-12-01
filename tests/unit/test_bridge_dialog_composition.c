@@ -1896,6 +1896,94 @@ static void test_sheet_focus_reveal(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_remove_open_legacy_surface(cui_bridge_kind kind, bool ancestor,
+                                            bool opener_survives) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root =
+        make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Open preferences");
+    const cui_bridge_node group = make_node(app, root, CUI_BRIDGE_COLUMN, "Preferences subtree");
+    const cui_bridge_node panel = make_node(app, group, kind, "Preferences");
+    cui_bridge_node apply = {0};
+    if (kind != CUI_BRIDGE_ALERT_DIALOG)
+        apply = make_node(app, panel, CUI_BRIDGE_BUTTON, "Apply");
+    if (kind == CUI_BRIDGE_POPOVER)
+        assert(cui_bridge_set_anchor(app, panel, trigger) == CUI_BRIDGE_OK);
+    const cui_id trigger_id = app->nodes[trigger.slot].id;
+    const cui_id panel_id = app->nodes[panel.slot].surface_state.overlay.id;
+
+    step(app);
+    click(app, trigger);
+    next_event(app, trigger, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, panel, true);
+    if (kind == CUI_BRIDGE_POPOVER) {
+        click(app, apply);
+        next_event(app, apply, CUI_BRIDGE_EVENT_CLICK);
+    }
+    assert(cui_focus_within(app->ui, panel_id));
+    expect_empty(app);
+
+    assert(cui_bridge_node_remove(app, ancestor ? group : panel) == CUI_BRIDGE_OK);
+    if (!opener_survives) {
+        assert(cui_bridge_node_remove(app, trigger) == CUI_BRIDGE_OK);
+        (void)make_node(app, root, CUI_BRIDGE_BUTTON, "Open preferences");
+    }
+    step(app);
+    assert(cui_focused(app->ui) == (opener_survives ? trigger_id : 0));
+    assert(cui_bounds(app->ui, panel_id).w == 0);
+    expect_empty(app);
+    if (opener_survives) {
+        assert(cui_queue_accessibility_action(app->ui, trigger_id, CUI_ACCESSIBILITY_ACTIVATE));
+        step(app);
+        next_event(app, trigger, CUI_BRIDGE_EVENT_CLICK);
+        expect_empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
+static void test_remove_nested_sheet(bool remove_popover) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root =
+        make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open tools");
+    const cui_bridge_node popover = make_node(app, root, CUI_BRIDGE_POPOVER, "Account tools");
+    const cui_bridge_node open_sheet = make_node(app, popover, CUI_BRIDGE_BUTTON, "Preferences");
+    const cui_bridge_node sheet = make_node(app, popover, CUI_BRIDGE_SHEET, "Edit preferences");
+    const cui_bridge_node apply = make_node(app, sheet, CUI_BRIDGE_BUTTON, "Apply");
+    const cui_bridge_popover_config_v1 popup_options = {.width = 250, .height = 160};
+    const cui_bridge_sheet_config_v1 sheet_options = {.flags = CUI_BRIDGE_SHEET_TRAP_FOCUS_V1,
+                                                      .thickness = 270};
+    assert(cui_bridge_set_anchor(app, popover, launch) == CUI_BRIDGE_OK);
+    assert(cui_bridge_popover_configure_v1(app, popover, sizeof popup_options, &popup_options) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_sheet_configure_v1(app, sheet, sizeof sheet_options, &sheet_options) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    set_open(app, popover, true);
+    step(app);
+    click(app, open_sheet);
+    next_event(app, open_sheet, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, sheet, true);
+
+    const cui_id sheet_id = app->nodes[sheet.slot].surface_state.overlay.id;
+    const cui_id apply_id = app->nodes[apply.slot].id;
+    const cui_id remaining_trigger = app->nodes[remove_popover ? launch.slot : open_sheet.slot].id;
+    assert(cui_focus_within(app->ui, sheet_id));
+    assert(cui_queue_accessibility_action(app->ui, apply_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_node_remove(app, remove_popover ? popover : sheet) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, sheet_id).w == 0);
+    assert(cui_focused(app->ui) == remaining_trigger);
+    if (!remove_popover)
+        assert(is_open(app, popover));
+    expect_empty(app);
+    assert(cui_queue_accessibility_action(app->ui, remaining_trigger, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    next_event(app, remove_popover ? launch : open_sheet, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_parent_close_retires_nested_surface(cui_bridge_kind parent_kind,
                                                      cui_bridge_kind child_kind) {
     cui_bridge_app *app = create_app(0);
@@ -2040,6 +2128,13 @@ int main(void) {
     test_press_in_portaled_popover(false);
     test_press_in_portaled_popover(true);
     test_sheet_focus_reveal();
+    test_remove_open_legacy_surface(CUI_BRIDGE_DIALOG, false, true);
+    test_remove_open_legacy_surface(CUI_BRIDGE_ALERT_DIALOG, false, true);
+    test_remove_open_legacy_surface(CUI_BRIDGE_SHEET, true, true);
+    test_remove_open_legacy_surface(CUI_BRIDGE_SHEET, true, false);
+    test_remove_open_legacy_surface(CUI_BRIDGE_POPOVER, false, true);
+    test_remove_nested_sheet(false);
+    test_remove_nested_sheet(true);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_DIALOG);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_ALERT_DIALOG);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_SHEET);

@@ -4331,29 +4331,37 @@ cui_bridge_status cui_bridge_notification_slot_create_v1(cui_bridge_app *app,
         bridge_notification_slots_changed(node);
     return status;
 }
-static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
+static bool bridge_restore_removed_focus(cui_bridge_app *app, cui_id scope, cui_id trigger) {
+    if (!cui_focus_within(app->ui, scope))
+        return false;
+    app->removed_focus_scope = scope;
+    app->removed_focus_trigger = trigger;
+    (void)cui_core_restore_after_trap(app->ui, scope, trigger);
+    cui_invalidate(app->ui);
+    return true;
+}
+
+static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot, bool restore_focus) {
     cui_bridge_node_record *node = &app->nodes[slot];
     if (node->date_time || node->color_popup)
         cui_invalidate(app->ui);
     if (node->sheet_slot)
         cui_invalidate(app->ui);
     if (node->hover_card) {
-        if ((node->hover_card->config.flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1) &&
-            cui_focus_within(app->ui, node->id)) {
-            cui_bridge_node_record *trigger = bridge_node(app, node->anchor);
-            (void)cui_focus_restore(app->ui, trigger && !trigger->disabled ? trigger->id : 0);
+        if (restore_focus &&
+            (node->hover_card->config.flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1)) {
+            const cui_bridge_node_record *trigger = bridge_node(app, node->anchor);
+            restore_focus = !bridge_restore_removed_focus(
+                app, node->id, trigger && !trigger->disabled ? trigger->id : 0);
         }
         cui_invalidate(app->ui);
     }
-    if (node->popover || node->dialog ||
-        (node->kind == CUI_BRIDGE_SHEET &&
-         (node->sheet || node->sheet_style || node->sheet_insets || node->part_shadows))) {
+    if (node->kind >= CUI_BRIDGE_DIALOG && node->kind <= CUI_BRIDGE_POPOVER) {
         const cui_overlay *overlay = &node->surface_state.overlay;
-        if (overlay->open && cui_focus_within(app->ui, overlay->id)) {
-            (void)cui_focus_restore(app->ui, overlay->trigger);
-            if (node->dialog)
-                app->dialog_focus_restore = overlay->trigger;
-        }
+        /* The outermost removed scope that owns focus supplies the return
+           target. A nested opener would disappear with the same subtree. */
+        if (restore_focus && overlay->open)
+            restore_focus = !bridge_restore_removed_focus(app, overlay->id, overlay->trigger);
         cui_invalidate(app->ui);
     }
     if (node->parent && app->nodes[node->parent].dialog)
@@ -4383,24 +4391,24 @@ static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
     }
     for (uint32_t child = node->first_child; child;) {
         uint32_t next = app->nodes[child].next_sibling;
-        bridge_remove_subtree(app, child);
+        bridge_remove_subtree(app, child, restore_focus);
         child = next;
     }
     if (node->settings_description) {
-        bridge_remove_subtree(app, node->settings_description);
+        bridge_remove_subtree(app, node->settings_description, restore_focus);
         node->settings_description = 0;
     }
     if (node->item_content) {
-        bridge_remove_subtree(app, node->item_content);
+        bridge_remove_subtree(app, node->item_content, restore_focus);
         node->item_content = 0;
     }
     if (node->dock_toolbar) {
-        bridge_remove_subtree(app, node->dock_toolbar);
+        bridge_remove_subtree(app, node->dock_toolbar, restore_focus);
         node->dock_toolbar = 0;
     }
     for (size_t i = 0; i < CUI_BRIDGE_COMMAND_EMPTY_V1; i++)
         if (node->command_content_slots[i]) {
-            bridge_remove_subtree(app, node->command_content_slots[i]);
+            bridge_remove_subtree(app, node->command_content_slots[i], restore_focus);
             node->command_content_slots[i] = 0;
         }
     bridge_free_node_resources(node);
@@ -4497,7 +4505,7 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
         cui_invalidate(app->ui);
     if (node->parent && app->nodes[node->parent].in_dock_toolbar)
         bridge_dock_toolbar_relayout(&app->nodes[node->parent]);
-    bridge_remove_subtree(app, handle.slot);
+    bridge_remove_subtree(app, handle.slot, true);
     return CUI_BRIDGE_OK;
 }
 struct bridge_kbd_owned {
@@ -10644,7 +10652,7 @@ cui_bridge_status cui_bridge_message_scroller_splice_rows_v1(
     *link = past_last.slot;
     for (uint32_t slot = first.slot; slot != past_last.slot;) {
         uint32_t next = app->nodes[slot].next_sibling;
-        bridge_remove_subtree(app, slot);
+        bridge_remove_subtree(app, slot, true);
         slot = next;
     }
     for (uint32_t i = 0; i < count; ++i) {
@@ -22925,11 +22933,11 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
     /* Both the owner and anchor may appear in either order or disappear as
      * the retained tree renders. Only queue a transition after checking both. */
     bool popover_secondary_pressed = bridge_collect_popover_secondary_presses(app);
-    if (app->dialog_focus_restore) {
-        /* Beginning the frame may have redirected focus into the old modal
-         * snapshot. Restore after submitting the tree without the removed owner. */
-        (void)cui_focus_restore(app->ui, app->dialog_focus_restore);
-        app->dialog_focus_restore = 0;
+    if (app->removed_focus_scope) {
+        /* Beginning the frame can still route focus into the removed scope from
+           its previous snapshot. Resolve the opener against the new tree. */
+        if (!cui_focused(app->ui) || cui_focus_within(app->ui, app->removed_focus_scope))
+            cui_core_request_submitted_focus(app->ui, app->removed_focus_trigger);
     }
     if (app->command_focus_request.slot) {
         const cui_bridge_node_record *target = bridge_node(app, app->command_focus_request);
@@ -22951,6 +22959,7 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
         status = cui_last_error(app->ui) == CUI_OK ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
     }
     if (status == CUI_BRIDGE_OK) {
+        app->removed_focus_scope = 0;
         bridge_measure_popover_anchors(app);
         bridge_finish_bounded_choices(app);
         if (app->tree_transfers && app->frame_error == CUI_BRIDGE_OK)

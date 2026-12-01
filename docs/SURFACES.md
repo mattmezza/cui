@@ -380,7 +380,10 @@ Closing a retained Sheet also retires nested Dialog, AlertDialog and Sheet
 surfaces from the beginning of exit. Reversing the animation keeps those
 children closed until the application opens them again. A retired child
 Sheet keeps its last user-resized thickness.
-[Nested retained surfaces](DIALOG_COMPOSITION.md#close-a-hierarchy-of-retained-surfaces)
+Removing the Sheet node returns focus to its eligible opener when the Sheet
+owned focus, including in trapped-keyboard mode.
+[Nested retained surfaces](DIALOG_COMPOSITION.md#close-a-hierarchy-of-retained-surfaces) ·
+[Focus after removal](DIALOG_COMPOSITION.md#restore-focus-after-removing-a-retained-surface)
 In immediate C, call `cui_surface_footer_begin` once after submitting the body,
 then submit actions and end the Surface.
 

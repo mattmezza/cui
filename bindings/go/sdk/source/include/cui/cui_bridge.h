@@ -2836,6 +2836,10 @@ CUI_BRIDGE_API void cui_bridge_destroy(cui_bridge_app *app);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui_bridge_node parent,
                                                         cui_bridge_kind kind, const char *key_utf8,
                                                         cui_bridge_node *out_node);
+/* Remove this node and its descendants. Removing a focused open surface
+ * returns focus to the outermost removed scope's eligible surviving opener.
+ * The next completed layout resolves focus against the remaining tree.
+ * Removal does not queue a Close event. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node node);
 /* Joined Button children, limited to 256 per group. Create with
  * cui_bridge_node_create. Default orientation is horizontal and focus is LEGACY.

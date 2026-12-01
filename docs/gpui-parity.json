@@ -206,6 +206,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained removal restores the surviving opener",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Headless C removes a focused open legacy AlertDialog and restores its surviving opener."
+        },
+        {
           "name": "scoped title and description with current modal sizing",
           "status": "tested",
           "evidence": [
@@ -8552,6 +8561,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained removal restores the surviving opener",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Headless C removes a focused open legacy Dialog and restores its surviving opener. The composed Dialog removal regression remains covered."
+        },
+        {
           "name": "scoped title and description with current modal sizing",
           "status": "tested",
           "evidence": [
@@ -9407,6 +9425,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained removal restores the surviving opener",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md",
+            "tests/unit/test_bridge_popover.c"
+          ],
+          "scope": "Headless C verifies legacy and configured removal, focus return from a nested keyboard trap, and preserving a later outside click and its focus."
+        },
+        {
           "name": "pointer routing across nested Popover bounds",
           "status": "tested",
           "evidence": [
@@ -10174,6 +10202,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained removal restores the surviving opener",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Headless C removes a legacy Sheet through its containing subtree and removes a trapped Sheet inside a Popover. Focus returns to a surviving opener and skips a removed opener."
+        },
         {
           "name": "focus reveal in a measured scrolling Sheet body",
           "status": "tested",

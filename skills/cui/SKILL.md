@@ -1526,6 +1526,11 @@ these panels when exit begins. See
 Closing a retained surface also retires nested Dialog, AlertDialog, Sheet
 and Popover models. Use the ancestor's Close for the result.
 See `docs/DIALOG_COMPOSITION.md#close-a-hierarchy-of-retained-surfaces`.
+Use `cui_bridge_node_remove` for structural teardown. The next completed
+layout returns focus from a removed surface to its eligible surviving opener.
+Removing a whole hierarchy uses the outermost removed scope that owned focus.
+Removal generates no Close. See
+`docs/DIALOG_COMPOSITION.md#restore-focus-after-removing-a-retained-surface`.
 For retained C validation, opt into `CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1`.
 Drain `CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2` through
 `cui_bridge_poll_collection_notification_v2` after the step. Polling or ignoring

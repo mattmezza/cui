@@ -473,6 +473,21 @@ retire both panels. The parent Close drives the draft reset.
 Run `build/bridge_dialog_panel_example` for the headless exercise or add
 `--native FONT_PATH` with an SDL build.
 
+### Restore focus after removing a retained surface
+
+Call `cui_bridge_node_remove` when a panel or workspace subtree leaves the
+tree. If an open Dialog, AlertDialog, Sheet, Popover or scoped HoverCard in
+that subtree owns focus, the outermost removed scope with focus supplies
+the return target. After the next successful layout, focus returns to its
+opener when eligible. For a trapped Sheet inside a Popover, removing only
+the Sheet returns focus to the Sheet's opener in the Popover. Removing the
+Popover subtree returns focus to the Popover's own trigger.
+
+A missing or disabled opener is skipped. A later click that moves focus
+to a surviving control keeps that focus. Removing a surface generates no
+Close event. Choose the ordinary close API when the application needs a
+completed dismissal result. [Headless fixture](../tests/unit/test_bridge_dialog_composition.c)
+
 ### Guard dismissal in retained C
 
 Add `CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1` when configuring a composed

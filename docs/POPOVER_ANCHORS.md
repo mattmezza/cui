@@ -335,8 +335,11 @@ open panel first appears. `keep_pointer_focus` preserves the new target's focus 
 an accepted outside press. Escape and explicit close restore the trigger.
 The normal queued close event still reports accepted dismissals. Removing
 the node restores the trigger if the body owns focus and drops the panel
-without a close event. Retained options use the Popover theme colors and link the trigger while the panel is
-admitted. Arrow paint requires a compatible renderer.
+without a close event. This also works when a trapped Sheet inside the
+Popover owns focus. A click that moves focus outside during removal keeps
+its new target. Retained options use the Popover theme colors and link the
+trigger while the panel is admitted. Arrow paint requires a compatible renderer.
+[Focus after removal](DIALOG_COMPOSITION.md#restore-focus-after-removing-a-retained-surface)
 
 Closing the panel also dismisses any child Select, Combobox, Menu,
 DropdownButton, DatePicker, DateTimePicker or palette ColorPicker popup.

@@ -97,6 +97,8 @@ cui_id cui_command_list_id(cui_id);
 cui_id cui_command_row_id(cui_id, cui_command_index);
 void cui_command_focus(cui_context *, cui_id, cui_command_options);
 /* Inline palette. Compose within an Overlay/Dialog to obtain modal hosting.
+ * The enclosing box's text defaults set query and result size and the enabled
+ * text foreground. Selected, disabled and secondary parts use theme colors.
  * Returns false for invalid model/workspace/options. Invalid custom measurement
  * after an input edit also returns false after balancing submitted containers. */
 bool cui_command(cui_context *, cui_id, const cui_theme *, cui_command_state *,

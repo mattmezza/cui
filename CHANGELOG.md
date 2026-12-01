@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Command reads its containing box's text size and foreground in immediate and
+  retained C. Search, caret and result geometry resize together. The WASM
+  gallery includes a Large text preview.
+
 - Immediate C Command can guard confirmation with a caller-owned session or
   generation. A hosted action can retire the owner before confirmation.
   The WASM Dialog palette shows how to apply the close after submission.

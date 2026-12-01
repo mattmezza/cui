@@ -372,6 +372,133 @@ static const cui_semantic *semantic(cui_context *ui, cui_id id) {
             return &all[i];
     return NULL;
 }
+
+static void check_command_text(cui_draw_list draw_list, const char *label, float size,
+                               cui_color color) {
+    size_t length = strlen(label);
+    for (size_t i = 0; i < draw_list.count; ++i) {
+        const cui_draw_command *cmd = &draw_list.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == length &&
+            !memcmp(cmd->text.data, label, length)) {
+            assert(cmd->font_size == size && !memcmp(&cmd->color, &color, sizeof color));
+            return;
+        }
+    }
+    fprintf(stderr, "Missing Command text: %s\n", label);
+    assert(!"Missing Command text");
+}
+
+static float measure_command_font(float width, float font, void *user) {
+    assert(width > 0);
+    *(float *)user = font;
+    return font + 12;
+}
+
+static cui_draw_list draw_scoped_command(cui_context *ui, const cui_theme *theme,
+                                         cui_command_state *state, const cui_command_entry *items,
+                                         size_t count, cui_command_options options,
+                                         cui_text_defaults scope) {
+    assert(cui_begin_frame(ui, 500, 400, .016f));
+    cui_begin_box(ui, 55, (cui_box){.width = 470});
+    assert(cui_set_text_defaults(ui, scope));
+    assert(cui_command(ui, 42, theme, state, items, count, options));
+    cui_end_box(ui);
+    assert(cui_get_text_defaults(ui).font_size == 0);
+    cui_draw_list result = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return result;
+}
+
+static void test_inherited_text_defaults(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 512});
+    char buffer[64] = "deploy";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_row rows[8];
+    cui_command_state state;
+    assert(ui && edit && cui_command_init(&state, rows, 8, edit));
+    cui_theme theme = cui_theme_light();
+    cui_command_options options = cui_command_default();
+    options.filterable = false;
+    options.on_confirm = confirm;
+    options.user = order;
+    float measured_font = 0;
+    const cui_command_item group[] = {
+        {.label = cui_string("Pause"), .disabled = true},
+        {.label = cui_string("Custom"),
+         .measure = measure_command_font,
+         .content_user = &measured_font},
+    };
+    const cui_command_entry entries[] = {
+        {.kind = CUI_COMMAND_ITEM, .item = {.label = cui_string("First")}},
+        {.kind = CUI_COMMAND_ITEM, .item = {.label = cui_string("Second")}},
+        {.kind = CUI_COMMAND_GROUP,
+         .heading = cui_string("Workspace"),
+         .items = group,
+         .item_count = 2},
+    };
+    const cui_id query = cui_command_input_id(42);
+    const cui_id second = cui_command_row_id(42, (cui_command_index){0, 1});
+    const cui_id list = cui_command_list_id(42);
+    order_count = 0;
+    cui_command_focus(ui, 42, options);
+    cui_draw_list drawn =
+        draw_scoped_command(ui, &theme, &state, entries, 3, options, (cui_text_defaults){0});
+    check_command_text(drawn, "Second", 14, theme.popover_foreground);
+    float normal_width = cui_bounds(ui, second).w;
+    assert(cui_bounds(ui, query).h == 32 && rows[2].height == 28 && measured_font == 14);
+
+    const cui_color ink = {26, 86, 164, 255};
+    cui_text_defaults scope = {.font_size = 28, .color = ink, .custom_color = true};
+    drawn = draw_scoped_command(ui, &theme, &state, entries, 3, options, scope);
+    check_command_text(drawn, "deploy", 28, ink);
+    check_command_text(drawn, "First", 28, theme.accent_foreground);
+    check_command_text(drawn, "Second", 28, ink);
+    check_command_text(drawn, "Pause", 28, theme.muted);
+    check_command_text(drawn, "Workspace", 28, theme.muted);
+    cui_rect caret = {0};
+    assert(cui_text_input_rect(ui, &caret) && fabsf(caret.h - 40) < .02f);
+    cui_rect query_view = cui_bounds(ui, cui_input_viewport_id(query));
+    cui_rect row = cui_bounds(ui, second);
+    assert(measured_font == 28 && rows[2].height > 48 && fabsf(row.h - 52) < .02f &&
+           row.w == normal_width);
+    assert(fabsf(cui_bounds(ui, query).h - 52) < .02f && !order_count);
+
+    options.disabled = true;
+    drawn = draw_scoped_command(ui, &theme, &state, entries, 3, options, scope);
+    check_command_text(drawn, "Second", 28, theme.popover_foreground);
+    options.disabled = false;
+    cui_command_focus(ui, 42, options);
+    (void)draw_scoped_command(ui, &theme, &state, entries, 3, options, scope);
+
+    /* Click the second glyph boundary at the scoped size. The base-size hit
+     * metric would place the caret after more than two characters. */
+    cui_event tap = {.type = CUI_EVENT_POINTER_DOWN,
+                     .x = query_view.x + cui_measure_text(ui, cui_string("de"), 28).width,
+                     .y = query_view.y + query_view.h / 2};
+    assert(cui_queue_event(ui, tap));
+    tap.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, tap));
+    (void)draw_scoped_command(ui, &theme, &state, entries, 3, options, scope);
+    assert(cui_edit_get_state(edit).cursor == 2 && !order_count);
+
+    tap = (cui_event){
+        .type = CUI_EVENT_POINTER_DOWN, .x = row.x + row.w - 8, .y = row.y + row.h * .8f};
+    assert(cui_queue_event(ui, tap));
+    tap.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, tap));
+    (void)draw_scoped_command(ui, &theme, &state, entries, 3, options, scope);
+    assert(order_count == 1 && order[0] == 4 && selected_index.row == 1);
+
+    options.filterable = true;
+    options.max_height = 96;
+    options.empty_message = cui_string("Empty");
+    scope.font_size = 64;
+    drawn = draw_scoped_command(ui, &theme, &state, entries, 3, options, scope);
+    check_command_text(drawn, "Empty", 64, theme.muted);
+    assert(!state.row_count && cui_bounds(ui, list).h == 96 && order_count == 1);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void test_panel_width(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     char buffer[32] = {0};
@@ -1209,6 +1336,7 @@ int main(void) {
     test_render();
     test_virtual_geometry();
     test_panel_width();
+    test_inherited_text_defaults();
     test_grow_panel_width();
     test_grow_custom_measure();
     test_responsive_panes_measure_current_width();

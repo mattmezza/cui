@@ -14,7 +14,7 @@ static cui_draw_list capture_frame(cui_context *ui) {
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node command, first, second;
+    cui_bridge_node root, command, first, second;
 } palette;
 
 static bool same(cui_bridge_node a, cui_bridge_node b) {
@@ -30,10 +30,9 @@ static palette create(uint32_t events) {
     cui_bridge_status status;
     palette p = {.app = cui_bridge_create(&options, &status)};
     assert(p.app && status == CUI_BRIDGE_OK);
-    cui_bridge_node root;
-    assert(cui_bridge_node_create(p.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
-           CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(p.app, root, CUI_BRIDGE_COMMAND, "actions", &p.command) ==
+    assert(cui_bridge_node_create(p.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root",
+                                  &p.root) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, p.root, CUI_BRIDGE_COMMAND, "actions", &p.command) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(p.app, p.command, CUI_BRIDGE_ITEM, "open", &p.first) ==
            CUI_BRIDGE_OK);
@@ -404,6 +403,38 @@ static const cui_draw_command *painted_text(const char *text) {
             return draw;
     }
     return NULL;
+}
+
+static void inherited_text_defaults(void) {
+    palette p = create(12);
+    cui_bridge_rect ordinary, styled;
+    assert(cui_bridge_command_item_bounds(p.app, p.command, p.second, &ordinary) == CUI_BRIDGE_OK);
+    assert(painted_text("Résumé") && painted_text("Résumé")->font_size == 14);
+    assert(cui_bridge_set_text_defaults_v1(p.app, p.root, 28, 0x265AAEFF, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    const cui_draw_command *label = painted_text("Résumé");
+    const cui_draw_command *placeholder = painted_text("Type a command or search...");
+    assert(label && label->font_size == 28 && label->color.r == 0x26 && label->color.b == 0xAE);
+    assert(placeholder && placeholder->font_size == 28);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, p.second, &styled) == CUI_BRIDGE_OK);
+    assert(styled.width == ordinary.width && styled.height > ordinary.height);
+    empty(&p);
+
+    click_item(&p, p.second);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            p.second, CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1, UINT32_MAX);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.second,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    selected_item(&p, p.second);
+    empty(&p);
+    assert(cui_bridge_set_text_defaults_v1(p.app, p.root, 0, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, p.second, &styled) == CUI_BRIDGE_OK);
+    assert(styled.height == ordinary.height && painted_text("Résumé")->font_size == 14);
+    selected_item(&p, p.second);
+    empty(&p);
+    cui_bridge_destroy(p.app);
 }
 
 static bool paint_clipped_to(const cui_draw_command *text, cui_bridge_rect bounds) {
@@ -1724,6 +1755,7 @@ int main(void) {
     full_queue_and_stale_origin();
     two_palettes_keep_independent_layout_and_events();
     grouped_user_events_and_layout();
+    inherited_text_defaults();
     flat_item_content_preserves_legacy_click();
     custom_item_content();
     grouped_capacity();

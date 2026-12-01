@@ -215,6 +215,8 @@ and confirm it. The action closes the Dialog and the preview reports that the
 session closed. Other actions in a newly opened session confirm normally.
 See [timing and result rules](COMMAND_EVENTS.md#guard-confirmation-with-owner-lifetime).
 
+## Size and layout
+
 Default list maximum is 300 logical pixels. Frame uses popover colors, a
 one-pixel border and radius_lg; bordered=false removes that frame. List inset is
 4, default rows use horizontal8/vertical6 padding and font14/line20; headings
@@ -252,6 +254,43 @@ palette width is explicit or resolves from a known column, custom measurement
 receives zero on the current frame if the scrollbar and insets leave no room
 for rows. Widening it restores the result bounds. Resizing alone emits neither
 selection nor confirmation.
+
+### Inherit size and foreground from the containing box
+
+Set `cui_set_text_defaults` on an ancestor to change Command's text size.
+Command sizes the search field, result rows and group headings during
+submission. The query caret, selection and hit testing use the same size
+as the painted text. Larger type also expands the empty viewport up to
+`max_height`. A custom row's measure callback receives the resolved font.
+
+The scoped foreground applies to query text and ordinary result labels.
+Selected and disabled results, headings, placeholders, empty messages, icons
+and keycaps keep their theme colors. Text uses a proportional line height.
+Spacing, icons and scrollbar dimensions keep their normal theme density.
+
+<!-- command-text-defaults-example-begin -->
+```c
+#include <cui/cui_command.h>
+
+bool draw_large_palette(cui_context *ui, cui_id palette_id, const cui_theme *theme,
+                        cui_command_state *state, const cui_command_entry *items,
+                        size_t count) {
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    bool styled = cui_set_text_defaults(ui, (cui_text_defaults){.font_size = 24});
+    cui_command_options options = cui_command_default();
+    options.width = -1;
+    bool submitted = styled && cui_command(ui, palette_id, theme, state, items, count, options);
+    cui_end_box(ui);
+    return submitted;
+}
+```
+<!-- command-text-defaults-example-end -->
+
+Pick **Large text** in the gallery to see the query and rows resize together.
+In retained C place Command inside a Row or Column and use
+`cui_bridge_set_text_defaults_v1` on that container. The existing text
+defaults methods in the language builders call the same provider.
+[Text defaults guide](TYPOGRAPHY.md#share-defaults-in-a-retained-ui)
 
 ## Put a palette beside a flexible panel
 

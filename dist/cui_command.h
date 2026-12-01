@@ -98,6 +98,8 @@ cui_id cui_command_list_id(cui_id);
 cui_id cui_command_row_id(cui_id, cui_command_index);
 void cui_command_focus(cui_context *, cui_id, cui_command_options);
 /* Inline palette. Compose within an Overlay/Dialog to obtain modal hosting.
+ * The enclosing box's text defaults set query and result size and the enabled
+ * text foreground. Selected, disabled and secondary parts use theme colors.
  * Returns false for invalid model/workspace/options. Invalid custom measurement
  * after an input edit also returns false after balancing submitted containers. */
 bool cui_command(cui_context *, cui_id, const cui_theme *, cui_command_state *,
@@ -1757,7 +1759,8 @@ bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
 #define CUI_INPUT_PRIVATE_H
 
 cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
-                                      cui_input_state *, cui_input_options);
+                                      cui_input_state *, cui_input_options,
+                                      const cui_input_metrics *);
 /* Prepare and reduce once, never paint. Actual behavior owner remains observable
  * during callbacks; local hit scratch does not escape the synchronous call. */
 cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,
@@ -1860,21 +1863,32 @@ static bool cui_command_pending_row_activation(cui_context *ui, cui_command_stat
     }
     return false;
 }
-static bool cui_command_geometry(cui_context *ui, cui_command_state *s, float content, float font,
-                                 float density, float *out, bool *custom_measure) {
+typedef struct {
+    float font, line_height, heading_font, heading_line_height;
+    bool inherited_size;
+} cui_command_typography;
+
+static bool cui_command_geometry(cui_context *ui, cui_command_state *s, float content,
+                                 cui_command_typography type, float density, float *out,
+                                 bool *custom_measure) {
     *custom_measure = false;
     float total = 4 * density;
     for (size_t i = 0; i < s->row_count; ++i) {
         cui_command_row *r = &s->rows[i];
-        float h = r->kind == CUI_COMMAND_ROW_SEPARATOR ? 9 * density
-                  : r->kind == CUI_COMMAND_ROW_HEADING ? 28 * density
-                                                       : 32 * density;
-        if (r->item && r->item->measure) {
+        float h;
+        if (r->kind == CUI_COMMAND_ROW_SEPARATOR) {
+            h = 9 * density;
+        } else if (r->kind == CUI_COMMAND_ROW_HEADING) {
+            float line = type.heading_line_height;
+            if (type.inherited_size)
+                line = fmaxf(line, cui_measure_text(ui, r->heading, type.heading_font).height);
+            h = line + 12 * density;
+        } else if (r->item->measure) {
             *custom_measure = true;
-            h = r->item->measure(content, font, r->item->content_user);
-        } else if (r->item) {
-            float measured = cui_measure_text(ui, r->item->label, font).height;
-            h = fmaxf(20 * density, measured) + 12 * density;
+            h = r->item->measure(content, type.font, r->item->content_user);
+        } else {
+            float measured = cui_measure_text(ui, r->item->label, type.font).height;
+            h = fmaxf(type.line_height, measured) + 12 * density;
         }
         if (!isfinite(h) || h <= 0 || h > 1000000)
             return false;
@@ -1999,7 +2013,36 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     float density = t->font_size / 16;
     if (!isfinite(density) || density <= 0)
         return false;
-    float inset = truncf(4 * density), font = 14 * density;
+    const cui_text_defaults defaults = cui_get_text_defaults(ui);
+    const bool inherited_size = defaults.font_size > 0;
+    const cui_command_typography type = {
+        .font = inherited_size ? defaults.font_size : 14 * density,
+        .line_height = inherited_size ? defaults.font_size * (20.0f / 14) : 20 * density,
+        .heading_font = inherited_size ? defaults.font_size : 12 * density,
+        .heading_line_height = inherited_size ? defaults.font_size * (16.0f / 12) : 16 * density,
+        .inherited_size = inherited_size};
+    const cui_input_options query_options = {
+        .width = -1,
+        .placeholder =
+            o.placeholder.length ? o.placeholder : cui_string("Type a command or search..."),
+        .disabled = o.disabled,
+        .clipboard = o.clipboard,
+        .no_appearance = true,
+        .delegate_up_down = true,
+        .custom_padding = true,
+        .hide_focus_ring = true};
+    cui_input_metrics query_metrics;
+    if (o.searchable) {
+        if (!cui_input_measure(query_options, t->font_size, &query_metrics))
+            return false;
+        if (inherited_size) {
+            query_metrics.font_size = type.font;
+            query_metrics.line_height = type.line_height;
+            query_metrics.height = fmaxf(query_metrics.height, type.line_height + 12 * density);
+        }
+    }
+    float inset = truncf(4 * density);
+    float empty_height = fmaxf(76 * density, type.line_height + 2 * inset);
     float frame_border = o.bordered ? 2 : 0;
     float parent_width = grow_width ? cui_core_definite_column_inner_width(ui) : 0;
     /* A narrow known column can leave zero room for a row after the insets. */
@@ -2016,11 +2059,11 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         fmaxf(0, cui_scroll_layout(cui_scroll_resolve(t, scroll)).viewport.width - 2 * inset);
     float total;
     bool custom_measure;
-    if (!cui_command_geometry(ui, s, content, font, density, &total, &custom_measure))
+    if (!cui_command_geometry(ui, s, content, type, density, &total, &custom_measure))
         return false;
     float viewport = s->row_count ? fminf(total, o.max_height)
                      : s->loading ? 8 * density
-                                  : 76 * density;
+                                  : empty_height;
     if (viewport > o.max_height)
         viewport = o.max_height;
     /* A selected row can move outside the virtual slice when custom heights
@@ -2059,7 +2102,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     if (o.searchable) {
         cui_begin_box(ui, 0,
                       (cui_box){.width = -1,
-                                .height = 33 * density,
+                                .height = query_metrics.height + density,
                                 .padding = 0,
                                 .row = true,
                                 .align_y = CUI_ALIGN_CENTER,
@@ -2075,20 +2118,11 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         cui_command_icon(ui, cui_command_part_id(id, 1), t, cui_string("search"), 16 * density,
                          t->muted);
         cui_input_state input = {.behavior = s->input, .scroll_x = s->input_scroll_x};
+        cui_theme query_theme = *t;
+        if (defaults.custom_color)
+            query_theme.text = defaults.color;
         cui_input_result result = cui_input_list_query(
-            ui, query_id, t, o.label, s->query, &input,
-            (cui_input_options){.width = -1,
-                                .placeholder = o.placeholder.length
-                                                   ? o.placeholder
-                                                   : cui_string("Type a command or search..."),
-                                .disabled = o.disabled,
-                                .clipboard = o.clipboard,
-                                .no_appearance = true,
-                                .delegate_up_down = true,
-                                .custom_padding = true,
-                                .padding_x = 0,
-                                .padding_y = 0,
-                                .hide_focus_ring = true});
+            ui, query_id, &query_theme, o.label, s->query, &input, query_options, &query_metrics);
         s->input = input.behavior;
         s->input_scroll_x = input.scroll_x;
         if (s->loading)
@@ -2109,14 +2143,14 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             }
             s->query_hash = cui_command_hash(q);
             cui_invalidate(ui);
-            if (!cui_command_geometry(ui, s, content, font, density, &total, &custom_measure)) {
+            if (!cui_command_geometry(ui, s, content, type, density, &total, &custom_measure)) {
                 cui_end_box(ui);
                 cui_end_focus_scope(ui);
                 return false;
             }
             viewport = fminf(s->row_count ? total
                              : s->loading ? 8 * density
-                                          : 76 * density,
+                                          : empty_height,
                              o.max_height);
             cui_command_scroll_selection(s, viewport, total);
         }
@@ -2148,9 +2182,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             if (o.empty)
                 o.empty(ui, t, s, o.empty_user);
             else
-                cui_text(ui,
-                         o.empty_message.length ? o.empty_message : cui_string("No results found."),
-                         font, t->muted);
+                cui_text_with_line_height(
+                    ui, o.empty_message.length ? o.empty_message : cui_string("No results found."),
+                    type.font, t->muted, inherited_size ? type.line_height : 0);
             cui_end_box(ui);
         }
         float gutter_remainder = 0, row_width = -1;
@@ -2241,11 +2275,13 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 ui, 0,
                 (cui_box){
                     .width = -1, .row = true, .gap = 8 * density, .align_y = CUI_ALIGN_CENTER});
-            cui_color color = selected                       ? t->accent_foreground
-                              : r->item && r->item->disabled ? t->muted
-                                                             : t->popover_foreground;
+            cui_color color = selected                               ? t->accent_foreground
+                              : r->item && r->item->disabled         ? t->muted
+                              : !o.disabled && defaults.custom_color ? defaults.color
+                                                                     : t->popover_foreground;
             if (r->kind == CUI_COMMAND_ROW_HEADING)
-                cui_text_with_line_height(ui, r->heading, 12 * density, t->muted, 16 * density);
+                cui_text_with_line_height(ui, r->heading, type.heading_font, t->muted,
+                                          type.heading_line_height);
             else if (r->item->content)
                 r->item->content(ui, t, s, r->item->content_user);
             else {
@@ -2257,7 +2293,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                         .height = r->height - 12 * density,
                                         .align_y = CUI_ALIGN_CENTER,
                                         .clip = true});
-                cui_text_with_line_height(ui, r->item->label, font, color, 20 * density);
+                cui_text_with_line_height(ui, r->item->label, type.font, color, type.line_height);
                 cui_end_box(ui);
             }
             if (r->item) {

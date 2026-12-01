@@ -1229,6 +1229,7 @@
         "Immediate C has a synchronous cancel observer. Retained C can opt into queued empty-query Escape requests and decide how to dismiss its host. The five language builders do not expose that opt-in or typed cancel payload.",
         "Immediate C has an opt-in action adapter with stable app IDs and a focus-to-global Kbd lookup. Retained C can copy an action ID and a resolved shortcut and read the captured ID through the wide poll. The five language builders keep the ordinary typed Item activation and omit action ID authoring and its wide payload.",
         "Immediate C can guard hosted confirmation with a synchronous owner predicate. Retained C and language owners can validate a generation when consuming queued records. The immediate predicate is outside the retained builder APIs.",
+        "The existing Row and Column text-defaults setters in all five builders call the same C provider. A compatible provider applies the scoped font size and foreground to Command. The wrappers add no separate Command style object.",
         "Programmatic highlight and deferred palette focus use the retained C bridge. The five language builders keep the existing query and activation paths.",
         "Retained C and all five language builders distinguish Command query edits, selection and confirmation with available input evidence on the shared queue. All five language builders offer separate typed change and confirmation handlers. Retained C uses manual polling. Ordinary Change and Item Click remain available."
       ]

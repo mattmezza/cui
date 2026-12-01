@@ -497,7 +497,7 @@ static cui_command_row command_rows[32];
 static cui_command_state command_state;
 static cui_surface_state command_surface;
 static int command_modal, command_loading, command_filterable = 1;
-static bool command_details;
+static bool command_details, command_large_text;
 static unsigned command_actions, command_confirms, command_cancels, command_session_closes;
 static unsigned command_open_pending;
 static cui_command_index command_last;
@@ -1168,9 +1168,16 @@ typedef struct {
 static void gallery_command_results(cui_context *ctx, float width, void *user) {
     (void)width;
     const gallery_command_workspace *work = user;
+    if (command_large_text) {
+        cui_begin_box(ctx, 0, (cui_box){.width = -1});
+        (void)cui_set_text_defaults(
+            ctx, (cui_text_defaults){.font_size = work->theme->font_size * 1.5f});
+    }
     cui_command_with_actions_v2(ctx, work->id, work->theme, &command_state, work->entries,
                                 work->count, work->options, (cui_command_event_handler){0},
                                 work->host);
+    if (command_large_text)
+        cui_end_box(ctx);
 }
 
 static void gallery_command_details(cui_context *ctx, float width, void *user) {
@@ -1203,11 +1210,13 @@ static void gallery_submit_command(gallery_command_workspace *work, float width)
     (void)cui_responsive_panes(ui, cui_id_from(ui, "command-workspace"), width, 12, panes, 2);
 }
 
-void gallery_command_palette_options(int modal, int loading, int filterable, int details) {
+void gallery_command_palette_options(int modal, int loading, int filterable, int details,
+                                     int large_text) {
     command_modal = modal != 0;
     command_loading = loading != 0;
     command_filterable = filterable != 0;
     command_details = details != 0;
+    command_large_text = large_text != 0;
 }
 float gallery_command_palette_stats(int field) {
     return field == 0   ? (float)command_state.row_count

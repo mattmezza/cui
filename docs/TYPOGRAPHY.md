@@ -59,6 +59,9 @@ when inheriting size and keep their highlight and secondary colors. Plain typed
 Kbd hints use both defaults. Keycap and literal hints keep their own styles.
 A Spinner uses the scoped tint and keeps its configured size. Component-specific
 explicit values override the defaults.
+Command applies the size to its search field, result rows and headings.
+The foreground applies to query text and ordinary item labels.
+[Command example](COMMAND.md#inherit-size-and-foreground-from-the-containing-box)
 
 For nested boxes, a zero font size or `custom_color = false` inherits the
 corresponding field from the enclosing box. Setting defaults again replaces
@@ -76,7 +79,7 @@ and color independently. Each call replaces that container's refinements.
 An omitted field inherits from the parent. Clearing both restores both parent
 values. The app copies the settings and uses them on the next step.
 
-Icon and Label follow both fields. Both Spinner presentations follow the tint
+Icon, Label and Command read the container defaults. Both Spinner presentations follow the tint
 and keep their own size. Per-Icon size and tint options and rotating Spinner's
 explicit tint still take priority. A Badge indicator keeps its semantic paint
 while the contents inside the Badge can inherit.

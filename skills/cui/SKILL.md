@@ -411,6 +411,10 @@ custom matcher. Query callbacks see the raw input. In retained C, call
 `cui_bridge_command_group_create_v1` and add Item actions under the group.
 Pass width `-1` to `cui_bridge_set_visual_size` for a fill-width Command.
 Grouped activation uses the same typed queue. See `docs/COMMAND.md`.
+Use an enclosing box's text defaults for Command query and row sizing or
+ordinary foreground. Retained C uses the same Row or Column setter.
+Selected, muted and disabled parts keep their theme colors. See
+`docs/COMMAND.md#inherit-size-and-foreground-from-the-containing-box`.
 Settings matches Unicode lowercase substrings in titles, descriptions and
 keywords. Search preserves query whitespace and also controls filtered reset.
 Use an item matcher for a custom policy. Set Settings width to `-1` in

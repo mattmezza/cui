@@ -257,6 +257,7 @@ def command(audit, touch):
     drawn_label(audit, 'Demo file opened')
     command_panes(audit, touch)
     command_owner_lifetime(audit, touch)
+    command_scoped_text(audit, touch)
 
 
 def command_panes(audit, touch):
@@ -355,6 +356,42 @@ def command_owner_lifetime(audit, touch):
     page.keyboard.press('Escape')
     page.wait_for_function(f'{stats}(8)===0')
     audit.configure('command-modal', False)
+
+
+def command_scoped_text(audit, touch):
+    page = audit.page
+    before = audit.target('Open file', 14)['f']
+    input_before = audit.target('Command palette', 6)['f']
+    stats = 'cuiGallery.exports.gallery_command_palette_stats(2)'
+    confirms = page.evaluate(stats)
+    audit.configure('command-large-text', True)
+    if not touch:
+        snippet = page.locator('#snippet').inner_text()
+        assert 'cui_set_text_defaults' in snippet
+        compile_usage(snippet)
+    row = audit.target('Open file', 14)
+    field = audit.target('Command palette', 6)['f']
+    assert row['f'][3] == before[3] and row['f'][4] > before[4] * 1.35, (before, row)
+    assert field[4] > input_before[4] * 1.35, (input_before, field)
+    font = page.evaluate('''() => {
+        const e=cuiGallery.exports,d=new TextDecoder();
+        return Array.from({length:e.gallery_count()},(_,i)=>i)
+            .filter(i=>e.gallery_command(i,0)===2 &&
+                d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                       e.gallery_command_length(i)))==='Open file')
+            .map(i=>e.gallery_command(i,11));
+    }''')
+    assert font == [24], font
+    assert page.evaluate(stats) == confirms
+    point = audit.point(row, rx=.75, ry=.86)
+    if touch:
+        audit.dispatch('touchStart', [point])
+        audit.dispatch('touchEnd', [])
+    else:
+        page.mouse.click(point['x'], point['y'])
+    page.wait_for_function(f'({stats})==={confirms + 1}')
+    audit.configure('command-large-text', False)
+    assert audit.target('Open file', 14)['f'][3:5] == before[3:5]
 
 
 def tabs_accessibility(audit):
@@ -935,7 +972,7 @@ def main():
                         command(audit, touch)
                         assert not audit.errors, audit.errors
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                        print(f'PASS Command hints, hosted actions, owner lifetime and panes touch={touch}',
+                        print(f'PASS Command panes, typography and hosted actions touch={touch}',
                               flush=True)
                         audit.page.context.close()
                         continue

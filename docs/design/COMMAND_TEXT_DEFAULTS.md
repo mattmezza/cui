@@ -41,3 +41,13 @@ option in the WASM palette and check pointer and touch frame geometry. The
 five language builders already expose the Column setter through the C provider.
 Their wrappers keep the existing authoring API. Family, weight and independent
 line-height authoring, and intrinsic-width measurement parity remain separate.
+
+## Intrinsic-width evidence
+
+The pinned source first measures at minimum content width, then discovers the
+allocated width during prepaint and queues remeasurement when that width changes.
+CUI also settles on a follow-up frame when a later intrinsic sibling determines
+the width. Its provisional width comes from the palette fallback. Declared panes
+resolve the allocation during submission and measure custom rows at that width.
+[Width discovery](https://github.com/longbridge/gpui-kit/blob/87d10ae5e1299d1be18670a37570c5402f952e34/crates/component/src/command/state.rs#L899-L930)
+· [Remeasurement](https://github.com/longbridge/gpui-kit/blob/87d10ae5e1299d1be18670a37570c5402f952e34/crates/component/src/command/state.rs#L457-L475)

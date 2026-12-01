@@ -21,7 +21,7 @@ cui_picker_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme 
                                cui_date_picker_actions_options o, cui_picker_trigger_format *format,
                                cui_date_picker_presentation_v1 presentation, bool track_anchor,
                                cui_picker_popup_view view, cui_picker_popup_trace *popup) {
-    if (!t || !s)
+    if (!t || !s || !v)
         return (cui_date_picker_actions_result){0};
     if (!isfinite(t->font_size) || t->font_size <= 0 || !isfinite(t->padding) || t->padding < 0 ||
         !isfinite(t->gap) || t->gap < 0 || !isfinite(t->radius) || t->radius < 0)
@@ -36,11 +36,17 @@ cui_picker_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme 
     o.picker.disabled |= view.responsive && !layout.usable;
     bool was_open = s->picker.overlay.open;
     cui_id root = cui_date_picker_calendar_id(trigger);
-    cui_date_picker_actions_result r =
-        cui_date_actions_reduce(ui, trigger, root, name, s, v, o, format, popup);
-    if (!r.valid)
-        return r;
-    cui_picker_popup_viewport_reason(popup, viewport_disabled);
+    const bool passive = cui_picker_inline_passive(ui, view);
+    cui_date_picker_actions_result r = {.valid = passive};
+    if (passive) {
+        o.picker.disabled = true;
+        cui_picker_format_dates(format, v->dates.start, v->dates.end, o.picker.calendar.locale);
+    } else {
+        r = cui_date_actions_reduce(ui, trigger, root, name, s, v, o, format, popup);
+        if (!r.valid)
+            return r;
+        cui_picker_popup_viewport_reason(popup, viewport_disabled);
+    }
     char text[200], end[96];
     cui_str label = cui_picker_trigger_text(format);
     if (!label.length && cui_date_valid(v->dates.start)) {
@@ -58,7 +64,7 @@ cui_picker_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme 
     if (o.cleanable && cui_date_valid(v->dates.start))
         cui_picker_paint_date_button(ui, o.clear_id, t, o.clear_label, 0, o.picker.disabled, true,
                                      presentation);
-    if (!s->picker.overlay.open)
+    if (passive || !s->picker.overlay.open)
         return r;
     cui_picker_popup_scope scope;
     if (!cui_picker_popup_begin(ui, trigger, t, &s->picker.overlay, o.picker.viewport, layout,
@@ -149,7 +155,7 @@ cui_date_picker_actions_present_result cui_date_picker_actions_present_scrollabl
     cui_date_picker_actions_present_result result = {0};
     result.selection = cui_date_picker_actions_present_common(
         ui, trigger, theme, name, s, value, options, presentation, handlers, true,
-        (cui_picker_popup_view){style, true}, &result.popup);
+        (cui_picker_popup_view){.style = style, .responsive = true}, &result.popup);
     return result;
 }
 

@@ -50,8 +50,8 @@ for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. The controlled Slider model requires Row/Column ancestry.
-The current C provider also admits Menu, DropdownButton, Select, Combobox and
-DatePicker. Menu and choice Items are leaves. Independently managed surfaces
+The current C provider also admits Menu, DropdownButton, Select, Combobox,
+DatePicker and DateTimePicker. Menu and choice Items are leaves. Independently managed surfaces
 such as other Notifications and Dialogs need their own placement and focus scopes.
 
 Use GroupBox to label a group of related controls and Collapsible to
@@ -186,9 +186,53 @@ reachable. The Calendar scrolls when there is enough room for a scrollable
 panel. Clicking outside dismisses it and keeps the receiving control's input
 and focus. Escape from the Calendar and completing a date return focus to the
 DatePicker. An ending, clipped or omitted card quietly retires its child popup.
-The last applied value survives reopening the card. Headless checks cover
-retained C. DateTimePicker and binding-specific acceptance remain open.
+The last applied value survives reopening the card. An optional Clear button
+stays available while the Calendar is open and closes it with the Clear reason.
 [Runnable Reports workspace](../bindings/bridge/examples/notification_composition.c)
+
+## Schedule a review in retained C
+
+Use the same Body or Actions column for a DateTimePicker. The ordinary
+DateTime options and locale apply to the trigger and calendar.
+
+```c
+if (cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_DATE_TIME_PICKER)) {
+    cui_bridge_node when;
+    check(cui_bridge_node_create(app, body, CUI_BRIDGE_DATE_TIME_PICKER, "review-time", &when));
+    check(cui_bridge_set_text(app, when, "Review time"));
+    const cui_bridge_date_time_picker_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = CUI_BRIDGE_DATE_TIME_PICKER_CONFIG_VERSION_V1,
+        .precision = CUI_BRIDGE_DATE_TIME_MINUTE_V1,
+        .flags = CUI_BRIDGE_DATE_TIME_CLEANABLE_V1,
+        .default_time = {9, 0, 0},
+    };
+    const cui_bridge_date_time_v1 selected = {.date = {2026, 12, 3}, .time = {14, 30, 0}};
+    check(cui_bridge_date_time_picker_configure_v1(app, when, &config, NULL));
+    check(cui_bridge_date_time_picker_set_value_v1(app, when, &selected));
+    check(cui_bridge_date_picker_set_popup_events_v1(app, when, 1));
+}
+```
+
+Poll `CUI_BRIDGE_VALUE_DATE_TIME_V1` for the copied civil date and time after
+stepping. Include `CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1` for lifecycle records.
+When Clear changes the value and closes the Calendar in the same step, the
+change arrives first. Valid segment edits apply immediately. Ending the popup
+discards any pending digit sequence while keeping the last applied value.
+Closing or hiding the card programmatically retires the popup without a
+synthetic child lifecycle event. The card reports its own completed close.
+
+Run the C appointment example without a font for a headless edit. Pass an
+SDL-compatible font path after `--notification` to open the native example.
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build --target bridge_date_time_appointment_example
+./build/bridge_date_time_appointment_example --notification
+```
+
+This composition is verified in retained C. Language builder coverage remains
+open. [Full appointment example](../bindings/bridge/examples/date_time_appointment.c)
 
 ## Observe activation and completed close in retained C
 

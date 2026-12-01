@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained Notifications can mount a DateTimePicker in Body or Actions. Clear
+  stays reachable, and card exit discards pending time digits while keeping the
+  last applied value. Segmented time editing accepts bridge text input.
+
 - Retained Notifications can mount a DatePicker in Body or Actions. The
   localized trigger fits the slot. The nonmodal Calendar keeps the Close
   target available and preserves outside focus.

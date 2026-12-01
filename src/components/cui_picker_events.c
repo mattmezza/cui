@@ -314,7 +314,7 @@ cui_date_picker_present_result cui_date_picker_present_scrollable_v1(
     cui_date_picker_present_result result = {0};
     result.selection = cui_date_picker_present_common(
         ui, trigger, theme, name, state, selection, options, extension, presentation, handlers,
-        true, (cui_picker_popup_view){style, true}, &result.popup);
+        true, (cui_picker_popup_view){.style = style, .responsive = true}, &result.popup);
     return result;
 }
 

@@ -370,6 +370,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    cui_id inline_clear;
     bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
@@ -809,6 +810,8 @@ cui_datetime_reduce(cui_context *ui, cui_id trigger, cui_id calendar, cui_id tim
             r.source_change = true;
             break;
         }
+    if (popup && popup->inline_popup && (!prior_popup || !s->actions.picker.overlay.open))
+        s->time_field.digit_count = 0;
     s->observed = *v;
     s->actions.observed_value = (cui_date_picker_value){.dates = {.start = v->date}};
     r.value_changed = !cui_datetime_same(before, *v);
@@ -935,6 +938,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    cui_id inline_clear;
     bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
@@ -1019,6 +1023,7 @@ static inline void cui_picker_popup_deliver(cui_date_picker_popup_result *result
 #endif
 
 
+
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_PICKER_PAINT_INTERNAL_H
 #define CUI_PICKER_PAINT_INTERNAL_H
@@ -1026,8 +1031,13 @@ static inline void cui_picker_popup_deliver(cui_date_picker_popup_result *result
 
 typedef struct {
     const cui_scrollbar_style *style;
-    bool responsive;
+    bool responsive, inline_popup;
 } cui_picker_popup_view;
+
+static inline bool cui_picker_inline_passive(cui_context *ui, cui_picker_popup_view view) {
+    return view.inline_popup && cui_frame_is_submitting(ui) && !cui_frame_sequence(ui) &&
+           cui_last_error(ui) == CUI_OK;
+}
 typedef struct {
     cui_size content;
     cui_scroll_options scroll;
@@ -1084,7 +1094,7 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
                     cui_date_time_picker_options o, cui_date_time_value *before_input,
                     cui_picker_trigger_format *format, cui_date_picker_presentation_v1 presentation,
                     bool track_anchor, cui_picker_popup_view view, cui_picker_popup_trace *popup) {
-    if (!t || !s)
+    if (!t || !s || !v)
         return (cui_date_time_picker_result){0};
     if (!isfinite(t->font_size) || t->font_size <= 0 || !isfinite(t->padding) || t->padding < 0 ||
         !isfinite(t->gap) || t->gap < 0 || !isfinite(t->radius) || t->radius < 0)
@@ -1103,12 +1113,21 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
     o.picker.disabled |= !layout.usable;
     bool was_open = s->actions.picker.overlay.open;
     cui_id root = cui_date_picker_calendar_id(trigger);
-    cui_date_time_picker_result r =
-        cui_datetime_reduce(ui, trigger, root, cui_date_time_picker_time_id(trigger), name, s, v, o,
-                            before_input, format, popup);
-    if (!r.valid)
-        return r;
-    cui_picker_popup_viewport_reason(popup, viewport_disabled);
+    const bool passive = cui_picker_inline_passive(ui, view);
+    cui_date_time_picker_result r = {.valid = passive};
+    if (passive) {
+        o.picker.disabled = true;
+        if (format)
+            format->length =
+                cui_date_time_format_pattern(v->date, v->time, o.picker.calendar.locale,
+                                             format->pattern, format->text, sizeof format->text);
+    } else {
+        r = cui_datetime_reduce(ui, trigger, root, cui_date_time_picker_time_id(trigger), name, s,
+                                v, o, before_input, format, popup);
+        if (!r.valid)
+            return r;
+        cui_picker_popup_viewport_reason(popup, viewport_disabled);
+    }
     char text[240], date[200], time_text[16];
     cui_str label = cui_picker_trigger_text(format);
     if (!label.length && cui_date_valid(v->date)) {
@@ -1128,7 +1147,8 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
         label = cui_string(text);
     } else if (!label.length)
         label = o.picker.placeholder.length ? o.picker.placeholder : cui_string("Select date/time");
-    if (view.responsive && !cui_picker_trigger_text(format).length && cui_date_valid(v->date))
+    if (!passive && view.responsive && !cui_picker_trigger_text(format).length &&
+        cui_date_valid(v->date))
         cui_set_semantic_details(ui, trigger,
                                  (cui_semantic_details){.description = label,
                                                         .expanded = s->actions.picker.overlay.open,
@@ -1138,7 +1158,7 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
     if (o.cleanable && cui_date_valid(v->date))
         cui_picker_paint_date_button(ui, o.clear_id, t, o.clear_label, 0, o.picker.disabled, true,
                                      presentation);
-    if (!s->actions.picker.overlay.open)
+    if (passive || !s->actions.picker.overlay.open)
         return r;
     cui_picker_popup_scope scope;
     if (!cui_picker_popup_begin(ui, trigger, t, &s->actions.picker.overlay, o.picker.viewport,
@@ -1198,7 +1218,8 @@ static cui_date_time_picker_event_result cui_date_time_picker_present_common(
     bool track_anchor, cui_picker_popup_view view, cui_date_picker_popup_result *popup_result) {
     uint64_t frame = o.picker.disabled ? 0 : cui_frame_sequence(ui);
     cui_date_time_value before_input = {0};
-    cui_picker_popup_trace trace = {0};
+    cui_picker_popup_trace trace = {.inline_popup = view.inline_popup,
+                                    .inline_clear = o.cleanable ? o.clear_id : 0};
     cui_date_picker_popup_event popup = {0};
     cui_picker_trigger_format format = {.pattern = presentation.pattern};
     cui_date_time_picker_result control = cui_datetime_styled(
@@ -1225,16 +1246,26 @@ cui_date_time_picker_present_result cui_date_time_picker_present_events(
     return result;
 }
 
+cui_date_time_picker_present_result cui_picker_date_time_present_scrollable(
+    cui_context *ui, cui_id trigger, const cui_theme *t, cui_str name,
+    cui_date_time_picker_state *s, cui_date_time_value *v, cui_date_time_picker_options o,
+    cui_date_picker_presentation_v1 presentation, const cui_scrollbar_style *style,
+    bool inline_popup, cui_date_time_picker_handlers handlers) {
+    cui_date_time_picker_present_result result = {0};
+    result.selection = cui_date_time_picker_present_common(
+        ui, trigger, t, name, s, v, o, presentation, handlers, true,
+        (cui_picker_popup_view){.style = style, .responsive = true, .inline_popup = inline_popup},
+        &result.popup);
+    return result;
+}
+
 cui_date_time_picker_present_result cui_date_time_picker_present_scrollable_v1(
     cui_context *ui, cui_id trigger, const cui_theme *t, cui_str name,
     cui_date_time_picker_state *s, cui_date_time_value *v, cui_date_time_picker_options o,
     cui_date_picker_presentation_v1 presentation, const cui_scrollbar_style *style,
     cui_date_time_picker_handlers handlers) {
-    cui_date_time_picker_present_result result = {0};
-    result.selection = cui_date_time_picker_present_common(
-        ui, trigger, t, name, s, v, o, presentation, handlers, true,
-        (cui_picker_popup_view){style, true}, &result.popup);
-    return result;
+    return cui_picker_date_time_present_scrollable(ui, trigger, t, name, s, v, o, presentation,
+                                                   style, false, handlers);
 }
 
 cui_date_time_picker_event_result cui_date_time_picker_present_v1(

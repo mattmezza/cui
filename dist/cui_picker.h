@@ -207,9 +207,9 @@ bool cui_color_picker(cui_context *, cui_id, const cui_theme *, cui_color_state 
 #define CUI_OVERLAY_INTERNAL_H
 
 /* Report the winning input index. An inline popup leaves the trigger to its
- * own toggle and preserves the receiving control's focus on outside press. */
-bool cui_overlay_update_event(cui_context *, cui_overlay *, size_t *closed_index,
-                              bool inline_popup);
+ * own toggle, admits an optional paired control, and preserves outside focus. */
+bool cui_overlay_update_event(cui_context *, cui_overlay *, size_t *closed_index, bool inline_popup,
+                              cui_id inline_control);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -239,6 +239,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    cui_id inline_clear;
     bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
@@ -1499,8 +1500,9 @@ static bool cui_picker_update_trigger(cui_context *ui, cui_id id, cui_date_picke
     if (s->overlay.open && s->overlay.has_bounds)
         cui_overlay_set_bounds(&s->overlay, cui_bounds(ui, s->overlay.id));
     size_t dismissed = SIZE_MAX;
-    bool closed = cui_overlay_update_event(ui, &s->overlay, popup ? &dismissed : NULL,
-                                           popup && popup->inline_popup);
+    bool closed =
+        cui_overlay_update_event(ui, &s->overlay, popup ? &dismissed : NULL,
+                                 popup && popup->inline_popup, popup ? popup->inline_clear : 0);
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     if (popup && closed)
@@ -1766,8 +1768,10 @@ bool cui_picker_time_reduce(cui_context *ui, cui_id id, cui_str name, cui_time_s
                 state->digit_count = 0;
             }
         } else if (events[e].type == CUI_EVENT_TEXT) {
-            const char *text = events[e].text;
-            for (size_t i = 0; i < sizeof(events[e].text) && text[i]; ++i) {
+            const cui_event *event = &events[e];
+            const char *text = event->text_data ? event->text_data : event->text;
+            size_t length = event->text_data ? event->text_length : sizeof event->text;
+            for (size_t i = 0; i < length && text[i]; ++i) {
                 if (state->segment == 3) {
                     if (text[i] == 'a' || text[i] == 'A')
                         time->hour %= 12;
@@ -2124,6 +2128,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    cui_id inline_clear;
     bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
@@ -2173,8 +2178,13 @@ bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
 
 typedef struct {
     const cui_scrollbar_style *style;
-    bool responsive;
+    bool responsive, inline_popup;
 } cui_picker_popup_view;
+
+static inline bool cui_picker_inline_passive(cui_context *ui, cui_picker_popup_view view) {
+    return view.inline_popup && cui_frame_is_submitting(ui) && !cui_frame_sequence(ui) &&
+           cui_last_error(ui) == CUI_OK;
+}
 typedef struct {
     cui_size content;
     cui_scroll_options scroll;

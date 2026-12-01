@@ -6,8 +6,13 @@
 
 typedef struct {
     const cui_scrollbar_style *style;
-    bool responsive;
+    bool responsive, inline_popup;
 } cui_picker_popup_view;
+
+static inline bool cui_picker_inline_passive(cui_context *ui, cui_picker_popup_view view) {
+    return view.inline_popup && cui_frame_is_submitting(ui) && !cui_frame_sequence(ui) &&
+           cui_last_error(ui) == CUI_OK;
+}
 typedef struct {
     cui_size content;
     cui_scroll_options scroll;

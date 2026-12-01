@@ -359,6 +359,8 @@ cui_datetime_reduce(cui_context *ui, cui_id trigger, cui_id calendar, cui_id tim
             r.source_change = true;
             break;
         }
+    if (popup && popup->inline_popup && (!prior_popup || !s->actions.picker.overlay.open))
+        s->time_field.digit_count = 0;
     s->observed = *v;
     s->actions.observed_value = (cui_date_picker_value){.dates = {.start = v->date}};
     r.value_changed = !cui_datetime_same(before, *v);

@@ -263,6 +263,8 @@ add_executable(bridge_date_time_appointment_example
 target_link_libraries(bridge_date_time_appointment_example PRIVATE cui_bridge)
 cui_warnings(bridge_date_time_appointment_example)
 add_test(NAME bridge_date_time_appointment_example COMMAND bridge_date_time_appointment_example)
+add_test(NAME bridge_date_time_notification_example
+    COMMAND bridge_date_time_appointment_example --notification)
 add_executable(test_bridge_date_presentation
  ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_date_presentation.c)
 target_link_libraries(test_bridge_date_presentation PRIVATE cui)

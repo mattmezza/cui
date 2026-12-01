@@ -75,6 +75,10 @@ cmake --build build --target bridge_date_time_appointment_example
 
 [Runnable C source](../bindings/bridge/examples/date_time_appointment.c)
 
+Pass `--notification` to run the same example with the DateTimePicker in a
+Notification Actions slot. Its calendar is nonmodal and leaves the card's
+Close target available. [Retained Notification guide](NOTIFICATION_COMPOSITION.md#schedule-a-review-in-retained-c)
+
 ## Keep date and time accessible in a short window
 
 For immediate Styled C, call `cui_date_time_picker_present_scrollable_v1` with

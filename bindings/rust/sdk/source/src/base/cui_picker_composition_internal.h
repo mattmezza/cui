@@ -25,6 +25,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    cui_id inline_clear;
     bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,

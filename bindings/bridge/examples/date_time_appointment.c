@@ -58,11 +58,18 @@ static cui_bridge_status click(cui_bridge_app *app, cui_bridge_rect bounds) {
     } while (0)
 
 int main(int argc, char **argv) {
-    if (argc > 2) {
-        fprintf(stderr, "Usage: %s [font.ttf]\n", argv[0]);
-        return EXIT_FAILURE;
+    int notification = 0;
+    const char *font = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (!notification && !strcmp(argv[i], "--notification"))
+            notification = 1;
+        else if (!font && argv[i][0] != '-')
+            font = argv[i];
+        else {
+            fprintf(stderr, "Usage: %s [--notification] [font.ttf]\n", argv[0]);
+            return EXIT_FAILURE;
+        }
     }
-    const char *font = argc == 2 ? argv[1] : NULL;
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend =
@@ -80,8 +87,19 @@ int main(int argc, char **argv) {
                                  &root) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "Scheduled appointment",
                                  &view.summary) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_DATE_TIME_PICKER, "Appointment time",
-                                 &view.picker) == CUI_BRIDGE_OK);
+    cui_bridge_node picker_parent = root, card = {0};
+    if (notification) {
+        CHECK(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_DATE_TIME_PICKER));
+        CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_NOTIFICATION, "review-card",
+                                     &card) == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_text(view.app, card, "Schedule the team review") == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_notification_slot_create_v1(
+                  view.app, card, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "review-actions",
+                  &picker_parent) == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_open(view.app, card, 1) == CUI_BRIDGE_OK);
+    }
+    CHECK(cui_bridge_node_create(view.app, picker_parent, CUI_BRIDGE_DATE_TIME_PICKER,
+                                 "Appointment time", &view.picker) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "Calendar closed",
                                  &view.popup_status) == CUI_BRIDGE_OK);
     const cui_bridge_date_time_picker_preset_v1 preset = {
@@ -109,6 +127,10 @@ int main(int argc, char **argv) {
     } else {
         cui_bridge_rect bounds;
         CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
+        if (notification) {
+            CHECK(cui_bridge_step(view.app, .4f) == CUI_BRIDGE_OK);
+            CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
+        }
         CHECK(cui_bridge_node_bounds(view.app, view.picker, &bounds) == CUI_BRIDGE_OK);
         CHECK(click(view.app, bounds) == CUI_BRIDGE_OK);
         CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
@@ -125,6 +147,10 @@ int main(int argc, char **argv) {
         CHECK(cui_bridge_get_text(view.app, view.summary, summary, sizeof summary, &needed) ==
               CUI_BRIDGE_OK);
         CHECK(!strcmp(summary, "2026-12-01T09:31:15"));
+        if (notification) {
+            uint32_t card_open;
+            CHECK(cui_bridge_get_open(view.app, card, &card_open) == CUI_BRIDGE_OK && card_open);
+        }
         puts(summary);
     }
     cui_bridge_destroy(view.app);

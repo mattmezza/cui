@@ -44,6 +44,7 @@ Implement the C bridge and shared picker behavior as one verified slice.
 Test narrow geometry, touch activation, time edits, real popup event evidence,
 outside focus, Clear, omission, exit, old queued input and reopening. Keep
 the standalone Base, Styled and retained tests as compatibility evidence.
-Extend the runnable Reports example and update both consumer guides and
-generated source distributions. Physical assistive technology and language
-builder coverage are follow-up work.
+Add a Notification mode to the runnable Appointment example, which already
+exercises copied DateTime edits. Keep the date-only Reports example and update
+both consumer guides and generated source distributions. Physical assistive
+technology and language builder coverage are follow-up work.

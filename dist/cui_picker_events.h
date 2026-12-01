@@ -260,6 +260,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    cui_id inline_clear;
     bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
@@ -534,6 +535,7 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    cui_id inline_clear;
     bool entry_open, inline_popup;
 } cui_picker_popup_trace;
 static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
@@ -643,8 +645,13 @@ cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, con
 
 typedef struct {
     const cui_scrollbar_style *style;
-    bool responsive;
+    bool responsive, inline_popup;
 } cui_picker_popup_view;
+
+static inline bool cui_picker_inline_passive(cui_context *ui, cui_picker_popup_view view) {
+    return view.inline_popup && cui_frame_is_submitting(ui) && !cui_frame_sequence(ui) &&
+           cui_last_error(ui) == CUI_OK;
+}
 typedef struct {
     cui_size content;
     cui_scroll_options scroll;
@@ -992,7 +999,7 @@ cui_date_picker_present_result cui_date_picker_present_scrollable_v1(
     cui_date_picker_present_result result = {0};
     result.selection = cui_date_picker_present_common(
         ui, trigger, theme, name, state, selection, options, extension, presentation, handlers,
-        true, (cui_picker_popup_view){style, true}, &result.popup);
+        true, (cui_picker_popup_view){.style = style, .responsive = true}, &result.popup);
     return result;
 }
 

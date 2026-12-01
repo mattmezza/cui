@@ -1194,8 +1194,9 @@ static bool cui_picker_update_trigger(cui_context *ui, cui_id id, cui_date_picke
     if (s->overlay.open && s->overlay.has_bounds)
         cui_overlay_set_bounds(&s->overlay, cui_bounds(ui, s->overlay.id));
     size_t dismissed = SIZE_MAX;
-    bool closed = cui_overlay_update_event(ui, &s->overlay, popup ? &dismissed : NULL,
-                                           popup && popup->inline_popup);
+    bool closed =
+        cui_overlay_update_event(ui, &s->overlay, popup ? &dismissed : NULL,
+                                 popup && popup->inline_popup, popup ? popup->inline_clear : 0);
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     if (popup && closed)
@@ -1461,8 +1462,10 @@ bool cui_picker_time_reduce(cui_context *ui, cui_id id, cui_str name, cui_time_s
                 state->digit_count = 0;
             }
         } else if (events[e].type == CUI_EVENT_TEXT) {
-            const char *text = events[e].text;
-            for (size_t i = 0; i < sizeof(events[e].text) && text[i]; ++i) {
+            const cui_event *event = &events[e];
+            const char *text = event->text_data ? event->text_data : event->text;
+            size_t length = event->text_data ? event->text_length : sizeof event->text;
+            for (size_t i = 0; i < length && text[i]; ++i) {
                 if (state->segment == 3) {
                     if (text[i] == 'a' || text[i] == 'A')
                         time->hour %= 12;

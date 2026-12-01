@@ -3462,6 +3462,16 @@
             "docs/STATUS_COMPONENTS.md"
           ],
           "scope": "Observers report admitted card, action and Close with pointer, key and accessibility evidence for exact input and a count for batched input. Headless tests exercise existing legacy coalescing, action-driven dismissal, inert and omitted input, and later completed close. Base reports recognized system responses with no source claim. Root forwards exact control events. Chromium exercises action and dismissal through the WASM preview."
+        },
+        {
+          "name": "retained C DateTimePicker in Notification Body and Actions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/date_time_appointment.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "The inline Calendar leaves Close and Clear reachable and preserves outside focus. Headless checks cover touch, counted time text, typed value before popup Clear, stale edits during omission and exit, and applied civil time after reopening. The Appointment example exercises the Actions slot. Language builder coverage remains open."
         }
       ],
       "upstream_doc": {
@@ -5836,7 +5846,8 @@
         "tests/distribution/date_time_picker.c",
         "tests/web/test_date_time_picker_gallery.py",
         "tests/unit/test_bridge_date_availability.c",
-        "tests/unit/test_bridge_dialog_composition.c"
+        "tests/unit/test_bridge_dialog_composition.c",
+        "tests/unit/test_bridge_notification_action.c"
       ],
       "status": "tested",
       "platforms": {
@@ -6139,6 +6150,16 @@
             "docs/PICKER_EVENTS.md"
           ],
           "scope": "Closing a containing retained surface dismisses DatePicker and DateTimePicker popups silently and preserves their applied values. Headless C tests reject stale option clicks and preserve normal Escape notifications and focus restoration after reopening."
+        },
+        {
+          "name": "retained C DateTimePicker in Notification Body and Actions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/date_time_appointment.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "The inline Calendar leaves Close and Clear reachable and preserves outside focus. Headless checks cover touch, counted time text, typed value before popup Clear, stale edits during omission and exit, and applied civil time after reopening. The Appointment example exercises the Actions slot. Language builder coverage remains open."
         }
       ],
       "upstream_doc": {

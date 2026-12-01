@@ -12,6 +12,7 @@
 #include "../components/cui_choice_internal.h"
 #include "../components/cui_color_picker_popup_internal.h"
 #include "../components/cui_date_picker_actions_internal.h"
+#include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_dock_close_internal.h"
 #include "../components/cui_media_internal.h"
@@ -1160,11 +1161,25 @@ static cui_id bridge_popup_trigger(const cui_bridge_node_record *node) {
                                                     : node->id;
 }
 
+static bool bridge_calendar_popup_kind(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_DATE_PICKER || kind == CUI_BRIDGE_DATE_TIME_PICKER;
+}
+
 static cui_overlay *bridge_popup_overlay(cui_bridge_node_record *node) {
+    if (node->date_time)
+        return &node->date_time->state.actions.picker.overlay;
     if (node->kind == CUI_BRIDGE_DATE_PICKER)
         return &node->date_picker_state.overlay;
     return node->kind == CUI_BRIDGE_DROPDOWN_BUTTON ? &node->menu_state.overlay
                                                     : &node->choice_popup.overlay;
+}
+
+static void bridge_reset_datetime_popup_input(bridge_date_time *owned) {
+    if (owned) {
+        owned->state.actions.submitted_open = false;
+        owned->state.time_submitted_frame = 0;
+        owned->state.time_field.digit_count = 0;
+    }
 }
 
 static void bridge_retire_bounded_popup(cui_bridge_app *app, cui_bridge_node_record *node) {
@@ -1174,6 +1189,8 @@ static void bridge_retire_bounded_popup(cui_bridge_app *app, cui_bridge_node_rec
         node->menu_state.scroll_pending = node->menu_state.scroll_dragging = false;
     } else if (node->kind == CUI_BRIDGE_DATE_PICKER) {
         node->date_picker_range_refocus = false;
+    } else {
+        bridge_reset_datetime_popup_input(node->date_time);
     }
 }
 
@@ -1310,7 +1327,7 @@ static void bridge_dock_toolbar_relayout(cui_bridge_node_record *node) {
 
 static const cui_bridge_node_record *
 bridge_notification_popup_owner(const cui_bridge_app *app, const cui_bridge_node_record *node) {
-    if (!bridge_bounded_popup_kind(node->kind) && node->kind != CUI_BRIDGE_DATE_PICKER)
+    if (!bridge_bounded_popup_kind(node->kind) && !bridge_calendar_popup_kind(node->kind))
         return NULL;
     for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent)
         if (app->nodes[ancestor].notification_slot_role)
@@ -1375,6 +1392,7 @@ uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     case CUI_BRIDGE_SELECT:
     case CUI_BRIDGE_COMBOBOX:
     case CUI_BRIDGE_DATE_PICKER:
+    case CUI_BRIDGE_DATE_TIME_PICKER:
     case CUI_BRIDGE_ITEM:
         return 1;
     default:
@@ -8505,14 +8523,16 @@ cui_bridge_status cui_bridge_set_open(cui_bridge_app *app, cui_bridge_node handl
     if (node->kind == CUI_BRIDGE_DATE_PICKER || node->date_time) {
         if (open > 1)
             return CUI_BRIDGE_INVALID_ARGUMENT;
-        cui_overlay *overlay = node->date_time ? &node->date_time->state.actions.picker.overlay
-                                               : &node->date_picker_state.overlay;
+        cui_overlay *overlay = bridge_popup_overlay(node);
+        bool in_notification = bridge_notification_popup_owner(app, node) != NULL;
         if (open) {
             cui_overlay_open(app->ui, overlay, node->id);
-            if (node->kind == CUI_BRIDGE_DATE_PICKER && bridge_notification_popup_owner(app, node))
+            if (in_notification)
                 app->bounded_choice_open = true;
         } else {
             cui_overlay_close(app->ui, overlay);
+            if (in_notification)
+                bridge_reset_datetime_popup_input(node->date_time);
         }
         return CUI_BRIDGE_OK;
     }
@@ -16604,9 +16624,11 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
     const cui_semantic *semantics = cui_semantics(app->ui, &count);
     for (uint32_t slot = 1; slot <= app->max_nodes; ++slot) {
         cui_bridge_node_record *node = &app->nodes[slot];
+        if (!node->live)
+            continue;
         bool dropdown = node->kind == CUI_BRIDGE_DROPDOWN_BUTTON;
         cui_overlay *overlay = bridge_popup_overlay(node);
-        if (!node->live || !overlay->open)
+        if (!overlay->open)
             continue;
         const cui_bridge_node_record *pinned =
             node->kind == CUI_BRIDGE_MENU || bridge_bounded_choice_kind(node->kind)
@@ -16627,7 +16649,8 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
             else if (semantics[i].id == overlay->id)
                 popup = true;
         }
-        if (!popup && node->kind == CUI_BRIDGE_DATE_PICKER) {
+        bool calendar = bridge_calendar_popup_kind(node->kind);
+        if (!popup && calendar) {
             /* The calendar portal is a layout container with semantic children. */
             cui_rect bounds;
             popup = cui_core_completed_box_bounds(app->ui, overlay->id, &bounds);
@@ -16640,8 +16663,8 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
             continue;
         }
         app->bounded_choice_open = true;
-        /* The date presenter watches its anchor and resolves its own viewport. */
-        if (node->kind == CUI_BRIDGE_DATE_PICKER)
+        /* Calendar presenters watch their anchors and resolve their own viewport. */
+        if (calendar)
             continue;
         cui_rect bounds = overlay->bounds;
         cui_rect anchor = dropdown ? cui_bounds(app->ui, node->id) : trigger->bounds;
@@ -21090,17 +21113,26 @@ static void bridge_render_date_entry(cui_bridge_app *app, cui_bridge_node_record
 
 static cui_rect bridge_notification_date_viewport(cui_bridge_app *app,
                                                   const cui_bridge_node_record *card,
-                                                  cui_id trigger, cui_rect viewport) {
+                                                  cui_id trigger, cui_id clear, cui_rect viewport) {
     cui_id close = cui_notification_part_id(
         BRIDGE_NOTIFICATION_SCOPE, (cui_notification_id){1, card->id}, CUI_NOTIFICATION_PART_CLOSE);
     cui_rect reserved[] = {cui_bounds(app->ui, close), cui_bounds(app->ui, trigger)};
+    cui_rect clear_bounds = clear ? cui_bounds(app->ui, clear) : (cui_rect){0};
+    if (clear_bounds.w > 0 && clear_bounds.h > 0) {
+        cui_rect *controls = &reserved[1];
+        float top = fminf(controls->y, clear_bounds.y);
+        float bottom = fmaxf(controls->y + controls->h, clear_bounds.y + clear_bounds.h);
+        *controls = controls->h > 0
+                        ? (cui_rect){0, top, fmaxf(controls->w, clear_bounds.w), bottom - top}
+                        : clear_bounds;
+    }
     if (reserved[1].y < reserved[0].y) {
         cui_rect first = reserved[0];
         reserved[0] = reserved[1];
         reserved[1] = first;
     }
-    /* Use the largest vertical band that keeps both controls hit-testable.
-     * With equally sized bands, prefer the lower one. */
+    /* Keep the card Close and the picker controls hit-testable. With
+     * equally sized available bands, prefer the lower one. */
     cui_rect best = {0, 0, viewport.w, 0};
     float start = 0;
     for (size_t i = 0; i < sizeof reserved / sizeof *reserved; ++i) {
@@ -21117,6 +21149,24 @@ static cui_rect bridge_notification_date_viewport(cui_bridge_app *app,
     return best;
 }
 
+static bool bridge_prepare_notification_calendar(cui_bridge_app *app, cui_bridge_node_record *node,
+                                                 cui_id clear, cui_date_picker_options *options) {
+    const cui_bridge_node_record *card =
+        app->notification_slot_width > 0 ? bridge_notification_popup_owner(app, node) : NULL;
+    if (!card)
+        return false;
+    cui_overlay *overlay = bridge_popup_overlay(node);
+    overlay->modal = false;
+    options->disabled |= app->notification_slot_ending;
+    if (overlay->open &&
+        (app->notification_slot_ending || !cui_core_previous_pointer_region(app->ui, node->id)))
+        bridge_retire_bounded_popup(app, node);
+    options->width = bridge_notification_popup_width(app, options->width);
+    options->viewport =
+        bridge_notification_date_viewport(app, card, node->id, clear, options->viewport);
+    return true;
+}
+
 static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     const cui_bridge_date_presentation_v1 *display = node->date_presentation;
@@ -21125,18 +21175,9 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
                                        .placeholder = cui_string(node->text),
                                        .disabled = node->disabled,
                                        .width = node->visual_width > 0 ? node->visual_width : 240};
-    const cui_bridge_node_record *card =
-        app->notification_slot_width > 0 ? bridge_notification_popup_owner(app, node) : NULL;
-    if (card) {
-        cui_overlay *overlay = &node->date_picker_state.overlay;
-        overlay->modal = false;
-        options.disabled |= app->notification_slot_ending;
-        if (overlay->open &&
-            (app->notification_slot_ending || !cui_core_previous_pointer_region(app->ui, node->id)))
-            bridge_retire_bounded_popup(app, node);
-        options.width = bridge_notification_popup_width(app, options.width);
-        options.viewport = bridge_notification_date_viewport(app, card, node->id, options.viewport);
-    }
+    cui_id clear =
+        node->date_actions && node->date_actions->cleanable ? node->date_actions->clear_id : 0;
+    bool inline_popup = bridge_prepare_notification_calendar(app, node, clear, &options);
     uint32_t flags = display ? display->flags : 0;
     cui_picker_trigger_format format = {
         .pattern = display ? (cui_str){display->pattern, display->pattern_length} : (cui_str){0}};
@@ -21144,12 +21185,13 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
         .design_size = (cui_design_size)node->size,
         .minimal = (flags & CUI_BRIDGE_DATE_PRESENTATION_MINIMAL_V1) != 0,
         .hide_focus_ring = (flags & CUI_BRIDGE_DATE_PRESENTATION_HIDE_FOCUS_RING_V1) != 0};
-    cui_picker_popup_trace trace = {.inline_popup = card != NULL};
+    cui_picker_popup_trace trace = {.inline_popup = inline_popup, .inline_clear = clear};
     bool capture = node->date_picker_popup_events && cui_frame_sequence(app->ui);
     cui_picker_trigger_format *formatter = display || node->date_picker_range ? &format : NULL;
-    cui_picker_popup_trace *observer = capture || card ? &trace : NULL;
+    cui_picker_popup_trace *observer = capture || inline_popup ? &trace : NULL;
     const bool with_entry = node->date_entry != NULL;
-    const cui_picker_popup_view view = {node->scrollbar_style, true};
+    const cui_picker_popup_view view = {
+        .style = node->scrollbar_style, .responsive = true, .inline_popup = inline_popup};
     const cui_date_selection previous = node->date_selection;
     cui_date_picker_calendar_options calendar = {
         .behavior = {.range_validation = node->date_availability
@@ -21182,7 +21224,7 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
             cui_focus(app->ui, cui_calendar_day_id(cui_date_picker_calendar_id(node->id),
                                                    node->date_picker_state.calendar.cursor));
     }
-    if (card && node->date_picker_state.overlay.open)
+    if (inline_popup && node->date_picker_state.overlay.open)
         app->bounded_choice_open = true;
     if (capture && trace.reason) {
         cui_date_picker_popup_event event;
@@ -21237,11 +21279,15 @@ static void bridge_render_date_time(cui_bridge_app *app, cui_bridge_node_record 
         .delete_policy = (cui_date_picker_delete_policy)config->delete_policy,
         .preset_policy = node->date_availability ? CUI_DATE_PICKER_PRESET_MATCH_SHAPE_ENABLED
                                                  : CUI_DATE_PICKER_PRESET_MATCH_SHAPE};
-    cui_date_time_picker_present_result result = cui_date_time_picker_present_scrollable_v1(
+    bool inline_popup = bridge_prepare_notification_calendar(
+        app, node, options.cleanable ? owned->clear_id : 0, &options.picker);
+    cui_date_time_picker_present_result result = cui_picker_date_time_present_scrollable(
         app->ui, node->id, &app->theme, cui_string(node->text), &owned->state, &owned->value,
-        options, presentation, node->scrollbar_style,
+        options, presentation, node->scrollbar_style, inline_popup,
         (cui_date_time_picker_handlers){.selection = {bridge_date_time_change, node},
                                         .popup = {bridge_date_time_popup, node}});
+    if (inline_popup && result.popup.open)
+        app->bounded_choice_open = true;
     if (!result.selection.control.valid && app->frame_error == CUI_BRIDGE_OK)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }

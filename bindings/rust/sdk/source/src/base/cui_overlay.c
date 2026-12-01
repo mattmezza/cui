@@ -31,7 +31,7 @@ void cui_overlay_set_bounds(cui_overlay *overlay, cui_rect bounds) {
     }
 }
 bool cui_overlay_update_event(cui_context *ui, cui_overlay *overlay, size_t *closed_index,
-                              bool inline_popup) {
+                              bool inline_popup, cui_id inline_control) {
     if (!ui || !overlay || !overlay->open)
         return false;
     size_t count = 0;
@@ -45,7 +45,8 @@ bool cui_overlay_update_event(cui_context *ui, cui_overlay *overlay, size_t *clo
                       event.key == CUI_KEY_ESCAPE && !event.repeat && target == overlay->id;
         bool outside = overlay->has_bounds && overlay->dismiss_on_outside &&
                        event.type == CUI_EVENT_POINTER_DOWN &&
-                       (!inline_popup || target != overlay->trigger) &&
+                       (!inline_popup || (target != overlay->trigger &&
+                                          (!inline_control || target != inline_control))) &&
                        (!overlay->modal || target == overlay->id) &&
                        !cui_overlay_contains(overlay->bounds, event.x, event.y);
         if (escape || outside) {
@@ -64,7 +65,7 @@ bool cui_overlay_update_event(cui_context *ui, cui_overlay *overlay, size_t *clo
     return false;
 }
 bool cui_overlay_update(cui_context *ui, cui_overlay *overlay) {
-    return cui_overlay_update_event(ui, overlay, NULL, false);
+    return cui_overlay_update_event(ui, overlay, NULL, false, 0);
 }
 bool cui_overlay_begin(cui_context *ui, const cui_overlay *overlay) {
     return ui && overlay && overlay->open && cui_begin_focus_scope(ui, overlay->id, overlay->modal);

@@ -16,6 +16,8 @@ that GPUI's renderer/path cache was ported.
 
 A retained C dot plot can use [numeric axes and a grid](PLOT_INTERACTIONS.md#add-numeric-axes-and-a-grid)
 with [app-owned pan, zoom and reset](PLOT_INTERACTIONS.md#add-a-viewport-to-a-retained-plot).
+Use [keyed series](PLOT_INTERACTIONS.md#combine-series-in-one-retained-plot)
+to combine independent marks with a Checkbox legend.
 
 ## Axes and numeric ticks
 

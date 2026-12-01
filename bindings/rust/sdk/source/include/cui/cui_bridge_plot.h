@@ -156,6 +156,51 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_connected_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_plot_connected_v1 *);
 
+#define CUI_BRIDGE_PLOT_MAX_SERIES_V1 8u
+#define CUI_BRIDGE_PLOT_MAX_SERIES_POINTS_V1 256u
+#define CUI_BRIDGE_PLOT_MAX_SERIES_LABEL_BYTES_V1 63u
+
+typedef struct {
+    cui_bridge_plot_point point;
+    uint16_t key; /* Nonzero, unique within this series. */
+} cui_bridge_plot_series_point_v1;
+
+typedef struct {
+    uint32_t struct_size, schema_version;
+    uint8_t key; /* Nonzero, unique within the Plot. */
+    bool hidden;
+    const char *label_utf8; /* Optional single-line label. */
+    const cui_bridge_plot_series_point_v1 *points;
+    uint32_t count;
+    const cui_bridge_plot_bars_v1 *bars;
+    const cui_bridge_plot_connected_v1 *connected;
+    cui_color dot_fill; /* Alpha zero selects the series theme color. */
+} cui_bridge_plot_series_v1;
+
+/* Atomically copy ordered series on a configured viewport between owner steps.
+ * Each series can set bars OR connected with its ordinary versioned record.
+ * Both NULL selects dots. Mark geometry and input use one viewport. Later
+ * series paint above earlier ones and win equal-distance hits. Labels, points
+ * and presentation are copied. At most 256 points total, including hidden ones.
+ *
+ * A nonempty set replaces the single-list data and its mark configuration.
+ * The single-list point and mark setters and getter require clearing the set
+ * first. A NULL, zero-count set restores empty single-list mode. Compatible
+ * viewport edits keep series. Clearing the viewport also frees the set.
+ * Use PLOT_SERIES_ACTIVATION for keyed pointer, keyboard and accessibility
+ * ACTIVATE records. Owner writes never enqueue events. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_series_v1(cui_bridge_app *, cui_bridge_node,
+                                                               const cui_bridge_plot_series_v1 *,
+                                                               uint32_t count);
+
+/* Show or hide a configured series without replacing its data and domains.
+ * visible is 0 or 1. A surviving visible inspection point keeps its key.
+ * Prior pointer picks still refer to the last successful presentation. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_series_visible_v1(cui_bridge_app *,
+                                                                       cui_bridge_node,
+                                                                       uint8_t series_key,
+                                                                       uint32_t visible);
+
 /* Window-local data rectangle from the latest successful step. The gutters
  * are outside this rectangle. Returns INVALID_STATE before a matching paint
  * or if omitted, and preserves the caller's output on error. */
@@ -181,8 +226,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_reset_viewport_v1(cui_bridge_ap
 
 /* Opt into a Tab stop and an inspection cursor on a configured viewport.
  * Unmodified arrows, Home and End browse the copied points in source order.
+ * For series the order is visible series, then source order within each.
  * Enter, Space and targeted accessibility Activate queue the same copied
- * Plot point record as pointer capture, with the actual source. Browsing
+ * datum record as pointer capture, with the actual source. Browsing
  * includes offscreen data and does not change the viewport or app selection.
  * Enable with 1 or disable with 0. Independent of the pointer pick radius. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_point_navigation_v1(cui_bridge_app *,
@@ -231,12 +277,35 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_tooltip_v1(cui_bridge_app *, cui_bridge_node,
                                                                 const cui_bridge_plot_tooltip_v1 *);
 
+typedef struct {
+    cui_bridge_plot_tooltip_info_v1 datum; /* Index is local to the series. */
+    uint16_t point_key;
+    uint8_t series_key;
+    const char *series_label_utf8; /* Callback-local; empty when omitted. */
+} cui_bridge_plot_series_tooltip_info_v1;
+typedef bool (*cui_bridge_plot_series_tooltip_build_v1)(
+    const cui_bridge_plot_series_tooltip_info_v1 *, cui_chart_tooltip_builder *, void *user);
+typedef struct {
+    uint32_t struct_size, schema_version;
+    cui_bridge_plot_series_tooltip_build_v1 build;
+    void *user;
+    const cui_chart_tooltip_style *style;
+} cui_bridge_plot_series_tooltip_v1;
+
+/* Same borrowing, clearing and paint-time rules as set_tooltip_v1. Either
+ * setter replaces the registration. The series builder is called only for
+ * keyed data. A missing builder, or single-list data with a series builder
+ * registered, uses the standard title. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_series_tooltip_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_plot_series_tooltip_v1 *);
+
 /* Opt into pointer ACTIVATE records for a configured viewport. A positive
  * radius up to 32 logical pixels enables capture. Zero disables it. The
  * last successfully presented data and scale define the pick at each
  * endpoint. Dots use distance and bars use their rectangles. Pick only
  * when both endpoints match. Ties favor the last painted mark. Poll after step with
- * CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 and at least one byte of text space.
+ * CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 or CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2
+ * and at least one byte of text space.
  * Does not consume the event or change selection. No callback is retained. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_capture_activation_v1(cui_bridge_app *,
                                                                        cui_bridge_node,

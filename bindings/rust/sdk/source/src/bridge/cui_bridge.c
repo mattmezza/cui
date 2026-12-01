@@ -177,7 +177,8 @@ enum { BRIDGE_PLOT_POINT_LIMIT = 256, BRIDGE_PLOT_AXIS_TICKS = 16 };
 typedef struct {
     cui_bridge_plot_point value;
     cui_rect hit; /* Zero extent uses the dot's center. */
-    uint16_t index;
+    uint16_t index, point_key;
+    uint8_t series_key;
 } bridge_plot_painted_point;
 
 typedef struct {
@@ -212,6 +213,7 @@ typedef struct {
 
 typedef struct {
     cui_bridge_plot_tooltip_build_v1 build;
+    cui_bridge_plot_series_tooltip_build_v1 build_series;
     void *user;
     bool has_style;
     cui_chart_tooltip_style style;
@@ -227,6 +229,23 @@ typedef struct {
     size_t fold_capacity;
 } bridge_plot_connected_owned;
 
+typedef struct {
+    bridge_plot_connected_owned connected;
+    cui_bridge_plot_bars_v1 bars;
+    cui_color dot_fill;
+    uint16_t first, count;
+    uint8_t key;
+    bool hidden;
+    char label[CUI_BRIDGE_PLOT_MAX_SERIES_LABEL_BYTES_V1 + 1];
+} bridge_plot_owned_series;
+
+typedef struct {
+    uint32_t count;
+    bridge_plot_owned_series series[CUI_BRIDGE_PLOT_MAX_SERIES_V1];
+    uint16_t keys[CUI_BRIDGE_PLOT_MAX_SERIES_POINTS_V1];
+    cui_plot_sample points[];
+} bridge_plot_series_set;
+
 struct bridge_plot_viewport_owned {
     cui_plot_viewport viewport;
     cui_plot_viewport_options navigation;
@@ -240,18 +259,29 @@ struct bridge_plot_viewport_owned {
     bridge_plot_owned_categories *categories[2];
     bridge_plot_tooltip_owned *tooltip;
     bridge_plot_connected_owned *connected;
+    bridge_plot_series_set *series;
     uint32_t point_index;
     float hover_radius;
     bool point_navigation;
 };
 
+static void bridge_plot_release_connected(bridge_plot_connected_owned *connected) {
+    free(connected->vertices);
+    free(connected->flat_path);
+    free(connected->fold_fill);
+}
+
 static void bridge_plot_free_connected(bridge_plot_connected_owned *connected) {
-    if (connected) {
-        free(connected->vertices);
-        free(connected->flat_path);
-        free(connected->fold_fill);
-        free(connected);
-    }
+    if (connected)
+        bridge_plot_release_connected(connected);
+    free(connected);
+}
+
+static void bridge_plot_free_series(bridge_plot_series_set *series) {
+    if (series)
+        for (uint32_t i = 0; i < series->count; ++i)
+            bridge_plot_release_connected(&series->series[i].connected);
+    free(series);
 }
 
 static void bridge_plot_free_viewport(bridge_plot_viewport_owned *owned) {
@@ -263,6 +293,7 @@ static void bridge_plot_free_viewport(bridge_plot_viewport_owned *owned) {
         free(owned->categories[CUI_BRIDGE_PLOT_Y_AXIS_V1]);
         free(owned->tooltip);
         bridge_plot_free_connected(owned->connected);
+        bridge_plot_free_series(owned->series);
         free(owned);
     }
 }
@@ -6288,13 +6319,18 @@ static bool bridge_plot_monotonic_x(const cui_plot_sample *samples, uint32_t cou
     return !(increasing && decreasing);
 }
 
+static bool bridge_plot_point_valid(cui_bridge_plot_point point) {
+    return isfinite(point.x) && isfinite(point.y) && fabs(point.x) <= 16384 &&
+           fabs(point.y) <= 16384;
+}
+
 cui_bridge_status cui_bridge_plot_set_points(cui_bridge_app *app, cui_bridge_node handle,
                                              const cui_bridge_plot_point *points, uint32_t count) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_PLOT)
+    if (node->kind != CUI_BRIDGE_PLOT || (node->plot_viewport && node->plot_viewport->series))
         return CUI_BRIDGE_INVALID_STATE;
     if (count > BRIDGE_PLOT_POINT_LIMIT || (count && !points))
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -6303,8 +6339,7 @@ cui_bridge_status cui_bridge_plot_set_points(cui_bridge_app *app, cui_bridge_nod
         return CUI_BRIDGE_OUT_OF_MEMORY;
     bool changed = node->plot_viewport && count != node->plot_count;
     for (uint32_t i = 0; i < count; i++) {
-        if (!isfinite(points[i].x) || !isfinite(points[i].y) || fabs(points[i].x) > 16384 ||
-            fabs(points[i].y) > 16384) {
+        if (!bridge_plot_point_valid(points[i])) {
             free(samples);
             return CUI_BRIDGE_INVALID_ARGUMENT;
         }
@@ -6336,7 +6371,7 @@ cui_bridge_status cui_bridge_plot_get_point(cui_bridge_app *app, cui_bridge_node
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_PLOT)
+    if (node->kind != CUI_BRIDGE_PLOT || (node->plot_viewport && node->plot_viewport->series))
         return CUI_BRIDGE_INVALID_STATE;
     if (index >= node->plot_count || !out_point)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -6396,6 +6431,25 @@ static cui_bridge_status bridge_plot_configured_node(cui_bridge_app *app, cui_br
                                                                       : CUI_BRIDGE_INVALID_STATE;
 }
 
+static bool bridge_plot_series_axes_valid(const bridge_plot_series_set *set, cui_plot_scale_kind x,
+                                          cui_plot_scale_kind y, bool x_category, bool y_category) {
+    if (!set)
+        return true;
+    for (uint32_t i = 0; i < set->count; ++i) {
+        const bridge_plot_owned_series *series = &set->series[i];
+        const cui_bridge_plot_bars_v1 *bars = &series->bars;
+        const cui_bridge_plot_connected_v1 *path = &series->connected.style;
+        if (bars->schema_version &&
+            (bars->horizontal ? x_category || (x == CUI_PLOT_LOG10 && bars->baseline <= 0)
+                              : y_category || (y == CUI_PLOT_LOG10 && bars->baseline <= 0)))
+            return false;
+        if (path->schema_version && path->area &&
+            (y_category || (y == CUI_PLOT_LOG10 && path->baseline <= 0)))
+            return false;
+    }
+    return true;
+}
+
 cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                         const cui_bridge_plot_viewport_v1 *config) {
     cui_bridge_node_record *node;
@@ -6437,6 +6491,10 @@ cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui
             (next.bars.horizontal ? next.viewport.x.kind : next.viewport.y.kind) == CUI_PLOT_LOG10)
             return CUI_BRIDGE_INVALID_ARGUMENT;
         next.connected = node->plot_viewport->connected;
+        next.series = node->plot_viewport->series;
+        if (!bridge_plot_series_axes_valid(next.series, next.viewport.x.kind, next.viewport.y.kind,
+                                           false, false))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
         if (next.connected && next.connected->style.area && next.connected->style.baseline <= 0 &&
             next.viewport.y.kind == CUI_PLOT_LOG10)
             return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -6617,7 +6675,11 @@ cui_bridge_plot_set_axis_categories_v1(cui_bridge_app *app, cui_bridge_node hand
              config->kind != CUI_BRIDGE_PLOT_CATEGORY_POINT_V1) ||
             !config->count || current->kind != CUI_PLOT_LINEAR ||
             (owned->bars.schema_version && axis == value_axis) ||
-            (!x && owned->connected && owned->connected->style.area))
+            (!x && owned->connected && owned->connected->style.area) ||
+            !bridge_plot_series_axes_valid(owned->series, owned->viewport.x.kind,
+                                           owned->viewport.y.kind,
+                                           x || owned->categories[CUI_BRIDGE_PLOT_X_AXIS_V1],
+                                           !x || owned->categories[CUI_BRIDGE_PLOT_Y_AXIS_V1]))
             return CUI_BRIDGE_INVALID_ARGUMENT;
         if (config->count > CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1)
             return CUI_BRIDGE_CAPACITY;
@@ -6667,6 +6729,20 @@ cui_bridge_plot_set_axis_categories_v1(cui_bridge_app *app, cui_bridge_node hand
     return CUI_BRIDGE_OK;
 }
 
+static bool bridge_plot_bars_valid(const cui_bridge_plot_bars_v1 *bars) {
+    return bars->struct_size == sizeof *bars && bars->schema_version == 1 &&
+           isfinite(bars->baseline) && isfinite(bars->thickness) && bars->thickness >= 0 &&
+           bars->thickness <= 16384 && isfinite(bars->corner_radius) && bars->corner_radius >= 0 &&
+           bars->corner_radius <= 1024;
+}
+
+static bool bridge_plot_connected_valid(const cui_bridge_plot_connected_v1 *style) {
+    return style->struct_size == sizeof *style && style->schema_version == 1 &&
+           style->curve >= CUI_PLOT_CURVE_LINEAR && style->curve <= CUI_PLOT_CURVE_STEP_AFTER &&
+           isfinite(style->stroke_width) && style->stroke_width >= 0 && style->stroke_width <= 64 &&
+           (!style->area || isfinite(style->baseline));
+}
+
 cui_bridge_status cui_bridge_plot_set_bars_v1(cui_bridge_app *app, cui_bridge_node handle,
                                               const cui_bridge_plot_bars_v1 *bars) {
     cui_bridge_node_record *node;
@@ -6674,11 +6750,10 @@ cui_bridge_status cui_bridge_plot_set_bars_v1(cui_bridge_app *app, cui_bridge_no
     if (status != CUI_BRIDGE_OK)
         return status;
     bridge_plot_viewport_owned *owned = node->plot_viewport;
+    if (owned->series)
+        return CUI_BRIDGE_INVALID_STATE;
     if (bars) {
-        if (bars->struct_size != sizeof *bars || bars->schema_version != 1 ||
-            !isfinite(bars->baseline) || !isfinite(bars->thickness) || bars->thickness < 0 ||
-            bars->thickness > 16384 || !isfinite(bars->corner_radius) || bars->corner_radius < 0 ||
-            bars->corner_radius > 1024)
+        if (!bridge_plot_bars_valid(bars))
             return CUI_BRIDGE_INVALID_ARGUMENT;
         const uint32_t value_axis =
             bars->horizontal ? CUI_BRIDGE_PLOT_X_AXIS_V1 : CUI_BRIDGE_PLOT_Y_AXIS_V1;
@@ -6700,15 +6775,14 @@ cui_bridge_status cui_bridge_plot_set_connected_v1(cui_bridge_app *app, cui_brid
     if (status != CUI_BRIDGE_OK)
         return status;
     bridge_plot_viewport_owned *owned = node->plot_viewport;
+    if (owned->series)
+        return CUI_BRIDGE_INVALID_STATE;
     if (style) {
-        if (style->struct_size != sizeof *style || style->schema_version != 1 ||
-            (style->curve < CUI_PLOT_CURVE_LINEAR || style->curve > CUI_PLOT_CURVE_STEP_AFTER) ||
-            !isfinite(style->stroke_width) || style->stroke_width < 0 || style->stroke_width > 64)
+        if (!bridge_plot_connected_valid(style))
             return CUI_BRIDGE_INVALID_ARGUMENT;
-        if (style->area &&
-            (!isfinite(style->baseline) || owned->categories[CUI_BRIDGE_PLOT_Y_AXIS_V1] ||
-             (owned->viewport.y.kind == CUI_PLOT_LOG10 && style->baseline <= 0) ||
-             !bridge_plot_monotonic_x(node->plot_samples, node->plot_count)))
+        if (style->area && (owned->categories[CUI_BRIDGE_PLOT_Y_AXIS_V1] ||
+                            (owned->viewport.y.kind == CUI_PLOT_LOG10 && style->baseline <= 0) ||
+                            !bridge_plot_monotonic_x(node->plot_samples, node->plot_count)))
             return CUI_BRIDGE_INVALID_ARGUMENT;
         if (!owned->connected) {
             owned->connected = calloc(1, sizeof *owned->connected);
@@ -6723,6 +6797,213 @@ cui_bridge_status cui_bridge_plot_set_connected_v1(cui_bridge_app *app, cui_brid
     }
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
+}
+
+/* Resolve source-order navigation over the currently visible series. */
+static const bridge_plot_owned_series *bridge_plot_series_at(const bridge_plot_series_set *set,
+                                                             uint32_t *index) {
+    for (uint32_t i = 0; i < set->count; ++i) {
+        const bridge_plot_owned_series *series = &set->series[i];
+        if (series->hidden)
+            continue;
+        if (*index < series->count)
+            return series;
+        *index -= series->count;
+    }
+    return NULL;
+}
+
+typedef struct {
+    uint16_t point;
+    uint8_t series;
+} bridge_plot_datum_key;
+
+static bridge_plot_datum_key bridge_plot_cursor_key(const bridge_plot_viewport_owned *owned) {
+    uint32_t index = owned->point_index;
+    const bridge_plot_owned_series *series =
+        owned->series ? bridge_plot_series_at(owned->series, &index) : NULL;
+    return series ? (bridge_plot_datum_key){owned->series->keys[series->first + index], series->key}
+                  : (bridge_plot_datum_key){0};
+}
+
+static void bridge_plot_restore_cursor(bridge_plot_viewport_owned *owned,
+                                       bridge_plot_datum_key key) {
+    owned->point_index = 0;
+    owned->point_frame = 0;
+    if (!owned->series || !key.series)
+        return;
+    uint32_t index = 0;
+    for (uint32_t i = 0; i < owned->series->count; ++i) {
+        const bridge_plot_owned_series *series = &owned->series->series[i];
+        if (series->hidden)
+            continue;
+        if (series->key == key.series) {
+            for (uint16_t j = 0; j < series->count; ++j)
+                if (owned->series->keys[series->first + j] == key.point) {
+                    owned->point_index = index + j;
+                    return;
+                }
+            return;
+        }
+        index += series->count;
+    }
+}
+
+static cui_bridge_status bridge_plot_copy_series(bridge_plot_series_set *set, uint32_t index,
+                                                 const cui_bridge_plot_series_v1 *input,
+                                                 uint16_t first) {
+    bridge_plot_owned_series *series = &set->series[index];
+    for (uint32_t i = 0; i < index; ++i)
+        if (set->series[i].key == input->key)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+    series->key = input->key;
+    series->first = first;
+    series->count = (uint16_t)input->count;
+    series->hidden = input->hidden;
+    series->dot_fill = input->dot_fill;
+    if (input->label_utf8) {
+        size_t length;
+        cui_bridge_status status = bridge_utf8_limit(
+            input->label_utf8, CUI_BRIDGE_PLOT_MAX_SERIES_LABEL_BYTES_V1, &length);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        if (memchr(input->label_utf8, '\r', length) || memchr(input->label_utf8, '\n', length))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        memcpy(series->label, input->label_utf8, length + 1);
+    }
+    if (input->bars)
+        series->bars = *input->bars;
+    if (input->connected)
+        series->connected.style = *input->connected;
+    for (uint16_t i = 0; i < series->count; ++i) {
+        const cui_bridge_plot_series_point_v1 sample = input->points[i];
+        if (!sample.key || !bridge_plot_point_valid(sample.point))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        for (uint16_t j = 0; j < i; ++j)
+            if (set->keys[first + j] == sample.key)
+                return CUI_BRIDGE_INVALID_ARGUMENT;
+        set->keys[first + i] = sample.key;
+        set->points[first + i] =
+            (cui_plot_sample){.x = sample.point.x, .y1 = sample.point.y, .defined = true};
+    }
+    if (input->connected && input->connected->area &&
+        !bridge_plot_monotonic_x(set->points + first, input->count))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return CUI_BRIDGE_OK;
+}
+
+static void bridge_plot_reuse_series_meshes(bridge_plot_series_set *next,
+                                            bridge_plot_series_set *previous) {
+    if (!next || !previous)
+        return;
+    for (uint32_t i = 0; i < next->count; ++i) {
+        bridge_plot_owned_series *target = &next->series[i];
+        if (!target->connected.style.schema_version)
+            continue;
+        for (uint32_t j = 0; j < previous->count; ++j) {
+            bridge_plot_owned_series *source = &previous->series[j];
+            if (source->key == target->key && source->connected.style.schema_version) {
+                const cui_bridge_plot_connected_v1 style = target->connected.style;
+                target->connected = source->connected;
+                target->connected.style = style;
+                source->connected = (bridge_plot_connected_owned){0};
+                break;
+            }
+        }
+    }
+}
+
+cui_bridge_status cui_bridge_plot_set_series_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                const cui_bridge_plot_series_v1 *series,
+                                                uint32_t count) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if ((series != NULL) != (count != 0))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (count > CUI_BRIDGE_PLOT_MAX_SERIES_V1)
+        return CUI_BRIDGE_CAPACITY;
+    bridge_plot_viewport_owned *owned = node->plot_viewport;
+    if (!count && !owned->series)
+        return CUI_BRIDGE_OK;
+    uint16_t total = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        const cui_bridge_plot_series_v1 *run = &series[i];
+        if (run->struct_size != sizeof *run || run->schema_version != 1 || !run->key ||
+            (run->count && !run->points) || (run->bars && run->connected) ||
+            (run->bars && !bridge_plot_bars_valid(run->bars)) ||
+            (run->connected && !bridge_plot_connected_valid(run->connected)))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (run->count > CUI_BRIDGE_PLOT_MAX_SERIES_POINTS_V1 - total)
+            return CUI_BRIDGE_CAPACITY;
+        total = (uint16_t)(total + run->count);
+    }
+    bridge_plot_series_set *next = NULL;
+    if (count) {
+        next = calloc(1, sizeof *next + total * sizeof *next->points);
+        if (!next)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        next->count = count;
+        uint16_t first = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            status = bridge_plot_copy_series(next, i, &series[i], first);
+            if (status != CUI_BRIDGE_OK) {
+                bridge_plot_free_series(next);
+                return status;
+            }
+            first = (uint16_t)(first + series[i].count);
+        }
+        if (!bridge_plot_series_axes_valid(next, owned->viewport.x.kind, owned->viewport.y.kind,
+                                           owned->categories[CUI_BRIDGE_PLOT_X_AXIS_V1] != NULL,
+                                           owned->categories[CUI_BRIDGE_PLOT_Y_AXIS_V1] != NULL)) {
+            bridge_plot_free_series(next);
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        }
+    }
+
+    bridge_plot_datum_key cursor = bridge_plot_cursor_key(owned);
+    bridge_plot_reuse_series_meshes(next, owned->series);
+    bridge_plot_free_series(owned->series);
+    owned->series = next;
+    bridge_plot_restore_cursor(owned, cursor);
+    if (node->plot_samples || owned->connected || owned->bars.schema_version) {
+        free(node->plot_samples);
+        node->plot_samples = NULL;
+        node->plot_count = 0;
+        bridge_plot_free_connected(owned->connected);
+        owned->connected = NULL;
+        owned->bars = (cui_bridge_plot_bars_v1){0};
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_set_series_visible_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        uint8_t key, uint32_t visible) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    bridge_plot_viewport_owned *owned = node->plot_viewport;
+    if (!owned->series)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!key || visible > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    for (uint32_t i = 0; i < owned->series->count; ++i) {
+        bridge_plot_owned_series *series = &owned->series->series[i];
+        if (series->key == key) {
+            const bool hidden = !visible;
+            if (series->hidden != hidden) {
+                const bridge_plot_datum_key cursor = bridge_plot_cursor_key(owned);
+                series->hidden = hidden;
+                bridge_plot_restore_cursor(owned, cursor);
+                cui_invalidate(app->ui);
+            }
+            return CUI_BRIDGE_OK;
+        }
+    }
+    return CUI_BRIDGE_INVALID_ARGUMENT;
 }
 
 cui_bridge_status cui_bridge_plot_get_viewport_bounds_v1(cui_bridge_app *app,
@@ -6833,19 +7114,12 @@ cui_bridge_status cui_bridge_plot_set_hover_radius_v1(cui_bridge_app *app, cui_b
     return CUI_BRIDGE_OK;
 }
 
-cui_bridge_status cui_bridge_plot_set_tooltip_v1(cui_bridge_app *app, cui_bridge_node handle,
-                                                 const cui_bridge_plot_tooltip_v1 *tooltip) {
-    cui_bridge_node_record *node;
-    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
-    if (status != CUI_BRIDGE_OK)
-        return status;
-    if (tooltip && (tooltip->struct_size != sizeof *tooltip || tooltip->schema_version != 1 ||
-                    (tooltip->user && !tooltip->build) ||
-                    !cui_chart_tooltip_style_valid_internal(tooltip->style)))
-        return CUI_BRIDGE_INVALID_ARGUMENT;
-
-    bridge_plot_viewport_owned *viewport = node->plot_viewport;
-    if (!tooltip || (!tooltip->build && !tooltip->style)) {
+static cui_bridge_status
+bridge_plot_store_tooltip(cui_bridge_app *app, bridge_plot_viewport_owned *viewport,
+                          cui_bridge_plot_tooltip_build_v1 build,
+                          cui_bridge_plot_series_tooltip_build_v1 build_series, void *user,
+                          const cui_chart_tooltip_style *style) {
+    if (!build && !build_series && !style) {
         if (viewport->tooltip) {
             free(viewport->tooltip);
             viewport->tooltip = NULL;
@@ -6859,11 +7133,43 @@ cui_bridge_status cui_bridge_plot_set_tooltip_v1(cui_bridge_app *app, cui_bridge
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
     *viewport->tooltip = (bridge_plot_tooltip_owned){
-        .build = tooltip->build, .user = tooltip->user, .has_style = tooltip->style != NULL};
-    if (tooltip->style)
-        viewport->tooltip->style = *tooltip->style;
+        .build = build, .build_series = build_series, .user = user, .has_style = style != NULL};
+    if (style)
+        viewport->tooltip->style = *style;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_set_tooltip_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 const cui_bridge_plot_tooltip_v1 *tooltip) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (tooltip && (tooltip->struct_size != sizeof *tooltip || tooltip->schema_version != 1 ||
+                    (tooltip->user && !tooltip->build) ||
+                    !cui_chart_tooltip_style_valid_internal(tooltip->style)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    return bridge_plot_store_tooltip(app, node->plot_viewport, tooltip ? tooltip->build : NULL,
+                                     NULL, tooltip ? tooltip->user : NULL,
+                                     tooltip ? tooltip->style : NULL);
+}
+
+cui_bridge_status
+cui_bridge_plot_set_series_tooltip_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                      const cui_bridge_plot_series_tooltip_v1 *tooltip) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (tooltip && (tooltip->struct_size != sizeof *tooltip || tooltip->schema_version != 1 ||
+                    (tooltip->user && !tooltip->build) ||
+                    !cui_chart_tooltip_style_valid_internal(tooltip->style)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_plot_store_tooltip(
+        app, node->plot_viewport, NULL, tooltip ? tooltip->build : NULL,
+        tooltip ? tooltip->user : NULL, tooltip ? tooltip->style : NULL);
 }
 
 cui_bridge_status cui_bridge_plot_capture_activation_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -16691,12 +16997,73 @@ _Static_assert(sizeof(cui_bridge_plot_activation_notice_v1) <=
                        _Alignof(cui_bridge_message_scroll_notice_v1),
                "Plot activation preserves the V1 payload union");
 _Static_assert(BRIDGE_PLOT_POINT_LIMIT <= UINT16_MAX, "Plot index fits the activation payload");
+_Static_assert(sizeof(cui_bridge_plot_series_activation_notice_v1) <=
+                       sizeof(cui_bridge_plot_activation_notice_v1) &&
+                   _Alignof(cui_bridge_plot_series_activation_notice_v1) <=
+                       _Alignof(cui_bridge_plot_activation_notice_v1),
+               "Plot series activation preserves the V1 payload union");
+_Static_assert(CUI_BRIDGE_PLOT_MAX_SERIES_POINTS_V1 <= BRIDGE_PLOT_POINT_LIMIT,
+               "All series points fit the existing Plot frame buffers");
 
 typedef struct {
     cui_plot_scale x, y;
     const bridge_plot_owned_categories *x_categories, *y_categories;
     const cui_bridge_plot_bars_v1 *bars;
 } bridge_plot_projection;
+
+typedef struct {
+    const cui_plot_sample *points;
+    const uint16_t *keys;
+    const char *label;
+    const cui_bridge_plot_bars_v1 *bars;
+    bridge_plot_connected_owned *connected;
+    cui_color dot_fill;
+    uint32_t count;
+    uint8_t key;
+    bool hidden;
+} bridge_plot_series_view;
+
+static bridge_plot_series_view bridge_plot_view(const cui_bridge_node_record *node,
+                                                uint32_t index) {
+    const bridge_plot_viewport_owned *owned = node->plot_viewport;
+    if (!owned->series)
+        return (bridge_plot_series_view){.points = node->plot_samples,
+                                         .count = node->plot_count,
+                                         .bars = owned->bars.schema_version ? &owned->bars : NULL,
+                                         .connected = owned->connected};
+    bridge_plot_owned_series *series = &owned->series->series[index];
+    return (bridge_plot_series_view){
+        .points = owned->series->points + series->first,
+        .keys = owned->series->keys + series->first,
+        .bars = series->bars.schema_version ? &series->bars : NULL,
+        .connected = series->connected.style.schema_version ? &series->connected : NULL,
+        .label = series->label,
+        .dot_fill = series->dot_fill,
+        .count = series->count,
+        .key = series->key,
+        .hidden = series->hidden};
+}
+
+static uint32_t bridge_plot_series_slots(const cui_bridge_node_record *node) {
+    return node->plot_viewport->series ? node->plot_viewport->series->count : 1;
+}
+
+static uint32_t bridge_plot_visible_points(const cui_bridge_node_record *node) {
+    const bridge_plot_series_set *set = node->plot_viewport->series;
+    if (!set)
+        return node->plot_count;
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < set->count; ++i)
+        if (!set->series[i].hidden)
+            count += set->series[i].count;
+    return count;
+}
+
+static cui_color bridge_plot_series_color(const cui_theme *theme, uint8_t key) {
+    const cui_color palette[] = {theme->chart_1, theme->chart_2, theme->chart_3, theme->chart_4,
+                                 theme->chart_5};
+    return key ? palette[(key - 1u) % (sizeof palette / sizeof palette[0])] : theme->chart_2;
+}
 
 static const bridge_plot_owned_tick *bridge_plot_category(const bridge_plot_owned_categories *set,
                                                           double index) {
@@ -17219,17 +17586,17 @@ static cui_plot_result bridge_plot_fold_fill(cui_bridge_app *app,
     return result;
 }
 
-static cui_plot_result bridge_plot_paint_connected(cui_bridge_app *app,
-                                                   const cui_bridge_node_record *node,
+static cui_plot_result bridge_plot_paint_connected(cui_bridge_app *app, cui_id id,
+                                                   const bridge_plot_series_view *view,
                                                    const bridge_plot_projection *projection,
                                                    cui_size size) {
-    if (node->plot_count < 2)
+    if (view->count < 2)
         return CUI_PLOT_OK;
-    bridge_plot_connected_owned *connected = node->plot_viewport->connected;
+    bridge_plot_connected_owned *connected = view->connected;
     const cui_bridge_plot_connected_v1 style = connected->style;
     cui_plot_sample samples[BRIDGE_PLOT_POINT_LIMIT];
-    for (uint32_t i = 0; i < node->plot_count; ++i) {
-        const cui_plot_sample point = node->plot_samples[i];
+    for (uint32_t i = 0; i < view->count; ++i) {
+        const cui_plot_sample point = view->points[i];
         cui_plot_sample *sample = &samples[i];
         *sample = (cui_plot_sample){0};
         sample->defined = bridge_plot_project_axis(&projection->x, projection->x_categories,
@@ -17241,7 +17608,7 @@ static cui_plot_result bridge_plot_paint_connected(cui_bridge_app *app,
     const cui_plot_path_command *path = commands;
     size_t path_count;
     cui_plot_result result =
-        cui_plot_path(samples, node->plot_count, style.curve, CUI_PLOT_GAPS_SPLIT, false, commands,
+        cui_plot_path(samples, view->count, style.curve, CUI_PLOT_GAPS_SPLIT, false, commands,
                       sizeof commands / sizeof commands[0], &path_count);
     if (result != CUI_PLOT_OK || path_count < 2)
         return result;
@@ -17310,14 +17677,15 @@ static cui_plot_result bridge_plot_paint_connected(cui_bridge_app *app,
             fill_end = fill_start + used;
         }
     }
-    const cui_color color = style.stroke.a ? style.stroke : app->theme.chart_2;
+    const cui_color color =
+        style.stroke.a ? style.stroke : bridge_plot_series_color(&app->theme, view->key);
     cui_color fill = style.fill.a ? style.fill : color;
     if (!style.fill.a)
         fill.a = (uint8_t)(fill.a / 4u);
-    if (!bridge_plot_mesh(app->ui, node->id ^ UINT64_C(0xed861234dab15c5e), size, fill, fill_start,
+    if (!bridge_plot_mesh(app->ui, id ^ UINT64_C(0xed861234dab15c5e), size, fill, fill_start,
                           fill_end) ||
-        !bridge_plot_mesh(app->ui, node->id ^ UINT64_C(0x2e921b97dad2543d), size, color,
-                          stroke_start, stroke_end))
+        !bridge_plot_mesh(app->ui, id ^ UINT64_C(0x2e921b97dad2543d), size, color, stroke_start,
+                          stroke_end))
         return cui_last_error(app->ui) == CUI_ERROR_CAPACITY ? CUI_PLOT_CAPACITY : CUI_PLOT_INVALID;
     return CUI_PLOT_OK;
 }
@@ -17350,8 +17718,9 @@ static const bridge_plot_painted_point *bridge_plot_pick(const bridge_plot_picki
 }
 
 static void bridge_plot_handle_input(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                     const bridge_plot_picking *picking, bool navigation) {
-    if ((!picking || !picking->count) && !navigation)
+                                     const bridge_plot_picking *picking,
+                                     uint32_t navigation_count) {
+    if ((!picking || !picking->count) && !navigation_count)
         return;
     cui_context *ui = app->ui;
     size_t count;
@@ -17365,20 +17734,21 @@ static void bridge_plot_handle_input(cui_bridge_app *app, const cui_bridge_node_
         if (cui_event_consumed(ui, i))
             continue;
         const cui_event *event = &events[i];
-        if (navigation && bridge_datum_navigation_key(ui, node->id, node->plot_count,
-                                                      &owned->point_index, event, i))
+        if (navigation_count && bridge_datum_navigation_key(ui, node->id, navigation_count,
+                                                            &owned->point_index, event, i))
             continue;
         if (!queue_ready)
             continue;
         cui_activation_snapshot input;
         uint8_t source = bridge_datum_activation_source(ui, node->id, event, i, picking != NULL,
-                                                        navigation, &input);
+                                                        navigation_count != 0, &input);
         if (!source)
             continue;
         cui_bridge_plot_activation_notice_v1 notice = {
             .source = source,
             .flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1,
         };
+        bridge_plot_datum_key key = {0};
         if (source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1) {
             const bridge_plot_painted_point *point =
                 bridge_plot_pick(picking, bounds, input.release.x, input.release.y);
@@ -17387,21 +17757,46 @@ static void bridge_plot_handle_input(cui_bridge_app *app, const cui_bridge_node_
             notice.x = point->value.x;
             notice.y = point->value.y;
             notice.point_index = point->index;
+            key = (bridge_plot_datum_key){point->point_key, point->series_key};
             notice.pointer_type = bridge_activation_pointer_type(input.release.type);
         } else {
-            const cui_plot_sample *point = &node->plot_samples[owned->point_index];
+            uint32_t index = owned->point_index;
+            const cui_plot_sample *point;
+            if (owned->series) {
+                const bridge_plot_owned_series *series =
+                    bridge_plot_series_at(owned->series, &index);
+                if (!series)
+                    continue;
+                point = &owned->series->points[series->first + index];
+                key = (bridge_plot_datum_key){owned->series->keys[series->first + index],
+                                              series->key};
+            } else {
+                point = &node->plot_samples[index];
+            }
             notice.x = point->x;
             notice.y = point->y1;
-            notice.point_index = (uint16_t)owned->point_index;
+            notice.point_index = (uint16_t)index;
         }
         if (i <= UINT16_MAX) {
             notice.event_index = (uint16_t)i;
             notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
         }
-        queue_ready = bridge_enqueue_click(app, node->own_slot, input.frame_sequence,
-                                           (cui_bridge_event_payload){
-                                               .payload_kind = CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION,
-                                               .notification.plot_activation = notice}) != NULL;
+        cui_bridge_event_payload payload = {.payload_kind = CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION,
+                                            .notification.plot_activation = notice};
+        if (key.series) {
+            payload.payload_kind = CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION;
+            payload.notification.plot_series_activation =
+                (cui_bridge_plot_series_activation_notice_v1){.x = notice.x,
+                                                              .y = notice.y,
+                                                              .point_key = key.point,
+                                                              .series_key = key.series,
+                                                              .event_index = notice.event_index,
+                                                              .source = notice.source,
+                                                              .pointer_type = notice.pointer_type,
+                                                              .flags = notice.flags};
+        }
+        queue_ready =
+            bridge_enqueue_click(app, node->own_slot, input.frame_sequence, payload) != NULL;
     }
 }
 
@@ -17542,21 +17937,36 @@ static const char *bridge_plot_value_label(const bridge_plot_owned_categories *c
     return scratch;
 }
 
+static const char *bridge_plot_series_label(const bridge_plot_series_view *view,
+                                            char fallback[16]) {
+    if (!view->key)
+        return "";
+    if (*view->label)
+        return view->label;
+    snprintf(fallback, 16, "Series %u", (unsigned)view->key);
+    return fallback;
+}
+
 static void bridge_plot_describe_point(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                       cui_size size, const cui_plot_sample *projected,
-                                       cui_rect bar, cui_semantic_details details) {
+                                       cui_size size, const bridge_plot_series_view *view,
+                                       uint32_t index, bridge_plot_projection projection,
+                                       cui_semantic_details details) {
     cui_context *ui = app->ui;
-    const uint32_t index = node->plot_viewport->point_index;
-    const cui_plot_sample *sample = &node->plot_samples[index];
-    char x_number[32], y_number[32];
-    char description[2 * CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1 + 80];
-    snprintf(description, sizeof description, "Point %u of %u, X %s, Y %s%s", (unsigned)(index + 1),
-             (unsigned)node->plot_count,
-             bridge_plot_value_label(node->plot_viewport->categories[CUI_BRIDGE_PLOT_X_AXIS_V1],
-                                     sample->x, x_number, sizeof x_number, "%.9g"),
-             bridge_plot_value_label(node->plot_viewport->categories[CUI_BRIDGE_PLOT_Y_AXIS_V1],
-                                     sample->y1, y_number, sizeof y_number, "%.9g"),
-             projected->defined ? "" : ", outside view");
+    const cui_plot_sample *sample = &view->points[index];
+    cui_rect bar;
+    projection.bars = view->bars;
+    const cui_plot_sample projected = bridge_plot_project_sample(&projection, sample, &bar);
+    char x_number[32], y_number[32], name[16];
+    char description[2 * CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1 +
+                     CUI_BRIDGE_PLOT_MAX_SERIES_LABEL_BYTES_V1 + 80];
+    snprintf(description, sizeof description, "%s%sPoint %u of %u, X %s, Y %s%s",
+             bridge_plot_series_label(view, name), view->key ? ", " : "", (unsigned)(index + 1),
+             (unsigned)view->count,
+             bridge_plot_value_label(projection.x_categories, sample->x, x_number, sizeof x_number,
+                                     "%.9g"),
+             bridge_plot_value_label(projection.y_categories, sample->y1, y_number, sizeof y_number,
+                                     "%.9g"),
+             projected.defined ? "" : ", outside view");
     details.description = cui_string(description);
     cui_set_semantic_details(ui, node->id, details);
     if (cui_focused(ui) != node->id)
@@ -17566,14 +17976,14 @@ static void bridge_plot_describe_point(cui_bridge_app *app, const cui_bridge_nod
                            (cui_box){.border = app->theme.focus, .border_width = 2},
                            (cui_rect){0, 0, size.width, size.height});
     cui_end_box(ui);
-    if (projected->defined) {
+    if (projected.defined) {
         const bool has_bar = bar.w > 0 && bar.h > 0;
         cui_begin_absolute_box(
             ui, node->id ^ UINT64_C(0x69242d57754d3302),
             (cui_box){.border = app->theme.focus,
                       .border_width = 2,
-                      .radius = has_bar ? node->plot_viewport->bars.corner_radius : 6},
-            has_bar ? bar : (cui_rect){(float)projected->x - 6, (float)projected->y1 - 6, 12, 12});
+                      .radius = has_bar ? view->bars->corner_radius : 6},
+            has_bar ? bar : (cui_rect){(float)projected.x - 6, (float)projected.y1 - 6, 12, 12});
         cui_end_box(ui);
     }
 
@@ -17591,7 +18001,7 @@ static void bridge_plot_describe_point(cui_bridge_app *app, const cui_bridge_nod
     const float width = measured.width + 12;
     if (height > size.height - 12 || width > size.width - 12)
         return;
-    float y = projected->defined && projected->y1 < size.height / 2 ? size.height - height - 6 : 6;
+    float y = projected.defined && projected.y1 < size.height / 2 ? size.height - height - 6 : 6;
     cui_begin_absolute_box(ui, node->id ^ UINT64_C(0x69242d57754d3303),
                            (cui_box){.background = app->theme.background,
                                      .radius = 4,
@@ -17603,32 +18013,37 @@ static void bridge_plot_describe_point(cui_bridge_app *app, const cui_bridge_nod
 }
 
 typedef struct {
-    const cui_plot_sample *points; /* Owned by the node throughout the step. */
+    const cui_bridge_node_record *node; /* Stable throughout the step. */
     const bridge_plot_tooltip_owned *tooltip;
     cui_bridge_app *app;
-    uint32_t count;
     bridge_plot_projection projection;
     float radius;
     cui_pointer_type pointer;
     cui_color background, border, text, marker;
 } bridge_plot_hover_paint;
 
-enum { BRIDGE_PLOT_HOVER_LABEL_BYTES = 2 * CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1 + 16 };
+enum {
+    BRIDGE_PLOT_HOVER_LABEL_BYTES = 2 * CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1 +
+    CUI_BRIDGE_PLOT_MAX_SERIES_LABEL_BYTES_V1 + 16
+};
 
 static cui_str bridge_plot_hover_label(char label[BRIDGE_PLOT_HOVER_LABEL_BYTES],
                                        const bridge_plot_projection *projection,
-                                       const cui_plot_sample *point) {
-    char x[32], y[32];
-    snprintf(label, BRIDGE_PLOT_HOVER_LABEL_BYTES, "X %s  Y %s",
+                                       const bridge_plot_series_view *view, uint32_t index) {
+    const cui_plot_sample *point = &view->points[index];
+    char x[32], y[32], name[16];
+    snprintf(label, BRIDGE_PLOT_HOVER_LABEL_BYTES, "%s%sX %s  Y %s",
+             bridge_plot_series_label(view, name), view->key ? "  ·  " : "",
              bridge_plot_value_label(projection->x_categories, point->x, x, sizeof x, "%.7g"),
              bridge_plot_value_label(projection->y_categories, point->y1, y, sizeof y, "%.7g"));
     return cui_string(label);
 }
 
 static bool bridge_plot_hover_badge(cui_prepaint_writer *writer, const bridge_plot_hover_paint *p,
-                                    cui_rect clip, const cui_plot_sample *point, float x, float y) {
+                                    cui_rect clip, const bridge_plot_series_view *view,
+                                    uint32_t index, float x, float y) {
     char label[BRIDGE_PLOT_HOVER_LABEL_BYTES];
-    cui_str text = bridge_plot_hover_label(label, &p->projection, point);
+    cui_str text = bridge_plot_hover_label(label, &p->projection, view, index);
     const float font = 12, horizontal = 6, vertical = 4;
     cui_size measured = cui_prepaint_measure(writer, text, font, (cui_text_style){0});
     float width = measured.width + 2 * horizontal, height = measured.height + 2 * vertical;
@@ -17655,8 +18070,8 @@ static bool bridge_plot_hover_badge(cui_prepaint_writer *writer, const bridge_pl
 }
 
 static bool bridge_plot_hover_tooltip(cui_prepaint_writer *writer, const bridge_plot_hover_paint *p,
-                                      cui_rect clip, const cui_plot_sample *point, float x,
-                                      float y) {
+                                      cui_rect clip, const bridge_plot_series_view *view,
+                                      uint32_t index, float x, float y) {
     const bridge_plot_tooltip_owned *tooltip = p->tooltip;
     const cui_chart_tooltip_style *style = &tooltip->style;
     cui_chart_tooltip_style fallback;
@@ -17669,18 +18084,27 @@ static bool bridge_plot_hover_tooltip(cui_prepaint_writer *writer, const bridge_
     }
     cui_chart_tooltip_builder builder = {0};
     bool built;
-    if (tooltip->build) {
-        const cui_bridge_plot_tooltip_info_v1 info = {.point = {point->x, point->y1},
-                                                      .point_index = (uint32_t)(point - p->points),
-                                                      .pointer_type = p->pointer,
-                                                      .position = {x, y}};
+    if (tooltip->build || (tooltip->build_series && view->key)) {
+        const cui_plot_sample *point = &view->points[index];
+        const cui_bridge_plot_tooltip_info_v1 datum = {.point = {point->x, point->y1},
+                                                       .point_index = index,
+                                                       .pointer_type = p->pointer,
+                                                       .position = {x, y}};
         p->app->building_tooltip = true;
-        built = tooltip->build(&info, &builder, tooltip->user);
+        if (tooltip->build) {
+            built = tooltip->build(&datum, &builder, tooltip->user);
+        } else {
+            const cui_bridge_plot_series_tooltip_info_v1 info = {.datum = datum,
+                                                                 .point_key = view->keys[index],
+                                                                 .series_key = view->key,
+                                                                 .series_label_utf8 = view->label};
+            built = tooltip->build_series(&info, &builder, tooltip->user);
+        }
         p->app->building_tooltip = false;
     } else {
         char label[BRIDGE_PLOT_HOVER_LABEL_BYTES];
-        built = cui_chart_tooltip_set_title(&builder,
-                                            bridge_plot_hover_label(label, &p->projection, point));
+        built = cui_chart_tooltip_set_title(
+            &builder, bridge_plot_hover_label(label, &p->projection, view, index));
     }
     return built && cui_chart_tooltip_emit_clamped_internal(writer, &builder, style, clip, x, y);
 }
@@ -17694,63 +18118,72 @@ static bool bridge_plot_prepaint_hover(const cui_prepaint_info *info, const void
     const double x = (double)info->pointer_x - info->bounds.x;
     const double y = (double)info->pointer_y - info->bounds.y;
     double distance = (double)p->radius * p->radius;
-    const cui_plot_sample *nearest = NULL;
+    bridge_plot_series_view nearest = {0};
+    uint32_t nearest_index = 0;
     float nearest_x = 0, nearest_y = 0;
     cui_rect nearest_bounds = {0};
-    for (uint32_t i = 0; i < p->count; ++i) {
-        const cui_plot_sample *point = &p->points[i];
-        cui_rect bar;
-        cui_plot_sample mapped = bridge_plot_project_sample(&p->projection, point, &bar);
-        if (!mapped.defined)
+    bridge_plot_projection projection = p->projection;
+    for (uint32_t run = 0; run < bridge_plot_series_slots(p->node); ++run) {
+        const bridge_plot_series_view view = bridge_plot_view(p->node, run);
+        if (view.hidden)
             continue;
-        float px = info->bounds.x + (float)mapped.x;
-        float py = info->bounds.y + (float)mapped.y1;
-        if (p->projection.bars) {
-            px = fmaxf(clip.x, fminf(clip.x + clip.w, px));
-            py = fmaxf(clip.y, fminf(clip.y + clip.h, py));
-        } else if (px < clip.x || px > clip.x + clip.w || py < clip.y || py > clip.y + clip.h) {
-            continue;
-        }
-        cui_rect hit =
-            p->projection.bars ? bar : (cui_rect){(float)mapped.x, (float)mapped.y1, 0, 0};
-        double squared = bridge_plot_hit_distance(x, y, hit);
-        if (squared <= distance) {
-            nearest = point;
-            nearest_x = px;
-            nearest_y = py;
-            nearest_bounds = p->projection.bars ? (cui_rect){info->bounds.x + bar.x,
-                                                             info->bounds.y + bar.y, bar.w, bar.h}
-                                                : (cui_rect){px - 6, py - 6, 12, 12};
-            distance = squared;
+        projection.bars = view.bars;
+        for (uint32_t i = 0; i < view.count; ++i) {
+            cui_rect bar;
+            cui_plot_sample mapped = bridge_plot_project_sample(&projection, &view.points[i], &bar);
+            if (!mapped.defined)
+                continue;
+            float px = info->bounds.x + (float)mapped.x;
+            float py = info->bounds.y + (float)mapped.y1;
+            if (view.bars) {
+                px = fmaxf(clip.x, fminf(clip.x + clip.w, px));
+                py = fmaxf(clip.y, fminf(clip.y + clip.h, py));
+            } else if (px < clip.x || px > clip.x + clip.w || py < clip.y || py > clip.y + clip.h) {
+                continue;
+            }
+            const cui_rect hit =
+                view.bars ? bar : (cui_rect){(float)mapped.x, (float)mapped.y1, 0, 0};
+            const double squared = bridge_plot_hit_distance(x, y, hit);
+            if (squared <= distance) {
+                nearest = view;
+                nearest_index = i;
+                nearest_x = px;
+                nearest_y = py;
+                nearest_bounds = view.bars ? (cui_rect){info->bounds.x + bar.x,
+                                                        info->bounds.y + bar.y, bar.w, bar.h}
+                                           : (cui_rect){px - 6, py - 6, 12, 12};
+                distance = squared;
+            }
         }
     }
-    if (!nearest)
+    if (!nearest.points)
         return true;
     const cui_draw_command ring = {.type = CUI_DRAW_BORDER,
                                    .bounds = nearest_bounds,
                                    .color = p->marker,
-                                   .radius =
-                                       p->projection.bars ? p->projection.bars->corner_radius : 6,
+                                   .radius = nearest.bars ? nearest.bars->corner_radius : 6,
                                    .stroke = 2};
     if (!p->tooltip)
         return cui_prepaint_emit(writer, &ring, false) &&
-               bridge_plot_hover_badge(writer, p, clip, nearest, nearest_x, nearest_y);
-    bool painted = cui_prepaint_emit(writer, &ring, false) &&
-                   bridge_plot_hover_tooltip(writer, p, clip, nearest, nearest_x, nearest_y);
+               bridge_plot_hover_badge(writer, p, clip, &nearest, nearest_index, nearest_x,
+                                       nearest_y);
+    bool painted =
+        cui_prepaint_emit(writer, &ring, false) &&
+        bridge_plot_hover_tooltip(writer, p, clip, &nearest, nearest_index, nearest_x, nearest_y);
     p->app->tooltip_paint_failed |= !painted;
     return painted;
 }
 
 static bool bridge_plot_submit_hover(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                     const bridge_plot_projection *projection, cui_size size) {
+                                     const bridge_plot_projection *projection, cui_size size,
+                                     uint32_t visible_points) {
     cui_pointer_type pointer;
-    if (!node->plot_viewport->hover_radius || !node->plot_count ||
+    if (!node->plot_viewport->hover_radius || !visible_points ||
         !cui_pointer_source(app->ui, &pointer) || pointer == CUI_POINTER_TOUCH)
         return true;
-    const bridge_plot_hover_paint paint = {.points = node->plot_samples,
+    const bridge_plot_hover_paint paint = {.node = node,
                                            .tooltip = node->plot_viewport->tooltip,
                                            .app = app,
-                                           .count = node->plot_count,
                                            .projection = *projection,
                                            .radius = node->plot_viewport->hover_radius,
                                            .pointer = pointer,
@@ -17771,6 +18204,54 @@ static bool bridge_plot_submit_hover(cui_bridge_app *app, const cui_bridge_node_
                                                          .hover_hitbox = true});
     cui_end_box(app->ui);
     return registered;
+}
+
+static cui_plot_result bridge_plot_paint_series(cui_bridge_app *app, cui_id id,
+                                                const bridge_plot_series_view *view,
+                                                bridge_plot_projection projection, cui_size size,
+                                                cui_plot_dot_options dots,
+                                                bridge_plot_picking *picking) {
+    projection.bars = view->bars;
+    cui_plot_result result = view->connected
+                                 ? bridge_plot_paint_connected(app, id, view, &projection, size)
+                                 : CUI_PLOT_OK;
+    if (result != CUI_PLOT_OK)
+        return result;
+    cui_plot_sample projected[BRIDGE_PLOT_POINT_LIMIT];
+    const cui_color color = bridge_plot_series_color(&app->theme, view->key);
+    for (uint32_t i = 0; i < view->count; ++i) {
+        const cui_plot_sample *point = &view->points[i];
+        cui_rect bar;
+        projected[i] = bridge_plot_project_sample(&projection, point, &bar);
+        if (!projected[i].defined)
+            continue;
+        if (picking) {
+            const cui_rect hit =
+                view->bars ? bar : (cui_rect){(float)projected[i].x, (float)projected[i].y1, 0, 0};
+            picking->points[picking->count++] =
+                (bridge_plot_painted_point){.value = {point->x, point->y1},
+                                            .hit = hit,
+                                            .index = (uint16_t)i,
+                                            .series_key = view->key,
+                                            .point_key = view->keys ? view->keys[i] : 0};
+        }
+        if (view->bars) {
+            cui_id mark_id = id ^ (UINT64_C(0xea2705c9c4a10000) + i);
+            cui_color fill = view->bars->fill.a ? view->bars->fill : color;
+            cui_begin_absolute_box(
+                app->ui, mark_id,
+                (cui_box){.background = fill, .radius = view->bars->corner_radius}, bar);
+            cui_end_box(app->ui);
+        }
+    }
+    if (view->bars || (view->connected && !view->connected->style.show_dots))
+        return CUI_PLOT_OK;
+    if (view->key) {
+        dots.use_theme_fill = false;
+        dots.fill = view->dot_fill.a ? view->dot_fill : color;
+    }
+    return cui_plot_dots(app->ui, id ^ UINT64_C(0xff298dc6dc89f977), &app->theme, size, projected,
+                         view->count, dots);
 }
 
 static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
@@ -17803,7 +18284,6 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
         .y = viewport.y,
         .x_categories = owned->categories[CUI_BRIDGE_PLOT_X_AXIS_V1],
         .y_categories = owned->categories[CUI_BRIDGE_PLOT_Y_AXIS_V1],
-        .bars = owned->bars.schema_version ? &owned->bars : NULL,
     };
     bridge_plot_ticks x = {0}, y = {0};
     if (shell) {
@@ -17834,7 +18314,8 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     cui_str name = cui_string(node->text[0] ? node->text : node->key);
     (void)cui_interact(app->ui, node->id, CUI_ROLE_IMAGE, name, node->disabled, false, 0);
     bridge_plot_picking *picking = frame && !node->disabled ? owned->picking : NULL;
-    bool browsing = frame && !node->disabled && owned->point_navigation && node->plot_count;
+    const uint32_t visible_points = bridge_plot_visible_points(node);
+    const bool browsing = frame && !node->disabled && owned->point_navigation && visible_points;
     cui_semantic_details details = {.no_focus = !browsing,
                                     .focusable = browsing,
                                     .no_pointer_focus = browsing,
@@ -17842,7 +18323,7 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     cui_set_semantic_details(app->ui, node->id, details);
     if (previous == app->last_paint_frame)
         bridge_plot_handle_input(app, node, picking && picking->frame == previous ? picking : NULL,
-                                 browsing && owned->point_frame == previous);
+                                 browsing && owned->point_frame == previous ? visible_points : 0);
     if (picking)
         picking->count = 0;
 
@@ -17853,43 +18334,31 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
         bridge_plot_grid(app->ui, node->id ^ UINT64_C(0xa71f4567a56b0100), size, true, &x, grid);
     if (axes->y_flags & CUI_BRIDGE_PLOT_AXIS_GRID_V1)
         bridge_plot_grid(app->ui, node->id ^ UINT64_C(0x3845a6cd56f30100), size, false, &y, grid);
-    cui_plot_result result =
-        owned->connected ? bridge_plot_paint_connected(app, node, &projection, size) : CUI_PLOT_OK;
-    cui_plot_sample projected[BRIDGE_PLOT_POINT_LIMIT];
-    cui_rect focus_bar = {0};
-    const cui_color bar_fill = owned->bars.fill.a ? owned->bars.fill : app->theme.chart_2;
-    for (uint32_t i = 0; i < node->plot_count; ++i) {
-        const cui_plot_sample *point = &node->plot_samples[i];
-        cui_rect bar;
-        projected[i] = bridge_plot_project_sample(&projection, point, &bar);
-        if (!projected[i].defined)
+    cui_plot_result result = CUI_PLOT_OK;
+    for (uint32_t i = 0; i < bridge_plot_series_slots(node) && result == CUI_PLOT_OK; ++i) {
+        const bridge_plot_series_view view = bridge_plot_view(node, i);
+        if (view.hidden)
             continue;
-        if (picking) {
-            cui_rect hit = projection.bars
-                               ? bar
-                               : (cui_rect){(float)projected[i].x, (float)projected[i].y1, 0, 0};
-            picking->points[picking->count++] = (bridge_plot_painted_point){
-                .value = {point->x, point->y1}, .hit = hit, .index = (uint16_t)i};
+        cui_id id = node->id;
+        if (view.key) {
+            id ^= UINT64_C(0x37168c1df8d00000) + ((uint64_t)view.key << 8);
+            cui_begin_absolute_box(app->ui, id, (cui_box){0},
+                                   (cui_rect){0, 0, size.width, size.height});
         }
-        if (projection.bars) {
-            cui_id mark_id = node->id ^ (UINT64_C(0xea2705c9c4a10000) + i);
-            cui_begin_absolute_box(
-                app->ui, mark_id,
-                (cui_box){.background = bar_fill, .radius = owned->bars.corner_radius}, bar);
+        result = bridge_plot_paint_series(app, id, &view, projection, size, dots, picking);
+        if (view.key)
             cui_end_box(app->ui);
-            if (browsing && i == owned->point_index)
-                focus_bar = bar;
-        }
     }
-    if (result == CUI_PLOT_OK && !projection.bars &&
-        (!owned->connected || owned->connected->style.show_dots))
-        result = cui_plot_dots(app->ui, node->id ^ UINT64_C(0xff298dc6dc89f977), &app->theme, size,
-                               projected, node->plot_count, dots);
-    if (browsing)
-        bridge_plot_describe_point(app, node, size, &projected[owned->point_index], focus_bar,
-                                   details);
+    if (browsing) {
+        uint32_t index = owned->point_index;
+        const bridge_plot_owned_series *series =
+            owned->series ? bridge_plot_series_at(owned->series, &index) : NULL;
+        const uint32_t run = series ? (uint32_t)(series - owned->series->series) : 0;
+        const bridge_plot_series_view view = bridge_plot_view(node, run);
+        bridge_plot_describe_point(app, node, size, &view, index, projection, details);
+    }
     if (result == CUI_PLOT_OK && frame && !node->disabled &&
-        !bridge_plot_submit_hover(app, node, &projection, size))
+        !bridge_plot_submit_hover(app, node, &projection, size, visible_points))
         result =
             cui_last_error(app->ui) == CUI_ERROR_CAPACITY ? CUI_PLOT_CAPACITY : CUI_PLOT_INVALID;
     cui_end_box(app->ui);
@@ -21361,7 +21830,8 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_TREE_TRANSFER ||
            payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL ||
            payload_kind == CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION;
+           payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -21596,7 +22066,7 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 | CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 |
     CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 |
     CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 | CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2 |
-    CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2;
+    CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 | CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

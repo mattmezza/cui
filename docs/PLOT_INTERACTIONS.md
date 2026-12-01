@@ -368,12 +368,82 @@ style intact. Natural curves are tessellated in viewport coordinates with
 a one-eighth logical pixel flatness tolerance. The retained tessellator has
 a budget of 8,192 path entries and at most 65,536 vertices for a folded fill.
 Extreme projected geometry can exhaust the tessellation budget and return
-`CUI_BRIDGE_CAPACITY` from the step. The C bridge supports a single point
-list. Use immediate Plot for custom curves and multi-series composition.
+`CUI_BRIDGE_CAPACITY` from the step. For several marks on one viewport, use
+[keyed series](#combine-series-in-one-retained-plot). Use immediate Plot for
+custom curves and stacking.
 
 Run `./build/bridge_plot_viewport_example --line` or
 `./build/bridge_plot_viewport_example --categories --area --natural`. Add
 `--native /path/to/font.ttf` to run the example in a native window.
+
+### Combine series in one retained Plot
+
+Call `cui_bridge_plot_set_series_v1` after configuring the viewport.
+Give each series a nonzero key and each of its points a nonzero key unique
+within that series. The same point key can appear in another series. Assign
+keys once so an inspection cursor and historical activations can identify a
+datum across refreshes and reorder. Keys fit in 8 bits for series and 16 bits
+for points. Map larger application IDs in the owner model.
+
+```c
+#include <cui/cui_bridge_plot.h>
+
+cui_bridge_status show_traffic_series(cui_bridge_app *app, cui_bridge_node plot) {
+    const cui_bridge_plot_series_point_v1 observed[] = {
+        {{0, 80}, 1}, {{1, 120}, 2}, {{2, 100}, 3},
+    };
+    const cui_bridge_plot_series_point_v1 forecast[] = {
+        {{0, 90}, 1}, {{1, 135}, 2}, {{2, 140}, 3},
+    };
+    const cui_bridge_plot_connected_v1 curve = {
+        .struct_size = sizeof curve,
+        .schema_version = 1,
+        .curve = CUI_PLOT_CURVE_NATURAL,
+        .show_dots = true,
+    };
+    const cui_bridge_plot_series_v1 series[] = {
+        {.struct_size = sizeof series[0], .schema_version = 1, .key = 1,
+         .label_utf8 = "Observed", .points = observed, .count = 3},
+        {.struct_size = sizeof series[0], .schema_version = 1, .key = 2,
+         .label_utf8 = "Forecast", .points = forecast, .count = 3, .connected = &curve},
+    };
+    return cui_bridge_plot_set_series_v1(app, plot, series, 2);
+}
+```
+
+Each series can supply `.bars` or `.connected`. Omit both for dots. A
+connected series can paint its own dots. Later series paint above earlier
+ones and win equal-distance hits. Colors default to a palette indexed by
+the series key. The axis domain stays under application control.
+
+A successful replacement copies up to eight series and 256 total points,
+including hidden ones, with their styles and labels. Series with the same
+key can reuse mesh storage. It replaces the single-list data and style.
+To use the single-list setters again, clear the series with `NULL, 0`.
+A compatible viewport reconfiguration keeps the series. Clearing the
+viewport removes them.
+
+Poll with `CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2` to read
+`payload.plot_series_activation`. It includes the copied keys, source
+coordinates and pointer, keyboard or accessibility evidence. Pointer
+activation uses the last successful paint, including after an owner edit.
+Keyboard navigation follows visible series in order, then source order
+within each series. On refresh the cursor keeps a surviving key or moves
+to the first visible point. The stock tooltip identifies the series. Use
+`cui_bridge_plot_set_series_tooltip_v1` for a custom builder with the
+current point, keys and borrowed series label.
+
+For a legend, map a Checkbox change to
+`cui_bridge_plot_set_series_visible_v1(app, plot, key, checked)`. Hiding
+keeps the series data and domains, and removes its marks and browsing
+targets on the next paint. The runnable
+[traffic workspace](../bindings/bridge/examples/plot_viewport_workspace.c)
+uses an Observed series and a Forecast checkbox. Run
+`./build/bridge_plot_viewport_example --categories --series` for its
+headless exercise, or add `--native /path/to/font.ttf` to open the app.
+
+Stacked and automatically grouped bars use the immediate Plot recipes.
+This retained series API is available in C.
 
 ### Show details for a point in retained C
 

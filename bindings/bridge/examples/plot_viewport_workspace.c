@@ -6,9 +6,9 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node plot, pan, zoom, reset, readout, detail;
+    cui_bridge_node plot, pan, zoom, reset, readout, detail, forecast;
     unsigned tooltip_count;
-    bool categorical;
+    bool categorical, series;
 } workspace;
 
 static const char *const periods[] = {"Warm-up", "Morning peak", "Midday", "Afternoon", "Handoff"};
@@ -40,6 +40,17 @@ static bool build_request_tooltip(const cui_bridge_plot_tooltip_info_v1 *hit,
            cui_bridge_chart_tooltip_add_row_v1(builder, &count_row);
 }
 
+static bool build_series_tooltip(const cui_bridge_plot_series_tooltip_info_v1 *hit,
+                                 cui_chart_tooltip_builder *builder, void *user) {
+    workspace *view = user;
+    ++view->tooltip_count;
+    char value[32];
+    snprintf(value, sizeof value, "%.0f requests", hit->datum.point.y);
+    const cui_chart_tooltip_row row = {.label = cui_string("Requests"), .value = cui_string(value)};
+    return cui_bridge_chart_tooltip_set_title_v1(builder, cui_string(hit->series_label_utf8)) &&
+           cui_bridge_chart_tooltip_add_row_v1(builder, &row);
+}
+
 static void require(cui_bridge_status status) {
     if (status != CUI_BRIDGE_OK) {
         fprintf(stderr, "%s\n", cui_bridge_status_message(status));
@@ -60,6 +71,48 @@ static bool same(cui_bridge_node a, cui_bridge_node b) {
     return a.slot == b.slot && a.generation == b.generation;
 }
 
+static void setup_series(workspace *view, const cui_bridge_plot_point *samples, uint32_t count) {
+    cui_bridge_plot_series_point_v1 observed[10], forecast[10];
+    if (count > sizeof observed / sizeof observed[0])
+        exit(EXIT_FAILURE);
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint16_t key = (uint16_t)(i + 1);
+        observed[i] = (cui_bridge_plot_series_point_v1){.point = samples[i], .key = key};
+        forecast[i] = (cui_bridge_plot_series_point_v1){.point = {samples[i].x, samples[i].y + 45},
+                                                        .key = key};
+    }
+    const cui_bridge_plot_connected_v1 curve = {
+        .struct_size = sizeof curve,
+        .schema_version = 1,
+        .curve = CUI_PLOT_CURVE_NATURAL,
+        .show_dots = true,
+    };
+    const cui_bridge_plot_series_v1 series[] = {
+        {.struct_size = sizeof series[0],
+         .schema_version = 1,
+         .key = 1,
+         .label_utf8 = "Observed",
+         .points = observed,
+         .count = count},
+        {.struct_size = sizeof series[0],
+         .schema_version = 1,
+         .key = 2,
+         .label_utf8 = "Forecast",
+         .points = forecast,
+         .count = count,
+         .connected = &curve},
+    };
+    require(cui_bridge_plot_set_series_v1(view->app, view->plot, series,
+                                          sizeof series / sizeof series[0]));
+    const cui_bridge_plot_series_tooltip_v1 tip = {
+        .struct_size = sizeof tip,
+        .schema_version = 1,
+        .build = build_series_tooltip,
+        .user = view,
+    };
+    require(cui_bridge_plot_set_series_tooltip_v1(view->app, view->plot, &tip));
+}
+
 static cui_bridge_status update(void *user) {
     workspace *view = user;
     cui_bridge_collection_notification_v1 record;
@@ -68,21 +121,42 @@ static cui_bridge_status update(void *user) {
     uint32_t text_required, selection_required;
     const cui_plot_point center = {.5, .5};
     while ((status = cui_bridge_poll_collection_notification_v2(
-                view->app, sizeof record, CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2, &record,
-                event_text, sizeof event_text, &text_required, NULL, 0, &selection_required,
-                NULL)) == CUI_BRIDGE_OK) {
+                view->app, sizeof record,
+                CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 |
+                    CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2,
+                &record, event_text, sizeof event_text, &text_required, NULL, 0,
+                &selection_required, NULL)) == CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 *event = &record.notification;
+        if (view->series && event->kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+            same(event->node, view->forecast)) {
+            status = cui_bridge_plot_set_series_visible_v1(view->app, view->plot, 2,
+                                                           event->legacy.checked);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+        }
         if (event->kind != CUI_BRIDGE_NOTIFY_ACTIVATE)
             continue;
-        if (event->payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION &&
-            same(event->node, view->plot)) {
-            const cui_bridge_plot_activation_notice_v1 point = event->payload.plot_activation;
+        if (same(event->node, view->plot) &&
+            (event->payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION ||
+             event->payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION)) {
+            double x, y;
+            const char *prefix = "";
+            if (event->payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION) {
+                const cui_bridge_plot_series_activation_notice_v1 hit =
+                    event->payload.plot_series_activation;
+                x = hit.x;
+                y = hit.y;
+                prefix = hit.series_key == 1 ? "Observed · " : "Forecast · ";
+            } else {
+                const cui_bridge_plot_activation_notice_v1 point = event->payload.plot_activation;
+                x = point.x;
+                y = point.y;
+            }
             char summary[96];
             if (view->categorical)
-                snprintf(summary, sizeof summary, "%s  Requests %.0f", period_name(point.x),
-                         point.y);
+                snprintf(summary, sizeof summary, "%s%s  Requests %.0f", prefix, period_name(x), y);
             else
-                snprintf(summary, sizeof summary, "Minute %.1f  Requests %.0f", point.x, point.y);
+                snprintf(summary, sizeof summary, "%sMinute %.1f  Requests %.0f", prefix, x, y);
             status = cui_bridge_set_text(view->app, view->detail, summary);
         } else if (same(event->node, view->pan))
             status = cui_bridge_plot_transform_viewport_v1(view->app, view->plot, 40, 0, 1, center);
@@ -125,7 +199,7 @@ static void click(workspace *view, cui_bridge_node node) {
 
 int main(int argc, char **argv) {
     const char *font = NULL;
-    enum { DOTS, BARS, LINE, AREA } mark = DOTS;
+    enum { DOTS, BARS, LINE, AREA, SERIES } mark = DOTS;
     bool categorical = false, natural = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--categories") && !categorical)
@@ -136,15 +210,18 @@ int main(int argc, char **argv) {
             mark = LINE;
         else if (!strcmp(argv[i], "--area") && mark == DOTS)
             mark = AREA;
+        else if (!strcmp(argv[i], "--series") && mark == DOTS)
+            mark = SERIES;
         else if (!strcmp(argv[i], "--natural") && !natural)
             natural = true;
         else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
             font = argv[++i];
         else {
-            fprintf(stderr,
-                    "Usage: %s [--categories] [--bars|--line|--area] [--natural] [--native "
-                    "FONT_PATH]\n",
-                    argv[0]);
+            fprintf(
+                stderr,
+                "Usage: %s [--categories] [--bars|--line|--area|--series] [--natural] [--native "
+                "FONT_PATH]\n",
+                argv[0]);
             return EXIT_FAILURE;
         }
     }
@@ -172,16 +249,19 @@ int main(int argc, char **argv) {
         .plot = child(app, root, CUI_BRIDGE_PLOT,
                       categorical ? "Request count by period" : "Request count by minute", NULL),
         .readout = child(app, root, CUI_BRIDGE_LABEL, "range", ""),
-        .categorical = categorical};
+        .categorical = categorical,
+        .series = mark == SERIES};
     require(cui_bridge_set_visual_size(app, view.plot, 420, 220));
     const cui_bridge_plot_point samples[] = {
         {4, 80},   {8, 120},  {14, 100}, {21, 230}, {27, 180},
         {35, 240}, {41, 140}, {47, 290}, {55, 260}, {58, 320},
     };
     const cui_bridge_plot_point by_period[] = {{0, 80}, {1, 120}, {2, 230}, {3, 180}, {4, 320}};
-    require(cui_bridge_plot_set_points(app, view.plot, categorical ? by_period : samples,
-                                       categorical ? sizeof by_period / sizeof by_period[0]
-                                                   : sizeof samples / sizeof samples[0]));
+    const cui_bridge_plot_point *points = categorical ? by_period : samples;
+    const uint32_t count =
+        categorical ? sizeof by_period / sizeof by_period[0] : sizeof samples / sizeof samples[0];
+    if (!view.series)
+        require(cui_bridge_plot_set_points(app, view.plot, points, count));
     const cui_bridge_plot_viewport_v1 viewport = {
         .struct_size = sizeof viewport,
         .schema_version = 1,
@@ -238,13 +318,20 @@ int main(int argc, char **argv) {
                                                 .schema_version = 1,
                                                 .build = build_request_tooltip,
                                                 .user = &view};
-    require(cui_bridge_plot_set_tooltip_v1(app, view.plot, &tooltip));
+    if (view.series)
+        setup_series(&view, points, count);
+    else
+        require(cui_bridge_plot_set_tooltip_v1(app, view.plot, &tooltip));
     require(cui_bridge_plot_capture_activation_v1(app, view.plot, 9));
     require(cui_bridge_plot_set_point_navigation_v1(app, view.plot, 1));
     view.detail = child(app, root, CUI_BRIDGE_LABEL, "point-detail",
                         "Pick a point, or browse with Tab and arrow keys.");
     cui_bridge_node controls = child(app, root, CUI_BRIDGE_ROW, "controls", NULL);
     require(cui_bridge_set_gap(app, controls, 8));
+    if (view.series) {
+        view.forecast = child(app, controls, CUI_BRIDGE_CHECKBOX, "forecast", "Show forecast");
+        require(cui_bridge_set_checked(app, view.forecast, 1));
+    }
     view.pan = child(app, controls, CUI_BRIDGE_BUTTON, "back", "Earlier");
     view.zoom = child(app, controls, CUI_BRIDGE_BUTTON, "zoom", "Zoom in");
     view.reset = child(app, controls, CUI_BRIDGE_BUTTON, "reset", "Reset view");
@@ -281,16 +368,33 @@ int main(int argc, char **argv) {
         char detail[96];
         uint32_t required;
         require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
-        passed = passed &&
-                 !strcmp(detail, categorical ? "Warm-up  Requests 80" : "Minute 4.0  Requests 80");
+        char expected[96];
+        snprintf(expected, sizeof expected, "%s%s", view.series ? "Observed · " : "",
+                 categorical ? "Warm-up  Requests 80" : "Minute 4.0  Requests 80");
+        passed = passed && !strcmp(detail, expected);
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0));
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
         require(cui_bridge_step(app, .016f));
         require(update(&view));
         require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
-        passed = passed && !strcmp(detail, categorical ? "Morning peak  Requests 120"
-                                                       : "Minute 8.0  Requests 120");
+        snprintf(expected, sizeof expected, "%s%s", view.series ? "Observed · " : "",
+                 categorical ? "Morning peak  Requests 120" : "Minute 8.0  Requests 120");
+        passed = passed && !strcmp(detail, expected);
+        if (view.series) {
+            click(&view, view.forecast);
+            require(cui_bridge_step(app, .016f));
+            const float forecast_y = plot_bounds.y + plot_bounds.height * .6875f;
+            click_at(&view, point_x, forecast_y);
+            require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
+            passed = passed && !strcmp(detail, expected);
+            click(&view, view.forecast);
+            require(cui_bridge_step(app, .016f));
+            click_at(&view, point_x, forecast_y);
+            require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
+            passed = passed && !strcmp(detail, categorical ? "Forecast · Warm-up  Requests 125"
+                                                           : "Forecast · Minute 4.0  Requests 125");
+        }
         status = passed ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

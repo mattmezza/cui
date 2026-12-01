@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retained C Plot combines keyed dots, bars, lines and areas on one viewport.
+  Series visibility supports an ordinary Checkbox legend. Pointer, keyboard
+  and accessibility activation report copied series and point keys, and
+  the inspection cursor follows surviving points across refreshes.
+
 - Retained C Plot can connect its samples with a Linear, Natural or Step
   After line and optionally fill to a numeric baseline. Natural Area uses
   even-odd fill across folds. Pan and zoom update the path, and hover and

@@ -166,7 +166,10 @@ It applies to Button, Checkbox, Switch, Toggle, standalone Radio and Items
 owned by a RadioGroup. Set it on a grouped Button or on the Button itself in a
 Dialog, Notification or keyed DataTable cell. The same API covers the
 MessageScroller jump Button, popup triggers and individual menu and choice
-Items in retained C. [Choice cursors](CHOICE.md#set-cursors-on-triggers-and-items)
+Items in retained C. It also covers the legacy Slider and the typed
+SliderModel, which shares one cursor across the track and its visible thumbs.
+[Choice cursors](CHOICE.md#set-cursors-on-triggers-and-items) ·
+[Slider cursor](BRIDGE_SLIDER_MODEL.md#set-the-pointer-cursor)
 
 ```c
 cui_bridge_status set_watch_cursor(cui_bridge_app *app, cui_bridge_node watch) {

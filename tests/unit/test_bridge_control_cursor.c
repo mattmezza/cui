@@ -122,6 +122,95 @@ static void test_choice_cursors(cui_bridge_kind kind) {
     cui_bridge_destroy(app);
 }
 
+static void test_slider_model_cursor(uint32_t orientation, uint32_t kind) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 480,
+                                        .height = 400};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_slider_queue_options_v1 queue = {sizeof queue, 1, 64, 0};
+    assert(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
+    const cui_bridge_slider_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_SLIDER_REQUESTS | CUI_BRIDGE_SLIDER_REDUCED_MOTION,
+        .orientation = orientation,
+        .source_generation = 1,
+        .domain = {0, 100, 1, CUI_BRIDGE_SLIDER_LINEAR, 0},
+        .rem = 16,
+        .length = 180,
+    };
+    const cui_bridge_slider_value_v1 value = {
+        .kind = kind, .start = kind == CUI_BRIDGE_SLIDER_RANGE ? 20 : 0, .end = 70};
+    cui_bridge_node slider;
+    assert(cui_bridge_slider_model_create_v1(app, root, "level", sizeof config, &config,
+                                             sizeof value, &value, &slider) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect track, thumb;
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_TRACK, &track) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB,
+                                                  &thumb) == CUI_BRIDGE_OK);
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, track);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_control_cursor_v1(app, slider, CUI_BRIDGE_CURSOR_GRAB_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_GRAB);
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, thumb);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_GRAB);
+    if (kind == CUI_BRIDGE_SLIDER_RANGE) {
+        cui_bridge_rect start;
+        assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_START_THUMB,
+                                                      &start) == CUI_BRIDGE_OK);
+        mouse(app, CUI_BRIDGE_POINTER_MOVE, start);
+        assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_GRAB);
+    }
+    cui_bridge_slider_request_v1 notice;
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof notice, &notice) == CUI_BRIDGE_EMPTY);
+    const cui_bridge_rect grab_from = kind == CUI_BRIDGE_SLIDER_RANGE ? thumb : track;
+    mouse(app, CUI_BRIDGE_POINTER_DOWN, grab_from);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_GRAB);
+    pointer(app, CUI_BRIDGE_POINTER_MOVE, 360, 320);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_GRAB);
+    pointer(app, CUI_BRIDGE_POINTER_UP, 360, 320);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    status = cui_bridge_poll_slider_request_v1(app, sizeof notice, &notice);
+    assert(status == CUI_BRIDGE_OK && notice.phase == CUI_BRIDGE_SLIDER_BEGIN);
+    bool update = false, commit = false;
+    while ((status = cui_bridge_poll_slider_request_v1(app, sizeof notice, &notice)) ==
+           CUI_BRIDGE_OK) {
+        if (notice.phase == CUI_BRIDGE_SLIDER_UPDATE)
+            update = true;
+        if (notice.phase == CUI_BRIDGE_SLIDER_COMMIT)
+            commit = true;
+    }
+    assert(status == CUI_BRIDGE_EMPTY && update && commit);
+    cui_bridge_slider_value_v1 confirmed;
+    assert(cui_bridge_slider_model_get_value_v1(app, slider, sizeof confirmed, &confirmed) ==
+           CUI_BRIDGE_OK);
+    assert(confirmed.start == value.start && confirmed.end == value.end);
+
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, thumb);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_GRAB);
+    assert(cui_bridge_set_disabled(app, slider, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_disabled(app, slider, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_GRAB);
+    assert(cui_bridge_set_control_cursor_v1(app, slider, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof notice, &notice) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     cui_bridge_status status;
     cui_bridge_app *app =
@@ -142,17 +231,19 @@ int main(void) {
     cui_bridge_node action = create(app, buttons, CUI_BRIDGE_BUTTON, "Review");
     cui_bridge_node radios = create(app, root, CUI_BRIDGE_RADIO_GROUP, "Modes");
     cui_bridge_node option = create(app, radios, CUI_BRIDGE_ITEM, "Automatic");
+    cui_bridge_node slider = create(app, root, CUI_BRIDGE_SLIDER, "Level");
     cui_bridge_node dialog = create(app, root, CUI_BRIDGE_DIALOG, "Modal");
     create(app, dialog, CUI_BRIDGE_LABEL, "Content");
 
-    const cui_bridge_node nodes[] = {button, check, sw, toggle, radio, action, option};
+    const cui_bridge_node nodes[] = {button, check, sw, toggle, radio, action, option, slider};
     const cui_bridge_cursor_v1 cursor[] = {
-        CUI_BRIDGE_CURSOR_CROSSHAIR_V1, CUI_BRIDGE_CURSOR_POINTER_V1, CUI_BRIDGE_CURSOR_HELP_V1,
-        CUI_BRIDGE_CURSOR_GRAB_V1,      CUI_BRIDGE_CURSOR_WAIT_V1,    CUI_BRIDGE_CURSOR_MOVE_V1,
-        CUI_BRIDGE_CURSOR_ZOOM_IN_V1};
-    const cui_cursor expected[] = {CUI_CURSOR_CROSSHAIR, CUI_CURSOR_POINTER, CUI_CURSOR_HELP,
-                                   CUI_CURSOR_GRAB,      CUI_CURSOR_WAIT,    CUI_CURSOR_MOVE,
-                                   CUI_CURSOR_ZOOM_IN};
+        CUI_BRIDGE_CURSOR_CROSSHAIR_V1, CUI_BRIDGE_CURSOR_POINTER_V1,
+        CUI_BRIDGE_CURSOR_HELP_V1,      CUI_BRIDGE_CURSOR_GRAB_V1,
+        CUI_BRIDGE_CURSOR_WAIT_V1,      CUI_BRIDGE_CURSOR_MOVE_V1,
+        CUI_BRIDGE_CURSOR_ZOOM_IN_V1,   CUI_BRIDGE_CURSOR_RESIZE_HORIZONTAL_V1};
+    const cui_cursor expected[] = {
+        CUI_CURSOR_CROSSHAIR, CUI_CURSOR_POINTER, CUI_CURSOR_HELP,    CUI_CURSOR_GRAB,
+        CUI_CURSOR_WAIT,      CUI_CURSOR_MOVE,    CUI_CURSOR_ZOOM_IN, CUI_CURSOR_RESIZE_HORIZONTAL};
     step(app);
     for (size_t i = 0; i < sizeof nodes / sizeof nodes[0]; ++i) {
         expect_hover(app, nodes[i], CUI_CURSOR_DEFAULT);
@@ -227,4 +318,6 @@ int main(void) {
     test_choice_cursors(CUI_BRIDGE_COMBOBOX);
     test_choice_cursors(CUI_BRIDGE_MENU);
     test_choice_cursors(CUI_BRIDGE_DROPDOWN_BUTTON);
+    test_slider_model_cursor(CUI_BRIDGE_SLIDER_HORIZONTAL, CUI_BRIDGE_SLIDER_RANGE);
+    test_slider_model_cursor(CUI_BRIDGE_SLIDER_VERTICAL, CUI_BRIDGE_SLIDER_SINGLE);
 }

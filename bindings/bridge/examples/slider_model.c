@@ -46,6 +46,8 @@ int main(int argc, char **argv) {
     };
     CHECK(cui_bridge_slider_set_palette_v1(app, slider, &palette) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(app, slider, "Selected interval") == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_control_cursor_v1(app, slider, CUI_BRIDGE_CURSOR_GRAB_V1) ==
+          CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     cui_bridge_rect end;

@@ -7607,6 +7607,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "shared cursor override for retained Slider and SliderModel",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "bindings/bridge/examples/slider_model.c",
+            "docs/BRIDGE_SLIDER_MODEL.md"
+          ],
+          "scope": "Retained C headlessly verifies the legacy Slider target, both SliderModel axes, track and thumb hover and capture, disabled and inherited cursor behavior, and preserved controlled value requests."
+        },
+        {
           "name": "retained applied numeric callbacks in all five language builders",
           "status": "tested",
           "evidence": [

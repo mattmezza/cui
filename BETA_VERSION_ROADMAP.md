@@ -108,8 +108,11 @@ qualification and release delivery still apply to that branch.
 - **Styling and sizes.** Finish shared sizes, pointer and focus states, cursor
   options, icon overrides, rounding and shadows on applicable nested parts.
   Retained C shares cursor overrides across Select, Combobox, Menu and
-  DropdownButton triggers and individual Items. The WASM previews expose the
-  same Core cursor hook. [Choice cursor guide](docs/CHOICE.md#set-cursors-on-triggers-and-items)
+  DropdownButton triggers and individual Items. Slider and SliderModel use
+  the same retained setting across their hit areas and captured drags. The
+  WASM choice previews expose the Core cursor hook.
+  [Choice cursor guide](docs/CHOICE.md#set-cursors-on-triggers-and-items) ·
+  [Slider cursor guide](docs/BRIDGE_SLIDER_MODEL.md#set-the-pointer-cursor)
 - **Known regressions.** Test each changed immediate and retained C path and
   verify the reported regressions that fall within the API work. See
   [component gaps](#component-gaps-to-close).

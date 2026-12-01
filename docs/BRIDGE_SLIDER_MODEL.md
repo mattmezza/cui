@@ -91,6 +91,24 @@ setters leave issued receipts and event ordering intact.
 [Palette guide](SLIDER_PALETTE.md#use-a-palette-on-a-retained-slider) ·
 [Part styling](BRIDGE_DRAW_V2.md#style-retained-sliders)
 
+## Set the pointer cursor
+
+Call the shared retained control setter after creating the SliderModel.
+It applies to the track's hit area and any visible thumb, including while
+the track or a thumb holds pointer capture. This applies to both orientations
+and both Single and Range. Use the same setter for the legacy scalar Slider.
+
+```c
+cui_bridge_status set_interval_cursor(cui_bridge_app *app, cui_bridge_node slider) {
+    return cui_bridge_set_control_cursor_v1(app, slider, CUI_BRIDGE_CURSOR_GRAB_V1);
+}
+```
+
+Use `CUI_BRIDGE_CURSOR_INHERIT_V1` to restore the ordinary cursor. The override
+changes pointer presentation independently of queued requests and value
+acceptance. When loading an older shared provider, check the setter's return
+status. [Runnable C example](../bindings/bridge/examples/slider_model.c)
+
 ## Target policy
 
 Native C11 TLS/atomic-flag targets are supported. Default WASM and threaded/shared

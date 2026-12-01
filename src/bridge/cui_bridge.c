@@ -8753,7 +8753,8 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
     if (status != CUI_BRIDGE_OK)
         return status;
     if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_RADIO &&
-        node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && !bridge_binary_control_kind(node->kind) &&
+        node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && node->kind != CUI_BRIDGE_SLIDER &&
+        node->kind != CUI_BRIDGE_SLIDER_MODEL && !bridge_binary_control_kind(node->kind) &&
         !bridge_bounded_popup_kind(node->kind) &&
         !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
           (app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP ||
@@ -22617,6 +22618,16 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         }
     } else if (node->kind == CUI_BRIDGE_SLIDER_MODEL) {
         bridge_slider_render(app, slot);
+        if (node->control_cursor) {
+            const cui_cursor cursor = (cui_cursor)(node->control_cursor - 1);
+            bridge_apply_control_cursor(app->ui, node);
+            (void)cui_set_cursor(
+                app->ui, cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_START_THUMB),
+                cursor);
+            (void)cui_set_cursor(
+                app->ui, cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_END_THUMB),
+                cursor);
+        }
     } else if (node->kind == CUI_BRIDGE_SLIDER) {
         float value = (float)node->value;
         if (cui_slider(app->ui, node->id, &app->theme, cui_string(node->text), &value,
@@ -22625,6 +22636,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             node->value = value;
             bridge_change(app, slot);
         }
+        bridge_apply_control_cursor(app->ui, node);
     } else if (node->kind == CUI_BRIDGE_BUTTON_GROUP) {
         bridge_render_button_group(app, node);
     } else {

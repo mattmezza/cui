@@ -2783,8 +2783,10 @@ typedef enum {
 } cui_bridge_cursor_v1;
 #define CUI_BRIDGE_CURSOR_INHERIT_V1 UINT32_MAX
 /* Set a cursor override for Button, Checkbox, Switch, Toggle, standalone
- * Radio, the MessageScroller jump Button, or a Select, Combobox, Menu or
- * DropdownButton trigger. Both DropdownButton halves share the override.
+ * Radio, Slider, SliderModel, the MessageScroller jump Button, or a Select,
+ * Combobox, Menu or DropdownButton trigger. Both DropdownButton halves
+ * share the override. SliderModel applies it to the track target and each
+ * present thumb.
  * Set it separately on Items owned by a RadioGroup or one of these four popup
  * controls. Use cui_bridge_cursor_v1 values. DEFAULT explicitly requests
  * the arrow and INHERIT restores the ordinary cursor. The setting survives

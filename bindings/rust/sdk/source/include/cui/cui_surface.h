@@ -200,6 +200,9 @@ bool cui_base_surface_begin_with_outside_focus(cui_context *, cui_surface_state 
 void cui_base_surface_end(cui_context *);
 /* Submit inside a box/portal with resize part ID, after base begin. */
 void cui_base_surface_submit_resize(cui_context *, const cui_surface_state *, cui_surface_options);
+/* Submit inside the clipped body viewport (part 6). Place the scrolling
+ * children under content part 7. A Sheet uses completed geometry to reveal
+ * newly focused children. Keep state alive through end_frame for bounds. */
 void cui_base_surface_submit_body(cui_context *, cui_surface_state *);
 /* Caller composes arbitrary children, then ends the surface. The painted panel
  * portal uses state.overlay.id; body/title/resize/arrow/backdrop are separate.

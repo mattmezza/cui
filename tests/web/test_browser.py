@@ -992,6 +992,30 @@ def verify_sheet_appearance(browser, url):
         page.wait_for_function(checked, arg='false')
         assert page.evaluate(focused_name) == action_name
 
+        # Focus can enter a clipped setting through the semantic mirror.
+        # The next real Tab reveals the last setting without moving Apply.
+        penultimate = 'Show keyboard hints'
+        last = 'Remember last workspace'
+        body_name = 'Surface content'
+        body_bounds = page.evaluate(semantic_bounds, body_name)
+        pinned = page.evaluate(semantic_bounds, action_name)
+        initially_clipped = page.evaluate(semantic_bounds, last)
+        assert body_bounds and pinned and initially_clipped
+        assert initially_clipped[1] > body_bounds[1] + body_bounds[3]
+        page.locator('#accessible').get_by_role('checkbox', name=penultimate).evaluate(
+            'element=>element.focus()')
+        within_body = f"""([name, body]) => {{
+            const target = ({semantic_bounds})(name);
+            return ({focused_name})() === name && target && target[1] >= body[1] - .1 &&
+                   target[1] + target[3] <= body[1] + body[3] + .1;
+        }}"""
+        page.wait_for_function(within_body, arg=[penultimate, body_bounds])
+        page.keyboard.press('Tab')
+        page.wait_for_function(within_body, arg=[last, body_bounds])
+        assert page.evaluate(semantic_bounds, action_name) == pinned
+        page.keyboard.press('Tab')
+        page.wait_for_function(f'name=>({focused_name})()===name', arg=action_name)
+
         # The accessibility activation uses its own input route, with no
         # synthesized pointer press or transfer of keyboard focus.
         backdrop = page.locator('#accessible').get_by_role('checkbox', name=backdrop_name)

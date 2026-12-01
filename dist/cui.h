@@ -1675,6 +1675,10 @@ bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
 /* Use the last completed semantic layout. Returns untrimmed bounds when
  * visible focus newly enters a live layout descendant of this viewport. */
 bool cui_core_new_focus_bounds(const cui_context *, cui_id viewport, cui_rect *);
+/* A measured vertical body can reveal newly arrived keyboard-visible focus
+ * from the completed layout while submitting its current clipped viewport. */
+bool cui_core_reveal_body_focus(cui_context *, cui_id viewport, cui_rect content, float height,
+                                float maximum, float *offset);
 /* Composed bodies opt in without changing the public layout reducer. */
 bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_v2 *,
                                     float *outer_y, float *body_y, bool reveal_focus);
@@ -8893,7 +8897,7 @@ struct cui_context {
     cui_semantic *semantics, *previous;
     cui_str *semantic_text_values;
     unsigned *semantic_column_spans;
-    bool semantic_snapshot_ready;
+    bool semantic_snapshot_ready, body_focus_revealed;
     size_t semantic_count, previous_count;
     cui_core_hover_cache hover;
     uint32_t *box_ids;
@@ -10035,6 +10039,7 @@ static void cui_core_set_focus(cui_context *ui, cui_id id) {
     if (ui->focus == id)
         return;
     ui->focus = id;
+    ui->body_focus_revealed = false;
     ui->release_pending = false;
     if (ui->focus_generation == UINT64_MAX)
         ui->release_generation_exhausted = true;
@@ -15658,27 +15663,83 @@ void cui_core_retarget_space_capture(cui_context *ui, cui_id target, cui_id repl
         ui->space_capture == target)
         ui->space_capture = replacement;
 }
-bool cui_core_new_focus_bounds(const cui_context *ui, cui_id viewport, cui_rect *out) {
-    if (!ui || !ui->in_frame || !viewport || !out || !ui->focus || !ui->focus_visible ||
-        cui_core_inert(ui) || cui_core_layout_only(ui))
-        return false;
+static size_t cui_core_previous_new_focus(const cui_context *ui, bool allow_focused) {
+    if (!ui || !ui->in_frame || !ui->focus || !ui->focus_visible || cui_core_inert(ui) ||
+        cui_core_layout_only(ui))
+        return SIZE_MAX;
     for (size_t i = 0; i < ui->previous_count; i++) {
         const cui_semantic *target = &ui->previous[i];
         if (target->id != ui->focus)
             continue;
-        if (target->focused || !cui_core_focusable(target) ||
-            !cui_core_previous_keyboard_allowed(ui, i))
-            return false;
-        for (size_t p = ui->previous_parents[i]; p < ui->previous_count;
-             p = ui->previous_parents[p]) {
-            if (ui->previous[p].id == viewport) {
-                *out = target->bounds;
-                return true;
-            }
-        }
-        return false;
+        if ((!target->focused || allow_focused) && cui_core_focusable(target) &&
+            cui_core_previous_keyboard_allowed(ui, i))
+            return i;
+        break;
     }
+    return SIZE_MAX;
+}
+bool cui_core_new_focus_bounds(const cui_context *ui, cui_id viewport, cui_rect *out) {
+    if (!viewport || !out)
+        return false;
+    size_t i = cui_core_previous_new_focus(ui, false);
+    if (i == SIZE_MAX)
+        return false;
+    for (size_t p = ui->previous_parents[i]; p < ui->previous_count; p = ui->previous_parents[p])
+        if (ui->previous[p].id == viewport) {
+            *out = ui->previous[i].bounds;
+            return true;
+        }
     return false;
+}
+bool cui_core_reveal_body_focus(cui_context *ui, cui_id viewport, cui_rect content, float height,
+                                float maximum, float *offset) {
+    if (!cui_frame_input_snapshot_ready(ui) || ui->body_focus_revealed || !ui->depth ||
+        ui->overflow_depth || !ui->opened[ui->depth - 1] || !(height > 0) || !(maximum > 0))
+        return false;
+    const cui_core_box_node *box = &ui->nodes[ui->node_stack[ui->depth - 1]];
+    if (box->id != viewport || !box->clip ||
+        !cui_core_scope_contains(ui->focus_scopes, box->focus_scope, ui->top_focus_trap))
+        return false;
+    /* Focus entered late in submission or during final scope reconciliation
+     * is already published as focused by the next frame, but is still new here. */
+    size_t i = cui_core_previous_new_focus(ui, true);
+    if (i == SIZE_MAX)
+        return false;
+    const cui_semantic *focus = &ui->previous[i];
+    if ((focus->role == CUI_ROLE_SCROLLBAR && focus->details.controls == viewport) ||
+        !(focus->bounds.h > 0))
+        return false;
+
+    float top = focus->bounds.y, bottom = top + focus->bounds.h;
+    size_t p = ui->previous_parents[i];
+    for (; p < ui->previous_count && ui->previous[p].id != viewport; p = ui->previous_parents[p]) {
+        const cui_semantic *ancestor = &ui->previous[p];
+        if (!ancestor->details.scrollable || !(ancestor->bounds.h > 0))
+            continue;
+        float start = ancestor->bounds.y, end = start + ancestor->bounds.h;
+        if (bottom <= start || top >= end) {
+            top = start;
+            bottom = end;
+        } else {
+            top = fmaxf(top, start);
+            bottom = fminf(bottom, end);
+        }
+    }
+    if (p >= ui->previous_count)
+        return false;
+    top -= content.y;
+    bottom -= content.y;
+    float next = fminf(maximum, fmaxf(0, fminf(top, fmaxf(*offset, bottom - height))));
+    cui_core_select_context(ui);
+    Clay_LayoutElement *element = Clay__GetOpenLayoutElement();
+    if (element->id != box->clay_id || !isfinite(next))
+        return false;
+    ui->body_focus_revealed = true;
+    if (next == *offset)
+        return false;
+    element->config.clip.childOffset.y = -next;
+    *offset = next;
+    return true;
 }
 bool cui_core_keyboard_trapped(const cui_context *ui) {
     return ui && !ui->in_frame && ui->error == CUI_OK && ui->semantic_snapshot_ready &&

@@ -196,6 +196,22 @@ dialog and keeps outside accessibility actions available. Dedicated
 foreign-language authoring and physical assistive-technology checks remain open.
 [Root guide](ROOT.md#mount-a-composed-sheet)
 
+### Reveal focus in a scrolling Sheet
+
+Tab, Shift+Tab, accessibility Focus and `cui_focus` bring a newly focused
+body control into view, using the last completed body geometry. The heading
+and footer stay fixed. A nested scroller owns its own offset. The Sheet moves
+only its body to reach the nested viewport. Wheel and scrollbar scrolling
+continue to work while the same control keeps focus.
+
+This applies with all three Sheet input modes in immediate and retained C,
+Styled Root and the gallery. The Base route uses
+`cui_base_surface_submit_body` inside the clipped part 6 viewport, with
+scrolling children under part 7. The first opening can take an additional
+frame to measure the body. A programmatic focus change submitted after the
+Body begins is revealed on the following frame. The geometry follows the
+last completed layout when content moves in the same frame.
+
 ### Compose a fixed Sheet header
 
 Use `cui_sheet_begin_composed_v1` to supply a renderer for the visible

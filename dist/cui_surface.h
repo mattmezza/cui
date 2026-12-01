@@ -201,6 +201,9 @@ bool cui_base_surface_begin_with_outside_focus(cui_context *, cui_surface_state 
 void cui_base_surface_end(cui_context *);
 /* Submit inside a box/portal with resize part ID, after base begin. */
 void cui_base_surface_submit_resize(cui_context *, const cui_surface_state *, cui_surface_options);
+/* Submit inside the clipped body viewport (part 6). Place the scrolling
+ * children under content part 7. A Sheet uses completed geometry to reveal
+ * newly focused children. Keep state alive through end_frame for bounds. */
 void cui_base_surface_submit_body(cui_context *, cui_surface_state *);
 /* Caller composes arbitrary children, then ends the surface. The painted panel
  * portal uses state.overlay.id; body/title/resize/arrow/backdrop are separate.
@@ -404,6 +407,22 @@ void cui_core_focus_scope_own_escape_when_focused(cui_context *, cui_id scope, b
 /* Align a held legacy Space with locally ordered keyboard focus. A zero
  * replacement disarms it. Pointer and key-release-policy state stay separate. */
 void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replacement);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_FOCUS_INTERNAL_H
+#define CUI_SCROLL_FOCUS_INTERNAL_H
+
+/* Use the last completed semantic layout. Returns untrimmed bounds when
+ * visible focus newly enters a live layout descendant of this viewport. */
+bool cui_core_new_focus_bounds(const cui_context *, cui_id viewport, cui_rect *);
+/* A measured vertical body can reveal newly arrived keyboard-visible focus
+ * from the completed layout while submitting its current clipped viewport. */
+bool cui_core_reveal_body_focus(cui_context *, cui_id viewport, cui_rect content, float height,
+                                float maximum, float *offset);
+/* Composed bodies opt in without changing the public layout reducer. */
+bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_v2 *,
+                                    float *outer_y, float *body_y, bool reveal_focus);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1259,6 +1278,10 @@ void cui_base_surface_submit_body(cui_context *ui, cui_surface_state *s) {
     if (!ui || !s || !s->overlay.open)
         return;
     cui_id body = cui_surface_part_id(s->overlay.id, 6);
+    if (s->kind == CUI_SURFACE_SHEET && !s->sheet_closing &&
+        cui_core_reveal_body_focus(ui, body, s->body_content, s->body_viewport.h, s->body_maximum,
+                                   &s->body_scroll))
+        cui_invalidate(ui);
     cui_track_bounds(ui, body, &s->body_viewport);
     cui_track_bounds(ui, cui_surface_part_id(s->overlay.id, 7), &s->body_content);
     cui_interact(ui, body, CUI_ROLE_GROUP, cui_string("Surface content"), false, false, 0);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A scrolling Sheet brings newly focused body controls into view using
+  the measured layout. The heading and footer stay fixed, and a user
+  can scroll manually while the control keeps focus.
+
 - Immediate and retained C Sheets and Styled Root can trap keyboard focus
   while allowing workspace pointer actions. Escape and animated close keep
   the usual completion result and return focus to an eligible opener. The

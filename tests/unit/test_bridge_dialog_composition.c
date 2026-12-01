@@ -1626,6 +1626,52 @@ static void test_surface_closes_anchored_child(cui_bridge_kind parent_kind, cui_
     cui_bridge_destroy(app);
 }
 
+static void test_sheet_focus_reveal(void) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node sheet = make_node(app, root, CUI_BRIDGE_SHEET, "Preferences");
+    const cui_bridge_sheet_config_v1 config = {.edge = CUI_SHEET_RIGHT,
+                                               .flags = CUI_BRIDGE_SHEET_TRAP_FOCUS_V1 |
+                                                        CUI_BRIDGE_SHEET_HIDE_CLOSE_V1,
+                                               .thickness = 280};
+    assert(cui_bridge_sheet_configure_v1(app, sheet, sizeof config, &config) == CUI_BRIDGE_OK);
+    cui_bridge_node header, footer;
+    assert(cui_bridge_sheet_header_create_v1(app, sheet, "Header", &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sheet_footer_create_v1(app, sheet, "Footer", &footer) == CUI_BRIDGE_OK);
+    const cui_bridge_node title = make_node(app, header, CUI_BRIDGE_LABEL, "Settings");
+    const cui_bridge_node first = make_node(app, sheet, CUI_BRIDGE_BUTTON, "First preference");
+    for (unsigned i = 0; i < 32; ++i) {
+        char label[32];
+        snprintf(label, sizeof label, "Preference section %u", i + 1);
+        make_node(app, sheet, CUI_BRIDGE_LABEL, label);
+    }
+    const cui_bridge_node last = make_node(app, sheet, CUI_BRIDGE_BUTTON, "Last preference");
+    const cui_bridge_node apply = make_node(app, footer, CUI_BRIDGE_BUTTON, "Apply");
+    const cui_id first_id = app->nodes[first.slot].id, last_id = app->nodes[last.slot].id;
+    const cui_surface_state *state = &app->nodes[sheet.slot].surface_state;
+
+    set_open(app, sheet, true);
+    assert(cui_queue_accessibility_action(app->ui, first_id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    assert(cui_focused(app->ui) == first_id);
+    const cui_bridge_rect previous = bounds(app, last);
+    const cui_bridge_rect pinned_title = bounds(app, title), pinned_action = bounds(app, apply);
+    assert(previous.y > state->body_viewport.y + state->body_viewport.h);
+    assert(state->body_scroll == 0);
+
+    key(app, CUI_BRIDGE_KEY_TAB);
+    const cui_bridge_rect revealed = bounds(app, last);
+    assert(cui_focused(app->ui) == last_id && state->body_scroll > 0);
+    assert(revealed.y >= state->body_viewport.y - .1f &&
+           revealed.y + revealed.height <= state->body_viewport.y + state->body_viewport.h + .1f);
+    assert(bounds(app, title).y == pinned_title.y && bounds(app, apply).y == pinned_action.y);
+    expect_empty(app);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    next_event(app, last, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_parent_close_retires_nested_surface(cui_bridge_kind parent_kind,
                                                      cui_bridge_kind child_kind) {
     cui_bridge_app *app = create_app(0);
@@ -1764,6 +1810,7 @@ static void test_parent_close_retires_nested_surface(cui_bridge_kind parent_kind
 }
 
 int main(void) {
+    test_sheet_focus_reveal();
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_DIALOG);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_ALERT_DIALOG);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_SHEET);

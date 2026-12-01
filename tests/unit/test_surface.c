@@ -287,6 +287,145 @@ static void pointer_on(cui_context *ui, cui_id id) {
     assert(r.w > 0 && r.h > 0);
     pointer(ui, r.x + r.w / 2, r.y + r.h / 2);
 }
+static void sheet_focus_frame(cui_context *ui, const cui_theme *theme, cui_surface_state *s,
+                              cui_sheet_input_v1 input, bool only_far_control, cui_id late_focus) {
+    cui_surface_options options = {.viewport = {0, 0, 600, 400},
+                                   .width = 260,
+                                   .edge = CUI_SHEET_RIGHT,
+                                   .hide_close = true,
+                                   .no_sheet_resize = true};
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    button(ui, 1, theme, cui_string("Open"), false);
+#ifdef CUI_SURFACE_BASE_ONLY
+    assert(cui_base_sheet_begin_with_input_v1(ui, s, cui_string("Preferences"), (cui_str){0},
+                                              options, input));
+    cui_begin_portal(ui, s->overlay.id, (cui_box){0}, cui_surface_current_geometry(s, options),
+                     101);
+    cui_begin_box(ui, cui_surface_part_id(s->overlay.id, 4), (cui_box){.height = 30});
+    cui_end_box(ui);
+    cui_begin_box(ui, cui_surface_part_id(s->overlay.id, 6),
+                  (cui_box){.width = -1, .height = 280, .clip = true, .offset_y = -s->body_scroll});
+    cui_base_surface_submit_body(ui, s);
+    cui_begin_box(ui, cui_surface_part_id(s->overlay.id, 7), (cui_box){.width = -1});
+#else
+    assert(cui_sheet_begin_composed_v2(ui, theme, s, cui_string("Preferences"), (cui_str){0},
+                                       options, (cui_sheet_composition_v2){.input = input}));
+#endif
+    if (!only_far_control)
+        assert(!button(ui, 20, theme, cui_string("First preference"), false));
+    cui_begin_box(ui, 0, (cui_box){.height = 740, .fixed_height = true});
+    cui_end_box(ui);
+    assert(!button(ui, 22, theme, cui_string("Last preference"), false));
+    if (!only_far_control) {
+        cui_begin_box(ui, 0, (cui_box){.height = 360, .fixed_height = true});
+        cui_end_box(ui);
+        cui_begin_box(
+            ui, 24,
+            (cui_box){
+                .width = -1, .height = 100, .fixed_height = true, .clip = true, .offset_y = -70});
+        cui_interact(ui, 24, CUI_ROLE_GROUP, cui_string("Nested scroll"), false, false, 0);
+        cui_set_semantic_details(
+            ui, 24,
+            (cui_semantic_details){.scrollable = true, .scroll_y = 70, .scroll_max_y = 200});
+        cui_begin_box(ui, 0, (cui_box){.height = 230, .fixed_height = true});
+        cui_end_box(ui);
+        assert(!button(ui, 25, theme, cui_string("Nested preference"), false));
+        cui_end_box(ui);
+    }
+#ifdef CUI_SURFACE_BASE_ONLY
+    cui_end_box(ui);
+    cui_end_box(ui);
+#else
+    cui_surface_footer_begin(ui, theme);
+#endif
+    assert(!button(ui, 30, theme, cui_string("Apply preferences"), false));
+    if (late_focus)
+        cui_focus(ui, late_focus);
+    end(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+static bool sheet_body_contains_y(cui_context *ui, const cui_surface_state *s, cui_id id) {
+    cui_rect target = cui_bounds(ui, id);
+    return target.h > 0 && target.y >= s->body_viewport.y - .1f &&
+           target.y + target.h <= s->body_viewport.y + s->body_viewport.h + .1f;
+}
+static void sheet_focus_reveal(void) {
+#ifdef CUI_SURFACE_BASE_ONLY
+    const cui_theme theme = {0};
+#else
+    cui_theme theme = cui_theme_light();
+    theme.scrollbar.visibility = CUI_SCROLLBAR_HIDDEN;
+#endif
+    for (unsigned mode = CUI_SHEET_INPUT_MODAL_V1; mode <= CUI_SHEET_INPUT_TRAPPED_FOCUS_V1;
+         ++mode) {
+        cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+        assert(ui);
+        cui_surface_state s;
+        cui_surface_init(&s, 100, CUI_SURFACE_SHEET);
+        cui_surface_open(ui, &s, 0);
+        cui_sheet_input_v1 input = (cui_sheet_input_v1)mode;
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        cui_focus(ui, 20);
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        float header_y = cui_bounds(ui, cui_surface_part_id(100, 4)).y;
+        float footer_y = cui_bounds(ui, 30).y;
+        assert(cui_focused(ui) == 20 && s.body_scroll == 0 && sheet_body_contains_y(ui, &s, 20));
+        assert(!sheet_body_contains_y(ui, &s, 22));
+
+        key(ui, CUI_KEY_TAB);
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(cui_focused(ui) == 22 && s.body_scroll > 0 && sheet_body_contains_y(ui, &s, 22));
+        assert(cui_bounds(ui, cui_surface_part_id(100, 4)).y == header_y &&
+               cui_bounds(ui, 30).y == footer_y);
+
+        cui_rect body = s.body_viewport;
+        assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                               .x = body.x + body.w / 2,
+                                               .y = body.y + body.h / 2,
+                                               .dy = 100}));
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(cui_focused(ui) == 22 && s.body_scroll == 0 && !sheet_body_contains_y(ui, &s, 22));
+
+        assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_FOCUS));
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(cui_focused(ui) == 30 && s.body_scroll == 0);
+        assert(cui_queue_accessibility_action(ui, 25, CUI_ACCESSIBILITY_FOCUS));
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(cui_focused(ui) == 25 && sheet_body_contains_y(ui, &s, 24));
+        assert(cui_bounds(ui, 25).y > cui_bounds(ui, 24).y + cui_bounds(ui, 24).h);
+
+        assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                               .key = CUI_KEY_TAB,
+                                               .modifiers = CUI_MOD_SHIFT}));
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(cui_focused(ui) == 22 && sheet_body_contains_y(ui, &s, 22));
+        assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                               .key = CUI_KEY_TAB,
+                                               .modifiers = CUI_MOD_SHIFT}));
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(cui_focused(ui) == 20 && sheet_body_contains_y(ui, &s, 20));
+        assert(cui_bounds(ui, cui_surface_part_id(100, 4)).y == header_y &&
+               cui_bounds(ui, 30).y == footer_y);
+
+        sheet_focus_frame(ui, &theme, &s, input, false, 22);
+        assert(cui_focused(ui) == 22 && !sheet_body_contains_y(ui, &s, 22));
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(cui_focused(ui) == 22 && sheet_body_contains_y(ui, &s, 22));
+        cui_destroy(ui);
+    }
+
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    assert(ui);
+    cui_surface_state s;
+    cui_surface_init(&s, 100, CUI_SURFACE_SHEET);
+    cui_surface_open(ui, &s, 0);
+    sheet_focus_frame(ui, &theme, &s, CUI_SHEET_INPUT_TRAPPED_FOCUS_V1, true, 0);
+    assert(cui_focused(ui) == 22 && s.body_scroll == 0 && !sheet_body_contains_y(ui, &s, 22));
+    sheet_focus_frame(ui, &theme, &s, CUI_SHEET_INPUT_TRAPPED_FOCUS_V1, true, 0);
+    assert(cui_focused(ui) == 22 && s.body_scroll > 0 && sheet_body_contains_y(ui, &s, 22));
+    cui_destroy(ui);
+}
 static void nonmodal_sheet(void) {
     cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
     assert(ui);
@@ -2024,6 +2163,7 @@ int main(void) {
 #endif
     geometry();
     inset_sheets();
+    sheet_focus_reveal();
     nonmodal_sheet();
     trapped_sheet();
     dialog_events();

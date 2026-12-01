@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_surface.h"
 #include "../core/cui_focus_entry_internal.h"
+#include "../core/cui_scroll_focus_internal.h"
 #include "cui_dialog_internal.h"
 #include <float.h>
 #include <math.h>
@@ -798,6 +799,10 @@ void cui_base_surface_submit_body(cui_context *ui, cui_surface_state *s) {
     if (!ui || !s || !s->overlay.open)
         return;
     cui_id body = cui_surface_part_id(s->overlay.id, 6);
+    if (s->kind == CUI_SURFACE_SHEET && !s->sheet_closing &&
+        cui_core_reveal_body_focus(ui, body, s->body_content, s->body_viewport.h, s->body_maximum,
+                                   &s->body_scroll))
+        cui_invalidate(ui);
     cui_track_bounds(ui, body, &s->body_viewport);
     cui_track_bounds(ui, cui_surface_part_id(s->overlay.id, 7), &s->body_content);
     cui_interact(ui, body, CUI_ROLE_GROUP, cui_string("Surface content"), false, false, 0);

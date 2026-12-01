@@ -633,6 +633,7 @@ Historical source evidence and remaining acceptance:
 
 | Slice | Evidence | Still required |
 | --- | --- | --- |
+| Working C API branch | `0528116ac` passed all 816 configured Linux checks in private Xvfb, including the native starter and its independent consumer. The default WASM gallery passed headless Chromium. All 128 displayed C excerpts compile. [Integration evidence](docs/validation/c-api-integration-0528116ac.json) | Hosted workflow, optional Regex gallery profile, physical acceptance and release checks remain open. |
 | Combined Linux regression | Alpha.4 `8597916f`: strict 1,214-step build; 606/607 checks pass, zero CTest skips (619.03s); sole generated-summary repair passes six affected checks | Preserve the original failed run; do not report a single607/607 run. Exact-revision hosted/platform/delivery checks remain. |
 | Dialog composition | `ef893a34` idle fix; focused native checks and full browser gate on artifact `f728908e` pass | Broader lifecycle. Alpha.5 deploys the focused behavior and nested-touch checks pass. |
 | Localized TimeField | Integrated `49267cc4`; native/source/ABI checks and keyboard gallery gates pass. Working source covers ordered IME and formatted semantic values. Chromium AX and Linux AT-SPI verify the current time, discrete values and segment focus. Released language artifacts pass headless examples. | Physical IME, assistive-technology editing and screen-reader qualification, and interactive native binding acceptance. |

@@ -1,0 +1,72 @@
+{
+  "recorded_on": "2026-12-01",
+  "status": "local integration preflight",
+  "source_revision": "0528116ac8fe283c697c69d73f008496bec5e1db",
+  "upstream_baseline": "2ccc63a63e25ca7503571e3a949376291b4bdc71",
+  "manifest": {
+    "component_families": 78,
+    "tested_subsets": 78,
+    "fully_verified_families": 0
+  },
+  "linux": {
+    "environment": "Linux x86-64, GCC 16.2.1, SDL 3.4.18, FreeType 26.7.20 and HarfBuzz 15.0.0",
+    "configure": "cmake -S . -B build -G Ninja -DCUI_REQUIRE_NATIVE=ON -DCUI_BUILD_NATIVE_STARTER=ON -DCUI_BUILD_RESPONSIVE_DASHBOARD=ON -DCUI_BRIDGE_NATIVE_TESTS=ON",
+    "build": "cmake --build build --parallel 2",
+    "build_result": "passed with warnings as errors",
+    "test": "python scripts/test_local.py --build-dir build -- --parallel 1",
+    "fixture_fonts": {
+      "CUI_TEST_FONT": "NotoSans-Regular.ttf",
+      "CUI_TEST_FONT_PATH": "NotoSans-Regular.ttf",
+      "CUI_TEST_FALLBACK_FONT_PATH": "AdwaitaMono-Regular.ttf",
+      "CUI_TYPOGRAPHY_BODY": "NotoSans-Regular.ttf",
+      "CUI_TYPOGRAPHY_HEADING": "NotoSerif-Regular.ttf",
+      "CUI_TYPOGRAPHY_HEADING_BOLD": "NotoSerif-Bold.ttf",
+      "CUI_TYPOGRAPHY_BODY_ITALIC": "NotoSans-Italic.ttf",
+      "CUI_TYPOGRAPHY_CODE": "AdwaitaMono-Regular.ttf"
+    },
+    "full_run": {
+      "configured": 816,
+      "passed": 816,
+      "failed": 0,
+      "skipped": 0,
+      "elapsed_seconds": 423.32
+    },
+    "coverage": "Private Xvfb, native starter bundle and independent consumer, responsive dashboard, bridge ABI and fixtures, package source manifest and agent-skill checks.",
+    "earlier_full_run": {
+      "source_revision": "bfe6aa1338b089d7c0048bfab921dbe158757621",
+      "passed": 812,
+      "failed": 1,
+      "skipped": 3,
+      "elapsed_seconds": 424.07,
+      "failure": "sdl_v1_source_contract detected the close guard flag appended after the existing tail.",
+      "skipped_tests": ["text_density", "typography_example_native", "bridge_components_sdl"]
+    }
+  },
+  "wasm": {
+    "build_profile": "web-default-icons",
+    "zig": "0.16.0",
+    "test": "python tests/web/test_browser.py --directory build/web-integration --chromium <Chromium executable>",
+    "browser": "Chromium headless shell 149.0.7827.55 via Playwright 1.58.0",
+    "result": "passed",
+    "catalog_stories": 80,
+    "compiled_c_excerpts": 128,
+    "coverage": "WASM components and interactions, themes, search, responsive layout at 390 pixels and GitHub project-URL hosting under /cui/.",
+    "sha256": {
+      "gallery.wasm": "942aba4db296fb96cf4a5c5e9d2caf7b2e72d4205e96668155c11e9021449cc8",
+      "gallery.js": "2f779811c03d24e8241d34ddf155bd58dc6315ccb8728149327cdc1c55e31a38",
+      "downloads/cui-native.tar.gz": "cd0171a5241e74d48fa24e6c6220c3a47c0b7ab002db790ae369a0789a63c777"
+    }
+  },
+  "integration_fixes": {
+    "6528379eb": "Emit the Kbd implementation when generating a standalone Command implementation.",
+    "7e44993c4": "Provide the window-close stubs in simulated native bridge fixtures.",
+    "bfe6aa133": "Keep the historical bridge app fields at their frozen offsets.",
+    "d9938a8eb": "Store the SDL close guard flag in existing padding. Compile-only native and wasm32 comparisons against the pre-guard source preserved all 42 earlier offsets and the constructor sizes of 27392 and 24192 bytes.",
+    "0528116ac": "Check the Command gallery example as a complete C source file."
+  },
+  "remaining": [
+    "Hosted workflow and deployment checks for the working revision, including the optional Regex gallery profile.",
+    "Native GPU, physical input and assistive technology acceptance, and broader platform verification.",
+    "Feature-level parity review and exact release artifact qualification."
+  ]
+}

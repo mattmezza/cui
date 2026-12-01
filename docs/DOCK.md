@@ -353,6 +353,40 @@ A clipped, disabled, moved or inactive toolbar retires the popup and any
 pending segment input. It keeps committed values. Toolbar placement is
 available through the retained C bridge.
 
+## Pick a color from a retained panel toolbar
+
+Create an ordinary ColorPicker under the toolbar Row. It starts as an XS
+trigger with the theme palette. Set the narrower width when the same strip
+also holds commands or text fields.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status add_report_accent(cui_bridge_app *app, cui_bridge_node toolbar,
+                                    cui_bridge_node *accent) {
+    cui_bridge_status status =
+        cui_bridge_node_create(app, toolbar, CUI_BRIDGE_COLOR_PICKER, "Accent", accent);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_visual_size(app, *accent, 72, 0);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_color_rgba(app, *accent, UINT32_C(0x3c82f6ff));
+    return status;
+}
+```
+
+Include `CUI_BRIDGE_VALUE_COLOR_RGBA_V1` in the shared notification poll
+and read `event.payload.color_rgba` on a `CUI_BRIDGE_PAYLOAD_COLOR_RGBA`
+change from the picker. Use `cui_bridge_color_picker_set_popup_v1` to copy
+custom swatches or enable the optional lifecycle and commit records.
+Passing NULL restores the theme palette. [ColorPicker event guide](COLOR_PICKER_POPUP.md)
+
+The palette opens beyond the clipped strip. Escape returns focus to the
+trigger. An outside press still reaches its own target. Panel movement,
+tab switches, clipping, disabling or palette replacement close it silently
+and preserve the committed color. Put the full inline picker in the panel
+body when it needs space for the saturation and hue controls.
+[Runnable Reports workspace](../bindings/bridge/examples/dock_workspace.c)
+
 ## Place the built-in panel controls
 
 Call `cui_bridge_dock_set_panel_controls_v1` on a direct Item between steps.

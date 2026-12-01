@@ -653,8 +653,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_set_panel_controls_v1(cui_bridg
                                                                        uint32_t flags);
 /* Create the one toolbar Row for a direct Dock Item, including a fixed roster.
  * Use ordinary Buttons, ButtonGroup, Checkbox, Switch, Toggle, Input, Select,
- * Combobox, Menu, DropdownButton, DatePicker, DateTimePicker or passive
- * display children. Toolbar DatePicker omits its separate numeric entry.
+ * Combobox, Menu, DropdownButton, DatePicker, DateTimePicker, ColorPicker or
+ * passive display children. Toolbar DatePicker omits its separate numeric
+ * entry. ColorPicker uses a compact popup palette.
  * Choice and command controls take direct, leaf Items. Only visible active panels submit
  * their toolbar. Children keep ordinary event records. A layout transition
  * retires transient editing and popups. Removing the Row clears the toolbar.
@@ -4064,11 +4065,11 @@ typedef struct {
     uint32_t palette_rgba[CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1];
 } cui_bridge_color_picker_popup_config_v1;
 /* Copy an optional popup palette and options on the app owner thread between
- * steps. NULL returns to inline mode outside live Table and DataTable cells.
- * In a live cell, ColorPicker starts with an XS theme palette. NULL restores
- * that palette, and a successful config change closes an open cell palette
- * silently. Zero palette_count uses theme swatches. The node owns all popup
- * state. The existing RGBA setter replaces the draft silently. Use
+ * steps. NULL returns to inline mode outside live Table and DataTable cells
+ * and Dock toolbars. In these slots, ColorPicker starts with an XS theme
+ * palette. NULL restores that palette. A successful config change closes
+ * an open palette silently. Zero palette_count uses theme swatches. The
+ * node owns all popup state. The existing RGBA setter replaces the draft silently. Use
  * cui_bridge_set_design_size for popup control metrics.
  *
  * Capture records user lifecycle and commit on the same FIFO as RGBA CHANGE.

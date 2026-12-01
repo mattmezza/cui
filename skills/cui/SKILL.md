@@ -625,6 +625,9 @@ Mount DatePicker or DateTimePicker with SM or XS in the same Row and poll
 ordinary date or date/time values. The calendar opens beyond the strip.
 Use panel content for a separate numeric date entry.
 [Toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar).
+A toolbar ColorPicker starts with an XS palette and keeps its committed color
+when the panel moves or becomes inactive. Poll `CUI_BRIDGE_VALUE_COLOR_RGBA_V1`.
+[Toolbar colors](docs/DOCK.md#pick-a-color-from-a-retained-panel-toolbar).
 See the [workspace example](docs/DOCK.md#add-actions-to-a-retained-panel-toolbar).
 Use `cui_bridge_dock_set_panel_controls_v1` to [place Maximize and Close](docs/DOCK.md#place-the-built-in-panel-controls).
 Menu Close uses the same copied request as the icon and shortcut.

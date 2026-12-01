@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +11,7 @@ typedef struct {
     cui_bridge_node dock, overview, activity, open_button, close_button, report;
     cui_bridge_node sidebar, overview_route, activity_route;
     cui_bridge_node refresh_button, reset_refreshes, refresh_status, overview_title;
+    cui_bridge_node accent, accent_summary;
     cui_bridge_node activity_filter, mentions, activity_status, review_date, review_status;
     bool overview_renamed;
     cui_bridge_node close_dialog, keep_button, discard_button, pending_close;
@@ -149,6 +151,13 @@ static cui_bridge_status build(workspace *view) {
             CUI_BRIDGE_OK ||
         (status = add(app, view->overview, CUI_BRIDGE_LABEL, "Summary ready",
                       &view->refresh_status)) != CUI_BRIDGE_OK ||
+        (status = add(app, overview_tools, CUI_BRIDGE_COLOR_PICKER, "Accent", &view->accent)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->accent, 72, 0)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_color_rgba(app, view->accent, UINT32_C(0x3c82f6ff))) !=
+            CUI_BRIDGE_OK ||
+        (status = add(app, view->overview, CUI_BRIDGE_LABEL, "Report accent #3C82F6FF",
+                      &view->accent_summary)) != CUI_BRIDGE_OK ||
         (status = create_panel(view, "Activity", "Your latest workspace activity",
                                &view->activity)) != CUI_BRIDGE_OK ||
         (status = build_activity_toolbar(view)) != CUI_BRIDGE_OK ||
@@ -229,7 +238,8 @@ static cui_bridge_status after_step(void *user) {
     while ((status = cui_bridge_poll_collection_notification_v2(
                 app, sizeof record,
                 CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
-                    CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1,
+                    CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 |
+                    CUI_BRIDGE_VALUE_COLOR_RGBA_V1,
                 &record, text, sizeof text, &bytes, NULL, 0, &selected, NULL)) == CUI_BRIDGE_OK) {
         cui_bridge_notification_v1 event = record.notification;
         if (event.kind == CUI_BRIDGE_NOTIFY_REQUEST && same(event.node, view->dock) &&
@@ -289,6 +299,13 @@ static cui_bridge_status after_step(void *user) {
             status = cui_bridge_set_text(app, view->overview, text);
             if (status == CUI_BRIDGE_OK)
                 view->overview_renamed = true;
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+                   event.payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_RGBA &&
+                   same(event.node, view->accent)) {
+            char summary[48];
+            snprintf(summary, sizeof summary, "Report accent #%08" PRIX32,
+                     event.payload.color_rgba);
+            status = cui_bridge_set_text(app, view->accent_summary, summary);
         } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
                    event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE &&
                    same(event.node, view->review_date)) {
@@ -372,6 +389,19 @@ static cui_bridge_status test_workspace(workspace *view) {
     require(cui_bridge_step(view->app, .016f));
     require(after_step(view));
     if (!view->overview_renamed)
+        return CUI_BRIDGE_INVALID_STATE;
+    click(view, view->accent);
+    require(cui_bridge_queue_key(view->app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A,
+                                 CUI_BRIDGE_MOD_CTRL, 0));
+    require(cui_bridge_queue_text(view->app, "#008866"));
+    require(cui_bridge_queue_key(view->app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+    require(cui_bridge_step(view->app, .016f));
+    require(after_step(view));
+    char summary[48];
+    uint32_t summary_bytes;
+    require(cui_bridge_get_text(view->app, view->accent_summary, summary, sizeof summary,
+                                &summary_bytes));
+    if (strcmp(summary, "Report accent #008866FF"))
         return CUI_BRIDGE_INVALID_STATE;
     click(view, view->review_date);
     require(cui_bridge_queue_key(view->app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));

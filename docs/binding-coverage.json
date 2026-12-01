@@ -694,7 +694,7 @@
       },
       "limitations": [
         "Retained C and all five language builders can poll for typed RGBA changes with the final packed RRGGBBAA value. Python, JavaScript, TypeScript and Rust also dispatch typed colors through on_color_change. Go uses OnColorChange.",
-        "Retained C additionally configures a copied RGBA popup palette, HSLA tabs and typed lifecycle and Commit. Immediate and retained C share keyboard navigation and confirmation in the palette. Python, JavaScript, TypeScript, Go and Rust builders omit popup configuration and decoding."
+        "Retained C additionally configures a copied RGBA popup palette, HSLA tabs and typed lifecycle and Commit. It also mounts compact palettes in Dock toolbars. Immediate and retained C share keyboard navigation and confirmation in the palette. Python, JavaScript, TypeScript, Go and Rust builders omit popup configuration and decoding."
       ]
     },
     {
@@ -1001,7 +1001,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C supports live Item panels, versioned cross-session layouts, opt-in panel close requests with input evidence, one live toolbar Row per panel with Input, Select, Combobox, Menu, DropdownButton, DatePicker and DateTimePicker children, opt-in fill sizing on each axis and customizable Maximize and Close placement. The five language builders currently use the fixed panel roster and titles. Layout persistence, close requests, named toolbar authoring, fill sizing and control placement are documented for direct C."
+        "Retained C supports live Item panels, versioned cross-session layouts, opt-in panel close requests with input evidence, one live toolbar Row per panel with Input, Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker and popup ColorPicker children, opt-in fill sizing on each axis and customizable Maximize and Close placement. The five language builders currently use the fixed panel roster and titles. Layout persistence, close requests, named toolbar authoring, fill sizing and control placement are documented for direct C."
       ]
     },
     {

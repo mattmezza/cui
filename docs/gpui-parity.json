@@ -8999,6 +8999,17 @@
           "scope": "Menu and DropdownButton mount leaf commands in a live toolbar. Native headless checks cover pointer, injected touch, Escape, Core accessibility Activate, focus return, copied Item identity, independent primary activation and suppression of stale input when a toolbar is clipped or retired. Language builders and dedicated browser examples remain open."
         },
         {
+          "name": "retained C color palettes in Dock panel toolbars",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_color_picker_popup.c",
+            "bindings/bridge/examples/dock_workspace.c",
+            "docs/DOCK.md"
+          ],
+          "scope": "Compact ColorPicker with ordinary typed notifications. Headless checks cover nonmodal placement, touch, Escape, Core accessibility, historical color values and retirement when a toolbar moves, is clipped, or becomes inactive. The five language builders keep their existing Dock subset."
+        },
+        {
           "name": "retained C calendar pickers in Dock panel toolbars",
           "status": "tested",
           "evidence": [

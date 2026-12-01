@@ -60,9 +60,10 @@ qualification and release delivery still apply to that branch.
   and transfer focus on delivery. The Indexed inbox gallery demonstrates
   the immediate API with 100,000 rows and a 16-row window.
   [Retained row windows](docs/BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window)
-  Dock toolbars now mount DatePicker and DateTimePicker with ordinary
-  typed notices and safe retirement when moving or hiding a panel.
-  [Dock toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar)
+  Dock toolbars mount DatePicker, DateTimePicker and palette ColorPicker
+  with ordinary typed notices and safe retirement when moving or hiding a
+  panel. [Dock toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar) ·
+  [Dock toolbar colors](docs/DOCK.md#pick-a-color-from-a-retained-panel-toolbar)
   Expanded Sidebar headers and footers mount DropdownButton. The Harbor
   Workspace opens Account from the primary half and dispatches typed menu
   commands from the caret. Compact mode keeps its single Menu button.
@@ -109,8 +110,8 @@ qualification and release delivery still apply to that branch.
   now picks the nearest Line, Area or Radar point, including projected visible
   series. Retained C can opt into the original series slot and raw point
   value for pointer, keyboard and accessibility activation. Category
-  activation remains the default. The C Chart series legend for Line, Area and Radar passes local Linux and
-  Chromium checks.
+  activation remains the default. The C Chart series legend for Line, Area
+  and Radar passes local Linux and Chromium checks.
   [Chart point picking](docs/CHART.md#pick-a-series-point-in-immediate-c) ·
   [Retained Chart drill-down](docs/CHART.md#activate-a-retained-series-point)
 - **Styling and sizes.** Finish shared sizes, pointer and focus states, cursor
@@ -842,6 +843,7 @@ Historical source evidence and remaining acceptance:
 | Retained Chart axes | Tree `fbee0d9c5` passes 16 focused private-Xvfb checks after a warnings-as-errors build. Tests cover category count and stride across four Cartesian models, grid pixels, inside and outside value labels, copied options, legacy defaults and pointer evidence from the previously painted gutter. The C dashboard and strict C11 guide excerpt pass. [Chart guide](docs/CHART.md#configure-axes-on-a-retained-chart) · [C fixture](tests/unit/test_bridge_chart_model.c) | See the category and value fitting rows below for subsequent work. |
 | Chart category label fitting | Tree `6453921d1` passes 16 focused private-Xvfb checks with a warnings-as-errors build. Native tests cover four Cartesian families, both Bar orientations, explicit-density precedence and retained resizing. Chromium verifies that Line and Area keep the endpoints and restore labels after a 1280-to-390-to-1280px resize at 2× density. Both other Chart browser suites and the gallery excerpt compile gate pass. [Guide](docs/CHART.md#fit-category-labels-as-a-chart-resizes) | Deployment remains open. See the value-axis fitting row below. |
 | Chart value label fitting | Tree `48d705246` passes 16 focused private-Xvfb checks after a warnings-as-errors build. Native tests cover narrow and wide axes, both horizontal Bar directions, retained sizing, unchanged tick formatting and raster revision. Three headless Chart suites pass. The gallery checks dense Line, Area and Bar axes at 390px and 2× density. [Guide](docs/CHART.md#fit-value-labels-along-an-axis) | Full release qualification remains open. |
+| Retained Dock toolbar palette | The strict build and 17 focused private-Xvfb checks pass. The Reports workspace updates its accent from the ordinary RGBA event. The retained fixture covers touch, Escape, accessibility, outside focus, and stale edit retirement after a tab switch, move, clip or disable. [Guide](docs/DOCK.md#pick-a-color-from-a-retained-panel-toolbar) | The language builders keep their existing Dock subset. |
 | Retained Chart point activation | The strict build and 16 focused private-Xvfb checks pass. Mouse, pen, touch, keyboard and targeted accessibility actions report the original visible series slot in Line, Area and Radar. Tests cover queue order, model replacement, visibility, disabled state, failed presentation and the runnable C dashboard. [Guide](docs/CHART.md#activate-a-retained-series-point) | The five language builders keep the scalar subset. Hosted and physical checks remain open. |
 | Chart series legend | The working branch passes 17 focused private-Xvfb checks after a warnings-as-errors build. Three headless Chromium suites pass, including touch, checked states and visible-series pixels in Line, Area and Radar at 390px. The retained C example and all 133 gallery C excerpts compile. [Guide](docs/CHART.md#compose-an-interactive-series-legend) | Deployment remains open. Plot legends and foreign Chart authoring remain separate work. |
 | Retained Plot categorical axes | Tree `1a15f505d` passes 14 focused private-Xvfb checks after a warnings-as-errors build. Tests cover Band and Point placement, reversal, owned labels, resize, zoom, touch picks, numeric restoration and the runnable C example. The local website renders the guide and API index. All 20 existing Plot interaction and categorical mark cases pass in headless Chromium. [Guide](docs/PLOT_INTERACTIONS.md#use-band-or-point-categories-in-retained-c) | Retained mark expansion, language builders and physical acceptance remain open. |

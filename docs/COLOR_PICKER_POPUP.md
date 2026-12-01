@@ -119,9 +119,11 @@ the HSLA flag for a palette and hex editor. Set the trigger and editor
 scale with `cui_bridge_set_design_size`. The host supplies the viewport and
 clipboard. The ColorPicker withdraws the popup when the viewport is smaller
 than 28 logical pixels on either axis. A `NULL` configuration restores the
-inline HSV picker for ordinary nodes and the theme palette for a live DataTable
-cell. Saturation/value, hue and alpha bounds are available
-via `cui_bridge_color_part_bounds` in inline mode.
+inline HSV picker for ordinary nodes. Live Table and DataTable cells and
+Dock toolbars keep a compact trigger and return to the theme palette.
+Saturation/value, hue and alpha bounds are available via
+`cui_bridge_color_part_bounds` in inline mode.
+[Dock toolbar example](DOCK.md#pick-a-color-from-a-retained-panel-toolbar)
 
 The owner can call `cui_bridge_get_color_rgba` for the live packed value and
 `cui_bridge_set_color_rgba` to replace the value and draft silently. RGB and

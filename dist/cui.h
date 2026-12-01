@@ -1573,6 +1573,8 @@ void cui_core_set_edit_caret_suspended(cui_context *, bool);
 
 /* Trap keyboard focus while preserving the enclosing pointer policy. */
 bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
+/* Query host keyboard trapping from the last successful completed frame. */
+bool cui_core_keyboard_trapped(const cui_context *);
 /* Is the last published mixed keyboard trap this scope or its descendant? */
 bool cui_core_previous_trap_within(const cui_context *, cui_id scope);
 /* Restore an opener when its mixed scope closes before it submits again. */
@@ -15677,6 +15679,10 @@ bool cui_core_new_focus_bounds(const cui_context *ui, cui_id viewport, cui_rect 
         return false;
     }
     return false;
+}
+bool cui_core_keyboard_trapped(const cui_context *ui) {
+    return ui && !ui->in_frame && ui->error == CUI_OK && ui->semantic_snapshot_ready &&
+           ui->previous_top_focus_trap != SIZE_MAX;
 }
 bool cui_core_previous_trap_within(const cui_context *ui, cui_id scope) {
     if (!ui || !scope || ui->previous_top_focus_trap == ui->previous_top_modal)

@@ -159,11 +159,14 @@ static void queue_workspace_pointer(cui_event_type type) {
 static void trapped_focus_policy(void) {
     ui = cui_create((cui_config){.width = 400, .height = 400});
     assert(ui);
+    assert(!cui_core_keyboard_trapped(ui));
     trigger_activations = 0;
     begin_trap_frame();
     button(WORKSPACE_ACTION, false);
     submit_trap(false);
+    assert(!cui_core_keyboard_trapped(ui));
     end_trap_frame();
+    assert(cui_core_keyboard_trapped(ui));
     assert(cui_focused(ui) == FIRST_TRAPPED_ACTION);
     assert(!cui_accessibility_action_supported(ui, WORKSPACE_ACTION, CUI_ACCESSIBILITY_FOCUS));
     assert(cui_accessibility_action_supported(ui, WORKSPACE_ACTION, CUI_ACCESSIBILITY_ACTIVATE));
@@ -231,6 +234,7 @@ static void trapped_focus_policy(void) {
     assert(cui_dismiss_focus_scope(ui, TRAPPED_SCOPE, WORKSPACE_ACTION));
     end_trap_frame();
     assert(cui_focused(ui) == WORKSPACE_ACTION);
+    assert(!cui_core_keyboard_trapped(ui));
     assert(cui_accessibility_action_supported(ui, WORKSPACE_ACTION, CUI_ACCESSIBILITY_FOCUS));
     assert(cui_core_ordered_queue_tab(ui, false));
     begin_trap_frame();
@@ -248,6 +252,7 @@ static void trapped_focus_policy(void) {
     submit_trap(true);
     end_trap_frame();
     assert(cui_core_ordered_tab_result(ui) == CUI_ORDERED_TAB_INSIDE);
+    assert(cui_core_keyboard_trapped(ui));
     cui_destroy(ui);
 }
 

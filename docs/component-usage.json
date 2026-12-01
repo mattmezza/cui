@@ -2635,6 +2635,7 @@
         "cui_root_dialog_open_composed_v1",
         "cui_root_dialog_close_top",
         "cui_root_sheet_open_composed_v1",
+        "cui_root_sheet_open_composed_v2",
         "cui_root_dispose",
         "cui_bridge_set_window_close_guard_v1",
         "cui_bridge_get_window_close_request_v1",
@@ -2644,11 +2645,12 @@
         "cui_root",
         "cui_root_registry",
         "cui_root_composed_dialog_v1",
-        "cui_root_composed_sheet_v1"
+        "cui_root_composed_sheet_v1",
+        "cui_root_composed_sheet_v2"
       ],
       "state_ownership": "Caller retains cui_root, plugin instance storage, registry and bound surface/notification storage.",
       "interaction": "cui_root_content_fn composes application content; cui_root_copy_fn handles copy; plugins have explicit lifecycle hooks.",
-      "usage": "Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_sheet_open_composed_v1 to mount a Sheet with fixed Header and Footer callbacks and the current viewport. Use cui_root_render_with_notification_events to receive admitted Notification activations and completed in-app closes. For an SDL_Renderer window, opt into cui_bridge_set_window_close_guard_v1 and resolve its copied close request after the app decides.",
+      "usage": "Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_sheet_open_composed_v2 to mount a Sheet with fixed Header and Footer callbacks, the current viewport and an explicit input policy. Use cui_root_render_with_notification_events to receive admitted Notification activations and completed in-app closes. For an SDL_Renderer window, opt into cui_bridge_set_window_close_guard_v1 and resolve its copied close request after the app decides.",
       "docs": [
         "docs/ROOT.md"
       ],
@@ -2777,7 +2779,9 @@
         "cui_sheet_present_v1",
         "cui_sheet_present_nonmodal_v1",
         "cui_sheet_begin_composed_v1",
+        "cui_sheet_begin_composed_v2",
         "cui_base_sheet_begin_nonmodal_v1",
+        "cui_base_sheet_begin_with_input_v1",
         "cui_sheet_insets_valid_v1",
         "cui_sheet_inset_viewport_v1",
         "cui_bridge_sheet_configure_v1",
@@ -2789,11 +2793,13 @@
         "cui_bridge_sheet_header_create_v1"
       ],
       "state_types": [
-        "cui_surface_state"
+        "cui_surface_state",
+        "cui_sheet_composition_v1",
+        "cui_sheet_composition_v2"
       ],
       "state_ownership": "Caller retains cui_surface_state and child form/application data.",
       "interaction": "cui_surface_decision_fn may veto close; cui_surface_closed_fn and retained C's queued Close observe completion, including exit motion. take_result consumes the immediate result. Retained close retires child choice, menu, DatePicker, DateTimePicker, palette ColorPicker, Popover, HoverCard and Tooltip panels without changing applied values or enqueuing child dismissal events. Animated Sheets retire them when exit begins.",
-      "usage": "Initialize the Sheet state, open from an action and pair end with a successful begin. Use cui_sheet_begin_composed_v1 for an optional fixed header, panel styling, viewport insets and persistent nonmodal input. Use cui_surface_footer_begin for fixed actions. In retained C, configure placement, motion and input while closed. Use cui_bridge_sheet_header_create_v1 or cui_bridge_sheet_footer_create_v1 for fixed rows. Handle child activations separately from the completed Close in the existing extended event queue. Guard retained drafts with CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1 and apply an explicit result with cui_bridge_sheet_close_v1.",
+      "usage": "Initialize the Sheet state, open from an action and pair end with a successful begin. Use cui_sheet_begin_composed_v2 for a fixed header, panel styling, viewport insets and an explicit modal, nonmodal or trapped-keyboard policy. The trapped-keyboard policy permits workspace pointer actions. Use cui_surface_footer_begin for fixed actions. In retained C, configure placement, motion and input while closed. Use cui_bridge_sheet_header_create_v1 or cui_bridge_sheet_footer_create_v1 for fixed rows. Handle child activations separately from the completed Close in the existing extended event queue. Guard retained drafts with CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1 and apply an explicit result with cui_bridge_sheet_close_v1.",
       "docs": [
         "docs/SURFACES.md",
         "docs/SURFACE_EVENTS.md",

@@ -5557,6 +5557,10 @@ bool cui_core_new_focus_bounds(const cui_context *ui, cui_id viewport, cui_rect 
     }
     return false;
 }
+bool cui_core_keyboard_trapped(const cui_context *ui) {
+    return ui && !ui->in_frame && ui->error == CUI_OK && ui->semantic_snapshot_ready &&
+           ui->previous_top_focus_trap != SIZE_MAX;
+}
 bool cui_core_previous_trap_within(const cui_context *ui, cui_id scope) {
     if (!ui || !scope || ui->previous_top_focus_trap == ui->previous_top_modal)
         return false;

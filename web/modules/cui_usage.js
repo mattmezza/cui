@@ -87,7 +87,8 @@ cui_progress_result paint_download(cui_context *ui, const cui_theme *theme,
 }`;
 }
 
-export function sheetUsage(edge=0,appearance=0,inset=false,nonmodal=false,header=false){
+export function sheetUsage(edge=0,appearance=0,inset=false,input=0,header=false){
+ const nonmodal=Boolean(input), trapped=input===2;
  const edges=['CUI_SHEET_LEFT','CUI_SHEET_RIGHT','CUI_SHEET_TOP','CUI_SHEET_BOTTOM'];
  const style=appearance===1?`{
     .fields = CUI_SHEET_STYLE_BACKGROUND_V1 | CUI_SHEET_STYLE_FOREGROUND_V1 |
@@ -104,10 +105,15 @@ export function sheetUsage(edge=0,appearance=0,inset=false,nonmodal=false,header
                                         (cui_corner_radii){18, 18, 18, 18});
 `:'';
  const insets=inset?'    .insets = {.top = 48, .right = 12, .left = 12},\n':'';
- const begin=header?'cui_sheet_begin_composed_v1'
+ const begin=trapped?'cui_sheet_begin_composed_v2'
+                  :header?'cui_sheet_begin_composed_v1'
                   :nonmodal?'cui_sheet_present_nonmodal_v1':'cui_sheet_present_v1';
- const composition=header?`cui_sheet_composition_v1 composition = {
-    .presentation = presentation, .header = settings_header, .header_user = preferences,
+ const headerFields=header?', .header = settings_header, .header_user = preferences':'';
+ const composition=trapped?`cui_sheet_composition_v2 composition = {
+    .presentation = presentation${headerFields}, .input = CUI_SHEET_INPUT_TRAPPED_FOCUS_V1,
+};
+`:header?`cui_sheet_composition_v1 composition = {
+    .presentation = presentation${headerFields},
     .nonmodal = ${nonmodal},
 };
 `:'';
@@ -136,7 +142,7 @@ cui_sheet_presentation_v1 presentation = {
     .style = style,
 ${insets}};
 ${composition}if (${begin}(ui, &theme, ${sheetArg}, cui_string("Workspace settings"),
-              cui_string("Review view preferences."), options, ${header?'composition':'presentation'})) {
+              cui_string("Review view preferences."), options, ${header||trapped?'composition':'presentation'})) {
 ${shadow}    cui_checkbox(ui, cui_id_from(ui, "updates"), &theme,
                  cui_string("Automatic updates"), ${draft}, false);
     cui_surface_footer_begin(ui, &theme);

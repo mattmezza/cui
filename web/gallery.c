@@ -6,6 +6,7 @@
 #include "../examples/settings_recipes/workspace_pages.h"
 #include "../examples/skeleton_recipes/scene.h"
 #include "../src/core/cui_background_prepare_internal.h"
+#include "../src/core/cui_focus_entry_internal.h"
 #include "../src/core/cui_ordered_input_internal.h"
 #include "gallery_avatars.h"
 #include "touch_page_host.h"
@@ -3229,7 +3230,8 @@ static cui_surface_state dialog_surface, alert_dialog_surface, sheet_surface, po
 static cui_dialog_layout_v1 dialog_layout, alert_dialog_layout, nested_dialog_layout;
 static int surface_variant, sheet_appearance, alert_attempts, dialog_backdrop;
 static bool sheet_inset, sheet_custom_header;
-static bool sheet_nonmodal_option, sheet_nonmodal, sheet_project_ids;
+static cui_sheet_input_v1 sheet_input_option, sheet_input;
+static bool sheet_project_ids;
 static bool dialog_updates = true, popover_updates;
 static const char *const sheet_preferences[] = {
     "Automatic updates",       "Compact navigation",       "Show project descriptions",
@@ -8263,8 +8265,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             surface_variant >= CUI_SHEET_LEFT && surface_variant <= CUI_SHEET_BOTTOM
                 ? (cui_sheet_edge)surface_variant
                 : CUI_SHEET_LEFT;
-        bool nonmodal = sheet_surface.overlay.open ? sheet_nonmodal : sheet_nonmodal_option;
-        if (nonmodal)
+        cui_sheet_input_v1 input = sheet_surface.overlay.open ? sheet_input : sheet_input_option;
+        bool workspace_active = input != CUI_SHEET_INPUT_MODAL_V1;
+        if (workspace_active)
             cui_begin_box(
                 ui, 0,
                 (cui_box){.width = -1,
@@ -8273,11 +8276,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_id trigger = cui_id_from(ui, "sheet-trigger");
         if (cui_button(ui, trigger, &t, cui_string("Open settings sheet"), disabled) &&
             !sheet_surface.overlay.open) {
-            sheet_nonmodal = nonmodal;
+            sheet_input = input;
             memcpy(sheet_draft, sheet_saved, sizeof sheet_draft);
             cui_surface_open(ui, &sheet_surface, trigger);
         }
-        if (nonmodal) {
+        if (workspace_active) {
             cui_checkbox(ui, cui_id_from(ui, "sheet-project-ids"), &t,
                          cui_string("Show project IDs"), &sheet_project_ids, disabled);
             cui_label(ui, &t, cui_string(sheet_project_ids ? "PRJ-104 · Northstar" : "Northstar"));
@@ -8311,16 +8314,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             style.fields = CUI_SHEET_STYLE_BACKDROP_V1;
         }
         bool header_disabled = disabled != 0;
-        cui_sheet_composition_v1 composition = {
+        cui_sheet_composition_v2 composition = {
             .presentation.style = style,
             .header = sheet_custom_header ? gallery_sheet_header : NULL,
             .header_user = &header_disabled,
-            .nonmodal = nonmodal,
+            .input = input,
         };
         if (sheet_inset)
             composition.presentation.insets =
                 (cui_sheet_insets_v1){.top = 48, .right = 12, .left = 12};
-        if (cui_sheet_begin_composed_v1(ui, &t, &sheet_surface, cui_string("Workspace settings"),
+        if (cui_sheet_begin_composed_v2(ui, &t, &sheet_surface, cui_string("Workspace settings"),
                                         (cui_str){0}, options, composition)) {
             if (sheet_appearance == 1)
                 (void)cui_element_set_shadow_preset(ui, sheet_surface.overlay.id, CUI_SHADOW_XL,
@@ -10161,13 +10164,15 @@ void gallery_dialog_options(int long_body, int backdrop) {
     dialog_long_body = long_body != 0;
     dialog_backdrop = backdrop == 1 || backdrop == 2 ? backdrop : 0;
 }
-void gallery_surface_variant(int variant, int appearance, int inset, int nonmodal, int header) {
+void gallery_surface_variant(int variant, int appearance, int inset, int input, int header) {
     if (surface_variant != variant)
         sheet_surface.sheet_size = 0;
     surface_variant = variant;
     sheet_appearance = appearance;
     sheet_inset = inset != 0;
-    sheet_nonmodal_option = nonmodal != 0;
+    sheet_input_option = input == 1   ? CUI_SHEET_INPUT_NONMODAL_V1
+                         : input == 2 ? CUI_SHEET_INPUT_TRAPPED_FOCUS_V1
+                                      : CUI_SHEET_INPUT_MODAL_V1;
     sheet_custom_header = header != 0;
 }
 int gallery_surface_open(int surface) {
@@ -10226,6 +10231,10 @@ void gallery_time(double seconds, float dt, int reduced) {
     host_frame_dt =
         cui_get_redraw_schedule(ui).delay_seconds > 0 && isfinite(dt) && dt >= 0 ? dt : host_dt;
     reduced_motion = reduced != 0;
+}
+
+int gallery_keyboard_trapped(void) {
+    return cui_core_keyboard_trapped(ui);
 }
 
 int gallery_modal(void) {

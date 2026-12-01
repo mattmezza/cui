@@ -5,6 +5,8 @@
 
 /* Trap keyboard focus while preserving the enclosing pointer policy. */
 bool cui_core_begin_trapped_focus_scope(cui_context *, cui_id scope);
+/* Query host keyboard trapping from the last successful completed frame. */
+bool cui_core_keyboard_trapped(const cui_context *);
 /* Is the last published mixed keyboard trap this scope or its descendant? */
 bool cui_core_previous_trap_within(const cui_context *, cui_id scope);
 /* Restore an opener when its mixed scope closes before it submits again. */

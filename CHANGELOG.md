@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Immediate and retained C Sheets and Styled Root can trap keyboard focus while leaving the
-  workspace available for outside pointer actions. Escape and animated close
-  keep the usual close result and eligible opener restoration.
+- Immediate and retained C Sheets and Styled Root can trap keyboard focus
+  while allowing workspace pointer actions. Escape and animated close keep
+  the usual completion result and return focus to an eligible opener. The
+  WASM gallery demonstrates all three Sheet input modes.
 
 - Closing a retained surface retires nested Dialog, AlertDialog and Sheet
   panels, including at the start of an animated Sheet exit. Reopening retains

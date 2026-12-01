@@ -949,6 +949,64 @@ def verify_sheet_appearance(browser, url):
             'element=>element.click()')
         page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
         assert mode.is_enabled()
+
+        mode.select_option('2')
+        page.locator('#accessible').get_by_role('button', name='Open settings sheet').evaluate(
+            'element=>element.click()')
+        page.wait_for_function('cuiGallery.exports.gallery_keyboard_trapped()===1')
+        assert mode.is_disabled()
+        assert page.locator('#accessible [role=dialog]').get_attribute('aria-modal') is None
+        assert page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+        assert not page.evaluate(snapshot)['tint']
+        assert 'CUI_SHEET_INPUT_TRAPPED_FOCUS_V1' in page.locator('#snippet').inner_text()
+
+        # Focus the last Sheet control through the semantic mirror, then wrap
+        # through actual browser Tab keystrokes without leaving the canvas.
+        focused_name = """() => {
+            const e=cuiGallery.exports, decoder=new TextDecoder();
+            for(let i=0;i<e.gallery_semantic_count();i++) {
+                if(e.gallery_semantic(i,7))return decoder.decode(new Uint8Array(
+                    e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)));
+            }
+            return null;
+        }"""
+        apply = page.locator('#accessible').get_by_role('button', name=action_name)
+        apply.evaluate('element=>element.focus()')
+        page.wait_for_function(f'name=>({focused_name})()===name', arg=action_name)
+        page.keyboard.press('Tab')
+        page.wait_for_function(f'name=>({focused_name})()!==name', arg=action_name)
+        first = page.evaluate(focused_name)
+        assert first not in (None, 'Open settings sheet', backdrop_name)
+        assert page.evaluate('document.activeElement.id') == 'preview'
+        page.keyboard.press('Shift+Tab')
+        page.wait_for_function(f'name=>({focused_name})()===name', arg=action_name)
+
+        canvas.scroll_into_view_if_needed()
+        box = canvas.bounding_box()
+        setting_box = page.evaluate(semantic_bounds, backdrop_name)
+        x = box['x'] + setting_box[0] + setting_box[2] / 2
+        y = box['y'] + setting_box[1] + setting_box[3] / 2
+        page.mouse.click(x, y)
+        page.wait_for_function(checked, arg='true')
+        page.touchscreen.tap(x, y)
+        page.wait_for_function(checked, arg='false')
+        assert page.evaluate(focused_name) == action_name
+
+        # The accessibility activation uses its own input route, with no
+        # synthesized pointer press or transfer of keyboard focus.
+        backdrop = page.locator('#accessible').get_by_role('checkbox', name=backdrop_name)
+        pointer_counts = '[2,3].map(f=>cuiGallery.exports.gallery_pointer_stats(f))'
+        before = page.evaluate(pointer_counts)
+        backdrop.evaluate('element=>element.click()')
+        page.wait_for_function(checked, arg='true')
+        assert page.evaluate(pointer_counts) == before
+        assert page.evaluate(focused_name) == action_name
+        assert page.evaluate('cuiGallery.exports.gallery_surface_open(2)') == 1
+        page.keyboard.press('Escape')
+        page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
+        assert page.evaluate('cuiGallery.exports.gallery_keyboard_trapped()') == 0
+        assert page.evaluate(focused_name) == 'Open settings sheet'
+        assert mode.is_enabled()
         assert not errors, errors
     finally:
         page.close()

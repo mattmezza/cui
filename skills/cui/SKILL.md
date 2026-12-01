@@ -1381,7 +1381,8 @@ checks `App::supports_attachment_slots`. See
 Use `cui_root_sheet_open_composed_v2` in styled C to mount a Root-managed Sheet
 with fixed Header and Footer callbacks and an explicit input policy. The V1
 entry point still accepts its original descriptor. Keep descriptor storage
-live through the Root frame that observes close. See
+live through the Root frame that observes close. The Sheet gallery demonstrates
+the trapped-focus inspector. See
 `docs/ROOT.md#mount-a-composed-sheet`.
 Use `cui_root_dialog_open_composed_v1` for Root-managed six-slot Dialogs and
 AlertDialogs in styled C. Keep the borrowed descriptor and layout until Root

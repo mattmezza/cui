@@ -271,7 +271,7 @@ sheetAppearance.after(sheetPlacement);
 const sheetInput=document.createElement('select');
 sheetInput.id='sheet-input';sheetInput.hidden=true;
 sheetInput.setAttribute('aria-label','Sheet input mode');
-sheetInput.append(new Option('Modal drawer','0'),new Option('Nonmodal inspector','1'));
+sheetInput.append(new Option('Modal drawer','0'),new Option('Nonmodal inspector','1'),new Option('Inspector with trapped focus','2'));
 sheetInput.addEventListener('change',requestFrame);
 sheetPlacement.after(sheetInput);
 const sheetHeader=document.createElement('select');
@@ -1800,9 +1800,9 @@ function render(){
  wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked,$('table-cell-styles').checked);
  const sheetEdge=Number($('surface-variant').value),sheetStyle=Number(sheetAppearance.value);
  const sheetInset=sheetPlacement.value==='1';
- const nonmodalSheet=sheetInput.value==='1',customSheetHeader=sheetHeader.value==='1';
- wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),Number(nonmodalSheet),Number(customSheetHeader));
- if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,nonmodalSheet,customSheetHeader);
+ const inputMode=Number(sheetInput.value),customSheetHeader=sheetHeader.value==='1';
+ wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),inputMode,Number(customSheetHeader));
+ if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,inputMode,customSheetHeader);
  const backdrop=Number(dialogBackdrop.value);
  wasm.gallery_dialog_options(Number(dialogLongBody.checked),backdrop);
  if(!dialogBackdrop.hidden)$('snippet').textContent=dialogUsage(selected.name==='AlertDialog',backdrop);
@@ -2139,6 +2139,7 @@ function syncSpinbutton(element,index){
 }
 function syncSemantics(){
  const root=$('accessible'),seen=new Set(),entries=[];
+ const trappedSheet=selected.name==='Sheet'&&sheetInput.value==='2'&&Boolean(wasm.gallery_keyboard_trapped());
  let hasScrollablePanel=false;
  if(semanticStory!==selected.name){root.replaceChildren();semanticNodes.clear();semanticStory=selected.name;}
  for(let i=0;i<wasm.gallery_semantic_count();i++){
@@ -2163,7 +2164,7 @@ function syncSemantics(){
   const settingsField=selected.name==='Settings'&&['switch','checkbox'].includes(role);
   const tableControl=(selected.name==='DataTable'&&['columnheader','rowheader','gridcell'].includes(role))||
    (selected.name==='Table'&&role==='button');
-  if((orderedFocus&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||tableControl)&&f(38)){
+  if((orderedFocus&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet)&&f(38)){
    el.tabIndex=-1;
    el.onfocus=()=>{
     if(el.isConnected&&wasm.gallery_accessibility_focus(i)){
@@ -2172,7 +2173,7 @@ function syncSemantics(){
     }
    };
    el.onkeydown=null;
-  }else if(!orderedFocus&&f(33)&&el.tagName!=='BUTTON'){el.tabIndex=-1;el.setAttribute('aria-disabled',String(Boolean(f(5))));el.onfocus=()=>{if(!f(5)){wasm.gallery_focus(i);requestFrame();}};el.onkeydown=e=>{const key=keyIdentity(e.key);if(key&&!f(5)){e.preventDefault();wasm.gallery_keyboard_event(3,key,mods(e),Number(e.repeat),Number(e.isComposing),Number(role==='textbox'&&plainCharacterInput(e)));requestFrame();}};}else{if(el.tagName!=='BUTTON')el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
+  }else if(!orderedFocus&&!trappedSheet&&f(33)&&el.tagName!=='BUTTON'){el.tabIndex=-1;el.setAttribute('aria-disabled',String(Boolean(f(5))));el.onfocus=()=>{if(!f(5)){wasm.gallery_focus(i);requestFrame();}};el.onkeydown=e=>{const key=keyIdentity(e.key);if(key&&!f(5)){e.preventDefault();wasm.gallery_keyboard_event(3,key,mods(e),Number(e.repeat),Number(e.isComposing),Number(role==='textbox'&&plainCharacterInput(e)));requestFrame();}};}else{if(el.tagName!=='BUTTON')el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
   const description=f(0)===timeInputRole?semanticTextValue(i):
    stringAt(wasm.gallery_semantic_description(i),wasm.gallery_semantic_description_length(i));
   if(description)el.setAttribute('aria-description',description);else el.removeAttribute('aria-description');
@@ -2182,7 +2183,7 @@ function syncSemantics(){
   }
   if(el.tagName==='BUTTON'){if(el.textContent!==name)el.textContent=name;el.disabled=Boolean(f(5));el.onclick=e=>{
    e.stopPropagation();
-   if(choiceRow||componentLink||treeControl||settingsField||tableControl||disclosureTrigger||(accountTrigger&&$('popover-trigger').value==='1')){
+   if(choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet||disclosureTrigger||(accountTrigger&&$('popover-trigger').value==='1')){
     if(el.isConnected&&wasm.gallery_accessibility_activate(i))requestFrame();
     return;
    }
@@ -2209,7 +2210,7 @@ function syncSemantics(){
   if(columnSpan>1)el.setAttribute('aria-colspan',String(columnSpan));else el.removeAttribute('aria-colspan');
   if(role==='gridcell'||role==='columnheader'||role==='row'||role==='rowheader')el.setAttribute('aria-selected',String(Boolean(f(11))));
   if(role==='columnheader')el.setAttribute('aria-sort',f(8)===1?'ascending':f(8)===2?'descending':'none');
-  if(role==='dialog'||role==='alertdialog'){
+  if((role==='dialog'||role==='alertdialog')&&!trappedSheet){
    const modal=selected.name==='Sheet'?Boolean(wasm.gallery_modal()):selected.name!=='Popover';
    el.setAttribute('aria-modal',String(modal));
   }else el.removeAttribute('aria-modal');
@@ -2828,7 +2829,7 @@ function handleCanvasKey(e,type){
   const enabled=Array.from({length:wasm.gallery_semantic_count()},(_,i)=>i).filter(i=>!wasm.gallery_semantic(i,5)&&!wasm.gallery_semantic(i,37)&&(wasm.gallery_semantic(i,36)||wasm.gallery_semantic(i,9)>=0)&&(interactiveRoles.includes(wasm.gallery_semantic(i,0))||wasm.gallery_semantic(i,33))).sort((a,b)=>wasm.gallery_tab_compare(a,b));
   const focused=enabled.findIndex(i=>wasm.gallery_semantic(i,7));
   const focusedHandlesTab=focused>=0&&wasm.gallery_semantic(enabled[focused],35);
-  if(!focusedHandlesTab&&!wasm.gallery_modal()&&(!enabled.length||(e.shiftKey&&focused===0)||(!e.shiftKey&&focused===enabled.length-1&&focused>=0)))return;
+  if(!focusedHandlesTab&&!wasm.gallery_modal()&&!wasm.gallery_keyboard_trapped()&&(!enabled.length||(e.shiftKey&&focused===0)||(!e.shiftKey&&focused===enabled.length-1&&focused>=0)))return;
  }
  if(key){if(!composing&&!e.isComposing)e.preventDefault();wasm.gallery_keyboard_event(type,key,mods(e),Number(e.repeat),Number(e.isComposing||composing),Number(prefersCharacterInput(e)));}
  if(type===3 && e.key.length===1 && !composing && !e.isComposing && !e.ctrlKey&&!e.metaKey&&!e.altKey && (prefersCharacterInput(e)||selected.name==='Input'||selected.name==='Form'||selected.name==='Input Group'||selected.name==='OtpInput'||selected.name==='Editor'||selected.name==='NumberInput'||selected.name==='Combobox'||selected.name==='TimeField'||selected.name==='Toolbar'||selected.name==='Textarea'||selected.name==='Settings'||selected.name==='Command'||selected.name==='Questionnaire'||['Tree','List','Select','Menu','ContextMenu','DropdownButton'].includes(selected.name))){

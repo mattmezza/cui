@@ -1,6 +1,6 @@
 # Sheet with trapped keyboard focus and background pointer input
 
-Core, immediate Base and Styled C, retained C, and Styled Root are implemented. The WASM gallery remains open. [C guide](../SURFACES.md#keep-keyboard-focus-in-an-inspector)
+Core, immediate Base and Styled C, retained C, Styled Root and the WASM gallery implement the policy. [C guide](../SURFACES.md#keep-keyboard-focus-in-an-inspector)
 
 ## Routes before the change
 

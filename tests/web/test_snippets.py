@@ -32,12 +32,12 @@ const {stories, snippets} = context.data;
 const inline = {
     Accordion: [false, true].map(interactive => disclosureHeadingUsage(true, interactive)),
     Collapsible: [false, true].map(interactive => disclosureHeadingUsage(false, interactive)),
-    Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, true)],
+    Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, 1), sheetUsage(1, 1, true, 2)],
 };
 const standalone = {
     Dialog: [snippets.Dialog, dialogUsage(false, 1), dialogUsage(false, 2)],
     AlertDialog: [snippets.AlertDialog, dialogUsage(true, 1), dialogUsage(true, 2)],
-    Sheet: [sheetUsage(1, 1, true, false, true)],
+    Sheet: [sheetUsage(1, 1, true, 0, true), sheetUsage(1, 1, true, 2, true)],
     Tree: [snippets.Tree],
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),
                carouselBasisUsage(4), carouselBasisUsage(4, true)],

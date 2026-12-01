@@ -189,7 +189,11 @@ python scripts/test_local.py --build-dir build -R '^bridge_sheet_trapped_focus_e
 ```
 
 Styled Root can mount the same policy with `cui_root_sheet_open_composed_v2`.
-The WASM gallery and dedicated foreign-language authoring remain open.
+In the Sheet gallery, select **Inspector with trapped focus**, open the
+settings Sheet and try **Show project IDs** outside it. Tab keeps cycling in
+the Sheet and Escape restores the opener. The browser exposes the Sheet as a
+dialog and keeps outside accessibility actions available. Dedicated
+foreign-language authoring and physical assistive-technology checks remain open.
 [Root guide](ROOT.md#mount-a-composed-sheet)
 
 ### Compose a fixed Sheet header

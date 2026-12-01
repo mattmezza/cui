@@ -380,6 +380,120 @@ static void allocations_and_legacy(void) {
     assert(cui_last_error(ui) == CUI_OK && !ui->scroll_layout);
     cui_destroy(ui);
 }
+typedef struct {
+    long double inset;
+    char content[32];
+} measured_box_content;
+
+static unsigned height_measure_calls;
+
+static float measure_box_content(cui_context *ui, float width, const void *payload) {
+    assert(!cui_frame_is_submitting(ui) && cui_frame_sequence(ui) == 0);
+    const measured_box_content *data = payload;
+    cui_size text = cui_measure_text(ui, cui_string(data->content), 16);
+    ++height_measure_calls;
+    return (float)data->inset + ceilf(text.width / fmaxf(1, width)) * text.height;
+}
+
+static void box_height_at_final_width(void) {
+    cui_context *ui = context(0, 0);
+    const float sidebar[] = {40, 164, 0, 40};
+    const float widths[] = {254, 130, 110, 254};
+    const float heights[] = {16, 26, 36, 16};
+    height_measure_calls = 0;
+    for (size_t i = 0; i < sizeof sidebar / sizeof *sidebar; ++i) {
+        assert(cui_begin_frame(ui, 400, 400, .016f));
+        cui_begin_box(ui, 10, (cui_box){.width = 300, .fixed_width = true, .gap = 4});
+        cui_begin_box(ui, 11, (cui_box){.width = -1, .row = true, .gap = 6});
+        cui_begin_box(
+            ui, 12,
+            (cui_box){
+                .width = -1, .height = 6, .fixed_height = true, .background = {10, 20, 30, 255}});
+        measured_box_content authored = {.inset = 6, .content = "0123456789012345678901234567"};
+        assert(cui_core_measure_box_height(ui, measure_box_content, &authored, sizeof authored));
+        assert(!cui_core_measure_box_height(ui, measure_box_content, &authored, sizeof authored));
+        memset(&authored, 0, sizeof authored);
+        cui_end_box(ui);
+        cui_begin_box(ui, 13,
+                      (cui_box){.width = sidebar[i], .fixed_width = sidebar[i] > 0, .height = 8});
+        if (!sidebar[i])
+            cui_text_line(ui, cui_string("Later intrinsic sibling"), 16, (cui_color){0}, 10,
+                          (cui_text_style){0});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_begin_box(ui, 14, (cui_box){.width = 90, .height = 12});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        /* The independent scroll clamp requests a second Clay layout pass. */
+        float offset = 199;
+        if (i == 1) {
+            cui_scroll_clamp_v1 clamp = standalone(ui, 20, 50);
+            assert(cui_layout_scroll_clamp_v1(ui, &clamp, &offset));
+        }
+
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && height_measure_calls == i + 1);
+        cui_rect box = cui_bounds(ui, 12);
+        assert(box.w == widths[i] && box.h == heights[i]);
+        assert(cui_bounds(ui, 13).x == box.x + box.w + 6);
+        assert(cui_bounds(ui, 14).y == box.y + box.h + 4);
+        bool painted = false;
+        for (size_t n = 0; n < draw.count; ++n) {
+            const cui_draw_command *command = &draw.commands[n];
+            if (command->type == CUI_DRAW_RECT && command->color.r == 10) {
+                assert(command->bounds.w == widths[i] && command->bounds.h == heights[i]);
+                painted = true;
+            }
+        }
+        assert(painted);
+        if (i == 1)
+            assert(offset == 150);
+    }
+    cui_destroy(ui);
+}
+
+static float invalid_height(cui_context *ui, float width, const void *payload) {
+    (void)ui;
+    (void)width;
+    (void)payload;
+    return NAN;
+}
+
+static float undersized_height(cui_context *ui, float width, const void *payload) {
+    (void)ui;
+    (void)width;
+    (void)payload;
+    return 5;
+}
+
+static void measured_height_failure(void) {
+    cui_context *ui = cui_create((cui_config){.frame_bytes = 64});
+    const cui_width_height_fn invalid[] = {invalid_height, undersized_height};
+    assert(ui);
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        assert(cui_begin_frame(ui, 100, 100, .016f));
+        cui_begin_box(ui, 10, (cui_box){.width = 80, .height = 6, .background = {10, 20, 30, 255}});
+        assert(cui_core_measure_box_height(ui, invalid[i], NULL, 0));
+        cui_end_box(ui);
+        assert(cui_end_frame(ui).count == 0 && cui_last_error(ui) == CUI_ERROR_LAYOUT);
+        cui_clear_error(ui);
+    }
+
+    assert(cui_begin_frame(ui, 100, 100, .016f));
+    cui_begin_box(ui, 10, (cui_box){.width = 80, .height = 6});
+    const char too_large[128] = {0};
+    assert(!cui_core_measure_box_height(ui, measure_box_content, too_large, sizeof too_large));
+    cui_end_box(ui);
+    assert(cui_end_frame(ui).count == 0 && cui_last_error(ui) == CUI_ERROR_CAPACITY);
+    cui_clear_error(ui);
+
+    assert(cui_begin_frame(ui, 100, 100, .016f));
+    cui_begin_box(ui, 10, (cui_box){.width = 80, .height = 8, .background = {10, 20, 30, 255}});
+    cui_end_box(ui);
+    assert(cui_end_frame(ui).count > 0 && cui_last_error(ui) == CUI_OK);
+    assert(cui_bounds(ui, 10).h == 8);
+    cui_destroy(ui);
+}
 int main(void) {
     malformed();
     atomic_aliases_and_contexts();
@@ -387,6 +501,8 @@ int main(void) {
     minimum_and_admission();
     parent_width_attachment();
     allocations_and_legacy();
+    box_height_at_final_width();
+    measured_height_failure();
     printf("SCROLL_LAYOUT_CONTRACT PASS; context=%zu pointer=%zu payload=%zu body=%zu clamp=%zu\n",
            sizeof(cui_context), sizeof(void *), sizeof(cui_core_sl_state),
            sizeof(cui_scroll_body_layout_v1), sizeof(cui_scroll_clamp_v1));

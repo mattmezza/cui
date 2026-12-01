@@ -712,7 +712,7 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
         return cui_core_sl_abort(ui);
     if (!cui_core_sl_tracks_validate(ui, state))
         return cui_core_sl_abort(ui);
-    if (ui->error != CUI_OK || ui->wrap_failed || widths != cui_core_sl_widths(context) ||
+    if (ui->error != CUI_OK || ui->layout_failed || widths != cui_core_sl_widths(context) ||
         strings != ui->string_used || sources != ui->text_source_count ||
         styles != ui->text_style_count || resource_bytes != ui->resource_bytes ||
         wrapped != context->wrappedTextLines.length ||

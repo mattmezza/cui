@@ -1503,6 +1503,12 @@ float cui_core_definite_column_inner_width(cui_context *);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
+/* Internal measurement for the open named in-flow fixed-height box. Copies
+ * the payload into the frame arena. The callback runs during layout and may
+ * query text metrics but must not issue UI mutations. The submitted fixed
+ * height is a positive lower bound for the measured height. */
+typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -8817,6 +8823,14 @@ typedef struct cui_core_scroll_x {
     float applied;
     bool manual, resolved;
 } cui_core_scroll_x;
+typedef struct cui_core_width_height {
+    struct cui_core_width_height *next;
+    Clay_LayoutElement *box;
+    cui_width_height_fn measure;
+    const void *payload;
+    float width, minimum;
+    bool resolved;
+} cui_core_width_height;
 typedef struct {
     size_t start, end;
     float advance;
@@ -8905,6 +8919,7 @@ struct cui_context {
     cui_core_box_node *nodes;
     cui_core_bounds_track *bounds_tracks;
     size_t bounds_track_count;
+    cui_core_width_height *width_heights;
     size_t *semantic_nodes, *previous_parents;
     size_t node_count, node_stack[CUI_CORE_STACK_MAX];
     bool ambiguous_box_ids;
@@ -8976,7 +8991,7 @@ struct cui_context {
         bool reduced, suspended, visible;
     } edit_caret;
     size_t measuring_depth;
-    bool resolving_layout, wrap_failed;
+    bool resolving_layout, layout_failed;
     cui_id text_input_owner, composition_owner;
     cui_id text_input_focus, ordered_text_segment;
     uint64_t text_input_focus_generation;
@@ -11315,11 +11330,12 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
         ui->event_consumed[i] = consumed;
     }
     ui->text_source_count = 0;
-    ui->wrap_failed = false;
+    ui->layout_failed = false;
     ui->node_count = 0;
     ui->ambiguous_box_ids = false;
     ui->paint_root_count = 0;
     ui->bounds_track_count = 0;
+    ui->width_heights = NULL;
     ui->prepaint_count = ui->prepaint_reserved = 0;
     ui->prepaint_capacity = false;
     ui->overflow_depth = 0;
@@ -11713,10 +11729,37 @@ void cui_core_project_scroll_x(cui_context *ui, cui_id id, cui_scroll_x_projecti
                                   .frame = ui->frame_sequence};
     ui->scroll_x = scroll;
 }
+static void cui_core_resolve_box_heights(cui_context *ui) {
+    if (ui->error != CUI_OK || ui->ambiguous_box_ids)
+        return;
+    for (cui_core_width_height *plan = ui->width_heights; plan; plan = plan->next) {
+        float width = plan->box->dimensions.width;
+        if (plan->resolved && width == plan->width)
+            continue;
+        ++ui->measuring_depth;
+        float height = isfinite(width) && width >= 0 ? plan->measure(ui, width, plan->payload) : 0;
+        --ui->measuring_depth;
+        cui_core_select_context(ui);
+        if (ui->error != CUI_OK || !isfinite(height) || height < plan->minimum ||
+            height > 1000000) {
+            cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve box height");
+            ui->layout_failed = true;
+            return;
+        }
+        plan->width = width;
+        plan->resolved = true;
+        plan->box->dimensions.height = plan->box->minDimensions.height = height;
+        plan->box->config.layout.sizing.height.size.minMax.min = height;
+        plan->box->config.layout.sizing.height.size.minMax.max = height;
+    }
+}
+
 static void cui_core_custom_layout_x(Clay_Context *clay, void *user) {
     cui_context *ui = user;
     if (!ui || ui->clay != clay)
         return;
+    if (ui->width_heights)
+        cui_core_resolve_box_heights(ui);
     for (cui_core_scroll_x *scroll = ui->scroll_x; scroll; scroll = scroll->next) {
         Clay_LayoutElement *viewport = scroll->viewport;
         const cui_scroll_x_projection *plan = &scroll->plan;
@@ -12374,7 +12417,7 @@ static float cui_core_wrap_width(cui_context *ui, const cui_core_text_source *re
         if (cui_get_text_geometry_line(ui, source, record->size, record->style, &geometry) !=
             CUI_TEXT_LAYOUT_OK) {
             cui_core_fail(ui, CUI_ERROR_LAYOUT);
-            ui->wrap_failed = true;
+            ui->layout_failed = true;
             return 0;
         }
         float width = geometry.width;
@@ -12455,7 +12498,7 @@ static bool cui_core_custom_text_wrap(Clay_Context *context, Clay_LayoutElement 
     size_t needed = cui_core_custom_wrap_pass(context, element, record, height, false, ui);
     if (needed > (size_t)(context->wrappedTextLines.capacity - context->wrappedTextLines.length)) {
         cui_core_fail(ui, CUI_ERROR_CAPACITY);
-        ui->wrap_failed = true;
+        ui->layout_failed = true;
         return true;
     }
     (void)cui_core_custom_wrap_pass(context, element, record, height, true, ui);
@@ -13231,6 +13274,42 @@ static void *cui_core_frame_copy_parts(cui_context *ui, const void *data, size_t
 static void *cui_core_frame_copy(cui_context *ui, const void *data, size_t bytes) {
     return cui_core_frame_copy_parts(ui, data, bytes, NULL, 0);
 }
+bool cui_core_measure_box_height(cui_context *ui, cui_width_height_fn measure, const void *payload,
+                                 size_t size) {
+    if (!cui_frame_is_submitting(ui) || !measure || (size && !payload) || !ui->depth ||
+        ui->overflow_depth || !ui->opened[ui->depth - 1] || ui->error != CUI_OK)
+        return false;
+    const cui_core_box_node *node = &ui->nodes[ui->node_stack[ui->depth - 1]];
+    if (!node->id || node->layout_only)
+        return false;
+    cui_core_select_context(ui);
+    Clay_LayoutElement *box = Clay__GetOpenLayoutElement();
+    Clay_SizingAxis height = box->config.layout.sizing.height;
+    if (box->id != node->clay_id || box->config.floating.attachTo != CLAY_ATTACH_TO_NONE ||
+        height.type != CLAY__SIZING_TYPE_FIXED || height.size.minMax.min <= 0 ||
+        height.size.minMax.min != height.size.minMax.max)
+        return false;
+    for (const cui_core_width_height *plan = ui->width_heights; plan; plan = plan->next)
+        if (plan->box == box)
+            return false;
+    size_t used = ui->string_used;
+    const void *copy = size ? cui_core_frame_copy(ui, payload, size) : NULL;
+    cui_core_width_height registration = {.next = ui->width_heights,
+                                          .box = box,
+                                          .measure = measure,
+                                          .payload = copy,
+                                          .minimum = height.size.minMax.min};
+    cui_core_width_height *plan =
+        !size || copy ? cui_core_frame_copy(ui, &registration, sizeof registration) : NULL;
+    if (!plan) {
+        ui->string_used = used;
+        ui->layout_failed = true;
+        return false;
+    }
+    ui->width_heights = plan;
+    return true;
+}
+
 bool cui_set_hover_hitbox(cui_context *ui, bool enabled) {
     if (!cui_core_active(ui) || !ui->depth || ui->overflow_depth || !ui->opened[ui->depth - 1])
         return false;
@@ -14827,7 +14906,7 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
         return cui_core_sl_abort(ui);
     if (!cui_core_sl_tracks_validate(ui, state))
         return cui_core_sl_abort(ui);
-    if (ui->error != CUI_OK || ui->wrap_failed || widths != cui_core_sl_widths(context) ||
+    if (ui->error != CUI_OK || ui->layout_failed || widths != cui_core_sl_widths(context) ||
         strings != ui->string_used || sources != ui->text_source_count ||
         styles != ui->text_style_count || resource_bytes != ui->resource_bytes ||
         wrapped != context->wrappedTextLines.length ||
@@ -14973,14 +15052,14 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
     while (ui->depth)
         cui_end_box(ui);
     Clay_RenderCommandArray a = cui_core_scroll_layout_end(ui);
-    if (!ui->prepaint_capacity)
+    if (!ui->prepaint_capacity && !ui->layout_failed)
         cui_core_prepaint_prepare(ui, a);
-    ui->layout_debug_ready = ui->layout_debug && !ui->prepaint_capacity;
+    ui->layout_debug_ready = ui->layout_debug && !ui->prepaint_capacity && !ui->layout_failed;
     ui->count = 0;
     uint32_t underlay_background_id = 0;
     size_t conversion_clip_depth = 0;
     size_t layout_clip_depth = 0;
-    if (ui->prepaint_capacity || ui->wrap_failed)
+    if (ui->prepaint_capacity || ui->layout_failed)
         goto cui_core_commands_done;
     for (int32_t i = 0; i < a.length; i++) {
         Clay_RenderCommand *c = &a.internalArray[i];

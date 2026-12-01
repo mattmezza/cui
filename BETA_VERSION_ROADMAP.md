@@ -232,8 +232,11 @@ Layout and typography have started with the
 The current regression shows a new viewport with the previous wrap width.
 The first slice separates the shared row calculation from the edit model.
 A headless fixture verifies that an application edit after Textarea
-submission leaves the already submitted text intact. Same-frame row
-painting and auto-grow still need integration.
+submission leaves the already submitted text intact. Core can now resolve an
+internal box's height from its allocated width before vertical positioning.
+Headless tests cover a later intrinsic sibling and measure the position of
+content below the row in that same frame. Textarea row painting, the editable
+viewport and auto-grow still need integration.
 
 | Work | Landed evidence / next requirement |
 | --- | --- |

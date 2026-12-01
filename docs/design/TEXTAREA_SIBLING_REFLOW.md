@@ -57,8 +57,9 @@ A named fixed-height box can register an internal height measurement for
 its width after Clay finishes horizontal allocation. Vertical layout sees
 the measured height before propagating ancestor sizes or positioning later
 siblings. Registration copies a bounded measurement record to the frame
-arena. The seed height still defines the submitted tree before allocation.
-Returning zero or an invalid height fails the frame; a width of zero is
+arena. The positive seed height supplies a lower bound to the submitted
+tree. Returning a height below that seed, a height above one million
+logical units or any nonfinite height fails the frame. A width of zero is
 valid and the measurement decides how to handle it.
 
 The private callback receives the copied record and the current width. It

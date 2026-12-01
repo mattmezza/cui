@@ -1414,6 +1414,12 @@ float cui_core_definite_column_inner_width(cui_context *);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
+/* Internal measurement for the open named in-flow fixed-height box. Copies
+ * the payload into the frame arena. The callback runs during layout and may
+ * query text metrics but must not issue UI mutations. The submitted fixed
+ * height is a positive lower bound for the measured height. */
+typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
 #endif
 
 /* SPDX-License-Identifier: MIT */

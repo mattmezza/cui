@@ -60,7 +60,7 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_configure_viewport_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_plot_viewport_v1 *);
 
-/* Requires a configured numeric viewport. Copies the version-1 descriptor.
+/* Requires a configured viewport. Copies the version-1 descriptor.
  * NULL clears axes. Only labels reserve a gutter (at most half of the full
  * cross extent). Use x_flags/y_flags to opt into line, labels and grid.
  * Colors fall back to the theme unless custom_colors is true. The visual
@@ -76,10 +76,38 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_configure_axes_v1(cui_bridge_ap
  * current projection and skip values outside the domain. Axis flags still
  * control paint. Count zero restores automatic ticks for this axis.
  * Errors preserve the old list. Viewport edits retain the list, and clearing
- * the viewport frees it. No events are produced. */
+ * the viewport frees it. While categories are active, their ticks take
+ * precedence. No events are produced. */
 CUI_BRIDGE_API cui_bridge_status
 cui_bridge_plot_set_axis_ticks_v1(cui_bridge_app *, cui_bridge_node, uint32_t axis,
                                   const cui_bridge_plot_axis_tick_v1 *, uint32_t count);
+
+typedef enum {
+    CUI_BRIDGE_PLOT_CATEGORY_BAND_V1 = 1,
+    CUI_BRIDGE_PLOT_CATEGORY_POINT_V1 = 2
+} cui_bridge_plot_category_kind_v1;
+
+typedef struct {
+    uint32_t struct_size, schema_version;
+    cui_bridge_plot_category_kind_v1 kind;
+    uint32_t count;                 /* 1..CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1 */
+    const char *const *labels_utf8; /* NULL entries use the index. Empty strings hide labels. */
+    double padding_inner, padding_outer; /* Base Band units. Both zero for Point. */
+} cui_bridge_plot_categories_v1;
+
+/* Configures one linear axis of a retained viewport between owner steps.
+ * Copies the labels. Points use zero-based whole-number indices on this
+ * axis. Draws only points with a matching category. Getters and activation
+ * keep their original coordinates. Category ticks take precedence over
+ * numeric ticks and use the same positions as the points.
+ *
+ * Band uses centers, with an initial domain of [-.5, count-.5]. Point uses
+ * endpoints, with [0, count-1] or [-.5, .5] for one category. Viewport limits
+ * and pan/zoom operate in those units. NULL restores the prior numeric
+ * domains and ticks. A new V1 viewport clears both category axes. Errors
+ * leave the active configuration intact. Produces no queue records. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_axis_categories_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t axis, const cui_bridge_plot_categories_v1 *);
 
 /* Window-local data rectangle from the latest successful step. The gutters
  * are outside this rectangle. Returns INVALID_STATE before a matching paint
@@ -89,7 +117,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_get_viewport_bounds_v1(cui_brid
                                                                         cui_bridge_rect *);
 
 /* Current domains and local pixel ranges for the configured data extent. The
- * result is copied by value and reading it has no interaction side effects. */
+ * result is copied by value. For a category axis, its domain is the continuous
+ * pan/zoom window over the categorical geometry. Reading it has no side effects. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_get_scales_v1(cui_bridge_app *, cui_bridge_node,
                                                                cui_bridge_plot_scales_v1 *);
 
@@ -137,9 +166,9 @@ typedef struct {
 } cui_bridge_plot_tooltip_v1;
 
 /* Configure on the owner thread between steps with sizeof and version 1.
- * Requires a numeric viewport and a positive hover radius to present. The
- * descriptor and optional style are copied. Style alone formats stock
- * coordinates. NULL or an empty descriptor restores the stock badge.
+ * Requires a viewport and a positive hover radius to present. The
+ * descriptor and optional style are copied. Style alone uses the stock
+ * coordinates and category labels. NULL or an empty descriptor restores the stock badge.
  * Errors preserve the registration. It survives numeric viewport and data
  * edits. Callback and user are borrowed until replacement, clear, viewport
  * clear, node removal or app destruction.
@@ -151,8 +180,8 @@ typedef struct {
  * Do not call app operations or compose CUI in the callback. Destroying the
  * app inside it has no effect. Hover never takes focus or queues an event.
  * Keyboard point navigation keeps its standard readout and announcements. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_tooltip_v1(
-    cui_bridge_app *, cui_bridge_node, const cui_bridge_plot_tooltip_v1 *);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_tooltip_v1(cui_bridge_app *, cui_bridge_node,
+                                                                const cui_bridge_plot_tooltip_v1 *);
 
 /* Opt into pointer ACTIVATE records for a configured viewport. A positive
  * radius up to 32 logical pixels enables capture. Zero disables it. The

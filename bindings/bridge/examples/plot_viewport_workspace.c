@@ -8,17 +8,31 @@ typedef struct {
     cui_bridge_app *app;
     cui_bridge_node plot, pan, zoom, reset, readout, detail;
     unsigned tooltip_count;
+    bool categorical;
 } workspace;
 
+static const char *const periods[] = {"Warm-up", "Morning peak", "Midday", "Afternoon", "Handoff"};
+
+static const char *period_name(double index) {
+    if (index >= 0 && index < sizeof periods / sizeof periods[0])
+        return periods[(size_t)index];
+    return "Unknown period";
+}
+
 static bool build_request_tooltip(const cui_bridge_plot_tooltip_info_v1 *hit,
-                                   cui_chart_tooltip_builder *builder, void *user) {
+                                  cui_chart_tooltip_builder *builder, void *user) {
     workspace *view = user;
     ++view->tooltip_count;
     char minute[32], requests[32];
-    snprintf(minute, sizeof minute, "+%.0f min", hit->point.x);
+    const char *time = minute;
+    if (view->categorical)
+        time = period_name(hit->point.x);
+    else
+        snprintf(minute, sizeof minute, "+%.0f min", hit->point.x);
     snprintf(requests, sizeof requests, "%.0f", hit->point.y);
-    const cui_chart_tooltip_row time_row = {.label = {"Since 09:00", 11},
-                                            .value = {minute, strlen(minute)}};
+    const cui_chart_tooltip_row time_row = {
+        .label = view->categorical ? (cui_str){"Period", 6} : (cui_str){"Since 09:00", 11},
+        .value = {time, strlen(time)}};
     const cui_chart_tooltip_row count_row = {.label = {"Requests", 8},
                                              .value = {requests, strlen(requests)}};
     return cui_bridge_chart_tooltip_set_title_v1(builder, (cui_str){"Traffic sample", 14}) &&
@@ -64,7 +78,11 @@ static cui_bridge_status update(void *user) {
             same(event->node, view->plot)) {
             const cui_bridge_plot_activation_notice_v1 point = event->payload.plot_activation;
             char summary[96];
-            snprintf(summary, sizeof summary, "Minute %.1f  Requests %.0f", point.x, point.y);
+            if (view->categorical)
+                snprintf(summary, sizeof summary, "%s  Requests %.0f", period_name(point.x),
+                         point.y);
+            else
+                snprintf(summary, sizeof summary, "Minute %.1f  Requests %.0f", point.x, point.y);
             status = cui_bridge_set_text(view->app, view->detail, summary);
         } else if (same(event->node, view->pan))
             status = cui_bridge_plot_transform_viewport_v1(view->app, view->plot, 40, 0, 1, center);
@@ -83,8 +101,9 @@ static cui_bridge_status update(void *user) {
         return status;
     char readout[128], current[128];
     uint32_t required;
-    snprintf(readout, sizeof readout, "Minutes %.1f to %.1f   Requests %.0f to %.0f",
-             scales.x.domain_min, scales.x.domain_max, scales.y.domain_min, scales.y.domain_max);
+    snprintf(readout, sizeof readout, "%s %.1f to %.1f   Requests %.0f to %.0f",
+             view->categorical ? "Period slots" : "Minutes", scales.x.domain_min,
+             scales.x.domain_max, scales.y.domain_min, scales.y.domain_max);
     status = cui_bridge_get_text(view->app, view->readout, current, sizeof current, &required);
     if (status != CUI_BRIDGE_OK || !strcmp(current, readout))
         return status;
@@ -106,11 +125,16 @@ static void click(workspace *view, cui_bridge_node node) {
 
 int main(int argc, char **argv) {
     const char *font = NULL;
-    if (argc == 3 && !strcmp(argv[1], "--native"))
-        font = argv[2];
-    else if (argc != 1) {
-        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
-        return EXIT_FAILURE;
+    bool categorical = false;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--categories") && !categorical)
+            categorical = true;
+        else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
+            font = argv[++i];
+        else {
+            fprintf(stderr, "Usage: %s [--categories] [--native FONT_PATH]\n", argv[0]);
+            return EXIT_FAILURE;
+        }
     }
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -125,17 +149,23 @@ int main(int argc, char **argv) {
     require(status);
     cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
     require(cui_bridge_set_gap(app, root, 12));
-    (void)child(app, root, CUI_BRIDGE_LABEL, "title", "Requests from 09:00 to 10:00");
-    workspace view = {.app = app,
-                      .plot = child(app, root, CUI_BRIDGE_PLOT, "Request count by minute", NULL),
-                      .readout = child(app, root, CUI_BRIDGE_LABEL, "range", "")};
+    (void)child(app, root, CUI_BRIDGE_LABEL, "title",
+                categorical ? "Requests by period" : "Requests from 09:00 to 10:00");
+    workspace view = {
+        .app = app,
+        .plot = child(app, root, CUI_BRIDGE_PLOT,
+                      categorical ? "Request count by period" : "Request count by minute", NULL),
+        .readout = child(app, root, CUI_BRIDGE_LABEL, "range", ""),
+        .categorical = categorical};
     require(cui_bridge_set_visual_size(app, view.plot, 420, 220));
     const cui_bridge_plot_point samples[] = {
         {4, 80},   {8, 120},  {14, 100}, {21, 230}, {27, 180},
         {35, 240}, {41, 140}, {47, 290}, {55, 260}, {58, 320},
     };
-    require(
-        cui_bridge_plot_set_points(app, view.plot, samples, sizeof samples / sizeof samples[0]));
+    const cui_bridge_plot_point by_period[] = {{0, 80}, {1, 120}, {2, 230}, {3, 180}, {4, 320}};
+    require(cui_bridge_plot_set_points(app, view.plot, categorical ? by_period : samples,
+                                       categorical ? sizeof by_period / sizeof by_period[0]
+                                                   : sizeof samples / sizeof samples[0]));
     const cui_bridge_plot_viewport_v1 viewport = {
         .struct_size = sizeof viewport,
         .schema_version = 1,
@@ -156,8 +186,19 @@ int main(int argc, char **argv) {
     const cui_bridge_plot_axis_tick_v1 times[] = {
         {0, "09:00"}, {15, "09:15"}, {30, "09:30"}, {45, "09:45"}, {60, "10:00"},
     };
-    require(cui_bridge_plot_set_axis_ticks_v1(app, view.plot, CUI_BRIDGE_PLOT_X_AXIS_V1, times,
-                                              sizeof times / sizeof times[0]));
+    if (categorical) {
+        const cui_bridge_plot_categories_v1 categories = {
+            .struct_size = sizeof categories,
+            .schema_version = 1,
+            .kind = CUI_BRIDGE_PLOT_CATEGORY_BAND_V1,
+            .count = sizeof periods / sizeof periods[0],
+            .labels_utf8 = periods,
+        };
+        require(cui_bridge_plot_set_axis_categories_v1(app, view.plot, CUI_BRIDGE_PLOT_X_AXIS_V1,
+                                                       &categories));
+    } else
+        require(cui_bridge_plot_set_axis_ticks_v1(app, view.plot, CUI_BRIDGE_PLOT_X_AXIS_V1, times,
+                                                  sizeof times / sizeof times[0]));
     require(cui_bridge_plot_set_hover_radius_v1(app, view.plot, 9));
     const cui_bridge_plot_tooltip_v1 tooltip = {.struct_size = sizeof tooltip,
                                                 .schema_version = 1,
@@ -181,18 +222,22 @@ int main(int argc, char **argv) {
         click(&view, view.pan);
         cui_bridge_plot_scales_v1 scales;
         require(cui_bridge_plot_get_scales_v1(app, view.plot, &scales));
-        bool passed = scales.x.domain_min < 0 && scales.x.domain_max < 60;
+        const double first = categorical ? -.5 : 0, last = categorical ? 4.5 : 60;
+        const double half_span = (last - first) / 2;
+        bool passed = scales.x.domain_min < first && scales.x.domain_max < last;
         click(&view, view.zoom);
         require(cui_bridge_plot_get_scales_v1(app, view.plot, &scales));
         const double span = scales.x.domain_max - scales.x.domain_min;
-        passed = passed && span > 29.99 && span < 30.01;
+        passed = passed && span > half_span - .01 && span < half_span + .01;
         click(&view, view.reset);
         require(cui_bridge_plot_get_scales_v1(app, view.plot, &scales));
-        passed = passed && scales.x.domain_min == 0 && scales.x.domain_max == 60;
+        passed = passed && scales.x.domain_min == first && scales.x.domain_max == last;
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect plot_bounds;
         require(cui_bridge_plot_get_viewport_bounds_v1(app, view.plot, &plot_bounds));
-        float point_x = plot_bounds.x + plot_bounds.width * (4.f / 60.f);
+        double first_point = categorical ? by_period[0].x : samples[0].x;
+        float point_x =
+            plot_bounds.x + plot_bounds.width * (float)((first_point - first) / (last - first));
         float point_y = plot_bounds.y + plot_bounds.height * (1.f - 80.f / 400.f);
         unsigned tooltip_count = view.tooltip_count;
         require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, point_x, point_y));
@@ -202,14 +247,16 @@ int main(int argc, char **argv) {
         char detail[96];
         uint32_t required;
         require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
-        passed = passed && !strcmp(detail, "Minute 4.0  Requests 80");
+        passed = passed &&
+                 !strcmp(detail, categorical ? "Warm-up  Requests 80" : "Minute 4.0  Requests 80");
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0));
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
         require(cui_bridge_step(app, .016f));
         require(update(&view));
         require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
-        passed = passed && !strcmp(detail, "Minute 8.0  Requests 120");
+        passed = passed && !strcmp(detail, categorical ? "Morning peak  Requests 120"
+                                                       : "Minute 8.0  Requests 120");
         status = passed ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

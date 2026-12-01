@@ -1257,7 +1257,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust expose pixel-coordinate Plot presentation. The retained numeric viewport, authored and automatic axis ticks, grid, domain commands, coordinate hover badges, custom pointer tooltips, and typed point activation through picking or keyboard and Core accessibility browsing are C-only. Band and Point scales, stacked Bar projection, custom marks and arbitrary tooltip composition use immediate C APIs."
+        "Python, JavaScript, TypeScript, Go and Rust expose pixel-coordinate Plot presentation. The retained viewport, Band and Point axes, authored and automatic numeric ticks, grid, domain commands, hover badges, custom pointer tooltips, and typed point activation through picking or keyboard and Core accessibility browsing are C-only. Arbitrary categorical keys, stacked Bar projection and custom mark composition use immediate C."
       ]
     },
     {

@@ -178,6 +178,9 @@
   regions, tab panels and other composed C layouts. Settings Select supports
   separate trigger and popup shadows through the same field handle.
 
+- Retained C Plot can use Band and Point axes for indexed dot coordinates.
+  Copied labels, grids and hover share the same projection through pan and zoom.
+
 - Chart can fit category and value captions independently using measured text.
   Immediate C and the retained bridge expose opt-ins. The gallery demonstrates
   long category labels and dense value axes.

@@ -137,10 +137,10 @@ events still use the bridge queue. Point activation is a separate opt-in.
 The SDL_Renderer host delivers Shift-drag, Ctrl-wheel and touch pinch. An
 embedded caller can drive the viewport with owner commands. Disabled or inert
 Plot nodes decline user interaction. The owner can still reset the viewport.
-A configured Plot draws dots and can add axes, authored tick labels and
-hover feedback. Use immediate C for Band or Point scales, paths and arbitrary
-tooltip composition. Python, JavaScript, TypeScript, Go and Rust expose their
-pixel-coordinate Plot.
+A configured Plot draws dots and can add numeric or categorical axes, authored
+labels and hover feedback. Immediate C also supports arbitrary category keys,
+paths and custom mark composition. Python, JavaScript, TypeScript, Go and Rust
+expose their pixel-coordinate Plot.
 
 Build and run the [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c).
 
@@ -224,6 +224,58 @@ Passing NULL and a count of zero restores automatic ticks on the specified
 axis. Turning axis paint off leaves the list available when you enable it
 again. Clearing the viewport frees both lists. Data points and typed events
 keep their original numeric coordinates.
+
+### Use Band or Point categories in retained C
+
+Start with a configured viewport and a linear scale on each axis you want to
+categorize. The other axis can still use a linear or logarithmic numeric scale.
+Each category coordinate in a dot is a zero-based index into the label array.
+
+```c
+#include <cui/cui_bridge_plot.h>
+
+cui_bridge_status plot_requests_by_period(cui_bridge_app *app, cui_bridge_node plot) {
+    const char *const labels[] = {"Warm-up", "Morning peak", "Handoff"};
+    const cui_bridge_plot_categories_v1 categories = {
+        .struct_size = sizeof categories,
+        .schema_version = 1,
+        .kind = CUI_BRIDGE_PLOT_CATEGORY_BAND_V1,
+        .count = sizeof labels / sizeof labels[0],
+        .labels_utf8 = labels,
+    };
+    cui_bridge_status status = cui_bridge_plot_set_axis_categories_v1(
+        app, plot, CUI_BRIDGE_PLOT_X_AXIS_V1, &categories);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_plot_point samples[] = {{0, 80}, {1, 120}, {2, 320}};
+    return cui_bridge_plot_set_points(app, plot, samples, sizeof samples / sizeof samples[0]);
+}
+```
+
+Band starts with a view from `-.5` to `count - .5` and centers dots in bands.
+Set `padding_inner` from zero to one and `padding_outer` in band units to adjust
+placement; outer padding must be at most half the category count. Point uses
+positions from `0` to `count - 1` and puts a single category in the middle.
+Both padding fields must be zero for Point. The existing per-axis reversal,
+pan, zoom and numeric limits apply in these slot coordinates. The scale query
+reports the continuous slot window, and Reset restores the configured start.
+
+Enable Labels or Grid in the axes descriptor to draw at those same positions.
+Categories take precedence over authored numeric ticks while active. The
+bridge copies up to 64 single-line UTF-8 labels per axis, each up to 128 bytes.
+Use a null label to show its index or empty text to omit the caption. The stock
+hover and keyboard readout use category names where supplied. Dots with missing
+or fractional indices stay in the model and are left out of the picture. Point
+readback and typed activation keep the app's original coordinates.
+
+Pass NULL to restore the prior numeric view and its reset domain on that axis.
+Reconfiguring the numeric viewport clears both category axes. Either change
+requires a fresh presentation before accepting pointer picks. Configuration
+leaves the queue alone. The five language builders still expose pixel plots.
+
+Run `./build/bridge_plot_viewport_example --categories` to check a Band X axis
+with numeric Y values, viewport controls and typed point activation. Append
+`--native /path/to/font.ttf` to open the same UI with the SDL host.
 
 ### Show details for a point in retained C
 

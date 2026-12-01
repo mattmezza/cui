@@ -1151,9 +1151,8 @@ static void test_custom_hover_tooltip(void) {
     expect_hover(app, area, "", 52, 50);
     assert(probe.calls == 6 && !plot_tooltip_panel(background));
 
-    cui_bridge_plot_tooltip_v1 styled_stock = {.struct_size = sizeof styled_stock,
-                                               .schema_version = 1,
-                                               .style = &original_style};
+    cui_bridge_plot_tooltip_v1 styled_stock = {
+        .struct_size = sizeof styled_stock, .schema_version = 1, .style = &original_style};
     assert(cui_bridge_plot_set_tooltip_v1(app, plot, &styled_stock) == CUI_BRIDGE_OK);
     step(app);
     expect_hover(app, area, "X 26  Y 25", 52, 50);
@@ -1380,6 +1379,151 @@ static void test_authored_axis_ticks(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_category_axes(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const uint32_t x_axis = CUI_BRIDGE_PLOT_X_AXIS_V1, y_axis = CUI_BRIDGE_PLOT_Y_AXIS_V1;
+    char north[] = "N\xc3\xb8rth";
+    const char *names[] = {north, "Central", ""};
+    const char *levels[] = {"Low", "Medium", "High"};
+    cui_bridge_plot_categories_v1 bands = {.struct_size = sizeof bands,
+                                           .schema_version = 1,
+                                           .kind = CUI_BRIDGE_PLOT_CATEGORY_BAND_V1,
+                                           .count = 3,
+                                           .labels_utf8 = names,
+                                           .padding_inner = .2,
+                                           .padding_outer = .3};
+    const cui_bridge_plot_categories_v1 points = {.struct_size = sizeof points,
+                                                  .schema_version = 1,
+                                                  .kind = CUI_BRIDGE_PLOT_CATEGORY_POINT_V1,
+                                                  .count = 3,
+                                                  .labels_utf8 = levels};
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, x_axis, &bands) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_plot_viewport_v1 config = configuration();
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_axis_tick_v1 numeric_tick = {50, "Numeric X"};
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, &numeric_tick, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, 0, 0, 2, (cui_plot_point){.5, .5}) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_plot_scales_v1 numeric = scales(app, plot);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, x_axis, &bands) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, y_axis, &points) == CUI_BRIDGE_OK);
+    north[0] = 'X';
+    names[1] = "Changed after copy";
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, 2, &bands) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_plot_categories_v1 invalid = bands;
+    invalid.count = CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1 + 1;
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, x_axis, &invalid) ==
+           CUI_BRIDGE_CAPACITY);
+    invalid = bands;
+    invalid.padding_outer = 1.6;
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, x_axis, &invalid) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    invalid = points;
+    invalid.padding_inner = .1;
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, y_axis, &invalid) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    const char *bad_names[] = {"Valid", "\xc0\x80", "Invalid UTF-8"};
+    invalid = bands;
+    invalid.labels_utf8 = bad_names;
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, x_axis, &invalid) ==
+           CUI_BRIDGE_INVALID_UTF8);
+
+    const uint32_t flags = CUI_BRIDGE_PLOT_AXIS_LABELS_V1 | CUI_BRIDGE_PLOT_AXIS_GRID_V1;
+    const cui_color text = {10, 20, 30, 255}, grid = {30, 20, 10, 255};
+    const cui_bridge_plot_axes_v1 axes = {.struct_size = sizeof axes,
+                                          .schema_version = 1,
+                                          .x_flags = flags,
+                                          .y_flags = flags,
+                                          .x_gutter = 28,
+                                          .y_gutter = 56,
+                                          .custom_colors = true,
+                                          .label = text,
+                                          .grid = grid};
+    assert(cui_bridge_set_visual_size(app, plot, 280, 190) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point samples[] = {{0, 1}, {1, 0}, {2, 1}, {1.5, 1}, {3, 1}, {1, -1}};
+    assert(cui_bridge_plot_set_points(app, plot, samples, sizeof samples / sizeof samples[0]) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_point_navigation_v1(app, plot, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect outer = bounds(app, plot);
+    cui_bridge_rect area = data_bounds(app, plot);
+    const cui_bridge_plot_scales_v1 categories = scales(app, plot);
+    assert(categories.x.domain_min == -.5 && categories.x.domain_max == 2.5 &&
+           categories.y.domain_min == 0 && categories.y.domain_max == 2 &&
+           categories.y.range_start == area.height && categories.y.range_end == 0);
+    const float px = .7f / 3 * area.width, py = area.height / 2;
+    assert(has_dot(area, px, py) && has_dot(area, .82 * area.width, py));
+    unsigned dots = 0;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        dots += cmd->type == CUI_DRAW_RECT && cmd->bounds.w == 6 && cmd->bounds.h == 6;
+    }
+    assert(dots == 3);
+    assert(check_axis_label("N\xc3\xb8rth", text, outer, area, true, false) == 1);
+    assert(check_axis_label("Central", text, outer, area, true, false) == 1);
+    assert(check_axis_label("2", text, outer, area, true, false) == 0);
+    assert(check_axis_label("Numeric X", text, outer, area, true, false) == 0);
+    assert(check_axis_label("High", text, outer, area, false, false) == 1);
+    assert(find_axis_stroke((cui_rect){area.x + px - .5f, area.y, 1, area.height}, grid) !=
+           SIZE_MAX);
+    expect_browse_render(app, plot, "Point 1 of 6, X N\xc3\xb8rth, Y Medium", false, false);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, px, py, CUI_POINTER_PEN, 0, 0);
+    step(app);
+    expect_hover(app, area, "X N\xc3\xb8rth  Y Medium", px, py);
+    tap(app, area, px, py, CUI_POINTER_TOUCH, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 0, 0, 1, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    cui_bridge_plot_point unprojected;
+    assert(cui_bridge_plot_get_point(app, plot, 3, &unprojected) == CUI_BRIDGE_OK &&
+           unprojected.x == 1.5 && unprojected.y == 1);
+
+    scroll(app, area, CUI_MOD_CTRL);
+    cui_bridge_plot_scales_v1 zoomed = scales(app, plot);
+    assert(zoomed.x.domain_max - zoomed.x.domain_min < 3 &&
+           zoomed.y.domain_max - zoomed.y.domain_min < 2);
+    assert(cui_bridge_plot_reset_viewport_v1(app, plot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, plot, 340, 210) == CUI_BRIDGE_OK);
+    step(app);
+    area = data_bounds(app, plot);
+    assert(has_dot(area, .7 / 3 * area.width, area.height / 2));
+
+    tap(app, area, .7f / 3 * area.width, area.height / 2, CUI_POINTER_MOUSE, 0);
+    cui_bridge_plot_categories_v1 single = points;
+    single.count = 1;
+    single.labels_utf8 = NULL;
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, x_axis, &single) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_get_viewport_bounds_v1(app, plot, &area) == CUI_BRIDGE_INVALID_STATE);
+    step(app); /* Replacing an axis retires the previous hit/gesture geometry. */
+    area = data_bounds(app, plot);
+    assert(has_dot(area, area.width / 2, area.height / 2));
+    assert(check_axis_label("0", text, bounds(app, plot), area, true, false) == 1);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, x_axis, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_plot_scales_v1 restored = scales(app, plot);
+    assert(near(restored.x.domain_min, numeric.x.domain_min) &&
+           near(restored.x.domain_max, numeric.x.domain_max) && restored.y.domain_max == 2);
+    assert(check_axis_label("Numeric X", text, bounds(app, plot), data_bounds(app, plot), true,
+                            false) == 1);
+    assert(cui_bridge_plot_reset_viewport_v1(app, plot) == CUI_BRIDGE_OK);
+    assert(scales(app, plot).x.domain_min == 0 && scales(app, plot).x.domain_max == 100);
+
+    config.y.kind = CUI_PLOT_LOG10;
+    config.y.minimum = 1;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_categories_v1(app, plot, y_axis, &points) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+    assert(!plot_tooltip_text("Medium"));
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_projection_and_owner_actions();
     test_input_and_retirement();
@@ -1390,6 +1534,7 @@ int main(void) {
     test_point_navigation();
     test_point_navigation_queue_capacity();
     test_authored_axis_ticks();
+    test_category_axes();
     test_current_hover();
     test_custom_hover_tooltip();
     test_full_tooltip_budget();

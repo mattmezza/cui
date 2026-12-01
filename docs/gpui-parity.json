@@ -12539,7 +12539,18 @@
             "bindings/bridge/examples/plot_viewport_workspace.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Retained pointer picking and automatic and authored axis ticks have separate evidence. Band and Point scales and language authoring remain open."
+          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Retained pointer picking, categorical projection and numeric axis ticks have separate evidence. Language authoring remains open."
+        },
+        {
+          "name": "retained C Band and Point axes for dot plots",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Versioned copied labels and zero-based category coordinates. Shared dot, grid and hover projection, reversed and mixed axes, touch activation, owner and pointer zoom, reset, resize, validation, and numeric restoration. Index coordinates remain in the existing typed event. Foreign builders, arbitrary keys and other retained mark types remain open."
         },
         {
           "name": "retained C point activation with historical pointer evidence",

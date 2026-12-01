@@ -109,6 +109,7 @@ add_executable(bridge_plot_viewport_example ${CUI_BRIDGE_ROOT}/bindings/bridge/e
 target_link_libraries(bridge_plot_viewport_example PRIVATE cui_bridge)
 cui_warnings(bridge_plot_viewport_example)
 add_test(NAME bridge_plot_viewport_example COMMAND bridge_plot_viewport_example)
+add_test(NAME bridge_plot_categories_example COMMAND bridge_plot_viewport_example --categories)
 add_executable(test_bridge_scrollbar_style ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_scrollbar_style.c)
 target_link_libraries(test_bridge_scrollbar_style PRIVATE cui_software)
 cui_warnings(test_bridge_scrollbar_style)

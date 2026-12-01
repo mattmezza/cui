@@ -11927,6 +11927,12 @@
           "scope": "Flags independently control search, local filtering and the frame. Headless checks cover silent configuration, visible query notifications, field and palette focus handoff, stale input, stable Item identity through result refresh, and ordered action or cancel records. Other language builders retain the defaults."
         },
         {
+          "name": "passive separators in retained Command results",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#divide-retained-command-results"],
+          "scope": "Retained C inserts separators before direct Items or groups and removes them by handle. They use the shared filtering and layout rules, count against row capacity, and retain action positions without adding semantic options. The immediate WASM gallery already uses the same separator layout."
+        },
+        {
           "name": "complete source layout and host Action lifecycle parity",
           "status": "not_started",
           "evidence": []

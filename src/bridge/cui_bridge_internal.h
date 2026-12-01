@@ -247,7 +247,7 @@ typedef struct {
     uint32_t item_content;
     bool command_group, in_command_slot, in_passive_item_content, command_cancel_requests;
     uint8_t command_presentation;
-    bool command_search_hidden, command_use_item_ids;
+    bool command_search_hidden, command_use_item_ids, command_separator;
     cui_virtual_list *virtual_list;
     cui_virtual_widget_state virtual_state;
     float virtual_extent;

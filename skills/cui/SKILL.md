@@ -789,6 +789,9 @@ accept app-filtered results, or remove the frame. The workspace example runs
 with `--quick-actions` or `--app-filtered`. Existing language builders keep
 the default presentation. See
 `docs/COMMAND.md#choose-a-quick-action-or-app-filtered-palette-in-retained-c`.
+Use `cui_bridge_command_separator_create_v1` to divide retained C results.
+The separator counts toward the 64-row cap and has no activation. Remove it
+with `cui_bridge_node_remove`. See `docs/COMMAND.md#divide-retained-command-results`.
 In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with
 `cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.

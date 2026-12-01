@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Command can insert or remove passive separators between direct
+  actions and groups. Filtering omits redundant lines and preserves action
+  positions.
+
 - Retained C Command can show quick actions without a search field, keep the
   field with app-supplied results, or remove the frame. It reuses the existing
   query, activation and cancellation queue.

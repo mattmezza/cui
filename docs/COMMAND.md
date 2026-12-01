@@ -332,6 +332,25 @@ uses that ID to handle Export after the step. The ordinary typed Command poll
 still gets an Item activation from the same record. Choose one poll path for
 each effect. [Retained event contract](COMMAND_EVENTS.md#retained-command)
 
+## Divide retained Command results
+
+Put a visual separator before a direct action or group. The workspace
+example places one before the Reports group after creating the group.
+
+```c
+cui_bridge_node divider;
+require(cui_bridge_command_separator_create_v1(
+    app, command, reports, "Reports divider", &divider));
+```
+
+Pass `(cui_bridge_node){0}` as the third argument to append. Keep the handle
+if you need to remove it with `cui_bridge_node_remove`. Create and remove
+separators between steps. Each uses one of the palette's 64 row slots, even
+while filtered out. Separators belong between direct entries at the palette
+level. The list draws one line between visible entries and omits leading,
+trailing and repeated lines. Selection and activation remain on the Items.
+Only retained C exposes this factory.
+
 ## Choose a quick-action or app-filtered palette in retained C
 
 Use the same Command Items and action IDs for a quick-action list. Hide the

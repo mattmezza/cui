@@ -199,8 +199,10 @@ int main(int argc, char **argv) {
     require(
         cui_bridge_command_item_set_action_v1(view.app, dashboard, OPEN_DASHBOARD, 0, 0, NULL, 0));
 
-    cui_bridge_node reports, account;
+    cui_bridge_node reports, account, divider;
     require(cui_bridge_command_group_create_v1(view.app, view.command, "Reports", &reports));
+    require(cui_bridge_command_separator_create_v1(view.app, view.command, reports,
+                                                   "Reports divider", &divider));
     (void)add(view.app, reports, CUI_BRIDGE_ITEM, "Open scheduled reports");
     cui_bridge_node export = add(view.app, reports, CUI_BRIDGE_ITEM, "Export monthly report");
     require(cui_bridge_command_item_set_action_v1(view.app, export, EXPORT_MONTHLY_REPORT, 0, 0,

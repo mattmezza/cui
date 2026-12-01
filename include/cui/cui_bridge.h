@@ -723,6 +723,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_command_group_create_v1(cui_bridge_a
                                                                     cui_bridge_node command,
                                                                     const char *key_utf8,
                                                                     cui_bridge_node *out_group);
+/* Insert a passive separator before a direct entry, or append when before is
+ * empty. It uses one of the palette's 64 row slots, including while filtered
+ * out. Separators have no action or focus target. Remove with node_remove.
+ * Owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_separator_create_v1(
+    cui_bridge_app *, cui_bridge_node command, cui_bridge_node before, const char *key_utf8,
+    cui_bridge_node *out_separator);
 /* Copy an app action ID and optional resolved first shortcut into a direct or
  * grouped Command action Item. key_utf8 is a span of 1..128 bytes. With no key,
  * pass NULL, zero length, zero modifiers and zero flags. The only accepted flag

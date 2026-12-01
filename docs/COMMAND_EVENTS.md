@@ -138,6 +138,11 @@ nonempty. A configuration-only selection reconciliation is silent. Input
 addressed to the outgoing palette route cannot confirm or request cancellation
 through its replacement. See the [retained presentation guide](COMMAND.md#choose-a-quick-action-or-app-filtered-palette-in-retained-c).
 
+Retained result separators affect layout only. They register no option or
+focus target and emit no notification on creation or removal. They do not
+change historical action IDs or the source positions of Items.
+[Separator guide](COMMAND.md#divide-retained-command-results)
+
 ## Hosted action dispatch
 
 `cui_command_with_actions_v1` and `cui_command_confirm_with_actions_v1` accept

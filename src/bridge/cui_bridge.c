@@ -1262,7 +1262,8 @@ static bool bridge_is_selected_item(const cui_bridge_app *app, const cui_bridge_
     if (group->kind == CUI_BRIDGE_SIDEBAR)
         return bridge_sidebar_item_owner(app, item) == group;
     if (group->kind == CUI_BRIDGE_COMMAND)
-        return !item->command_group && bridge_command_owner(app, item) == group;
+        return !item->command_group && !item->command_separator &&
+               bridge_command_owner(app, item) == group;
     return item->parent == group->own_slot;
 }
 
@@ -3392,7 +3393,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         p = bridge_node(app, parent);
         if (!p)
             return CUI_BRIDGE_STALE_HANDLE;
-        if (p->table_part == BRIDGE_TABLE_CAPTION ||
+        if (p->command_separator || p->table_part == BRIDGE_TABLE_CAPTION ||
             (p->kind == CUI_BRIDGE_TABLE && !table_part && bridge_table_has_sections(app, p)))
             return CUI_BRIDGE_INVALID_STATE;
         bool cell_choice = bridge_data_table_choice(app, p);
@@ -3975,6 +3976,33 @@ cui_bridge_status cui_bridge_command_group_create_v1(cui_bridge_app *app, cui_br
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_command_separator_create_v1(cui_bridge_app *app,
+                                                         cui_bridge_node handle,
+                                                         cui_bridge_node before,
+                                                         const char *key_utf8,
+                                                         cui_bridge_node *out_separator) {
+    cui_bridge_node_record *command;
+    cui_bridge_status status = bridge_valid_node(app, handle, &command);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (command->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (before.slot || before.generation) {
+        const cui_bridge_node_record *entry = bridge_node(app, before);
+        if (!entry)
+            return CUI_BRIDGE_STALE_HANDLE;
+        if (entry->kind != CUI_BRIDGE_ITEM || entry->parent != handle.slot)
+            return CUI_BRIDGE_INVALID_STATE;
+    }
+    status = bridge_node_create_at(app, handle, CUI_BRIDGE_ITEM, key_utf8, 0, before.slot,
+                                   out_separator);
+    if (status == CUI_BRIDGE_OK) {
+        bridge_node(app, *out_separator)->command_separator = true;
+        cui_invalidate(app->ui);
+    }
+    return status;
+}
+
 cui_bridge_status cui_bridge_command_slot_create_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                     uint32_t role, const char *key_utf8,
                                                     cui_bridge_node *out_slot) {
@@ -3999,7 +4027,8 @@ cui_bridge_status cui_bridge_command_item_content_create_v1(cui_bridge_app *app,
     cui_bridge_status status = bridge_valid_node(app, handle, &item);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (!bridge_command_owner(app, item) || item->command_group || item->item_content)
+    if (!bridge_command_owner(app, item) || item->command_group || item->command_separator ||
+        item->item_content)
         return CUI_BRIDGE_INVALID_STATE;
     if (!isfinite(content_height) || content_height < 0 || content_height > 4096)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -4251,7 +4280,7 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
         }
     }
     cui_bridge_node_record *command = bridge_command_owner(app, node);
-    if (command && bridge_command_stable_rows(command)) {
+    if (command && (bridge_command_stable_rows(command) || node->command_separator)) {
         uint32_t selected = (uint32_t)command->value;
         if (selected == handle.slot ||
             (node->command_group && selected && app->nodes[selected].parent == handle.slot)) {
@@ -4374,7 +4403,7 @@ cui_bridge_status cui_bridge_command_item_set_action_v1(cui_bridge_app *app, cui
     cui_bridge_status status = bridge_valid_node(app, item, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (!bridge_command_owner(app, node) || node->command_group)
+    if (!bridge_command_owner(app, node) || node->command_group || node->command_separator)
         return CUI_BRIDGE_INVALID_STATE;
     if ((flags & ~CUI_BRIDGE_KBD_MAC_SYMBOLS_V1) ||
         (!action && (key_utf8 || key_bytes || modifiers || flags)))
@@ -6261,13 +6290,17 @@ cui_bridge_status cui_bridge_command_item_bounds(cui_bridge_app *app, cui_bridge
     }
     uint32_t index = 0;
     for (uint32_t current = node->first_child; current;
-         current = app->nodes[current].next_sibling, index++)
+         current = app->nodes[current].next_sibling) {
+        if (app->nodes[current].command_separator)
+            continue;
         if (current == item.slot) {
             cui_rect rect =
                 cui_bounds(app->ui, cui_command_row_id(node->id, (cui_command_index){0, index}));
             *out_bounds = (cui_bridge_rect){rect.x, rect.y, rect.w, rect.h};
             return rect.w > 0 && rect.h > 0 ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
         }
+        ++index;
+    }
     return CUI_BRIDGE_INVALID_ARGUMENT;
 }
 enum { BRIDGE_VIRTUAL_CAPACITY = 64, BRIDGE_VIRTUAL_DEFAULT_EXTENT = 32 };
@@ -18895,7 +18928,7 @@ static size_t bridge_command_entries(cui_bridge_app *app, cui_bridge_node_record
     size_t section = 0;
     if (groups)
         for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
-            if (!app->nodes[child].command_group) {
+            if (!app->nodes[child].command_group && !app->nodes[child].command_separator) {
                 section = 1;
                 break;
             }
@@ -18903,7 +18936,9 @@ static size_t bridge_command_entries(cui_bridge_app *app, cui_bridge_node_record
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *item = &app->nodes[child];
         cui_command_entry *entry = &node->command_entries[count++];
-        if (item->command_group) {
+        if (item->command_separator) {
+            *entry = (cui_command_entry){.kind = CUI_COMMAND_SEPARATOR};
+        } else if (item->command_group) {
             size_t used = 0;
             cui_command_item *children = groups->items + action;
             for (uint32_t slot = item->first_child; slot; slot = app->nodes[slot].next_sibling) {

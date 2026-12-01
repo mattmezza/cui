@@ -166,7 +166,8 @@ static cui_date_entry_result cui_date_entry_common(cui_context *ui, cui_id id,
         cui_input_private_reduce(
             ui, id, theme, name, draft->edit, &draft->input, NULL, &input, NULL, (cui_rect){0},
             false,
-            (cui_component_text_handler){.callback = cui_date_entry_observe, .user = &observation})
+            (cui_component_text_handler){.callback = cui_date_entry_observe, .user = &observation},
+            NULL)
             .control.error;
     draft->validation = observation.validation;
     char error[CUI_DATE_RANGE_NUMERIC_CAPACITY + sizeof("Enter a range like ")];

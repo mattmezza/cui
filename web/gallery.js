@@ -1720,6 +1720,7 @@ function orderedTimeField(){
 function render(){
  clearTimeout(wakeTimer);
  if(!selected || (!selected.example && !(selected.name in stories)))return;
+ if(selected.name==='Input Group')$('design-size').hidden=$('group-mode').value==='5';
  const designScale=($('design-size').hidden?0:Number($('design-size').value)),designHeights=[0,20,24,32,32,40,48,56,64,80,104,128,152,200,264];
  const gaps=[0,4,4,6,6,8,8,12,12,16,20,24,28,32,40];
  const accordion=selected.name==='Accordion',disclosure=accordion||selected.name==='Collapsible';
@@ -2074,6 +2075,7 @@ function render(){
   $('settings-reveal-workspace').disabled=settingsWorkspaces&&!wasm.gallery_settings_stats(13);
   $('snippet').textContent=settingsWorkspaces?settingsWorkspaceExample:settingsAlertDescriptionExample;
  }
+ if(selected.name==='Input Group'&&$('group-mode').value==='5')$('snippet').textContent='__CUI_INPUT_GROUP_TYPOGRAPHY__';
  if(selected.name==='Command')$('snippet').textContent=$('command-surface-style').checked?'__CUI_COMMAND_SURFACE__':$('command-large-text').checked?'__CUI_COMMAND_TEXT_DEFAULTS__':$('command-details').checked?'__CUI_COMMAND_PANES__':$('command-modal').checked?'__CUI_COMMAND_OWNER__':snippets.Command;
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);

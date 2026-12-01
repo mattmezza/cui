@@ -6843,6 +6843,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_form.c",
+        "tests/web/test_ime.py",
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_edit_shortcuts.c",
         "bindings/go/cui/edit_shortcuts_test.go",
@@ -6915,6 +6916,16 @@
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "box-scoped typography for single-line Input Group",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_form.c",
+            "tests/web/test_ime.py",
+            "docs/FORMS.md"
+          ],
+          "scope": "Styled immediate C shares font metrics between the value, affixes and built-in actions. Inferred addon widths shrink to protect the text lane."
         },
         {
           "name": "retained C password Change and Submit redaction",

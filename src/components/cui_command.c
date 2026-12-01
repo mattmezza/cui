@@ -348,7 +348,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         .delegate_up_down = true,
         .custom_padding = true,
         .hide_focus_ring = true};
-    cui_input_query_presentation query = {.style = type.style};
+    cui_input_presentation query = {.style = type.style,
+                                    .foreground = inherited_color ? defaults.color : t->text};
     if (o.searchable) {
         if (!cui_input_measure(query_options, t->font_size, &query.metrics))
             return false;
@@ -457,11 +458,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         cui_command_icon(ui, cui_command_part_id(id, 1), t, cui_string("search"), 16 * density,
                          t->muted);
         cui_input_state input = {.behavior = s->input, .scroll_x = s->input_scroll_x};
-        cui_theme query_theme = *t;
-        if (inherited_color)
-            query_theme.text = defaults.color;
-        cui_input_result result = cui_input_list_query(ui, query_id, &query_theme, o.label,
-                                                       s->query, &input, query_options, &query);
+        cui_input_result result =
+            cui_input_list_query(ui, query_id, t, o.label, s->query, &input, query_options, &query);
         s->input = input.behavior;
         s->input_scroll_x = input.scroll_x;
         if (s->loading)

@@ -425,8 +425,8 @@ the field is submitted. The same type drives pointer hit testing, scrolling,
 selection, IME positioning and paint. A masked field shapes its bullet display
 with the scoped style. The box scope leaves its edit and redaction contracts
 intact. `cui_input_paint` with a separately supplied reducer uses explicit
-metrics. Compound controls with their own reducer follow their own typography
-rules. Retained standalone fields can inherit the existing Row and Column
+metrics. [Input Group](FORMS.md#share-typography-across-the-field-and-addons) also
+uses the box scope. Other compound controls follow their own typography rules. Retained standalone fields can inherit the existing Row and Column
 size and color defaults. For the full scope and local resets, see the
 [typography guide](TYPOGRAPHY.md#share-typography-with-a-box).
 

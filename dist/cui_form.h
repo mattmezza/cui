@@ -170,7 +170,28 @@ cui_input_group_result
 cui_form_private_input_group(cui_context *, cui_id, cui_id, cui_edit *, cui_input_group_state *,
                              const cui_input_group_addon *, size_t, cui_input_group_options,
                              cui_input_group_handler, cui_input_group_event_result *,
-                             cui_form_private_input_fn, void *, cui_id painted_viewport);
+                             cui_form_private_input_fn, void *, cui_id painted_viewport,
+                             cui_text_style);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_INPUT_EVENTS_INTERNAL_H
+#define CUI_INPUT_EVENTS_INTERNAL_H
+
+/* Limit text reduction to the queue prefix before a sibling's activation.
+ * The internal text observer may shorten the prefix after a terminal submit.
+ * This does not consume skipped input or change the public Input default. */
+cui_input_event_result cui_base_input_events_until(cui_context *, cui_id, cui_str, cui_edit *,
+                                                   cui_input_behavior_state *,
+                                                   cui_base_input_options,
+                                                   cui_component_text_handler,
+                                                   const size_t *end_index);
+
+/* Styled fields reuse the legacy hit geometry with an effective font. */
+size_t cui_base_input_hit_test_styled(cui_input_hit_geometry *, cui_str, float x, float y,
+                                      cui_text_style);
+size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str, float x,
+                                               cui_text_style);
 #endif
 
 #include <math.h>
@@ -335,11 +356,22 @@ static bool cui_form_private_group_valid(cui_id group, cui_id input, const cui_i
     }
     return true;
 }
+typedef struct {
+    cui_input_hit_geometry geometry;
+    cui_text_style style;
+} cui_form_input_hit;
+
+static size_t cui_form_input_hit_test(void *user, cui_str text, float x, float y) {
+    cui_form_input_hit *hit = user;
+    return cui_base_input_hit_test_styled(&hit->geometry, text, x, y, hit->style);
+}
+
 cui_input_group_result cui_form_private_input_group(
     cui_context *ui, cui_id group, cui_id input, cui_edit *edit, cui_input_group_state *state,
     const cui_input_group_addon *a, size_t count, cui_input_group_options o,
     cui_input_group_handler handler, cui_input_group_event_result *notifications,
-    cui_form_private_input_fn input_fn, void *input_user, cui_id painted_viewport) {
+    cui_form_private_input_fn input_fn, void *input_user, cui_id painted_viewport,
+    cui_text_style text_style) {
     cui_input_group_result result = {.input.error = CUI_EDIT_OK};
     if (!ui || !edit || !state || !cui_form_private_group_valid(group, input, a, count, o)) {
         result.error = CUI_FORM_INVALID;
@@ -398,11 +430,13 @@ cui_input_group_result cui_form_private_input_group(
         }
     }
     cui_base_input_options behavior = o.input;
-    cui_input_hit_geometry hit = {ui, state->viewport, o.font_size > 0 ? o.font_size : 14,
-                                  cui_core_prior_scroll_x(ui, painted_viewport, state->scroll_x)};
+    cui_form_input_hit hit = {
+        .geometry = {ui, state->viewport, o.font_size > 0 ? o.font_size : 14,
+                     cui_core_prior_scroll_x(ui, painted_viewport, state->scroll_x)},
+        .style = text_style};
     bool synthetic_hit = !behavior.hit_test && !cui_edit_get_state(edit).multiline;
     if (synthetic_hit) {
-        behavior.hit_test = cui_base_input_hit_test;
+        behavior.hit_test = cui_form_input_hit_test;
         behavior.hit_test_user = &hit;
     }
     if (input_fn || (notifications && handler.on_text)) {
@@ -438,7 +472,8 @@ cui_input_group_result cui_base_input_group(cui_context *ui, cui_id group, cui_i
                                             const cui_input_group_addon *addons, size_t count,
                                             cui_input_group_options options) {
     return cui_form_private_input_group(ui, group, input, edit, state, addons, count, options,
-                                        (cui_input_group_handler){0}, NULL, NULL, NULL, 0);
+                                        (cui_input_group_handler){0}, NULL, NULL, NULL, 0,
+                                        (cui_text_style){0});
 }
 cui_input_group_event_result
 cui_base_input_group_events(cui_context *ui, cui_id group, cui_id input, cui_edit *edit,
@@ -446,8 +481,9 @@ cui_base_input_group_events(cui_context *ui, cui_id group, cui_id input, cui_edi
                             size_t count, cui_input_group_options options,
                             cui_input_group_handler handler) {
     cui_input_group_event_result result = {0};
-    result.control = cui_form_private_input_group(ui, group, input, edit, state, addons, count,
-                                                  options, handler, &result, NULL, NULL, 0);
+    result.control =
+        cui_form_private_input_group(ui, group, input, edit, state, addons, count, options, handler,
+                                     &result, NULL, NULL, 0, (cui_text_style){0});
     return result;
 }
 
@@ -467,7 +503,8 @@ cui_input_group_result
 cui_form_private_input_group(cui_context *, cui_id, cui_id, cui_edit *, cui_input_group_state *,
                              const cui_input_group_addon *, size_t, cui_input_group_options,
                              cui_input_group_handler, cui_input_group_event_result *,
-                             cui_form_private_input_fn, void *, cui_id painted_viewport);
+                             cui_form_private_input_fn, void *, cui_id painted_viewport,
+                             cui_text_style);
 #endif
 
 
@@ -479,22 +516,66 @@ cui_form_private_input_group(cui_context *, cui_id, cui_id, cui_edit *, cui_inpu
 typedef struct {
     cui_input_metrics metrics;
     cui_text_style style;
-} cui_input_query_presentation;
+    cui_color foreground;
+} cui_input_presentation;
+
+void cui_input_private_apply_typography(cui_context *, cui_input_options, cui_text_defaults_v2,
+                                        cui_input_presentation *);
+void cui_input_private_paint(cui_context *, cui_id, const cui_theme *, cui_edit *,
+                             cui_input_state *, cui_input_options, const cui_input_presentation *);
 
 cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
                                       cui_input_state *, cui_input_options,
-                                      const cui_input_query_presentation *);
+                                      const cui_input_presentation *);
 /* Prepare and reduce once, never paint. Actual behavior owner remains observable
  * during callbacks; local hit scratch does not escape the synchronous call. */
 cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,
                                                 cui_edit *, cui_input_state *,
                                                 cui_input_behavior_state *, cui_input_options *,
                                                 const cui_base_input_options *, cui_rect viewport,
-                                                bool synthetic_hit, cui_component_text_handler);
+                                                bool synthetic_hit, cui_component_text_handler,
+                                                const cui_input_presentation *);
 cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, const cui_theme *,
                                                       cui_str, cui_edit *, cui_input_state *,
                                                       cui_input_options *,
                                                       cui_component_text_handler, const size_t *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
+}
 #endif
 
 #include <math.h>
@@ -623,12 +704,13 @@ cui_form_error cui_form(cui_context *ui, cui_id id, const cui_theme *t, const cu
 
 static void cui_form_private_addon(cui_context *ui, const cui_theme *t,
                                    const cui_input_group_addon *a, cui_input_group_options o,
-                                   float height, float rem_size) {
+                                   const cui_input_presentation *presentation, float rem_size,
+                                   bool bound_width, bool scoped_geometry) {
     bool disabled = o.input.disabled || a->disabled || a->loading;
     cui_box box = {.width = a->width,
-                   .fixed_width = o.design_size != CUI_DESIGN_INHERIT,
-                   .height = height,
-                   .clip = o.design_size != CUI_DESIGN_INHERIT,
+                   .fixed_width = bound_width,
+                   .height = presentation->metrics.height,
+                   .clip = bound_width,
                    .row = true,
                    .align_y = CUI_ALIGN_CENTER,
                    .align_x = CUI_ALIGN_CENTER};
@@ -668,6 +750,9 @@ static void cui_form_private_addon(cui_context *ui, const cui_theme *t,
                                                         rem_size / 16,
                                .custom_color = true,
                                .color = a->kind == CUI_INPUT_GROUP_TEXT ? t->muted : ink});
+    else if (scoped_geometry)
+        cui_text_line(ui, a->label, t->font_size, a->kind == CUI_INPUT_GROUP_TEXT ? t->muted : ink,
+                      presentation->metrics.line_height, presentation->style);
     else
         cui_text(ui, a->label, t->font_size, a->kind == CUI_INPUT_GROUP_TEXT ? t->muted : ink);
     cui_end_box(ui);
@@ -675,15 +760,18 @@ static void cui_form_private_addon(cui_context *ui, const cui_theme *t,
 static void cui_form_private_addons(cui_context *ui, const cui_theme *t,
                                     const cui_input_group_addon *a, size_t count,
                                     cui_input_group_options o, cui_input_group_alignment alignment,
-                                    float height, float rem_size) {
+                                    const cui_input_presentation *presentation, float rem_size,
+                                    bool bound_width, bool scoped_geometry) {
     for (size_t i = 0; i < count; i++)
         if (a[i].alignment == alignment)
-            cui_form_private_addon(ui, t, &a[i], o, height, rem_size);
+            cui_form_private_addon(ui, t, &a[i], o, presentation, rem_size, bound_width,
+                                   scoped_geometry);
 }
 typedef struct {
     const cui_theme *theme;
     cui_input_group_state *state;
     cui_input_options *paint;
+    const cui_input_presentation *presentation;
 } cui_form_private_secure;
 static cui_input_event_result
 cui_form_private_secure_input(void *user, cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
@@ -693,7 +781,7 @@ cui_form_private_secure_input(void *user, cui_context *ui, cui_id id, cui_str na
     cui_input_state temporary = {.behavior = *behavior, .scroll_x = secure->state->scroll_x};
     cui_input_event_result result = cui_input_private_reduce(
         ui, id, secure->theme, name, edit, &temporary, behavior, secure->paint, &options,
-        secure->state->viewport, synthetic_hit, handler);
+        secure->state->viewport, synthetic_hit, handler, secure->presentation);
     secure->state->scroll_x = temporary.scroll_x;
     return result;
 }
@@ -737,19 +825,33 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
             paint_options.padding_y = design.padding_y;
         }
     }
-    cui_input_metrics metrics;
-    if (!cui_input_measure(paint_options, theme->font_size, &metrics))
+    cui_input_presentation presentation = {.foreground = theme->text};
+    if (!ui || !edit || !state ||
+        !cui_input_measure(paint_options, theme->font_size, &presentation.metrics))
         return (cui_input_group_result){.error = CUI_FORM_INVALID,
                                         .input.error = CUI_EDIT_INVALID_ARGUMENT};
+    const bool multiline = cui_edit_get_state(edit).multiline;
+    const cui_input_metrics preset = presentation.metrics;
+    if (!multiline) {
+        cui_text_defaults_v2 scope = cui_get_text_defaults_v2(ui);
+        if (o.font_size > 0)
+            scope.font_size = 0;
+        cui_input_private_apply_typography(ui, paint_options, scope, &presentation);
+    }
+    cui_input_metrics *metrics = &presentation.metrics;
+    const bool scoped_geometry = metrics->font_size != preset.font_size ||
+                                 metrics->line_height != preset.line_height ||
+                                 !cui_text_style_matches(presentation.style, (cui_text_style){0});
+    const bool bound_width = o.design_size != CUI_DESIGN_INHERIT || scoped_geometry;
     cui_theme t = *theme;
-    t.control_height = metrics.height;
-    t.font_size = metrics.font_size;
-    t.padding = metrics.padding_x;
+    t.control_height = metrics->height;
+    t.font_size = metrics->font_size;
+    t.padding = metrics->padding_x;
+    t.text = presentation.foreground;
     o.font_size = t.font_size;
     cui_input_group_addon bounded[64];
-    if (o.design_size != CUI_DESIGN_INHERIT) {
-        if (!ui || !edit || !state || count > 64 || (count && !a) || !isfinite(o.width) ||
-            o.width < 0)
+    if (bound_width) {
+        if (count > 64 || (count && !a) || !isfinite(o.width) || o.width < 0)
             return (cui_input_group_result){.error = CUI_FORM_INVALID,
                                             .input.error = CUI_EDIT_INVALID_ARGUMENT};
         float group_width = o.width > 0 ? o.width : 280;
@@ -766,9 +868,11 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
             bounded[i] = a[i];
             if (!a[i].width) {
                 float content = a[i].loading
-                                    ? metrics.font_size
-                                    : cui_measure_text(ui, a[i].label, metrics.font_size).width;
-                bounded[i].width = fminf(available, content + metrics.padding_x * 2);
+                                    ? metrics->font_size
+                                    : cui_measure_text_ex(ui, a[i].label, metrics->font_size,
+                                                          presentation.style)
+                                          .width;
+                bounded[i].width = fminf(available, content + metrics->padding_x * 2);
             }
         }
         /* Inline addons share one row; block-start/end each have their own row.
@@ -786,7 +890,7 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
                         inferred_width += bounded[i].width;
                 }
             }
-            float budget = row == 0 ? available - fminf(available / 2, metrics.height) : available;
+            float budget = row == 0 ? available - fminf(available / 2, metrics->height) : available;
             if (explicit_width > budget)
                 return (cui_input_group_result){.error = CUI_FORM_INVALID,
                                                 .input.error = CUI_EDIT_INVALID_ARGUMENT};
@@ -805,10 +909,8 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
             if (bounded[i].alignment <= CUI_INPUT_GROUP_INLINE_END)
                 inline_width += bounded[i].width;
         paint_options.width = group_width - inline_width;
-        if (paint_options.width <= metrics.padding_x * 2 + 1) {
-            paint_options.custom_padding = true;
-            paint_options.padding_x = fmaxf(0, (paint_options.width - 1) / 2);
-            paint_options.padding_y = metrics.padding_y;
+        if (paint_options.width <= metrics->padding_x * 2 + 1) {
+            metrics->padding_x = fmaxf(0, (paint_options.width - 1) / 2);
         }
         a = bounded;
     }
@@ -821,11 +923,11 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
     paint_options.validate_user = o.input.validate_user;
     paint_options.normalization = o.input.normalization;
     paint_options.matcher = o.input.matcher;
-    cui_form_private_secure secure = {&t, state, &paint_options};
+    cui_form_private_secure secure = {&t, state, &paint_options, &presentation};
     cui_input_group_result result = cui_form_private_input_group(
         ui, group, input, edit, state, a, count, o, handler, notifications,
         o.input.masked ? cui_form_private_secure_input : NULL, &secure,
-        cui_input_viewport_id(input));
+        cui_input_viewport_id(input), presentation.style);
     if (result.error != CUI_FORM_OK)
         return result;
     bool focused = cui_focused(ui) == input;
@@ -848,20 +950,20 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
                           (cui_box){.width = -1,
                                     .row = true,
                                     .align_y = CUI_ALIGN_CENTER,
-                                    .height = cui_edit_get_state(edit).multiline ? 0 : h});
-            cui_form_private_addons(ui, &t, a, count, o, CUI_INPUT_GROUP_INLINE_START, h,
-                                    theme->font_size);
+                                    .height = multiline ? 0 : h});
+            cui_form_private_addons(ui, &t, a, count, o, CUI_INPUT_GROUP_INLINE_START,
+                                    &presentation, theme->font_size, bound_width, scoped_geometry);
             cui_theme frameless = t;
             frameless.border = frameless.focus = frameless.surface = frameless.background =
                 (cui_color){0};
             cui_input_state paint_state = {.behavior = state->behavior,
                                            .scroll_x = state->scroll_x};
-            cui_input_paint(ui, input, &frameless, cui_string(""), edit, &paint_state,
-                            paint_options);
+            cui_input_private_paint(ui, input, &frameless, edit, &paint_state, paint_options,
+                                    &presentation);
             state->scroll_x = paint_state.scroll_x;
             (void)cui_track_bounds(ui, cui_input_viewport_id(input), &state->viewport);
-            cui_form_private_addons(ui, &t, a, count, o, CUI_INPUT_GROUP_INLINE_END, h,
-                                    theme->font_size);
+            cui_form_private_addons(ui, &t, a, count, o, CUI_INPUT_GROUP_INLINE_END, &presentation,
+                                    theme->font_size, bound_width, scoped_geometry);
             cui_end_box(ui);
         }
         bool any = false;
@@ -870,7 +972,8 @@ cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const
         if (any) {
             cui_begin_box(ui, group ^ (UINT64_C(0x4871b368093d6ade) + side),
                           (cui_box){.width = -1, .row = true, .align_y = CUI_ALIGN_CENTER});
-            cui_form_private_addons(ui, &t, a, count, o, align, h, theme->font_size);
+            cui_form_private_addons(ui, &t, a, count, o, align, &presentation, theme->font_size,
+                                    bound_width, scoped_geometry);
             cui_end_box(ui);
         }
     }

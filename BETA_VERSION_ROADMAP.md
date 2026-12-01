@@ -252,11 +252,14 @@ including the sibling-dependent reflow facade. Headless C checks a click and
 edit during a family and line-height change. Integrated single-line Input
 uses the scope for measured and shaped hit testing, alignment, selection,
 horizontal scroll, IME geometry and masked bullets. Command applies the same
-scope to search, headings, result rows and its empty message. Dedicated
-compound-field reducers and retained authoring of the broader scope remain open.
+scope to search, headings, result rows and its empty message. Single-line
+Input Group shares the font across editor geometry and addons, with inferred
+widths that fit a narrower row. Other compound fields and retained authoring
+of the broader scope remain open.
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·
 [Textarea](docs/TEXTAREA.md#share-a-writing-style-with-the-containing-box) ·
-[Input](docs/INPUT.md#use-the-boxs-typography)
+[Input](docs/INPUT.md#use-the-boxs-typography) ·
+[Input Group](docs/FORMS.md#share-typography-across-the-field-and-addons)
 
 | Work | Landed evidence / next requirement |
 | --- | --- |

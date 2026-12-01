@@ -11,6 +11,8 @@ from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
 
+from test_questionnaire_progress_gallery import compile_usage
+
 
 def check_caret_schedule(page, url):
     page.emulate_media(reduced_motion='no-preference')
@@ -136,6 +138,69 @@ def check_input_resize(page, session):
                 assert abs((caret_x + caret_width) - (x + width)) < .02, observed
     session.send('Input.imeSetComposition', {'text': '', 'selectionStart': 0, 'selectionEnd': 0})
     assert page.evaluate('cuiGallery.exports.gallery_input_selection(2)') == 120
+
+
+def check_input_group_typography(page):
+    page.evaluate('(story) => location.hash = story', 'Input Group')
+    page.wait_for_function('cuiGallery.renderedComponent === "Input Group"')
+    page.locator('#group-mode').select_option('5')
+    page.wait_for_function('document.querySelector("#snippet").textContent.includes("cui_set_text_defaults_v2")')
+    compile_usage(page.locator('#snippet').text_content())
+    canvas = page.locator('canvas')
+    canvas.scroll_into_view_if_needed()
+    observed = page.evaluate("""() => {
+        const canvas = document.querySelector('canvas'), originalWidth = canvas.style.width;
+        const g = cuiGallery, e = g.exports, decoder = new TextDecoder();
+        const decode = (offset, length) =>
+            decoder.decode(new Uint8Array(e.memory.buffer, offset, length));
+        const bounds = i => Array.from({length: 4}, (_, j) => e.gallery_semantic(i, j + 1));
+        function snapshot() {
+            const text = {};
+            for (let i = 0; i < e.gallery_count(); i++) {
+                if (e.gallery_command(i, 0) !== 2) continue;
+                const label = decode(e.gallery_command_text(i), e.gallery_command_length(i));
+                text[label] = [e.gallery_command_family(i), e.gallery_command(i, 11),
+                               e.gallery_command(i, 22), e.gallery_command(i, 4)];
+            }
+            let field, action;
+            for (let i = 0; i < e.gallery_semantic_count(); i++) {
+                const name = decode(e.gallery_semantic_name(i), e.gallery_semantic_length(i));
+                if (e.gallery_semantic(i, 0) === 6 && name === 'Workspace address')
+                    field = bounds(i);
+                if (e.gallery_semantic(i, 0) === 1 && name === 'Open')
+                    action = bounds(i);
+            }
+            return {error: e.gallery_error(), text, field, action};
+        }
+        let samples;
+        try {
+            samples = [410, 236, 365].map(width => {
+                canvas.style.width = width + 'px';
+                g.render();
+                return snapshot();
+            });
+        } finally {
+            canvas.style.width = originalWidth;
+            g.render();
+        }
+        return {samples, action: snapshot().action};
+    }""")
+    samples = observed['samples']
+    for sample in samples:
+        assert not sample['error'] and 'field' in sample and 'action' in sample, sample
+        for label in ('https://', 'cui', '.example.com', 'Open'):
+            assert sample['text'].get(label) == [2, 20, 2, 30], (label, sample)
+        fx, fy, fw, fh = sample['field']
+        ax, ay, aw, ah = sample['action']
+        assert fw > 0 and aw > 0 and fx + fw <= ax + .05, sample
+        assert abs(fy + fh / 2 - ay - ah / 2) < .05, sample
+    assert samples[1]['field'][2] < samples[0]['field'][2], samples
+    ax, ay, aw, ah = observed['action']
+    box = canvas.bounding_box()
+    before = page.evaluate('cuiGallery.exports.gallery_group_actions()')
+    page.mouse.click(box['x'] + ax + aw / 2, box['y'] + ay + ah / 2)
+    page.wait_for_function('before => cuiGallery.exports.gallery_group_actions() === before + 1',
+                           arg=before)
 
 
 def check_textarea_word_movement(page, session):
@@ -400,6 +465,7 @@ def main():
                     check_textarea_resize(page)
                     check_textarea_pointer_resize(page)
                     check_textarea_details_layout(page)
+            check_input_group_typography(page)
             page.evaluate('location.hash="Input"')
             page.wait_for_function('cuiGallery.renderedComponent==="Input"')
             page.wait_for_timeout(100)
@@ -441,6 +507,7 @@ def main():
     print('Native browser IME preedit/commit/cancel/undo passed for Input, Textarea, Editor and Questionnaire.')
     print('Idle Input repainted at each blink edge and reset promptly after editing.')
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')
+    print('Input Group shared scoped typography across the field, affixes and action while resizing.')
     print('Textarea soft-wrap caret placement and Alt+Arrow word selection passed.')
     print('Growing Textarea updated wrapped rows, auto-grow height and IME caret on each resize frame.')
     print('Textarea used the displayed rows for a drag queued before the resize frame.')

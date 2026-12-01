@@ -496,6 +496,114 @@ static void design_forms(void) {
             cui_destroy(ui);
         }
 }
+static cui_size measure_group_type(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    float advance = style.family == 3 ? size : size / 2;
+    return (cui_size){text.length * advance, 20};
+}
+
+static cui_draw_list scoped_group_frame(cui_context *ui, const cui_theme *theme, cui_edit *edit,
+                                        cui_input_group_state *state, cui_input_group_options o,
+                                        const cui_input_group_addon *addons) {
+    assert(cui_begin_frame(ui, 400, 200, .016f));
+    cui_begin_box(ui, 90, (cui_box){.width = 380});
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){
+                .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                          CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                          CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_COLOR,
+                .font_size = 20,
+                .line_height = 30,
+                .style = {.family = 3, .weight = CUI_TEXT_WEIGHT_BOLD, .italic = true},
+                .color = {42, 63, 84, 255}}));
+    cui_input_group_result result = cui_input_group(ui, 100, 101, theme, edit, state, addons, 2, o);
+    assert(result.error == CUI_FORM_OK && result.input.error == CUI_EDIT_OK);
+    cui_end_box(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return draw;
+}
+
+static void scoped_input_group(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_group_type});
+    char buffer[64] = "abc";
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    assert(ui && edit);
+    const cui_theme theme = cui_theme_light();
+    const cui_color ink = {42, 63, 84, 255};
+    cui_input_group_state state = {0};
+    cui_input_group_options options = {.width = 300};
+    const cui_input_group_addon addons[] = {{.id = 110, .label = {"url:", 4}},
+                                            {.id = 111,
+                                             .alignment = CUI_INPUT_GROUP_INLINE_END,
+                                             .kind = CUI_INPUT_GROUP_BUTTON,
+                                             .variant = CUI_INPUT_GROUP_PRIMARY,
+                                             .label = {"Go", 2},
+                                             .width = 60}};
+    cui_draw_list draw = scoped_group_frame(ui, &theme, edit, &state, options, addons);
+    cui_rect prefix = cui_bounds(ui, 110), input = cui_bounds(ui, 101),
+             action = cui_bounds(ui, 111);
+    assert(prefix.h == 42 && input.h == 42 && action.h == 42 && prefix.w == 100 && action.w == 60);
+    assert(prefix.x + prefix.w == input.x && input.x + input.w == action.x);
+    size_t painted = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT)
+            continue;
+        assert(cmd->font_size == 20 && cmd->bounds.h == 30 && cmd->text_style.family == 3 &&
+               cmd->text_style.weight == CUI_TEXT_WEIGHT_BOLD && cmd->text_style.italic);
+        cui_color expected = cmd->text.length == 4   ? theme.muted
+                             : cmd->text.length == 3 ? ink
+                                                     : theme.on_primary;
+        assert(!memcmp(&expected, &cmd->color, sizeof expected));
+        ++painted;
+    }
+    assert(painted == 3);
+
+    cui_rect viewport = cui_bounds(ui, cui_input_viewport_id(101));
+    cui_event pointer = {.type = CUI_EVENT_POINTER_DOWN, .x = viewport.x + 40, .y = viewport.y + 1};
+    assert(cui_queue_event(ui, pointer));
+    pointer.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, pointer));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "z"}));
+    (void)scoped_group_frame(ui, &theme, edit, &state, options, addons);
+    cui_rect ime;
+    assert(!strcmp(buffer, "abzc") && cui_focused(ui) == 101);
+    assert(cui_text_input_rect(ui, &ime) && ime.h == 30 && ime.x == viewport.x + 60);
+
+    options.width = 138;
+    (void)scoped_group_frame(ui, &theme, edit, &state, options, addons);
+    prefix = cui_bounds(ui, 110);
+    input = cui_bounds(ui, 101);
+    action = cui_bounds(ui, 111);
+    cui_rect root = cui_bounds(ui, 100);
+    assert(prefix.y == input.y && action.y == input.y && prefix.w < 100 && action.w == 60);
+    assert(prefix.x + prefix.w <= input.x && input.x + input.w <= action.x);
+    assert(action.x + action.w <= root.x + root.w && state.viewport.w > 0);
+    assert(cui_text_input_rect(ui, &ime) && ime.x + ime.w <= state.viewport.x + state.viewport.w);
+
+    options.width = 300;
+    options.input.masked = true;
+    draw = scoped_group_frame(ui, &theme, edit, &state, options, addons);
+    const char masked[] = "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2";
+    bool painted_mask = false;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT)
+            continue;
+        assert(cmd->text.length != 4 || memcmp(cmd->text.data, "abzc", 4));
+        if (cmd->text.length == sizeof masked - 1) {
+            assert(!memcmp(cmd->text.data, masked, sizeof masked - 1));
+            assert(cmd->text_style.family == 3 && cmd->font_size == 20);
+            painted_mask = true;
+        }
+    }
+    assert(painted_mask && !strcmp(buffer, "abzc"));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void design_input_groups(void) {
     cui_theme themes[] = {cui_theme_light(), cui_theme_dark(), cui_theme_high_contrast(),
                           cui_theme_terminal()};
@@ -597,6 +705,7 @@ int main(void) {
 #ifndef CUI_FORM_BASE_ONLY
     design_forms();
     design_input_groups();
+    scoped_input_group();
     loading_addon_artwork();
     inline_group_geometry();
     search_with_leading_icon();

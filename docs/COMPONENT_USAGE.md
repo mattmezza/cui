@@ -756,7 +756,7 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Interaction:** cui_input_group_result reports edit behavior; cui_input_group_content_fn composes addons.
 
-**Usage:** Keep the editor and state across frames and compose prefix/suffix addon controls. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step. Enable password masking in retained C before the first write or submission. Change and Submit omit password bytes, and explicit owner copy reads the live value.
+**Usage:** Keep the editor and state across frames and compose prefix/suffix addon controls. In immediate C, box-scoped typography shares the font across the field and addon labels. Inferred widths shrink to keep the editor usable. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step. Enable password masking in retained C before the first write or submission. Change and Submit omit password bytes, and explicit owner copy reads the live value.
 
 API: `cui_input_group`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 

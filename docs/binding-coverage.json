@@ -811,7 +811,8 @@
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
         "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
-        "Retained C Input and InputGroup support opt-in masking with redacted Change and Submit. Settings fields and Python, JavaScript, TypeScript, Go and Rust builders use the plain-text contract."
+        "Retained C Input and InputGroup support opt-in masking with redacted Change and Submit. Settings fields and Python, JavaScript, TypeScript, Go and Rust builders use the plain-text contract.",
+        "Retained box scopes can supply size and foreground. Full Input Group typography authoring uses immediate C."
       ]
     },
     {

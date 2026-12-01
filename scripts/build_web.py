@@ -137,6 +137,12 @@ def main():
         if not example:
             raise SystemExit(f'Missing {marker} in docs/COMMAND.md')
         javascript = javascript.replace(f"'{placeholder}'", json.dumps(example[1]))
+    forms = (ROOT / 'docs/FORMS.md').read_text(encoding='utf-8')
+    group_example = re.search(r'<!-- input-group-typography-example-begin -->\n```c\n(.*?)\n```\n'
+                              r'<!-- input-group-typography-example-end -->', forms, re.S)
+    if not group_example:
+        raise SystemExit('Missing the Input Group typography example in docs/FORMS.md')
+    javascript = javascript.replace("'__CUI_INPUT_GROUP_TYPOGRAPHY__'", json.dumps(group_example[1]))
     settings_example = (ROOT / 'examples/settings_recipes/alert_description.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_SETTINGS_ALERT_DESCRIPTION__'", json.dumps(settings_example))
     model = (ROOT / 'examples/settings_recipes/workspace_pages.h').read_text(encoding='utf-8')

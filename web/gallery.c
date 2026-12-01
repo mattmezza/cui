@@ -7046,23 +7046,26 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 54: {
+        const bool scoped = group_mode == 5;
         cui_id action = cui_id_from(ui, "group-open");
+        cui_id group_id = cui_id_from(ui, "address-group");
+        cui_id input_id = cui_id_from(ui, "address-input");
         const cui_input_group_addon addons[] = {
             {.id = cui_id_from(ui, "group-prefix"),
              .alignment = CUI_INPUT_GROUP_INLINE_START,
              .label = cui_string("https://"),
-             .width = 64},
+             .width = scoped ? 0 : 64},
             {.id = cui_id_from(ui, "group-suffix"),
              .alignment = CUI_INPUT_GROUP_INLINE_END,
              .label = cui_string(".example.com"),
-             .width = 112},
+             .width = scoped ? 0 : 112},
             {.id = action,
              .alignment = CUI_INPUT_GROUP_INLINE_END,
              .kind = CUI_INPUT_GROUP_BUTTON,
              .variant = CUI_INPUT_GROUP_PRIMARY,
-             .label = cui_string("Open address"),
-             .width = 56,
-             .render = group_mode == 3 ? NULL : gallery_group_action_content,
+             .label = cui_string(scoped ? "Open" : "Open address"),
+             .width = scoped ? 0 : 56,
+             .render = group_mode == 3 || scoped ? NULL : gallery_group_action_content,
              .loading = group_mode == 3},
             {.id = cui_id_from(ui, "group-title"),
              .alignment = CUI_INPUT_GROUP_BLOCK_START,
@@ -7072,9 +7075,18 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
              .alignment = CUI_INPUT_GROUP_BLOCK_END,
              .label = cui_string("Click Open to continue"),
              .width = 260}};
+        if (scoped) {
+            cui_begin_box(ui, 0, (cui_box){.width = -1});
+            (void)cui_set_text_defaults_v2(
+                ui, (cui_text_defaults_v2){
+                        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+                        .font_size = 20,
+                        .line_height = 30,
+                        .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}});
+        }
         cui_input_group_result result = cui_input_group(
-            ui, cui_id_from(ui, "address-group"), cui_id_from(ui, "address-input"), &t, group_edit,
-            &group_state, addons, group_mode == 4 ? 5 : 3,
+            ui, group_id, input_id, &t, group_edit, &group_state, addons, group_mode == 4 ? 5 : 3,
             (cui_input_group_options){.width = width > 460 ? 400 : width - 48,
                                       .size = (cui_form_size)gallery_xsmall_second_size(),
                                       .design_size = design_size,
@@ -7083,6 +7095,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                       .input = {.disabled = disabled || group_mode == 2,
                                                 .readonly = group_mode == 1,
                                                 .clipboard = &gallery_edit_clipboard}});
+        if (scoped)
+            cui_end_box(ui);
         if (result.activated_addon == action)
             group_actions++;
         if (result.input.changed)
@@ -10477,7 +10491,7 @@ double gallery_next_wake(void) {
     return delay > 0 && (!next_wake || caret_wake < next_wake) ? caret_wake : next_wake;
 }
 void gallery_group_mode(int mode) {
-    if (mode >= 0 && mode <= 4)
+    if (mode >= 0 && mode <= 5)
         group_mode = mode;
 }
 int gallery_group_actions(void) {

@@ -705,7 +705,9 @@ foreground. Wrap it in a box to style its hit tests, caret and painted text
 together. Explicit component sizes keep their font size. See
 `docs/INPUT.md#use-the-boxs-typography`. Command also inherits this scope
 for its query, headings, result rows and empty message. Custom row measure
-callbacks receive the resolved font size. See `docs/COMMAND.md`. Textarea
+callbacks receive the resolved font size. Single-line Input Group shares
+the same font across the editor and built-in addons. Inferred widths shrink
+as needed to leave room for editing. See `docs/COMMAND.md` and `docs/FORMS.md`. Textarea
 rewraps in the same frame with an explicit width or with `width = -1` inside
 an unclipped column with a fixed or resolvable percentage width. Percentage
 widths can use the viewport or a fixed ancestor across nested columns and

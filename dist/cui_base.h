@@ -265,7 +265,9 @@ cui_input_event_result cui_base_input_events_until(cui_context *, cui_id, cui_st
                                                    cui_component_text_handler,
                                                    const size_t *end_index);
 
-/* Styled Input uses the same measured fallback with its effective font. */
+/* Styled fields reuse the legacy hit geometry with an effective font. */
+size_t cui_base_input_hit_test_styled(cui_input_hit_geometry *, cui_str, float x, float y,
+                                      cui_text_style);
 size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str, float x,
                                                cui_text_style);
 #endif
@@ -1272,13 +1274,13 @@ size_t cui_base_input_visual_hit_test(void *user, cui_str text, float x, float y
         *hit->affinity = caret.affinity;
     return caret.byte_offset;
 }
-size_t cui_base_input_hit_test(void *user, cui_str text, float x, float y) {
-    cui_input_hit_geometry *hit = user;
+size_t cui_base_input_hit_test_styled(cui_input_hit_geometry *hit, cui_str text, float x, float y,
+                                      cui_text_style style) {
     if (!hit || !hit->ui || !isfinite(x) || !isfinite(y) || !isfinite(hit->font_size) ||
         hit->font_size <= 0 || !cui_edit_valid_utf8(text))
         return SIZE_MAX;
     cui_text_geometry visual;
-    if (cui_get_text_geometry(hit->ui, text, hit->font_size, (cui_text_style){0}, &visual) ==
+    if (cui_get_text_geometry(hit->ui, text, hit->font_size, style, &visual) ==
         CUI_TEXT_LAYOUT_OK) {
         cui_input_visual_hit_geometry geometry = {*hit, &visual, NULL};
         size_t byte = cui_base_input_visual_hit_test(&geometry, text, x, y);
@@ -1286,7 +1288,10 @@ size_t cui_base_input_hit_test(void *user, cui_str text, float x, float y) {
         if (byte != SIZE_MAX)
             return byte;
     }
-    return cui_base_input_measured_hit_test(user, text, x, y);
+    return cui_base_input_measured_hit_test_styled(hit, text, x, style);
+}
+size_t cui_base_input_hit_test(void *user, cui_str text, float x, float y) {
+    return cui_base_input_hit_test_styled(user, text, x, y, (cui_text_style){0});
 }
 size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *hit, cui_str text, float x,
                                                cui_text_style style) {

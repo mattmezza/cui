@@ -117,9 +117,62 @@ read-only/error state, and loading action status.
 `cui_base_input_group` owns all input reduction and action behavior without theme
 painting. Link core, base, edit, and form-base for this API. A custom renderer
 supplies addon/root/input bounds and can retain its own input viewport rectangle.
-The styled group uses ordinary Input's paint-only path and measured scalar hit
-mapping, with no duplicate editor reducer. Its additional implementation link is
+The styled group uses Input's paint code and the same font for its shaped or
+measured hit tests. It reduces the editor once. Its additional implementation link is
 components/theme, already required by styled Input.
+
+### Share typography across the field and addons
+
+A Styled single-line group uses `cui_set_text_defaults_v2` on its containing
+box. The field and built-in addon labels share the face, weight and line
+height. The default Medium group takes the scoped font size. Explicit group
+font size and other component sizes take precedence. The row grows with a
+taller line. Inferred addon widths use the same font and contract on narrow
+rows to leave room for the editor. Explicit addon widths must fit the row's
+budget. Custom addon renderers can read the same box defaults.
+
+Scoped foreground colors the enabled value and ordinary action labels.
+Passive affixes, placeholders and primary or danger actions keep their
+theme colors. Pointer hit testing, selection, masked text and the IME anchor
+use the resolved font.
+
+<!-- input-group-typography-example-begin -->
+```c
+#include <cui/cui_form.h>
+
+cui_input_group_result draw_address(cui_context *ui, const cui_theme *theme,
+                                    cui_id group, cui_id field, cui_id prefix,
+                                    cui_id suffix, cui_id action, cui_edit *edit,
+                                    cui_input_group_state *state, uint32_t family,
+                                    float width) {
+    const cui_input_group_addon addons[] = {
+        {.id = prefix, .label = {"https://", 8}},
+        {.id = suffix, .label = {".example.com", 12},
+         .alignment = CUI_INPUT_GROUP_INLINE_END},
+        {.id = action, .label = {"Open", 4},
+         .alignment = CUI_INPUT_GROUP_INLINE_END, .kind = CUI_INPUT_GROUP_BUTTON,
+         .variant = CUI_INPUT_GROUP_PRIMARY}
+    };
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    bool styled = cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+        .font_size = 20, .line_height = 30,
+        .style = {.family = family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}
+    });
+    cui_input_group_result result = {.error = CUI_FORM_INVALID};
+    if (styled)
+        result = cui_input_group(ui, group, field, theme, edit, state, addons, 3,
+                                 (cui_input_group_options){.width = width,
+                                     .name = {"Workspace address", 17}});
+    cui_end_box(ui);
+    return result;
+}
+```
+<!-- input-group-typography-example-end -->
+
+Choose **Shared typography** in the gallery. In retained UIs, the existing
+Row and Column text defaults supply size and foreground.
 
 The group inherits the currently implemented Input/Editor slice. Multiline
 editors compose with block addons, but sophisticated Textarea row auto-growth,

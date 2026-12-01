@@ -12,7 +12,9 @@ cui_input_event_result cui_base_input_events_until(cui_context *, cui_id, cui_st
                                                    cui_component_text_handler,
                                                    const size_t *end_index);
 
-/* Styled Input uses the same measured fallback with its effective font. */
+/* Styled fields reuse the legacy hit geometry with an effective font. */
+size_t cui_base_input_hit_test_styled(cui_input_hit_geometry *, cui_str, float x, float y,
+                                      cui_text_style);
 size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str, float x,
                                                cui_text_style);
 #endif

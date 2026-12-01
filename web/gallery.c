@@ -3441,6 +3441,7 @@ static cui_surface_state dialog_surface, alert_dialog_surface, sheet_surface, po
     nested_surface;
 static cui_dialog_layout_v1 dialog_layout, alert_dialog_layout, nested_dialog_layout;
 static int surface_variant, sheet_appearance, alert_attempts, dialog_backdrop;
+static bool dialog_large_type;
 static bool sheet_inset, sheet_custom_header;
 static cui_sheet_input_v1 sheet_input_option, sheet_input;
 static bool sheet_project_ids;
@@ -3575,6 +3576,24 @@ static cui_dialog_refinement_v2 gallery_dialog_refinement(void) {
                  .version = CUI_DIALOG_REFINEMENT_VERSION_2},
         .fields = dialog_backdrop ? CUI_DIALOG_BACKDROP_COLOR_V2 : 0,
         .backdrop = dialog_backdrop == 1 ? (cui_color){16, 27, 46, 120} : (cui_color){0}};
+}
+static void gallery_dialog_compose(cui_context *context, const cui_theme *theme,
+                                   cui_dialog_layout_v1 *layout, cui_surface_options options,
+                                   const cui_dialog_sizing_v1 *sizing,
+                                   const cui_dialog_composition_v1 *composition) {
+    if (dialog_large_type) {
+        cui_begin_box(context, 0, (cui_box){0});
+        (void)cui_set_text_defaults_v2(
+            context,
+            (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
+                                             CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                   .style = {.family = 2},
+                                   .font_size = 21,
+                                   .line_height = 29});
+    }
+    (void)cui_dialog_compose_v1(context, theme, layout, options, sizing, composition);
+    if (dialog_large_type)
+        cui_end_box(context);
 }
 static void gallery_nested_dialog_body(cui_context *context, const cui_dialog_frame *frame,
                                        void *user) {
@@ -8618,7 +8637,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                           [CUI_DIALOG_BODY] = {gallery_dialog_body, &frame},
                           [CUI_DIALOG_FOOTER] = {gallery_dialog_footer, &frame}},
                 .refinement = &refinement.base};
-            (void)cui_dialog_compose_v1(ui, &t, &dialog_layout, options, &sizing, &composition);
+            gallery_dialog_compose(ui, &t, &dialog_layout, options, &sizing, &composition);
         }
         break;
     }
@@ -8647,8 +8666,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 .description = cui_string(description),
                 .slots = {[CUI_DIALOG_FOOTER] = {gallery_alert_footer, &frame}},
                 .refinement = &refinement.base};
-            (void)cui_dialog_compose_v1(ui, &t, &alert_dialog_layout, options, &sizing,
-                                        &composition);
+            gallery_dialog_compose(ui, &t, &alert_dialog_layout, options, &sizing, &composition);
         }
         break;
     }
@@ -10570,7 +10588,8 @@ void gallery_popover_options(int mode, int anchor, int custom_offset, float offs
         cui_surface_close(ui, &dialog_surface, CUI_SURFACE_CANCELLED);
     popover_modal = next_modal;
 }
-void gallery_dialog_options(int long_body, int backdrop) {
+void gallery_dialog_options(int long_body, int backdrop, int large_type) {
+    dialog_large_type = large_type != 0;
     dialog_long_body = long_body != 0;
     dialog_backdrop = backdrop == 1 || backdrop == 2 ? backdrop : 0;
 }

@@ -48,6 +48,7 @@ typedef struct {
     cui_dialog_slot_style_v1 slots[CUI_DIALOG_SLOT_COUNT];
     cui_scrollbar_style scrollbar;
     cui_color thumb, track, backdrop;
+    cui_text_defaults_v2 typography;
 } cui_dialog_resolved;
 struct cui_dialog_close_evidence;
 struct cui_dialog_close_observer;
@@ -67,7 +68,8 @@ cui_dialog_compose_resolved(cui_context *, cui_dialog_layout_v1 *, cui_surface_o
                             const cui_dialog_sizing_v1 *, const cui_dialog_composition_v1 *,
                             const cui_dialog_resolved *, cui_dialog_close_emitter, const void *,
                             const struct cui_dialog_close_observer *);
-bool cui_dialog_resolve(const cui_theme *, const cui_dialog_refinement_v1 *, cui_dialog_resolved *);
+bool cui_dialog_resolve(cui_context *, const cui_theme *, const cui_dialog_refinement_v1 *,
+                        cui_dialog_resolved *);
 bool cui_dialog_action_reduce(cui_context *, const cui_dialog_frame *, cui_dialog_action_kind,
                               const struct cui_dialog_close_evidence *);
 #endif
@@ -298,7 +300,7 @@ cui_dialog_submit_result cui_dialog_compose_observed(cui_context *ui, const cui_
         return (cui_dialog_submit_result){0};
     }
     cui_dialog_resolved r;
-    if (!cui_dialog_resolve(t, c->refinement, &r))
+    if (!cui_dialog_resolve(ui, t, c->refinement, &r))
         return (cui_dialog_submit_result){0};
     return cui_dialog_compose_resolved(ui, l, o, z, c, &r, cui_dialog_styled_close, t, observer);
 }

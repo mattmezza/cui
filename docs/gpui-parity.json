@@ -206,6 +206,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scoped title and description with current modal sizing",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dialog_composition_contracts.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/web/test_site_extensions.py"
+          ],
+          "scope": "Base, Styled and retained C use enclosing box typography for fallback copy. Slot overrides and close clearance are preserved while AUTO height and the Footer follow the current wrapped copy."
+        },
+        {
           "name": "ancestor-owned retained surface teardown",
           "status": "tested",
           "evidence": [
@@ -8483,6 +8493,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scoped title and description with current modal sizing",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dialog_composition_contracts.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/web/test_site_extensions.py"
+          ],
+          "scope": "Base, Styled and retained C use enclosing box typography for fallback copy. Slot overrides and close clearance are preserved while AUTO height and the Footer follow the current wrapped copy."
+        },
         {
           "name": "ancestor-owned retained surface teardown",
           "status": "tested",

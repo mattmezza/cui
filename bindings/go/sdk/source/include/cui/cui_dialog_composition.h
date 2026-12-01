@@ -110,6 +110,9 @@ bool cui_dialog_sizing_default_v1(cui_surface_options, cui_dialog_sizing_v1 *out
  * once, in enum order; text measurement may repeat. Header never suppresses
  * Title/Description. Absent Content/Body are OMIT; present+NULL is empty FLEX1.
  * Title/Description absent callbacks render explicit strings when nonempty.
+ * Their text uses the enclosing box's typography and wraps at current Panel
+ * width. Explicit slot font size and foreground override box defaults.
+ * Built-in text reserves trailing clearance when the Close button is shown.
  * present and omit must not overlap. omit suppresses string fallbacks too.
  * Descriptors/styles are borrowed for this call, callbacks may emit arbitrary
  * balanced children. Manual wrappers cannot cross callbacks. Child text/pixels

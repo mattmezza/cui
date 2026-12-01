@@ -24,6 +24,7 @@ struct dialog_fixture {
     cui_surface_options options;
     cui_dialog_close_evidence close_evidence;
     cui_theme theme;
+    cui_text_defaults_v2 typography;
     cui_font *font;
     const char *title_text;
     const char *slot_text[CUI_DIALOG_SLOT_COUNT];

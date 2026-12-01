@@ -154,7 +154,7 @@ cui_dialog_submit_result cui_dialog_compose_observed(cui_context *ui, const cui_
         return (cui_dialog_submit_result){0};
     }
     cui_dialog_resolved r;
-    if (!cui_dialog_resolve(t, c->refinement, &r))
+    if (!cui_dialog_resolve(ui, t, c->refinement, &r))
         return (cui_dialog_submit_result){0};
     return cui_dialog_compose_resolved(ui, l, o, z, c, &r, cui_dialog_styled_close, t, observer);
 }

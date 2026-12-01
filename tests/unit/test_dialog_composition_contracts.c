@@ -152,7 +152,78 @@ static void backdrop_styles(bool styled) {
     assert(!f.surface.overlay.open && f.closes == 1 && f.closed_reason == CUI_SURFACE_CANCELLED);
     dialog_fixture_destroy(&f);
 }
+static void scoped_modal_copy(bool styled) {
+    dialog_fixture f;
+    dialog_fixture_init(&f, styled, NULL);
+    f.sizing.mode = CUI_SCROLL_BODY_AUTO;
+    f.sizing.requested_height = 0;
+    f.sizing.width = 400;
+    f.composition.name = cui_string("Workspace options");
+    f.composition.description = cui_string("Saved draft.");
+    f.composition.omit = 0;
+    f.composition.present = 1u << CUI_DIALOG_FOOTER;
+    f.action_footer = true;
+    const cui_color ink = {28, 77, 120, 255}, detail = {31, 32, 40, 255};
+    f.typography = (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .style = {.family = 9, .weight = CUI_TEXT_WEIGHT_MEDIUM, .italic = true},
+        .font_size = 20,
+        .line_height = 28,
+        .color = ink};
+    f.refinement.slots[CUI_DIALOG_DESCRIPTION] = (cui_dialog_slot_style_v1){
+        .fields = CUI_DIALOG_STYLE_FOREGROUND | CUI_DIALOG_STYLE_FONT_SIZE,
+        .foreground = detail,
+        .font_size = 17};
+    float panel_height = 0, footer_offset = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        f.width = pass ? 280 : 400;
+        f.options.hide_close = pass == 2;
+        const cui_draw_list draw = dialog_fixture_frame(&f);
+        const cui_semantic *close = dialog_semantic(&f, cui_surface_part_id(50, 1));
+        assert((close != NULL) == !f.options.hide_close);
+        const cui_rect panel = f.layout.completed[0];
+        const cui_rect footer = f.layout.completed[7];
+        const cui_semantic *action = dialog_semantic(&f, 101);
+        assert(total(&f) == 1 && f.calls[CUI_DIALOG_FOOTER] == 1 && action);
+        assert(action->bounds.y >= footer.y &&
+               action->bounds.y + action->bounds.h <= panel.y + panel.h + .01f);
+        dialog_equal(f.layout.completed[2].h, pass == 1 ? 56 : 28, "current title height");
+        dialog_equal(f.layout.completed[3].h, 28, "styled description line height");
+        unsigned title_lines = 0, detail_lines = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *line = &draw.commands[i];
+            if (line->type != CUI_DRAW_TEXT || line->text_style.family != 9)
+                continue;
+            const bool description =
+                line->text.length == 12 && !memcmp(line->text.data, "Saved draft.", 12);
+            const cui_color color = description ? detail : ink;
+            assert(!memcmp(&line->color, &color, sizeof color));
+            assert(line->text_style.italic && line->font_size == (description ? 17 : 20));
+            assert(line->text_style.weight ==
+                   (description ? CUI_TEXT_WEIGHT_MEDIUM : CUI_TEXT_WEIGHT_SEMIBOLD));
+            if (close)
+                assert(line->bounds.x + line->bounds.w <= close->bounds.x - 7.9f);
+            if (description)
+                detail_lines++;
+            else
+                title_lines++;
+        }
+        assert(title_lines == (pass == 1 ? 2u : 1u) && detail_lines == 1);
+        if (!pass) {
+            panel_height = panel.h;
+            footer_offset = footer.y - panel.y;
+        } else {
+            const float growth = pass == 1 ? 28 : 0;
+            dialog_equal(panel.h, panel_height + growth, "current panel height");
+            dialog_equal(footer.y - panel.y, footer_offset + growth, "current Footer position");
+        }
+    }
+    dialog_fixture_destroy(&f);
+}
 int main(void) {
+    scoped_modal_copy(false);
+    scoped_modal_copy(true);
     backdrop_styles(false);
     backdrop_styles(true);
     no_input_phases(false);

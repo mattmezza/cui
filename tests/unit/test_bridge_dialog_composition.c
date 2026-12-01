@@ -723,6 +723,52 @@ static void expect_title_style(cui_color color, float size) {
     assert(false);
 }
 
+static void test_modal_typography(cui_bridge_kind kind) {
+    cui_bridge_app *app = create_app(0);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node dialog = make_node(app, root, kind, "Preferences");
+    assert(cui_bridge_set_detail_text(app, dialog, "Saved draft.") == CUI_BRIDGE_OK);
+    const cui_bridge_dialog_config_v1 config = {.width = 380};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+        .family = 7,
+        .font_size = 22,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .color_rgba = 0x345678ff};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    set_open(app, dialog, true);
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        unsigned count = 0;
+        for (size_t i = 0; i < submitted.count; ++i) {
+            const cui_draw_command *d = &submitted.commands[i];
+            if (d->type != CUI_DRAW_TEXT)
+                continue;
+            const bool title = d->text.length == 11 && !memcmp(d->text.data, "Preferences", 11);
+            const bool description =
+                d->text.length == 12 && !memcmp(d->text.data, "Saved draft.", 12);
+            if (!title && !description)
+                continue;
+            count++;
+            const cui_text_weight regular =
+                title ? CUI_TEXT_WEIGHT_SEMIBOLD : CUI_TEXT_WEIGHT_NORMAL;
+            const cui_color color = pass ? app->theme.text : (cui_color){0x34, 0x56, 0x78, 0xff};
+            assert(d->text_style.family == (pass ? 0 : 7));
+            assert(d->text_style.weight == (pass ? regular : CUI_TEXT_WEIGHT_BOLD));
+            assert(d->font_size == (pass ? app->theme.font_size : 22));
+            assert(!memcmp(&d->color, &color, sizeof color));
+        }
+        assert(count == 2);
+        expect_empty(app);
+        assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+        step(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static bool has_modal_backdrop(cui_color color) {
     for (size_t i = 0; i < submitted.count; ++i) {
         const cui_draw_command *cmd = &submitted.commands[i];
@@ -1946,6 +1992,8 @@ static void test_parent_close_retires_nested_surface(cui_bridge_kind parent_kind
 }
 
 int main(void) {
+    test_modal_typography(CUI_BRIDGE_DIALOG);
+    test_modal_typography(CUI_BRIDGE_ALERT_DIALOG);
     test_press_in_portaled_popover(false);
     test_press_in_portaled_popover(true);
     test_sheet_focus_reveal();

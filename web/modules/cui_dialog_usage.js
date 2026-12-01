@@ -1,10 +1,17 @@
 /* SPDX-License-Identifier: MIT */
-export function dialogUsage(alert, backdrop=0) {
+export function dialogUsage(alert, backdrop=0, largeType=false) {
  const surfaceKind=alert?'CUI_SURFACE_ALERT':'CUI_SURFACE_DIALOG';
  const action=alert?'Delete':'Save changes';
  const variant=alert?'CUI_BUTTON_DANGER':'CUI_BUTTON_PRIMARY';
  const styleFields=backdrop?'CUI_DIALOG_BACKDROP_COLOR_V2':'0';
  const color=backdrop===1?'{16, 27, 46, 120}':'{0}';
+ const type=largeType?`    cui_begin_box(ui, 0, (cui_box){0});
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = reading_family}, .font_size = 21, .line_height = 29
+    });
+`:'';
  return `#include "cui/cui_dialog_composition_styled.h"
 
 typedef struct {
@@ -28,7 +35,7 @@ static void workspace_footer(cui_context *ui, const cui_dialog_frame *frame, voi
 
 /* Call during frame submission. Read the outcome from dialog->surface. */
 void workspace_dialog_draw(cui_context *ui, workspace_dialog *dialog, cui_theme *theme,
-                           cui_rect viewport) {
+                           cui_rect viewport${largeType?', uint32_t reading_family':''}) {
     cui_id trigger = cui_id_from(ui, "open-workspace-dialog");
     if (cui_button(ui, trigger, theme, cui_string("${alert?'Delete workspace':'Edit preferences'}"), false))
         (void)cui_dialog_open_v1(ui, &dialog->layout, trigger);
@@ -51,6 +58,6 @@ void workspace_dialog_draw(cui_context *ui, workspace_dialog *dialog, cui_theme 
         .slots = {[CUI_DIALOG_FOOTER] = {workspace_footer, theme}},
         .refinement = &style.base,
     };
-    (void)cui_dialog_compose_v1(ui, theme, &dialog->layout, options, &size, &content);
+${type}    (void)cui_dialog_compose_v1(ui, theme, &dialog->layout, options, &size, &content);${largeType?'\n    cui_end_box(ui);':''}
 }`;
 }

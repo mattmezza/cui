@@ -259,6 +259,13 @@ dialogBackdrop.append(new Option('Default backdrop','0'),new Option('Tinted back
  new Option('Clear backdrop','2'));
 dialogBackdrop.addEventListener('change',requestFrame);
 dialogBodyControl.after(dialogBackdrop);
+const dialogTypeControl=document.createElement('label');
+dialogTypeControl.hidden=true;
+const dialogLargeType=document.createElement('input');
+dialogLargeType.id='dialog-large-type';dialogLargeType.type='checkbox';
+dialogLargeType.addEventListener('change',requestFrame);
+dialogTypeControl.append(dialogLargeType,' Larger type');
+dialogBackdrop.after(dialogTypeControl);
 const sheetAppearance=document.createElement('select');
 sheetAppearance.id='sheet-appearance';sheetAppearance.hidden=true;
 sheetAppearance.setAttribute('aria-label','Sheet appearance');
@@ -1814,8 +1821,8 @@ function render(){
  wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),inputMode,Number(customSheetHeader));
  if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,inputMode,customSheetHeader);
  const backdrop=Number(dialogBackdrop.value);
- wasm.gallery_dialog_options(Number(dialogLongBody.checked),backdrop);
- if(!dialogBackdrop.hidden)$('snippet').textContent=dialogUsage(selected.name==='AlertDialog',backdrop);
+ wasm.gallery_dialog_options(Number(dialogLongBody.checked),backdrop,Number(dialogLargeType.checked));
+ if(!dialogBackdrop.hidden)$('snippet').textContent=dialogUsage(selected.name==='AlertDialog',backdrop,dialogLargeType.checked);
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
   if(input.id!=='popover-mode')input.disabled=$('popover-mode').value==='2'||($('popover-mode').value==='0'&&!['popover-trigger','popover-appearance','popover-dismissal'].includes(input.id));
@@ -2462,6 +2469,7 @@ function selectComponent(){
  sheetHeader.hidden=selected.name!=='Sheet';sheetHeader.value='0';
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
  dialogBackdrop.hidden=!['Dialog','AlertDialog'].includes(selected.name);dialogBackdrop.value='0';
+ dialogTypeControl.hidden=dialogBackdrop.hidden;dialogLargeType.checked=false;
  popoverControls.hidden=selected.name!=='Popover';
  for(const [id,value] of [['mode','0'],['trigger','0'],['anchor','0'],['offset','8'],['rem','16'],['opacity','1']])$('popover-'+id).value=value;
  for(const id of ['custom-offset','edge','inert','modal'])$('popover-'+id).checked=false;

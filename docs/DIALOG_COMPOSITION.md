@@ -115,6 +115,38 @@ invalid active floats fail validation. Base starts with neutral styles; Styled
 resolves theme values before explicit refinements. Supply the same theme to
 Styled compose and Styled actions.
 
+### Share typography with a composed dialog
+
+Set typography on the containing box before calling Base or Styled compose.
+The built-in Title and Description use the scoped face, size, line height and
+ordinary foreground. Title keeps at least semibold weight. An active
+slot font-size or foreground refinement takes precedence for that slot.
+The resolved size and foreground are available to callbacks through
+`cui_dialog_slot_style_v1_get`. Custom slots own their text rendering and
+control placement.
+
+```c
+cui_begin_box(ui, typography_scope, (cui_box){0});
+(void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
+              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = reading_family}, .font_size = 21, .line_height = 29
+});
+(void)cui_dialog_compose_v1(ui, theme, layout, options, &sizing, &composition);
+cui_end_box(ui);
+```
+
+AUTO height and Footer position reflect those wrapped lines in the same
+frame. Both fallback slots reserve trailing space when Close is shown, so
+their text clears the icon. Authored Header and Title content must leave its
+own room for Close. AlertDialog hides this control by default.
+
+In retained C, set `cui_bridge_set_text_defaults_v2` on an ancestor Row or
+Column of the composed modal. Use a font family registered with the host.
+The Dialog and AlertDialog gallery previews offer **Larger type** and
+copyable C examples.
+[Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
+
 ### Set the modal backdrop
 
 Dialog and AlertDialog share the backdrop style. Set

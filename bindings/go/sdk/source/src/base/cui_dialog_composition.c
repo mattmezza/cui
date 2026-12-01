@@ -20,6 +20,7 @@ _Static_assert(sizeof(cui_dialog_composition_v1) == 84, "dialog composition ILP3
 _Static_assert(sizeof(cui_dialog_layout_v1) == 200, "dialog layout ILP32 ABI");
 #endif
 enum { CUI_DIALOG_BUSY = 1u, CUI_DIALOG_PREVIOUS_BODY = 2u };
+enum { CUI_DIALOG_CLOSE_SIZE = 24, CUI_DIALOG_CLOSE_INSET = 8 };
 static bool cui_dialog_fail(cui_context *ui) {
     if (ui)
         cui_report_diagnostic(ui, &(cui_diagnostic){.error = CUI_ERROR_INVALID_ACTION});
@@ -142,7 +143,7 @@ static bool cui_dialog_sizing_valid(const cui_dialog_sizing_v1 *s, uint32_t pres
             cui_dialog_region_valid(s->content_sizing)) &&
            (!(present & (1u << CUI_DIALOG_BODY)) || cui_dialog_region_valid(s->body_sizing));
 }
-bool cui_dialog_resolve(const cui_theme *t, const cui_dialog_refinement_v1 *r,
+bool cui_dialog_resolve(cui_context *ui, const cui_theme *t, const cui_dialog_refinement_v1 *r,
                         cui_dialog_resolved *out) {
     if (!out)
         return false;
@@ -150,7 +151,8 @@ bool cui_dialog_resolve(const cui_theme *t, const cui_dialog_refinement_v1 *r,
                              .scrollbar = {.visibility = CUI_SCROLLBAR_VISIBLE},
                              .thumb = {100, 100, 100, 255},
                              .track = {200, 200, 200, 255},
-                             .backdrop = {0, 0, 0, 100}};
+                             .backdrop = {0, 0, 0, 100},
+                             .typography = cui_get_text_defaults_v2(ui)};
     if (t) {
         v.panel.background = t->surface;
         v.panel.border = t->border;
@@ -162,11 +164,14 @@ bool cui_dialog_resolve(const cui_theme *t, const cui_dialog_refinement_v1 *r,
         v.thumb = t->muted;
         v.track = t->border;
     }
+    const cui_text_defaults_v2 type = v.typography;
+    const cui_color foreground = (type.fields & CUI_TEXT_DEFAULT_COLOR) ? type.color
+                                 : t                                    ? t->text
+                                                                        : (cui_color){0, 0, 0, 255};
+    const float font_size = type.font_size > 0 ? type.font_size : t ? t->font_size : 14;
     for (unsigned i = 0; i < CUI_DIALOG_SLOT_COUNT; ++i) {
         v.slots[i] =
-            (cui_dialog_slot_style_v1){.foreground = t ? t->text : (cui_color){0, 0, 0, 255},
-                                       .font_size = t ? t->font_size : 14,
-                                       .gap = 8};
+            (cui_dialog_slot_style_v1){.foreground = foreground, .font_size = font_size, .gap = 8};
         if (i == CUI_DIALOG_CONTENT)
             v.slots[i].gap = 16;
         if (i == CUI_DIALOG_FOOTER)
@@ -308,11 +313,14 @@ static void cui_dialog_callback(cui_dialog_frame *f, unsigned kind,
     } else if (kind == CUI_DIALOG_TITLE || kind == CUI_DIALOG_DESCRIPTION) {
         cui_dialog_slot_style_v1 s = f->resolved->slots[kind];
         cui_str text = kind == CUI_DIALOG_TITLE ? c->name : c->description;
-        (void)cui_text_paragraph_colored(
-            f->ui, text, s.font_size, s.foreground, s.font_size * 1.25f,
-            (cui_text_style){.weight = kind == CUI_DIALOG_TITLE ? CUI_TEXT_WEIGHT_SEMIBOLD
-                                                                : CUI_TEXT_WEIGHT_NORMAL},
-            true, NULL, 0);
+        const cui_text_defaults_v2 type = f->resolved->typography;
+        cui_text_style face = type.style;
+        if (kind == CUI_DIALOG_TITLE && face.weight < CUI_TEXT_WEIGHT_SEMIBOLD)
+            face.weight = CUI_TEXT_WEIGHT_SEMIBOLD;
+        float line_height =
+            (type.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) ? type.line_height : s.font_size * 1.25f;
+        (void)cui_text_paragraph_colored(f->ui, text, s.font_size, s.foreground, line_height, face,
+                                         true, NULL, 0);
     }
     if (f->wrappers) {
         cui_dialog_fail(f->ui);
@@ -538,6 +546,7 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
     cui_track_bounds(ui, cui_dialog_part(&f, 14), &l->completed[9]);
     unsigned count = 0;
     const unsigned parts[] = {9, 4, 10, 11};
+    const bool show_close = !o.hide_close && (s->kind != CUI_SURFACE_ALERT || o.show_alert_close);
     bool content = false;
     for (unsigned kind = 0; kind < CUI_DIALOG_BODY && s->overlay.open; ++kind) {
         bool present =
@@ -549,8 +558,13 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
             continue;
         }
         cui_dialog_gap(&f, &count, kind);
-        cui_begin_box(ui, cui_dialog_part(&f, parts[kind]),
-                      cui_dialog_slot_box(&f, kind, r->panel.padding));
+        cui_box box = cui_dialog_slot_box(&f, kind, r->panel.padding);
+        if (show_close && !(c->present & (1u << kind)) &&
+            (kind == CUI_DIALOG_TITLE || kind == CUI_DIALOG_DESCRIPTION)) {
+            box.padding_edges.right =
+                fmaxf(box.padding_edges.right, CUI_DIALOG_CLOSE_SIZE + 2 * CUI_DIALOG_CLOSE_INSET);
+        }
+        cui_begin_box(ui, cui_dialog_part(&f, parts[kind]), box);
         cui_track_bounds(ui, cui_dialog_part(&f, parts[kind]), &l->completed[1 + kind]);
         if (kind == CUI_DIALOG_TITLE)
             cui_interact(ui, cui_dialog_part(&f, 4), CUI_ROLE_LABEL, c->name, false, false, 0);
@@ -617,9 +631,11 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
         cui_dialog_callback(&f, CUI_DIALOG_FOOTER, c);
         cui_end_box(ui);
     }
-    if (s->overlay.open && !o.hide_close && (s->kind != CUI_SURFACE_ALERT || o.show_alert_close)) {
-        cui_begin_absolute_box(ui, cui_dialog_part(&f, 19), (cui_box){0},
-                               (cui_rect){fmaxf(0, width - 32), 8, 24, 24});
+    if (s->overlay.open && show_close) {
+        cui_begin_absolute_box(
+            ui, cui_dialog_part(&f, 19), (cui_box){0},
+            (cui_rect){fmaxf(0, width - CUI_DIALOG_CLOSE_SIZE - CUI_DIALOG_CLOSE_INSET),
+                       CUI_DIALOG_CLOSE_INSET, CUI_DIALOG_CLOSE_SIZE, CUI_DIALOG_CLOSE_SIZE});
         f.active = true;
         (close ? close : cui_dialog_default_close)(ui, &f, close_user);
         f.active = false;
@@ -689,7 +705,7 @@ cui_dialog_submit_result cui_base_dialog_compose_v1(cui_context *ui, cui_dialog_
         return (cui_dialog_submit_result){0};
     }
     cui_dialog_resolved r;
-    if (!cui_dialog_resolve(NULL, c->refinement, &r))
+    if (!cui_dialog_resolve(ui, NULL, c->refinement, &r))
         return (cui_dialog_submit_result){0};
     return cui_dialog_compose_resolved(ui, l, o, z, c, &r, NULL, NULL, NULL);
 }

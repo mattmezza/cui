@@ -136,6 +136,11 @@ Bubble sizing measures the same face that paints, and metadata and filled
 bubbles retain their semantic colors.
 [Conversation example](MESSAGE.md#share-typography-across-a-conversation)
 
+Composed Dialog and AlertDialog use this scope for their built-in Title and
+Description. Explicit slot size and foreground take precedence. AUTO
+layout updates before placement when the copy wraps.
+[Composed dialog typography](DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog)
+
 [Letter spacing](LETTER_SPACING.md) · [Gradient text](TEXT_GRADIENT.md)
 
 The Theme gallery's regular typography sample uses this scope on a Label.

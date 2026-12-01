@@ -75,10 +75,73 @@ def text_view_link_events(page):
         page.locator(f'#accessible [role="status"][aria-label="{name}"]').wait_for(state='attached')
 
 
+def dialog_typography(page):
+    measure = '''({title, footer, width}) => {
+        if (width) {
+            document.querySelector('canvas').style.width = width;
+            cuiGallery.render();
+        }
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        const decode = (pointer, size) => decoder.decode(new Uint8Array(e.memory.buffer, pointer, size));
+        function bounds(name, role) {
+            for (let i = 0; i < e.gallery_semantic_count(); ++i)
+                if (e.gallery_semantic(i, 0) === role &&
+                    decode(e.gallery_semantic_name(i), e.gallery_semantic_length(i)) === name)
+                    return Array.from({length: 4}, (_, n) => e.gallery_semantic(i, n + 1));
+            return null;
+        }
+        const titleBox = bounds(title, 7), close = bounds('Close', 1);
+        const action = bounds(footer, 1), lines = [];
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            if (e.gallery_command(i, 0) !== 2) continue;
+            const x = e.gallery_command(i, 1), y = e.gallery_command(i, 2);
+            if (!titleBox || y < titleBox[1] - .5 || y >= titleBox[1] + titleBox[3]) continue;
+            lines.push({text: decode(e.gallery_command_text(i), e.gallery_command_length(i)).trim(),
+                        family: e.gallery_command_family(i), size: e.gallery_command(i, 11),
+                        right: x + e.gallery_command(i, 3)});
+        }
+        return {titleBox, close, action, lines};
+    }'''
+    canvas = page.locator('canvas')
+    for story, trigger, title, footer in [
+        ('Dialog', 'Edit preferences', 'Notification preferences', 'Save changes'),
+        ('AlertDialog', 'Delete workspace', 'Delete workspace?', 'Keep workspace'),
+    ]:
+        page.evaluate('(story) => location.hash = story', story)
+        page.wait_for_function('(story) => cuiGallery.renderedComponent === story', arg=story)
+        page.locator('#dialog-large-type').check()
+        page.locator('#snippet').filter(has_text='cui_set_text_defaults_v2').wait_for(state='attached')
+        page.locator('#accessible').get_by_role('button', name=trigger, exact=True).evaluate('(node) => node.click()')
+        page.wait_for_function('cuiGallery.exports.gallery_modal() === 1')
+        args = {'title': title, 'footer': footer}
+        try:
+            wide = page.evaluate(measure, args)
+            resized = page.evaluate(measure, {**args, 'width': '280px' if story == 'Dialog' else '340px'})
+            for sample in (wide, resized):
+                assert ' '.join(line['text'] for line in sample['lines']) == title, sample
+                assert all(line['family'] == 2 and line['size'] == 21 for line in sample['lines']), sample
+                box = sample['titleBox']
+                assert sample['action'][1] >= box[1] + box[3], sample
+                if sample['close']:
+                    assert all(line['right'] <= sample['close'][0] - 7.8 for line in sample['lines']), sample
+            if story == 'Dialog':
+                assert wide['close'] and resized['close'], resized
+                assert len(resized['lines']) > len(wide['lines']), resized
+            else:
+                assert wide['close'] is None and resized['close'] is None, resized
+            name = 'Close' if story == 'Dialog' else footer
+            page.locator('#accessible').get_by_role('button', name=name, exact=True).evaluate('(node) => node.click()')
+            page.wait_for_function('cuiGallery.exports.gallery_modal() === 0')
+        finally:
+            canvas.evaluate('(canvas) => {canvas.style.width=""; cuiGallery.render()}')
+            page.locator('#dialog-large-type').uncheck()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--chromium')
     parser.add_argument('--text-view-only', action='store_true')
+    parser.add_argument('--dialog-only', action='store_true')
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
@@ -96,6 +159,11 @@ def main():
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/cui/')
             page.wait_for_function('window.cuiGallery?.catalog.components.length===78')
+            if args.dialog_only:
+                dialog_typography(page)
+                assert not errors, errors
+                print('PASS: composed Dialog and AlertDialog typography, resize and dismissal')
+                return
             if args.text_view_only:
                 text_view_typography(page)
                 text_view_link_events(page)
@@ -138,6 +206,7 @@ def main():
             change('effect-blur',0)
             change('effect-angle',90)
             assert page.evaluate('cuiGallery.exports.gallery_effect_pixel(0,0,0)')==12
+            dialog_typography(page)
             text_view_typography(page)
             text_view_link_events(page)
             change('motion-duration',.7)

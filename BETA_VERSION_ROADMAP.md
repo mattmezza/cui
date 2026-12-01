@@ -293,6 +293,13 @@ and the footer moves in the same frame. The WASM example verifies the larger
 serif style with the existing action footer.
 [Conversation example](docs/MESSAGE.md#share-typography-across-a-conversation)
 
+Composed Dialog and AlertDialog use scoped typography for fallback Title
+and Description in Base, Styled and retained C. Built-in copy clears the
+Close button. Headless C and the WASM gallery exercise wrapped text, current
+panel height and Footer position during resize. Authored slots control their
+own placements.
+[Composed dialog typography](docs/DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog)
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

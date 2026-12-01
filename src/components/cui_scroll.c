@@ -68,6 +68,37 @@ bool cui_scroll_private_begin_vertical_grow(cui_context *ui, cui_id id, const cu
                                             cui_scroll_state *s, cui_scroll_options o) {
     return cui_scrollable_begin_layout(ui, id, t, s, o, true);
 }
+static void cui_scrollbar_paint_boxes(cui_context *ui, cui_id bar, const cui_theme *t,
+                                      cui_scroll_options o, bool enabled, float opacity,
+                                      cui_box *track, cui_box *thumb) {
+    const cui_scrollbar_style *style = o.scrollbar_style;
+    *track = (cui_box){
+        .background = style && style->custom_track_color ? style->track_color : t->border,
+        .radius = style && isfinite(style->track_radius) ? fmaxf(0, style->track_radius) : 0,
+        .custom_opacity = true,
+        .opacity = opacity};
+    if (style && style->no_track)
+        track->background.a = 0;
+    *thumb = (cui_box){
+        .background = style && style->custom_thumb_color ? style->thumb_color
+                      : !enabled                         ? t->border
+                      : cui_focused(ui) == bar           ? t->focus
+                                                         : t->muted,
+        .radius = style && isfinite(style->thumb_radius) ? fmaxf(0, style->thumb_radius) : 0};
+}
+
+void cui_scroll_private_projected_vertical(cui_context *ui, cui_id owner, cui_id thumb_id,
+                                           const cui_theme *theme, cui_scroll_options options,
+                                           float opacity) {
+    cui_id bar = cui_scrollbar_id(owner, true);
+    cui_box track, thumb;
+    cui_scrollbar_paint_boxes(ui, bar, theme, options, !options.disabled, opacity, &track, &thumb);
+    cui_begin_absolute_box(ui, bar, track, (cui_rect){0, 0, 1, 1});
+    cui_begin_absolute_box(ui, thumb_id, thumb, (cui_rect){0, 0, 1, 1});
+    cui_end_box(ui);
+    cui_end_box(ui);
+}
+
 void cui_scrollbar(cui_context *ui, cui_id id, const cui_theme *t, const cui_scroll_state *s,
                    cui_scroll_geometry g, cui_scroll_options o, bool vertical) {
     if (!ui || !id || !t || !s)
@@ -89,35 +120,20 @@ void cui_scrollbar(cui_context *ui, cui_id id, const cui_theme *t, const cui_scr
     const cui_scrollbar_style *style = o.scrollbar_style;
     float opacity = cui_scrollbar_opacity(ui, id, bar_id, style, value,
                                           vertical ? s->dragging_y : s->dragging_x);
-    cui_color track = style && style->custom_track_color ? style->track_color : t->border;
-    cui_color fill = style && style->custom_thumb_color ? style->thumb_color
-                     : o.disabled || maximum <= 0       ? t->border
-                     : cui_focused(ui) == bar_id        ? t->focus
-                                                        : t->muted;
-    if (style && style->no_track)
-        track.a = 0;
-    cui_begin_box(ui, bar_id,
-                  (cui_box){.width = vertical ? bar : length,
-                            .height = vertical ? length : bar,
-                            .row = !vertical,
-                            .background = track,
-                            .radius = style && isfinite(style->track_radius)
-                                          ? fmaxf(0, style->track_radius)
-                                          : 0,
-                            .custom_opacity = true,
-                            .opacity = opacity});
+    cui_box track, fill;
+    cui_scrollbar_paint_boxes(ui, bar_id, t, o, !o.disabled && maximum > 0, opacity, &track, &fill);
+    track.width = vertical ? bar : length;
+    track.height = vertical ? length : bar;
+    track.row = !vertical;
+    cui_begin_box(ui, bar_id, track);
     if (start > 0) {
         cui_begin_box(ui, 0,
                       (cui_box){.width = vertical ? bar : start, .height = vertical ? start : bar});
         cui_end_box(ui);
     }
-    cui_begin_box(ui, 0,
-                  (cui_box){.width = thumb.w,
-                            .height = thumb.h,
-                            .background = fill,
-                            .radius = style && isfinite(style->thumb_radius)
-                                          ? fmaxf(0, style->thumb_radius)
-                                          : 0});
+    fill.width = thumb.w;
+    fill.height = thumb.h;
+    cui_begin_box(ui, 0, fill);
     cui_end_box(ui);
     cui_end_box(ui);
 }
@@ -156,7 +172,7 @@ void cui_scrollbar_overlay_paint(cui_context *ui, cui_id id, const cui_theme *th
     if (!cui_scroll_overlay_enabled(o))
         return;
     cui_scroll_state *state =
-        cui_resource_get(ui, id, UINT64_C(0x30914be927c650a8), sizeof(*state), NULL, NULL);
+        cui_resource_get(ui, id, CUI_SCROLL_OVERLAY_STATE, sizeof(*state), NULL, NULL);
     if (!state)
         return;
     float bar = fminf(cui_scroll_component_positive(o.bar_thickness, 10),

@@ -1537,6 +1537,13 @@ typedef float (*cui_width_height_fn)(cui_context *, float width, const void *pay
 /* Copy data for sharing between a private layout hook and a paint hook. */
 void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
 bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
+/* Resolve an already-submitted vertical overlay from a width/height measure.
+ * Track and thumb are floating children of the viewport and track respectively.
+ * Rectangles are relative to those parents. A zero-height track is omitted from
+ * the completed hit map and semantics. No input is processed during layout. */
+bool cui_core_project_vertical_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
+                                         cui_rect track, cui_rect thumb, float scroll,
+                                         float maximum, bool disabled);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -14616,7 +14623,7 @@ bool cui_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layout_v2 
 }
 
 /* SPDX-License-Identifier: MIT */
-/* Private leaf geometry for already registered Y clamps; no input dispatch. */
+/* Private vertical track geometry during layout; no input dispatch. */
 _Static_assert(sizeof(cui_scrollbar_track_layout_v1) == 48, "scrollbar track V1 ABI");
 _Static_assert(offsetof(cui_scrollbar_track_layout_v1, viewport) == 16, "track viewport offset");
 _Static_assert(offsetof(cui_scrollbar_track_layout_v1, bar) == 24, "track bar offset");
@@ -14632,6 +14639,57 @@ static cui_semantic *cui_core_sl_track_semantic(cui_context *ui, cui_id id) {
         }
     return found;
 }
+bool cui_core_project_vertical_scrollbar(cui_context *ui, cui_id track_id, cui_id thumb_id,
+                                         cui_rect track, cui_rect thumb, float scroll,
+                                         float maximum, bool disabled) {
+    if (!ui || !ui->resolving_layout || ui->measuring_depth != 1 || !isfinite(scroll) ||
+        !isfinite(maximum) || scroll < 0 || scroll > maximum)
+        return false;
+    size_t bar = cui_core_sl_node(ui, track_id), handle = cui_core_sl_node(ui, thumb_id);
+    Clay_LayoutElement *bar_box = cui_core_sl_element_node(ui, bar);
+    Clay_LayoutElement *thumb_box = cui_core_sl_element_node(ui, handle);
+    if (!bar_box || !thumb_box || ui->nodes[handle].parent != bar ||
+        ui->nodes[bar].parent >= ui->node_count)
+        return false;
+    Clay_LayoutElement *boxes[] = {bar_box, thumb_box};
+    size_t nodes[] = {bar, handle};
+    const cui_rect rectangles[] = {track, thumb};
+    for (size_t i = 0; i < 2; ++i) {
+        const Clay_LayoutElement *box = boxes[i];
+        const cui_rect r = rectangles[i];
+        if (!isfinite(r.x) || !isfinite(r.y) || !isfinite(r.w) || !isfinite(r.h) || r.x < 0 ||
+            r.y < 0 || r.w < 0 || r.h < 0 ||
+            box->config.floating.attachTo != CLAY_ATTACH_TO_PARENT ||
+            box->config.floating.clipTo != CLAY_CLIP_TO_ATTACHED_PARENT ||
+            box->config.floating.parentId != ui->nodes[ui->nodes[nodes[i]].parent].clay_id ||
+            box->config.layout.sizing.width.type != CLAY__SIZING_TYPE_FIXED ||
+            box->config.layout.sizing.height.type != CLAY__SIZING_TYPE_FIXED ||
+            ui->nodes[nodes[i]].prepaint != SIZE_MAX || box->children.length ||
+            box->floatingChildrenCount != (i == 0 ? 1 : 0))
+            return false;
+    }
+    cui_semantic *semantic = cui_core_sl_track_semantic(ui, track_id);
+    if (semantic && (semantic->role != CUI_ROLE_SCROLLBAR ||
+                     semantic->details.orientation != CUI_ORIENTATION_VERTICAL))
+        return false;
+    for (size_t i = 0; i < 2; ++i) {
+        Clay_LayoutElement *box = boxes[i];
+        const cui_rect r = rectangles[i];
+        box->config.layout.sizing.width.size.minMax.min = r.w;
+        box->config.layout.sizing.width.size.minMax.max = r.w;
+        box->dimensions.width = box->minDimensions.width = r.w;
+        cui_core_sl_fixed_height(box, r.h);
+        box->config.floating.offset = (Clay_Vector2){r.x, r.y};
+        ui->nodes[nodes[i]].scrollbar_hidden = track.h == 0;
+    }
+    if (semantic) {
+        semantic->disabled = disabled;
+        semantic->value = scroll;
+        semantic->details.maximum = maximum;
+    }
+    return true;
+}
+
 static bool cui_core_sl_track_topology(cui_context *ui, const cui_scrollbar_track_layout_v1 *r,
                                        bool staged) {
     size_t v = cui_core_sl_node(ui, r->viewport), b = cui_core_sl_node(ui, r->bar),

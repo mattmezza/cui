@@ -397,6 +397,52 @@ def check_textarea_details_layout(page):
     assert (wide['rows'], wide['height']) == (wide_again['rows'], wide_again['height']), samples
 
 
+def check_textarea_details_scrollbar(page):
+    page.locator('#textarea-layout').select_option('1')
+    samples = page.evaluate("""() => {
+        const canvas = document.querySelector('canvas');
+        const controls = ['textarea-rows', 'scrollbar-policy', 'scrollbar-width']
+            .map(id => document.getElementById(id));
+        const previousWidth = canvas.style.width;
+        const previousValues = controls.map(control => control.value);
+        const gallery = cuiGallery, e = gallery.exports;
+        const semantic = role => {
+            for (let i = 0; i < e.gallery_semantic_count(); ++i)
+                if (e.gallery_semantic(i, 0) === role)
+                    return [1, 2, 3, 4, 8, 13].map(field => e.gallery_semantic(i, field));
+            return null;
+        };
+        try {
+            ['1', '1', '6'].forEach((value, i) => { controls[i].value = value; });
+            return [550, 430, 550].map(width => {
+                canvas.style.width = width + 'px';
+                const before = gallery.frame;
+                gallery.render();
+                return {frames: gallery.frame - before, error: e.gallery_error(),
+                        field: semantic(6), bar: semantic(32), height: e.gallery_textarea_stats(5),
+                        aria: document.querySelector('#accessible [role=scrollbar]')
+                            ?.getAttribute('aria-valuemax')};
+            });
+        } finally {
+            canvas.style.width = previousWidth;
+            previousValues.forEach((value, i) => { controls[i].value = value; });
+            gallery.render();
+        }
+    }""")
+    page.locator('#textarea-layout').select_option('0')
+    for sample in samples:
+        assert sample['frames'] == 1 and not sample['error'], sample
+        assert sample['bar'], samples
+        x, y, width, height, value, maximum = sample['bar']
+        field_x, field_y, field_width, _, _, _ = sample['field']
+        assert width == 6 and height == sample['height'] and maximum > 0, sample
+        assert field_x < x and x + width < field_x + field_width and field_y < y, sample
+        assert 0 <= value <= maximum and float(sample['aria']) == maximum, sample
+    wide, narrow, wide_again = (sample['bar'] for sample in samples)
+    assert wide[0] - narrow[0] == 120 and wide[5] < narrow[5], samples
+    assert wide[0:4] == wide_again[0:4] and wide[5] == wide_again[5], samples
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -465,6 +511,7 @@ def main():
                     check_textarea_resize(page)
                     check_textarea_pointer_resize(page)
                     check_textarea_details_layout(page)
+                    check_textarea_details_scrollbar(page)
             check_input_group_typography(page)
             page.evaluate('location.hash="Input"')
             page.wait_for_function('cuiGallery.renderedComponent==="Input"')

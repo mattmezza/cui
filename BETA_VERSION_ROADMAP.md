@@ -238,8 +238,11 @@ the first frame at each width, including when the Details pane stacks.
 Retained C now applies the same reflow automatically to eligible growing
 Textareas. Headless C covers a sibling changing width in both directions,
 newly painted rows, caret projection and a single queued edit. Visible and
-auto-hide overlays, folds and taller viewports still use the existing
-follow-up redraw where width is unresolved.
+auto-hide overlays now resolve the track, thumb, hit bounds and accessible
+range in the same frame. Headless C covers dragging during resize, keyboard
+scrolling, overflow disappearing, and auto-hide idle and hover. The WASM
+Details preview honors the scrollbar controls. Folds, inline tokens and
+taller viewports still use a follow-up redraw where width is unresolved.
 [Textarea guide](docs/TEXTAREA.md#wrap-at-the-width-allocated-by-a-sibling)
 
 Reusable typography tokens reject nonfinite cluster tracking. Native

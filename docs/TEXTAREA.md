@@ -273,7 +273,7 @@ The WASM gallery uses this path for the wrapping **With details panel**
 preview when the panes sit side by side.
 
 ```c
-const cui_scrollbar_style hidden = {.visibility = CUI_SCROLLBAR_HIDDEN};
+const cui_scrollbar_style overlay = {.visibility = CUI_SCROLLBAR_AUTO_HIDE};
 cui_begin_box(ui, row_id, (cui_box){
     .width = row_width, .fixed_width = true, .row = true, .gap = 12
 });
@@ -281,7 +281,7 @@ cui_multiline_event_result result = cui_textarea_reflow_v1(
     ui, notes_id, &theme, cui_string("Notes"), edit, &notes,
     (cui_textarea_options){
         .width = -1, .auto_grow = true, .min_rows = 2, .max_rows = 8,
-        .scrollbar_style = &hidden
+        .scrollbar_style = &overlay
     },
     (cui_component_text_handler){0});
 cui_begin_box(ui, details_id, (cui_box){.width = 144, .fixed_width = true});
@@ -305,10 +305,13 @@ frame error before retrying with more row space or a wider field.
 
 This path supports plain wrapped text, preedit, one-line placeholders, fixed
 height and auto-grow. The viewport may show up to 32 line heights. The
-default theme draws no overlay scrollbar. An explicitly hidden overlay also
-qualifies, and normal scrolling remains available in both cases. Visible and
-auto-hide overlays, no-wrap mode, folds, inline tokens and larger viewports
-use the existing Textarea layout path.
+default theme draws no overlay scrollbar. Visible and auto-hide overlays
+place their track, thumb and accessible scroll range at the new size in the
+same frame. A drag or keyboard scroll uses the track and range displayed
+before the input, then clamps the result to the new range. The overlay
+disappears when the text fits. Hidden overlays still allow scrolling.
+No-wrap mode, folds, inline tokens and larger viewports use the existing
+Textarea layout path.
 
 In no-wrap mode, resizing reuses plain-text row measurements while the font
 and other text metrics stay the same. It recalculates scroll limits for the
@@ -346,9 +349,9 @@ provider and growing Textarea option inherit this behavior.
 Pointer hit testing and caret placement can use host-provided text geometry. Complete bidi caret and selection behavior, automatic wrapping context, multiple cursors, language features, rich paste interception and native context menus remain open. Numeric Tab ordering and external accessibility IDs require shared APIs.
 
 Fields whose width depends on a sibling still need deferred layout support
-when using visible or auto-hide overlays, folds, inline tokens or taller
-viewports. Placeholder painting uses the core text renderer. Source focus
-shadow and independently configured line height remain open.
+for folds, inline tokens and taller viewports. Placeholder painting uses
+the core text renderer. A dedicated per-field line-height option and a
+configurable focus shadow remain open. Box typography can set line height.
 
 Keyboard events marked `ime_composing` or `prefer_character_input` are left unconsumed by Input, the edit engine's routed event helper, and Textarea. They cannot navigate, edit, invoke clipboard shortcuts, submit or insert a newline. Committed text inserts normally, and ordinary keyboard navigation resumes afterward. Textarea paints single-selection preedit and publishes caret geometry to the host. See the transport and lifetime details in the [IME guide](IME.md).
 

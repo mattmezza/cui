@@ -95,7 +95,10 @@ failures are reported at frame completion. The legacy entry points and
 retained and foreign-language callers keep their current lifetime and
 result behavior. The retained bridge now uses the facade automatically
 for eligible growing fields. The default theme policy, which draws no
-overlay, also qualifies alongside explicitly hidden scrollbars. See the
+overlay, also qualifies alongside explicitly hidden scrollbars. A follow-up
+uses the existing scrollbar reducer against the previous track and projects
+visible and auto-hide tracks during the text height measurement. The final
+track and thumb use the ordinary layout, paint and semantic paths. See the
 [retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
 
 ## Acceptance

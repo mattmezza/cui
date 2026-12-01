@@ -116,11 +116,11 @@ void render_notes(cui_context *ui, const cui_theme *theme, float width,
                                                 columns, 2, gap, panes);
     cui_begin_box(ui, row_id, (cui_box){.width = width, .fixed_width = true,
                                          .row = side_by_side, .gap = gap});
-    const cui_scrollbar_style hidden = {.visibility = CUI_SCROLLBAR_HIDDEN};
-    /* Use the completed width after layout. Keep state and rows until cui_end_frame. */
+    const cui_scrollbar_style overlay = {.visibility = CUI_SCROLLBAR_AUTO_HIDE};
+    /* Wrap at the side-by-side allocation. Keep state and rows until cui_end_frame. */
     cui_textarea_reflow_v1(ui, notes_id, theme, cui_string("Project notes"), edit, state,
         (cui_textarea_options){.width = -1, .auto_grow = true, .max_rows = 8,
-                               .scrollbar_style = &hidden},
+                               .scrollbar_style = &overlay},
         (cui_component_text_handler){0});
     cui_begin_box(ui, details_id,
         (cui_box){.width = side_by_side ? panes[1] : width, .fixed_width = true,

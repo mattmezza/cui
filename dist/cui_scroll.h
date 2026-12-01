@@ -97,12 +97,19 @@ void cui_scrollable_end_ex(cui_context *, cui_id, const cui_theme *, cui_scroll_
 #ifndef CUI_SCROLL_INTERNAL_H
 #define CUI_SCROLL_INTERNAL_H
 
+#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
+
 /* Call after resolving the scrollbar style against the theme. */
 static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
     return !options.hide_scrollbars && options.scrollbar_style &&
            (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
             options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
 }
+/* Reserve a vertical overlay for post-measurement placement. Input uses the
+ * previous viewport and range. The reserved semantic is finalized by layout. */
+bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
+                                           cui_size previous_viewport, float previous_maximum,
+                                           cui_scroll_options, float *opacity);
 #endif
 
 #include <math.h>
@@ -205,23 +212,21 @@ cui_rect cui_scrollbar_thumb_ex(cui_rect track, float scroll, float viewport, fl
     return cui_scrollbar_thumb_geometry(track, scroll, viewport, content, vertical, minimum);
 }
 
-bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
-                        cui_scroll_geometry geometry, cui_scroll_options o, bool vertical) {
-    if (!ui || !root || !s)
-        return false;
-    o = cui_scroll_resolve(NULL, o);
+static bool cui_scrollbar_reduce(cui_context *ui, cui_id root, cui_scroll_state *s,
+                                 cui_scroll_geometry geometry, cui_scroll_options o, bool vertical,
+                                 bool visible, bool reserve) {
     cui_id id = cui_scrollbar_id(root, vertical);
     float *value = vertical ? &s->y : &s->x;
     bool *dragging = vertical ? &s->dragging_y : &s->dragging_x;
     float *grab = vertical ? &s->grab_y : &s->grab_x;
     float maximum = vertical ? geometry.maximum_y : geometry.maximum_x;
     float viewport = vertical ? geometry.viewport.height : geometry.viewport.width;
-    bool disabled = o.disabled || maximum <= 0;
+    bool disabled = o.disabled || maximum <= 0 || !visible;
     float before = *value;
-    if (o.hide_scrollbars ||
-        cui_scrollbar_opacity(ui, root, id, o.scrollbar_style, *value, *dragging) <= 0) {
+    if (!visible) {
         *dragging = false;
-        return false;
+        if (!reserve)
+            return false;
     }
     cui_interact(ui, id, CUI_ROLE_SCROLLBAR,
                  vertical ? cui_string("Vertical scroll") : cui_string("Horizontal scroll"),
@@ -287,6 +292,47 @@ bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
                                                     .maximum = maximum});
     return before != *value;
 }
+bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
+                        cui_scroll_geometry geometry, cui_scroll_options o, bool vertical) {
+    if (!ui || !root || !s)
+        return false;
+    o = cui_scroll_resolve(NULL, o);
+    float value = vertical ? s->y : s->x;
+    bool dragging = vertical ? s->dragging_y : s->dragging_x;
+    bool visible =
+        !o.hide_scrollbars && cui_scrollbar_opacity(ui, root, cui_scrollbar_id(root, vertical),
+                                                    o.scrollbar_style, value, dragging) > 0;
+    return cui_scrollbar_reduce(ui, root, s, geometry, o, vertical, visible, false);
+}
+
+bool cui_base_scrollbar_prepare_projection(cui_context *ui, cui_id root, float *offset,
+                                           cui_size viewport, float maximum, cui_scroll_options o,
+                                           float *opacity) {
+    cui_id bar = cui_scrollbar_id(root, true);
+    cui_scroll_state empty = {.y = *offset};
+    cui_scroll_state *state = &empty;
+    bool had_overflow = viewport.width > 0 && viewport.height > 0 && maximum > 0;
+    if (had_overflow) {
+        state = cui_resource_get(ui, root, CUI_SCROLL_OVERLAY_STATE, sizeof *state, NULL, NULL);
+        if (!state)
+            return false;
+        state->y = *offset;
+    }
+    const cui_scroll_geometry geometry = {.viewport = viewport,
+                                          .maximum_y = had_overflow ? maximum : 0};
+    *opacity = had_overflow ? cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, state->y,
+                                                    state->dragging_y)
+                            : 1;
+    bool changed = cui_scrollbar_reduce(ui, root, state, geometry, o, true, *opacity > 0, true);
+    if (changed) {
+        *offset = state->y;
+        *opacity =
+            cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, state->y, state->dragging_y);
+        cui_invalidate(ui);
+    }
+    return changed;
+}
+
 static void cui_scroll_reduce_wheel(cui_context *ui, cui_id id, cui_scroll_state *s,
                                     cui_scroll_options o, cui_scroll_geometry g) {
     size_t count;
@@ -373,13 +419,13 @@ bool cui_base_scrollbar_overlay(cui_context *ui, cui_id id, float *x, float *y, 
         return false;
     o = cui_scroll_resolve(NULL, o);
     if (!cui_scroll_overlay_enabled(o)) {
-        cui_scroll_state *previous = cui_resource_find(ui, id, UINT64_C(0x30914be927c650a8));
+        cui_scroll_state *previous = cui_resource_find(ui, id, CUI_SCROLL_OVERLAY_STATE);
         if (previous)
             previous->dragging_x = previous->dragging_y = false;
         return false;
     }
     cui_scroll_state *state =
-        cui_resource_get(ui, id, UINT64_C(0x30914be927c650a8), sizeof(*state), NULL, NULL);
+        cui_resource_get(ui, id, CUI_SCROLL_OVERLAY_STATE, sizeof(*state), NULL, NULL);
     if (!state)
         return false;
     state->x = isfinite(*x) ? fmaxf(0, *x) : 0;
@@ -475,12 +521,19 @@ cui_scroll_event_result cui_base_scrollable_finish_events(cui_context *ui, cui_i
 #ifndef CUI_SCROLL_INTERNAL_H
 #define CUI_SCROLL_INTERNAL_H
 
+#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
+
 /* Call after resolving the scrollbar style against the theme. */
 static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
     return !options.hide_scrollbars && options.scrollbar_style &&
            (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
             options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
 }
+/* Reserve a vertical overlay for post-measurement placement. Input uses the
+ * previous viewport and range. The reserved semantic is finalized by layout. */
+bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
+                                           cui_size previous_viewport, float previous_maximum,
+                                           cui_scroll_options, float *opacity);
 #endif
 
 
@@ -492,6 +545,9 @@ static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
  * the viewport and content fill the current horizontal allocation. */
 bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
                                             cui_scroll_state *, cui_scroll_options);
+/* Submit floating placeholders whose geometry is resolved with the viewport. */
+void cui_scroll_private_projected_vertical(cui_context *, cui_id owner, cui_id thumb,
+                                           const cui_theme *, cui_scroll_options, float opacity);
 #endif
 
 #include <math.h>
@@ -560,6 +616,37 @@ bool cui_scroll_private_begin_vertical_grow(cui_context *ui, cui_id id, const cu
                                             cui_scroll_state *s, cui_scroll_options o) {
     return cui_scrollable_begin_layout(ui, id, t, s, o, true);
 }
+static void cui_scrollbar_paint_boxes(cui_context *ui, cui_id bar, const cui_theme *t,
+                                      cui_scroll_options o, bool enabled, float opacity,
+                                      cui_box *track, cui_box *thumb) {
+    const cui_scrollbar_style *style = o.scrollbar_style;
+    *track = (cui_box){
+        .background = style && style->custom_track_color ? style->track_color : t->border,
+        .radius = style && isfinite(style->track_radius) ? fmaxf(0, style->track_radius) : 0,
+        .custom_opacity = true,
+        .opacity = opacity};
+    if (style && style->no_track)
+        track->background.a = 0;
+    *thumb = (cui_box){
+        .background = style && style->custom_thumb_color ? style->thumb_color
+                      : !enabled                         ? t->border
+                      : cui_focused(ui) == bar           ? t->focus
+                                                         : t->muted,
+        .radius = style && isfinite(style->thumb_radius) ? fmaxf(0, style->thumb_radius) : 0};
+}
+
+void cui_scroll_private_projected_vertical(cui_context *ui, cui_id owner, cui_id thumb_id,
+                                           const cui_theme *theme, cui_scroll_options options,
+                                           float opacity) {
+    cui_id bar = cui_scrollbar_id(owner, true);
+    cui_box track, thumb;
+    cui_scrollbar_paint_boxes(ui, bar, theme, options, !options.disabled, opacity, &track, &thumb);
+    cui_begin_absolute_box(ui, bar, track, (cui_rect){0, 0, 1, 1});
+    cui_begin_absolute_box(ui, thumb_id, thumb, (cui_rect){0, 0, 1, 1});
+    cui_end_box(ui);
+    cui_end_box(ui);
+}
+
 void cui_scrollbar(cui_context *ui, cui_id id, const cui_theme *t, const cui_scroll_state *s,
                    cui_scroll_geometry g, cui_scroll_options o, bool vertical) {
     if (!ui || !id || !t || !s)
@@ -581,35 +668,20 @@ void cui_scrollbar(cui_context *ui, cui_id id, const cui_theme *t, const cui_scr
     const cui_scrollbar_style *style = o.scrollbar_style;
     float opacity = cui_scrollbar_opacity(ui, id, bar_id, style, value,
                                           vertical ? s->dragging_y : s->dragging_x);
-    cui_color track = style && style->custom_track_color ? style->track_color : t->border;
-    cui_color fill = style && style->custom_thumb_color ? style->thumb_color
-                     : o.disabled || maximum <= 0       ? t->border
-                     : cui_focused(ui) == bar_id        ? t->focus
-                                                        : t->muted;
-    if (style && style->no_track)
-        track.a = 0;
-    cui_begin_box(ui, bar_id,
-                  (cui_box){.width = vertical ? bar : length,
-                            .height = vertical ? length : bar,
-                            .row = !vertical,
-                            .background = track,
-                            .radius = style && isfinite(style->track_radius)
-                                          ? fmaxf(0, style->track_radius)
-                                          : 0,
-                            .custom_opacity = true,
-                            .opacity = opacity});
+    cui_box track, fill;
+    cui_scrollbar_paint_boxes(ui, bar_id, t, o, !o.disabled && maximum > 0, opacity, &track, &fill);
+    track.width = vertical ? bar : length;
+    track.height = vertical ? length : bar;
+    track.row = !vertical;
+    cui_begin_box(ui, bar_id, track);
     if (start > 0) {
         cui_begin_box(ui, 0,
                       (cui_box){.width = vertical ? bar : start, .height = vertical ? start : bar});
         cui_end_box(ui);
     }
-    cui_begin_box(ui, 0,
-                  (cui_box){.width = thumb.w,
-                            .height = thumb.h,
-                            .background = fill,
-                            .radius = style && isfinite(style->thumb_radius)
-                                          ? fmaxf(0, style->thumb_radius)
-                                          : 0});
+    fill.width = thumb.w;
+    fill.height = thumb.h;
+    cui_begin_box(ui, 0, fill);
     cui_end_box(ui);
     cui_end_box(ui);
 }
@@ -648,7 +720,7 @@ void cui_scrollbar_overlay_paint(cui_context *ui, cui_id id, const cui_theme *th
     if (!cui_scroll_overlay_enabled(o))
         return;
     cui_scroll_state *state =
-        cui_resource_get(ui, id, UINT64_C(0x30914be927c650a8), sizeof(*state), NULL, NULL);
+        cui_resource_get(ui, id, CUI_SCROLL_OVERLAY_STATE, sizeof(*state), NULL, NULL);
     if (!state)
         return;
     float bar = fminf(cui_scroll_component_positive(o.bar_thickness, 10),

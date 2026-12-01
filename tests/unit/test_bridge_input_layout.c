@@ -394,6 +394,18 @@ static void test_sized_text_controls(void) {
     }
 }
 
+static cui_draw_list_v2 bridge_draw_step(cui_bridge_app *app) {
+    const cui_frame_v2_options draw = {
+        .size = sizeof draw,
+        .support = {.size = sizeof(cui_draw_v2_support),
+                    .abi_version = CUI_DRAW_ABI_V2,
+                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                    .max_commands = 512}};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, .016f, &draw, &list) == CUI_BRIDGE_OK);
+    return list;
+}
+
 static void test_textarea_sibling_reflow(void) {
     cui_bridge_app *app = new_app();
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "row");
@@ -426,14 +438,7 @@ static void test_textarea_sibling_reflow(void) {
     assert(cui_bridge_set_scrollbar_style_v1(app, field, &hidden) == CUI_BRIDGE_OK);
     details.width = 430;
     assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
-    const cui_frame_v2_options draw = {
-        .size = sizeof draw,
-        .support = {.size = sizeof(cui_draw_v2_support),
-                    .abi_version = CUI_DRAW_ABI_V2,
-                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
-                    .max_commands = 512}};
-    cui_draw_list_v2 list;
-    assert(cui_bridge_step_draw_v2(app, .016f, &draw, &list) == CUI_BRIDGE_OK);
+    cui_draw_list_v2 list = bridge_draw_step(app);
     const cui_bridge_rect narrow = bounds(app, field);
     assert(narrow.width == 166 && narrow.height == 138);
     assert(state->viewport.w == 144 && state->wrap_width == 144 && state->count == 6);
@@ -484,14 +489,139 @@ static void test_textarea_sibling_reflow(void) {
     details.width = 430;
     assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    assert(bounds(app, field).width == narrow.width && bounds(app, field).height == wide.height);
+    assert(bounds(app, field).width == narrow.width && bounds(app, field).height == narrow.height);
+    assert(state->wrap_width == 144);
+    cui_bridge_destroy(app);
+}
+
+static const cui_semantic *node_semantic(cui_context *ui, cui_id id) {
+    size_t count = 0;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].id == id)
+            return &nodes[i];
+    return NULL;
+}
+
+static cui_rect scrollbar_paint(cui_draw_list_v2 list, uint8_t red, float radius) {
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command_v2 *command = &list.commands[i];
+        if (command->kind == CUI_DRAW_RECT && command->payload.legacy.color.r == red &&
+            command->payload.legacy.color.g == 36 && command->payload.legacy.color.b == 58 &&
+            command->payload.legacy.color.a == 255 && command->payload.legacy.bounds.h > 0) {
+            assert(command->payload.legacy.radius == radius);
+            return command->payload.legacy.bounds;
+        }
+    }
+    return (cui_rect){0};
+}
+
+static void test_textarea_projected_scrollbar(void) {
+    cui_bridge_app *app = new_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "row");
+    cui_bridge_node field = add(app, root, CUI_BRIDGE_TEXTAREA, "notes");
+    cui_bridge_node sibling = add(app, root, CUI_BRIDGE_INPUT, "details");
+    const cui_bridge_textarea_layout_v1 notes = {.struct_size = sizeof notes,
+                                                 .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                 .width = -1,
+                                                 .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                 .min_rows = 1,
+                                                 .max_rows = 3};
+    cui_bridge_input_layout_v1 details = input_layout();
+    cui_bridge_scrollbar_style_v1 style = {.struct_size = sizeof style,
+                                           .schema_version = 1,
+                                           .visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1,
+                                           .flags = CUI_BRIDGE_SCROLLBAR_THUMB_COLOR_V1 |
+                                                    CUI_BRIDGE_SCROLLBAR_TRACK_COLOR_V1,
+                                           .thickness = 9,
+                                           .thumb_radius = 4,
+                                           .track_radius = 2,
+                                           .thumb_rgba = 0x12243aff,
+                                           .track_rgba = 0x80243aff};
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, field, &notes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scrollbar_style_v1(app, field, &style) == CUI_BRIDGE_OK);
+    char document[101];
+    memset(document, 'W', sizeof document - 1);
+    document[sizeof document - 1] = '\0';
+    assert(cui_bridge_set_text(app, field, document) == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *node = &app->nodes[field.slot];
+    const cui_textarea_state *state = &node->textarea_state;
+    const cui_id id = cui_scrollbar_id(node->id, true);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    assert(bounds(app, field).height == narrow.height && state->wrap_width == 144);
+    assert(state->count == 2 && state->maximum_y == 0 && !node_semantic(app->ui, id));
+
+    details.width = 430;
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    cui_draw_list_v2 list = bridge_draw_step(app);
+    assert(state->count == 6 && state->viewport.h == 60 && state->maximum_y == 60);
+    const cui_semantic *bar = node_semantic(app->ui, id);
+    assert(bar && !bar->disabled && bar->details.controls == node->id);
+    assert(bar->bounds.x + bar->bounds.w == state->viewport.x + state->viewport.w);
+    assert(bar->bounds.y == state->viewport.y && bar->bounds.w == 9 && bar->bounds.h == 60);
+    assert(bar->details.maximum == 60 && bar->value == 0);
+    cui_rect track = scrollbar_paint(list, 0x80, 2);
+    cui_rect thumb = scrollbar_paint(list, 0x12, 4);
+    assert(track.x == bar->bounds.x && track.y == bar->bounds.y && track.h == 60);
+    assert(thumb.x == track.x && thumb.y == track.y && thumb.w == track.w && thumb.h == 30);
+
+    const float x = track.x + track.w / 2, y = thumb.y + thumb.h / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) == id);
+    const float bottom = y + track.h - thumb.h;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, bottom) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, bottom) == CUI_BRIDGE_OK);
+    details.width = 455;
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    assert(state->count == 7 && state->maximum_y == 80 && state->scroll_y == 60);
+    bar = node_semantic(app->ui, id);
+    assert(bar && bar->bounds.x == track.x - 25 && bar->value == 60 && bar->details.maximum == 80);
+    const cui_rect moved = scrollbar_paint(list, 0x12, 4);
+    cui_rect expected = cui_scrollbar_thumb_ex(bar->bounds, 60, 60, 140, true, 0);
+    assert(moved.x == expected.x && fabsf(moved.y - expected.y) < .01f &&
+           fabsf(moved.h - expected.h) < .01f);
+    const cui_semantic *textbox = node_semantic(app->ui, node->id);
+    assert(textbox && textbox->details.scroll_max_y == bar->details.maximum &&
+           textbox->details.scroll_y == bar->value);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(state->scroll_y == 80);
+
+    details.width = 180;
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    assert(state->count == 2 && state->maximum_y == 0 && state->scroll_y == 0);
+    assert(!node_semantic(app->ui, id) && !cui_focused(app->ui));
+    assert(!scrollbar_paint(list, 0x80, 2).h && !scrollbar_paint(list, 0x12, 4).h);
+
+    style.visibility = CUI_BRIDGE_SCROLLBAR_AUTO_HIDE_V1;
+    style.flags |= CUI_BRIDGE_SCROLLBAR_NO_FADE_V1;
+    style.idle_seconds = .1f;
+    assert(cui_bridge_set_scrollbar_style_v1(app, field, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, 639, 399) == CUI_BRIDGE_OK);
+    details.width = 430;
+    assert(cui_bridge_input_configure_layout_v1(app, sibling, &details) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    assert(node_semantic(app->ui, id) && scrollbar_paint(list, 0x12, 4).h == 30);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .2f) == CUI_BRIDGE_OK);
+    assert(!node_semantic(app->ui, id) && state->maximum_y == 60);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, state->viewport.x + 20,
+                                    state->viewport.y + 20) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    assert(node_semantic(app->ui, id) && scrollbar_paint(list, 0x12, 4).h == 30);
+    cui_bridge_event ignored;
+    assert(cui_bridge_poll_event(app, &ignored) == CUI_BRIDGE_EMPTY);
     cui_bridge_destroy(app);
 }
 
 int main(void) {
     test_textarea_sibling_reflow();
+    test_textarea_projected_scrollbar();
     test_input();
     test_composites();
     test_otp_presentation_wake();

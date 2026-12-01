@@ -7808,7 +7808,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent. The default width and a growing field in an unclipped column with a resolvable width rewrap in the same frame, including fixed and percentage widths and a fitting grow cap. The immediate C cui_textarea_reflow_v1 opts plain wrapped fields without a visible or auto-hide overlay into same-frame sibling-dependent wrap and auto-grow. Retained C uses it automatically for eligible growing fields. Legacy immediate allocation still settles on a following frame where the width is unresolved. Styled Textarea uses scoped typography for wrapping, painting and input geometry. Headless C covers a click and edit across a font and line-height change. Retained C also accepts box typography. Visible and auto-hide overlay reflow, folds and physical input acceptance remain open. See docs/TEXTAREA.md and docs/IME.md.",
+        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent. The default width and a growing field in an unclipped column with a resolvable width rewrap in the same frame, including fixed and percentage widths and a fitting grow cap. The immediate C cui_textarea_reflow_v1 opts plain wrapped fields into same-frame sibling-dependent wrap and auto-grow, including visible, hidden and auto-hide vertical overlays. Retained C uses it automatically for eligible growing fields. Legacy immediate allocation still settles on a following frame where the width is unresolved. Styled Textarea uses scoped typography for wrapping, painting and input geometry. Headless C covers a click and edit across a font and line-height change. Retained C also accepts box typography. Reflow with folds and inline tokens, taller viewports and physical input acceptance remain open. See docs/TEXTAREA.md and docs/IME.md.",
         "Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
       ],
       "owner": "integrator",
@@ -7868,9 +7868,10 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_input_layout.c",
+            "tests/web/test_ime.py",
             "docs/TEXTAREA.md"
           ],
-          "scope": "A later fixed-width sibling changes both the wrap and auto-grow height on the same step. Draw V2 exports the new rows. Pointer selection uses the previously painted rows, one edit posts one queued Change, and the caret and IME use the new viewport. Visible overlays retain the previous follow-up redraw path."
+          "scope": "A later fixed-width sibling changes both the wrap and auto-grow height on the same step. Draw V2 exports the new rows. Pointer selection uses the previously painted rows, one edit posts one queued Change, and the caret and IME use the new viewport. Visible and auto-hide overlays use the resolved track, thumb and accessible range. A drag during resize uses the previous track, then the new layout clamps the offset. The browser gallery supports the policy controls in the side-by-side preview."
         },
         {
           "name": "soft-wrap word modifiers and full-width caret placement",

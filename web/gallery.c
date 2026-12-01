@@ -5537,7 +5537,6 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         float panel = textarea_details ? (row ? panes[0] : available) : width > 430 ? 380 : 1;
         cui_id notes_id = cui_id_from(ui, "textarea-preview");
         cui_str name = cui_string("Project notes");
-        const cui_scrollbar_style hidden = {.visibility = CUI_SCROLLBAR_HIDDEN};
         cui_textarea_options options = {
             .size = (cui_textarea_size)gallery_xsmall_second_size(),
             .design_size = design_size,
@@ -5552,7 +5551,6 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             .clipboard = &gallery_edit_clipboard,
         };
         if (deferred_wrap) {
-            options.scrollbar_style = &hidden;
             textarea_result =
                 cui_textarea_reflow_v1(ui, notes_id, &t, name, textarea_edit, &textarea_state,
                                        options, (cui_component_text_handler){0})

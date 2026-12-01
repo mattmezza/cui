@@ -102,23 +102,21 @@ cui_rect cui_scrollbar_thumb_ex(cui_rect track, float scroll, float viewport, fl
     return cui_scrollbar_thumb_geometry(track, scroll, viewport, content, vertical, minimum);
 }
 
-bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
-                        cui_scroll_geometry geometry, cui_scroll_options o, bool vertical) {
-    if (!ui || !root || !s)
-        return false;
-    o = cui_scroll_resolve(NULL, o);
+static bool cui_scrollbar_reduce(cui_context *ui, cui_id root, cui_scroll_state *s,
+                                 cui_scroll_geometry geometry, cui_scroll_options o, bool vertical,
+                                 bool visible, bool reserve) {
     cui_id id = cui_scrollbar_id(root, vertical);
     float *value = vertical ? &s->y : &s->x;
     bool *dragging = vertical ? &s->dragging_y : &s->dragging_x;
     float *grab = vertical ? &s->grab_y : &s->grab_x;
     float maximum = vertical ? geometry.maximum_y : geometry.maximum_x;
     float viewport = vertical ? geometry.viewport.height : geometry.viewport.width;
-    bool disabled = o.disabled || maximum <= 0;
+    bool disabled = o.disabled || maximum <= 0 || !visible;
     float before = *value;
-    if (o.hide_scrollbars ||
-        cui_scrollbar_opacity(ui, root, id, o.scrollbar_style, *value, *dragging) <= 0) {
+    if (!visible) {
         *dragging = false;
-        return false;
+        if (!reserve)
+            return false;
     }
     cui_interact(ui, id, CUI_ROLE_SCROLLBAR,
                  vertical ? cui_string("Vertical scroll") : cui_string("Horizontal scroll"),
@@ -184,6 +182,47 @@ bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
                                                     .maximum = maximum});
     return before != *value;
 }
+bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
+                        cui_scroll_geometry geometry, cui_scroll_options o, bool vertical) {
+    if (!ui || !root || !s)
+        return false;
+    o = cui_scroll_resolve(NULL, o);
+    float value = vertical ? s->y : s->x;
+    bool dragging = vertical ? s->dragging_y : s->dragging_x;
+    bool visible =
+        !o.hide_scrollbars && cui_scrollbar_opacity(ui, root, cui_scrollbar_id(root, vertical),
+                                                    o.scrollbar_style, value, dragging) > 0;
+    return cui_scrollbar_reduce(ui, root, s, geometry, o, vertical, visible, false);
+}
+
+bool cui_base_scrollbar_prepare_projection(cui_context *ui, cui_id root, float *offset,
+                                           cui_size viewport, float maximum, cui_scroll_options o,
+                                           float *opacity) {
+    cui_id bar = cui_scrollbar_id(root, true);
+    cui_scroll_state empty = {.y = *offset};
+    cui_scroll_state *state = &empty;
+    bool had_overflow = viewport.width > 0 && viewport.height > 0 && maximum > 0;
+    if (had_overflow) {
+        state = cui_resource_get(ui, root, CUI_SCROLL_OVERLAY_STATE, sizeof *state, NULL, NULL);
+        if (!state)
+            return false;
+        state->y = *offset;
+    }
+    const cui_scroll_geometry geometry = {.viewport = viewport,
+                                          .maximum_y = had_overflow ? maximum : 0};
+    *opacity = had_overflow ? cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, state->y,
+                                                    state->dragging_y)
+                            : 1;
+    bool changed = cui_scrollbar_reduce(ui, root, state, geometry, o, true, *opacity > 0, true);
+    if (changed) {
+        *offset = state->y;
+        *opacity =
+            cui_scrollbar_opacity(ui, root, bar, o.scrollbar_style, state->y, state->dragging_y);
+        cui_invalidate(ui);
+    }
+    return changed;
+}
+
 static void cui_scroll_reduce_wheel(cui_context *ui, cui_id id, cui_scroll_state *s,
                                     cui_scroll_options o, cui_scroll_geometry g) {
     size_t count;
@@ -270,13 +309,13 @@ bool cui_base_scrollbar_overlay(cui_context *ui, cui_id id, float *x, float *y, 
         return false;
     o = cui_scroll_resolve(NULL, o);
     if (!cui_scroll_overlay_enabled(o)) {
-        cui_scroll_state *previous = cui_resource_find(ui, id, UINT64_C(0x30914be927c650a8));
+        cui_scroll_state *previous = cui_resource_find(ui, id, CUI_SCROLL_OVERLAY_STATE);
         if (previous)
             previous->dragging_x = previous->dragging_y = false;
         return false;
     }
     cui_scroll_state *state =
-        cui_resource_get(ui, id, UINT64_C(0x30914be927c650a8), sizeof(*state), NULL, NULL);
+        cui_resource_get(ui, id, CUI_SCROLL_OVERLAY_STATE, sizeof(*state), NULL, NULL);
     if (!state)
         return false;
     state->x = isfinite(*x) ? fmaxf(0, *x) : 0;

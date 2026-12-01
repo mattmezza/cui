@@ -17,4 +17,11 @@ typedef float (*cui_width_height_fn)(cui_context *, float width, const void *pay
 /* Copy data for sharing between a private layout hook and a paint hook. */
 void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
 bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
+/* Resolve an already-submitted vertical overlay from a width/height measure.
+ * Track and thumb are floating children of the viewport and track respectively.
+ * Rectangles are relative to those parents. A zero-height track is omitted from
+ * the completed hit map and semantics. No input is processed during layout. */
+bool cui_core_project_vertical_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
+                                         cui_rect track, cui_rect thumb, float scroll,
+                                         float maximum, bool disabled);
 #endif

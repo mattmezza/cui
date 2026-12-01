@@ -68,14 +68,4 @@ cui_bridge_status cui_bridge_native_clipboard_get(cui_bridge_app *app, char *tex
     return CUI_BRIDGE_BACKEND_UNAVAILABLE;
 }
 
-cui_bridge_status cui_bridge_native_set_window_visible(cui_bridge_app *app, uint32_t visible) {
-    (void)app;
-    (void)visible;
-    return CUI_BRIDGE_BACKEND_UNAVAILABLE;
-}
-
-cui_bridge_status cui_bridge_native_get_window_visible(cui_bridge_app *app, uint32_t *visible) {
-    (void)app;
-    (void)visible;
-    return CUI_BRIDGE_BACKEND_UNAVAILABLE;
-}
+#include "bridge_window_services_unavailable.h"

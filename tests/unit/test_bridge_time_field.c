@@ -68,16 +68,7 @@ cui_bridge_status cui_bridge_native_clipboard_get(cui_bridge_app *a, char *p, ui
     (void)n;
     return CUI_BRIDGE_BACKEND_UNAVAILABLE;
 }
-cui_bridge_status cui_bridge_native_set_window_visible(cui_bridge_app *a, uint32_t v) {
-    (void)a;
-    (void)v;
-    return CUI_BRIDGE_BACKEND_UNAVAILABLE;
-}
-cui_bridge_status cui_bridge_native_get_window_visible(cui_bridge_app *a, uint32_t *v) {
-    (void)a;
-    (void)v;
-    return CUI_BRIDGE_BACKEND_UNAVAILABLE;
-}
+#include "../fixtures/bridge_window_services_unavailable.h"
 static cui_bridge_node create(cui_bridge_app *a, cui_bridge_node p, cui_bridge_kind k,
                               const char *key) {
     cui_bridge_node n;

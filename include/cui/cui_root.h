@@ -106,6 +106,16 @@ typedef struct {
  * A new Sheet can mount after reclamation. Use the normal Surface close APIs. */
 bool cui_root_sheet_open_composed_v1(cui_root *, cui_context *, cui_root_composed_sheet_v1 *,
                                      cui_id trigger);
+typedef struct {
+    cui_root_surface sheet;
+    cui_sheet_composition_v2 composition;
+    cui_root_content_fn footer;
+    void *footer_user;
+} cui_root_composed_sheet_v2;
+/* Same registration, borrowing and reclamation contract as V1. Select the
+ * Sheet input policy with composition.input and keep it fixed while open. */
+bool cui_root_sheet_open_composed_v2(cui_root *, cui_context *, cui_root_composed_sheet_v2 *,
+                                     cui_id trigger);
 bool cui_root_notification_push(cui_root *, cui_notification, double now_seconds);
 bool cui_root_set_copy_hook(cui_root *, cui_root_copy_fn, void *user);
 /* Base composition. Call during a frame; content and overlays each run once.

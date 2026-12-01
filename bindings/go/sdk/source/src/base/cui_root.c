@@ -56,8 +56,17 @@ bool cui_root_init(cui_root *root, cui_root_plugin_instance *instances, size_t c
                        .initialized = true};
     return true;
 }
+/* Reuse the legacy callback field to tag the borrowed V2 descriptor. */
+void cui_root_composed_sheet_v2_marker(cui_context *ui, void *user) {
+    (void)ui;
+    (void)user;
+}
+bool cui_root_sheet_is_composed(const cui_root_surface *entry) {
+    return entry->surface &&
+           (!entry->content || entry->content == cui_root_composed_sheet_v2_marker);
+}
 void cui_root_release_composed_sheet(cui_root *root) {
-    if (root->sheet.surface && !root->sheet.content) {
+    if (cui_root_sheet_is_composed(&root->sheet)) {
         root->sheet.surface->on_close = NULL;
         root->sheet.surface->close_user = NULL;
         root->sheet = (cui_root_surface){0};
@@ -148,7 +157,7 @@ bool cui_root_sheet_entry_valid(cui_root_surface sheet) {
 }
 bool cui_root_sheet_open(cui_root *root, cui_context *ui, cui_root_surface sheet, cui_id trigger) {
     if (!root || !root->initialized || !ui || !cui_root_sheet_entry_valid(sheet) ||
-        (root->sheet.surface && !root->sheet.content))
+        cui_root_sheet_is_composed(&root->sheet))
         return false;
     if (root->sheet.surface && root->sheet.surface != sheet.surface &&
         root->sheet.surface->overlay.open)

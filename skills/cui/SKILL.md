@@ -1378,9 +1378,11 @@ checks `App::supports_attachment_slots`. See
 `docs/BRIDGE_COMPONENTS.md#compose-a-retained-attachment-from-c`,
 `docs/BRIDGE_COMPONENTS.md#compose-a-retained-attachment-in-a-language-builder` and
 `docs/ATTACHMENT_EVENTS.md#retained-actions-from-language-builders`.
-Use `cui_root_sheet_open_composed_v1` for a styled C Root-managed Sheet with
-fixed Header and Footer callbacks. Keep descriptor storage live through the
-Root frame that observes close. See `docs/ROOT.md#mount-a-composed-sheet`.
+Use `cui_root_sheet_open_composed_v2` in styled C to mount a Root-managed Sheet
+with fixed Header and Footer callbacks and an explicit input policy. The V1
+entry point still accepts its original descriptor. Keep descriptor storage
+live through the Root frame that observes close. See
+`docs/ROOT.md#mount-a-composed-sheet`.
 Use `cui_root_dialog_open_composed_v1` for Root-managed six-slot Dialogs and
 AlertDialogs in styled C. Keep the borrowed descriptor and layout until Root
 observes closure and the frame ends. See

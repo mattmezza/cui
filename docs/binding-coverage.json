@@ -1053,7 +1053,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Automatic responsive notifications, notification scheduling results, the composed Dialog/AlertDialog stack and automatic composed Sheet mounting are styled C APIs.",
+        "Automatic responsive notifications, notification scheduling results, the composed Dialog/AlertDialog stack and automatic composed Sheet mounting with all three input policies are styled C APIs.",
         "The optional SDL_Renderer window-close guard is exposed by the direct SDL adapter and retained C bridge. Language builders do not expose its copied requests or resolution."
       ]
     },

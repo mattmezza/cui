@@ -29,25 +29,55 @@ bool cui_root_dialog_open_composed_v1(cui_root *root, cui_context *ui,
     return false;
 }
 
-bool cui_root_sheet_open_composed_v1(cui_root *root, cui_context *ui,
-                                     cui_root_composed_sheet_v1 *sheet, cui_id trigger) {
-    if (!root || !root->initialized || !ui || !sheet || !cui_root_sheet_entry_valid(sheet->sheet) ||
-        sheet->sheet.surface->overlay.open ||
-        (root->sheet.surface && (!root->sheet.content || root->sheet.surface->overlay.open)) ||
-        sheet->sheet.options.edge < CUI_SHEET_LEFT ||
-        sheet->sheet.options.edge > CUI_SHEET_BOTTOM ||
-        !cui_sheet_style_valid_v1(sheet->composition.presentation.style) ||
-        !cui_sheet_insets_valid_v1(sheet->composition.presentation.insets))
+static cui_root_composed_sheet_v2 cui_root_read_composed_sheet(const cui_root_surface *entry) {
+    if (entry->content == cui_root_composed_sheet_v2_marker)
+        return *(const cui_root_composed_sheet_v2 *)entry->user;
+    const cui_root_composed_sheet_v1 *sheet = entry->user;
+    return (cui_root_composed_sheet_v2){.sheet = sheet->sheet,
+                                        .composition =
+                                            {
+                                                .presentation = sheet->composition.presentation,
+                                                .header = sheet->composition.header,
+                                                .header_user = sheet->composition.header_user,
+                                                .input = sheet->composition.nonmodal
+                                                             ? CUI_SHEET_INPUT_NONMODAL_V1
+                                                             : CUI_SHEET_INPUT_MODAL_V1,
+                                            },
+                                        .footer = sheet->footer,
+                                        .footer_user = sheet->footer_user};
+}
+static bool cui_root_register_composed_sheet(cui_root *root, cui_context *ui,
+                                             cui_root_surface entry, cui_id trigger) {
+    if (!root || !root->initialized || !ui || !entry.user ||
+        cui_root_sheet_is_composed(&root->sheet) ||
+        (root->sheet.surface && root->sheet.surface->overlay.open))
         return false;
-    /* Legacy registration requires content. Its absence tags the borrowed
-     * descriptor without changing the size of Root or its Surface records. */
-    cui_surface_state *surface = sheet->sheet.surface;
-    root->sheet = (cui_root_surface){.surface = surface, .user = sheet};
-    surface->overlay.modal = !sheet->composition.nonmodal;
-    surface->on_close = sheet->sheet.options.on_close;
-    surface->close_user = sheet->sheet.options.close_user;
+    cui_root_composed_sheet_v2 sheet = cui_root_read_composed_sheet(&entry);
+    if (!cui_root_sheet_entry_valid(sheet.sheet) || sheet.sheet.surface->overlay.open ||
+        sheet.sheet.options.edge < CUI_SHEET_LEFT || sheet.sheet.options.edge > CUI_SHEET_BOTTOM ||
+        sheet.composition.input < CUI_SHEET_INPUT_MODAL_V1 ||
+        sheet.composition.input > CUI_SHEET_INPUT_TRAPPED_FOCUS_V1 ||
+        !cui_sheet_style_valid_v1(sheet.composition.presentation.style) ||
+        !cui_sheet_insets_valid_v1(sheet.composition.presentation.insets))
+        return false;
+    cui_surface_state *surface = sheet.sheet.surface;
+    entry.surface = surface;
+    root->sheet = entry;
+    surface->overlay.modal = sheet.composition.input == CUI_SHEET_INPUT_MODAL_V1;
+    surface->on_close = sheet.sheet.options.on_close;
+    surface->close_user = sheet.sheet.options.close_user;
     cui_surface_open(ui, surface, trigger);
     return true;
+}
+bool cui_root_sheet_open_composed_v1(cui_root *root, cui_context *ui,
+                                     cui_root_composed_sheet_v1 *sheet, cui_id trigger) {
+    return cui_root_register_composed_sheet(root, ui, (cui_root_surface){.user = sheet}, trigger);
+}
+bool cui_root_sheet_open_composed_v2(cui_root *root, cui_context *ui,
+                                     cui_root_composed_sheet_v2 *sheet, cui_id trigger) {
+    return cui_root_register_composed_sheet(
+        root, ui, (cui_root_surface){.content = cui_root_composed_sheet_v2_marker, .user = sheet},
+        trigger);
 }
 
 static void cui_root_reclaim_composed_dialogs(cui_root *root) {
@@ -124,13 +154,15 @@ static void cui_root_render_sheet(cui_context *ui, const cui_theme *theme, cui_r
                                   cui_rect *notification_viewport) {
     if (!entry.surface || !entry.surface->overlay.open)
         return;
-    const cui_root_composed_sheet_v1 *composed = entry.content ? NULL : entry.user;
-    cui_root_surface sheet = composed ? composed->sheet : entry;
+    bool composed = cui_root_sheet_is_composed(&entry);
+    cui_root_composed_sheet_v2 descriptor = composed ? cui_root_read_composed_sheet(&entry)
+                                                     : (cui_root_composed_sheet_v2){.sheet = entry};
+    cui_root_surface sheet = descriptor.sheet;
     sheet.options.viewport = *notification_viewport;
     sheet.options.layer = 1;
-    bool shown = composed ? cui_sheet_begin_composed_v1(ui, theme, sheet.surface, sheet.title,
+    bool shown = composed ? cui_sheet_begin_composed_v2(ui, theme, sheet.surface, sheet.title,
                                                         sheet.description, sheet.options,
-                                                        composed->composition)
+                                                        descriptor.composition)
                           : cui_surface_begin(ui, theme, sheet.surface, sheet.title,
                                               sheet.description, sheet.options);
     if (!shown)
@@ -139,9 +171,9 @@ static void cui_root_render_sheet(cui_context *ui, const cui_theme *theme, cui_r
         *notification_viewport = cui_root_reserve_composed_sheet(
             *notification_viewport, sheet.surface->overlay.bounds, sheet.options.edge);
     sheet.content(ui, sheet.user);
-    if (composed && composed->footer) {
+    if (descriptor.footer) {
         cui_surface_footer_begin(ui, theme);
-        composed->footer(ui, composed->footer_user);
+        descriptor.footer(ui, descriptor.footer_user);
     }
     cui_surface_end(ui);
 }
@@ -179,7 +211,8 @@ static void cui_root_facilities(cui_context *ui, void *user) {
     cui_root_reclaim_composed_dialogs(root);
     if (root->sheet.surface && !root->sheet.surface->overlay.open)
         cui_root_release_composed_sheet(root);
-    if (root->sheet.surface && root->sheet.content && root->sheet.surface->overlay.open) {
+    if (root->sheet.surface && root->sheet.surface->overlay.open &&
+        !cui_root_sheet_is_composed(&root->sheet)) {
         cui_surface_options options = root->sheet.options;
         options.viewport = frame->viewport;
         cui_rect sheet = cui_surface_current_geometry(root->sheet.surface, options);

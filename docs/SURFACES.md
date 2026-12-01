@@ -188,8 +188,9 @@ python scripts/test_local.py --build-dir build -R '^bridge_sheet_trapped_focus_e
 ./build/bridge_sheet_drawer_example --trap-focus --native /path/to/font.ttf
 ```
 
-The mode is currently available in immediate and retained C. Styled Root,
-the WASM gallery and dedicated foreign-language authoring remain open.
+Styled Root can mount the same policy with `cui_root_sheet_open_composed_v2`.
+The WASM gallery and dedicated foreign-language authoring remain open.
+[Root guide](ROOT.md#mount-a-composed-sheet)
 
 ### Compose a fixed Sheet header
 

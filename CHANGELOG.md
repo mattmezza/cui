@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Immediate and retained C Sheets can trap keyboard focus while leaving the
+- Immediate and retained C Sheets and Styled Root can trap keyboard focus while leaving the
   workspace available for outside pointer actions. Escape and animated close
   keep the usual close result and eligible opener restoration.
 

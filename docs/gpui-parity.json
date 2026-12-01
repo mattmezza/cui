@@ -9523,7 +9523,7 @@
             "tests/web/test_root_notifications.py",
             "docs/ROOT.md"
           ],
-          "scope": "One borrowed styled C Sheet descriptor with fixed Header and Footer, optional nonmodal input and notification space based on the rendered panel. New composed registration waits for any current composed Sheet to finish closing."
+          "scope": "One borrowed styled C Sheet descriptor with fixed Header and Footer, modal, nonmodal or trapped-keyboard input and notification space based on the rendered panel. New composed registration waits for any current composed Sheet to finish closing."
         },
         {
           "name": "responsive notifications and timed wake reporting",
@@ -9925,7 +9925,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Styled Root mounts a composed Sheet and reserves notification space from the visible panel. Immediate and retained C support pointer pass-through with trapped keyboard focus. Styled Root and gallery support for that policy, direct replacement of a mounted composed Sheet, focus reveal and exact source defaults remain incomplete."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Styled Root mounts a composed Sheet and reserves notification space from the visible panel. Immediate and retained C support pointer pass-through with trapped keyboard focus. Styled Root also supports this policy. Gallery support, direct replacement of a mounted composed Sheet, focus reveal and exact source defaults remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9959,11 +9959,12 @@
           "evidence": [
             "tests/unit/test_overlay.c",
             "tests/unit/test_surface.c",
+            "tests/unit/test_root.c",
             "bindings/bridge/tests/test_bridge_sheet.c",
             "bindings/bridge/examples/sheet_drawer.c",
             "docs/SURFACES.md"
           ],
-          "scope": "Base and Styled C verify Tab, background activation, wheel and touch occlusion, animated exit and trigger restoration. Retained C verifies separate keyboard and outside pointer actions, compatible nonmodal behavior and exactly one completed Close. Styled Root, WASM and dedicated language helpers remain open."
+          "scope": "Base and Styled C verify Tab, background activation, wheel and touch occlusion, animated exit and trigger restoration. Retained C verifies separate keyboard and outside pointer actions, compatible nonmodal behavior and exactly one completed Close. Styled Root verifies notification placement, nested modal focus and reclamation. WASM and dedicated language helpers remain open."
         },
         {
           "name": "persistent nonmodal C inspector",

@@ -53,15 +53,16 @@ layout failures. This authoring API is available in styled C.
 
 ## Mount a composed Sheet
 
-Use `cui_root_sheet_open_composed_v1` to mount a styled Sheet with a fixed
+Use `cui_root_sheet_open_composed_v2` to mount a styled Sheet with a fixed
 header and footer around its scrolling body. Root supplies the current
-viewport and layer. An inspector can keep workspace controls available
-while open. Root reserves space for notifications using the panel's visible
+viewport and layer. Set the input policy with `composition.input`.
+This example keeps keyboard focus inside while allowing workspace pointer
+actions. Root reserves space for notifications using the panel's visible
 bounds, including its insets, current size and motion.
 
 ```c
 /* Store this descriptor with the inspector and its initialized Sheet state. */
-cui_root_composed_sheet_v1 inspector = {
+cui_root_composed_sheet_v2 inspector = {
     .sheet = {
         .surface = &inspector_state,
         .title = cui_string("Workspace inspector"),
@@ -73,14 +74,14 @@ cui_root_composed_sheet_v1 inspector = {
         .presentation.insets = {.bottom = 12, .left = 8, .right = 8},
         .header = draw_inspector_header,
         .header_user = app,
-        .nonmodal = true,
+        .input = CUI_SHEET_INPUT_TRAPPED_FOCUS_V1,
     },
     .footer = draw_inspector_actions,
     .footer_user = app,
 };
 
 /* From the inspector trigger's activation in application content. */
-bool opened = cui_root_sheet_open_composed_v1(&root, ui, &inspector, trigger);
+bool opened = cui_root_sheet_open_composed_v2(&root, ui, &inspector, trigger);
 ```
 
 Set `draw_inspector_header` to a `cui_sheet_header_fn` and the Body and Footer
@@ -88,6 +89,11 @@ to `cui_root_content_fn` callbacks. The footer callback submits controls directl
 Root opens the footer region for you. The Body can open a dialog in the same
 frame through the existing Root stack. The Title supplies the panel's
 accessible name. [Sheet composition](SURFACES.md#compose-a-fixed-sheet-header)
+
+Use `CUI_SHEET_INPUT_NONMODAL_V1` when Tab should follow the workspace's
+normal order. The zero policy is modal. The existing
+`cui_root_sheet_open_composed_v1` entry point still accepts its original
+descriptor and `nonmodal` flag. [Sheet input guide](SURFACES.md#keep-keyboard-focus-in-an-inspector)
 
 Request close with `cui_surface_request_close`. Existing decisions and close
 observers run through the Sheet, and `cui_surface_take_result` reads its result.

@@ -1,6 +1,6 @@
 # Sheet with trapped keyboard focus and background pointer input
 
-Core, immediate Base and Styled C, and retained C are implemented. Styled Root and the WASM gallery remain open. [C guide](../SURFACES.md#keep-keyboard-focus-in-an-inspector)
+Core, immediate Base and Styled C, retained C, and Styled Root are implemented. The WASM gallery remains open. [C guide](../SURFACES.md#keep-keyboard-focus-in-an-inspector)
 
 ## Routes before the change
 
@@ -31,7 +31,7 @@ Keep a keyboard trap and a full-modal pointer barrier in the existing bounded Co
 
 A Sheet-local list of focusable children would miss ordered editors, targeted accessibility and host Tab. Treating transparent modal paint as pass-through couples appearance to routing and dismiss semantics. A second event dispatcher would duplicate gesture ownership, capture and retirement. The Core split preserves existing callers because full modals supply both owners and existing nonmodal scopes supply neither.
 
-Use additive entry points and configuration. Base and Styled C can select the policy without enlarging the legacy options or surface state. Add a retained C configuration flag, incompatible with the existing fully nonmodal flag in the same record. Keep the chosen policy stable over the open lifetime. Styled Root needs an additive composition entry point for the policy because its existing records are passed by value. Dedicated Python, JavaScript, TypeScript, Go and Rust authoring follows the C contract. Existing bindings keep their current options.
+Use additive entry points and configuration. Base and Styled C can select the policy without enlarging the legacy options or surface state. Add a retained C configuration flag, incompatible with the existing fully nonmodal flag in the same record. Keep the chosen policy stable over the open lifetime. Styled Root borrows a versioned composition descriptor for the new mode. A private marker in the existing Sheet entry distinguishes the descriptor versions without changing the Root layout. Dedicated Python, JavaScript, TypeScript, Go and Rust authoring follows the C contract. Existing bindings keep their current options.
 
 ## Review and verification slices
 

@@ -551,6 +551,37 @@ static void test_flexible_row_rewrap(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static void test_flexible_row_keeps_submitted_text(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    const cui_theme theme = cui_theme_light();
+    char buffer[64] = "submitted";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    cui_begin_box(ui, 20, (cui_box){.row = true, .width = 300, .fixed_width = true, .gap = 6});
+    assert(cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, &state,
+                        (cui_textarea_options){.width = -1, .rows = 3})
+               .error == CUI_TEXTAREA_OK);
+    /* Other application code can edit the model during the same submission.
+     * The completed frame keeps the text captured by the Textarea call. */
+    assert(cui_edit_select(edit, 0, 9) == CUI_EDIT_OK);
+    assert(cui_edit_insert(edit, cui_string("new value")) == CUI_EDIT_OK);
+    cui_begin_box(ui, 30, (cui_box){.width = 170, .fixed_width = true});
+    cui_end_box(ui);
+    cui_end_box(ui);
+    drawing = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && state.viewport.w == 102);
+    assert_visible_line(&state, "submitted");
+    assert(!strcmp(buffer, "new value"));
+    assert(frame(ui, edit, &state, (cui_textarea_options){.width = 124, .rows = 3}).error ==
+           CUI_TEXTAREA_OK);
+    assert_visible_line(&state, "new value");
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void test_capped_grow_column_rewrap(void) {
     cui_context *ui = cui_create((cui_config){.measure = exact_width});
     const cui_theme theme = cui_theme_light();
@@ -1659,6 +1690,7 @@ static void test_overlay_scrollbars(void) {
 int main(void) {
     test_resolved_viewport_width();
     test_flexible_row_rewrap();
+    test_flexible_row_keeps_submitted_text();
     test_capped_grow_column_rewrap();
     test_grow_clipped_ancestor_rewrap();
     test_percentage_column_rewrap();

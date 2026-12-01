@@ -240,6 +240,113 @@ static void cui_textarea_update_scroll_limits(cui_textarea_state *state) {
         isfinite(state->scroll_y) ? fminf(state->maximum_y, fmaxf(0, state->scroll_y)) : 0;
 }
 
+/* Project submitted text into visual rows without consulting the edit model. */
+static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_state *state,
+                                                  cui_edit_content content, size_t prefix_count,
+                                                  size_t effective_fold_count) {
+    const cui_str text = content.text;
+    const float font = state->font_size, width = state->wrap_width;
+    const bool wrap = state->layout_wrap;
+    const cui_text_style style = state->text_style;
+    size_t start = prefix_count ? state->lines[prefix_count].start : 0;
+    float maximum = 0;
+    size_t widest_row = 0;
+    if (prefix_count && state->widest_row < prefix_count) {
+        maximum = state->widest_width;
+        widest_row = state->widest_row;
+    } else
+        for (size_t i = 0; i < prefix_count; ++i)
+            if (state->lines[i].width > maximum) {
+                maximum = state->lines[i].width;
+                widest_row = i;
+            }
+    state->count = prefix_count;
+
+    size_t paragraph_start = prefix_count ? state->lines[prefix_count].paragraph_start : 0;
+    size_t logical_line = prefix_count ? state->lines[prefix_count].logical_line : 0;
+    size_t fold_index = 0, hidden_until = 0;
+    for (;;) {
+        while (fold_index < effective_fold_count &&
+               state->folds[fold_index].start_line < logical_line) {
+            cui_textarea_fold fold = state->folds[fold_index++];
+            if (fold.collapsed && fold.end_line > hidden_until)
+                hidden_until = fold.end_line;
+        }
+        if (logical_line < hidden_until) {
+            while (start < text.length && text.data[start] != '\r' && text.data[start] != '\n')
+                ++start;
+            if (start < text.length) {
+                char newline = text.data[start++];
+                if (newline == '\r' && start < text.length && text.data[start] == '\n')
+                    ++start;
+            }
+            paragraph_start = start;
+            ++logical_line;
+            continue;
+        }
+        if (state->count == state->capacity) {
+            state->count = 0;
+            return CUI_TEXTAREA_CAPACITY;
+        }
+        size_t end = start;
+        while (end < text.length && text.data[end] != '\n' && text.data[end] != '\r')
+            end++;
+        size_t paragraph_end = end;
+        bool soft = false;
+        for (size_t at = start; at + 2 < end; at++)
+            if ((unsigned char)text.data[at] == 0xe2 && (unsigned char)text.data[at + 1] == 0x80 &&
+                (unsigned char)text.data[at + 2] == 0xa8) {
+                end = at;
+                soft = true;
+                break;
+            }
+        size_t next = end;
+        bool hard = !soft && end < text.length;
+        if (soft)
+            next += 3;
+        else if (hard) {
+            next++;
+            if (text.data[end] == '\r' && next < text.length && text.data[next] == '\n')
+                next++;
+        }
+        size_t finish = end;
+        if (wrap && start < end) {
+            finish = cui_textarea_fit(ui, text, start, end, font, width, style);
+            finish = cui_textarea_token_boundary(content, finish, false);
+            if (finish == start)
+                finish = cui_textarea_token_boundary(content, cui_textarea_next(text, start), true);
+            if (finish < end) {
+                size_t word = finish;
+                while (word > start && text.data[word - 1] != ' ' && text.data[word - 1] != '\t')
+                    word--;
+                word = cui_textarea_boundary_before(text, start, word, false);
+                word = cui_textarea_token_boundary(content, word, false);
+                if (word > start)
+                    finish = word;
+                next = finish;
+                hard = false;
+            }
+        }
+        float measured = cui_textarea_width(ui, text, start, finish, font, style);
+        if (measured > maximum) {
+            maximum = measured;
+            widest_row = state->count;
+        }
+        state->lines[state->count++] = (cui_textarea_line){
+            start, finish, next, measured, hard, paragraph_start, paragraph_end, logical_line};
+        if (finish == text.length)
+            break;
+        start = next;
+        if (hard) {
+            paragraph_start = start;
+            ++logical_line;
+        }
+    }
+    state->widest_width = maximum;
+    state->widest_row = widest_row;
+    return CUI_TEXTAREA_OK;
+}
+
 cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
                                           cui_textarea_state *state, cui_textarea_metrics metrics,
                                           float width, bool wrap, cui_text_style style) {
@@ -338,19 +445,6 @@ cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
         }
     }
     state->text_style = style;
-    size_t start = prefix_count ? state->lines[prefix_count].start : 0;
-    float maximum = 0;
-    size_t widest_row = 0;
-    if (prefix_count && state->widest_row < prefix_count) {
-        maximum = state->widest_width;
-        widest_row = state->widest_row;
-    } else
-        for (size_t i = 0; i < prefix_count; ++i)
-            if (state->lines[i].width > maximum) {
-                maximum = state->lines[i].width;
-                widest_row = i;
-            }
-    state->count = prefix_count;
     state->font_size = metrics.font_size;
     state->line_height = metrics.line_height;
     state->wrap_width = width;
@@ -360,90 +454,12 @@ cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
     state->layout_lines = state->lines;
     state->layout_capacity = state->capacity;
     state->text_metrics_revision = cui_text_metrics_revision(ui);
-    size_t paragraph_start = prefix_count ? state->lines[prefix_count].paragraph_start : 0;
-    size_t logical_line = prefix_count ? state->lines[prefix_count].logical_line : 0;
-    size_t fold_index = 0, hidden_until = 0;
-    for (;;) {
-        while (fold_index < effective_fold_count &&
-               state->folds[fold_index].start_line < logical_line) {
-            cui_textarea_fold fold = state->folds[fold_index++];
-            if (fold.collapsed && fold.end_line > hidden_until)
-                hidden_until = fold.end_line;
-        }
-        if (logical_line < hidden_until) {
-            while (start < text.length && text.data[start] != '\r' && text.data[start] != '\n')
-                ++start;
-            if (start < text.length) {
-                char newline = text.data[start++];
-                if (newline == '\r' && start < text.length && text.data[start] == '\n')
-                    ++start;
-            }
-            paragraph_start = start;
-            ++logical_line;
-            continue;
-        }
-        if (state->count == state->capacity) {
-            state->count = 0;
-            return state->error = CUI_TEXTAREA_CAPACITY;
-        }
-        size_t end = start;
-        while (end < text.length && text.data[end] != '\n' && text.data[end] != '\r')
-            end++;
-        size_t paragraph_end = end;
-        bool soft = false;
-        for (size_t at = start; at + 2 < end; at++)
-            if ((unsigned char)text.data[at] == 0xe2 && (unsigned char)text.data[at + 1] == 0x80 &&
-                (unsigned char)text.data[at + 2] == 0xa8) {
-                end = at;
-                soft = true;
-                break;
-            }
-        size_t next = end;
-        bool hard = !soft && end < text.length;
-        if (soft)
-            next += 3;
-        else if (hard) {
-            next++;
-            if (text.data[end] == '\r' && next < text.length && text.data[next] == '\n')
-                next++;
-        }
-        size_t finish = end;
-        if (wrap && start < end) {
-            finish = cui_textarea_fit(ui, text, start, end, metrics.font_size, width, style);
-            finish = cui_textarea_token_boundary(content, finish, false);
-            if (finish == start)
-                finish = cui_textarea_token_boundary(content, cui_textarea_next(text, start), true);
-            if (finish < end) {
-                size_t word = finish;
-                while (word > start && text.data[word - 1] != ' ' && text.data[word - 1] != '\t')
-                    word--;
-                word = cui_textarea_boundary_before(text, start, word, false);
-                word = cui_textarea_token_boundary(content, word, false);
-                if (word > start)
-                    finish = word;
-                next = finish;
-                hard = false;
-            }
-        }
-        float measured = cui_textarea_width(ui, text, start, finish, metrics.font_size, style);
-        if (measured > maximum) {
-            maximum = measured;
-            widest_row = state->count;
-        }
-        state->lines[state->count++] = (cui_textarea_line){
-            start, finish, next, measured, hard, paragraph_start, paragraph_end, logical_line};
-        if (finish == text.length)
-            break;
-        start = next;
-        if (hard) {
-            paragraph_start = start;
-            ++logical_line;
-        }
-    }
+    const cui_textarea_error layout =
+        cui_textarea_build_rows(ui, state, content, prefix_count, effective_fold_count);
+    if (layout != CUI_TEXTAREA_OK)
+        return state->error = layout;
     cui_edit_state current = cui_edit_composition_selection(edit, state->composition);
     state->caret_line = cui_textarea_cursor_line(state, current.cursor);
-    state->widest_width = maximum;
-    state->widest_row = widest_row;
     state->revision = current.revision;
     state->cursor = current.cursor;
     state->anchor = current.anchor;

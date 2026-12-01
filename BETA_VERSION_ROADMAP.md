@@ -230,8 +230,10 @@ separate follow-ups.
 Layout and typography have started with the
 [sibling-dependent Textarea reflow checkpoint](docs/design/TEXTAREA_SIBLING_REFLOW.md).
 The current regression shows a new viewport with the previous wrap width.
-The first slice prepares the shared row calculation for same-frame
-presentation while preserving synchronous input and callbacks.
+The first slice separates the shared row calculation from the edit model.
+A headless fixture verifies that an application edit after Textarea
+submission leaves the already submitted text intact. Same-frame row
+painting and auto-grow still need integration.
 
 | Work | Landed evidence / next requirement |
 | --- | --- |

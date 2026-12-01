@@ -3250,6 +3250,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_queue_text(cui_bridge_app *, const c
  * Checkbox and Switch. Settings uses it for search and plain description. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *, cui_bridge_node,
                                                             const char *text_utf8);
+/* An admitted close of a retained surface also retires its open Dialog,
+ * AlertDialog, Sheet and Popover descendants. An animated Sheet does this
+ * when exit begins. The ancestor reports its ordinary Close and owns focus
+ * restoration. Descendants keep their nodes and values for reuse. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_open(cui_bridge_app *, cui_bridge_node,
                                                      uint32_t open);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_open(cui_bridge_app *, cui_bridge_node,

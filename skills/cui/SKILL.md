@@ -1398,6 +1398,9 @@ parent dismisses their popups and nested Popover, HoverCard and Tooltip
 panels silently, preserving child values. An animated Sheet withdraws
 these panels when exit begins. See
 `docs/DIALOG_COMPOSITION.md#place-a-choice-or-menu-in-the-footer`.
+Closing a retained surface also retires nested Dialog, AlertDialog, Sheet
+and Popover models. Use the ancestor's Close for the result.
+See `docs/DIALOG_COMPOSITION.md#close-a-hierarchy-of-retained-surfaces`.
 For retained C validation, opt into `CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1`.
 Drain `CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2` through
 `cui_bridge_poll_collection_notification_v2` after the step. Polling or ignoring

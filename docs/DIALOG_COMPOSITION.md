@@ -421,6 +421,26 @@ values and clears the old popup state. A freshly focused or hovered trigger
 can show its Tooltip normally. The surface restores focus to its own opener.
 An animated Sheet withdraws these panels when its exit begins.
 
+### Close a hierarchy of retained surfaces
+
+Parent a confirmation Dialog or AlertDialog under the retained surface it
+belongs to. Open it from a Button inside that surface. When the child itself
+closes, it queues its own Close and restores focus to its opener inside the
+parent.
+
+When the parent accepts dismissal, it also retires open Dialog, AlertDialog
+and Sheet descendants. The parent's Close reports the result and the parent
+restores focus to its own opener. Child retirement is silent. The application
+can still poll any child events delivered before teardown. Child controls and
+their values are available when the application opens the child again.
+
+In the [workspace preferences example](../bindings/bridge/examples/dialog_panel.c),
+**Discard** opens a nested confirmation. **Keep editing** closes just that
+confirmation. **Discard changes** requests a close on the parent and lets it
+retire both panels. The parent Close drives the draft reset.
+Run `build/bridge_dialog_panel_example` for the headless exercise or add
+`--native FONT_PATH` with an SDL build.
+
 ### Guard dismissal in retained C
 
 Add `CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1` when configuring a composed

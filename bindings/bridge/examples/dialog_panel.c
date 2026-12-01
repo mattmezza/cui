@@ -8,6 +8,7 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node trigger, dialog, feedback, summaries, draft_notice;
+    cui_bridge_node discard_dialog, discard_changes;
     bool saved, summaries_enabled;
 } settings;
 
@@ -47,6 +48,11 @@ static cui_bridge_status after_step(void *user) {
             require(cui_bridge_set_text(s->app, s->draft_notice, "Changes apply when you save."));
             require(cui_bridge_set_open(s->app, s->dialog, 1));
         }
+        if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+            same_node(event->node, s->discard_changes)) {
+            /* Closing the inspector also retires its confirmation dialog. */
+            require(cui_bridge_dialog_close_v1(s->app, s->dialog, CUI_BRIDGE_SURFACE_CANCELLED));
+        }
         if (!same_node(event->node, s->dialog))
             continue;
         if (event->kind == CUI_BRIDGE_NOTIFY_REQUEST &&
@@ -57,7 +63,9 @@ static cui_bridge_status after_step(void *user) {
             bool dirty = (enabled != 0) != s->summaries_enabled;
             bool explicit_action = request.cause == CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1 ||
                                    request.cause == CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1;
-            if (dirty && !explicit_action)
+            if (dirty && request.cause == CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1)
+                require(cui_bridge_set_open(s->app, s->discard_dialog, 1));
+            else if (dirty && !explicit_action)
                 require(cui_bridge_set_text(s->app, s->draft_notice,
                                             "Unsaved changes. Choose Save or Discard."));
             else
@@ -162,6 +170,22 @@ int main(int argc, char **argv) {
         cui_bridge_dialog_slot_create_v1(app, s.dialog, CUI_BRIDGE_DIALOG_BODY_V1, "body", &body));
     s.summaries = add(app, body, CUI_BRIDGE_CHECKBOX, "summaries", "Email activity summaries");
     s.draft_notice = add(app, body, CUI_BRIDGE_LABEL, "draft", "Changes apply when you save.");
+    s.discard_dialog = add(app, body, CUI_BRIDGE_DIALOG, "confirm-discard", "Discard changes?");
+    require(cui_bridge_set_detail_text(app, s.discard_dialog,
+                                       "The workspace keeps its previously saved preferences."));
+    const cui_bridge_dialog_config_v1 confirmation = {
+        .flags = CUI_BRIDGE_DIALOG_CENTERED_V1,
+        .width = 320,
+    };
+    require(
+        cui_bridge_dialog_configure_v1(app, s.discard_dialog, sizeof confirmation, &confirmation));
+    cui_bridge_node confirm_footer;
+    require(cui_bridge_dialog_slot_create_v1(app, s.discard_dialog, CUI_BRIDGE_DIALOG_FOOTER_V1,
+                                             "confirm-footer", &confirm_footer));
+    cui_bridge_node back = add(app, confirm_footer, CUI_BRIDGE_BUTTON, "back", "Keep editing");
+    require(cui_bridge_dialog_set_action_v1(app, back, CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1));
+    s.discard_changes =
+        add(app, confirm_footer, CUI_BRIDGE_BUTTON, "discard-changes", "Discard changes");
     cui_bridge_node footer;
     require(cui_bridge_dialog_slot_create_v1(app, s.dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer",
                                              &footer));
@@ -187,8 +211,14 @@ int main(int argc, char **argv) {
             require(CUI_BRIDGE_INVALID_STATE);
         click(&s, cancel);
         advance(&s);
+        require(cui_bridge_get_open(app, s.discard_dialog, &open));
+        if (!open)
+            require(CUI_BRIDGE_INVALID_STATE);
+        click(&s, s.discard_changes);
+        advance(&s);
+        require(cui_bridge_get_open(app, s.discard_dialog, &open));
         require(cui_bridge_get_checked(app, s.summaries, &enabled));
-        if (enabled)
+        if (open || enabled)
             require(CUI_BRIDGE_INVALID_STATE);
         click(&s, s.trigger);
         advance(&s);

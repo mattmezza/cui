@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Closing a retained surface retires nested Dialog, AlertDialog and Sheet
+  panels, including at the start of an animated Sheet exit. Reopening retains
+  child values and waits for a new child open request.
+
 - Retained C Plot can group or stack keyed Bar series. The arranged bodies
   support hover and picking while preserving source values and keys.
 

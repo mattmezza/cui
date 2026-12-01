@@ -268,6 +268,11 @@ DateTimePicker and palette ColorPicker popups close when the Sheet starts
 exiting. The popups stay closed throughout the exit, including when the
 application requests that a nested picker open during the animation.
 Reopening the Sheet preserves the controls' values.
+Closing a retained Sheet also retires nested Dialog, AlertDialog and Sheet
+surfaces from the beginning of exit. Reversing the animation keeps those
+children closed until the application opens them again. A retired child
+Sheet keeps its last user-resized thickness.
+[Nested retained surfaces](DIALOG_COMPOSITION.md#close-a-hierarchy-of-retained-surfaces)
 In immediate C, call `cui_surface_footer_begin` once after submitting the body,
 then submit actions and end the Surface.
 

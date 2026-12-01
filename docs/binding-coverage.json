@@ -39,7 +39,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The retained C bridge and Python, JavaScript, TypeScript, Go and Rust builders expose named slots, copied sizing and typed Footer actions. Their close events are queued after the frame. The C bridge offers an optional named Footer activation payload. Python, JavaScript, TypeScript, Go and Rust have capability probes and owning manual polls for the named Footer payload. Retained C and all five language builders can poll for built-in dismissal causes. All five language builders can also dispatch typed Footer and completed-close callbacks. Immediate C slot callbacks, synchronous decisions, Root-managed composition, and native window modal services remain outside the retained builders. Retained C supports copied panel, slot and backdrop refinements and conditional POPUP shadows. The five language builders omit dedicated modal refinement setters, guarded dismissal requests and the explicit result setter."
+        "Matching retained providers retire nested surfaces on parent close and report that parent Close. The retained C bridge and Python, JavaScript, TypeScript, Go and Rust builders expose named slots, copied sizing and typed Footer actions. Their close events are queued after the frame. The C bridge offers an optional named Footer activation payload. Python, JavaScript, TypeScript, Go and Rust have capability probes and owning manual polls for the named Footer payload. Retained C and all five language builders can poll for built-in dismissal causes. All five language builders can also dispatch typed Footer and completed-close callbacks. Immediate C slot callbacks, synchronous decisions, Root-managed composition, and native window modal services remain outside the retained builders. Retained C supports copied panel, slot and backdrop refinements and conditional POPUP shadows. The five language builders omit dedicated modal refinement setters, guarded dismissal requests and the explicit result setter."
       ]
     },
     {
@@ -971,7 +971,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The retained C bridge and Python, JavaScript, TypeScript, Go and Rust builders expose named slots, copied sizing and typed Footer actions. Their close events are queued after the frame. The C bridge offers an optional named Footer activation payload. Python, JavaScript, TypeScript, Go and Rust have capability probes and owning manual polls for the named Footer payload. Retained C and all five language builders can poll for built-in dismissal causes. All five language builders can also dispatch typed Footer and completed-close callbacks. Immediate C slot callbacks, synchronous decisions, Root-managed composition, and native window modal services remain outside the retained builders. Retained C supports copied panel, slot and backdrop refinements and conditional POPUP shadows. The five language builders omit dedicated modal refinement setters, guarded dismissal requests and the explicit result setter."
+        "Matching retained providers retire nested surfaces on parent close and report that parent Close. The retained C bridge and Python, JavaScript, TypeScript, Go and Rust builders expose named slots, copied sizing and typed Footer actions. Their close events are queued after the frame. The C bridge offers an optional named Footer activation payload. Python, JavaScript, TypeScript, Go and Rust have capability probes and owning manual polls for the named Footer payload. Retained C and all five language builders can poll for built-in dismissal causes. All five language builders can also dispatch typed Footer and completed-close callbacks. Immediate C slot callbacks, synchronous decisions, Root-managed composition, and native window modal services remain outside the retained builders. Retained C supports copied panel, slot and backdrop refinements and conditional POPUP shadows. The five language builders omit dedicated modal refinement setters, guarded dismissal requests and the explicit result setter."
       ]
     },
     {
@@ -1027,7 +1027,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust builders expose retained placement, arrow, dismissal and focus options plus an opt-in secondary-click toggle with a matching provider. Model-owned open state with typed synchronous dismissal is immediate C only. Retained C also supports queued dismissal requests with a separate owner close. With a matching provider, an open nonmodal Popover receives Escape while focus remains on its opener inside a modal. The language builders omit that flag and payload, the retained C panel paint and POPUP shadow setters, immediate geometry helpers and direct semantic-link control. Transitions remain unfinished. Source SDKs include the immediate C API."
+        "Matching retained providers retire nested surfaces on parent close and report that parent Close. Python, JavaScript, TypeScript, Go and Rust builders expose retained placement, arrow, dismissal and focus options plus an opt-in secondary-click toggle with a matching provider. Model-owned open state with typed synchronous dismissal is immediate C only. Retained C also supports queued dismissal requests with a separate owner close. With a matching provider, an open nonmodal Popover receives Escape while focus remains on its opener inside a modal. The language builders omit that flag and payload, the retained C panel paint and POPUP shadow setters, immediate geometry helpers and direct semantic-link control. Transitions remain unfinished. Source SDKs include the immediate C API."
       ]
     },
     {
@@ -1097,7 +1097,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C can configure edge, thickness, resizing, dismissal, motion, nonmodal input, panel and backdrop style, a conditional panel shadow, fixed Header and Footer Rows and per-edge viewport insets. The language builders keep their existing default Sheet and queued Close APIs. The guard and explicit close result are currently C-only. Dedicated configuration, styling, fixed row and inset helpers remain open."
+        "Matching retained providers retire nested surfaces on parent close and report that parent Close. Retained C can configure edge, thickness, resizing, dismissal, motion, nonmodal input, panel and backdrop style, a conditional panel shadow, fixed Header and Footer Rows and per-edge viewport insets. The language builders keep their existing default Sheet and queued Close APIs. The guard and explicit close result are currently C-only. Dedicated configuration, styling, fixed row and inset helpers remain open."
       ]
     },
     {

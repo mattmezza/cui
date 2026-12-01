@@ -12826,17 +12826,21 @@ static bool bridge_inside_exiting_sheet(const cui_bridge_app *app,
     return false;
 }
 
-static void bridge_retire_surface_popups(cui_bridge_app *app,
-                                         const cui_bridge_node_record *parent) {
+static void bridge_retire_surface_descendants(cui_bridge_app *app,
+                                              const cui_bridge_node_record *parent) {
     for (uint32_t slot = parent->first_child; slot; slot = app->nodes[slot].next_sibling) {
         cui_bridge_node_record *child = &app->nodes[slot];
         if (bridge_bounded_popup_kind(child->kind)) {
             if (bridge_popup_overlay(child)->open)
                 bridge_retire_bounded_popup(app, child);
-        } else if (child->kind == CUI_BRIDGE_POPOVER) {
+        } else if (child->kind >= CUI_BRIDGE_DIALOG && child->kind <= CUI_BRIDGE_POPOVER) {
             cui_surface_state *state = &child->surface_state;
             if (state->overlay.open) {
-                cui_surface_init(state, state->overlay.id, CUI_SURFACE_POPOVER);
+                /* The closing ancestor owns focus and completion. Preserve the
+                   Sheet's user-resized thickness for an explicit reopen. */
+                float sheet_size = state->sheet_size;
+                cui_surface_init(state, state->overlay.id, state->kind);
+                state->sheet_size = sheet_size;
                 cui_invalidate(app->ui);
             }
             child->popover_focus_pending = false;
@@ -12864,15 +12868,15 @@ static void bridge_retire_surface_popups(cui_bridge_app *app,
             if (popup && popup->open)
                 bridge_retire_popup_overlay(app, popup);
         }
-        bridge_retire_surface_popups(app, child);
+        bridge_retire_surface_descendants(app, child);
     }
 }
 
 static void bridge_surface_close(cui_bridge_app *app, uint32_t slot, cui_surface_result result,
                                  const cui_dialog_close_evidence *evidence) {
-    /* The surface owns focus restoration. Its popup triggers leave the frame
+    /* The surface owns focus restoration. Its descendant scopes leave the frame
        with it, even when the application requested the close. */
-    bridge_retire_surface_popups(app, &app->nodes[slot]);
+    bridge_retire_surface_descendants(app, &app->nodes[slot]);
     if (app->event_count == app->max_events) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
         return;
@@ -20560,7 +20564,7 @@ static void bridge_render_sheet_header(cui_context *ui, const cui_theme *theme, 
     const cui_bridge_node_record *sheet = &app->nodes[app->nodes[binding->slot].parent];
     /* The header submits inside the begin call, before the rest of the sheet. */
     if (sheet->surface_state.sheet_closing)
-        bridge_retire_surface_popups(app, sheet);
+        bridge_retire_surface_descendants(app, sheet);
     bridge_render_node(app, binding->slot);
 }
 _Static_assert(sizeof(cui_bridge_popover_dismiss_notice_v1) ==
@@ -20624,7 +20628,7 @@ static bool bridge_popover_decide(void *user, const cui_popover_dismiss_request_
 
 static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                   cui_bridge_node_record *node) {
-    if (node->kind == CUI_BRIDGE_POPOVER && bridge_inside_exiting_sheet(app, node))
+    if (bridge_inside_exiting_sheet(app, node))
         return;
     cui_context *ui = app->ui;
     cui_surface_state *state = &node->surface_state;
@@ -20740,7 +20744,7 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     }
     if (admitted) {
         if (state->sheet_closing && !header.slot)
-            bridge_retire_surface_popups(app, node);
+            bridge_retire_surface_descendants(app, node);
         if (node->kind == CUI_BRIDGE_POPOVER || node->kind == CUI_BRIDGE_SHEET)
             bridge_apply_target(app, state->overlay.id,
                                 bridge_target_style(node, CUI_BRIDGE_SHADOW_POPUP));

@@ -52,7 +52,90 @@ static void full_name(cui_context *ui, cui_str expected) {
         }
     assert(false);
 }
+static cui_size scoped_measure(void *user, cui_str name, float size, cui_text_style style) {
+    (void)user;
+    float width = style.family == 7 ? .9f : .5f;
+    size_t glyphs = name.length == 3 && !memcmp(name.data, "…", 3) ? 1 : name.length;
+    return (cui_size){glyphs * size * width, size};
+}
+static void scoped_typography(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = scoped_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_str label = cui_string("Open workspace");
+    const cui_text_defaults_v2 defaults = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
+                  CUI_TEXT_DEFAULT_COLOR,
+        .font_size = 20, .line_height = 44,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD, .italic = true},
+        .color = {255, 0, 255, 255}};
+    const cui_color ink = theme.buttons[CUI_THEME_BUTTON_PRIMARY].foreground;
+    cui_button_state state = {0};
+    unsigned activations = 0;
+    const cui_button_options growing = {
+        .width = -1, .state = &state, .on_click = clicked, .action_user = &activations};
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        float width = pass == 1 ? 330 : 122;
+        assert(cui_begin_frame(ui, 400, 260, 0));
+        cui_begin_box(ui, 1, (cui_box){.width = width});
+        assert(cui_set_text_defaults_v2(ui, defaults));
+        assert(cui_button_ex(ui, 10, &theme, label, growing) == (pass == 1));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        const cui_rect button = cui_bounds(ui, 10);
+        assert(cui_last_error(ui) == CUI_OK && button.w == width && button.h == 44);
+        contained(draw, button, pass != 1);
+        full_name(ui, label);
+        unsigned count = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *command = &draw.commands[i];
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            ++count;
+            assert(command->text_style.family == 7 && command->text_style.italic &&
+                   command->text_style.weight == CUI_TEXT_WEIGHT_BOLD && command->font_size == 20);
+            assert(!memcmp(&command->color, &ink, sizeof ink));
+            assert(fabsf(command->bounds.y + command->bounds.h / 2 - button.y - button.h / 2) <
+                   .01f);
+        }
+        assert(count == (pass == 1 ? 1u : 2u));
+        if (pass == 0) {
+            assert(!strcmp(state.label, "Open…"));
+            cui_event event = {.type = CUI_EVENT_POINTER_DOWN, .x = button.x + button.w / 2,
+                               .y = button.y + button.h / 2};
+            assert(cui_queue_event(ui, event));
+            event.type = CUI_EVENT_POINTER_UP;
+            assert(cui_queue_event(ui, event));
+        }
+    }
+    assert(activations == 1);
+
+    assert(cui_begin_frame(ui, 400, 260, 0));
+    cui_begin_box(ui, 1, (cui_box){.width = 330});
+    assert(cui_set_text_defaults_v2(ui, defaults));
+    cui_begin_box(ui, 2, (cui_box){0});
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC}));
+    cui_button_ex(ui, 10, &theme, cui_string("Compact"),
+                  (cui_button_options){.compact = true, .font_size = 15});
+    cui_end_box(ui);
+    cui_end_box(ui);
+    const cui_draw_list draw = cui_end_frame(ui);
+    contained(draw, cui_bounds(ui, 10), false);
+    assert(cui_last_error(ui) == CUI_OK);
+    for (size_t i = 0; i < draw.count; ++i)
+        if (draw.commands[i].type == CUI_DRAW_TEXT) {
+            const cui_draw_command *command = &draw.commands[i];
+            assert(command->text.length == 7 && !memcmp(command->text.data, "Compact", 7));
+            assert(command->font_size == 15 && command->text_style.family == 7 &&
+                   command->text_style.weight == CUI_TEXT_WEIGHT_NORMAL &&
+                   !command->text_style.italic);
+        }
+    cui_destroy(ui);
+}
 int main(void) {
+    scoped_typography();
     cui_context *ui = cui_create((cui_config){.max_elements = 128,
                                               .max_commands = 512,
                                               .frame_bytes = 65536,

@@ -165,6 +165,11 @@ their component sizes before applying a scope to edit geometry.
 [Input Group](FORMS.md#share-typography-across-the-field-and-addons) ·
 [Command](COMMAND.md#inherit-size-and-foreground-from-the-containing-box)
 
+Built-in Button labels and text adornments use the same face for measuring,
+ellipsizing and painting. ButtonGroup segments and dialog action Buttons use
+the same typography, with their own variant colors.
+[Button scope example](BUTTON.md#share-typography-with-the-surrounding-ui)
+
 TextView inherits the font face and lets its theme-based style inherit size,
 line height and ordinary foreground. Markdown and HTML still apply markup
 styles, and code uses the default monospace face. TextView retains natural
@@ -200,7 +205,7 @@ The text-family choices there are mapped by the Canvas host.
 Set defaults on a retained **Row** or **Column**. The app copies the
 settings and applies them on the next step. Nested containers inherit fields
 they leave unspecified. Label, plain typed Kbd hints, Input, Textarea,
-single-line Input Group, Form, Sheet and Command use the typography they support in a
+single-line Input Group, Button, Form, Sheet and Command use the typography they support in a
 submission box. Icon reads size and tint. Both Spinner presentations follow
 the tint and keep their own size. Per-Icon size and tint options and rotating
 Spinner's explicit tint still take priority. A Badge indicator keeps its

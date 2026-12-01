@@ -353,6 +353,10 @@ closing an overlay at a breakpoint. The starter also uses auto-measured
 reveals focused controls in short windows. Its Projects page keeps separate
 Resizable state per axis, sizes a bounded Tabs strip from the detail pane,
 and restores tab focus when the overflow button leaves the layout.
+Use box text defaults for built-in Button labels and text adornments,
+including ButtonGroup segments and Dialog actions. The Button keeps its
+variant foreground. Retained Buttons have Base sizing by default. Set
+`CUI_BRIDGE_SIZE_INHERIT` to use the scope's font size. See `docs/BUTTON.md`.
 In retained C, use `cui_bridge_set_responsive_panes_v1` on an ordinary Row
 or Column with direct Row or Column children. The bridge copies per-pane
 minimums and grow weights, uses a row when the current inner width fits,

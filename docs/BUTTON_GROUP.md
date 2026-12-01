@@ -2,6 +2,11 @@
 
 ButtonGroup composes direct Button children into a joined horizontal or vertical collection. It is distinct from ToggleGroup. The Base API depends only on Core; `cui_button_group_ex` supplies styled Button paint, icons, slots, hover/focus states and inherited sizing.
 
+Built-in segment labels use [the enclosing Button typography scope](BUTTON.md#share-typography-with-the-surrounding-ui).
+A configured group or segment size supplies the label size. The face and line
+height still come from the scope. Segment selection and event ordering keep
+their existing contract.
+
 The caller owns a Boolean selection array, stable nonzero child IDs, and a zero-initialized workspace. Keep these alive through submission. Allocate the bounded workspace once, rather than on a small thread stack; it supports at most 256 direct children and performs no heap allocation. On the tested 64-bit build the Base workspace is 18,016 bytes and the styled workspace is 212,584 bytes; sizes vary with ABI. Labels, icons, content callbacks and optional Button states retain their existing borrowed lifetimes. Do not reuse a workspace, submit another frame, or mutate descriptors/theme/Button states from its callbacks. Selection callbacks may update the selection array. Descriptor and theme snapshots prevent descriptor changes from affecting later events in that submission.
 
 ```c

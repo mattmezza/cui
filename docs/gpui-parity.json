@@ -1099,6 +1099,19 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scoped typography in built-in Button labels",
+          "status": "tested",
+          "evidence": [
+            "docs/BUTTON.md",
+            "tests/unit/test_button_label_layout.c",
+            "tests/integration/test_button_label_font.c",
+            "tests/unit/test_bridge_button_group.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/web/test_site_extensions.py"
+          ],
+          "scope": "Standalone Buttons, joined segments and Dialog actions use box typography. Headless C checks alignment, ellipsis and unchanged activation. Canvas checks dialog action face and alignment through resize. Full scoped typography is authored in C."
+        },
+        {
           "name": "pointer press/release/capture",
           "status": "tested",
           "evidence": [

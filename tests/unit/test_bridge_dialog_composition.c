@@ -730,15 +730,22 @@ static void test_modal_typography(cui_bridge_kind kind) {
     assert(cui_bridge_set_detail_text(app, dialog, "Saved draft.") == CUI_BRIDGE_OK);
     const cui_bridge_dialog_config_v1 config = {.width = 380};
     assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "actions");
+    const cui_bridge_node save = make_node(app, footer, CUI_BRIDGE_BUTTON, "Save now");
+    assert(cui_bridge_set_design_size(app, save, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_set_action_v1(app, save, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1) ==
+           CUI_BRIDGE_OK);
     const cui_bridge_text_defaults_v2 type = {
         .struct_size = sizeof type,
         .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
         .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
-                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_COLOR |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
         .family = 7,
         .font_size = 22,
         .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
-        .color_rgba = 0x345678ff};
+        .color_rgba = 0x345678ff,
+        .line_height = 48};
     assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
     set_open(app, dialog, true);
     for (unsigned pass = 0; pass < 2; ++pass) {
@@ -750,6 +757,14 @@ static void test_modal_typography(cui_bridge_kind kind) {
             const bool title = d->text.length == 11 && !memcmp(d->text.data, "Preferences", 11);
             const bool description =
                 d->text.length == 12 && !memcmp(d->text.data, "Saved draft.", 12);
+            if (d->text.length == 8 && !memcmp(d->text.data, "Save now", 8)) {
+                ++count;
+                assert(d->text_style.family == (pass ? 0 : 7));
+                assert(d->text_style.weight ==
+                       (pass ? CUI_TEXT_WEIGHT_NORMAL : CUI_TEXT_WEIGHT_BOLD));
+                assert(d->font_size == (pass ? 14 * (app->theme.font_size / 16) : 22));
+                continue;
+            }
             if (!title && !description)
                 continue;
             count++;
@@ -761,7 +776,10 @@ static void test_modal_typography(cui_bridge_kind kind) {
             assert(d->font_size == (pass ? app->theme.font_size : 22));
             assert(!memcmp(&d->color, &color, sizeof color));
         }
-        assert(count == 2);
+        assert(count == 3);
+        cui_bridge_rect action;
+        assert(cui_bridge_node_bounds(app, save, &action) == CUI_BRIDGE_OK);
+        assert(pass ? action.height < 48 : action.height >= 48);
         expect_empty(app);
         assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
         step(app);

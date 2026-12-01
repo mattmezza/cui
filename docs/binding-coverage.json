@@ -110,6 +110,20 @@
       },
       "omissions": [
         {
+          "header": "include/cui/cui_bridge.h",
+          "languages": [
+            "python",
+            "javascript",
+            "typescript",
+            "go",
+            "rust"
+          ],
+          "symbols": [
+            "cui_bridge_set_text_defaults_v2"
+          ],
+          "note": "Retained C sets full scoped typography for built-in Button labels. Language builders offer their existing size and tint scope. Variant foregrounds and explicit Button sizes take precedence."
+        },
+        {
           "header": "include/cui/cui_button_styles.h",
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "types": ["cui_button_styles", "cui_button_surface_styles", "cui_button_group_surface_workspace"],

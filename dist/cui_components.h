@@ -1588,21 +1588,27 @@ static void cui_components_focus(cui_context *ui, cui_id id, const cui_theme *t,
 static bool cui_button_dimension(float value) {
     return isfinite(value) && value > 0 && value <= 4096;
 }
-static cui_str cui_button_label(cui_context *ui, cui_button_state *state, cui_str name, float font,
-                                float width) {
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_button_typography;
+static cui_str cui_button_label(cui_context *ui, cui_button_state *state, cui_str name,
+                                cui_button_typography type, float width) {
     if (!state || !cui_button_dimension(width) || !name.length || !name.data ||
-        cui_measure_text(ui, name, font).width <= width)
+        cui_measure_text_ex(ui, name, type.size, type.style).width <= width)
         return name;
     cui_str ellipsis = cui_string("…");
     state->label[0] = 0;
-    float tail = cui_measure_text(ui, ellipsis, font).width;
+    float tail = cui_measure_text_ex(ui, ellipsis, type.size, type.style).width;
     if (tail > width)
         return (cui_str){state->label, 0};
     size_t prefix = 0;
     while (prefix < name.length) {
         size_t next = cui_grapheme_next(name, prefix);
-        if (next <= prefix || next > sizeof(state->label) - 4 ||
-            cui_measure_text(ui, (cui_str){name.data, next}, font).width + tail > width)
+        if (next <= prefix || next > sizeof(state->label) - 4)
+            break;
+        float front = cui_measure_text_ex(ui, (cui_str){name.data, next}, type.size, type.style).width;
+        if (front + tail > width)
             break;
         prefix = next;
     }
@@ -1613,7 +1619,7 @@ static cui_str cui_button_label(cui_context *ui, cui_button_state *state, cui_st
 }
 typedef struct {
     size_t bytes;
-    float font;
+    cui_button_typography type;
     cui_color color;
     cui_button_state *state;
     bool underline;
@@ -1628,7 +1634,8 @@ static bool cui_button_label_prepaint(const cui_prepaint_info *info, const void 
         return true;
     }
     float width = info->bounds.w;
-    cui_size natural = cui_prepaint_measure(writer, name, p->font, (cui_text_style){0});
+    cui_button_typography type = p->type;
+    cui_size natural = cui_prepaint_measure(writer, name, type.size, type.style);
     if (!isfinite(natural.width) || !isfinite(natural.height) || natural.width < 0 ||
         natural.height < 0)
         return false;
@@ -1645,7 +1652,7 @@ static bool cui_button_label_prepaint(const cui_prepaint_info *info, const void 
     if (truncated) {
         if (p->state && !info->inert)
             p->state->label[0] = 0;
-        tail_width = cui_prepaint_measure(writer, tail, p->font, (cui_text_style){0}).width;
+        tail_width = cui_prepaint_measure(writer, tail, type.size, type.style).width;
         if (tail_width > width)
             return true;
         size_t cap = p->state ? sizeof p->state->label - 4 : name.length;
@@ -1662,8 +1669,8 @@ static bool cui_button_label_prepaint(const cui_prepaint_info *info, const void 
             size_t middle = low + (high - low + 1) / 2, end = 0;
             for (size_t i = 0; i < middle; ++i)
                 end = cui_grapheme_next(name, end);
-            float measured = cui_prepaint_measure(writer, (cui_str){name.data, end}, p->font,
-                                                  (cui_text_style){0})
+            float measured = cui_prepaint_measure(writer, (cui_str){name.data, end}, type.size,
+                                                  type.style)
                                  .width;
             if (measured + tail_width <= width)
                 low = middle;
@@ -1673,9 +1680,8 @@ static bool cui_button_label_prepaint(const cui_prepaint_info *info, const void 
         prefix = 0;
         for (size_t i = 0; i < low; ++i)
             prefix = cui_grapheme_next(name, prefix);
-        prefix_width =
-            cui_prepaint_measure(writer, (cui_str){name.data, prefix}, p->font, (cui_text_style){0})
-                .width;
+        prefix_width = cui_prepaint_measure(writer, (cui_str){name.data, prefix}, type.size,
+                                            type.style).width;
         if (p->state && !info->inert) {
             memcpy(p->state->label, name.data, prefix);
             memcpy(p->state->label + prefix, tail.data, tail.length);
@@ -1693,7 +1699,8 @@ static bool cui_button_label_prepaint(const cui_prepaint_info *info, const void 
                        (info->bounds.h - natural.height - (p->underline ? 1 : 0)) * .5f,
                    prefix_width, natural.height},
         .color = color,
-        .font_size = p->font,
+        .font_size = type.size,
+        .text_style = type.style,
         .text = {name.data, prefix}};
     if (prefix && !cui_prepaint_emit(writer, &command, false))
         return false;
@@ -2148,8 +2155,17 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     }
     if (cui_button_dimension(o.height))
         b.height = o.height;
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (o.design_size == CUI_DESIGN_INHERIT && o.size == CUI_CONTROL_MEDIUM && !o.pixel_size &&
+        defaults.font_size > 0)
+        font = defaults.font_size;
     if (cui_button_dimension(o.font_size))
         font = o.font_size;
+    const cui_button_typography type = {
+        .size = font,
+        .style = defaults.style,
+        .line_height = cui_text_default_line_height(ui, defaults, font, defaults.style,
+                                                    font * 1.25f)};
     if (cui_button_dimension(o.icon_size))
         icon = o.icon_size;
     /* Raster icons occupy integral pixels; reserve the complete painted extent. */
@@ -2170,6 +2186,13 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     bool numeric_no_padding = o.pixel_size > 0 && (o.variant == CUI_BUTTON_LINK || text);
     if ((text || numeric_no_padding) && !cui_button_dimension(o.height))
         b.height = 0;
+    const float underline_height = o.variant == CUI_BUTTON_LINK ? 1 : 0;
+    bool builtin_label = !o.icon_only && !o.content && name.length;
+    if (builtin_label && b.height > 0 && !cui_button_dimension(o.height) &&
+        (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR)) {
+        float natural = cui_measure_text_ex(ui, name, font, type.style).height;
+        b.height = fmaxf(b.height, fmaxf(natural, type.line_height) + underline_height);
+    }
     b.padding = 0;
     b.gap = 0;
     b.width = isfinite(o.width) ? o.width : 0;
@@ -2188,21 +2211,21 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
         float measured = 0;
         unsigned parts = 0;
         if (name.length) {
-            measured += cui_measure_text(ui, name, font).width;
+            measured += cui_measure_text_ex(ui, name, font, type.style).width;
             parts++;
         }
         if (o.loading || o.icon.length || o.leading_artwork) {
             measured += icon;
             parts++;
         } else if (o.leading.length) {
-            measured += cui_measure_text(ui, o.leading, font).width;
+            measured += cui_measure_text_ex(ui, o.leading, font, type.style).width;
             parts++;
         }
         if (o.trailing_icon.length) {
             measured += icon;
             parts++;
         } else if (o.trailing.length) {
-            measured += cui_measure_text(ui, o.trailing, font).width;
+            measured += cui_measure_text_ex(ui, o.trailing, font, type.style).width;
             parts++;
         }
         if (o.dropdown_caret) {
@@ -2314,7 +2337,8 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
                   .align_y = CUI_ALIGN_CENTER,
                   .gap = gap});
     if (text && !b.height && !o.icon_only && !o.content) {
-        float minimum = fmaxf(font * 1.25f, cui_measure_text(ui, name, font).height);
+        float minimum =
+            fmaxf(type.line_height, cui_measure_text_ex(ui, name, font, type.style).height);
         cui_begin_box(
             ui, 0,
             (cui_box){.width = 0, .fixed_width = true, .height = minimum, .fixed_height = true});
@@ -2356,7 +2380,7 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     } else if (o.icon.length)
         (void)cui_icon_named(ui, id ^ UINT64_C(0x7185e28e9fb974db), t, o.icon, artwork);
     else if (o.leading.length)
-        cui_text_with_line_height(ui, o.leading, font, foreground, font * 1.25f);
+        cui_text_ex(ui, o.leading, font, foreground, type.line_height, type.style);
     if (o.content)
         o.content(ui, o.content_user);
     else if (!o.icon_only) {
@@ -2371,11 +2395,12 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
                 (cui_box){.width = explicit_width ? o.label_width : -1,
                           .fixed_width = explicit_width,
                           .max_width = cui_button_dimension(o.label_width) ? o.label_width : 0,
-                          .height = fmaxf(font * 1.25f, cui_measure_text(ui, name, font).height) +
-                                    (o.variant == CUI_BUTTON_LINK ? 1 : 0),
+                          .height = fmaxf(type.line_height,
+                                          cui_measure_text_ex(ui, name, font, type.style).height) +
+                                    underline_height,
                           .fixed_height = true,
                           .clip = true});
-            cui_button_label_paint label = {name.length, font, foreground, o.state,
+            cui_button_label_paint label = {name.length, type, foreground, o.state,
                                             o.variant == CUI_BUTTON_LINK};
             (void)cui_set_prepaint_parts(
                 ui,
@@ -2393,7 +2418,7 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
                 passive_label = *label_state;
                 label_state = &passive_label;
             }
-            cui_str visible = cui_button_label(ui, label_state, name, font, o.label_width);
+            cui_str visible = cui_button_label(ui, label_state, name, type, o.label_width);
             cui_begin_box(
                 ui, 0,
                 (cui_box){.width = cui_button_dimension(o.label_width) ? o.label_width : 0,
@@ -2401,11 +2426,11 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
                           .clip = cui_button_dimension(o.label_width),
                           .align_x = CUI_ALIGN_CENTER});
             if (cui_button_dimension(o.label_width))
-                cui_text_line(ui, visible, font, foreground, font * 1.25f, (cui_text_style){0});
+                cui_text_line(ui, visible, font, foreground, type.line_height, type.style);
             else
-                cui_text_with_line_height(ui, visible, font, foreground, font * 1.25f);
+                cui_text_ex(ui, visible, font, foreground, type.line_height, type.style);
             if (o.variant == CUI_BUTTON_LINK && visible.length) {
-                float underline = cui_measure_text(ui, visible, font).width;
+                float underline = cui_measure_text_ex(ui, visible, font, type.style).width;
                 if (cui_button_dimension(o.label_width))
                     underline = fminf(underline, o.label_width);
                 cui_begin_box(ui, 0,
@@ -2422,7 +2447,7 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     else if (o.trailing_icon.length)
         (void)cui_icon_named(ui, id ^ UINT64_C(0x52a4e31), t, o.trailing_icon, artwork);
     else if (o.trailing.length)
-        cui_text_with_line_height(ui, o.trailing, font, foreground, font * 1.25f);
+        cui_text_ex(ui, o.trailing, font, foreground, type.line_height, type.style);
     if (o.dropdown_caret) {
         if (b.width && (o.allow_content_overflow || o.content || o.icon_only ||
                         cui_button_dimension(o.label_width))) {

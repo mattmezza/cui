@@ -15,6 +15,46 @@ These metrics scale with `theme.font_size / 16`; the legacy generic
 Text uses a 1.25 line height and the content row is centered vertically without
 vertical padding reducing the available label space.
 
+## Share typography with the surrounding UI
+
+Set [box text defaults](TYPOGRAPHY.md#share-typography-with-a-box) to share a
+face, tracking and line height across built-in Button labels and text
+adornments. ButtonGroup segments and composed dialog action Buttons use the
+same path. The Button's variant and state supply its foreground. The default
+size can read the scope's font size, while a named control or design size,
+numeric size, or explicit `font_size` takes precedence. The ordinary control
+height can grow to fit the scoped line, and an explicit `height` keeps its
+value. Register the requested font family with your host.
+
+```c
+#include <cui/cui_components.h>
+
+bool draw_save(cui_context *ui, cui_id id, const cui_theme *theme, uint32_t family) {
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    bool styled = cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+        .font_size = 22, .line_height = 38
+    });
+    bool activated = styled && cui_button_ex(ui, id, theme, cui_string("Save changes"),
+                                              (cui_button_options){.width = -1});
+    cui_end_box(ui);
+    return activated;
+}
+```
+
+A bounded label fits or ellipsizes using the same face and size that paint it
+in the current frame. Its full text remains available to accessibility.
+Custom children use their own text submission. In retained C, apply
+`cui_bridge_set_text_defaults_v2` to an ancestor Row or Column. Retained
+Buttons start at the Base design size. Use
+`cui_bridge_set_design_size(app, button, CUI_BRIDGE_SIZE_INHERIT)` to use the
+scope's font size. An explicit ButtonGroup size takes precedence over the
+child's size. Geometry changes use the existing activation contract.
+
+## Icons, loading and variants
+
 Set `.icon = cui_string("close")` to add a real SVG icon. With `.icon_only = true`,
 the button is square and hides the visible label while retaining `name` for
 accessibility. For example, a Small close button uses a 24px target and a 14px

@@ -879,11 +879,34 @@ static void test_shared_size_and_cursor(void) {
     hover_segment(app, list, CUI_CURSOR_CROSSHAIR);
     hover_segment(app, grid, CUI_CURSOR_HELP);
 
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = 8, .font_size = 36, .weight = CUI_BRIDGE_FONT_WEIGHT_BLACK, .line_height = 64};
     click(app, grid);
+    assert(cui_bridge_set_text_defaults_v2(app, root, &typography) == CUI_BRIDGE_OK);
     step(app);
+    assert(bounds(app, list).height == 64 && bounds(app, grid).height == 64);
+    assert(bounds(app, list).x + bounds(app, list).width == bounds(app, grid).x);
+    unsigned styled = 0;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *draw = &rendered.commands[i];
+        if (draw->type == CUI_DRAW_TEXT && draw->text.length == 4 &&
+            (!memcmp(draw->text.data, "List", 4) || !memcmp(draw->text.data, "Grid", 4))) {
+            assert(draw->text_style.family == 8 && draw->font_size < typography.font_size &&
+                   draw->text_style.weight == CUI_TEXT_WEIGHT_BLACK);
+            ++styled;
+        }
+    }
+    assert(styled == 2);
     expect_click(app, grid);
     expect_change(app, group, grid, mode, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &grid, 1);
     expect_empty(app);
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, list).height == large);
     assert(cui_bridge_set_control_cursor_v1(app, grid, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
            CUI_BRIDGE_OK);
     hover_segment(app, grid, CUI_CURSOR_CROSSHAIR);

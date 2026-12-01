@@ -92,15 +92,20 @@ def dialog_typography(page):
         }
         const titleBox = bounds(title, 7), close = bounds('Close', 1);
         const action = bounds(footer, 1), lines = [];
+        let actionText = null;
         for (let i = 0; i < e.gallery_count(); ++i) {
             if (e.gallery_command(i, 0) !== 2) continue;
             const x = e.gallery_command(i, 1), y = e.gallery_command(i, 2);
+            const text = decode(e.gallery_command_text(i), e.gallery_command_length(i)).trim();
+            const family = e.gallery_command_family(i), size = e.gallery_command(i, 11);
+            if (action && text === footer) {
+                actionText = {family, size, x, y, w: e.gallery_command(i, 3),
+                              h: e.gallery_command(i, 4)};
+            }
             if (!titleBox || y < titleBox[1] - .5 || y >= titleBox[1] + titleBox[3]) continue;
-            lines.push({text: decode(e.gallery_command_text(i), e.gallery_command_length(i)).trim(),
-                        family: e.gallery_command_family(i), size: e.gallery_command(i, 11),
-                        right: x + e.gallery_command(i, 3)});
+            lines.push({text, family, size, right: x + e.gallery_command(i, 3)});
         }
-        return {titleBox, close, action, lines};
+        return {titleBox, close, action, actionText, lines};
     }'''
     canvas = page.locator('canvas')
     for story, trigger, title, footer in [
@@ -122,6 +127,14 @@ def dialog_typography(page):
                 assert all(line['family'] == 2 and line['size'] == 21 for line in sample['lines']), sample
                 box = sample['titleBox']
                 assert sample['action'][1] >= box[1] + box[3], sample
+                label = sample['actionText']
+                assert label and label['family'] == 2 and label['size'] == 21, sample
+                x, y, w, h = sample['action']
+                assert label['x'] >= x and label['x'] + label['w'] <= x + w + .5, sample
+                # Clay reports the authored line height. The draw origin is centered
+                # with the Canvas host's natural advance from measure_styled.
+                assert label['h'] == 29, sample
+                assert abs(label['y'] + label['size'] * 1.25 / 2 - y - h / 2) < .75, sample
                 if sample['close']:
                     assert all(line['right'] <= sample['close'][0] - 7.8 for line in sample['lines']), sample
             if story == 'Dialog':

@@ -53,6 +53,8 @@ cui_warnings(bridge_color_picker_preferences_example)
 add_test(NAME bridge_color_picker_preferences_example COMMAND bridge_color_picker_preferences_example)
 add_test(NAME bridge_color_picker_notification_example
     COMMAND bridge_color_picker_preferences_example --notification)
+add_test(NAME bridge_color_picker_datatable_example
+    COMMAND bridge_color_picker_preferences_example --datatable)
 add_executable(test_bridge_kbd ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_kbd.c)
 target_link_libraries(test_bridge_kbd PRIVATE cui)
 cui_warnings(test_bridge_kbd)

@@ -1438,12 +1438,12 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
     }
     cui_rect old = cui_bounds(app->ui, stale);
     assert(stale && old.w > 0 && old.h > 0);
-    if (data_table)
+    if (data_table && node->date_time)
         assert(node->date_time->state.time_submitted_frame);
     assert(cui_bridge_set_open(app, surface, 0) == CUI_BRIDGE_OK);
     click_at(app, old.x + old.w / 2, old.y + old.h / 2);
     assert(!popup->open && !popup->has_bounds);
-    if (data_table)
+    if (data_table && node->date_time)
         assert(!node->date_time->state.time_submitted_frame);
     if (control != CUI_BRIDGE_COLOR_PICKER)
         assert(!is_open(app, picker));
@@ -1847,6 +1847,7 @@ int main(void) {
     test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, true, false, false);
     test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, false, false, true);
     test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, true, false, false);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, false, false, true);
     test_surface_closes_anchored_child(CUI_BRIDGE_DIALOG, CUI_BRIDGE_POPOVER);
     test_surface_closes_anchored_child(CUI_BRIDGE_SHEET, CUI_BRIDGE_POPOVER);
     test_surface_closes_anchored_child(CUI_BRIDGE_POPOVER, CUI_BRIDGE_POPOVER);

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retained C DataTable cells can mount a compact palette ColorPicker. Its
+  preview and confirmation use the ordinary typed records. Row movement,
+  clipping and palette replacement retire the session. Run the Appearance
+  example with `--datatable`.
+
 - Retained C DataTable cells can mount DatePicker and DateTimePicker. The
   nonmodal calendar preserves outside focus and retires when its cell moves
   or is hidden. The appointment example adds a `--datatable` mode.

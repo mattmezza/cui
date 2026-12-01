@@ -2087,6 +2087,60 @@ cmake --build build --target bridge_date_time_appointment_example
 Pass a font after `--datatable` to open the [team appointments example](../bindings/bridge/examples/date_time_appointment.c)
 with an SDL-enabled bridge.
 
+### Edit a color in a keyed DataTable cell
+
+After binding keyed rows, add a ColorPicker to a live body cell. The picker
+starts with a compact XS trigger and theme swatches. This example replaces
+the palette for source column 1 of a workspace table and opts into
+confirmation notices.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status add_workspace_accent(cui_bridge_app *app, cui_bridge_node table,
+                                        uint32_t workspace_key) {
+    cui_bridge_node cell, picker;
+    cui_bridge_status status = cui_bridge_data_table_cell_live_content_create_v1(
+        app, table, workspace_key, 1, "Accent controls", &cell);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_color_picker_popup_config_v1 palette = {
+        .struct_size = sizeof palette,
+        .flags = CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1,
+        .palette_count = 2,
+        .palette_rgba = {UINT32_C(0x228866ff), UINT32_C(0x9e63f680)}};
+    if ((status = cui_bridge_node_create(app, cell, CUI_BRIDGE_COLOR_PICKER,
+                                         "Workspace accent", &picker)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_color_rgba(app, picker, palette.palette_rgba[0])) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_color_picker_set_popup_v1(app, picker, &palette)) != CUI_BRIDGE_OK)
+        (void)cui_bridge_node_remove(app, cell);
+    return status;
+}
+```
+
+The palette can extend beyond the table. An outside press can activate
+its own control. Escape returns focus to the picker. Moving, fully clipping
+or disabling a cell, loading the table, or closing its containing Dialog
+retires the palette. Reopening starts from the applied color. Passing
+`NULL` to the palette setter restores the theme swatches for a live cell.
+Replacing or resetting an open cell's palette retires the old session silently.
+
+After stepping the app, poll `CUI_BRIDGE_VALUE_COLOR_RGBA_V1` for applied color
+and `CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1` for captured lifecycle and
+confirmation. Resolve the stable row with
+`cui_bridge_data_table_cell_control_address_v1` while the picker handle is live.
+The table's selection stays independent. See the [retained popup events](COLOR_PICKER_POPUP.md#add-a-palette-popup-in-retained-c).
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_color_picker_preferences_example
+./build/bridge_color_picker_preferences_example --datatable
+```
+
+Pass a font after `--datatable` to open the [workspace accents example](../bindings/bridge/examples/color_picker_preferences.c)
+with an SDL-enabled bridge.
+
 ### Put a command menu in a keyed DataTable cell
 
 Use an existing live cell Row. A Menu dispatches a leaf command.

@@ -12570,6 +12570,17 @@
           "scope": "A retained C keyed live cell composes DatePicker or DateTimePicker. The nonmodal responsive calendar preserves outside press and focus and keeps the trigger and optional Clear available. Tests verify touch opening, Escape, Core accessibility selection, copied dates and times, and silent retirement when disabled, loading, moved, clipped or closed with a containing Dialog. Language authoring, physical accessibility and hosted qualification remain open."
         },
         {
+          "name": "retained keyed DataTable cells with palette ColorPicker",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_color_picker_popup.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/color_picker_preferences.c",
+            "docs/BRIDGE_COMPONENTS.md#edit-a-color-in-a-keyed-datatable-cell"
+          ],
+          "scope": "A retained C live cell mounts an XS theme palette or a copied RGBA palette. Private-display checks cover pointer and touch openings, accessible confirmation, Escape, outside click-through, and silent retirement without an applied color change after row movement, pane clipping, loading, disabling, configuration replacement or containing Dialog closure. A runnable example edits a workspace accent without changing table selection. Physical input, language authoring and hosted qualification remain open."
+        },
+        {
           "name": "retained live summary footer",
           "status": "tested",
           "evidence": [

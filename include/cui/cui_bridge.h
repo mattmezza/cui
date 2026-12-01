@@ -1229,11 +1229,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_select_create_v1(
 /* Create a live retained Row in an existing keyed body cell. It shares the
  * address and capacity limits with the passive slot and dedicated controls.
  * The Row accepts live static Table cell children, Select, Combobox, Menu and
- * DropdownButton with leaf Items, and DatePicker and DateTimePicker. Children
- * keep their own focus and events. Popups can extend beyond the table and
- * close when their trigger is suspended. Command menus and calendars also
- * close on cell movement. The transition suppresses input directed at the
- * previous row or column position.
+ * DropdownButton with leaf Items, DatePicker, DateTimePicker and palette
+ * ColorPicker. Children keep their own focus and events. Popups can extend
+ * beyond the table and close when their trigger is suspended. Picker popups
+ * and command menus also close on cell movement. The previous row or column
+ * position stops receiving input.
  * The slot is omitted when the cell is fully hidden or unavailable.
  * Completely clipped descendants leave the completed semantic snapshot.
  * Empty content restores the matrix label. Failure leaves the output unchanged.
@@ -3975,9 +3975,12 @@ typedef struct {
     uint32_t palette_rgba[CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1];
 } cui_bridge_color_picker_popup_config_v1;
 /* Copy an optional popup palette and options on the app owner thread between
- * steps. NULL returns to inline mode. Zero palette_count uses theme swatches.
- * The node owns all popup state. The existing RGBA setter replaces the draft
- * silently. Use cui_bridge_set_design_size for popup control metrics.
+ * steps. NULL returns to inline mode outside keyed DataTable cells. In a
+ * keyed live cell, ColorPicker starts with an XS theme palette. NULL restores
+ * that palette, and a successful config change closes an open cell palette
+ * silently. Zero palette_count uses theme swatches. The node owns all popup
+ * state. The existing RGBA setter replaces the draft silently. Use
+ * cui_bridge_set_design_size for popup control metrics.
  *
  * Capture records user lifecycle and commit on the same FIFO as RGBA CHANGE.
  * A submission orders its CHANGE, LIFECYCLE and COMMIT records in that order.

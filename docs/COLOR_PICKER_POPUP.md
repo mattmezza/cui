@@ -119,7 +119,8 @@ the HSLA flag for a palette and hex editor. Set the trigger and editor
 scale with `cui_bridge_set_design_size`. The host supplies the viewport and
 clipboard. The ColorPicker withdraws the popup when the viewport is smaller
 than 28 logical pixels on either axis. A `NULL` configuration restores the
-inline HSV picker. Its saturation/value, hue and alpha bounds are available
+inline HSV picker for ordinary nodes and the theme palette for a live DataTable
+cell. Saturation/value, hue and alpha bounds are available
 via `cui_bridge_color_part_bounds` in inline mode.
 
 The owner can call `cui_bridge_get_color_rgba` for the live packed value and
@@ -169,9 +170,13 @@ picker trigger and the card's independent Close. Outside presses preserve
 the receiving control's input and focus.
 [Notification composition](NOTIFICATION_COMPOSITION.md#choose-an-accent-in-retained-c)
 
+Pass `--datatable` to edit the Design workspace's color from a keyed live
+body cell. Its nonmodal palette keeps the table selection independent of the
+picker. [DataTable cell guide](BRIDGE_COMPONENTS.md#edit-a-color-in-a-keyed-datatable-cell)
+
 For an interactive window, configure the [SDL native backend](NATIVE_APP_STARTER.md)
 and pass a font path, such as `third_party/inter/Inter-Regular.otf`, as the
-example's first argument, or after `--notification`. The five language builders
+example's first argument, or after `--notification` or `--datatable`. The five language builders
 continue to offer the inline picker. Screen sampling remains a host integration, including the
 gallery's browser eyedropper.
 

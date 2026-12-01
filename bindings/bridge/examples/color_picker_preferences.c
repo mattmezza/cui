@@ -68,13 +68,20 @@ static bool simulate_confirmation(appearance *view) {
     } while (0)
 
 int main(int argc, char **argv) {
-    bool notification = argc > 1 && !strcmp(argv[1], "--notification");
-    int font_index = notification ? 2 : 1;
-    if (argc > font_index + 1) {
-        fprintf(stderr, "Usage: %s [--notification] [font.ttf]\n", argv[0]);
-        return EXIT_FAILURE;
+    bool notification = false, data_table = false;
+    const char *font = NULL;
+    for (int i = 1; i < argc; ++i) {
+        if (!notification && !data_table && !strcmp(argv[i], "--notification"))
+            notification = true;
+        else if (!notification && !data_table && !strcmp(argv[i], "--datatable"))
+            data_table = true;
+        else if (!font && argv[i][0] != '-')
+            font = argv[i];
+        else {
+            fprintf(stderr, "Usage: %s [--notification|--datatable] [font.ttf]\n", argv[0]);
+            return EXIT_FAILURE;
+        }
     }
-    const char *font = argc > font_index ? argv[font_index] : NULL;
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
                                   .backend =
@@ -92,7 +99,8 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "preview", &view.preview) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(view.app, view.preview, "Preview accent #228866FF") == CUI_BRIDGE_OK);
-    cui_bridge_node picker_parent = root, card = {0};
+    cui_bridge_node picker_parent = root, card = {0}, table = {0};
+    const uint32_t rows[] = {101, 202};
     if (notification) {
         CHECK(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_COLOR_PICKER));
         CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_NOTIFICATION, "accent-notice",
@@ -103,6 +111,21 @@ int main(int argc, char **argv) {
                   view.app, card, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "appearance-actions",
                   &picker_parent) == CUI_BRIDGE_OK);
         CHECK(cui_bridge_set_open(view.app, card, 1) == CUI_BRIDGE_OK);
+    } else if (data_table) {
+        const char *headers[] = {"Workspace", "Accent"};
+        const char *cells[] = {"Design", "Green", "Operations", "Use workspace default"};
+        const cui_bridge_data_table_column_layout_v1 columns[] = {{140, 140, 140, 0},
+                                                                  {248, 248, 248, 0}};
+        CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_DATA_TABLE, "Workspace accents",
+                                     &table) == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_visual_size(view.app, table, 388, 108) == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_data_table_set_keyed(view.app, table, headers, 2, cells, rows, 2) ==
+              CUI_BRIDGE_OK);
+        CHECK(cui_bridge_data_table_configure_columns_v1(view.app, table, columns, 2,
+                                                         sizeof *columns) == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_data_table_cell_live_content_create_v1(view.app, table, rows[0], 1,
+                                                                "Design accent controls",
+                                                                &picker_parent) == CUI_BRIDGE_OK);
     }
     CHECK(cui_bridge_node_create(view.app, picker_parent, CUI_BRIDGE_COLOR_PICKER, "accent",
                                  &view.picker) == CUI_BRIDGE_OK);
@@ -126,6 +149,16 @@ int main(int argc, char **argv) {
         if (notification) {
             uint32_t card_open;
             CHECK(cui_bridge_get_open(view.app, card, &card_open) == CUI_BRIDGE_OK && card_open);
+        } else if (data_table) {
+            cui_bridge_node owner;
+            uint32_t row, column, sort, direction;
+            CHECK(cui_bridge_data_table_cell_control_address_v1(view.app, view.picker, &owner, &row,
+                                                                &column) == CUI_BRIDGE_OK);
+            CHECK(owner.slot == table.slot && owner.generation == table.generation &&
+                  row == rows[0] && column == 1);
+            CHECK(cui_bridge_data_table_get_state(view.app, table, &row, &column, &sort,
+                                                  &direction) == CUI_BRIDGE_OK);
+            CHECK(!row && !column);
         }
     }
     cui_bridge_destroy(view.app);

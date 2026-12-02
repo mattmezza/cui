@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../../src/core/cui_text_paint_internal.h"
 #include "cui/cui_components.h"
+#include "cui/cui_numeric.h"
 #include "cui/cui_software.h"
 #include "cui/cui_textarea.h"
 #include "cui/cui_typography.h"
@@ -219,6 +220,51 @@ static void retained(cui_font *font) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static void number_input_tracking(cui_font *font) {
+    cui_context *ui = cui_create(config(font));
+    char buffer[128] = {0};
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    assert(ui && edit);
+    const cui_theme theme = cui_theme_light();
+    cui_number_state state = {.edit = edit};
+    double value = 123;
+    const cui_number_options options = {
+        .width = 320, .prefix = cui_string("USD"), .suffix = cui_string("kg")};
+    for (int gap = 3; gap >= 0; gap -= 3) {
+        const cui_text_style face = tracking((float)gap);
+        assert(cui_begin_frame(ui, 400, 200, 0));
+        cui_begin_box(ui, 1, (cui_box){.width = 400});
+        assert(cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_LETTER_SPACING, .style = face}));
+        const cui_number_result result =
+            cui_number_input(ui, 2, &theme, cui_string("Weight"), &state, &value, options);
+        assert(result.error == CUI_EDIT_OK && !result.changed && value == 123);
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        const cui_rect field = cui_bounds(ui, 2);
+        const cui_rect minus = cui_bounds(ui, cui_numeric_part_id(2, 1));
+        const cui_rect plus = cui_bounds(ui, cui_numeric_part_id(2, 2));
+        unsigned count = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *command = &draw.commands[i];
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            assert(command->text_style.letter_spacing == gap);
+            cui_size measured =
+                cui_font_measure_styled(font, command->text, command->font_size, face);
+            assert(fabsf(command->bounds.w - measured.width) < .05f);
+            if (command->text.length == 3 && !memcmp(command->text.data, "USD", 3))
+                assert(fabsf(field.x - minus.x - minus.w - measured.width) < .05f);
+            if (command->text.length == 2 && !memcmp(command->text.data, "kg", 2))
+                assert(fabsf(plus.x - field.x - field.w - measured.width) < .05f);
+            ++count;
+        }
+        assert(cui_last_error(ui) == CUI_OK && count == 3);
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static int ink_right(cui_software *renderer) {
     unsigned w, h;
     const unsigned char *p = cui_software_pixels(renderer, &w, &h);
@@ -299,6 +345,7 @@ int main(int argc, char **argv) {
     wrapping(font);
     scoped_label(font);
     retained(font);
+    number_input_tracking(font);
     pixels(font);
     cui_font_close(font);
     puts("letter spacing: clusters, bidi, geometry, wrap and pixels passed");

@@ -416,6 +416,85 @@ static cui_draw_list sized_number_frame(cui_context *ui, cui_theme *theme, cui_n
     assert(cui_last_error(ui) == CUI_OK);
     return draw;
 }
+static cui_size number_face_measure(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    return (cui_size){text.length * size * (style.family == 7 ? .75f : .5f), size};
+}
+static void number_typography(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = number_face_measure});
+    char buffer[128] = {0};
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    assert(ui && edit);
+    cui_theme theme = cui_theme_light();
+    theme.font_size = 16;
+    cui_number_state state = {.edit = edit};
+    double value = 12;
+    cui_number_options options = {
+        .width = 320, .step = 1, .prefix = cui_string("USD"), .suffix = cui_string("kg")};
+    const cui_text_defaults_v2 typography = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
+                  CUI_TEXT_DEFAULT_COLOR,
+        .font_size = 22,
+        .line_height = 36,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD, .italic = true},
+        .color = {40, 70, 200, 255},
+    };
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        if (pass == 1) {
+            cui_focus(ui, 2);
+            key(ui, CUI_KEY_UP, 0);
+            options.design_size = CUI_DESIGN_XS;
+        } else {
+            options.design_size = CUI_DESIGN_INHERIT;
+        }
+        assert(cui_begin_frame(ui, 600, 240, .016f));
+        cui_begin_box(ui, 8, (cui_box){.width = -1});
+        if (pass < 2)
+            assert(cui_set_text_defaults_v2(ui, typography));
+        const cui_number_result result =
+            cui_number_input(ui, 2, &theme, cui_string("Weight"), &state, &value, options);
+        assert(result.error == CUI_EDIT_OK && result.changed == (pass == 1));
+        assert(value == (pass == 0 ? 12 : 13));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_rect input = cui_bounds(ui, 2);
+        const cui_rect minus = cui_bounds(ui, cui_numeric_part_id(2, 1));
+        const cui_rect plus = cui_bounds(ui, cui_numeric_part_id(2, 2));
+        const float font = pass == 0 ? 22 : pass == 1 ? 12 : 14;
+        const float line = pass < 2 ? 36 : 20;
+        const float char_width = font * (pass < 2 ? .75f : .5f);
+        assert(input.h == minus.h && input.h == plus.h && input.h >= line);
+        assert(fabsf(input.x - minus.x - minus.w - 3 * char_width) < .05f);
+        assert(fabsf(plus.x - input.x - input.w - 2 * char_width) < .05f);
+        unsigned pieces = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *command = &draw.commands[i];
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            const cui_str text = command->text;
+            const char *draft = pass == 0 ? "12" : "13";
+            assert((text.length == 2 &&
+                    (!memcmp(text.data, draft, 2) || !memcmp(text.data, "kg", 2))) ||
+                   (text.length == 3 && !memcmp(text.data, "USD", 3)));
+            assert(command->font_size == font && command->bounds.h == line);
+            assert(command->text_style.family == (pass < 2 ? 7 : 0) &&
+                   command->text_style.italic == (pass < 2) &&
+                   command->text_style.weight ==
+                       (pass < 2 ? CUI_TEXT_WEIGHT_BOLD : CUI_TEXT_WEIGHT_NORMAL));
+            const cui_color ink = pass < 2 ? typography.color : theme.text;
+            assert(!memcmp(&command->color, &ink, sizeof ink));
+            assert(fabsf(command->bounds.y + font / 2 - input.y - input.h / 2) < .6f);
+            ++pieces;
+        }
+        assert(pieces == 3);
+    }
+    assert(cui_focused(ui) == 2);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void number_sizes_and_icons(void) {
     cui_context *ui = cui_create((cui_config){.width = 800, .height = 600});
     cui_theme theme = cui_theme_light();
@@ -979,6 +1058,7 @@ int main(void) {
     pagination_sizes_and_wrap();
     design_number_sizes();
     number_sizes_and_icons();
+    number_typography();
     rating_star_graphics();
     rating_custom_paint();
     stepper_visible_selection();

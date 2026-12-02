@@ -778,7 +778,7 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Interaction:** cui_number_result reports changed/submitted/invalid; cui_number_step_fn customizes stepping.
 
-**Usage:** Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End and Command+Left/Right for value edges, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Use on_scalar_change in Python, JavaScript, TypeScript and Rust or OnScalarChange in Go for the applied numeric value after step.
+**Usage:** Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End and Command+Left/Right for value edges, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Style the value and immediate C prefix and suffix in a box typography scope. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Use on_scalar_change in Python, JavaScript, TypeScript and Rust or OnScalarChange in Go for the applied numeric value after step.
 
 API: `cui_number_input`. [Public header](../include/cui/cui_numeric.h); [guide](NUMERIC.md).
 

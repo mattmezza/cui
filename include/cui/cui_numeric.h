@@ -56,7 +56,9 @@ typedef struct {
 cui_id cui_numeric_part_id(cui_id root, unsigned part);
 cui_number_result cui_base_number_input(cui_context *, cui_id, cui_str, cui_number_state *,
                                         double *, cui_number_options);
-/* Draft updates numeric value when valid; clamps on Enter/blur. Invalid draft remains editable. */
+/* Valid drafts update the number and clamp on Enter or blur.
+ * Invalid drafts remain editable. The styled value, prefix and suffix inherit
+ * box typography. Named or custom sizes keep their selected font size. */
 cui_number_result cui_number_input(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                                    cui_number_state *state, double *value,
                                    cui_number_options options);

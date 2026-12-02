@@ -7179,6 +7179,17 @@
           ]
         },
         {
+          "name": "scoped typography in the value and decorations",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_numeric.c",
+            "tests/integration/test_letter_spacing.c",
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/NUMERIC.md"
+          ],
+          "scope": "Headless C verifies inherited and explicit sizes, matching text and geometry for value and decorations, tracking with a real font, and one retained Change on increment."
+        },
+        {
           "name": "shared scale for retained C NumberInput",
           "status": "tested",
           "evidence": [

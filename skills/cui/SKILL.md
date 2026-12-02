@@ -730,8 +730,9 @@ shows how retained C and all five language bindings can opt into Submit with
 text at each eligible Enter on Input and InputGroup. Probe the builder's
 support and choose callback dispatch or manual polling. Go uses `OnSubmit`
 and `CaptureSubmit`; the other bindings use `on_submit` and `capture_submit`.
-Editable NumberInput
-shares horizontal word keys and uses Up/Down to step. Single-line Input keeps
+Editable NumberInput shares horizontal word keys and uses Up/Down to step.
+Box typography styles the value and immediate C prefix and suffix together.
+Explicit sizes retain their font size. See `docs/NUMERIC.md`. Single-line Input keeps
 its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside
 the viewport. Growing single-line Input uses the current layout width. Set

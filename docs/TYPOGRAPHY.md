@@ -152,7 +152,7 @@ Use the older size-and-color setter to change just those two properties
 without discarding other style refinements on the same box.
 
 Both Label APIs, plain typed Kbd hints, integrated single-line Input, Styled
-Textarea, single-line Input Group and Command use the full scope. Rich Label
+Textarea, single-line Input Group, NumberInput and Command use the full scope. Rich Label
 options override the corresponding inherited defaults when they supply
 nonzero size, line height, family, weight or tracking, or enable italic or
 monospace. For a local reset to regular or natural style, use a nested scope.
@@ -163,6 +163,7 @@ their component sizes before applying a scope to edit geometry.
 [Input](INPUT.md#use-the-boxs-typography) ·
 [Textarea](TEXTAREA.md#share-a-writing-style-with-the-containing-box) ·
 [Input Group](FORMS.md#share-typography-across-the-field-and-addons) ·
+[NumberInput](NUMERIC.md#share-typography-with-a-quantity-field) ·
 [Command](COMMAND.md#inherit-size-and-foreground-from-the-containing-box)
 
 Built-in Button labels and text adornments use the same face for measuring,

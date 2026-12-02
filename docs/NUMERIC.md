@@ -18,6 +18,43 @@ NumberInput renders the decrement button, centered editable value and increment 
 
 Remaining GPUI options include thousands-separator masks, custom pattern validation and fully composed prefix/suffix elements. NumberInput still has gaps in pointer text positioning, native clipboard and IME. Its semantic field is currently Textbox rather than a native SpinButton role; the outer focus shadow remains open. The editable value follows the shared [insertion caret policy](INPUT.md#insertion-caret). For editing automatically formatted scientific values, enable `allow_exponent`.
 
+### Share typography with a quantity field
+
+The Styled value, prefix and suffix inherit the containing box's font
+family, weight, italic, monospace, letter spacing, line height and foreground.
+The frame and step buttons grow vertically when a larger line box needs
+more room. A named design size or a nondefault legacy size keeps its font size.
+For long decorations or large type, give the field enough width for the
+prefix, suffix, step buttons and editable value.
+
+```c
+#include <cui/cui_numeric.h>
+
+cui_number_result draw_weight(cui_context *ui, cui_id group, cui_id field,
+                              const cui_theme *theme, cui_number_state *state,
+                              double *kilograms) {
+    cui_begin_box(ui, group, (cui_box){.width = -1});
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 22,
+        .line_height = 32,
+        .style = {.weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    });
+    cui_number_result result = cui_number_input(
+        ui, field, theme, cui_string("Shipping weight"), state, kilograms,
+        (cui_number_options){.width = 240, .step = .25, .suffix = cui_string("kg")});
+    cui_end_box(ui);
+    return result;
+}
+```
+
+For a retained C NumberInput, use `cui_bridge_set_text_defaults_v2` on its
+containing Row or Column. NumberInput keeps its existing synchronous
+immediate events and retained Change records. Use the immediate C options
+to author a prefix or suffix.
+[Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
+
 ## Pagination
 
 Pages are one-based, with zero representing an empty result. Current page clamps to `[1,total]` or zero when no pages exist. Buttons support First, Previous, Next and Last, and visible numbered pages. A compact mode shows the current/total count. Boundaries and the current page disable redundant activation.

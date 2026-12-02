@@ -408,6 +408,22 @@ static void test_sized_text_controls(void) {
             assert(!strcmp(text, "42"));
         }
         if (kinds[i] == CUI_BRIDGE_NUMBER_INPUT) {
+            const cui_bridge_text_defaults_v2 type = {
+                .struct_size = sizeof type,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_FAMILY |
+                          CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                .font_size = 23,
+                .family = 2,
+                .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+                .line_height = 38};
+            assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+            const cui_draw_command *value = drawn_text(app, "3");
+            assert(value && value->font_size == 23 && value->bounds.h == 38 &&
+                   value->text_style.family == 2 &&
+                   value->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+            assert(bounds(app, field).height > inherited);
+
             assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_9XL) == CUI_BRIDGE_OK);
             assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
             cui_id id = app->nodes[field.slot].id;
@@ -417,6 +433,13 @@ static void test_sized_text_controls(void) {
                    CUI_BRIDGE_OK);
             assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == field.slot &&
                    event.value == 4);
+            assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+                   CUI_BRIDGE_EMPTY);
+            cui_design_metrics design;
+            assert(cui_design_measure(CUI_DESIGN_9XL, 1, &design));
+            value = drawn_text(app, "4");
+            assert(value && value->font_size == design.font_size && value->bounds.h == 38 &&
+                   value->text_style.family == 2);
         }
         if (addon.slot) {
             assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);

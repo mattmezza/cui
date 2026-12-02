@@ -57,7 +57,9 @@ typedef struct {
 cui_id cui_numeric_part_id(cui_id root, unsigned part);
 cui_number_result cui_base_number_input(cui_context *, cui_id, cui_str, cui_number_state *,
                                         double *, cui_number_options);
-/* Draft updates numeric value when valid; clamps on Enter/blur. Invalid draft remains editable. */
+/* Valid drafts update the number and clamp on Enter or blur.
+ * Invalid drafts remain editable. The styled value, prefix and suffix inherit
+ * box typography. Named or custom sizes keep their selected font size. */
 cui_number_result cui_number_input(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                                    cui_number_state *state, double *value,
                                    cui_number_options options);
@@ -1031,6 +1033,38 @@ static inline cui_button_style_paint cui_button_default_paint(cui_box b, const c
 }
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_INPUT_PRIVATE_H
+#define CUI_INPUT_PRIVATE_H
+
+typedef struct {
+    cui_input_metrics metrics;
+    cui_text_style style;
+    cui_color foreground;
+} cui_input_presentation;
+
+void cui_input_private_apply_typography(cui_context *, cui_input_options, cui_text_defaults_v2,
+                                        cui_input_presentation *);
+void cui_input_private_paint(cui_context *, cui_id, const cui_theme *, cui_edit *,
+                             cui_input_state *, cui_input_options, const cui_input_presentation *);
+
+cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
+                                      cui_input_state *, cui_input_options,
+                                      const cui_input_presentation *);
+/* Prepare and reduce once, never paint. Actual behavior owner remains observable
+ * during callbacks; local hit scratch does not escape the synchronous call. */
+cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,
+                                                cui_edit *, cui_input_state *,
+                                                cui_input_behavior_state *, cui_input_options *,
+                                                const cui_base_input_options *, cui_rect viewport,
+                                                bool synthetic_hit, cui_component_text_handler,
+                                                const cui_input_presentation *);
+cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, const cui_theme *,
+                                                      cui_str, cui_edit *, cui_input_state *,
+                                                      cui_input_options *,
+                                                      cui_component_text_handler, const size_t *);
+#endif
+
 
 #include <math.h>
 #include <stdio.h>
@@ -1127,13 +1161,38 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
     if (!s || !s->edit || !value || result.error == CUI_EDIT_INVALID_ARGUMENT)
         return result;
     bool editable = !o.disabled && !o.readonly;
-    float width = o.width ? o.width : 200, border = o.no_appearance ? 0 : 1;
+    cui_input_options field = {.size = (cui_input_size)o.size,
+                               .design_size = o.design_size,
+                               .no_appearance = true,
+                               .no_border = true,
+                               .hide_focus_ring = true,
+                               .disabled = o.disabled,
+                               .readonly = o.readonly,
+                               .invalid = s->invalid,
+                               .placeholder = o.placeholder,
+                               .text_align = CUI_ALIGN_CENTER};
+    cui_input_presentation type = {.metrics = {.height = metrics.height,
+                                               .font_size = metrics.font_size,
+                                               .line_height = metrics.line_height,
+                                               .padding_x = metrics.padding_x,
+                                               .padding_y = metrics.padding_y},
+                                   .foreground = t->text};
+    cui_input_private_apply_typography(ui, field, cui_get_text_defaults_v2(ui), &type);
+    const float font = type.metrics.font_size, line_height = type.metrics.line_height;
+    const float border = o.no_appearance ? 0 : 1;
+    float width = o.width ? o.width : 200;
+    float adornments = 0;
+    if (width > 0) {
+        if (o.prefix.length)
+            adornments += cui_measure_text_ex(ui, o.prefix, font, type.style).width;
+        if (o.suffix.length)
+            adornments += cui_measure_text_ex(ui, o.suffix, font, type.style).width;
+    }
     if (!o.width && o.design_size != CUI_DESIGN_INHERIT)
-        width = fmaxf(width, 2 * (metrics.step_width + metrics.padding_x + border) +
-                                 4 * metrics.font_size +
-                                 cui_measure_text(ui, o.prefix, metrics.font_size).width +
-                                 cui_measure_text(ui, o.suffix, metrics.font_size).width);
-    float inner = fmaxf(0, metrics.height - 2 * border);
+        width = fmaxf(width, 2 * (metrics.step_width + metrics.padding_x + border) + 4 * font +
+                                 adornments);
+    const float height = type.metrics.height;
+    const float inner = fmaxf(0, height - 2 * border);
     cui_color frame_border = t->input;
     if (o.disabled)
         frame_border.a = (uint8_t)lroundf(frame_border.a * .5f);
@@ -1148,7 +1207,7 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
     }
     cui_begin_box(ui, cui_numeric_part_id(id, 0),
                   (cui_box){.width = width,
-                            .height = metrics.height,
+                            .height = height,
                             .fixed_height = true,
                             .row = true,
                             .padding = border,
@@ -1165,32 +1224,15 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
     cui_number_step_paint(ui, cui_numeric_part_id(id, 1), t, metrics, false, !editable, inner,
                           radius);
     if (o.prefix.length)
-        cui_text_with_line_height(ui, o.prefix, metrics.font_size, t->text, metrics.line_height);
-    float middle_width =
-        width > 0 ? fmaxf(1, width - 2 * border - 2 * metrics.step_width -
-                                 cui_measure_text(ui, o.prefix, metrics.font_size).width -
-                                 cui_measure_text(ui, o.suffix, metrics.font_size).width)
-                  : -1;
+        cui_text_ex(ui, o.prefix, font, type.foreground, line_height, type.style);
+    field.width =
+        width > 0 ? fmaxf(1, width - 2 * border - 2 * metrics.step_width - adornments) : -1;
+    type.metrics.height = inner;
     cui_input_state input = {.behavior = {.composition = s->composition}, .scroll_x = s->scroll_x};
-    cui_input_paint(ui, id, t, name, s->edit, &input,
-                    (cui_input_options){.size = (cui_input_size)o.size,
-                                        .design_size = o.design_size,
-                                        .custom_size = o.custom_size,
-                                        .density = o.density,
-                                        .height = inner,
-                                        .custom_height = true,
-                                        .width = middle_width,
-                                        .no_appearance = true,
-                                        .no_border = true,
-                                        .hide_focus_ring = true,
-                                        .disabled = o.disabled,
-                                        .readonly = o.readonly,
-                                        .invalid = s->invalid,
-                                        .placeholder = o.placeholder,
-                                        .text_align = CUI_ALIGN_CENTER});
+    cui_input_private_paint(ui, id, t, s->edit, &input, field, &type);
     s->scroll_x = input.scroll_x;
     if (o.suffix.length)
-        cui_text_with_line_height(ui, o.suffix, metrics.font_size, t->text, metrics.line_height);
+        cui_text_ex(ui, o.suffix, font, type.foreground, line_height, type.style);
     cui_number_step_paint(ui, cui_numeric_part_id(id, 2), t, metrics, true, !editable, inner,
                           radius);
     cui_end_box(ui);

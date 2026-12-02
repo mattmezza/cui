@@ -435,7 +435,10 @@ start a shared gesture until it has submitted fresh geometry; retained viewport
 coordinates alone are insufficient.
 
 
-Ordinary pointer drags now use the same window-point projection as shared selection.
+Ordinary and shared pointer selection follow visual rows. A standalone drag keeps
+its starting glyph when the reading pane moves or wraps after a width or font
+change. Dragging back to a visible row also includes text between that row and a
+starting glyph that has moved outside the vertical scroll viewport.
 Dragging within an image selects no text and copies no Source syntax; a tap on a
 linked image still activates its link, while a drag cancels that release activation.
 Reverse text-image-text drags retain their direction and include image syntax in

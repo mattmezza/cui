@@ -13835,7 +13835,7 @@
             "tests/unit/test_text_view.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Headless C selects the word at the previously displayed pointer position after a simultaneous font and width change, or when changing a scrolled table to wrapped mode. Selection paints at the new text positions. Keeping an active drag origin attached through successive resize frames remains open."
+          "scope": "Headless C selects the word at the previously displayed pointer position after a simultaneous font and width change, or when changing a scrolled table to wrapped mode. Selection paints at the new text positions. A standalone drag stays anchored to the starting glyph when the pane moves and wraps, including when that row leaves the vertical scroll viewport. Keeping shared drag anchors attached during reflow remains open."
         },
         {
           "name": "complete source parser, plugins, shared selection and typography parity",

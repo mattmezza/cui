@@ -130,7 +130,8 @@ typedef struct {
     size_t anchor, cursor;
     bool selecting, dragged, clamped, stream_fade, reduced_motion, selection_projected,
         selection_override, multi_click_release;
-    float pointer_x, pointer_y, press_x, press_y, selection_x, selection_y;
+    float pointer_x, pointer_y, press_x, press_y;
+    float selection_x, selection_y; /* Standalone drag origin in document coordinates. */
     cui_id secondary_link;
     float time, fade_duration, fade_stagger, width, height;
     cui_text_view_fade_easing fade_easing;

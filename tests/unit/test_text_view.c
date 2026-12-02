@@ -3614,6 +3614,84 @@ static void test_pointer_selection_during_reflow(void) {
     cui_destroy(ui);
 }
 
+static void test_active_drag_during_reflow(bool scrollable) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&f.state, text("one two three four five six seven")) ==
+           CUI_TEXT_VIEW_OK);
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    cui_text_view_options options = cui_text_view_default();
+    const cui_scrollbar_style scrollbar = {.visibility = CUI_SCROLLBAR_HIDDEN};
+    options.scrollable = scrollable;
+    options.scrollbar_style = &scrollbar;
+    options.height = 30;
+    for (int step = 0; step < 5; ++step) {
+        const bool narrow = step == 2;
+        assert(cui_begin_frame(ui, 400, 300, .016f));
+        cui_begin_box(ui, 75,
+                      (cui_box){.width = narrow ? 130 : 300,
+                                .fixed_width = true,
+                                .padding = narrow ? 15 : 0});
+        const cui_text_defaults_v2 typography = {.fields = CUI_TEXT_DEFAULT_FAMILY |
+                                                           CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                           CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                                 .style = {.family = narrow ? 7 : 0},
+                                                 .font_size = narrow ? 24 : 16,
+                                                 .line_height = narrow ? 32 : 20};
+        assert(cui_set_text_defaults_v2(ui, typography));
+        assert(cui_text_view(ui, 77, &theme, &f.state, options));
+        cui_end_box(ui);
+        (void)cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && f.state.width == (narrow ? 100 : 300));
+        if (step == 0) {
+            const cui_rect glyph = f.glyphs[8].bounds;
+            assert(f.glyphs[8].text.begin == 8 && glyph.y == 0);
+            assert(cui_queue_event(ui,
+                                   (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                               .pointer_button = CUI_POINTER_PRIMARY,
+                                               .x = f.state.viewport.x + glyph.x + glyph.w * .25f,
+                                               .y = f.state.viewport.y + glyph.y + glyph.h * .5f}));
+        } else if (step <= 2) {
+            assert(f.state.selecting);
+            if (narrow) {
+                assert(f.state.viewport.x > 0 && f.state.viewport.y > 0);
+                assert(f.glyphs[8].bounds.y >= 32);
+                if (scrollable)
+                    assert(f.glyphs[8].bounds.y >= f.state.viewport.h);
+                const cui_rect glyph = f.glyphs[scrollable ? 1 : 22].bounds;
+                assert(cui_queue_event(
+                    ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE,
+                                    .x = f.state.viewport.x + glyph.x +
+                                         glyph.w * (scrollable ? .25f : .75f),
+                                    .y = f.state.viewport.y + glyph.y + glyph.h * .5f}));
+            }
+        } else {
+            const cui_str expected = text(scrollable ? "ne two " : "three four five");
+            const cui_str selected = cui_text_view_selected_text(&f.state);
+            assert(f.state.anchor == 8 && f.state.cursor == (scrollable ? 1u : 23u));
+            assert(selected.length == expected.length &&
+                   !memcmp(selected.data, expected.data, expected.length));
+            assert(cui_focused(ui) == 77 && cui_event_consumed(ui, 0));
+            if (step == 3) {
+                assert(f.state.selecting);
+                const cui_rect glyph = f.glyphs[scrollable ? 1 : 22].bounds;
+                assert(glyph.y == 0); /* The release will hit the expanded layout. */
+                assert(cui_queue_event(
+                    ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
+                                    .pointer_button = CUI_POINTER_PRIMARY,
+                                    .x = f.state.viewport.x + glyph.x +
+                                         glyph.w * (scrollable ? .25f : .75f),
+                                    .y = f.state.viewport.y + glyph.y + glyph.h * .5f}));
+            } else
+                assert(!f.state.selecting);
+        }
+    }
+    cui_destroy(ui);
+}
+
 static void test_pointer_selection_during_table_mode_change(void) {
     static fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -3804,6 +3882,8 @@ int main(void) {
     test_styled_selection();
     test_scoped_typography_and_definite_width();
     test_pointer_selection_during_reflow();
+    test_active_drag_during_reflow(false);
+    test_active_drag_during_reflow(true);
     test_pointer_selection_during_table_mode_change();
     test_styled_multi_click();
     test_document_plain_clipboard();

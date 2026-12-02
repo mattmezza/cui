@@ -1444,6 +1444,7 @@ A definite containing column gives same-frame wrapping during resize. For
 retained C, pass width -1 and a viewport height to `cui_bridge_set_visual_size`.
 Code keeps the default monospace face and the document uses natural glyph
 advances. Pointer selection uses the last displayed layout during reflow.
+A standalone drag keeps the same starting glyph across width or font changes.
 See `docs/TEXT_VIEW.md#fill-a-retained-reading-pane`.
 
 Use `cui_resizable_observe` in immediate C for copied divider changes and commits.

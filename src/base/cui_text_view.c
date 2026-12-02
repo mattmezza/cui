@@ -2446,11 +2446,11 @@ cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *s,
     }
     return CUI_TEXT_VIEW_OK;
 }
-size_t cui_text_view_hit(const cui_text_view_state *s, float x, float y) {
+size_t cui_text_view_nearest_glyph(const cui_text_view_state *s, float x, float y) {
     if (!s || !isfinite(x) || !isfinite(y))
         return SIZE_MAX;
     float nearest = INFINITY;
-    size_t offset = 0;
+    size_t index = SIZE_MAX;
     for (size_t i = 0; i < s->glyph_count; ++i) {
         const cui_text_view_glyph *g = &s->workspace.glyphs[i];
         float dy = y < g->bounds.y                 ? g->bounds.y - y
@@ -2462,10 +2462,20 @@ size_t cui_text_view_hit(const cui_text_view_state *s, float x, float y) {
         float distance = dy * dy * 10000 + dx * dx;
         if (distance < nearest) {
             nearest = distance;
-            offset = x > g->bounds.x + g->bounds.w * .5f ? g->text.end : g->text.begin;
+            index = i;
         }
     }
-    return offset;
+    return index;
+}
+
+size_t cui_text_view_hit(const cui_text_view_state *s, float x, float y) {
+    if (!s || !isfinite(x) || !isfinite(y))
+        return SIZE_MAX;
+    size_t index = cui_text_view_nearest_glyph(s, x, y);
+    if (index == SIZE_MAX)
+        return 0;
+    const cui_text_view_glyph *g = &s->workspace.glyphs[index];
+    return x > g->bounds.x + g->bounds.w * .5f ? g->text.end : g->text.begin;
 }
 
 /* Two-pass writer keeps copy capacity failures transactional. */
@@ -3018,62 +3028,79 @@ static bool cui_text_view_selection_band(cui_rect r, float ax, float ay, float b
         return x <= lx;
     return true;
 }
+static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_table_mode mode,
+                                         bool enabled, bool extend_to_anchor, float ax, float ay,
+                                         float bx, float by) {
+    float top = s->viewport.y;
+    float bottom = top + s->viewport.h;
+    /* The scroll viewport still limits the moving end of a standalone drag. */
+    if (extend_to_anchor) {
+        top = fminf(top, ay);
+        bottom = fmaxf(bottom, nextafterf(ay, INFINITY));
+    }
+    size_t first = SIZE_MAX, last = 0;
+    for (size_t j = 0; j < s->block_count; ++j)
+        s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
+    if (enabled)
+        for (size_t j = 0; j < s->glyph_count; ++j) {
+            const cui_text_view_glyph *g = &s->workspace.glyphs[j];
+            if (g->flags & CUI_TEXT_VIEW_INLINE_IMAGE)
+                continue;
+            cui_rect r = g->bounds;
+            r.x += s->viewport.x;
+            r.y += s->viewport.y - s->scroll.y;
+            if (mode != CUI_TEXT_VIEW_TABLE_WRAP &&
+                s->workspace.blocks[g->block].kind == CUI_TEXT_VIEW_TABLE_CELL)
+                r.x -= s->workspace.blocks[g->block].table_scroll.x;
+            if (r.y + r.h <= top || r.y >= bottom || r.x + r.w <= s->viewport.x ||
+                r.x >= s->viewport.x + s->viewport.w)
+                continue;
+            if (cui_text_view_selection_band(r, ax, ay, bx, by)) {
+                if (first == SIZE_MAX)
+                    first = g->text.begin;
+                last = g->text.end;
+                cui_text_view_range *range = &s->workspace.blocks[g->block].projected_next;
+                if (range->begin == range->end)
+                    range->begin = g->text.begin;
+                range->end = g->text.end;
+            }
+        }
+    const bool forward = ay < by || (ay == by && ax <= bx);
+    size_t a = first == SIZE_MAX ? s->cursor : forward ? first : last;
+    size_t b = first == SIZE_MAX ? s->cursor : forward ? last : first;
+    bool changed = s->anchor != a || s->cursor != b || !s->selection_projected;
+    s->anchor = a;
+    s->cursor = b;
+    for (size_t j = 0; j < s->block_count; ++j) {
+        cui_text_view_block *block = &s->workspace.blocks[j];
+        changed |= block->projected_selection.begin != block->projected_next.begin ||
+                   block->projected_selection.end != block->projected_next.end;
+        block->projected_selection = block->projected_next;
+    }
+    s->selection_projected = true;
+    return changed;
+}
+void cui_text_view_project_document_drag(cui_text_view_state *s, cui_text_view_table_mode mode,
+                                         bool scrollable, float ax, float ay, float bx, float by) {
+    if (isfinite(ax) && isfinite(ay) && isfinite(bx) && isfinite(by))
+        (void)cui_text_view_project_member(s, mode, true, scrollable, ax, ay, bx, by);
+}
 bool cui_text_view_selection_project(cui_text_view_selection *m, cui_id scope, float ax, float ay,
                                      float bx, float by) {
     if (!m || !isfinite(ax) || !isfinite(ay) || !isfinite(bx) || !isfinite(by))
         return false;
-    bool changed = false;
     m->scope = scope;
     m->anchor_x = ax;
     m->anchor_y = ay;
     m->cursor_x = bx;
     m->cursor_y = by;
     m->active = true;
-    bool forward = ay < by || (ay == by && ax <= bx);
+    bool changed = false;
     for (size_t i = 0; i < m->count; ++i) {
-        cui_text_view_selection_member *p = &m->members[i];
-        cui_text_view_state *s = p->state;
-        if (p->scope != scope)
-            continue;
-        size_t first = SIZE_MAX, last = 0;
-        for (size_t j = 0; j < s->block_count; ++j)
-            s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
-        if (p->enabled && p->scope == scope)
-            for (size_t j = 0; j < s->glyph_count; ++j) {
-                cui_text_view_glyph *g = &s->workspace.glyphs[j];
-                if (g->flags & CUI_TEXT_VIEW_INLINE_IMAGE)
-                    continue;
-                cui_rect r = g->bounds;
-                r.x += s->viewport.x;
-                r.y += s->viewport.y - s->scroll.y;
-                if (p->table_mode != CUI_TEXT_VIEW_TABLE_WRAP &&
-                    s->workspace.blocks[g->block].kind == CUI_TEXT_VIEW_TABLE_CELL)
-                    r.x -= s->workspace.blocks[g->block].table_scroll.x;
-                if (r.y + r.h <= s->viewport.y || r.y >= s->viewport.y + s->viewport.h ||
-                    r.x + r.w <= s->viewport.x || r.x >= s->viewport.x + s->viewport.w)
-                    continue;
-                if (cui_text_view_selection_band(r, ax, ay, bx, by)) {
-                    if (first == SIZE_MAX)
-                        first = g->text.begin;
-                    last = g->text.end;
-                    cui_text_view_range *range = &s->workspace.blocks[g->block].projected_next;
-                    if (range->begin == range->end)
-                        range->begin = g->text.begin;
-                    range->end = g->text.end;
-                }
-            }
-        size_t a = first == SIZE_MAX ? s->cursor : forward ? first : last;
-        size_t b = first == SIZE_MAX ? s->cursor : forward ? last : first;
-        changed |= s->anchor != a || s->cursor != b || !s->selection_projected;
-        s->anchor = a;
-        s->cursor = b;
-        for (size_t j = 0; j < s->block_count; ++j) {
-            cui_text_view_block *block = &s->workspace.blocks[j];
-            changed |= block->projected_selection.begin != block->projected_next.begin ||
-                       block->projected_selection.end != block->projected_next.end;
-            block->projected_selection = block->projected_next;
-        }
-        s->selection_projected = true;
+        const cui_text_view_selection_member *p = &m->members[i];
+        if (p->scope == scope)
+            changed |= cui_text_view_project_member(p->state, p->table_mode, p->enabled, false, ax,
+                                                    ay, bx, by);
     }
     return changed;
 }

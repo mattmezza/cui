@@ -11638,6 +11638,15 @@
           "scope": "Headless Chromium compares glyph pixels with RTL and LTR references across soft wrapping, U+2028, hard breaks and a leading isolate. Canvas retains Core's physical alignment and shapes each visible line independently. Full contextual line shaping, cluster tracking and contextual editor geometry remain open."
         },
         {
+          "name": "Selectable bundled variable font families in the Theme gallery",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_gradient_gallery.py",
+            "docs/TYPOGRAPHY.md"
+          ],
+          "scope": "Headless Chromium delays the font request until after the Theme demo renders, then verifies Geist and Geist Mono in Canvas measurement and gradient paint, distinct widths, and C usage for the chosen family, weight, italic and scale."
+        },
+        {
           "name": "per-component overrides/density",
           "status": "tested",
           "evidence": [

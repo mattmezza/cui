@@ -7,12 +7,14 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 PAINTS = '''()=>{const e=cuiGallery.exports,d=new TextDecoder();
 const read=(ptr,len)=>d.decode(new Uint8Array(e.memory.buffer,ptr,len));return Array.from(
  {length:e.gallery_count()},(_,i)=>({i,type:e.gallery_command(i,0),
  rect:[1,2,3,4].map(f=>e.gallery_command(i,f)),kind:e.gallery_command(i,25),
+ family:e.gallery_command_family(i), size:e.gallery_command(i,11),
  color:[5,6,7].map(f=>e.gallery_command(i,f)),
  axis:[26,27,28,29].map(f=>e.gallery_command(i,f)),
  stops:Array.from({length:e.gallery_command(i,30)},(_,s)=>Array.from({length:5},(_,v)=>e.gallery_command(i,31+s*5+v))),
@@ -24,13 +26,51 @@ OBSERVE_GLYPHS = '''() => {
     for (const proto of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype]) {
         const fillText = proto.fillText;
         proto.fillText = function(text, x, y, ...rest) {
-            if (text.includes('??') || text.includes('workspace') || text.includes('settings'))
+            if (text.includes('??') || text.includes('workspace') || text.includes('settings') ||
+                text.startsWith('WiiW:'))
                 window.paintedLines.push({text, x, y, direction: this.direction, align: this.textAlign,
                     font: this.font, baseline: this.textBaseline});
             return fillText.call(this, text, x, y, ...rest);
         };
     }
 }'''
+
+
+def check_bundled_fonts(page):
+    page.evaluate('window.paintedLines.length = 0')
+    page.locator('#text-size').select_option('36')
+    page.locator('#text-weight').select_option('7')
+    page.locator('#text-italic').check()
+    page.locator('#text-paint').select_option('2')
+    widths = []
+    for family, name in [(4, 'Geist'), (5, 'Geist Mono')]:
+        page.wait_for_function('id => !document.querySelector(`#text-family option[value="${id}"]`).disabled', arg=family)
+        page.locator('#text-family').select_option(str(family))
+        page.wait_for_function('id => (' + PAINTS + ')().some(c=>c.kind===1&&c.family===id&&c.size===36)', arg=family)
+        command = next(c for c in page.evaluate(PAINTS) if c['kind'] == 1)
+        assert command['text'] == 'WiiW: Build with CUI', command
+        painted = page.evaluate('''({text, family}) => {
+            const spec = `italic 800 36px "${family}"`;
+            const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+            ctx.font = spec;
+            return {
+                loaded: document.fonts.check(spec, text),
+                font: paintedLines.findLast(line => line.text === text)?.font,
+                width: ctx.measureText(text).width,
+            };
+        }''', {'text': command['text'], 'family': name})
+        assert painted['loaded'] and 'italic 800 36px' in painted['font'] and name in painted['font'], painted
+        assert abs(painted['width'] - command['rect'][2]) < .1, (painted, command)
+        widths.append(command['rect'][2])
+        code = page.locator('#snippet').inner_text()
+        assert f'.family = {family}' in code and '.font_size = 36' in code, code
+        assert 'CUI_TEXT_WEIGHT_EXTRA_BOLD' in code and '.italic = true' in code, code
+    assert widths[1] - widths[0] > 20, widths
+    check_glyph_pixels(page, command, 1280, 1)
+    page.locator('#text-paint').select_option('0')
+    page.wait_for_function('document.querySelector("#snippet").textContent.includes("cui_set_text_defaults_v2")')
+    code = page.locator('#snippet').inner_text()
+    assert '.family = 5' in code and '.font_size = 36, .line_height = 45' in code, code
 
 
 def check_mixed_direction(page, width, dpr):
@@ -157,7 +197,16 @@ def main():
     parser.add_argument('--url', help='Optional published Pages base URL')
     parser.add_argument('--chromium')
     args=parser.parse_args()
+    font_requested = threading.Event()
+    release_font = threading.Event()
     class Handler(SimpleHTTPRequestHandler):
+        def do_GET(self):
+            if urlsplit(self.path).path.endswith('/assets/fonts/geist-mono.woff2'):
+                font_requested.set()
+                if not release_font.wait(timeout=25):
+                    self.send_error(503)
+                    return
+            super().do_GET()
         def log_message(self,*_args):pass
     server = None
     if args.url:
@@ -173,8 +222,13 @@ def main():
                 for dpr in [1,2]:
                     context=browser.new_context(viewport={'width':width,'height':900},device_scale_factor=dpr)
                     page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                    page.goto(base + '#Theme')
+                    check_font_loading = not args.url and width == 1280 and dpr == 1
+                    page.goto(base + '#Theme', wait_until='domcontentloaded')
                     page.wait_for_function('window.cuiGallery?.renderedComponent==="Theme"')
+                    if check_font_loading:
+                        assert font_requested.wait(timeout=5)
+                        assert page.locator('#text-family option[value="5"]').is_disabled()
+                        release_font.set()
                     page.locator('#text-size').select_option('48')
                     page.locator('#text-paint').select_option('1')
                     page.wait_for_function('('+PAINTS+')().some(c=>c.kind===1)')
@@ -205,15 +259,18 @@ def main():
                         check_large_mixed_text(page)
                     page.locator('#text-paint').select_option('0')
                     page.wait_for_function('!('+PAINTS+')().some(c=>c.kind===1)')
+                    if width == 1280 and dpr == 1:
+                        check_bundled_fonts(page)
                     assert page.evaluate('cuiGallery.exports.gallery_error()')==0
                     page.locator('#component-guides').get_by_role('link',name='Gradient text',exact=True).click()
                     page.locator('#docs-title').filter(has_text='Gradient text').wait_for(state='visible')
                     assert not errors,errors
                     context.close()
             browser.close()
-        print('PASS WASM gradient and paragraph-direction pixels at DPR 1/2, 128px type at 320px width, copied API and guide')
+        print('PASS WASM gradient and paragraph-direction pixels at DPR 1/2, 128px type at 320px width, bundled fonts, copied API and guide')
     finally:
         if server:
+            release_font.set()
             server.shutdown()
             server.server_close()
 if __name__=='__main__':main()

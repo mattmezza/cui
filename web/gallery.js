@@ -756,36 +756,61 @@ const textWeights = [
  [400,'NORMAL'], [500,'MEDIUM'], [600,'SEMIBOLD'], [700,'BOLD'],
  [100,'THIN'], [200,'EXTRA_LIGHT'], [300,'LIGHT'], [800,'EXTRA_BOLD'], [900,'BLACK'],
 ];
+const textFamilyControl=$('text-family');
+const bundledTextFamilies={4:'Geist',5:'Geist Mono'};
+const monoFallback='ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+const canvasFamilies={
+ 1:'Arial, Helvetica, sans-serif',
+ 2:'Georgia, Times New Roman, serif',
+ 3:monoFallback,
+ 4:`"${bundledTextFamilies[4]}", system-ui, sans-serif`,
+ 5:`"${bundledTextFamilies[5]}", ${monoFallback}`,
+};
+for(const [id,name] of Object.entries(bundledTextFamilies)){
+ const option=document.createElement('option');
+ option.value=id;option.textContent=name;option.disabled=true;textFamilyControl.append(option);
+ // Admit the family only after its actual face is loaded so Core never caches fallback widths.
+ document.fonts?.load(`16px "${name}"`).then(faces=>{
+  option.disabled=!faces.some(face=>face.status==='loaded');
+ },()=>{});
+}
 const gradientPaintSnippet=`cui_text_gradient_stop stops[] = {
     {0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}},
 };
 cui_text_paint paint = {.kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1,
     .anchor = CUI_TEXT_ANCHOR_BLOCK, .stops = stops, .stop_count = 2};`;
-const gradientSnippet=`${gradientPaintSnippet}
+function themeTypographySnippet(family,size,weight,italic,paint){
+ const style=`{.family = ${family}, .weight = ${weight}, .italic = ${italic}}`;
+ const example=paint==='3'||paint==='4'?mixedDirectionSnippet(paint==='4',size,style)
+ :paint==='1'?`${gradientPaintSnippet}
 /* Inside an active frame; Core copies the stops. Check the return value. */
 bool ok = cui_text_paragraph_painted(ui, cui_string("WiiW: Build with CUI"),
-    24, 30, (cui_text_style){0}, true, CUI_TEXT_ALIGN_LEFT, paint);`;
-const gradientHeadingSnippet=`${gradientPaintSnippet}
+    ${size}, ${size*1.25}, (cui_text_style)${style}, true, CUI_TEXT_ALIGN_LEFT, paint);`
+ :paint==='2'?`${gradientPaintSnippet}
 /* Inside a width-constrained row. Add the fixed-width status or action next. */
 bool ok = cui_text_ellipsis_painted(ui, cui_id_from(ui, "report-heading"),
     cui_string("WiiW: Build with CUI"),
-    (cui_text_ellipsis_options){.width = -1, .font_size = 24,
-        .text_style = (cui_text_style){0}}, paint);`;
+    (cui_text_ellipsis_options){.width = -1, .font_size = ${size},
+        .text_style = ${style}}, paint);`
+ :`cui_theme theme = cui_theme_dark();
+cui_begin_box(ui, id, (cui_box){.width = -1});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
+              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = ${style},
+    .font_size = ${size}, .line_height = ${size*1.25}});
+cui_label(ui, &theme, cui_string("WiiW: Build with CUI"));
+cui_end_box(ui);`;
+ return family?`/* Use the family ID registered by your application's text provider. */\n${example}`:example;
+}
 function typographyUsage(){
  if(selected?.name!=='Theme')return;
  const weight='CUI_TEXT_WEIGHT_'+(textWeights[Number($('text-weight').value)]?.[1]??'NORMAL');
- const paint=textPaintControl.value;
- const usage=paint==='3'||paint==='4'
-  ?mixedDirectionSnippet(paint==='4',weight)
-  :paint!=='0'
-  ?(paint==='2'?gradientHeadingSnippet:gradientSnippet).replace('(cui_text_style){0}',`(cui_text_style){.weight = ${weight}}`)
-  :snippets.Theme.replace('CUI_TEXT_WEIGHT_SEMIBOLD',weight);
+ const usage=themeTypographySnippet(Number(textFamilyControl.value),Number($('text-size').value),
+                                    weight,$('text-italic').checked,textPaintControl.value);
  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
 }
-function mixedDirectionSnippet(gradient,weight){
- const size=Number($('text-size').value);
- const style=['.family = '+Number($('text-family').value),'.weight = '+weight];
- if($('text-italic').checked)style.push('.italic = true');
+function mixedDirectionSnippet(gradient,size,style){
  return [
   gradient?gradientPaintSnippet:'cui_text_paint paint = {.color = theme.text};',
   '',
@@ -795,7 +820,7 @@ function mixedDirectionSnippet(gradient,weight){
   '               u8"\\u2028(123) ??\\n\\u2067\\u0645\\u0631\\u0627\\u062C\\u0639\\u0629\\u2069 Release"',
   '               u8"\\u2028(456) ??"),',
   '    (cui_text_paragraph_options){.font_size = '+size+', .line_height = '+size*1.25+',',
-  '        .style = {'+style.join(', ')+'}, .wrap = CUI_TEXT_WRAP_WORDS,',
+  '        .style = '+style+', .wrap = CUI_TEXT_WRAP_WORDS,',
   '        .alignment = CUI_TEXT_ALIGN_LEFT, .paint = paint});',
  ].join('\n');
 }
@@ -803,8 +828,7 @@ function mixedDirectionSnippet(gradient,weight){
 const decoder = new TextDecoder(), encoder = new TextEncoder();
 const textBaselineOffsets=new Map();
 function canvasFont(size,weight=0,italic=false,monospace=false,familyId=0){
- const families={1:"Arial, Helvetica, sans-serif",2:"Georgia, Times New Roman, serif",3:"ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"};
- const family=families[familyId]||(monospace?'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace':'system-ui');
+ const family=canvasFamilies[familyId]||(monospace?monoFallback:'system-ui');
  return `${italic?'italic ':''}${textWeights[weight]?.[0]??400} ${size}px ${family}`;
 }
 function canvasFontMetrics(size,weight=0,italic=false,monospace=false,familyId=0){
@@ -1402,7 +1426,7 @@ cui_kbd_stroke first;
 if (cui_kbd_binding_stroke(binding_source,
         (cui_kbd_binding_query){.action = refresh_action}, &first))
     cui_kbd_ex(ui, hint_id, &theme, first, (cui_kbd_options){0});`,
- Theme:'cui_theme theme = cui_theme_dark();\ncui_begin_box(ui, id, (cui_box){.width = -1});\ncui_set_text_defaults_v2(ui, (cui_text_defaults_v2){\n    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |\n              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,\n    .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},\n    .font_size = 24, .line_height = 32});\ncui_label(ui, &theme, cui_string("Build with CUI"));\ncui_end_box(ui);',
+ Theme:themeTypographySnippet(0,24,'CUI_TEXT_WEIGHT_NORMAL',false,'0'),
  Image:'cui_image(ui, id, &state, source, loader, user, options);\n/* The host loader supplies borrowed RGBA8 frames. */',
  Attachment:'cui_attachment_child labels[] = {\n  {.kind = CUI_ATTACHMENT_TITLE, .text = cui_string("Workspace delivery review.pdf")},\n  {.kind = CUI_ATTACHMENT_DESCRIPTION, .text = cui_string("PDF document · 12.8 MB")},\n};\noptions = cui_attachment_options_default();\noptions.name = cui_string("Delivery review");\noptions.model.width = 240;\noptions.children = labels;\noptions.child_count = sizeof labels / sizeof *labels;\ncui_attachment_with_metadata(ui, id, &theme, &state, options,\n                             (cui_attachment_metadata_style){0});',
  DescriptionList:'cui_description_list(ui, id, &theme, items, count, options);',

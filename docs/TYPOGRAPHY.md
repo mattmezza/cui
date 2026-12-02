@@ -349,6 +349,19 @@ For mixed provider versions, call `supports_text_defaults()` in Python, JS/TS
 or Rust, or `SupportsTextDefaults()` in Go, before authoring this option. An
 older provider can still mount and render a tree with these settings omitted.
 
+### Try font families in the browser
+
+Open the Theme gallery and choose **Geist** or **Geist Mono** under **Text
+font family**. The preview uses the same bundled variable font for measuring
+and drawing, including gradient text. Each family becomes selectable after
+its font loads. Both files provide normal faces across the weight scale. The
+browser synthesizes italic when requested.
+
+The usage panel copies the current family, size, weight, italic setting and
+paint mode into C. The family numbers used in the gallery belong to its host.
+Register the corresponding faces under IDs of your choice for native use and
+use those IDs in the copied code.
+
 ### Select faces and formatting in retained C
 
 Use `cui_bridge_set_text_defaults_v2` on a Row or Column to set family, weight,

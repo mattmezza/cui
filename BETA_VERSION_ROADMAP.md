@@ -413,6 +413,11 @@ headless framebuffer checks cover Arabic, English and neutral punctuation.
 Full contextual shaping and cluster tracking remain open in the browser.
 [Theme typography](docs/TYPOGRAPHY.md#share-typography-with-a-box)
 
+The Theme preview offers the site's bundled Geist and Geist Mono faces.
+The gallery waits until each face is loaded before using it for measurement
+or paint. Copyable C reflects the selected family, weight, size, italic and
+paint mode. [Browser font preview](docs/TYPOGRAPHY.md#try-font-families-in-the-browser)
+
 Box-scoped C typography now lets child boxes override individual style
 fields. Ordinary and rich Labels and plain typed Kbd hints inherit family,
 weight and line height. Native tests exercise nested resets, explicit text,

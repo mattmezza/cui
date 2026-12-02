@@ -500,8 +500,10 @@ using the last painted geometry. Headless Chromium checks the scaled Bar
 and Candlestick raster, captions and hover. Scoped Radar dimensions and
 Line/Area legends fit the current chart bounds. Headless C covers ellipsis,
 limited space and unchanged Radar raster data. The WASM Radar exposes the
-larger labels and uses the same style for its interactive legend. Bar
-value-end clearance and Pie label typography remain open.
+larger labels and uses the same style for its interactive legend. Pie uses
+the same measured placement for scoped captions and raster leader lines in
+C and the WASM gallery. Headless checks verify ellipsis, crowded rows,
+alignment at 1× and 2× and matching reveal. Bar value-end clearance remains open.
 [Chart caption typography](docs/CHART.md#share-typography-with-chart-captions)
 Retained Chart follows the current pane width up to 512 pixels, with optional
 axis fitting and a reused raster allocation. Headless C covers first-frame

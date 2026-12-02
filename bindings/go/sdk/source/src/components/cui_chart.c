@@ -524,6 +524,16 @@ cui_chart_options cui_chart_theme(cui_chart_options o, const cui_theme *theme) {
         o.bearish = theme->chart_bearish;
     return o;
 }
+static cui_chart_frame_geometry chart_geometry(cui_context *ui, const cui_chart_options *o,
+                                               cui_control_label_type type) {
+    cui_chart_frame_geometry result = {.category_inset = chart_category_inset(ui, o, type)};
+    if (o->kind == CUI_CHART_PIE && o->pie_show_labels && type.size > 0) {
+        const cui_size ellipsis = chart_caption_measure(ui, cui_string("…"), type);
+        result.pie = (cui_chart_pie_typography){.line_height = fmaxf(12, ellipsis.height),
+                                                .ellipsis_width = ellipsis.width};
+    }
+    return result;
+}
 cui_plot_result cui_chart_render_animated(cui_context *ui, cui_chart_state *state,
                                           const cui_chart_options *options) {
     if (!ui || !state || !chart_radar_title_valid(options) ||
@@ -583,8 +593,9 @@ cui_plot_result cui_chart_render_animated(cui_context *ui, cui_chart_state *stat
             return CUI_PLOT_INVALID;
         frame.reveal_progress = (float)fmax(0, fmin(1, sampled));
     }
-    const float inset = chart_category_inset(ui, options, chart_caption_typography(ui));
-    cui_plot_result result = cui_chart_render_internal(state, &frame, inset);
+    const cui_chart_frame_geometry geometry =
+        chart_geometry(ui, options, chart_caption_typography(ui));
+    cui_plot_result result = cui_chart_render_internal(state, &frame, geometry);
     if (result != CUI_PLOT_OK)
         return result;
     state->appear_started = true;
@@ -595,7 +606,7 @@ cui_plot_result cui_chart_render_animated(cui_context *ui, cui_chart_state *stat
     state->animated_custom_motion = options->custom_motion;
     if (options->custom_motion)
         state->animated_motion = options->motion;
-    state->animated_request_key = cui_chart_frame_key_internal(&request, state, inset);
+    state->animated_request_key = cui_chart_frame_key_internal(&request, state, geometry);
     if (appearance_active)
         cui_invalidate(ui);
     return CUI_PLOT_OK;
@@ -631,7 +642,8 @@ static bool chart_pointer_at(const chart_paint_clock *clock, const cui_chart_opt
 }
 static bool chart_paint_update(const chart_paint_clock *clock, cui_chart_state *state,
                                const cui_chart_options *o, float w, float h,
-                               bool rendered_for_appearance, float category_inset) {
+                               bool rendered_for_appearance, cui_chart_frame_geometry geometry) {
+    const float category_inset = geometry.category_inset;
     /* Source prepaint supplies no live datum until appearance is complete.
      * Keep the valid cursor separately so a stationary pointer can resume;
      * retained tooltip/emphasis presentation still follows its exit clock. */
@@ -784,7 +796,7 @@ static bool chart_paint_update(const chart_paint_clock *clock, cui_chart_state *
                 frame.reveal_enabled = true;
                 frame.reveal_progress = state->rendered_reveal_progress;
             }
-            if (cui_chart_render_internal(state, &frame, category_inset) != CUI_PLOT_OK)
+            if (cui_chart_render_internal(state, &frame, geometry) != CUI_PLOT_OK)
                 return false;
         }
     }
@@ -1808,7 +1820,8 @@ typedef struct {
     size_t name_length;
     const cui_chart_focus_readout *readout;
     bool *tooltip_failed;
-    float category_inset;
+    cui_chart_frame_geometry geometry;
+    cui_control_label_type caption_type;
     bool reduced;
 } chart_prepaint_payload;
 static bool chart_paint_focus(cui_prepaint_writer *writer, cui_rect bounds,
@@ -1843,6 +1856,93 @@ static bool chart_paint_focus(cui_prepaint_writer *writer, cui_rect bounds,
                                          .color = options->foreground},
                       false);
 }
+static cui_color chart_pie_caption_color(const cui_chart_options *o, float reveal) {
+    const cui_color color = o->pie_label_color.a ? o->pie_label_color
+                            : o->foreground.a    ? o->foreground
+                                                 : (cui_color){32, 32, 32, 255};
+    return chart_alpha(color, fmaxf(0, fminf(1, (reveal - .7f) / .3f)));
+}
+
+static cui_rect chart_pie_caption_bounds(const cui_chart_options *o,
+                                         const cui_chart_pie_label *label, cui_rect plot,
+                                         float width, float line_height) {
+    const float edge = label->text_x * (plot.w / o->width);
+    const float available = label->right ? plot.w - edge : edge;
+    width = fmaxf(0, fminf(width, available - CUI_CHART_PIE_CAPTION_PADDING));
+    return (cui_rect){plot.x + (label->right ? edge : edge - width),
+                      plot.y + label->text_y * (plot.h / o->height), width, line_height};
+}
+
+typedef struct {
+    cui_prepaint_writer *writer;
+    cui_control_label_type type;
+} chart_caption_ellipsis;
+
+static float chart_caption_prepaint_width(void *user, cui_str text) {
+    const chart_caption_ellipsis *m = user;
+    return cui_prepaint_measure(m->writer, text, m->type.size, m->type.style).width;
+}
+
+static bool chart_emit_pie_captions(cui_prepaint_writer *writer, const cui_chart_options *o,
+                                    cui_rect bounds, cui_chart_pie_typography geometry,
+                                    cui_control_label_type type, float reveal) {
+    const cui_color color = chart_pie_caption_color(o, reveal);
+    if (!color.a || geometry.line_height <= 0)
+        return true;
+    cui_chart_pie_label labels[256];
+    if (cui_chart_pie_labels_internal(o, labels, 256, geometry) != CUI_PLOT_OK)
+        return true;
+    chart_caption_ellipsis measurement = {writer, type};
+    const cui_str ellipsis = cui_string("…");
+    for (size_t i = 0; i < o->count; ++i) {
+        const cui_chart_pie_label *label = &labels[i];
+        if (!label->visible)
+            continue;
+        const float natural = chart_caption_prepaint_width(&measurement, label->text);
+        cui_rect box = chart_pie_caption_bounds(o, label, bounds, natural, geometry.line_height);
+        const cui_ellipsis_fit fit = cui_text_fit_ellipsis(
+            label->text, box.w, natural, ellipsis, chart_caption_prepaint_width, &measurement);
+        cui_draw_command command = {.type = CUI_DRAW_TEXT,
+                                    .color = color,
+                                    .font_size = type.size,
+                                    .text_style = type.style,
+                                    .bounds = box,
+                                    .text = {label->text.data, fit.prefix}};
+        command.bounds.w = fit.prefix_width;
+        if (!label->right)
+            command.bounds.x += box.w - fit.prefix_width - fit.tail_width;
+        if (fit.prefix && !chart_emit(writer, command, false))
+            return false;
+        if (fit.show_tail) {
+            command.text = ellipsis;
+            command.bounds.x += fit.prefix_width;
+            command.bounds.w = fit.tail_width;
+            if (!chart_emit(writer, command, false))
+                return false;
+        }
+    }
+    return true;
+}
+static size_t chart_pie_caption_budget(const cui_chart_options *o, float height,
+                                       cui_chart_pie_typography geometry) {
+    const float fits = 2 * floorf(height / (geometry.line_height + CUI_CHART_PIE_CAPTION_PADDING));
+    return 2 * (size_t)fminf(o->count, fits);
+}
+
+typedef struct {
+    cui_chart_options options;
+    cui_chart_pie_typography geometry;
+    cui_control_label_type type;
+    float reveal;
+} chart_pie_caption_paint;
+
+static bool chart_pie_caption_prepaint(const cui_prepaint_info *info, const void *data,
+                                       cui_prepaint_writer *writer) {
+    const chart_pie_caption_paint *p = data;
+    return chart_emit_pie_captions(writer, &p->options, info->bounds, p->geometry, p->type,
+                                   p->reveal);
+}
+
 static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
                            cui_prepaint_writer *writer) {
     const chart_prepaint_payload *p = data;
@@ -1863,7 +1963,7 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
     next.bounds = info->bounds;
     o.logical_width = info->bounds.w;
     o.logical_height = info->bounds.h;
-    const float inset = p->category_inset;
+    const float inset = p->geometry.category_inset;
     if (!o.reveal_enabled) {
         bool restart = !next.appear_started || next.active_appear_key != o.appear_key;
         double started = restart ? info->frame_time : next.appear_started_at;
@@ -1879,7 +1979,7 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
         cui_chart_options frame = o;
         frame.reveal_enabled = true;
         frame.reveal_progress = (float)fmax(0, fmin(1, sampled));
-        if (cui_chart_render_internal(&next, &frame, inset) != CUI_PLOT_OK)
+        if (cui_chart_render_internal(&next, &frame, p->geometry) != CUI_PLOT_OK)
             return false;
         next.appear_started = true;
         next.appear_started_at = started;
@@ -1892,14 +1992,14 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
         info->pointer_valid && info->pointer_visible ? info->pointer_x - info->bounds.x : NAN,
         info->pointer_valid && info->pointer_visible ? info->pointer_y - info->bounds.y : NAN,
         inset);
-    if (!chart_paint_update(&clock, &next, &o, info->bounds.w, info->bounds.h, true, inset))
+    if (!chart_paint_update(&clock, &next, &o, info->bounds.w, info->bounds.h, true, p->geometry))
         return false;
     cui_chart_options frame = o;
     if (!frame.reveal_enabled) {
         frame.reveal_enabled = true;
         frame.reveal_progress = next.rendered_reveal_progress;
     }
-    if (cui_chart_render_internal(&next, &frame, inset) != CUI_PLOT_OK)
+    if (cui_chart_render_internal(&next, &frame, p->geometry) != CUI_PLOT_OK)
         return false;
     if (!chart_emit(writer,
                     (cui_draw_command){.type = CUI_DRAW_IMAGE,
@@ -1908,6 +2008,9 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
                                                              (size_t)o.width * 4, next.revision},
                                                   .opacity = 1}},
                     false))
+        return false;
+    if (!chart_emit_pie_captions(writer, &o, info->bounds, p->geometry.pie, p->caption_type,
+                                 next.rendered_reveal_progress))
         return false;
     if ((o.kind == CUI_CHART_LINE || o.kind == CUI_CHART_AREA) && next.hover_visual_started &&
         next.tooltip_focus > 0) {
@@ -2511,14 +2614,16 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         o = &measured_options;
     }
     const cui_control_label_type caption_type = chart_caption_typography(ui);
-    const float category_inset = chart_category_inset(ui, o, caption_type);
+    const cui_chart_frame_geometry geometry = chart_geometry(ui, o, caption_type);
+    const float category_inset = geometry.category_inset;
     bool current = o->interaction_mode == CUI_PLOT_INTERACTION_CURRENT_FRAME;
     chart_prepaint_payload payload = {.options = *o,
                                       .state = state,
                                       .name_length = name.length,
                                       .readout = readout,
                                       .tooltip_failed = tooltip_failed,
-                                      .category_inset = category_inset,
+                                      .geometry = geometry,
+                                      .caption_type = caption_type,
                                       .reduced = cui_reduced_motion(ui)};
     payload.has_tooltip_style = o->tooltip_style != NULL;
     if (o->tooltip_style)
@@ -2531,7 +2636,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         /* Reuse Base's complete atomic validation before any UI is submitted.
          * Prepared pixels remain borrowed until final current-frame paint. */
         cui_chart_state checked = *state;
-        if (cui_chart_render_internal(&checked, o, category_inset) != CUI_PLOT_OK)
+        if (cui_chart_render_internal(&checked, o, geometry) != CUI_PLOT_OK)
             return false;
         layout_state = *state;
         layout_options = *o;
@@ -2549,7 +2654,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         state->animated_custom_motion == o->custom_motion &&
         (!o->custom_motion || chart_motion_equal(state->animated_motion, o->motion)) &&
         state->active_appear_key == o->appear_key && state->animated_request_key != 0 &&
-        state->animated_request_key == cui_chart_frame_key_internal(o, state, category_inset) &&
+        state->animated_request_key == cui_chart_frame_key_internal(o, state, geometry) &&
         (!(o->disable_appear || o->reduced_motion || cui_reduced_motion(ui)) ||
          state->rendered_reveal_progress == 1);
     bool rendered_for_appearance = animation_current && !o->reveal_enabled;
@@ -2593,8 +2698,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
     }
     chart_paint_clock clock = {cui_frame_time(ui), cui_frame_delta(ui), cui_reduced_motion(ui),
                                NULL, ui};
-    if (!current &&
-        !chart_paint_update(&clock, state, o, w, h, rendered_for_appearance, category_inset))
+    if (!current && !chart_paint_update(&clock, state, o, w, h, rendered_for_appearance, geometry))
         return false;
     if (staged) {
         typed_active = !o->noninteractive && state->tooltip_visual_index < o->count &&
@@ -2641,6 +2745,8 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
     if (current) {
         size_t budget = 80 + (size_t)ceilf(h / 6) + (payload.options.tooltip_build ? 96 : 0) +
                         (payload.has_tooltip_style ? CUI_DROP_SHADOW_MAX : 0) + (readout ? 3 : 0);
+        if (geometry.pie.line_height > 0)
+            budget += chart_pie_caption_budget(o, h, geometry.pie);
         ok = cui_set_prepaint_parts(
             ui,
             (cui_prepaint_options){.callback = chart_prepaint,
@@ -2897,34 +3003,43 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                                 caption_type);
         }
     }
-    if (o->kind == CUI_CHART_PIE && o->pie_show_labels && o->count <= 256) {
+    if (!current && geometry.pie.line_height > 0 && state->rendered_reveal_progress > .7f) {
+        const size_t budget = chart_pie_caption_budget(o, h, geometry.pie);
+        if (budget) {
+            const chart_pie_caption_paint caption = {*o, geometry.pie, caption_type,
+                                                     state->rendered_reveal_progress};
+            cui_begin_absolute_box(
+                ui, id ^ UINT64_C(0xa6a9f030b2543ffe),
+                (cui_box){.width = w, .height = h, .fixed_width = true, .fixed_height = true},
+                (cui_rect){0, 0, w, h});
+            ok &=
+                cui_set_prepaint(ui, (cui_prepaint_options){.callback = chart_pie_caption_prepaint,
+                                                            .payload = &caption,
+                                                            .payload_bytes = sizeof caption,
+                                                            .command_budget = budget + 2});
+            cui_end_box(ui);
+        }
+    }
+    if (o->kind == CUI_CHART_PIE && o->pie_show_labels && o->count <= 256 &&
+        geometry.pie.line_height <= 0) {
+        const cui_color color = chart_pie_caption_color(o, state->rendered_reveal_progress);
         cui_chart_pie_label labels[256];
         if (cui_chart_pie_labels(o, labels, 256) == CUI_PLOT_OK) {
-            float opacity = fmaxf(0, fminf(1, (state->rendered_reveal_progress - .7f) / .3f));
-            cui_color color = o->pie_label_color.a ? o->pie_label_color
-                              : o->foreground.a    ? o->foreground
-                                                   : (cui_color){32, 32, 32, 255};
-            color.a = (unsigned char)lroundf(color.a * opacity);
             for (size_t i = 0; i < o->count; i++) {
                 if (!labels[i].visible || !color.a)
                     continue;
-                cui_size measured = cui_measure_text(ui, labels[i].text, 10);
-                float label_width = fmaxf(1, fminf(w, measured.width));
-                float label_height = fmaxf(12, measured.height);
-                float anchor_x = labels[i].anchor_x * w / o->width;
-                float anchor_y = labels[i].anchor_y * h / o->height;
-                float label_x = labels[i].right ? anchor_x + 4 : anchor_x - 4 - label_width;
-                float label_y = anchor_y - label_height / 2;
-                label_x = fmaxf(0, fminf(w - label_width, label_x));
-                label_y = fmaxf(0, fminf(h - label_height, label_y));
-                cui_begin_absolute_box(ui, id ^ (UINT64_C(0xa6a9f030b2543000) + i),
-                                       (cui_box){.width = label_width,
-                                                 .height = label_height,
-                                                 .fixed_width = true,
-                                                 .fixed_height = true},
-                                       (cui_rect){label_x, label_y, label_width, label_height});
-                cui_text(ui, labels[i].text, 10, color);
-                cui_end_box(ui);
+                const cui_id label_id = id ^ (UINT64_C(0xa6a9f030b2543000) + i);
+                const cui_size measured = cui_measure_text(ui, labels[i].text, 10);
+                const float label_width = fmaxf(1, fminf(w, measured.width));
+                const float label_height = fmaxf(12, measured.height);
+                const float anchor_x = labels[i].anchor_x * w / o->width;
+                const float anchor_y = labels[i].anchor_y * h / o->height;
+                const float label_x = labels[i].right ? anchor_x + 4 : anchor_x - 4 - label_width;
+                const float label_y = anchor_y - label_height / 2;
+                const cui_rect box = {fmaxf(0, fminf(w - label_width, label_x)),
+                                      fmaxf(0, fminf(h - label_height, label_y)), label_width,
+                                      label_height};
+                chart_paint_caption(ui, label_id, labels[i].text, color, box, caption_type);
             }
         }
     }

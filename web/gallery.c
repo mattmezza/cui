@@ -6017,7 +6017,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         const bool show_value_axis =
             chart_value_axis && (point_chart || chart_kind == CUI_CHART_BAR);
         const cui_chart_datum *points = data;
-        if (point_chart && chart_labels) {
+        if (chart_labels && (point_chart || chart_kind == CUI_CHART_PIE)) {
             static const char *names[] = {"January planning", "February review", "March rollout",
                                           "April training",   "May migration",   "June reporting"};
             static cui_chart_datum named[sizeof data / sizeof data[0]];
@@ -6106,7 +6106,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             options.data_revision = options.appear_key = chart_revision;
             name = view.primary_name;
         }
-        const bool scoped_labels = chart_large_axis && chart_kind != CUI_CHART_PIE;
+        const bool scoped_labels =
+            chart_large_axis && (chart_kind != CUI_CHART_PIE || chart_labels);
         if (scoped_labels) {
             cui_begin_box(ui, 0, (cui_box){0});
             gallery_chart_label_defaults(ui);

@@ -272,6 +272,17 @@ as configured. A custom `radar_label_measure` / `radar_label_paint` pair
 continues to control its own labels. Try **Larger labels** with **Radar** in the
 gallery.
 
+On Pie, enable `pie_show_labels` for outside captions. Scoped typography fits
+one line per slice and keeps the raster's leader endpoints aligned with the
+text, including on scaled bitmaps. Labels use the first line of the datum
+label. Long captions use an ellipsis. In a crowded side, the renderer keeps
+labels spread across the available rows and omits the corresponding leaders
+with the hidden labels. This changes caption and leader placement while
+keeping the slice geometry and hit areas. Keep the datum labels alive until
+the frame ends, as with current-frame Chart data. Raw `cui_chart_pie_labels`
+and `cui_chart_render` use the nominal raster layout. In the gallery, select
+**Pie**, switch on **Labels** and **Larger labels**, then narrow the viewport.
+
 On Line and Area, the built-in passive legend uses the scoped typography for
 extra series names. Its rows occupy up to half of the plot's width in the
 upper-right corner. Long names use an ellipsis, and rows that do not fit above

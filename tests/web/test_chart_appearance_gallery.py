@@ -323,6 +323,43 @@ def verify_sankey_typography(browser, url):
         page.close()
 
 
+def verify_pie_typography(browser, url):
+    page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
+    try:
+        page.goto(url + '/#Chart')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
+        wait_for_chart_change(page, lambda: page.locator('#chart-kind').select_option('3'))
+        larger = page.get_by_role('checkbox', name='Larger labels')
+        expect(larger).to_be_hidden()
+        page.get_by_role('checkbox', name='Labels', exact=True).check()
+        larger.check()
+        page.wait_for_function(
+            '(' + COMMANDS + ')().some(c=>c.text==="January planning"&&c.size===14&&c.mono)')
+
+        def captions(expect_ellipsis):
+            commands = page.evaluate(COMMANDS)
+            x, y, w, h = next(c['rect'] for c in commands if c['type'] == 5)
+            labels = [c for c in commands if c['type'] == 2 and c['size'] == 14 and c['mono']]
+            rows = {0: set(), 1: set()}
+            assert bool([c for c in labels if c['text'] == '…']) == expect_ellipsis, labels
+            for caption in labels:
+                cx, cy, cw, ch = caption['rect']
+                assert x + 1.9 <= cx and cx + cw <= x + w - 1.9, caption
+                assert y + 1.9 <= cy and cy + ch <= y + h - 1.9 and ch == 18, caption
+                rows[int(cx > x + w / 2)].add(round(cy, 3))
+            assert sum(map(len, rows.values())) == 6, labels
+            for side in rows.values():
+                ordered = sorted(side)
+                assert all(b - a >= 19.99 for a, b in zip(ordered, ordered[1:])), labels
+
+        captions(expect_ellipsis=False)
+        page.set_viewport_size({'width': 390, 'height': 900})
+        page.wait_for_function('(' + COMMANDS + ')().some(c=>c.type===5&&c.rect[2]<350)')
+        captions(expect_ellipsis=True)
+    finally:
+        page.close()
+
+
 def verify_radar_typography(browser, url):
     page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
     try:
@@ -445,6 +482,7 @@ def main():
             verify_banded_axis_typography(browser, url)
             verify_sankey_typography(browser, url)
             verify_radar_typography(browser, url)
+            verify_pie_typography(browser, url)
             verify_series_legend(browser, url)
             audit=Audit(browser,url)
             for width in [1280,390]:
@@ -481,7 +519,7 @@ def main():
             assert audit.page.locator('#doc-opt-in-chart-tooltip-appearance').count()==1
             assert not audit.errors,audit.errors
             browser.close()
-        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels and typography with Bar and Candlestick category lanes, touch series legends, tooltip placement, rows and linked guide')
+        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels and typography with Bar and Candlestick category lanes, Pie and Radar captions, touch series legends, tooltip placement, rows and linked guide')
     finally:
         server.shutdown()
 

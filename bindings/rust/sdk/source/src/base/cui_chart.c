@@ -1061,8 +1061,53 @@ static void cui_chart_cartesian(cui_chart_state *s, const cui_chart_options *o,
     }
     s->mark_clip_active = false;
 }
-cui_plot_result cui_chart_pie_labels(const cui_chart_options *o, cui_chart_pie_label *out,
-                                     size_t capacity) {
+static cui_str cui_chart_pie_caption_text(cui_str text) {
+    for (size_t i = 0; i < text.length; ++i)
+        if (text.data[i] == '\n' || text.data[i] == '\r')
+            return (cui_str){text.data, i};
+    return text;
+}
+
+static bool cui_chart_pie_caption_space(const cui_chart_options *o, cui_chart_pie_label *label,
+                                        cui_chart_pie_typography type) {
+    const double width = o->logical_width > 0 ? o->logical_width : o->width;
+    const double height = o->logical_height > 0 ? o->logical_height : o->height;
+    const double padding = CUI_CHART_PIE_CAPTION_PADDING;
+    const double scale = o->width / width;
+    const double offset = (CUI_CHART_PIE_LEADER_TAIL + padding) * scale;
+    const double start = label->anchor_x + (label->right ? offset : -offset);
+    const double visible = label->right ? width - start / scale : start / scale;
+    label->text_x = (float)start;
+    return height - 2 * padding >= type.line_height && visible - padding >= type.ellipsis_width;
+}
+
+static size_t cui_chart_pie_fit_side(const cui_chart_options *o, cui_chart_pie_label *labels,
+                                     size_t *indices, size_t count, cui_chart_pie_typography type) {
+    const double height = o->logical_height > 0 ? o->logical_height : o->height;
+    const double gap = CUI_CHART_PIE_CAPTION_PADDING;
+    const size_t fit = (size_t)fmin(count, floor((height - gap) / (type.line_height + gap)));
+    if (fit == count)
+        return count;
+    if (fit == 1) {
+        const size_t middle = count / 2;
+        for (size_t i = 0; i < count; ++i)
+            labels[indices[i]].visible = i == middle;
+        indices[0] = indices[middle];
+        return 1;
+    }
+    /* Keep a spread of the sorted anchors if this side is crowded. */
+    size_t kept = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const bool keep = fit && i == (kept * (count - 1) + (fit - 1) / 2) / (fit - 1);
+        labels[indices[i]].visible = keep;
+        if (keep)
+            indices[kept++] = indices[i];
+    }
+    return kept;
+}
+
+cui_plot_result cui_chart_pie_labels_internal(const cui_chart_options *o, cui_chart_pie_label *out,
+                                              size_t capacity, cui_chart_pie_typography type) {
     if (!o || o->kind != CUI_CHART_PIE || !o->data || !out || !o->count || o->count > 256 ||
         !o->width || !o->height || o->width > 4096 || o->height > 4096 ||
         !isfinite(o->pie_outer_radius) || o->pie_outer_radius < 0 || !isfinite(o->pie_label_gap) ||
@@ -1094,7 +1139,10 @@ cui_plot_result cui_chart_pie_labels(const cui_chart_options *o, cui_chart_pie_l
         if (sweep < CUI_CHART_PI / 360 || !o->data[i].label.length)
             continue;
         cui_chart_pie_label *label = &labels[i];
-        label->text = o->data[i].label;
+        label->text =
+            type.line_height > 0 ? cui_chart_pie_caption_text(o->data[i].label) : o->data[i].label;
+        if (!label->text.length)
+            continue;
         label->visible = true;
         label->right = sin(midpoint) >= 0;
         double slice_inner, slice_outer;
@@ -1103,7 +1151,13 @@ cui_plot_result cui_chart_pie_labels(const cui_chart_options *o, cui_chart_pie_l
         label->edge_y = (float)(cy - cos(midpoint) * slice_outer);
         label->anchor_x = (float)(cx + sin(midpoint) * (radius + gap));
         label->anchor_y = (float)(cy - cos(midpoint) * (radius + gap));
+        if (type.line_height > 0)
+            label->visible = cui_chart_pie_caption_space(o, label, type);
     }
+    const double height = o->logical_height > 0 ? o->logical_height : o->height;
+    const double scale = o->height / height;
+    const double half_line = type.line_height > 0 ? type.line_height * scale / 2 : 6;
+    const double padding = type.line_height > 0 ? CUI_CHART_PIE_CAPTION_PADDING * scale : 0;
     for (int side = 0; side < 2; side++) {
         size_t indices[256], count = 0;
         for (size_t i = 0; i < o->count; i++)
@@ -1117,30 +1171,41 @@ cui_plot_result cui_chart_pie_labels(const cui_chart_options *o, cui_chart_pie_l
             }
             indices[j] = item;
         }
-        double spacing = fmin(12, o->height / (double)(count + 1));
+        if (type.line_height > 0 && count)
+            count = cui_chart_pie_fit_side(o, labels, indices, count, type);
+        double spacing = type.line_height > 0 ? 2 * half_line + padding
+                                              : fmin(12, o->height / (double)(count + 1));
+        const double top = half_line + padding;
+        const double bottom = type.line_height > 0 ? o->height - top : o->height - 6;
         double previous = -DBL_MAX;
         for (size_t i = 0; i < count; i++) {
             cui_chart_pie_label *label = &labels[indices[i]];
-            double y = fmax(6, fmin(o->height - 6, label->anchor_y));
+            double y = fmax(top, fmin(bottom, label->anchor_y));
             if (i && y < previous + spacing)
                 y = previous + spacing;
             label->anchor_y = (float)y;
             previous = y;
         }
-        double next = o->height - 6;
+        double next = bottom;
         for (size_t i = count; i > 0; i--) {
             cui_chart_pie_label *label = &labels[indices[i - 1]];
             if (label->anchor_y > next)
                 label->anchor_y = (float)next;
             next = label->anchor_y - spacing;
-            label->text_x = label->anchor_x + (label->right ? 4 : -68);
-            label->text_y = label->anchor_y - 6;
+            if (type.line_height <= 0)
+                label->text_x = label->anchor_x + (label->right ? 4 : -68);
+            label->text_y = (float)(label->anchor_y - half_line);
         }
     }
     memcpy(out, labels, o->count * sizeof(*out));
     return CUI_PLOT_OK;
 }
-static void cui_chart_pie(cui_chart_state *s, const cui_chart_options *o) {
+cui_plot_result cui_chart_pie_labels(const cui_chart_options *o, cui_chart_pie_label *out,
+                                     size_t capacity) {
+    return cui_chart_pie_labels_internal(o, out, capacity, (cui_chart_pie_typography){0});
+}
+static void cui_chart_pie(cui_chart_state *s, const cui_chart_options *o,
+                          cui_chart_pie_typography type) {
     long double sum = 0;
     for (size_t i = 0; i < o->count; i++)
         sum += o->data[i].value;
@@ -1194,7 +1259,10 @@ static void cui_chart_pie(cui_chart_state *s, const cui_chart_options *o) {
         }
     if (o->pie_show_labels) {
         cui_chart_pie_label labels[256];
-        if (cui_chart_pie_labels(o, labels, 256) == CUI_PLOT_OK) {
+        if (cui_chart_pie_labels_internal(o, labels, 256, type) == CUI_PLOT_OK) {
+            const double width = o->logical_width > 0 ? o->logical_width : o->width;
+            const double tail = type.line_height > 0 ? CUI_CHART_PIE_LEADER_TAIL * o->width / width
+                                                     : CUI_CHART_PIE_LEADER_TAIL;
             double opacity = fmax(0, fmin(1, (progress - .7) / .3));
             cui_color line = o->pie_label_line_color.a
                                  ? o->pie_label_line_color
@@ -1221,7 +1289,7 @@ static void cui_chart_pie(cui_chart_state *s, const cui_chart_options *o) {
                     cui_chart_line(s, o, labels[i].edge_x, labels[i].edge_y, labels[i].anchor_x,
                                    labels[i].anchor_y, slice_line);
                     cui_chart_line(s, o, labels[i].anchor_x, labels[i].anchor_y,
-                                   labels[i].anchor_x + (labels[i].right ? 4 : -4),
+                                   labels[i].anchor_x + (labels[i].right ? tail : -tail),
                                    labels[i].anchor_y, slice_line);
                 }
         }
@@ -1533,7 +1601,7 @@ static uint64_t cui_chart_bits(double v) {
     return u;
 }
 static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_state *s,
-                                    float category_inset) {
+                                    cui_chart_frame_geometry geometry) {
     if (!o->data_revision)
         return 0;
     uint64_t h = UINT64_C(1469598103934665603);
@@ -1548,8 +1616,14 @@ static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_
     h = cui_chart_mix(h, o->kind);
     h = cui_chart_mix(h, o->width);
     h = cui_chart_mix(h, o->height);
-    if (category_inset > 0)
-        h = cui_chart_mix(h, cui_chart_bits(category_inset));
+    if (geometry.category_inset > 0)
+        h = cui_chart_mix(h, cui_chart_bits(geometry.category_inset));
+    if (geometry.pie.line_height > 0) {
+        h = cui_chart_mix(h, cui_chart_bits(geometry.pie.line_height));
+        h = cui_chart_mix(h, cui_chart_bits(geometry.pie.ellipsis_width));
+        h = cui_chart_mix(h, cui_chart_bits(o->logical_width > 0 ? o->logical_width : o->width));
+        h = cui_chart_mix(h, cui_chart_bits(o->logical_height > 0 ? o->logical_height : o->height));
+    }
     h = cui_chart_mix(h, o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT ? cui_chart_point_slots(o)
                                                                          : o->point_count);
     if (o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT) {
@@ -1676,7 +1750,7 @@ static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_
 /* Compare explicit animation and styled rendering in the same frame, including
  * caller-owned data when normal cross-frame caching is disabled. */
 uint64_t cui_chart_frame_key_internal(const cui_chart_options *o, const cui_chart_state *s,
-                                      float category_inset) {
+                                      cui_chart_frame_geometry geometry) {
     if (!o || !s || !o->data || o->count > CUI_CHART_MAX_ITEMS || o->extra_series_count > 7 ||
         (o->extra_series_count && !o->extra_series) || o->link_count > 1024 ||
         (o->link_count && !o->links))
@@ -1684,7 +1758,7 @@ uint64_t cui_chart_frame_key_internal(const cui_chart_options *o, const cui_char
     cui_chart_options normalized = *o;
     if (!normalized.data_revision)
         normalized.data_revision = 1;
-    uint64_t h = cui_chart_cache_key(&normalized, s, category_inset);
+    uint64_t h = cui_chart_cache_key(&normalized, s, geometry);
     for (size_t i = 0; i < o->count; i++) {
         const cui_chart_datum *d = &o->data[i];
         h = cui_chart_mix(h, (uintptr_t)d->label.data);
@@ -1715,7 +1789,7 @@ uint64_t cui_chart_frame_key_internal(const cui_chart_options *o, const cui_char
     return h ? h : 1;
 }
 cui_plot_result cui_chart_render_internal(cui_chart_state *s, const cui_chart_options *o,
-                                          float category_inset) {
+                                          cui_chart_frame_geometry geometry) {
     cui_plot_result status = cui_chart_validate(s, o);
     if (status != CUI_PLOT_OK)
         return status;
@@ -1750,7 +1824,7 @@ cui_plot_result cui_chart_render_internal(cui_chart_state *s, const cui_chart_op
         memset(s->pie_lift, 0, sizeof s->pie_lift);
         memset(s->pie_lift_velocity, 0, sizeof s->pie_lift_velocity);
     }
-    uint64_t key = cui_chart_cache_key(o, s, category_inset);
+    uint64_t key = cui_chart_cache_key(o, s, geometry);
     s->animated_at_valid = false;
     if (key && key == s->cache_key)
         return CUI_PLOT_OK;
@@ -1761,9 +1835,9 @@ cui_plot_result cui_chart_render_internal(cui_chart_state *s, const cui_chart_op
         s->pixels[4 * i + 3] = o->background.a;
     }
     if (o->kind == CUI_CHART_PIE)
-        cui_chart_pie(s, o);
+        cui_chart_pie(s, o, geometry.pie);
     else if (o->kind <= CUI_CHART_BAR || o->kind == CUI_CHART_CANDLESTICK)
-        cui_chart_cartesian(s, o, category_inset);
+        cui_chart_cartesian(s, o, geometry.category_inset);
     else if (o->kind == CUI_CHART_RADAR)
         cui_chart_radar(s, o);
     else if (o->kind == CUI_CHART_SANKEY) {
@@ -1782,7 +1856,7 @@ cui_plot_result cui_chart_render_internal(cui_chart_state *s, const cui_chart_op
     return CUI_PLOT_OK;
 }
 cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o) {
-    return cui_chart_render_internal(s, o, 0);
+    return cui_chart_render_internal(s, o, (cui_chart_frame_geometry){0});
 }
 static size_t cui_chart_band_nearest(const cui_chart_options *o, double position, double start,
                                      double extent) {

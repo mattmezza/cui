@@ -686,6 +686,145 @@ static void scoped_passive_legend(void) {
     cui_destroy(ui);
 }
 
+typedef struct {
+    float center, left, right;
+    bool right_side, ellipsis;
+} pie_test_caption;
+
+static void assert_pie_caption_leader(const cui_chart_options *o, const unsigned char *pixels,
+                                      pie_test_caption caption) {
+    const float x = caption.right_side ? caption.left - 4 : caption.right + 4;
+    const unsigned column = (unsigned)lroundf(x * o->width / o->logical_width);
+    const unsigned row = (unsigned)lroundf(caption.center * o->height / o->logical_height);
+    assert(column > 0 && column + 1 < o->width && row > 0 && row + 1 < o->height);
+    bool leader = false;
+    for (unsigned y = row - 1; y <= row + 1; ++y)
+        for (unsigned x = column - 1; x <= column + 1; ++x)
+            leader |= pixels[(y * o->width + x) * 4 + 1] > 0;
+    assert(leader);
+}
+
+static cui_color pie_test_leader_color(const cui_chart_datum *datum, size_t index, void *user) {
+    (void)datum;
+    (void)user;
+    return (cui_color){0, 255, (unsigned char)(index + 1), 255};
+}
+
+static void scoped_pie_captions(cui_plot_interaction_mode interaction, unsigned density) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128,
+                                              .max_commands = 1024,
+                                              .frame_bytes = 65536,
+                                              .measure_styled = measure});
+    assert(ui);
+    static unsigned char pixels[340 * 160 * 4];
+    cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels};
+    cui_chart_datum data[12];
+    for (size_t i = 0; i < 12; ++i)
+        data[i] = (cui_chart_datum){.label = cui_string("Readiness report\nSecond line"),
+                                    .value = 10,
+                                    .color = {180, 0, 0, 255}};
+    cui_chart_options o = {.kind = CUI_CHART_PIE,
+                           .interaction_mode = interaction,
+                           .data = data,
+                           .count = 12,
+                           .width = 170 * density,
+                           .height = 80 * density,
+                           .logical_width = 170,
+                           .logical_height = 80,
+                           .data_revision = 1,
+                           .pie_show_labels = true,
+                           .pie_outer_radius = 36 * density,
+                           .pie_label_gap = 10 * density,
+                           .pie_label_color = {255, 40, 50, 255},
+                           .pie_label_line_color_fn = pie_test_leader_color,
+                           .background = {0, 0, 0, 255},
+                           .noninteractive = true,
+                           .reveal_enabled = true,
+                           .reveal_progress = 1};
+    const cui_chart_hit nominal = cui_chart_hit_test(&o, 104, 35);
+    assert(nominal.hovered < o.count);
+    uint64_t previous_revision = 0;
+    for (unsigned pass = 0; pass < 6; ++pass) {
+        cui_text_defaults_v2 type = fitted_caption_type;
+        if (pass == 1)
+            o.logical_height = 205;
+        if (pass == 2)
+            type.line_height = 46;
+        if (pass == 3)
+            o.reveal_progress = .7f;
+        if (pass == 4)
+            o.reveal_progress = .85f;
+        if (pass == 5) {
+            type.line_height = 230;
+            o.reveal_progress = 1;
+        }
+        assert(cui_begin_frame(ui, 185, 225, .016f));
+        cui_begin_box(ui, 40, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, type));
+        assert(cui_chart(ui, 41, &state, &o, cui_string("Project distribution")));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(state.revision > previous_revision);
+        previous_revision = state.revision;
+        const cui_chart_hit same_sector = cui_chart_hit_test(&o, 104, 35 * o.logical_height / 80);
+        assert(same_sector.hovered == nominal.hovered && same_sector.value == nominal.value);
+
+        pie_test_caption captions[12];
+        size_t count = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height);
+            assert(cmd->bounds.h == type.line_height && cmd->color.r == 255);
+            assert(pass == 4 ? (cmd->color.a >= 126 && cmd->color.a <= 129) : cmd->color.a == 255);
+            assert(!memchr(cmd->text.data, '\n', cmd->text.length));
+            const float center = cmd->bounds.y + cmd->bounds.h / 2;
+            const bool right_side = cmd->bounds.x > o.logical_width / 2;
+            size_t row = 0;
+            while (row < count && (captions[row].right_side != right_side ||
+                                   fabsf(captions[row].center - center) > .01f))
+                ++row;
+            if (row == count) {
+                assert(count < 12);
+                captions[count++] = (pie_test_caption){.center = center,
+                                                       .left = cmd->bounds.x,
+                                                       .right = cmd->bounds.x + cmd->bounds.w,
+                                                       .right_side = right_side};
+            }
+            pie_test_caption *caption = &captions[row];
+            caption->left = fminf(caption->left, cmd->bounds.x);
+            caption->right = fmaxf(caption->right, cmd->bounds.x + cmd->bounds.w);
+            caption->ellipsis |= caption_matches(cmd->text, "…");
+        }
+        const unsigned expected[] = {6, 12, 8, 0, 12, 0};
+        assert(count == expected[pass]);
+        for (size_t i = 0; i < count; ++i) {
+            assert(captions[i].ellipsis);
+            assert_pie_caption_leader(&o, pixels, captions[i]);
+            for (size_t j = 0; j < i; ++j)
+                if (captions[j].right_side == captions[i].right_side)
+                    assert(fabsf(captions[i].center - captions[j].center) >=
+                           type.line_height + 1.9f);
+        }
+        if (pass != 4) {
+            size_t leaders = 0;
+            bool seen[12] = {0};
+            for (size_t i = 0; i < (size_t)o.width * o.height; ++i) {
+                unsigned char *pixel = pixels + i * 4;
+                if (!pixel[1])
+                    continue;
+                assert(pixel[1] == 255 && pixel[2] >= 1 && pixel[2] <= 12);
+                leaders += !seen[pixel[2] - 1];
+                seen[pixel[2] - 1] = true;
+            }
+            assert(leaders == count);
+        }
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
     geometry();
     line_markers();
@@ -697,5 +836,7 @@ int main(void) {
     banded_caption_layout(CUI_CHART_CANDLESTICK, CUI_CHART_BAR_BOTTOM);
     scoped_radar_captions();
     scoped_passive_legend();
+    scoped_pie_captions(CUI_PLOT_INTERACTION_LEGACY, 1);
+    scoped_pie_captions(CUI_PLOT_INTERACTION_CURRENT_FRAME, 2);
     return 0;
 }

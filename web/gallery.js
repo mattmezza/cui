@@ -1932,7 +1932,7 @@ function render(){
  $('chart-series-legend-control').hidden=selected.name!=='Chart'||!chartHasLegend;
  $('chart-dots-control').hidden=selected.name!=='Chart'||!chartHasDots;
  $('chart-value-axis-control').hidden=selected.name!=='Chart'||chartKind>2;
- $('chart-large-axis-control').hidden=selected.name!=='Chart'||chartKind===3;
+ $('chart-large-axis-control').hidden=selected.name!=='Chart'||(chartKind===3&&!$('chart-labels').checked);
  $('chart-label-mode').textContent=chartKind===0||chartKind===1?'Long category labels':'Labels';
  wasm.gallery_chart_options(chartKind,Number($('chart-curve').value),Number(chartHasDots&&$('chart-dots').checked),
   Number($('chart-labels').checked),Number($('chart-animate').checked),Number($('chart-value-axis').checked),

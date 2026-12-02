@@ -14,6 +14,21 @@ typedef struct {
     double top, bottom;
 } cui_chart_band_layout;
 
+/* Pie caption measurements are logical lengths. A zero line height selects the
+ * public nominal layout. The raster and the caption layer share these inputs. */
+typedef struct {
+    float line_height, ellipsis_width;
+} cui_chart_pie_typography;
+
+enum { CUI_CHART_PIE_CAPTION_PADDING = 2, CUI_CHART_PIE_LEADER_TAIL = 4 };
+
+typedef struct {
+    float category_inset;
+    cui_chart_pie_typography pie;
+} cui_chart_frame_geometry;
+
+cui_plot_result cui_chart_pie_labels_internal(const cui_chart_options *, cui_chart_pie_label *,
+                                              size_t capacity, cui_chart_pie_typography);
 cui_chart_point_layout cui_chart_point_layout_internal(const cui_chart_options *,
                                                        float category_inset);
 cui_chart_band_layout cui_chart_band_layout_internal(const cui_chart_options *,
@@ -23,9 +38,9 @@ cui_plot_result cui_chart_bar_bounds_internal(const cui_chart_options *, size_t 
 cui_plot_result cui_chart_candle_bounds_internal(const cui_chart_options *, size_t index,
                                                  cui_chart_candle_geometry *, float category_inset);
 cui_plot_result cui_chart_render_internal(cui_chart_state *, const cui_chart_options *,
-                                          float category_inset);
+                                          cui_chart_frame_geometry);
 uint64_t cui_chart_frame_key_internal(const cui_chart_options *, const cui_chart_state *,
-                                      float category_inset);
+                                      cui_chart_frame_geometry);
 cui_plot_result cui_chart_point_coordinates_internal(const cui_chart_options *, size_t index,
                                                      size_t series, float *x, float *y,
                                                      float category_inset);

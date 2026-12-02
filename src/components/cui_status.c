@@ -2,6 +2,7 @@
 #include "cui/cui_status.h"
 #include "../base/cui_design_metrics.h"
 #include "../base/cui_status_observer_internal.h"
+#include "cui_text_defaults_internal.h"
 #include "cui/cui_icon.h"
 #include <math.h>
 static cui_color cui_status_alpha(cui_color c, float opacity) {
@@ -781,6 +782,30 @@ static void cui_status_notification_action(cui_context *ui, cui_id trigger, cons
     if (observed)
         dispatch.handler.fn(dispatch.handler.user, &event);
 }
+static void cui_status_notification_text(cui_context *ui, const cui_theme *theme,
+                                         const cui_notification *note, float alpha,
+                                         bool responsive) {
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    cui_color ink = (defaults.fields & CUI_TEXT_DEFAULT_COLOR)
+                        ? cui_status_notification_color(defaults.color, alpha)
+                        : theme->text;
+    const cui_str copy[] = {note->title, note->message};
+    for (size_t i = 0; i < sizeof copy / sizeof *copy; ++i) {
+        if (!copy[i].length)
+            continue;
+        cui_text_defaults_v2 role = defaults;
+        if (i == 0 && responsive && !(role.fields & CUI_TEXT_DEFAULT_WEIGHT))
+            role.style.weight = CUI_TEXT_WEIGHT_SEMIBOLD;
+        cui_control_label_type type =
+            cui_control_label_typography(ui, role, theme->font_size, 0, true);
+        if (responsive)
+            (void)cui_text_paragraph_colored(ui, copy[i], type.size, ink, type.line_height,
+                                             type.style, true, NULL, 0);
+        else
+            cui_text_ex(ui, copy[i], type.size, ink, type.line_height, type.style);
+    }
+}
+
 static void cui_status_notification_body(cui_context *ui, cui_id card, const cui_theme *t,
                                          const cui_theme *theme, const cui_notification *n,
                                          float alpha, float card_width,
@@ -796,13 +821,16 @@ static void cui_status_notification_body(cui_context *ui, cui_id card, const cui
     float icon_size = has_icon ? fminf(icon_width, row_width / 3) : 0;
     float icon_gap = has_icon ? fminf(CUI_STATUS_NOTIFICATION_GAP, row_width / 6) : 0;
     float body_width = row_width - icon_size - icon_gap;
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     float action_width = n->action ? 80
                          : n->action_label.length
-                             ? cui_measure_text(ui, n->action_label, t->font_size * .8f).width +
+                             ? cui_measure_text_ex(ui, n->action_label, t->font_size * .8f,
+                                                   defaults.style).width +
                                    2 * t->padding * .8f + 12
                              : 0;
+    float copy_size = defaults.font_size > 0 ? defaults.font_size : t->font_size;
     float inline_width = body_width - action_width - CUI_STATUS_NOTIFICATION_GAP;
-    bool action_below = retained_action || (action_width > 0 && inline_width < 6 * t->font_size);
+    bool action_below = retained_action || (action_width > 0 && inline_width < 6 * copy_size);
     float content_width = !action_below && action_width > 0 ? inline_width : body_width;
     cui_begin_box(ui, cui_status_child_id(card, 311), (cui_box){.row = true, .gap = icon_gap});
     if (has_icon)
@@ -819,13 +847,7 @@ static void cui_status_notification_body(cui_context *ui, cui_id card, const cui
          * paragraphs a fixed-width inner box so they wrap inside that viewport. */
         cui_begin_box(ui, cui_status_child_id(card, 318),
                       (cui_box){.width = content_width, .fixed_width = true, .gap = 4});
-        if (n->title.length)
-            cui_text_paragraph_colored(ui, n->title, t->font_size, theme->text, 0,
-                                       (cui_text_style){.weight = CUI_TEXT_WEIGHT_SEMIBOLD}, true,
-                                       NULL, 0);
-        if (n->message.length)
-            cui_text_paragraph_colored(ui, n->message, t->font_size, theme->text, 0,
-                                       (cui_text_style){0}, true, NULL, 0);
+        cui_status_notification_text(ui, theme, n, alpha, true);
         cui_end_box(ui);
     }
     if (retained_body)
@@ -887,10 +909,7 @@ static void cui_status_notification_legacy_body(cui_context *ui, cui_id card, co
     float content_width = fmaxf(1, card_width - 32 - (has_icon ? 28 : 0) - action_width - 24);
     cui_begin_box(ui, cui_status_child_id(card, 302),
                   (cui_box){.width = content_width, .gap = 4, .clip = true});
-    if (n.title.length)
-        cui_text(ui, n.title, t->font_size, theme->text);
-    if (n.message.length)
-        cui_text(ui, n.message, t->font_size, theme->text);
+    cui_status_notification_text(ui, theme, &n, alpha, false);
     if (n.content)
         n.content(ui, cui_status_child_id(card, 303), n.content_user, t->font_size, theme->text,
                   alpha);
@@ -1144,6 +1163,11 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                     card_box.corner_radii, alpha * alpha * alpha, (int16_t)(21 + position));
             cui_begin_portal(ui, card, card_box, (cui_rect){card_x, card_y, card_width, n.height},
                              (int16_t)(21 + position));
+            if (hooks.card_text_defaults) {
+                cui_text_defaults_v2 type = hooks.card_text_defaults(n.user);
+                if (type.fields && !cui_set_text_defaults_v2(ui, type))
+                    *submitted = false;
+            }
             if (custom_shadow) {
                 for (size_t layer = 0; layer < shadows.count; ++layer)
                     shadows.layers[layer].layer.color =

@@ -354,8 +354,9 @@ cui_notification_advance cui_notifications(cui_context *, cui_id, const cui_them
 bool cui_notifications_checked(cui_context *, cui_id, const cui_theme *, cui_notification_state *,
                                cui_rect viewport, double now_seconds,
                                cui_notification_advance *out);
-/* Same checked frame and scheduling contract with responsive card layout.
- * Text wraps, titled cards use semibold, and the top card always offers Close.
+/* Both presentations inherit box typography for the built-in title and message.
+ * Same checked frame and scheduling contract with responsive card layout.
+ * Text wraps, titles default to semibold, and the top card always offers Close.
  * Built-in actions and custom action slots stack below when inline space is tight. */
 bool cui_notifications_responsive(cui_context *, cui_id, const cui_theme *,
                                   cui_notification_state *, cui_rect viewport, double now_seconds,
@@ -851,6 +852,88 @@ cui_notification_advance cui_notification_update_retained(cui_notification_state
                                                           cui_notification_close_fn retained_close);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
+}
+
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_control_label_type;
+
+static inline float cui_control_label_line_extent(cui_context *ui, cui_control_label_type type) {
+    if (type.line_height > 0)
+        return type.line_height;
+    cui_font_metrics metrics;
+    return cui_measure_font_metrics(ui, type.size, type.style, &metrics)
+               ? metrics.line_height
+               : cui_measure_text_ex(ui, cui_string("Mg"), type.size, type.style).height;
+}
+
+static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
+                                                                  cui_text_defaults_v2 defaults,
+                                                                  float size, float line_height,
+                                                                  bool inherit_size) {
+    if (inherit_size && defaults.font_size > 0) {
+        if (size > 0)
+            line_height *= defaults.font_size / size;
+        size = defaults.font_size;
+    }
+    return (cui_control_label_type){.size = size,
+                                    .line_height = cui_text_default_line_height(
+                                        ui, defaults, size, defaults.style, line_height),
+                                    .style = defaults.style};
+}
+
+static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
+                                                                        float size) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, size, 0, true);
+}
+
+static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, float size,
+                                                cui_color tint, cui_control_label_type type) {
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, tint, type.line_height, type.style);
+    else
+        cui_text(ui, text, size, tint);
+}
+#endif
+
 
 #include <math.h>
 static cui_color cui_status_alpha(cui_color c, float opacity) {
@@ -1160,6 +1243,7 @@ typedef struct {
     cui_notification_retained_slot_fn body, action;
     cui_notification_activation_fn activation;
     cui_notification_close_fn closed;
+    cui_text_defaults_v2 (*card_text_defaults)(const void *user);
     bool (*card_style)(const void *user, cui_notification_card_style *);
     bool (*close_style)(const void *user, cui_notification_close_style *);
     /* False selects the default. True with count zero suppresses it. */
@@ -1675,6 +1759,30 @@ static void cui_status_notification_action(cui_context *ui, cui_id trigger, cons
     if (observed)
         dispatch.handler.fn(dispatch.handler.user, &event);
 }
+static void cui_status_notification_text(cui_context *ui, const cui_theme *theme,
+                                         const cui_notification *note, float alpha,
+                                         bool responsive) {
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    cui_color ink = (defaults.fields & CUI_TEXT_DEFAULT_COLOR)
+                        ? cui_status_notification_color(defaults.color, alpha)
+                        : theme->text;
+    const cui_str copy[] = {note->title, note->message};
+    for (size_t i = 0; i < sizeof copy / sizeof *copy; ++i) {
+        if (!copy[i].length)
+            continue;
+        cui_text_defaults_v2 role = defaults;
+        if (i == 0 && responsive && !(role.fields & CUI_TEXT_DEFAULT_WEIGHT))
+            role.style.weight = CUI_TEXT_WEIGHT_SEMIBOLD;
+        cui_control_label_type type =
+            cui_control_label_typography(ui, role, theme->font_size, 0, true);
+        if (responsive)
+            (void)cui_text_paragraph_colored(ui, copy[i], type.size, ink, type.line_height,
+                                             type.style, true, NULL, 0);
+        else
+            cui_text_ex(ui, copy[i], type.size, ink, type.line_height, type.style);
+    }
+}
+
 static void cui_status_notification_body(cui_context *ui, cui_id card, const cui_theme *t,
                                          const cui_theme *theme, const cui_notification *n,
                                          float alpha, float card_width,
@@ -1690,13 +1798,16 @@ static void cui_status_notification_body(cui_context *ui, cui_id card, const cui
     float icon_size = has_icon ? fminf(icon_width, row_width / 3) : 0;
     float icon_gap = has_icon ? fminf(CUI_STATUS_NOTIFICATION_GAP, row_width / 6) : 0;
     float body_width = row_width - icon_size - icon_gap;
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     float action_width = n->action ? 80
                          : n->action_label.length
-                             ? cui_measure_text(ui, n->action_label, t->font_size * .8f).width +
+                             ? cui_measure_text_ex(ui, n->action_label, t->font_size * .8f,
+                                                   defaults.style).width +
                                    2 * t->padding * .8f + 12
                              : 0;
+    float copy_size = defaults.font_size > 0 ? defaults.font_size : t->font_size;
     float inline_width = body_width - action_width - CUI_STATUS_NOTIFICATION_GAP;
-    bool action_below = retained_action || (action_width > 0 && inline_width < 6 * t->font_size);
+    bool action_below = retained_action || (action_width > 0 && inline_width < 6 * copy_size);
     float content_width = !action_below && action_width > 0 ? inline_width : body_width;
     cui_begin_box(ui, cui_status_child_id(card, 311), (cui_box){.row = true, .gap = icon_gap});
     if (has_icon)
@@ -1713,13 +1824,7 @@ static void cui_status_notification_body(cui_context *ui, cui_id card, const cui
          * paragraphs a fixed-width inner box so they wrap inside that viewport. */
         cui_begin_box(ui, cui_status_child_id(card, 318),
                       (cui_box){.width = content_width, .fixed_width = true, .gap = 4});
-        if (n->title.length)
-            cui_text_paragraph_colored(ui, n->title, t->font_size, theme->text, 0,
-                                       (cui_text_style){.weight = CUI_TEXT_WEIGHT_SEMIBOLD}, true,
-                                       NULL, 0);
-        if (n->message.length)
-            cui_text_paragraph_colored(ui, n->message, t->font_size, theme->text, 0,
-                                       (cui_text_style){0}, true, NULL, 0);
+        cui_status_notification_text(ui, theme, n, alpha, true);
         cui_end_box(ui);
     }
     if (retained_body)
@@ -1781,10 +1886,7 @@ static void cui_status_notification_legacy_body(cui_context *ui, cui_id card, co
     float content_width = fmaxf(1, card_width - 32 - (has_icon ? 28 : 0) - action_width - 24);
     cui_begin_box(ui, cui_status_child_id(card, 302),
                   (cui_box){.width = content_width, .gap = 4, .clip = true});
-    if (n.title.length)
-        cui_text(ui, n.title, t->font_size, theme->text);
-    if (n.message.length)
-        cui_text(ui, n.message, t->font_size, theme->text);
+    cui_status_notification_text(ui, theme, &n, alpha, false);
     if (n.content)
         n.content(ui, cui_status_child_id(card, 303), n.content_user, t->font_size, theme->text,
                   alpha);
@@ -2038,6 +2140,11 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                     card_box.corner_radii, alpha * alpha * alpha, (int16_t)(21 + position));
             cui_begin_portal(ui, card, card_box, (cui_rect){card_x, card_y, card_width, n.height},
                              (int16_t)(21 + position));
+            if (hooks.card_text_defaults) {
+                cui_text_defaults_v2 type = hooks.card_text_defaults(n.user);
+                if (type.fields && !cui_set_text_defaults_v2(ui, type))
+                    *submitted = false;
+            }
             if (custom_shadow) {
                 for (size_t layer = 0; layer < shadows.count; ++layer)
                     shadows.layers[layer].layer.color =

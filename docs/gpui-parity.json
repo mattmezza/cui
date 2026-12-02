@@ -3355,7 +3355,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Retained C and all five language builders can replace or suppress the in-app card shadow. Retained C and all five language builders can style the in-app card fill, border and corners. Retained C and all five language builders can style the independent Close Button and embedded icon. Additional descendant families, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
+        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original card layout and supports an opt-in drop-shadow policy. The responsive presenter wraps, defaults titles to semibold, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Retained C and all five language builders can replace or suppress the in-app card shadow. Retained C and all five language builders can style the in-app card fill, border and corners. Retained C and all five language builders can style the independent Close Button and embedded icon. Additional descendant families, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -3444,6 +3444,19 @@
             "tests/web/test_root_notifications.py"
           ],
           "scope": "Explicit C frame presenter, optional C Root mounting and gallery. Headless pointer, keyboard, touch and semantic activation. Preserves prior submission through legacy entry points."
+        },
+        {
+          "name": "scoped typography for built-in title and message",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_status.c",
+            "tests/unit/test_bridge_notification_action.c",
+            "tests/web/test_root_notifications.py",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/STATUS_COMPONENTS.md#style-notification-text",
+            "docs/NOTIFICATION_COMPOSITION.md#set-the-cards-typography-in-retained-c"
+          ],
+          "scope": "Immediate C inherits typography from the submitting box. Retained C restores the card's logical ancestry with per-field card and slot overrides. Responsive card copy wraps at the submitted width. The WASM preview checks scoped text and independent action and Close targets at desktop and mobile widths. The documented language builder setters target Rows and Columns."
         },
         {
           "name": "retained app-wide responsive presentation and legacy provider compatibility",

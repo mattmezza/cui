@@ -3252,7 +3252,7 @@ static cui_marker_state marker_state;
 static cui_notification_state notification_state;
 static cui_notification_entry notification_entries[8];
 static char notification_titles[8][40];
-static bool notification_pins[8], notification_autohide = true;
+static bool notification_pins[8], notification_autohide = true, notification_typography;
 static int notification_kind = CUI_NOTIFICATION_INFO, notification_pushes;
 static bool notification_clear, notification_plain;
 static unsigned notification_serial, notification_clicks, notification_actions, notification_closes;
@@ -7047,14 +7047,27 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         notification_state.settings.reduced_motion = reduced_motion;
         cui_notification_advance result;
+        cui_id notification_id = cui_id_from(ui, "notifications");
+        if (notification_typography) {
+            cui_begin_box(ui, cui_id_from(ui, "notification-type"), (cui_box){0});
+            (void)cui_set_text_defaults_v2(ui,
+                (cui_text_defaults_v2){
+                    .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+                              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                    .font_size = 20,
+                    .line_height = 28,
+                    .style = {.family = 2}});
+        }
         if (cui_notifications_with_events(
-                ui, cui_id_from(ui, "notifications"), &t, &notification_state,
+                ui, notification_id, &t, &notification_state,
                 (cui_rect){0, 0, width, height}, host_seconds, true,
                 (cui_notification_handlers){
                     .activation = {notification_activation_observed, &notification_feedback},
                     .close = {notification_close_observed, &notification_feedback}},
                 &result))
             next_wake = result.next_wake_seconds;
+        if (notification_typography)
+            cui_end_box(ui);
         if (notification_feedback.length) {
             cui_id status_id = cui_id_from(ui, "notification-close-status");
             cui_begin_box(ui, status_id, (cui_box){.width = -1});
@@ -10620,11 +10633,12 @@ float gallery_disclosure_progress(int index) {
 int gallery_disclosure_actions(void) {
     return disclosure_actions;
 }
-void gallery_notification_options(int anchor, int kind, int autohide) {
+void gallery_notification_options(int anchor, int kind, int autohide, int typography) {
     if (anchor >= 0 && anchor <= CUI_NOTIFICATION_RIGHT_CENTER)
         notification_state.settings.placement = (cui_notification_anchor)anchor;
     notification_kind = kind >= 0 && kind <= CUI_NOTIFICATION_ERROR ? kind : CUI_NOTIFICATION_INFO;
     notification_autohide = autohide != 0;
+    notification_typography = typography != 0;
 }
 unsigned gallery_notification_stats(unsigned field) {
     switch (field) {

@@ -155,6 +155,13 @@ int main(int argc, char **argv) {
     cui_bridge_node heading = child(app, root, CUI_BRIDGE_LABEL, "heading", "Reports workspace");
     cui_bridge_node card = child(app, root, CUI_BRIDGE_NOTIFICATION, "report", "Report ready");
     check(cui_bridge_set_detail_text(app, card, "Review this draft or archive it for later."));
+    const cui_bridge_text_defaults_v2 card_type = {
+        .struct_size = sizeof card_type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 18,
+        .line_height = 22};
+    check(cui_bridge_set_text_defaults_v2(app, card, &card_type));
     cui_bridge_notification_card_style_v1 surface = {
         .struct_size = sizeof surface,
         .schema_version = 1,

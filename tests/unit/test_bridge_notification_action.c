@@ -98,6 +98,75 @@ static void expect_empty(cui_bridge_app *app) {
            CUI_BRIDGE_EMPTY);
 }
 
+static const cui_draw_command *notification_copy(const char *text) {
+    size_t length = strlen(text);
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == length &&
+            memcmp(cmd->text.data, text, length) == 0)
+            return cmd;
+    }
+    assert(!"missing notification text");
+    return NULL;
+}
+
+static void notification_scoped_type(bool responsive) {
+    cui_bridge_app *app = create(10);
+    assert(cui_bridge_set_responsive_notifications_v1(app, responsive) == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node section = add(app, root, CUI_BRIDGE_COLUMN, "section", NULL);
+    cui_bridge_node card = add(app, section, CUI_BRIDGE_NOTIFICATION, "report", "Report");
+    cui_bridge_node peer = add(app, root, CUI_BRIDGE_NOTIFICATION, "other", "Other");
+    assert(cui_bridge_set_detail_text(app, card, "Draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v1(app, root, 18, 0x223344bb, 1) == CUI_BRIDGE_OK);
+    cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY |
+                                                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+                                        .family = 2,
+                                        .weight = CUI_BRIDGE_FONT_WEIGHT_LIGHT};
+    assert(cui_bridge_set_text_defaults_v2(app, section, &type) == CUI_BRIDGE_OK);
+    type.fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT;
+    type.font_size = 25;
+    type.weight = CUI_BRIDGE_FONT_WEIGHT_NORMAL;
+    assert(cui_bridge_set_text_defaults_v2(app, card, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, peer, 1) == CUI_BRIDGE_OK);
+    app->notifications->settings.reduced_motion = true;
+    step(app);
+    step(app);
+    const cui_draw_command *title = notification_copy("Report");
+    const cui_draw_command *body = notification_copy("Draft");
+    const cui_draw_command *other = notification_copy("Other");
+    assert(title->font_size == 25 && body->font_size == 25 && other->font_size == 18);
+    assert(title->text_style.family == 2 && body->text_style.family == 2 &&
+           other->text_style.family == 0);
+    assert(title->text_style.weight == CUI_TEXT_WEIGHT_NORMAL &&
+           other->text_style.weight == (responsive ? CUI_TEXT_WEIGHT_SEMIBOLD
+                                                   : CUI_TEXT_WEIGHT_NORMAL));
+    assert(title->color.r == 0x22 && title->color.a == 0xbb);
+    assert(cui_bridge_set_text_defaults_v2(app, card, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    title = notification_copy("Report");
+    assert(title->font_size == 18 && title->text_style.weight == CUI_TEXT_WEIGHT_LIGHT);
+    if (responsive) {
+        cui_bridge_node slot;
+        assert(cui_bridge_notification_slot_create_v1(
+                   app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1, "body", &slot) == CUI_BRIDGE_OK);
+        (void)add(app, slot, CUI_BRIDGE_LABEL, "summary", "Slot label");
+        type.fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE;
+        type.font_size = 16;
+        assert(cui_bridge_set_text_defaults_v2(app, slot, &type) == CUI_BRIDGE_OK);
+        step(app);
+        const cui_draw_command *label = notification_copy("Slot label");
+        assert(label->font_size == 16 && label->text_style.family == 2 &&
+               label->text_style.weight == CUI_TEXT_WEIGHT_LIGHT && label->color.r == 0x22);
+        assert(notification_copy("Report")->font_size == 18);
+    }
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void ownership(void) {
     cui_bridge_app *app = create(3);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
@@ -2621,6 +2690,8 @@ static void notification_activation_capacity(void) {
 }
 
 int main(void) {
+    notification_scoped_type(false);
+    notification_scoped_type(true);
     ownership();
     auto_hide();
     typed_notification_events();

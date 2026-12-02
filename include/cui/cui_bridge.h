@@ -4498,7 +4498,7 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_responsive_panes_v1(
     cui_bridge_app *, cui_bridge_node container, const cui_bridge_responsive_pane_v1 *,
     uint32_t count);
-/* Optional retained Row/Column defaults. Call between steps. A zero font size
+/* Optional retained Row, Column or Notification defaults. Call between steps. A zero font size
  * or custom_color=0 inherits that field. Size must be finite and in [0,4096].
  * custom_color=1 sets RGBA in 0xRRGGBBAA order, including transparent zero.
  * Passing zero size and no custom color clears this box's size and tint.
@@ -4536,7 +4536,7 @@ typedef struct {
     float font_size, line_height, letter_spacing;
     uint32_t family, weight, italic, monospace;
 } cui_bridge_text_defaults_v2;
-/* Replace the local typography of a Row or Column. NULL or zero fields
+/* Replace the local typography of a Row, Column or Notification. NULL or zero fields
  * restores inheritance. Each selected field overrides the parent, including
  * zero family, regular weight, false italic/monospace, component-default
  * size (0) and natural line height (0) or tracking (0). RGBA is 0xRRGGBBAA.
@@ -4545,7 +4545,9 @@ typedef struct {
  * provider, otherwise returns CUI_BRIDGE_BACKEND_UNAVAILABLE. Inactive
  * fields are ignored. The fixed-size record is copied.
  * Call on the owner thread between steps. Errors preserve the prior scope.
- * Applies to descendants that accept box typography. */
+ * Applies to descendants that accept box typography. A Notification inherits
+ * from its logical ancestors, including when the card is rendered in a portal.
+ * The card's built-in title and message use the resolved typography. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_defaults_v2(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_text_defaults_v2 *);
 /* Optional Button focus treatment, including named Dialog and Notification

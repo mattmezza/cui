@@ -35,6 +35,7 @@ typedef struct {
     cui_notification_retained_slot_fn body, action;
     cui_notification_activation_fn activation;
     cui_notification_close_fn closed;
+    cui_text_defaults_v2 (*card_text_defaults)(const void *user);
     bool (*card_style)(const void *user, cui_notification_card_style *);
     bool (*close_style)(const void *user, cui_notification_close_style *);
     /* False selects the default. True with count zero suppresses it. */

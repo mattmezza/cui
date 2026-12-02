@@ -1048,10 +1048,17 @@ static void record_close(void *user, const cui_notification_close_event *event) 
 /* Submit after app content. Schedule next->next_wake_seconds on success. */
 bool workspace_draw_notices(cui_context *ui, const cui_theme *theme,
     workspace_notices *notices, cui_rect viewport, double now, cui_notification_advance *next) {
-    return cui_notifications_with_events(ui, cui_id_from(ui, "workspace-notices"), theme,
+    const cui_id stack_id = cui_id_from(ui, "workspace-notices");
+    cui_begin_box(ui, cui_id_from(ui, "notice-type"), (cui_box){0});
+    const bool styled = cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 20, .line_height = 28});
+    const bool submitted = styled && cui_notifications_with_events(ui, stack_id, theme,
         &notices->stack, viewport, now, true,
         (cui_notification_handlers){.activation = {record_activation, notices},
                                     .close = {record_close, notices}}, next);
+    cui_end_box(ui);
+    return submitted;
 }`,
  Marker:'cui_marker(ui, id, &theme, &state, children, count, options);\n/* Schedule the deadline from cui_base_marker. */',
  OtpInput:'cui_otp_result result = cui_otp(ui, id, &theme, &state, options);\n/* Schedule a host frame at result.next_wake_seconds. */',
@@ -1964,7 +1971,7 @@ function render(){
  wasm.gallery_hover_preview(Number($('hover-preview').value),Number($('hover-appearance').value),Number($('hover-anchor').value));
  wasm.gallery_spinner_options(Number($('spinner-size').value),Number($('spinner-icon').value),Number($('spinner-color').value),Number($('spinner-easing').value));
  wasm.gallery_shimmer_mode(Number($('shimmer-mode').value));
- wasm.gallery_notification_options(Number($('notification-anchor').value),Number($('notification-kind').value),Number($('notification-autohide').checked));
+ wasm.gallery_notification_options(Number($('notification-anchor').value),Number($('notification-kind').value),Number($('notification-autohide').checked),Number($('notification-typography').checked));
  wasm.gallery_tag_options(Number($('tag-variant').value),Number($('tag-color').value),Number($('tag-outline').checked),Number($('tag-pill').checked));
  wasm.gallery_marker_options(Number($('marker-variant').value),Number($('marker-loading').value),Number($('marker-alignment').value),Number($('marker-icon').checked));
  wasm.gallery_otp_options(otpGroups,Number($('otp-mask').checked));
@@ -2622,8 +2629,8 @@ function selectComponent(){
  for(const id of ['progress-mode','progress-shape']){$(id).hidden=selected.name!=='Progress';$(id).value='0';}
  progressBackgroundControl.checked=false;
  $('shimmer-mode').hidden=selected.name!=='Shimmer';$('shimmer-mode').value='0';
- for(const id of ['notification-anchor','notification-kind','notification-autohide-control'])$(id).hidden=selected.name!=='Notification';
- $('notification-anchor').value='2';$('notification-kind').value='1';$('notification-autohide').checked=true;
+ for(const id of ['notification-anchor','notification-kind','notification-autohide-control','notification-typography-control'])$(id).hidden=selected.name!=='Notification';
+ $('notification-anchor').value='2';$('notification-kind').value='1';$('notification-autohide').checked=true;$('notification-typography').checked=false;
  for(const id of ['tag-variant','tag-color','tag-outline-control','tag-pill-control'])$(id).hidden=selected.name!=='Tag';
  $('tag-variant').value='0';$('tag-color').value='14';$('tag-outline').checked=false;$('tag-pill').checked=false;
  for(const id of ['marker-variant','marker-loading','marker-alignment','marker-icon-control'])$(id).hidden=selected.name!=='Marker';
@@ -3005,7 +3012,7 @@ $('selection-mode').addEventListener('change',requestFrame);
 $('menu-kind').addEventListener('change',requestFrame);
 $('input-mode').addEventListener('change',requestFrame);
 for(const id of ['time-field-tab-mode','pagination-mode','pagination-visible-pages','pagination-language','rating-shape','rating-half','rating-preview'])$(id).addEventListener('change',requestFrame);
-for(const id of ['avatar-source','avatar-palette','avatar-hue','avatar-placeholder','avatar-rem','message-alignment','message-variant','message-inset','message-avatar','message-scrollbar','message-large-type','dropdown-names','dropdown-order','dropdown-skip','dropdown-toggle','dropdown-paint','dropdown-shadow','dropdown-variant','dropdown-size','dropdown-halves','dropdown-action','dropdown-anchor','dropdown-outline','dropdown-selected','tabs-mode','tabs-size','tabs-variant','tabs-manual','tabs-reorder','tabs-typography','progress-shape','progress-mode','shimmer-mode','disclosure-mode','disclosure-multiple','notification-anchor','notification-kind','notification-autohide','tag-variant','tag-color','tag-outline','tag-pill','marker-variant','marker-loading','marker-alignment','marker-icon'])$(id).addEventListener('change',requestFrame);
+for(const id of ['avatar-source','avatar-palette','avatar-hue','avatar-placeholder','avatar-rem','message-alignment','message-variant','message-inset','message-avatar','message-scrollbar','message-large-type','dropdown-names','dropdown-order','dropdown-skip','dropdown-toggle','dropdown-paint','dropdown-shadow','dropdown-variant','dropdown-size','dropdown-halves','dropdown-action','dropdown-anchor','dropdown-outline','dropdown-selected','tabs-mode','tabs-size','tabs-variant','tabs-manual','tabs-reorder','tabs-typography','progress-shape','progress-mode','shimmer-mode','disclosure-mode','disclosure-multiple','notification-anchor','notification-kind','notification-autohide','notification-typography','tag-variant','tag-color','tag-outline','tag-pill','marker-variant','marker-loading','marker-alignment','marker-icon'])$(id).addEventListener('change',requestFrame);
 $('otp-groups').addEventListener('change',requestFrame);
 $('otp-mask').addEventListener('change',requestFrame);
 $('group-mode').addEventListener('change',requestFrame);

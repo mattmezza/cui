@@ -279,7 +279,7 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 1. **Close known C component API gaps.** Resolve reported API regressions
    and document consistent component events, state and composition in runnable
    C examples. Verify the changed paths, then move to layout and typography.
-   Schedule the full 78-family end-to-end comparison as later work.
+   Keep the full 78-family end-to-end comparison as a separate follow-up.
 2. **Finish layout and typography.** Start with same-frame multiline reflow
    when siblings determine the available width. Verify responsive layout and
    text styling in composed C applications and the WASM gallery.
@@ -522,6 +522,13 @@ Bubbles measure the painted face. At a narrower supplied width the body wraps
 and the footer moves in the same frame. The WASM example verifies the larger
 serif style with the existing action footer.
 [Conversation example](docs/MESSAGE.md#share-typography-across-a-conversation)
+
+Notification titles and messages inherit the current box typography in
+immediate C. Retained cards restore the scope from their logical ancestors
+and accept per-card overrides. Responsive cards wrap at the current
+width. The Reports example uses the same setter while stack placement
+continues to follow the existing measurement and motion policy.
+[Notification typography](docs/NOTIFICATION_COMPOSITION.md#set-the-cards-typography-in-retained-c)
 
 Composed Dialog and AlertDialog use scoped typography for fallback Title
 and Description in Base, Styled and retained C. Built-in copy clears the

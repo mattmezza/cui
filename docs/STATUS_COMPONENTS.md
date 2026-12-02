@@ -55,8 +55,7 @@ creates a stable-ID node (for example Status).
 Status base now owns only theme-independent defaults/motion validation. Tag style
 resolution and palette choices live in components. Marker styled rendering adds
 existing `cui_content` spinner dependencies. The base links only math.
-Notification manager and rendering are implemented below. Text wrapping and inherited font refinements
-are bounded by the existing core text API; custom content can provide its own layout.
+The Notification manager and both card presenters are described below.
 
 
 ## Notification
@@ -127,7 +126,7 @@ The newest toast at each placement always offers Close, including a passive
 notice with no action or clickable body. Expanding the stack reveals the
 remaining Close controls. An exiting card is inert. Close normally occupies a
 28 px square in its own corner lane, with the lane reserved throughout the
-transition. Body text wraps at the allocated width and the title uses semibold.
+transition. Body text wraps at the allocated width and titles default to semibold.
 The action moves below the body when its inline position would leave less than
 six em for the text. Keep a custom action within its available slot and use auto
 height for notices that can reflow. Fixed-height cards can clip long content.
@@ -152,6 +151,19 @@ and Button activation leaves the card open. Retained cards default to persistent
 Use the optional auto-hide setting before an opening to opt into the same
 five-second timer and receive the queued Close event after exit.
 [Root example](ROOT.md#responsive-notifications) · [Retained Notification guide](BINDING_BUILDERS.md#notification-cards)
+
+### Style notification text
+
+Set `cui_set_text_defaults_v2` on an open box before submitting the stack.
+The built-in title and message pick up the box's size, face, weight, tracking,
+line height and foreground. The responsive card wraps using those metrics and
+reserves room for the Close button. The built-in action keeps its Small button
+font size. The legacy presenter uses its original card layout. A scoped
+foreground fades with the card. Custom callbacks still receive their existing
+theme-based font size and faded foreground arguments.
+
+The WASM Notification preview has a **Shared typography** option. For retained
+C, set the scope on the card or on an ancestor [in the Reports workspace](NOTIFICATION_COMPOSITION.md#set-the-cards-typography-in-retained-c).
 
 ### Observe activations in C
 

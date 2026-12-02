@@ -12386,7 +12386,8 @@ static void bridge_assign_text_defaults(cui_bridge_node_record *node, cui_text_d
 }
 
 static bool bridge_text_scope_kind(const cui_bridge_node_record *node) {
-    return node->kind == CUI_BRIDGE_ROW || node->kind == CUI_BRIDGE_COLUMN;
+    return node->kind == CUI_BRIDGE_ROW || node->kind == CUI_BRIDGE_COLUMN ||
+           node->kind == CUI_BRIDGE_NOTIFICATION;
 }
 
 cui_bridge_status cui_bridge_set_text_defaults_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -21963,6 +21964,16 @@ static void bridge_render_notification_body(void *user, float width) {
 static void bridge_render_notification_action(void *user, float width) {
     bridge_render_notification_slot(user, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, width);
 }
+static cui_text_defaults_v2 bridge_notification_text_defaults(const void *user) {
+    const cui_bridge_node_record *node = user;
+    const cui_bridge_app *app = node->owner;
+    /* Cards render outside the retained tree. Keep the nearest value for
+     * each field when restoring the logical scope in the portal. */
+    cui_text_defaults_v2 type = node->text_defaults;
+    for (uint32_t slot = node->parent; slot; slot = app->nodes[slot].parent)
+        type = cui_core_merge_text_defaults(app->nodes[slot].text_defaults, type);
+    return type;
+}
 static bool bridge_notification_card_style(const void *user, cui_notification_card_style *out) {
     const cui_bridge_node_record *node = user;
     const cui_bridge_notification_card_style_v1 *style = node->notification_card_style;
@@ -24079,6 +24090,8 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
                                                  .action = bridge_render_notification_action,
                                                  .activation = bridge_notification_activation,
                                                  .closed = bridge_notification_close,
+                                                 .card_text_defaults =
+                                                     bridge_notification_text_defaults,
                                                  .card_style = bridge_notification_card_style,
                                                  .close_style = bridge_notification_close_style,
                                                  .card_shadows = bridge_notification_card_shadows};

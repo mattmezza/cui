@@ -36,6 +36,36 @@ def assert_notice_geometry(audit):
     return close, action
 
 
+def assert_scoped_notification(audit):
+    audit.route('Notification')
+    page = audit.page
+    page.locator('#notification-autohide').uncheck()
+    audit.tap(audit.target('Add notification', 1))
+    stats = 'cuiGallery.exports.gallery_notification_stats'
+    page.wait_for_function(f'{stats}(0)===1')
+    assert_notice_geometry(audit)
+    audit.configure('notification-typography', True)
+    styled = page.evaluate('''() => {
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        const styled = [];
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            if (e.gallery_command(i, 0) !== 2) continue;
+            styled.push([decoder.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_command_text(i), e.gallery_command_length(i))),
+                e.gallery_command(i, 11), e.gallery_command_family(i)]);
+        }
+        return styled;
+    }''')
+    copy = ' '.join(' '.join(text for text, size, face in styled
+                             if (size, face) == (20, 2)).split())
+    assert copy.startswith('Workspace update 1 Your workspace tasks'), styled
+    close, action = assert_notice_geometry(audit)
+    audit.tap(action)
+    page.wait_for_function(f'{stats}(2)===1')
+    audit.tap(close)
+    page.wait_for_function(f'{stats}(0)===0')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -132,9 +162,10 @@ def main():
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(7)===0')
                 assert 'Workspace update reviewed' in audit.texts()
                 assert 'cui_root_render_with_options' in page.locator('#snippet').text_content()
+                assert_scoped_notification(audit)
                 assert not audit.errors, audit.errors
                 page.close()
-                print(f'PASS: Root Dialog, Sheet replacement, and responsive notice touch at {width}px', flush=True)
+                print(f'PASS: Root surfaces and scoped Notification touch at {width}px', flush=True)
             browser.close()
     finally:
         server.shutdown()

@@ -737,6 +737,10 @@ that property to regular weight or natural height. In retained C, use
 The language builders expose size and foreground. See
 `docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c` and
 `bindings/bridge/examples/typography.c`.
+Notification title and message also inherit box typography. Responsive cards
+wrap at their current width. In retained C, apply the same setter directly to
+the Notification to override its Row or Column ancestry. See
+`docs/NOTIFICATION_COMPOSITION.md#set-the-cards-typography-in-retained-c`.
 Choose from nine named C weights, including Thin, Extra Light, Light, Extra
 Bold and Black. Use `cui_text_weight_number` for numeric ordering. Register
 the corresponding native face for each family, weight and style you use.

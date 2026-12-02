@@ -482,6 +482,34 @@ unread events. Polling copies events without dispatching or changing the card.
 Python, JavaScript, TypeScript, Go and Rust continue to expose the ordinary
 queued events. [Runnable C example](../bindings/bridge/examples/notification_composition.c)
 
+## Set the card's typography in retained C
+
+The title, message and supported slot controls inherit from the card's
+logical Row and Column ancestors. Set an override on the Notification to
+choose typography for this card. Body and Actions columns can override
+individual fields for their children. Responsive cards wrap the built-in
+copy at the current width. Let the card use its automatic height when the
+copy spans multiple lines.
+
+```c
+const cui_bridge_text_defaults_v2 card_type = {
+    .struct_size = sizeof card_type,
+    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+    .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+    .font_size = 18,
+    .line_height = 22
+};
+cui_bridge_status status = cui_bridge_set_text_defaults_v2(app, card, &card_type);
+```
+
+Set this between steps, including while the card is open. Pass `NULL` to
+remove the card's local override. A responsive title defaults to semibold
+when no scope sets weight. The card still follows its normal stack and
+motion settings, and formatting changes emit no activation or Close event.
+The language builder setters are documented for Rows and Columns. Direct
+Notification overrides are available through the C bridge.
+[Reports workspace](../bindings/bridge/examples/notification_composition.c)
+
 ## Style the card surface in retained C
 
 Set `cui_bridge_notification_set_card_style_v1` on a Notification under

@@ -1093,6 +1093,72 @@ static cui_draw_list notification_presentation_frame(cui_context *ui, cui_notifi
     assert(cui_last_error(ui) == CUI_OK);
     return draw;
 }
+
+static void notification_text_defaults(void) {
+    cui_context *ui = cui_create((cui_config){.width = 560, .height = 400});
+    assert(ui);
+    cui_notification_state state;
+    cui_notification_entry entries[1];
+    cui_notification_settings settings = cui_notification_settings_default();
+    settings.reduced_motion = true;
+    settings.width = 480;
+    assert(cui_notification_init(&state, entries, 1, settings, (cui_notification_host){0}));
+    cui_notification note = cui_notification_default();
+    note.id = (cui_notification_id){1, 2};
+    note.title = cui_string("Review");
+    note.message = cui_string("The bookmarked workspace report is ready for you to review.");
+    assert(cui_notification_push(&state, note, 0));
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR | CUI_TEXT_DEFAULT_FAMILY |
+                  CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 21,
+        .line_height = 30,
+        .style = {.family = 3, .weight = CUI_TEXT_WEIGHT_BOLD},
+        .color = {34, 56, 78, 195}};
+    size_t body_lines[2] = {0};
+    float heights[2] = {0};
+    for (size_t frame = 0; frame < 2; ++frame) {
+        float width = frame == 0 ? 560 : 230;
+        assert(cui_begin_frame(ui, width, 400, .016f));
+        cui_begin_box(ui, 901, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, type));
+        cui_theme theme = cui_theme_light();
+        cui_notification_advance next;
+        assert(cui_notifications_responsive(ui, 900, &theme, &state, (cui_rect){0, 0, width, 400},
+                                            .5 + frame, &next));
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        size_t titles = 0;
+        float last_y = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert(cmd->font_size == 21 && equal(cmd->color, type.color));
+            assert(cmd->text_style.family == 3 && cmd->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+            if (cmd->text.length == note.title.length &&
+                memcmp(cmd->text.data, note.title.data, note.title.length) == 0) {
+                titles++;
+            } else {
+                if (body_lines[frame])
+                    assert(fabsf(cmd->bounds.y - last_y - 30) < .001f);
+                last_y = cmd->bounds.y;
+                body_lines[frame]++;
+            }
+        }
+        assert(titles == 1 && body_lines[frame] > 0);
+        cui_rect card = cui_bounds(ui, cui_notification_part_id(900, note.id,
+                                                                CUI_NOTIFICATION_PART_CARD));
+        cui_rect close = cui_bounds(ui, cui_notification_part_id(900, note.id,
+                                                                 CUI_NOTIFICATION_PART_CLOSE));
+        assert(close.w > 0 && close.x + close.w <= card.x + card.w);
+        heights[frame] = card.h;
+    }
+    assert(body_lines[1] > body_lines[0] && heights[1] > heights[0]);
+    cui_destroy(ui);
+}
+
 static void notification_close_without_hover(void) {
     cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
     cui_notification_entry entries[1];
@@ -1228,6 +1294,7 @@ static void notification_separate_actions(bool responsive) {
 #endif
 int main(void) {
 #ifndef CUI_STATUS_BASE_ONLY
+    notification_text_defaults();
     notification_close_without_hover();
     notification_separate_actions(false);
     notification_separate_actions(true);

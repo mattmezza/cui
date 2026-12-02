@@ -46,6 +46,52 @@ static cui_size measure(void *u, cui_str t, float font, unsigned flags) {
             ++count;
     return (cui_size){(float)count * font * .5f, font};
 }
+static void test_format_switch(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_PLAIN);
+    cui_text_view_state *state = &f.state;
+    const char source[] = "**h\xc3\xa9llo** + tail";
+    assert(cui_text_view_set_text(state, text(source)) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_select(state, 2, 8));
+    const cui_text_view_highlight highlight = {.range = {2, 8}, .background = {230, 190, 70, 90}};
+    assert(cui_text_view_set_highlights(state, &highlight, 1) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_reveal(state, highlight.range) == CUI_TEXT_VIEW_OK);
+    const cui_text_view_layout_options layout = {.width = 150, .font_size = 14, .line_height = 20};
+    assert(cui_text_view_layout(state, layout, measure, NULL) == CUI_TEXT_VIEW_OK);
+    const size_t old_glyphs = state->glyph_count;
+    assert(old_glyphs > 0);
+    state->stream_fade = true;
+    state->selecting = state->dragged = true;
+
+    state->workspace.span_capacity = 1;
+    assert(cui_text_view_set_format(state, CUI_TEXT_VIEW_MARKDOWN) == CUI_TEXT_VIEW_CAPACITY);
+    assert(cui_text_view_set_format(state, (cui_text_view_format)99) == CUI_TEXT_VIEW_INVALID);
+    assert(state->format == CUI_TEXT_VIEW_PLAIN);
+    assert(!strcmp(cui_text_view_rendered_text(state).data, source));
+    assert(state->glyph_count == old_glyphs && state->highlight_count == 1 && state->reveal_pending);
+    assert(state->anchor == 2 && state->cursor == 8 && state->selecting && state->dragged);
+    assert(cui_text_view_set_format(state, CUI_TEXT_VIEW_PLAIN) == CUI_TEXT_VIEW_OK);
+    assert(state->selecting && state->dragged && state->glyph_count == old_glyphs);
+    state->workspace.span_capacity = 512;
+
+    assert(cui_text_view_set_format(state, CUI_TEXT_VIEW_MARKDOWN) == CUI_TEXT_VIEW_OK);
+    assert(state->format == CUI_TEXT_VIEW_MARKDOWN);
+    assert(!strcmp(cui_text_view_source(state).data, source));
+    assert(!strcmp(cui_text_view_rendered_text(state).data, "h\xc3\xa9llo + tail\n"));
+    assert(state->anchor == 0 && state->cursor == 6);
+    assert(!state->selecting && !state->dragged && state->glyph_count == 0);
+    assert(state->highlight_count == 1 && f.highlights[0].range.begin == 0 &&
+           f.highlights[0].range.end == 6);
+    assert(state->reveal_pending && state->reveal.begin == 0 && state->reveal.end == 6);
+    assert(cui_text_view_stream_opacity(state, 0) == 1);
+
+    /* Markup-only bytes have no rendered range after the switch back. */
+    assert(cui_text_view_set_format(state, CUI_TEXT_VIEW_PLAIN) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_select(state, 0, 2));
+    assert(cui_text_view_set_format(state, CUI_TEXT_VIEW_MARKDOWN) == CUI_TEXT_VIEW_OK);
+    assert(state->anchor == state->cursor);
+}
+
 static void test_multi_click_ranges(void) {
     static fixture f;
     setup(&f, CUI_TEXT_VIEW_PLAIN);
@@ -4001,6 +4047,7 @@ static void test_scoped_typography_and_definite_width(void) {
 }
 #endif
 int main(void) {
+    test_format_switch();
     test_multi_click_ranges();
     test_grapheme_wrap_and_hit();
     test_wrap_across_inline_styles();

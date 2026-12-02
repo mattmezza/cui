@@ -1405,10 +1405,10 @@ static void cui_text_view_html(cui_text_view_parser *p) {
     if (active)
         cui_text_view_block_end(p, p->input.length, true);
 }
-static void cui_text_view_parse(cui_text_view_parser *p) {
-    if (p->state->format == CUI_TEXT_VIEW_MARKDOWN)
+static void cui_text_view_parse(cui_text_view_parser *p, cui_text_view_format format) {
+    if (format == CUI_TEXT_VIEW_MARKDOWN)
         cui_text_view_markdown(p);
-    else if (p->state->format == CUI_TEXT_VIEW_HTML)
+    else if (format == CUI_TEXT_VIEW_HTML)
         cui_text_view_html(p);
     else if (p->input.length) {
         if (cui_text_view_block_begin(p, CUI_TEXT_VIEW_PARAGRAPH, 0, 0)) {
@@ -1557,19 +1557,25 @@ static void cui_text_view_finish_fade(cui_text_view_state *s) {
         if (s->workspace.mapping[at].born == -2)
             s->workspace.mapping[at].born = s->time;
 }
-cui_text_view_error cui_text_view_set_text(cui_text_view_state *s, cui_str input) {
-    if (!s || !s->workspace.source || !cui_text_view_valid(input))
+static cui_text_view_error cui_text_view_set_document(cui_text_view_state *s, cui_str input,
+                                                       cui_text_view_format format) {
+    if (!s->workspace.source || !cui_text_view_valid(input))
         return CUI_TEXT_VIEW_INVALID;
     if (input.length >= s->workspace.source_capacity)
         return CUI_TEXT_VIEW_CAPACITY;
     cui_text_view_parser dry = {.state = s, .input = input};
-    cui_text_view_parse(&dry);
+    cui_text_view_parse(&dry, format);
     if (dry.error)
         return dry.error;
+    const bool format_changed = format != s->format;
     bool append = input.length >= s->source_length &&
                   (!s->source_length || !memcmp(input.data, s->workspace.source, s->source_length));
-    if (input.length == s->source_length && append)
+    if (!format_changed && input.length == s->source_length && append)
         return CUI_TEXT_VIEW_OK;
+    cui_text_view_range selected_source = {0};
+    const bool keep_selection = format_changed && !s->selection_projected &&
+                                cui_text_view_selected_source_range(s, &selected_source);
+    const bool reverse_selection = s->anchor > s->cursor;
     size_t prefix = 0, suffix = 0;
     while (prefix < input.length && prefix < s->source_length &&
            input.data[prefix] == s->workspace.source[prefix])
@@ -1607,9 +1613,10 @@ cui_text_view_error cui_text_view_set_text(cui_text_view_state *s, cui_str input
     cui_text_view_parser actual = {.state = s,
                                    .input = {s->workspace.source, input.length},
                                    .write = true,
-                                   .fade = append && s->stream_fade && !s->reduced_motion &&
-                                           s->fade_duration > 0};
-    cui_text_view_parse(&actual);
+                                   .fade = !format_changed && append && s->stream_fade &&
+                                           !s->reduced_motion && s->fade_duration > 0};
+    cui_text_view_parse(&actual, format);
+    s->format = format;
     s->source_length = input.length;
     s->text_length = actual.text;
     s->span_count = actual.spans;
@@ -1629,7 +1636,14 @@ cui_text_view_error cui_text_view_set_text(cui_text_view_state *s, cui_str input
         }
     }
     s->reveal_pending = reveal && cui_text_view_range_for_source(s, reveal_source, &s->reveal);
-    if (!append) {
+    if (format_changed) {
+        s->selecting = s->dragged = false;
+        cui_text_view_range selected = {0};
+        if (keep_selection)
+            (void)cui_text_view_range_for_source(s, selected_source, &selected);
+        s->anchor = reverse_selection ? selected.end : selected.begin;
+        s->cursor = reverse_selection ? selected.begin : selected.end;
+    } else if (!append) {
         s->anchor = s->cursor = 0;
     } else {
         if (s->anchor > s->text_length)
@@ -1638,6 +1652,16 @@ cui_text_view_error cui_text_view_set_text(cui_text_view_state *s, cui_str input
             s->cursor = s->text_length;
     }
     return actual.error;
+}
+cui_text_view_error cui_text_view_set_text(cui_text_view_state *s, cui_str input) {
+    return s ? cui_text_view_set_document(s, input, s->format) : CUI_TEXT_VIEW_INVALID;
+}
+cui_text_view_error cui_text_view_set_format(cui_text_view_state *s, cui_text_view_format format) {
+    if (!s || !s->workspace.source || format < CUI_TEXT_VIEW_MARKDOWN || format > CUI_TEXT_VIEW_PLAIN)
+        return CUI_TEXT_VIEW_INVALID;
+    if (s->format == format)
+        return CUI_TEXT_VIEW_OK;
+    return cui_text_view_set_document(s, cui_text_view_source(s), format);
 }
 bool cui_text_view_select(cui_text_view_state *s, size_t a, size_t c) {
     if (!s || !cui_text_view_boundary(cui_text_view_rendered_text(s), a) ||

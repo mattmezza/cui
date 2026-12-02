@@ -933,8 +933,11 @@ VirtualList contains up to 64 keyed Item rows in a fixed-height vertical viewpor
 
 Editor owns multiline text and exposes `current_text` and copied change events.
 TextView supports `text_format("markdown"|"html"|"plain")`, rendered UTF-8 byte
-selection with `select_text`, and copied `selection_text`. Neither currently
-exposes completion providers or clipboard shortcuts through the bridge.
+selection with `select_text`, and copied `selection_text`. With a provider
+that includes the runtime format fix, `text_format` reparses the existing source
+and schedules redraw. Editor and TextView omit completion providers and clipboard
+shortcuts in this builder surface.
+[TextView format contract](TEXT_VIEW.md#switch-format-while-the-view-is-open)
 
 Chart copies `chart_data([["Label", value], ...])` and accepts
 `chart_kind("line"|"area"|"bar"|"pie")`. Table contains Item rows with Item text

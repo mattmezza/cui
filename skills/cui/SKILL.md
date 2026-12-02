@@ -1525,6 +1525,11 @@ the borrowed URI with `cui_component_event_copy_utf8` before returning. The
 observer runs after any legacy hook and its consumption. Selection and Fit
 reveal keep their own APIs. See `docs/TEXT_VIEW.md`. The bridge and language
 builders omit this observer. Use box text defaults for a TextView reading pane.
+For a live source preview, use `cui_text_view_set_format` in C or
+`cui_bridge_set_text_view_format` in retained C. Mappable Markdown/plain
+selections follow the source range. HTML and projected selections clear.
+Format changes reparse unchanged bytes and leave the old document on failure.
+See `docs/TEXT_VIEW.md` section `Switch format while the view is open`.
 Styled and retained C support letter spacing with a tracking-capable native
 provider. The styled view uses whole shaped ligatures for pointer hits and
 selection highlights in supported left-to-right runs. Copy still uses the

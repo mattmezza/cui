@@ -189,6 +189,65 @@ static void capacity_and_empty_pane(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_text_view_changes_format(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 400,
+                                        .height = 240,
+                                        .max_nodes = 16};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Reading");
+    cui_bridge_node view = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Document");
+    const char source[] = "**h\xc3\xa9llo** &amp;";
+    assert(cui_bridge_set_text(app, view, source) == CUI_BRIDGE_OK);
+    step_width(app, 400);
+    const cui_id id = bridge_node(app, view)->id;
+    cui_focus(app->ui, id);
+    assert(cui_bridge_text_view_select(app, view, 6, 0) == CUI_BRIDGE_OK);
+    step_width(app, 400);
+    char copied[32];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, view, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(!strcmp(copied, "h\xc3\xa9llo"));
+
+    assert(!cui_get_redraw_schedule(app->ui).immediate);
+    assert(cui_bridge_set_text_view_format(app, view, CUI_TEXT_VIEW_PLAIN) == CUI_BRIDGE_OK);
+    const cui_text_view_state *state = &bridge_node(app, view)->text_view->state;
+    assert(!strcmp(cui_text_view_rendered_text(state).data, source));
+    assert(state->anchor == 8 && state->cursor == 2);
+    assert(cui_get_redraw_schedule(app->ui).immediate);
+    step_width(app, 352);
+    assert(cui_focused(app->ui) == id && state->glyph_count > 0);
+    assert(cui_bridge_text_view_copy_selection(app, view, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(!strcmp(copied, "h\xc3\xa9llo"));
+
+    assert(cui_bridge_set_text_view_format(app, view, CUI_TEXT_VIEW_PLAIN + 1u) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_text_view_format(app, view, CUI_TEXT_VIEW_PLAIN) == CUI_BRIDGE_OK);
+    assert(state->anchor == 8 && state->cursor == 2);
+    assert(cui_bridge_set_text_view_format(app, view, CUI_TEXT_VIEW_HTML) == CUI_BRIDGE_OK);
+    assert(state->anchor == state->cursor);
+    const size_t entity_offset = sizeof "**h\xc3\xa9llo** " - 1;
+    assert(cui_bridge_text_view_select(app, view, entity_offset, entity_offset + 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_text_view_copy_selection(app, view, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(!strcmp(copied, "&"));
+    assert(cui_bridge_set_text_view_format(app, view, CUI_TEXT_VIEW_MARKDOWN) == CUI_BRIDGE_OK);
+    assert(state->anchor == state->cursor && (state->workspace.spans[0].flags & CUI_TEXT_VIEW_BOLD));
+    assert(cui_bridge_get_text(app, view, copied, sizeof copied, &needed) == CUI_BRIDGE_OK);
+    assert(!strcmp(copied, source));
+    step_width(app, 400);
+    assert(cui_focused(app->ui) == id);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_workspace(void) {
     cui_bridge_status status;
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -1862,6 +1921,7 @@ int main(void) {
     workspace(false);
     capacity_and_empty_pane();
     reading_workspace();
+    reading_text_view_changes_format();
     reading_reflows_beside_fixed_pane(false, false);
     reading_reflows_beside_fixed_pane(true, false);
     reading_reflows_beside_fixed_pane(false, true);

@@ -632,6 +632,11 @@ selection highlights and a drag when reflow splits a ligature. Browser tracking,
 bidirectional hit geometry, foreground paint splits and shared selection
 across reflow remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
+C TextView and its retained setter reparse the same source at runtime without
+replacing the document. Headless C covers keeping a Markdown or plain-text
+selection by its source range, clearing HTML selection, and capacity rollback.
+The retained setter repaints on demand.
+[Runtime TextView format](docs/TEXT_VIEW.md#switch-format-while-the-view-is-open)
 A sized retained Settings pane with a live Select now fits in a composed
 Dialog Body. Headless C verifies popup dismissal and focus restoration.
 Attached pane wrappers follow their parent's solved height in the same frame
@@ -998,8 +1003,6 @@ subsets keep their compatibility checks and documented limitations.
    [Notification composition](docs/NOTIFICATION_COMPOSITION.md)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.
-   Reparse retained TextView content when its format changes at runtime.
-   The format setter currently keeps the old parsed text for identical source.
    Headless Chromium verifies the shared focused, editable caret policy for
    Input, Textarea and Editor, including steady carets under reduced motion.
    OtpInput also honors reduced motion and keeps its editable cell caret

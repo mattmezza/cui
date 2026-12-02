@@ -145,6 +145,11 @@ bool cui_text_view_init(cui_text_view_state *, cui_text_view_workspace, cui_text
 /* Safe, bounded subset parser. No scripts, networking, filesystem access or allocation.
  * Capacity/UTF-8 errors leave the existing document unchanged. */
 cui_text_view_error cui_text_view_set_text(cui_text_view_state *, cui_str);
+/* Reparse the current source in the requested format. An unchanged format is
+ * a no-op. Errors leave the format, document and selection intact. A successful
+ * switch keeps a nonprojected selection when its source range maps in both
+ * formats, and otherwise clears it. Any active drag ends. */
+cui_text_view_error cui_text_view_set_format(cui_text_view_state *, cui_text_view_format);
 cui_str cui_text_view_source(const cui_text_view_state *);
 cui_str cui_text_view_rendered_text(const cui_text_view_state *);
 /* Decode a resource source range into a separate caller buffer. Supports the

@@ -106,6 +106,33 @@ width explicitly sizes the view. Unresolved intrinsic widths still use the
 TextView's existing measurement fallback.
 [Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
 
+## Switch format while the view is open
+
+Use `cui_text_view_set_format` on an initialized C document to add a source
+preview. Call it when the preview mode changes.
+
+```c
+#include "cui/cui_text_view.h"
+
+cui_text_view_error set_source_preview(cui_text_view_state *document, bool show_source) {
+    cui_text_view_format format = show_source ? CUI_TEXT_VIEW_PLAIN : CUI_TEXT_VIEW_MARKDOWN;
+    return cui_text_view_set_format(document, format);
+}
+```
+
+In retained C, call `cui_bridge_set_text_view_format(app, document, format)`
+between frames. Its values are 0 for Markdown, 1 for HTML and 2 for plain text.
+Changing the format reparses the existing source immediately and schedules a
+redraw. Selecting the current format preserves the current document and layout.
+Capacity or validation errors leave the previous format, document, and
+selection intact.
+
+An ordinary selection follows the same source bytes between Markdown and plain
+text when they have a rendered range in both formats. Switching to or from HTML,
+or changing format with a projected selection, clears the selection. A successful
+switch ends any active selection drag and rebuilds glyph positions on the next
+submit.
+
 ## Document format and interaction
 
 Markdown handles headings, emphasis, strikethrough, inline/fenced code, links,

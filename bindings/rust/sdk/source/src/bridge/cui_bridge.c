@@ -738,13 +738,12 @@ static bridge_text_view_owned *bridge_text_view_create(void) {
     return owned;
 }
 
-static cui_text_view_error bridge_text_view_document(cui_bridge_node_record *node, cui_str text) {
-    cui_text_view_state *state = &node->text_view->state;
-    cui_text_view_error result = cui_text_view_set_text(state, text);
-    if (result == CUI_TEXT_VIEW_OK && node->settings_description_content)
+static void bridge_text_view_disable_description_links(cui_bridge_node_record *node) {
+    if (node->settings_description_content) {
+        cui_text_view_state *state = &node->text_view->state;
         for (size_t i = 0; i < state->span_count; i++)
             state->workspace.spans[i].link = (cui_text_view_range){0};
-    return result;
+    }
 }
 
 static cui_notification_entry *bridge_notification_entry(cui_bridge_app *app, cui_id id) {
@@ -4907,12 +4906,13 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
                 return CUI_BRIDGE_OUT_OF_MEMORY;
             }
         }
-        cui_text_view_error result = bridge_text_view_document(node, cui_string(copy));
+        cui_text_view_error result = cui_text_view_set_text(&node->text_view->state, cui_string(copy));
         if (result != CUI_TEXT_VIEW_OK) {
             free(copy);
             return result == CUI_TEXT_VIEW_CAPACITY ? CUI_BRIDGE_CAPACITY
                                                     : CUI_BRIDGE_INVALID_ARGUMENT;
         }
+        bridge_text_view_disable_description_links(node);
         free(node->text);
         node->text = copy;
         if (node->settings_description_content || node->in_command_slot)
@@ -8007,15 +8007,13 @@ cui_bridge_status cui_bridge_set_text_view_format(cui_bridge_app *app, cui_bridg
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
     cui_text_view_state *state = &node->text_view->state;
-    cui_text_view_format old = state->format;
-    state->format = (cui_text_view_format)format;
-    cui_text_view_error result = bridge_text_view_document(node, cui_string(node->text));
-    if (result != CUI_TEXT_VIEW_OK) {
-        state->format = old;
+    if (state->format == (cui_text_view_format)format)
+        return CUI_BRIDGE_OK;
+    cui_text_view_error result = cui_text_view_set_format(state, (cui_text_view_format)format);
+    if (result != CUI_TEXT_VIEW_OK)
         return result == CUI_TEXT_VIEW_CAPACITY ? CUI_BRIDGE_CAPACITY : CUI_BRIDGE_INVALID_ARGUMENT;
-    }
-    if (node->settings_description_content || node->in_command_slot)
-        cui_invalidate(app->ui);
+    bridge_text_view_disable_description_links(node);
+    cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *app, cui_bridge_node handle,

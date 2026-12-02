@@ -12540,6 +12540,12 @@
           "scope": "A growing retained Command can share its current width in a definite Row. Direct growing TextViews in Header, Footer and Empty reflow when a fixed sibling changes width, preserving selection and focus. Fitting Empty content stays centered. Unresolved intrinsic sibling widths still use ordinary layout."
         },
         {
+          "name": "same-frame ellipsis for built-in Command labels",
+          "status": "tested",
+          "evidence": ["tests/unit/test_command.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#fit-long-result-labels-and-headings"],
+          "scope": "Built-in single-line results and group headings fit styled text at the final row width. Headless checks cover resize, shortcut clearance, search by a hidden suffix and the full accessible name."
+        },
+        {
           "name": "passive result composition in retained C",
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#compose-a-retained-command-result"],

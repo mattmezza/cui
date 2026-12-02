@@ -2,6 +2,11 @@
 #ifndef CUI_TEXT_OVERFLOW_INTERNAL_H
 #define CUI_TEXT_OVERFLOW_INTERNAL_H
 #include "cui/cui_edit.h"
+#include "cui/cui_text_overflow.h"
+
+/* The surrounding component supplies the clip and owns the accessible name. */
+bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                               float line_height);
 
 typedef float (*cui_ellipsis_measure_fn)(void *, cui_str);
 typedef struct {

@@ -397,6 +397,34 @@ def command_scoped_text(audit, touch):
     else:
         page.mouse.click(point['x'], point['y'])
     page.wait_for_function(f'({stats})==={confirms + 1}')
+    # Search by the suffix that will disappear from the rendered mobile row.
+    long_name = 'Copy workspace path to clipboard'
+    page.keyboard.type('clipboard')
+    option = page.locator('#accessible').get_by_role('option', name=long_name, exact=True)
+    option.wait_for(state='attached')
+    result = audit.target(long_name, 14)
+    fitted = page.evaluate('''([x,y,width,height])=>{
+        const e=cuiGallery.exports,d=new TextDecoder(),runs=[];
+        for(let i=0;i<e.gallery_count();i++) {
+            if(e.gallery_command(i,0)!==2 || e.gallery_command(i,11)!==24)continue;
+            const top=e.gallery_command(i,2),left=e.gallery_command(i,1);
+            if(top<y || top>=y+height || left<x || left>=x+width)continue;
+            runs.push({text:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                                   e.gallery_command_length(i))),
+                       right:left+e.gallery_command(i,3)});
+        }
+        return runs;
+    }''', result['f'][1:5])
+    assert fitted and all(run['right'] <= result['f'][1] + result['f'][3] for run in fitted), fitted
+    displayed = ''.join(run['text'] for run in fitted)
+    if touch:
+        assert displayed.endswith('…') and long_name.startswith(displayed[:-1]), fitted
+    else:
+        assert displayed == long_name, fitted
+    assert page.evaluate(stats) == confirms + 1
+    page.keyboard.press('Escape')
+    page.locator('#accessible').get_by_role('option', name='Open file', exact=True).wait_for(
+        state='attached')
     audit.configure('command-large-text', False)
     assert audit.target('Open file', 14)['f'][3:5] == before[3:5]
 

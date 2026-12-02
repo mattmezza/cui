@@ -71,6 +71,7 @@ to the chosen face's natural height. Paint overrides the ellipsis options'
 color and inherits opacity from the containing box. Both parts use the same
 normalized endpoints, and each retains the standalone shaping behavior of
 `cui_text_ellipsis`. The C helper copies text and stops during submission.
+The solid prefix and ellipsis each inherit the enclosing box opacity once.
 
 For custom layout-aware drawing, `cui_prepaint_emit` also accepts a linear text
 command. Resolve the endpoints in global logical coordinates. The writer

@@ -323,6 +323,18 @@ Row or Column for the same typography. The language builders expose size and
 foreground.
 [Text defaults guide](TYPOGRAPHY.md#share-defaults-in-a-retained-ui)
 
+### Fit long result labels and headings
+
+The default palette fits single-line result labels and group headings at
+their final width in the current frame. The label gets the space left by
+its icon and keyboard hint or checkmark. When it runs out of space, the
+displayed text ends with an ellipsis at a grapheme boundary. Search and
+accessibility use the full result name. Custom row content and labels
+containing line breaks keep their existing rendering.
+
+Enable **Large serif text** in the gallery and search for `clipboard`.
+The result fits at desktop widths and shortens as the palette narrows.
+
 ## Style the frame and results
 
 Pick **Surface style** in the gallery to see a tinted frame, a selected-row

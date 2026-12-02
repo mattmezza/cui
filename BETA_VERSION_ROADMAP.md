@@ -529,6 +529,11 @@ frame and stack below them as space runs out. Headless C verifies the current
 width, inherited font size, focus and typed action delivery across reflow.
 [Responsive Footer example](docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup)
 
+Command fits built-in single-line results and group headings at their
+current widths. An ellipsis leaves room beside a result's shortcut and
+preserves the full name for search and accessibility.
+[Palette typography](docs/COMMAND.md#fit-long-result-labels-and-headings)
+
 Immediate and retained C Form use scoped typography for built-in labels, help
 and validation. Immediate and retained C can switch between horizontal and
 stacked labels from the current container width. Headless retained checks

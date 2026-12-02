@@ -117,6 +117,10 @@ bool cui_command(cui_context *, cui_id, const cui_theme *, cui_command_state *,
 #define CUI_KBD_IMPLEMENTATION
 #endif
 #include "cui_kbd.h"
+#ifndef CUI_TEXT_OVERFLOW_IMPLEMENTATION
+#define CUI_TEXT_OVERFLOW_IMPLEMENTATION
+#endif
+#include "cui_text_overflow.h"
 /* src/base/cui_command.c */
 /* SPDX-License-Identifier: MIT */
 /* SPDX-License-Identifier: MIT */
@@ -2042,7 +2046,48 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 }
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_OVERFLOW_INTERNAL_H
+#define CUI_TEXT_OVERFLOW_INTERNAL_H
+
+
+/* The surrounding component supplies the clip and owns the accessible name. */
+bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                               float line_height);
+
+typedef float (*cui_ellipsis_measure_fn)(void *, cui_str);
+typedef struct {
+    size_t prefix;
+    float prefix_width, tail_width;
+    bool show_tail;
+} cui_ellipsis_fit;
+
+static inline cui_ellipsis_fit cui_text_fit_ellipsis(cui_str text, float width, float natural_width,
+                                                     cui_str tail, cui_ellipsis_measure_fn measure,
+                                                     void *user) {
+    if (natural_width <= width)
+        return (cui_ellipsis_fit){.prefix = text.length, .prefix_width = natural_width};
+    float tail_width = measure(user, tail);
+    if (tail_width > width)
+        return (cui_ellipsis_fit){0};
+    cui_ellipsis_fit result = {.tail_width = tail_width, .show_tail = true};
+    cui_grapheme_iterator iterator;
+    if (!cui_grapheme_iterator_init(&iterator, text))
+        return result;
+    size_t next;
+    while ((next = cui_grapheme_iterator_next(&iterator)) > result.prefix && next < text.length) {
+        float prefix_width = measure(user, (cui_str){text.data, next});
+        if (prefix_width + tail_width > width)
+            break;
+        result.prefix = next;
+        result.prefix_width = prefix_width;
+    }
+    return result;
+}
+#endif
+
 #include <math.h>
+#include <string.h>
 static uint64_t cui_command_hash(cui_str q) {
     uint64_t h = UINT64_C(14695981039346656037);
     for (size_t i = 0; i < q.length; ++i) {
@@ -2208,6 +2253,26 @@ typedef struct {
     cui_text_style style;
     bool scoped_geometry;
 } cui_command_typography;
+
+static void cui_command_fit_label(cui_context *ui, cui_id id, cui_str text, float font,
+                                  float line_height, float content_height, cui_text_style style,
+                                  cui_color color) {
+    cui_begin_box(ui, 0,
+                  (cui_box){.width = -1,
+                            .height = content_height,
+                            .align_y = CUI_ALIGN_CENTER,
+                            .clip = true});
+    if (!text.length || !text.data || memchr(text.data, '\r', text.length) ||
+        memchr(text.data, '\n', text.length))
+        cui_text_ex(ui, text, font, color, line_height, style);
+    else
+        (void)cui_text_ellipsis_passive(
+            ui, id, text,
+            (cui_text_ellipsis_options){.width = -1, .font_size = font, .color = color,
+                                        .text_style = style},
+            line_height);
+    cui_end_box(ui);
+}
 
 static bool cui_command_geometry(cui_context *ui, cui_command_state *s, float content,
                                  cui_command_typography type, float density, float *out,
@@ -2680,21 +2745,18 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                               : !o.disabled && inherited_color ? defaults.color
                                                                : t->popover_foreground;
             if (r->kind == CUI_COMMAND_ROW_HEADING)
-                cui_text_ex(ui, r->heading, type.heading_font, t->muted, type.heading_line_height,
-                            type.style);
+                cui_command_fit_label(ui, cui_command_part_id(id, 16 + i), r->heading,
+                                       type.heading_font, type.heading_line_height,
+                                       r->height - 12 * density, type.style, t->muted);
             else if (r->item->content)
                 r->item->content(ui, t, s, r->item->content_user);
             else {
                 if (r->item->icon.length)
                     cui_command_icon(ui, cui_command_part_id(row, 4), t, r->item->icon,
                                      16 * density, selected ? t->accent_foreground : t->muted);
-                cui_begin_box(ui, 0,
-                              (cui_box){.width = -1,
-                                        .height = r->height - 12 * density,
-                                        .align_y = CUI_ALIGN_CENTER,
-                                        .clip = true});
-                cui_text_ex(ui, r->item->label, type.font, color, type.line_height, type.style);
-                cui_end_box(ui);
+                cui_command_fit_label(ui, cui_command_part_id(row, 8), r->item->label, type.font,
+                                       type.line_height, r->height - 12 * density, type.style,
+                                       color);
             }
             if (r->item) {
                 cui_id hint = cui_command_part_id(row, 5);

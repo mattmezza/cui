@@ -100,6 +100,8 @@ def generate(name,sources):
         lines += ['#include "cui_command_events.h"']
         lines += ['#ifndef CUI_KBD_IMPLEMENTATION', '#define CUI_KBD_IMPLEMENTATION',
                   '#endif', '#include "cui_kbd.h"']
+        lines += ['#ifndef CUI_TEXT_OVERFLOW_IMPLEMENTATION', '#define CUI_TEXT_OVERFLOW_IMPLEMENTATION',
+                  '#endif', '#include "cui_text_overflow.h"']
     if name == "cui_toolbar":
         lines += ['#include "cui_toolbar_events.h"']
     if name == "cui_form":

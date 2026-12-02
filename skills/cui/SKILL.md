@@ -949,6 +949,9 @@ With palette focus, the visible highlight is the active option. An offscreen
 result becomes active after reveal. See `docs/COMMAND.md#expose-the-highlighted-result`
 for browser and Linux scope. Custom C widgets use the Core active-option
 setter and finalized accessor in `docs/ACCESSIBILITY.md#active-options`.
+Command fits built-in single-line labels and headings with a grapheme-safe
+ellipsis at the current width. Search and accessible option names keep the
+full text. See `docs/COMMAND.md#fit-long-result-labels-and-headings`.
 Use `cui_command_with_surfaces_v1` for frame, search and action-row fills,
 borders and corners. Draw V2 supports phase-specific brushes on all three
 parts. Retained C copies styles with `cui_bridge_command_set_part_style_v1`

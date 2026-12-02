@@ -608,6 +608,82 @@ static void test_inherited_font_style(void) {
     cui_destroy(ui);
 }
 
+static cui_str publish_binding(void *user) {
+    assert(user == order);
+    return cui_string("Ctrl+P");
+}
+
+static void test_builtin_labels_fit_after_sibling_resize(void) {
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = command_measure_style});
+    char buffer[64] = "";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_row rows[8];
+    cui_command_state state;
+    assert(ui && edit && cui_command_init(&state, rows, 8, edit));
+    const cui_theme theme = cui_theme_light();
+    cui_command_options options = cui_command_default();
+    options.width = -1;
+    const cui_id palette = 42, result_id = cui_command_row_id(palette, (cui_command_index){0, 0});
+    const cui_command_item item = {.label = cui_string("Publish éxport report"),
+                                   .action = action,
+                                   .binding = publish_binding,
+                                   .action_user = order};
+    const cui_command_entry group = {.kind = CUI_COMMAND_GROUP,
+                                     .heading = cui_string("Workspace commands"),
+                                     .items = &item,
+                                     .item_count = 1};
+    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FAMILY |
+                                                CUI_TEXT_DEFAULT_WEIGHT |
+                                                CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .style = {.family = 3, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                                       .line_height = 35};
+    cui_command_focus(ui, palette, options);
+    order_count = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        assert(cui_begin_frame(ui, 500, 300, .016f));
+        cui_begin_box(ui, 55, (cui_box){.width = 474, .fixed_width = true, .row = true});
+        assert(cui_set_text_defaults_v2(ui, type));
+        assert(cui_command(ui, palette, &theme, &state, &group, 1, options));
+        cui_begin_box(ui, 56, (cui_box){.width = pass == 1 ? 266 : 38, .fixed_width = true});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+
+        assert(cui_focused(ui) == cui_command_input_id(palette) && order_count == 0);
+        const cui_semantic *row = semantic(ui, result_id);
+        assert(row && row->role == CUI_ROLE_OPTION && row->details.selected &&
+               row->name.length == item.label.length &&
+               !memcmp(row->name.data, item.label.data, item.label.length));
+        const cui_draw_command *hint =
+            check_command_text(draw, "Ctrl+P", theme.font_size * .8f, theme.text);
+        assert(hint->bounds.x + hint->bounds.w <= row->bounds.x + row->bounds.w + .01f);
+        if (pass != 1) {
+            const cui_draw_command *label =
+                check_command_text(draw, item.label.data, 14, theme.accent_foreground);
+            assert(label->bounds.h == 35 && label->bounds.x + label->bounds.w < hint->bounds.x);
+            (void)check_command_text(draw, group.heading.data, 12, theme.muted);
+            continue;
+        }
+        size_t tails = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT || cmd->text.length != strlen("…") ||
+                memcmp(cmd->text.data, "…", cmd->text.length))
+                continue;
+            assert(cmd->bounds.h == 35 && cmd->text_style.family == 3 &&
+                   cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+            assert(cmd->bounds.x + cmd->bounds.w <
+                   (cmd->font_size == 14 ? hint->bounds.x : row->bounds.x + row->bounds.w));
+            tails++;
+        }
+        assert(tails == 2);
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void test_panel_width(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     char buffer[32] = {0};
@@ -1742,6 +1818,7 @@ int main(void) {
     test_panel_width();
     test_inherited_text_defaults();
     test_inherited_font_style();
+    test_builtin_labels_fit_after_sibling_resize();
     test_grow_panel_width();
     test_grow_custom_measure();
     test_responsive_panes_measure_current_width();

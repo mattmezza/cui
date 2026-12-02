@@ -160,7 +160,11 @@ int main(int argc, char **argv) {
     (void)create(app, tips, CUI_BRIDGE_LABEL, "tips", "Quick tips");
     work.tip = create(app, tips, CUI_BRIDGE_LABEL, "context-tip", "Drafts stay here.");
     check(cui_bridge_set_gap(app, reading, 8));
-    cui_bridge_node table = create(app, reading, CUI_BRIDGE_TABLE, "project-status", NULL);
+    const float report_gap = 12;
+    cui_bridge_node report_row = create(app, reading, CUI_BRIDGE_ROW, "report-row", NULL);
+    check(cui_bridge_set_visual_size(app, report_row, -1, 0));
+    check(cui_bridge_set_gap(app, report_row, report_gap));
+    cui_bridge_node table = create(app, report_row, CUI_BRIDGE_TABLE, "project-status", NULL);
     check(cui_bridge_set_visual_size(app, table, -1, 0));
     const cui_bridge_table_column_style_v1 columns[] = {
         {.minimum = 140, .grow = 1},
@@ -175,7 +179,7 @@ int main(int argc, char **argv) {
     (void)create(app, row, CUI_BRIDGE_ITEM, "workspace-name", "Workspace refresh");
     (void)create(app, row, CUI_BRIDGE_ITEM, "workspace-status", "In review");
     cui_bridge_node details =
-        create(app, reading, CUI_BRIDGE_DESCRIPTION_LIST, "project-details", NULL);
+        create(app, report_row, CUI_BRIDGE_DESCRIPTION_LIST, "project-details", NULL);
     check(cui_bridge_set_visual_size(app, details, -1, 0));
     cui_bridge_node area = create(app, details, CUI_BRIDGE_ITEM, "area", "Area");
     check(cui_bridge_set_detail_text(app, area, "Southwest region and nearby cities"));
@@ -201,16 +205,19 @@ int main(int argc, char **argv) {
     check(cui_bridge_node_bounds(app, work.heading, &heading_bounds));
     check(cui_bridge_node_bounds(app, table, &table_bounds));
     check(cui_bridge_node_bounds(app, details, &details_bounds));
+    const float reading_width =
+        main_bounds.width - reading_inset.padding_left - reading_inset.padding_right;
+    const float report_width = (reading_width - report_gap) / 2;
     if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
         tips_bounds.x != guide_bounds.x + guide_bounds.width + guide_gap ||
         table_bounds.x != guide_bounds.x ||
-        table_bounds.width !=
-            main_bounds.width - reading_inset.padding_left - reading_inset.padding_right ||
-        guide_bounds.width != table_bounds.width - guide_gap - tips_bounds.width ||
-        details_bounds.x != table_bounds.x || details_bounds.width != table_bounds.width)
+        table_bounds.width != report_width ||
+        guide_bounds.width != reading_width - guide_gap - tips_bounds.width ||
+        details_bounds.x != table_bounds.x + report_width + report_gap ||
+        details_bounds.width != report_width)
         return EXIT_FAILURE;
     const float x = action.x + action.width / 2, y = action.y + action.height / 2;
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
@@ -222,7 +229,7 @@ int main(int argc, char **argv) {
     check(cui_bridge_node_bounds(app, guide, &updated_guide));
     check(cui_bridge_node_bounds(app, tips, &updated_tips));
     if (updated_tips.width <= tips_bounds.width ||
-        updated_guide.width != table_bounds.width - guide_gap - updated_tips.width)
+        updated_guide.width != reading_width - guide_gap - updated_tips.width)
         return EXIT_FAILURE;
 
     char heading[32];

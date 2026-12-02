@@ -750,7 +750,7 @@ line height. Rows fit one line plus the default insets. Named Table sizes
 retain the cell font size. See `docs/TABLE.md#use-a-condensed-face-in-a-retained-table`
 and `bindings/bridge/examples/typography.c`.
 Set width `-1` with `cui_bridge_set_visual_size` for a retained C Table to
-follow a definite Column's inner width. Pair it with a growing track and
+follow a definite Column or share a definite Row. Pair it with a growing track and
 `CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1` to fit narrow panes.
 An unresolved allocation uses the 480-pixel default. See
 `docs/TABLE.md#fit-a-retained-table-to-a-responsive-pane`.
@@ -983,8 +983,9 @@ Use `cui_bridge_tree_item_content_create_v1` to attach a passive Row to a
 retained C Tree Item. Use the Item title for the accessible name, filter
 and typeahead. Events still report the Item. See
 `docs/TREE.md#compose-a-retained-c-tree-row`.
-Set Tree width to `-1` in Styled C or use `cui_bridge_set_visual_size` to fit
-a definite Column. Default labels clip on one line and use box typography.
+Set Tree width to `-1` in Styled C to fit a definite Column. The retained C
+visual-size setter also supports a definite Row share. Default labels clip
+on one line and use box typography.
 Use explicit row heights for larger type or custom multiline content. See
 `docs/TREE.md#fit-the-file-tree-to-its-pane`.
 Use `cui_bridge_tree_item_move_v1` between steps to move a complete subtree
@@ -1320,8 +1321,8 @@ DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
 
 For a responsive retained C DataTable, pass width `-1` with
-`cui_bridge_set_visual_size`. A definite
-Column supplies its inner width. Authored column widths and pins stay applied,
+`cui_bridge_set_visual_size` to fit a definite Column or share a definite Row.
+Authored column widths and pins stay applied,
 and a keyed refresh restores the visible row using the last viewport. See
 `docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane`.
 
@@ -1336,7 +1337,7 @@ See `docs/TABLE.md#set-the-retained-datatable-row-size`.
 DescriptionList fills a definite parent width by default. Its horizontal
 labels cap at half their cell, and built-in text inherits the pane's type.
 In retained C, call `cui_bridge_set_visual_size(app, details, -1, 0)` to
-fill with intrinsic height or pass a fixed width.
+fill a Column or share a definite Row with intrinsic height.
 See `docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane`.
 
 After binding an immediate C DataTable, copy physical column insets with
@@ -1645,7 +1646,7 @@ labels, markers, help and errors use scoped typography and keep theme role
 colors. Retained C Form inherits the scope from a Row or Column. See
 `docs/FORMS.md#reflow-a-form-and-share-its-typography`.
 For a responsive retained C Form, set visual width `-1` to fill a definite
-Column and set `label_width` and `inline_min_width` with
+Column or share a Row. Set `label_width` and `inline_min_width` with
 `cui_bridge_form_configure_layout_v1`. The threshold uses the padded pane's
 inner width. Use input width `-1` to fill each field lane. Pass NULL to
 restore stacked labels. See `docs/FORMS.md#fit-a-retained-form-to-its-pane`.

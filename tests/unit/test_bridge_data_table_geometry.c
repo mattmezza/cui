@@ -18,7 +18,8 @@ static const cui_bridge_data_table_column_layout_v1 layouts[] = {
 static const char *const headers[] = {"Name", "Status", "Owner"};
 static const char *const cells[] = {"Report", "Ready", "Alex", "Notes", "Draft", "Sam"};
 
-static cui_bridge_app *create(cui_bridge_node *table, uint32_t event_limit) {
+static cui_bridge_app *create(cui_bridge_node *table, uint32_t event_limit,
+                               cui_bridge_node *adjacent) {
     cui_bridge_status status;
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -31,12 +32,22 @@ static cui_bridge_app *create(cui_bridge_node *table, uint32_t event_limit) {
     cui_bridge_node root;
     assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "files", &root) ==
            CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DATA_TABLE, "table", table) ==
+    cui_bridge_node parent = root;
+    if (adjacent) {
+        assert(cui_bridge_node_create(app, root, CUI_BRIDGE_ROW, "report-row", &parent) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, parent, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, parent, 14) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_node_create(app, parent, CUI_BRIDGE_DATA_TABLE, "table", table) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_set_column_events_v1(app, *table, 1) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_set_visual_size(app, *table, 450, 160) == CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_set_keyed(app, *table, headers, 3, cells, (uint32_t[]){11, 31},
                                            2) == CUI_BRIDGE_OK);
+    if (adjacent)
+        assert(cui_bridge_node_create(app, parent, CUI_BRIDGE_COLUMN, "summary", adjacent) ==
+               CUI_BRIDGE_OK);
     return app;
 }
 
@@ -125,7 +136,7 @@ static void configure(cui_bridge_app *app, cui_bridge_node table) {
 
 static void editing_and_compatibility(void) {
     cui_bridge_node table;
-    cui_bridge_app *app = create(&table, 32);
+    cui_bridge_app *app = create(&table, 32, NULL);
     assert(cui_bridge_notification_value_payloads_v1() & geometry_mask);
     layout(app, table, 0, 0, (cui_bridge_data_table_column_layout_v1){100, 20, 0, 0});
     configure(app, table);
@@ -248,7 +259,7 @@ static void editing_and_compatibility(void) {
 
 static void configuration_and_capacity(void) {
     cui_bridge_node table;
-    cui_bridge_app *app = create(&table, 1);
+    cui_bridge_app *app = create(&table, 1, NULL);
     configure(app, table);
     cui_bridge_data_table_column_layout_v1 invalid[] = {
         {120, 0, 0, 0}, {112, 0, 0, 0}, {NAN, 0, 0, 0}};
@@ -310,7 +321,7 @@ static cui_bridge_rect cell(cui_bridge_app *app, cui_bridge_node table, uint32_t
 
 static void freeze_the_displayed_prefix(void) {
     cui_bridge_node table;
-    cui_bridge_app *app = create(&table, 32);
+    cui_bridge_app *app = create(&table, 32, NULL);
     assert(pinned_columns(app, table) == 0);
     configure(app, table);
     assert(cui_bridge_data_table_set_column_events_v1(app, table, 1) == CUI_BRIDGE_OK);
@@ -428,9 +439,85 @@ static void freeze_the_displayed_prefix(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_rect node_bounds(cui_bridge_app *app, cui_bridge_node node) {
+    cui_bridge_rect out;
+    assert(cui_bridge_node_bounds(app, node, &out) == CUI_BRIDGE_OK);
+    return out;
+}
+
+static void fit_beside_a_resizing_summary(void) {
+    cui_bridge_node table, summary;
+    cui_bridge_app *app = create(&table, 32, &summary);
+    assert(cui_bridge_set_visual_size(app, table, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, summary, 100, 36) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_column_events_v1(app, table, 1) == CUI_BRIDGE_OK);
+    configure(app, table);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(app, table, 1) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect grid = node_bounds(app, table);
+    assert(grid.width == 434 && node_bounds(app, summary).x == grid.x + grid.width + 14);
+    cui_bridge_rect selected;
+    assert(cui_bridge_data_table_cell_bounds(app, table, 1, 0, &selected) == CUI_BRIDGE_OK);
+    click(app, selected);
+    step(app);
+    cui_bridge_notification_v1 notice;
+    assert(poll(app, both_masks, &notice) == CUI_BRIDGE_OK &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE &&
+           notice.payload.table.reason == CUI_BRIDGE_TABLE_SELECTION &&
+           notice.payload.table.row == 31);
+    assert(poll(app, both_masks, &notice) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_set_visual_size(app, summary, 320, 36) == CUI_BRIDGE_OK);
+    step(app);
+    grid = node_bounds(app, table);
+    assert(grid.width == 214 && node_bounds(app, summary).x == grid.x + grid.width + 14);
+    const cui_bridge_rect pinned = cell(app, table, 0), unscrolled = cell(app, table, 1);
+    assert(cui_bridge_queue_scroll(app, unscrolled.x + 8, unscrolled.y + 8, -1, 0) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cell(app, table, 0).x == pinned.x);
+    const float scrolled = cell(app, table, 1).x;
+    assert(scrolled < unscrolled.x);
+    assert(cui_bridge_set_visual_size(app, summary, 350, 36) == CUI_BRIDGE_OK);
+    step(app);
+    assert(node_bounds(app, table).width == 184);
+    assert(cell(app, table, 0).x == pinned.x && cell(app, table, 1).x == scrolled);
+
+    /* A captured column resize cannot survive a frame with no viewport. */
+    const cui_bridge_rect first = header(app, table, 0);
+    const float x = first.x + first.width - 6, y = first.y + first.height * .5f;
+    pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y);
+    pointer(app, CUI_BRIDGE_POINTER_MOVE, x + 6, y);
+    step(app);
+    uint64_t frame = 0;
+    const cui_bridge_data_table_geometry_v1 active =
+        geometry(app, table, CUI_BRIDGE_DATA_TABLE_COLUMN_WIDTH_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1, &frame);
+    assert(active.value.resize.previous_width == 104 && active.value.resize.width == 110);
+    const float before_collapse = cell(app, table, 1).x;
+    assert(cui_bridge_set_visual_size(app, summary, 534, 36) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_node_bounds(app, table, &grid) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_visual_size(app, summary, 350, 36) == CUI_BRIDGE_OK);
+    pointer(app, CUI_BRIDGE_POINTER_MOVE, x + 24, y);
+    pointer(app, CUI_BRIDGE_POINTER_UP, x + 24, y);
+    step(app);
+    assert(node_bounds(app, table).width == 184);
+    cui_bridge_data_table_column_layout_v1 kept = layouts[0];
+    kept.width = 110;
+    layout(app, table, 0, 0, kept);
+    assert(cell(app, table, 0).x == pinned.x && cell(app, table, 1).x == before_collapse);
+    uint32_t row, column, sort, direction;
+    assert(cui_bridge_data_table_get_state(app, table, &row, &column, &sort, &direction) ==
+           CUI_BRIDGE_OK);
+    assert(row == 31 && poll(app, both_masks, &notice) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     editing_and_compatibility();
     configuration_and_capacity();
     freeze_the_displayed_prefix();
+    fit_beside_a_resizing_summary();
     return 0;
 }

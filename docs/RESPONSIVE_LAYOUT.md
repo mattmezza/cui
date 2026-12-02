@@ -242,7 +242,9 @@ the retained root's size, and components control their own slot roots.
 
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
 widths before submitting its children. Growing Rows, Columns, Labels,
-TextViews, Settings, Charts and Commands share the remaining width equally.
+TextViews, Settings, Charts, Commands, Forms, Trees, DescriptionLists,
+Tables and DataTables share the remaining width equally. Give each growing
+component width `-1` to opt in.
 Fixed-width Rows, Columns, Labels and Commands contribute their declared
 widths. A Command with width `0` contributes its default width. A fitting Label
 contributes its natural width at the current typography. With a configured
@@ -302,7 +304,8 @@ and the next frame wraps the document at its new width. A
 [gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
 in the main pane. The [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
 and [DescriptionList](DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
-share the reading column's padded width when the navigation stacks.
+are direct children of the same Row. They split its padded width and fit
+their grid tracks and labels when the navigation stacks.
 Build and run either layout from the repository root.
 
 ```sh

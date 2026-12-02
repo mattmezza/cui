@@ -6680,7 +6680,8 @@
             "tests/unit/test_bridge_input_layout.c",
             "tests/web/test_site_extensions.py",
             "docs/FORMS.md"
-          ]
+          ],
+          "scope": "A retained Form can switch between inline and stacked labels using its share of a definite Row beside a Tree. Headless checks cover the first resize frame and retained Input focus."
         }
       ],
       "upstream_doc": {
@@ -8714,8 +8715,11 @@
           "name": "responsive layout",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_description.c"
-          ]
+            "tests/unit/test_description.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane"
+          ],
+          "scope": "The retained workspace gives the list and a Table equal shares of a definite Row. The runnable wide and stacked layouts check both allocations."
         },
         {
           "name": "list semantics",
@@ -11586,6 +11590,12 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained Tree sharing a definite Row",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_input_layout.c", "docs/TREE.md#fit-the-file-tree-to-its-pane"],
+          "scope": "A retained Tree uses its allocated width beside a fixed spacer and a growing Form. Headless checks cover current Tree and row bounds when the window narrows and grows again."
+        },
+        {
           "name": "Dynamic and lazy branch loading",
           "status": "tested",
           "evidence": [
@@ -12729,6 +12739,12 @@
           "scope": "The shared setter scales retained row and heading minimums and default text. Headless checks cover scoped text precedence, selection, loaded and sparse scroll anchors, legacy sizing and independently sized live Input. The C indexed inbox applies the Small token. Immediate DataTable uses explicit dimensions."
         },
         {
+          "name": "retained DataTable sharing a definite Row",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_data_table_geometry.c", "docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane"],
+          "scope": "A growing viewport updates when the neighboring summary changes width. Pinned columns, horizontal scroll and keyed selection survive resize. Zero allocated width ends a captured resize without a late column change."
+        },
+        {
           "name": "retained keyed Select shadow targets",
           "status": "tested",
           "evidence": [
@@ -13798,6 +13814,12 @@
             "bindings/bridge/examples/table_summary.c"
           ],
           "scope": "The C grid resolver holds constrained tracks and distributes the remaining width proportionally. It supports proportional shrinking or minimum-preserving overflow. Retained C copies this policy with its column descriptors, preserving legacy sizing and spans. The WASM preview uses the resolver and routes excess width to its horizontal viewport."
+        },
+        {
+          "name": "retained Table sharing a definite Row",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_table_row_style.c", "bindings/bridge/examples/responsive_workspace.c", "docs/TABLE.md#fit-a-retained-table-to-a-responsive-pane"],
+          "scope": "A proportional Table recalculates logical tracks and spanned cells from its share of the current Row. Headless checks cover responsive navigation, geometry through collapse and restoration, and a neighboring DescriptionList."
         },
         {
           "name": "column spans in immediate and retained C",

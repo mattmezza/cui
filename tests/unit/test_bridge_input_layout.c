@@ -922,12 +922,67 @@ static void test_textarea_projected_scrollbar(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_form_and_tree_share_width(void) {
+    cui_bridge_app *app = new_app();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node split = add(app, root, CUI_BRIDGE_ROW, "workspace-panes");
+    assert(cui_bridge_set_visual_size(app, split, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, split, 10) == CUI_BRIDGE_OK);
+    const cui_bridge_node form = add(app, split, CUI_BRIDGE_FORM, "project-settings");
+    const cui_bridge_node row = add(app, form, CUI_BRIDGE_ITEM, "project-name");
+    const cui_bridge_node field = add(app, row, CUI_BRIDGE_INPUT, "name");
+    assert(cui_bridge_set_text(app, row, "Project name") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, row, "The name is shown to workspace members.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, form, -1, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_form_layout_v1 form_layout = {
+        .struct_size = sizeof form_layout,
+        .schema_version = CUI_BRIDGE_FORM_LAYOUT_V1,
+        .label_width = 100,
+        .inline_min_width = 240,
+    };
+    assert(cui_bridge_form_configure_layout_v1(app, form, &form_layout) == CUI_BRIDGE_OK);
+    cui_bridge_input_layout_v1 field_layout = input_layout();
+    field_layout.width = -1;
+    field_layout.flags = 0;
+    assert(cui_bridge_input_configure_layout_v1(app, field, &field_layout) == CUI_BRIDGE_OK);
+    const cui_bridge_node fixed = add(app, split, CUI_BRIDGE_COLUMN, "spacer");
+    assert(cui_bridge_set_visual_size(app, fixed, 64, 24) == CUI_BRIDGE_OK);
+    const cui_bridge_node tree = add(app, split, CUI_BRIDGE_TREE, "workspace-files");
+    const cui_bridge_node doc = add(app, tree, CUI_BRIDGE_ITEM, "readme");
+    assert(cui_bridge_set_text(app, doc, "Workspace README") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, tree, -1, 140) == CUI_BRIDGE_OK);
+
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        app->width = pass == 1 ? 500 : 640;
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        const cui_bridge_rect left = bounds(app, form), right = bounds(app, tree);
+        const cui_bridge_rect input = bounds(app, field), middle = bounds(app, fixed);
+        const float width = pass == 1 ? 192 : 262;
+        assert(left.x == 16 && left.width == width && right.width == width);
+        assert(middle.x == left.x + width + 10 && right.x == middle.x + 74);
+        assert(input.x + input.width <= left.x + left.width);
+        assert(pass == 1 ? input.x < left.x + 100 : input.x >= left.x + 100);
+        assert(bounds(app, doc).width <= right.width);
+        if (!pass) {
+            assert(cui_queue_accessibility_action(app->ui, app->nodes[field.slot].id,
+                                                   CUI_ACCESSIBILITY_FOCUS));
+            assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        }
+        assert(cui_focused(app->ui) == app->nodes[field.slot].id);
+        cui_bridge_event event;
+        assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    }
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_label_layout();
     test_textarea_sibling_reflow();
     test_textarea_projected_scrollbar();
     test_input();
     test_composites();
+    test_form_and_tree_share_width();
     test_otp_presentation_wake();
     test_sized_selection_controls();
     test_sized_text_controls();

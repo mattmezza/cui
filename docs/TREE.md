@@ -54,9 +54,9 @@ is computed during rebuild, without rescanning the hierarchy during rendering.
 
 Set `cui_tree_options.width = -1` when submitting the Styled Tree inside a
 column with a definite inner width. A retained C Tree accepts width `-1` with
-`cui_bridge_set_visual_size`. The current width includes the effect of column
-padding. An unresolved width uses the default viewport. A definite zero width
-omits the Tree for that frame and keeps the selection.
+`cui_bridge_set_visual_size` to follow a definite Column or share a definite
+Row. An unresolved width uses the default viewport. A definite zero width
+omits the Tree for that frame, ends any drag and keeps the selection.
 
 Built-in labels and loading text use the pane's font size, face, spacing and
 line height with their theme role colors. Long labels occupy one clipped line

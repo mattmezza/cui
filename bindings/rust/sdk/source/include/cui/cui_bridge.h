@@ -3883,9 +3883,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * assigns its direct panes' widths. A growing layout inside a definite
  * column passes its width to its children during submission. A definite Row
  * can divide its remaining width after padding and gaps equally among growing
- * Rows, Columns, TextViews, Settings and Charts when its other children have known
- * widths. These include fixed Rows, Columns and Labels, plus fitting Rows and
- * Columns built from those boxes and plain Labels without letter spacing.
+ * Rows, Columns, Labels, TextViews, Settings, Charts, Commands, Forms, Trees,
+ * DescriptionLists, Tables and DataTables. Fixed layout siblings and fitting
+ * groups of Labels can supply known widths.
  * When content-sized siblings fit, their current widths are measured before
  * submission. Growing panes with zero allocated width are omitted.
  * Component-owned slot roots use their component's sizing policy.
@@ -3893,7 +3893,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * reflows in the current frame inside a definite-width column, such as a
  * responsive pane.
  * Zero retains component defaults. TextView defaults to 360 by 200.
- * Table and DataTable width -1 use the definite column's inner width, up to
+ * Table and DataTable width -1 use the definite column's inner width or their
+ * share in a definite Row, up to
  * CUI_TABLE_GRID_MAX_WIDTH_V1. An unresolved allocation uses its 480-pixel
  * default. A definite zero inner width omits the component from that frame.
  * The selected grid policy can still expand a static Table to fit column
@@ -3901,9 +3902,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * DescriptionList accepts a fixed width or 0/-1 to fill. Its height is
  * intrinsic, so pass zero for height. Default labels narrow with the cells
  * at a definite width. A definite zero width omits the list for the frame.
- * Form width -1 uses the current definite column's inner width, or its
+ * Form width -1 uses the current definite column or Row allocation, or its
  * 480-pixel default if unresolved. A definite zero width omits that frame.
- * Tree width -1 fits the current definite column's inner width, or uses
+ * Tree width -1 fits the current definite column or Row allocation, or uses
  * the 240-pixel default if unresolved. A definite zero width omits that frame.
  * Chart width -1 fits the current definite allocation up to 512 logical
  * pixels, or uses 320 if unresolved. The raster rounds width up to a full pixel.

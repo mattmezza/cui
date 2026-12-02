@@ -1193,7 +1193,7 @@ static void check_table_typography(void) {
     cui_bridge_destroy(app);
 }
 
-static void check_table_fill_width(void) {
+static void check_table_fill_width(bool beside_rail) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -1221,7 +1221,17 @@ static void check_table_fill_width(void) {
                                                    {.pane = pane, .minimum = 260, .grow = 1}};
     assert(cui_bridge_set_responsive_panes_v1(app, root, panes, 2) == CUI_BRIDGE_OK);
 
-    const cui_bridge_node table = create(app, pane, CUI_BRIDGE_TABLE, "grid", NULL);
+    cui_bridge_node parent = pane;
+    if (beside_rail) {
+        parent = create(app, pane, CUI_BRIDGE_ROW, "report-row", NULL);
+        assert(cui_bridge_set_visual_size(app, parent, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, parent, 9) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node table = create(app, parent, CUI_BRIDGE_TABLE, "grid", NULL);
+    if (beside_rail) {
+        const cui_bridge_node rail = create(app, parent, CUI_BRIDGE_COLUMN, "report-rail", NULL);
+        assert(cui_bridge_set_visual_size(app, rail, 60, 0) == CUI_BRIDGE_OK);
+    }
     const cui_bridge_node head = create(app, table, CUI_BRIDGE_ITEM, "head", NULL);
     const cui_bridge_node team = create(app, head, CUI_BRIDGE_ITEM, "team", "Team");
     const cui_bridge_node status_cell = create(app, head, CUI_BRIDGE_ITEM, "status", "Status");
@@ -1247,8 +1257,10 @@ static void check_table_fill_width(void) {
         const cui_bridge_rect grid = bounds(app, table), first = bounds(app, team);
         const cui_bridge_rect second = bounds(app, status_cell), span = bounds(app, merged);
         const cui_bridge_rect margin = bounds(app, pane);
-        assert(grid.x == margin.x + 9 && grid.width == expected[i]);
-        assert(grid.width == margin.width - 16 && first.width == (i == 2 ? 58 : 80));
+        const float occupied = beside_rail ? 69 : 0;
+        assert(grid.x == margin.x + 9 && grid.width == expected[i] - occupied);
+        assert(grid.width == margin.width - 16 - occupied);
+        assert(first.width == (i == 2 ? (beside_rail ? 35 : 58) : 80));
         assert(second.x == first.x + first.width && second.width == grid.width - first.width);
         assert(span.x == grid.x && span.width == grid.width);
         assert(bounds(app, caption).x == grid.x && bounds(app, caption).width <= grid.width);
@@ -1268,7 +1280,7 @@ static void check_table_fill_width(void) {
     assert(!semantic(app, table) && !semantic(app, merged));
     app->width = 720;
     step(app);
-    assert(bounds(app, table).width == 504 && semantic_span(app, merged) == 2);
+    assert(bounds(app, table).width == (beside_rail ? 435 : 504) && semantic_span(app, merged) == 2);
 
     /* An intrinsic parent cannot provide a definite width during submission. */
     assert(cui_bridge_set_responsive_panes_v1(app, root, NULL, 0) == CUI_BRIDGE_OK);
@@ -1281,7 +1293,8 @@ static void check_table_fill_width(void) {
 
 int main(void) {
     check_table_typography();
-    check_table_fill_width();
+    check_table_fill_width(false);
+    check_table_fill_width(true);
     check_composed_capacity();
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,

@@ -31,6 +31,7 @@ In retained C, create a `CUI_BRIDGE_DESCRIPTION_LIST` with Item children.
 Set each Item's label with `cui_bridge_set_text` and its value with
 `cui_bridge_set_detail_text`. Pass a positive width to fix the list's width,
 or pass `-1` or `0` to fill the parent. Height is intrinsic, so pass zero.
+Use `-1` to share a definite Row with another growing component.
 
 ```c
 cui_bridge_set_visual_size(app, details, -1, 0);
@@ -56,7 +57,8 @@ own text rendering.
 
 The [runnable C workspace](RESPONSIVE_LAYOUT.md#size-a-nested-retained-container)
 shows scoped project details in a reading pane that changes width when the
-navigation moves above it. The [preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+navigation moves above it. The details share the Row with a project Table.
+The [preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 shows named sizes.
 
 `tests/unit/test_description.c` covers grouping, oversized spans, separators,

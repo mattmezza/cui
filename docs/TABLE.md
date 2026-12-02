@@ -349,10 +349,10 @@ DropdownButton.
 
 ### Fit a retained Table to a responsive pane
 
-Give the Table a width of `-1` to follow a definite-width Column, including
-a responsive pane or a growing Column inside one. The Table takes the
-available width after padding and recalculates its grid in the same frame
-that the pane resizes or stacks. Use a growing column to absorb extra
+Give the Table a width of `-1` to follow a definite-width Column or share a
+definite Row with other content. The Table takes its allocated width
+and recalculates the grid in the same frame that the pane resizes or stacks.
+Use a growing column track to absorb extra
 space. Proportional Fit shrinks column minima together when space runs low.
 
 ```c
@@ -371,7 +371,7 @@ parent's sizing still depends on its children, the Table uses its default
 480 logical pixels. Positive widths fix the requested size. Proportional
 Overflow can extend past the resolved pane width to preserve column minima.
 The [retained workspace example](RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
-uses a fitted Table below a reading pane.
+puts a fitted Table beside project details in a shared Row.
 
 ### Compose a heading or body cell
 
@@ -558,9 +558,10 @@ stable row ID, while composition stays within the virtual viewport. See the
 ### Fit a retained DataTable to a responsive pane
 
 Set the viewport width to `-1` and choose the viewport height in logical
-pixels. A definite-width retained Column supplies the available width after
-padding. The DataTable uses it in the same frame, including when navigation
-stacks above the table. Column widths stay fixed to their current values.
+pixels. A definite-width retained Column supplies its inner width. A definite
+Row can allocate the remaining room beside a sibling such as a summary
+Column. The DataTable uses its share in the same frame, including when
+navigation stacks above it. Column widths stay fixed to their current values.
 Excess columns scroll horizontally and any pinned prefix stays at the start
 of the viewport.
 

@@ -97,8 +97,8 @@ IME, grapheme navigation, and native accessibility bridges.
 
 ## Fit a retained Form to its pane
 
-Put the Form in a retained Column and set its width to `-1` to use the
-column's current inner width after padding. Labels start above the controls.
+Set the Form width to `-1` to use the current inner width of its Column or
+its share in a definite Row. Labels start above the controls.
 To put them beside controls whenever there's room, set a local breakpoint.
 Choose an inline minimum wide enough for the label, gap, and usable control.
 Configure growing inputs with `width = -1` so they use their own field lane.
@@ -120,8 +120,8 @@ label layout without changing the window size. The same fields keep their
 drafts, focus and accessible associations during reflow. Set
 `cui_bridge_set_text_defaults_v2` on the enclosing Column to share font
 styling and wrap built-in labels and help text. Pass `NULL` to the Form
-layout setter to restore stacked labels at every width. If the Column still
-depends on its children for width, the Form uses its 480-pixel default.
+layout setter to restore stacked labels at every width. An unresolved
+allocation uses the Form's 480-pixel default.
 
 Build the [notification preferences example](../bindings/bridge/examples/form_sizes.c)
 and try both layouts.

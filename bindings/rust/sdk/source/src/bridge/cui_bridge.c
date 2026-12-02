@@ -23752,6 +23752,22 @@ static float bridge_row_requested_width(const cui_bridge_node_record *child) {
     return child->visual_width;
 }
 
+/* These presenters resolve a definite column's inner width during submission.
+ * They also handle a zero allocation, including retiring active gestures. */
+static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
+    switch (kind) {
+    case CUI_BRIDGE_CHART:
+    case CUI_BRIDGE_DATA_TABLE:
+    case CUI_BRIDGE_DESCRIPTION_LIST:
+    case CUI_BRIDGE_FORM:
+    case CUI_BRIDGE_TABLE:
+    case CUI_BRIDGE_TREE:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_record *row,
                                    float inner_width, float *width) {
     uint32_t growers = 0, children = 0;
@@ -23759,7 +23775,7 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
         const cui_bridge_node_record *pane = &app->nodes[child];
         if (bridge_row_requested_width(pane) == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
-                pane->kind != CUI_BRIDGE_SETTINGS && pane->kind != CUI_BRIDGE_CHART &&
+                pane->kind != CUI_BRIDGE_SETTINGS && !bridge_uses_definite_column_width(pane->kind) &&
                 pane->kind != CUI_BRIDGE_LABEL && pane->kind != CUI_BRIDGE_COMMAND)
                 return false;
             growers++;
@@ -23877,7 +23893,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                 bridge_render_layout(app, child, widths[pane]);
         } else if (!shared || bridge_row_requested_width(&app->nodes[child]) != -1) {
             bridge_render_node(app, child);
-        } else if (share_width > 0) {
+        } else if (share_width > 0 || bridge_uses_definite_column_width(app->nodes[child].kind)) {
             if (bridge_layout_kind(app->nodes[child].kind)) {
                 bridge_render_layout(app, child, share_width);
             } else if (app->nodes[child].kind == CUI_BRIDGE_LABEL) {

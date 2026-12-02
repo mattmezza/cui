@@ -7,6 +7,8 @@
   the window or the field's named size changes.
 - Copied Base paint on a standalone retained Radio participates in the same
   Row sizing, including changes to label typography and indicator dimensions.
+- Retained Rows reserve ordinary Slider widths and fixed SliderModel geometry
+  before growing siblings wrap, including when the controls are nested.
 
 ## 0.1.0-alpha.22
 

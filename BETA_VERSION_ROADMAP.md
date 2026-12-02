@@ -620,6 +620,11 @@ Auto-width retained NumberInput also reserves its current width beside
 growing siblings. Headless C verifies a reading pane reflowing on the same
 step during resize and a named-size change, with the focused draft preserved.
 [Quantity layout](docs/NUMERIC.md#fit-numberinput-to-a-form-or-row)
+Rows also reserve the default and explicit widths of ordinary Slider, the
+fixed horizontal SliderModel length, and the vertical SliderModel's width.
+Headless C covers direct and nested layouts and one keyboard Change during
+resize while a neighboring document wraps at its current width.
+[Slider layout](docs/BRIDGE_SLIDER_MODEL.md#values-authoring-and-lifetime)
 The workspace puts a Table beside wrapping project details. Headless C
 covers InputGroup resize and collapse with independent submission and addon
 activation.

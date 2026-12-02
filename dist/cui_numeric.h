@@ -1072,6 +1072,8 @@ static inline cui_button_style_paint cui_button_default_paint(cui_box b, const c
 #ifndef CUI_CONTROL_WIDTH_INTERNAL_H
 #define CUI_CONTROL_WIDTH_INTERNAL_H
 
+enum { CUI_SCALAR_SLIDER_DEFAULT_WIDTH = 260 };
+
 /* Width of a built-in label and its control geometry without submitting input. */
 bool cui_check_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                      cui_text_defaults_v2, float *);

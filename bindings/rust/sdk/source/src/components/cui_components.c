@@ -2980,7 +2980,7 @@ bool cui_slider_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
         return false;
     const bool named = o.design_size != CUI_DESIGN_INHERIT;
     const bool sized = o.width != 0 || named;
-    float width = o.width > 0 ? o.width : 260;
+    float width = o.width > 0 ? o.width : CUI_SCALAR_SLIDER_DEFAULT_WIDTH;
     if (o.width == -1)
         (void)cui_core_query_column_inner_width(ui, &width);
     if (width <= 0)

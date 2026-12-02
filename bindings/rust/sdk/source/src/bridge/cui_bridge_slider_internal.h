@@ -665,6 +665,35 @@ static void bridge_slider_apply_shadows(cui_bridge_app *app, const cui_bridge_no
     }
 }
 
+static float bridge_slider_rem(const cui_bridge_app *app, const cui_bridge_node_record *node,
+                               const bridge_slider_owned *owned) {
+    cui_design_metrics design;
+    if (cui_design_measure((cui_design_size)node->size, app->theme.font_size / 16, &design))
+        return design.indicator_size;
+    return owned->config.rem;
+}
+
+static bool bridge_slider_preferred_width(const cui_bridge_app *app,
+                                          const cui_bridge_node_record *node, float *width) {
+    const bridge_slider_owned *owned = app->slider ? app->slider->nodes[node - app->nodes] : NULL;
+    if (!owned || owned->notification)
+        return false;
+    if (owned->config.orientation == CUI_BRIDGE_SLIDER_HORIZONTAL) {
+        if (owned->config.layout != CUI_BRIDGE_SLIDER_FIXED)
+            return false;
+        *width = owned->config.length;
+        return true;
+    }
+    cui_styled_slider_model_options_v1 paint;
+    cui_slider_style_plan_v1 plan;
+    if (!cui_styled_slider_model_options_from_theme_v1(
+            &app->theme, bridge_slider_rem(app, node, owned), CUI_SLIDER_MODEL_VERTICAL, &paint) ||
+        !cui_slider_style_resolve_v1(&paint.style, &plan))
+        return false;
+    *width = plan.cross_extent;
+    return true;
+}
+
 static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     bridge_slider_owned *owned = app->slider ? app->slider->nodes[slot] : NULL;
     if (!owned) {
@@ -673,11 +702,7 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     }
     cui_bridge_node_record *node = &app->nodes[slot];
     const bool vertical = owned->config.orientation == CUI_BRIDGE_SLIDER_VERTICAL;
-    cui_design_metrics design;
-    const float rem =
-        cui_design_measure((cui_design_size)node->size, app->theme.font_size / 16, &design)
-            ? design.indicator_size
-            : owned->config.rem;
+    const float rem = bridge_slider_rem(app, node, owned);
     const float slot_width = owned->notification ? bridge_notification_content_width(app, 0) : 0;
     /* The card has no room for the control at this width. Omission expires
      * receipts at finish and keeps Base's ordinary omitted-gesture behavior. */

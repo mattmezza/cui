@@ -36,6 +36,11 @@ receipt authority. Configure retains the reducer so an active gesture can CANCEL
 against its captured old kind/domain. Never automatically accept CANCEL values
 under a changed domain.
 
+In a [definite retained Row](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane),
+a fixed horizontal SliderModel reserves its configured length. A vertical
+SliderModel reserves its cross-axis width at the current size. Growing siblings
+use the remaining width in the same frame.
+
 Set a shared size with the same retained C setter used by other controls.
 
 ```c

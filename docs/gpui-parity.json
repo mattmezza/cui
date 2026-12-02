@@ -7984,6 +7984,16 @@
           "scope": "Retained C applies a named size to both axes, restores the stored custom rem, preserves controlled values and typed receipt rules, and omits the control when it no longer fits in a Notification slot."
         },
         {
+          "name": "same-frame row layout beside fixed Sliders",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane",
+            "docs/BRIDGE_SLIDER_MODEL.md#values-authoring-and-lifetime"
+          ],
+          "scope": "Definite retained Rows measure ordinary Slider widths, fixed horizontal SliderModel lengths, and vertical SliderModel cross-axis widths. Direct and nested controls preserve document reflow and one keyboard Change during resize."
+        },
+        {
           "name": "shared retained SliderModel part shadows",
           "status": "tested",
           "evidence": [

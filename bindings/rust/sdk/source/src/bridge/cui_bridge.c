@@ -23857,6 +23857,8 @@ static float bridge_row_requested_width(const cui_bridge_node_record *child) {
         return bridge_command_width(child);
     if (child->kind == CUI_BRIDGE_PROGRESS)
         return bridge_progress_requested_width(child);
+    if (child->kind == CUI_BRIDGE_SLIDER && child->visual_width == 0)
+        return CUI_SCALAR_SLIDER_DEFAULT_WIDTH;
     if (child->kind == CUI_BRIDGE_COMBOBOX && child->visual_width == 0)
         return BRIDGE_EDIT_DEFAULT_WIDTH;
     float width = child->visual_width;
@@ -23964,6 +23966,13 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         *width = bridge_progress_requested_width(node);
         return true;
     }
+    if (node->kind == CUI_BRIDGE_SLIDER && node->visual_width >= 0 &&
+        app->notification_slot_width <= 0) {
+        *width = bridge_row_requested_width(node);
+        return true;
+    }
+    if (node->kind == CUI_BRIDGE_SLIDER_MODEL)
+        return bridge_slider_preferred_width(app, node, width);
     if (!bridge_responsive_container(node) || node->visual_width < 0)
         return false;
     if (node->visual_width > 0) {

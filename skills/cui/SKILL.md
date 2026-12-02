@@ -108,6 +108,10 @@ Retained C also supports `cui_bridge_set_design_size` on Accordion and
 Collapsible and `cui_bridge_set_control_cursor_v1` on a Collapsible or direct
 Accordion Item. Size and cursor updates preserve expansion and queue no change.
 See `docs/BRIDGE_COMPONENTS.md#resize-retained-disclosures` for precedence.
+Use box text defaults for built-in Accordion and Collapsible titles.
+An explicit design size still sets the title size. Authored title tokens
+and trigger boxes keep their own metrics. Use a wrapping title token for
+multiline titles. See `docs/DISCLOSURE.md#share-typography-with-the-surrounding-pane`.
 For typed expansion in retained C, probe `CUI_BRIDGE_VALUE_DISCLOSURE_V1`
 and request it when polling the shared V1 queue. The record carries the
 historical owner, previous and final expanded values, and available

@@ -29,6 +29,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "box-scoped default title typography",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_disclosure.c",
+            "tests/unit/test_bridge_disclosure.c",
+            "tests/web/test_browser.py",
+            "docs/DISCLOSURE.md"
+          ],
+          "scope": "Immediate and retained C use the enclosing text defaults for built-in titles. Default rows grow with the resolved line height, keep centered indicators and preserve styled clipping at narrow widths. Named sizes, explicit heading typography and custom boxes retain precedence."
+        },
+        {
           "name": "shared retained C sizing and trigger cursors",
           "status": "tested",
           "evidence": [
@@ -1703,6 +1714,17 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "box-scoped default title typography",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_disclosure.c",
+            "tests/unit/test_bridge_disclosure.c",
+            "tests/web/test_browser.py",
+            "docs/DISCLOSURE.md"
+          ],
+          "scope": "Immediate and retained C use the enclosing text defaults for built-in titles. Default rows grow with the resolved line height, keep centered indicators and preserve styled clipping at narrow widths. Named sizes, explicit heading typography and custom boxes retain precedence."
+        },
         {
           "name": "shared retained C sizing and trigger cursors",
           "status": "tested",

@@ -452,6 +452,13 @@ follow the same scope. Named sizes still set label size and indicators keep
 their dimensions. A text-only Toggle grows to fit a wrapped label.
 [Choice typography](docs/CONTROLS.md#share-typography-across-choice-controls)
 
+Accordion and Collapsible use the containing box's typography for default
+titles in immediate and retained C. A larger line height grows the default
+row and keeps the chevron centered through resizing. Named sizes and
+explicit heading styles keep precedence. The WASM gallery includes the
+inherited typography preview.
+[Disclosure typography](docs/DISCLOSURE.md#share-typography-with-the-surrounding-pane)
+
 C and retained C support nine named weights from Thin to Black. Native face
 selection uses the exact style for layout and raster, and the WASM Theme
 gallery measures and paints with the matching CSS weight. Arbitrary weights,

@@ -164,6 +164,45 @@ def verify_interactive_disclosure_headings(browser, url):
             page.close()
 
 
+def verify_scoped_disclosure_headings(page):
+    title_sample = """name => {
+        const e = cuiGallery.exports, decode = new TextDecoder();
+        let height = 0;
+        for (let i = 0; i < e.gallery_semantic_count(); i++) {
+            if (e.gallery_semantic(i, 0) !== 1) continue;
+            const label = decode.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_semantic_name(i), e.gallery_semantic_length(i)));
+            if (label === name) height = e.gallery_semantic(i, 4);
+        }
+        if (!height) return null;
+        for (let i = 0; i < e.gallery_count(); i++) {
+            if (e.gallery_command(i, 0) !== 2) continue;
+            const label = decode.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_command_text(i), e.gallery_command_length(i)));
+            if (label === name) return {family: e.gallery_command_family(i),
+                weight: e.gallery_command(i, 22), size: e.gallery_command(i, 11), height};
+        }
+        return null;
+    }"""
+    for component, name in (('Accordion', 'Getting started'), ('Collapsible', 'Show details')):
+        page.evaluate('component => location.hash = component', component)
+        page.wait_for_function('component => cuiGallery.renderedComponent === component', arg=component)
+        page.locator('#disabled').uncheck()
+        page.locator('#design-size').select_option('3')
+        row = page.locator(f'#accessible button[aria-label="{name}"]')
+        row.wait_for(state='attached')
+        before = page.wait_for_function(title_sample, arg=name).json_value()
+        expanded = row.get_attribute('aria-expanded')
+        page.locator('#disclosure-mode').select_option('7')
+        styled = page.wait_for_function(
+            f'name => {{const s=({title_sample})(name); return s?.family===2?s:null}}',
+            arg=name).json_value()
+        assert styled['weight'] == 2 and styled['size'] == before['size']
+        assert styled['height'] > before['height']
+        assert row.get_attribute('aria-expanded') == expanded
+        assert 'cui_set_text_defaults_v2' in page.locator('#snippet').text_content()
+
+
 def verify_disclosure_heading_appearance(page):
     name = 'Getting started with workspace access and sharing'
     page.evaluate('location.hash="Accordion"')
@@ -1188,6 +1227,7 @@ def main():
                 verify_disclosure_accessibility(page, 'Accordion')
                 verify_disclosure_accessibility(page, 'Collapsible')
                 verify_disclosure_heading_appearance(page)
+                verify_scoped_disclosure_headings(page)
                 verify_interactive_disclosure_headings(browser, f'http://127.0.0.1:{server.server_port}/cui/')
                 print('Disclosure composition, styling and semantic activation passed.')
                 browser.close()
@@ -2890,6 +2930,7 @@ def main():
             verify_disclosure_accessibility(page, 'Accordion')
             verify_disclosure_accessibility(page, 'Collapsible')
             verify_disclosure_heading_appearance(page)
+            verify_scoped_disclosure_headings(page)
             verify_interactive_disclosure_headings(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             control_change('theme', '0')
             page.evaluate('location.hash="Tag"')

@@ -900,6 +900,9 @@ trigger style records.
 
 #### Style retained headings and dividers
 
+To share a face, weight and line height across default titles, set typography on
+the containing Row or Column. [Inherited disclosure typography](DISCLOSURE.md#share-typography-with-the-surrounding-pane)
+
 Call `cui_bridge_disclosure_set_heading_v1` on an Accordion to set shared
 heading styles. Use the same setter on a direct Item for overrides or on a
 Collapsible for its standalone heading. Each layer can supply typography,

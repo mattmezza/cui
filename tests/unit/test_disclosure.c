@@ -611,6 +611,76 @@ static size_t check_disclosure_title(cui_draw_list list, cui_rect row, cui_typog
     return lines;
 }
 
+static void test_scoped_disclosure_titles(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_text_defaults_v2 defaults = {
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = 8, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+        .font_size = 22,
+        .line_height = 38,
+    };
+    const cui_disclosure_item item = {
+        .id = 11, .label = CUI_STR("Account access and notification preferences")};
+    const cui_disclosure_presentation p = {.width = -1};
+    const cui_disclosure_presentation small = {.width = -1, .design_size = CUI_DESIGN_SM};
+    cui_design_metrics metrics;
+    assert(cui_design_measure(small.design_size, theme.font_size / 16, &metrics));
+    bool expanded = false, open = false, legacy_open = false;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        const float width = pass == 1 ? 160 : 420;
+        assert(cui_begin_frame(ui, 480, 400, .016f));
+        cui_begin_box(ui, 1, (cui_box){.width = width, .gap = 5});
+        assert(cui_set_text_defaults_v2(ui, defaults));
+        assert(!cui_accordion_present(ui, 10, &theme, &item, 1, &expanded,
+                                      (cui_accordion_options){0}, p, NULL, NULL,
+                                      (cui_disclosure_handler){0})
+                    .changed);
+        assert(!cui_collapsible_present(ui, 20, &theme, cui_string("Advanced preferences"), &open,
+                                        (cui_collapsible_options){.disabled = true}, small, NULL,
+                                        NULL, (cui_disclosure_handler){0})
+                    .changed);
+        assert(
+            !cui_collapsible(ui, 30, &theme, cui_string("More"), &legacy_open, false, NULL, NULL));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_rect row = cui_bounds(ui, item.id);
+        const cui_rect standalone = cui_bounds(ui, 20);
+        const cui_rect legacy = cui_bounds(ui, 30);
+        cui_typography_token title = {.size = defaults.font_size, .style = defaults.style};
+        assert(row.w == width && standalone.w == width);
+        assert(row.h == defaults.line_height + 2 * theme.padding);
+        assert(legacy.h == row.h);
+        assert(standalone.h == defaults.line_height + 2 * metrics.padding_y);
+        assert(check_disclosure_title(draw, row, title, theme.text) == 1);
+        assert(check_disclosure_title(draw, legacy, title, theme.text) == 1);
+        title.size = metrics.font_size;
+        assert(check_disclosure_title(draw, standalone, title, theme.muted) == 1);
+        float clip_right = 0, icon_left = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *command = &draw.commands[i];
+            const cui_rect bounds = command->bounds;
+            if (bounds.y < row.y || bounds.y >= row.y + row.h)
+                continue;
+            if (command->type == CUI_DRAW_CLIP_PUSH)
+                clip_right = bounds.x + bounds.w;
+            if (command->type == CUI_DRAW_IMAGE) {
+                assert(fabsf(bounds.y + bounds.h / 2 - row.y - row.h / 2) < .6f);
+                icon_left = bounds.x;
+            }
+        }
+        assert(clip_right > row.x && fabsf(icon_left - clip_right - theme.gap) < .6f);
+        size_t count = 0;
+        const cui_semantic *semantics = cui_semantics(ui, &count);
+        assert(count > 0 && semantics[0].id == item.id &&
+               semantics[0].name.length == item.label.length);
+    }
+    cui_destroy(ui);
+}
+
 static void test_disclosure_inherited_appearance(void) {
     cui_context *ui = cui_create((cui_config){.width = 400, .height = 480});
     const cui_theme theme = cui_theme_light();
@@ -841,6 +911,7 @@ int main(void) {
     test_disclosure_presentation();
     test_joined_disclosure_styles();
     test_disclosure_inherited_appearance();
+    test_scoped_disclosure_titles();
     test_disclosure_title_states();
     test_measured_reveal();
     test_configured_disclosure_springs();

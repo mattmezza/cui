@@ -18,7 +18,7 @@ const source=readFileSync(process.argv[1],'utf8');
 const load = name => import(pathToFileURL(join(process.argv[2], name)).href);
 const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, composedDataTableUsage,
        liveDataTableUsage, pagedDataTableUsage,
-       radioStyledUsage, radioControlledUsage, disclosureHeadingUsage, carouselBasisUsage,
+       radioStyledUsage, radioControlledUsage, disclosureHeadingUsage, disclosureScopedUsage, carouselBasisUsage,
        iconTextDefaultsUsage, colorPickerPopupUsage, sheetUsage} =
     await load('cui_usage.js');
 const {hoverCardUsage, tooltipUsage} = await load('cui_hover_card_usage.js');
@@ -30,8 +30,8 @@ const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage,col
 runInNewContext(pick('stories')+'\n'+pick('snippets')+'\nglobalThis.data={stories,snippets};',context);
 const {stories, snippets} = context.data;
 const inline = {
-    Accordion: [false, true].map(interactive => disclosureHeadingUsage(true, interactive)),
-    Collapsible: [false, true].map(interactive => disclosureHeadingUsage(false, interactive)),
+    Accordion: [disclosureHeadingUsage(true), disclosureHeadingUsage(true, true), disclosureScopedUsage(true, 3)],
+    Collapsible: [disclosureHeadingUsage(false), disclosureHeadingUsage(false, true), disclosureScopedUsage(false, 3)],
     Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, 1), sheetUsage(1, 1, true, 2)],
 };
 const standalone = {

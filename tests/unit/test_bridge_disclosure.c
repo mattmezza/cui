@@ -151,6 +151,18 @@ static void test_heading_appearance(void) {
     cui_bridge_node panel = create(app, first, CUI_BRIDGE_LABEL, "Invite a colleague");
     cui_bridge_node second = create(app, group, CUI_BRIDGE_ITEM, "Notifications");
     cui_bridge_node solo = create(app, root, CUI_BRIDGE_COLLAPSIBLE, "Advanced");
+    cui_bridge_node plain = create(app, root, CUI_BRIDGE_COLLAPSIBLE, "Details");
+    const cui_bridge_text_defaults_v2 scope = {
+        .struct_size = sizeof scope,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+        .font_size = 20,
+        .line_height = 38,
+        .family = 3,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, root, &scope) == CUI_BRIDGE_OK);
     cui_bridge_disclosure_config_v1 card = {
         .struct_size = sizeof card,
         .schema_version = 1,
@@ -242,6 +254,14 @@ static void test_heading_appearance(void) {
     transparent.title_rgba = 0;
     assert(heading_lines(app, second, transparent) == 1);
     assert(heading_lines(app, solo, normal) == 1);
+    const cui_bridge_rect plain_box = bounds(app, plain);
+    assert(plain_box.height == scope.line_height + 2 * app->theme.padding);
+    assert(text_count > 0);
+    const text_sample *last_title = &text_samples[text_count - 1];
+    assert(last_title->bounds.y >= plain_box.y &&
+           last_title->bounds.y + last_title->bounds.h <= plain_box.y + plain_box.height);
+    assert(last_title->style.family == scope.family && last_title->style.weight == scope.weight &&
+           last_title->font_size == scope.font_size);
     cui_bridge_rect first_row = bounds(app, first), second_row = bounds(app, second);
     assert(second_row.y == first_row.y + first_row.height + divider.thickness);
     float seam = second_row.y - 2;

@@ -185,6 +185,28 @@ ${example.split('\n').map(line=>line?'    '+line:line).join('\n')}
 }`;
 }
 
+export function disclosureScopedUsage(accordion,designScale=0){
+ const presentation=`(cui_disclosure_presentation){
+        .width = -1, .design_size = ${sizes[designScale]}${accordion?', .joined = true':''},
+    }`;
+ const submit=accordion?`cui_accordion_present(ui, id, &theme, items, 3, expanded,
+    (cui_accordion_options){.collapsible = true, .bordered = true},
+    ${presentation}, draw_panel, user, (cui_disclosure_handler){0});`
+  :`cui_collapsible_present(ui, id, &theme, label, &open,
+    (cui_collapsible_options){0}, ${presentation},
+    draw_panel, user, (cui_disclosure_handler){0});`;
+ return `/* Use a family ID registered by your text provider. */
+cui_begin_box(ui, 0, (cui_box){.width = -1});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    .line_height = 38,
+});
+${submit}
+cui_end_box(ui);`;
+}
+
 export function disclosureHeadingUsage(accordion,interactive=false){
  const separator=accordion?(`cui_disclosure_separator_style divider = {
     .thickness = 2, .inset_left = 12, .inset_right = 12,

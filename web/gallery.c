@@ -2201,6 +2201,15 @@ static cui_disclosure_presentation disclosure_presentation(void) {
     return result;
 }
 
+static void disclosure_apply_text_defaults(cui_context *ui) {
+    if (disclosure_mode == 7)
+        (void)cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                                       .line_height = 38});
+}
+
 static cui_disclosure_appearance disclosure_heading_style(const cui_theme *theme,
                                                           cui_typography_token titles[3],
                                                           cui_disclosure_separator_style *divider) {
@@ -7710,6 +7719,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                        .custom_cursor = true,
                                                        .cursor = CUI_CURSOR_POINTER};
         }
+        disclosure_apply_text_defaults(ui);
         cui_disclosure_presentation presentation = disclosure_presentation();
         cui_typography_token titles[3];
         cui_disclosure_separator_style divider;
@@ -7758,6 +7768,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                              .border = t.border,
                              .border_width = 1};
         bool animated = disclosure_mode == 1 || disclosure_mode == 2;
+        disclosure_apply_text_defaults(ui);
         cui_disclosure_presentation presentation = disclosure_presentation();
         cui_typography_token titles[3];
         cui_disclosure_separator_style divider;
@@ -10489,7 +10500,7 @@ void gallery_table_appearance(int custom_header, int striped, int merged_cells, 
     table_part_styles = cell_styles != 0;
 }
 void gallery_disclosure_options(int mode, int multiple) {
-    if (mode >= 0 && mode <= 6 && mode != disclosure_mode) {
+    if (mode >= 0 && mode <= 7 && mode != disclosure_mode) {
         disclosure_mode = mode;
         memset(accordion_motion, 0, sizeof(accordion_motion));
         memset(accordion_nested_open, 0, sizeof(accordion_nested_open));

@@ -97,6 +97,42 @@ styles into the bridge while keeping its queued events. Typed language
 builders currently expose their existing disclosure controls.
 [Retained C guide and example](BRIDGE_COMPONENTS.md#style-retained-accordion-and-collapsible-from-c)
 
+### Share typography with the surrounding pane
+
+Set text defaults on an enclosing box for Accordion and Collapsible titles.
+In retained C, use `cui_bridge_set_text_defaults_v2` on their parent Row or
+Column. Built-in titles inherit the face, weight, italic, monospace, tracking
+and line height. For tracking, use a capable text provider. A title inherits
+the surrounding size when its design size is Inherit. An explicit design size
+continues to choose the title size and the indicator and padding dimensions.
+
+```c
+cui_begin_box(ui, pane_id, (cui_box){.width = -1});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = heading_family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    .font_size = 22,
+    .line_height = 34,
+});
+cui_collapsible_present(ui, trigger_id, &theme, cui_string("Advanced settings"),
+    &advanced_open, (cui_collapsible_options){0},
+    (cui_disclosure_presentation){.width = -1}, draw_section, &theme,
+    (cui_disclosure_handler){0});
+cui_end_box(ui);
+```
+
+Use a family ID known to the host. Default rows grow to fit the resolved line
+height and keep the chevron vertically centered. Styled presenters clip
+default titles at bounded widths and keep the full accessible name. Use a
+heading token with `wrap = true` for multiline titles. Explicit heading
+typography and row boxes retain precedence. Title colors keep their component
+states and optional title color overrides. Try **Inherited typography** in
+the gallery to see the effect with the current design size.
+
+[Native font registration](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c) ·
+[Explicit heading styles](#style-headings-and-dividers)
+
 ### Joined groups and trigger styles
 
 Set `.joined = true` on the Accordion presenter to put all triggers and panels

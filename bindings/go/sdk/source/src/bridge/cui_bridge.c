@@ -2257,6 +2257,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->container_layout = NULL;
     free(node->label_layout);
     node->label_layout = NULL;
+    free(node->label_gradient);
+    node->label_gradient = NULL;
     bridge_slider_remove(node->owner, node->own_slot);
     bridge_time_remove(node->owner, node->own_slot);
     bridge_skeleton_remove(node->owner, node->own_slot);
@@ -4694,11 +4696,16 @@ _Static_assert(sizeof(cui_bridge_kbd_style_v1) == 144 &&
                    offsetof(cui_bridge_kbd_style_v1, stops) == 80,
                "Kbd style v1 wire layout");
 
+static void bridge_gradient_stops(const cui_bridge_text_gradient_stop_v1 *wire, size_t count,
+                                  cui_text_gradient_stop *stops) {
+    for (size_t i = 0; i < count; ++i)
+        stops[i] =
+            (cui_text_gradient_stop){wire[i].position, bridge_rgba_color(wire[i].color_rgba)};
+}
+
 static cui_text_paint bridge_kbd_gradient(const cui_bridge_kbd_style_v1 *style,
                                           cui_text_gradient_stop stops[8]) {
-    for (size_t i = 0; i < style->stop_count; ++i)
-        stops[i] = (cui_text_gradient_stop){style->stops[i].position,
-                                            bridge_rgba_color(style->stops[i].color_rgba)};
+    bridge_gradient_stops(style->stops, style->stop_count, stops);
     return (cui_text_paint){.kind = CUI_TEXT_PAINT_LINEAR,
                             .x0 = style->x0,
                             .y0 = style->y0,
@@ -12188,6 +12195,61 @@ cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
     *node->label_layout = *layout;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_text_gradient_v1) == 96 &&
+                   offsetof(cui_bridge_text_gradient_v1, stops) == 32,
+               "retained text gradient V1 ABI");
+_Static_assert((int)CUI_BRIDGE_TEXT_GRADIENT_BLOCK_V1 == (int)CUI_TEXT_ANCHOR_BLOCK &&
+                   (int)CUI_BRIDGE_TEXT_GRADIENT_LINE_V1 == (int)CUI_TEXT_ANCHOR_LINE,
+               "retained text gradient anchor wire values");
+
+static cui_text_paint bridge_text_gradient(const cui_bridge_text_gradient_v1 *gradient,
+                                           cui_text_gradient_stop stops[8]) {
+    bridge_gradient_stops(gradient->stops, gradient->stop_count, stops);
+    return (cui_text_paint){.kind = CUI_TEXT_PAINT_LINEAR,
+                            .x0 = gradient->x0,
+                            .y0 = gradient->y0,
+                            .x1 = gradient->x1,
+                            .y1 = gradient->y1,
+                            .anchor = (cui_text_paint_anchor)gradient->anchor,
+                            .stops = stops,
+                            .stop_count = gradient->stop_count};
+}
+
+cui_bridge_status
+cui_bridge_label_set_text_gradient_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                      const cui_bridge_text_gradient_v1 *gradient) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_LABEL)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!gradient) {
+        if (node->label_gradient) {
+            free(node->label_gradient);
+            node->label_gradient = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    if (gradient->struct_size != sizeof *gradient ||
+        gradient->schema_version != CUI_BRIDGE_TEXT_GRADIENT_V1 ||
+        gradient->anchor > CUI_BRIDGE_TEXT_GRADIENT_LINE_V1 || gradient->stop_count < 2 ||
+        gradient->stop_count > 8)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_text_gradient_stop stops[8];
+    if (!cui_text_paint_valid(bridge_text_gradient(gradient, stops), false))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->label_gradient) {
+        node->label_gradient = malloc(sizeof *gradient);
+        if (!node->label_gradient)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->label_gradient = *gradient;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -22802,27 +22864,25 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         /* Items are rendered by their owning composite. */
     } else if (node->kind == CUI_BRIDGE_LABEL) {
         const cui_bridge_label_layout_v1 *layout = node->label_layout;
+        const bool clip = layout && (layout->flags & CUI_BRIDGE_LABEL_CLIP_V1);
         const cui_str text = cui_string(node->text);
         cui_begin_box(app->ui, node->id,
-                      (cui_box){.width = layout ? layout->width : 0,
-                                .clip = layout && (layout->flags & CUI_BRIDGE_LABEL_CLIP_V1)});
-        if (layout) {
+                      (cui_box){.width = layout ? layout->width : 0, .clip = clip});
+        if (layout || node->label_gradient) {
             const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
             const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
-            const cui_color color =
-                (type.fields & CUI_TEXT_DEFAULT_COLOR) ? type.color : app->theme.text;
-            const bool wrap = !(layout->flags & CUI_BRIDGE_LABEL_NO_WRAP_V1);
-            const cui_text_align align = (cui_text_align)layout->alignment;
-            const bool exact_width =
-                layout->width > 0 || (layout->flags & CUI_BRIDGE_LABEL_CLIP_V1);
-            const bool ok = exact_width
-                                ? cui_core_text_paragraph_at_parent_width(app->ui, text, size,
-                                                                          color, type.line_height,
-                                                                          type.style, wrap, align)
-                                : cui_text_paragraph_colored_aligned(app->ui, text, size, color,
-                                                                     type.line_height, type.style,
-                                                                     wrap, NULL, 0, align);
-            if (!ok)
+            const bool wrap = !layout || !(layout->flags & CUI_BRIDGE_LABEL_NO_WRAP_V1);
+            const cui_text_align align =
+                layout ? (cui_text_align)layout->alignment : CUI_TEXT_ALIGN_LEFT;
+            const bool exact_width = layout && (layout->width > 0 || clip);
+            cui_text_gradient_stop stops[8];
+            cui_text_paint paint = {
+                .color = (type.fields & CUI_TEXT_DEFAULT_COLOR) ? type.color : app->theme.text,
+            };
+            if (node->label_gradient)
+                paint = bridge_text_gradient(node->label_gradient, stops);
+            if (!cui_core_text_paragraph_painted(app->ui, text, size, type.line_height, type.style,
+                                                 wrap, align, paint, exact_width))
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
         } else
             cui_label(app->ui, &app->theme, text);

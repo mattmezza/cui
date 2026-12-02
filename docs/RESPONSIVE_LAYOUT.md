@@ -241,8 +241,9 @@ fallbacks still apply. The viewport controls the retained root's size,
 and components control their own slot roots.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
-shows Projects and Account navigation beside an editable page. Build and run
-either layout from the repository root.
+shows Projects and Account navigation beside an editable page with a
+[gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient).
+Build and run either layout from the repository root.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON

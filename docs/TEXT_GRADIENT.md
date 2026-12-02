@@ -27,6 +27,12 @@ A retained draw-list snapshot must deep-copy both. `cui_typography_text_painted`
 provides the same operation using a typography token. A zero-initialized solid
 paint uses `paint.color` through the existing solid paragraph path.
 
+In retained C, copy an inline gradient into a Label with
+`cui_bridge_label_set_text_gradient_v1`. Choose block or line anchoring.
+With a configured Label width and wrap policy, changing the paint preserves
+the submitted geometry. The bridge owns the stop record until it is replaced,
+reset or removed with the Label. [Retained workspace heading](LABEL.md#paint-a-retained-heading-with-a-gradient)
+
 ## Coordinates and interpolation
 
 Input endpoints are finite normalized coordinates in [0, 1], and must differ.
@@ -72,9 +78,10 @@ paint kind, and implement the documented sampling or reject the list. Ignoring
 paint and drawing a solid substitute is unsupported.
 
 Gradient paragraphs currently do not combine with byte color spans. Prepaint
-writers reject gradient commands explicitly. There are no radial gradients,
-textures, animated stop ownership, automatic selection colors or binding APIs in
-this change. Selection highlighting remains a separate draw operation.
+writers reject gradient commands explicitly. Paint uses linear interpolation
+along one axis, and selection highlighting remains a separate draw operation.
+Retained Label gradients are available from C. The high-level language
+builders expose ordinary Label text.
 
 ## Validation and integration
 

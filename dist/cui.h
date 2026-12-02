@@ -1813,9 +1813,10 @@ static inline float cui_core_scroll_x_alignment(float width, float content, cui_
 
 #include <math.h>
 
-/* Constrain a paragraph to the extent of its enclosing width-bearing box. */
-bool cui_core_text_paragraph_at_parent_width(cui_context *, cui_str, float, cui_color, float,
-                                             cui_text_style, bool wrap, cui_text_align);
+/* use_parent_width constrains the paragraph to its width-bearing box. */
+bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
+                                     bool wrap, cui_text_align, cui_text_paint,
+                                     bool use_parent_width);
 
 static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
     if (p.kind == CUI_TEXT_PAINT_SOLID)
@@ -13023,21 +13024,14 @@ bool cui_text_paragraph_colored_aligned(cui_context *ui, cui_str text, float siz
     return cui_core_paragraph_colored(ui, text, size, color, line_height, style, wrap, colors,
                                       count, alignment, true, false);
 }
-bool cui_core_text_paragraph_at_parent_width(cui_context *ui, cui_str text, float size,
-                                             cui_color color, float line_height,
-                                             cui_text_style style, bool wrap,
-                                             cui_text_align alignment) {
-    return cui_core_paragraph_colored(ui, text, size, color, line_height, style, wrap, NULL, 0,
-                                      alignment, true, true);
-}
-bool cui_text_paragraph_painted(cui_context *ui, cui_str text, float size, float line_height,
-                                cui_text_style style, bool wrap, cui_text_align alignment,
-                                cui_text_paint paint) {
+bool cui_core_text_paragraph_painted(cui_context *ui, cui_str text, float size, float line_height,
+                                     cui_text_style style, bool wrap, cui_text_align alignment,
+                                     cui_text_paint paint, bool use_parent_width) {
     if (!cui_text_paint_valid(paint, false) || !ui || !cui_core_active(ui))
         return false;
     if (paint.kind == CUI_TEXT_PAINT_SOLID)
-        return cui_text_paragraph_colored_aligned(ui, text, size, paint.color, line_height, style,
-                                                  wrap, NULL, 0, alignment);
+        return cui_core_paragraph_colored(ui, text, size, paint.color, line_height, style, wrap,
+                                          NULL, 0, alignment, true, use_parent_width);
     size_t prior_bytes = ui->string_used;
     size_t padding =
         (_Alignof(cui_text_gradient_stop) - ui->string_used % _Alignof(cui_text_gradient_stop)) %
@@ -13057,13 +13051,20 @@ bool cui_text_paragraph_painted(cui_context *ui, cui_str text, float size, float
     ui->string_used += padding + bytes;
     paint.stops = copy;
     size_t first = ui->text_source_count;
-    bool ok = cui_text_paragraph_colored_aligned(ui, text, size, (cui_color){255, 255, 255, 255},
-                                                 line_height, style, wrap, NULL, 0, alignment);
+    bool ok =
+        cui_core_paragraph_colored(ui, text, size, (cui_color){255, 255, 255, 255}, line_height,
+                                   style, wrap, NULL, 0, alignment, true, use_parent_width);
     for (size_t i = first; i < ui->text_source_count; ++i)
         ui->text_sources[i].paint = paint;
     if (!ok && first == ui->text_source_count)
         ui->string_used = prior_bytes;
     return ok;
+}
+bool cui_text_paragraph_painted(cui_context *ui, cui_str text, float size, float line_height,
+                                cui_text_style style, bool wrap, cui_text_align alignment,
+                                cui_text_paint paint) {
+    return cui_core_text_paragraph_painted(ui, text, size, line_height, style, wrap, alignment,
+                                           paint, false);
 }
 void cui_text_ex(cui_context *ui, cui_str t, float size, cui_color c, float line_height,
                  cui_text_style style) {

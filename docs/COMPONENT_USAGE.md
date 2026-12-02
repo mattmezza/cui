@@ -404,9 +404,9 @@ API: `cui_kbd`, `cui_kbd_format`, `cui_kbd_ex`, `cui_kbd_format_stroke`, `cui_kb
 
 **Interaction:** Optional semantic control association; presentation has no action callback.
 
-**Usage:** Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes and retained C Label inherit scoped typography. Use cui_bridge_set_text_defaults_v2 on a retained Row or Column, and cui_bridge_register_font_face_v1 to load SDL faces. Label and Icon can share size and solid color. Native C and retained SDL apps can opt into missing-glyph placeholders with bidi text. Use cui_bridge_label_configure_layout_v1 for retained C wrapping and per-line alignment, with optional clipping on growing or fixed widths.
+**Usage:** Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes and retained C Label inherit scoped typography. Use cui_bridge_set_text_defaults_v2 on a retained Row or Column, and cui_bridge_register_font_face_v1 to load SDL faces. Label and Icon can share size and solid color. Native C and retained SDL apps can opt into missing-glyph placeholders with bidi text. Use cui_bridge_label_configure_layout_v1 for retained C wrapping and per-line alignment, with optional clipping on growing or fixed widths. Use cui_bridge_label_set_text_gradient_v1 for copied linear glyph paint with a block or per-line anchor on supporting renderers.
 
-API: `cui_label`, `cui_label_source`, `cui_label_prepare`, `cui_set_text_defaults_v2`, `cui_bridge_set_text_defaults_v2`, `cui_bridge_register_font_face_v1`, `cui_bridge_label_configure_layout_v1`. [Public header](../include/cui/cui_components.h) · [Retained C header](../include/cui/cui_bridge.h) · [Label guide](LABEL.md) · [Typography](TYPOGRAPHY.md)
+API: `cui_label`, `cui_label_source`, `cui_label_prepare`, `cui_set_text_defaults_v2`, `cui_bridge_set_text_defaults_v2`, `cui_bridge_register_font_face_v1`, `cui_bridge_label_configure_layout_v1`, `cui_bridge_label_set_text_gradient_v1`. [Public header](../include/cui/cui_components.h) · [Retained C header](../include/cui/cui_bridge.h) · [Label guide](LABEL.md) · [Typography](TYPOGRAPHY.md)
 
 ## Marker
 

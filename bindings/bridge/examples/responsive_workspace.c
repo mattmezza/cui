@@ -87,7 +87,19 @@ int main(int argc, char **argv) {
     workspace work = {.app = app};
     work.projects = create(app, nav, CUI_BRIDGE_BUTTON, "projects", "Projects");
     work.account = create(app, nav, CUI_BRIDGE_BUTTON, "account", "Account");
-    work.heading = create(app, main, CUI_BRIDGE_LABEL, "heading", "Projects");
+    cui_bridge_node title = create(app, main, CUI_BRIDGE_COLUMN, "title", NULL);
+    check(cui_bridge_set_visual_size(app, title, -1, 0));
+    const cui_bridge_text_defaults_v2 title_type = {
+        .struct_size = sizeof title_type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+        .font_size = 26,
+        .line_height = 34,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+    };
+    check(cui_bridge_set_text_defaults_v2(app, title, &title_type));
+    work.heading = create(app, title, CUI_BRIDGE_LABEL, "heading", "Projects");
     const cui_bridge_label_layout_v1 heading_layout = {
         .struct_size = sizeof heading_layout,
         .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
@@ -95,6 +107,15 @@ int main(int argc, char **argv) {
         .width = -1,
     };
     check(cui_bridge_label_configure_layout_v1(app, work.heading, &heading_layout));
+    const cui_bridge_text_gradient_v1 heading_gradient = {
+        .struct_size = sizeof heading_gradient,
+        .schema_version = CUI_BRIDGE_TEXT_GRADIENT_V1,
+        .anchor = CUI_BRIDGE_TEXT_GRADIENT_LINE_V1,
+        .stop_count = 2,
+        .x1 = 1,
+        .stops = {{0, 0x2457c5ff}, {1, 0x9a2d9bff}},
+    };
+    check(cui_bridge_label_set_text_gradient_v1(app, work.heading, &heading_gradient));
     cui_bridge_node notes = create(app, main, CUI_BRIDGE_TEXTAREA, "notes",
                                   "Keep your notes here. Resize the window and continue editing "
                                   "in the same field as the navigation moves above the page.");

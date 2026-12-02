@@ -4,6 +4,7 @@
 #include "cui/cui_software.h"
 #include <assert.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
 #include <SDL3/SDL.h>
@@ -972,6 +973,66 @@ static void test_nested_boolean_backgrounds(cui_bridge_kind kind) {
 }
 
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
+static cui_bridge_node mount_gradient_heading(cui_bridge_app *app, cui_bridge_node root,
+                                              const char *text) {
+    cui_bridge_node heading = add_node(app, root, CUI_BRIDGE_LABEL, "heading");
+    assert(cui_bridge_set_text(app, heading, text) == CUI_BRIDGE_OK);
+    const cui_bridge_text_gradient_v1 gradient = {
+        .struct_size = sizeof gradient,
+        .schema_version = CUI_BRIDGE_TEXT_GRADIENT_V1,
+        .anchor = CUI_BRIDGE_TEXT_GRADIENT_LINE_V1,
+        .stop_count = 2,
+        .x1 = 1,
+        .stops = {{0, 0xff0000ff}, {1, 0x0000ffff}},
+    };
+    assert(cui_bridge_label_set_text_gradient_v1(app, heading, &gradient) == CUI_BRIDGE_OK);
+    return heading;
+}
+
+static void test_gradient_heading_pixels(const char *path) {
+    cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_NONE, NULL);
+    cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+        .font_size = 64,
+        .color_rgba = 0xddddddff,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, root, &typography) == CUI_BRIDGE_OK);
+    const cui_bridge_node heading = mount_gradient_heading(app, root, "M");
+    cui_font *font = cui_font_open(path);
+    assert(font);
+    cui_software *renderer = cui_software_create(WIDTH, HEIGHT, font);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options options = {.size = sizeof options, .support = support.draw};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    assert(cui_software_render_v2(renderer, &list, (cui_color){0, 0, 0, 255}, NULL) == CUI_OK);
+    const unsigned char *pixels = cui_software_pixels(renderer, NULL, NULL);
+    size_t red = 0, blue = 0;
+    for (size_t i = 0; i < WIDTH * HEIGHT * 4; i += 4) {
+        red += pixels[i] > pixels[i + 2] + 20;
+        blue += pixels[i + 2] > pixels[i] + 20;
+    }
+    assert(red > 20 && blue > 20);
+    assert(cui_bridge_label_set_text_gradient_v1(app, heading, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    assert(cui_software_render_v2(renderer, &list, (cui_color){0, 0, 0, 255}, NULL) == CUI_OK);
+    pixels = cui_software_pixels(renderer, NULL, NULL);
+    bool solid_ink = false;
+    for (size_t i = 0; i < WIDTH * HEIGHT * 4; i += 4) {
+        assert(abs((int)pixels[i] - pixels[i + 2]) < 20);
+        solid_ink |= pixels[i] > 20;
+    }
+    assert(solid_ink);
+    expect_empty(app);
+    cui_software_destroy(renderer);
+    cui_font_close(font);
+    cui_bridge_destroy(app);
+}
+
 static void test_sdl(const char *font) {
     cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_SDL, font);
     cui_bridge_node button = mount_button(app, "Save changes");
@@ -1013,6 +1074,8 @@ static void test_sdl(const char *font) {
 
     app = create(CUI_BRIDGE_BACKEND_SDL, font);
     cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    mount_gradient_heading(app, root, "Workspace alerts");
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     cui_bridge_node control = add_node(app, root, CUI_BRIDGE_SWITCH, "Alerts");
     assert(cui_bridge_switch_set_background_v1(app, control, CUI_BRIDGE_SWITCH_BACKGROUND_TRACK_V1,
                                                CUI_STATE_BACKGROUND_SELECTED,
@@ -1060,8 +1123,10 @@ int main(int argc, char **argv) {
         test_nested_boolean_backgrounds(CUI_BRIDGE_CHECKBOX);
     }
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
-    else
+    else {
+        test_gradient_heading_pixels(argv[1]);
         test_sdl(argv[1]);
+    }
 #else
     (void)argv;
 #endif

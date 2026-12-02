@@ -468,7 +468,7 @@ static cui_draw_list_v2 bridge_draw_step(cui_bridge_app *app) {
 }
 
 static size_t label_rows(cui_draw_list_v2 list, cui_bridge_rect label, float alignment,
-                         bool clipped) {
+                         bool clipped, const cui_bridge_text_gradient_v1 *gradient) {
     size_t rows = 0;
     bool saw_clip = false;
     for (size_t i = 0; i < list.count; ++i) {
@@ -494,7 +494,36 @@ static size_t label_rows(cui_draw_list_v2 list, cui_bridge_rect label, float ali
                     expected);
         assert(fabsf(box.x - expected) < .01f);
         assert(box.h == 24 && text->font_size == 18 && text->text_style.family == 2 &&
-               text->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD && text->color.r == 0x19);
+               text->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+        if (gradient) {
+            const cui_text_paint paint = text->text_paint;
+            cui_rect anchor = {label.x, label.y, label.width, label.height};
+            if (gradient->anchor == CUI_BRIDGE_TEXT_GRADIENT_LINE_V1) {
+                /* The blank line is part of layout. The glyph origin is
+                 * centered within the line box by the scoped line height. */
+                anchor = (cui_rect){box.x, label.y + (rows + (paragraph.data[0] == 'G')) * 24,
+                                    box.w, 24};
+            }
+            assert(paint.kind == CUI_TEXT_PAINT_LINEAR &&
+                   paint.stop_count == gradient->stop_count && !text->text_color_count);
+            if (paint.x0 != anchor.x || paint.y0 != anchor.y || paint.x1 != anchor.x + anchor.w ||
+                paint.y1 != anchor.y + anchor.h)
+                fprintf(
+                    stderr,
+                    "anchor %u: paint %.2f,%.2f to %.2f,%.2f, expected %.2f,%.2f to %.2f,%.2f\n",
+                    gradient->anchor, paint.x0, paint.y0, paint.x1, paint.y1, anchor.x, anchor.y,
+                    anchor.x + anchor.w, anchor.y + anchor.h);
+            assert(paint.x0 == anchor.x && paint.y0 == anchor.y &&
+                   paint.x1 == anchor.x + anchor.w && paint.y1 == anchor.y + anchor.h);
+            for (size_t stop = 0; stop < gradient->stop_count; ++stop) {
+                const cui_color color = bridge_rgba_color(gradient->stops[stop].color_rgba);
+                assert(
+                    paint.stops[stop].position == gradient->stops[stop].position &&
+                    paint.stops[stop].color.r == color.r && paint.stops[stop].color.g == color.g &&
+                    paint.stops[stop].color.b == color.b && paint.stops[stop].color.a == color.a);
+            }
+        } else
+            assert(text->text_paint.kind == CUI_TEXT_PAINT_SOLID && text->color.r == 0x19);
         assert(!clipped || saw_clip);
         ++rows;
     }
@@ -554,24 +583,26 @@ static void test_label_layout(void) {
     cui_draw_list_v2 list = bridge_draw_step(app);
     const cui_bridge_rect wide = bounds(app, label);
     const float next_y = bounds(app, next).y;
-    assert(wide.x == 24 && wide.width == 268 && label_rows(list, wide, .5f, false) == 2);
+    assert(wide.x == 24 && wide.width == 268 && label_rows(list, wide, .5f, false, NULL) == 2);
 
     app->width = 342;
     list = bridge_draw_step(app);
     const cui_bridge_rect narrow = bounds(app, label);
-    assert(narrow.width == 110 && label_rows(list, narrow, .5f, false) > 2);
+    assert(narrow.width == 110 && label_rows(list, narrow, .5f, false, NULL) > 2);
     assert(bounds(app, next).y == next_y + narrow.height - wide.height);
 
     app->width = 500;
     list = bridge_draw_step(app);
-    assert(label_rows(list, bounds(app, label), .5f, false) == 2 && bounds(app, next).y == next_y);
+    assert(label_rows(list, bounds(app, label), .5f, false, NULL) == 2 &&
+           bounds(app, next).y == next_y);
 
     layout.alignment = CUI_BRIDGE_LABEL_ALIGN_LEFT_V1;
     layout.flags = CUI_BRIDGE_LABEL_CLIP_V1;
     assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
     app->width = 342;
     list = bridge_draw_step(app);
-    assert(bounds(app, label).width == 110 && label_rows(list, bounds(app, label), 0, true) > 2);
+    assert(bounds(app, label).width == 110 &&
+           label_rows(list, bounds(app, label), 0, true, NULL) > 2);
 
     app->width = 500;
     layout.width = 48;
@@ -580,7 +611,7 @@ static void test_label_layout(void) {
     assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
     list = bridge_draw_step(app);
     const cui_bridge_rect fixed = bounds(app, label);
-    assert(fixed.width == 48 && label_rows(list, fixed, 1, true) == 2);
+    assert(fixed.width == 48 && label_rows(list, fixed, 1, true, NULL) == 2);
 
     layout.width = 0;
     assert(cui_bridge_label_configure_layout_v1(app, label, &layout) ==
@@ -590,13 +621,75 @@ static void test_label_layout(void) {
     list = bridge_draw_step(app);
     const cui_bridge_rect fit = bounds(app, label);
     assert(fit.width > fixed.width && fit.width < wide.width &&
-           label_rows(list, fit, 1, false) == 2);
+           label_rows(list, fit, 1, false, NULL) == 2);
 
     assert(cui_bridge_label_configure_layout_v1(app, label, NULL) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     const cui_bridge_rect reset = bounds(app, label);
     assert(reset.x == original.x && reset.y == original.y && reset.width == original.width &&
            reset.height == original.height);
+
+    cui_bridge_text_gradient_v1 gradient = {
+        .struct_size = sizeof gradient,
+        .schema_version = CUI_BRIDGE_TEXT_GRADIENT_V1,
+        .anchor = CUI_BRIDGE_TEXT_GRADIENT_BLOCK_V1,
+        .x1 = 1,
+        .y1 = 1,
+        .stop_count = 3,
+        .stops = {{0, 0xf33e7bff}, {.4f, 0x9f73cd80}, {1, 0x2563ebff}},
+    };
+    const cui_bridge_text_gradient_v1 original_paint = gradient;
+    assert(cui_bridge_label_set_text_gradient_v1(app, next, &gradient) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, &gradient) == CUI_BRIDGE_OK);
+    gradient.stop_count = 9;
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, &gradient) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    gradient = original_paint;
+    gradient.stops[1].position = NAN;
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, &gradient) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    gradient.stops[1].position = 1;
+    gradient.stops[2].position = .5f;
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, &gradient) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    gradient = original_paint;
+    gradient.x1 = gradient.y1 = 0;
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, &gradient) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    gradient = original_paint;
+    gradient.anchor = 2;
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, &gradient) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    list = bridge_draw_step(app);
+    assert(label_rows(list, bounds(app, label), 0, false, &original_paint) == 2);
+
+    layout.width = -1;
+    layout.alignment = CUI_BRIDGE_LABEL_ALIGN_CENTER_V1;
+    layout.flags = CUI_BRIDGE_LABEL_CLIP_V1;
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    assert(label_rows(list, bounds(app, label), .5f, true, &original_paint) == 2);
+    app->width = 342;
+    list = bridge_draw_step(app);
+    assert(bounds(app, label).width == narrow.width &&
+           bounds(app, next).y == next_y + narrow.height - wide.height &&
+           label_rows(list, bounds(app, label), .5f, true, &original_paint) > 2);
+
+    gradient = original_paint;
+    gradient.anchor = CUI_BRIDGE_TEXT_GRADIENT_LINE_V1;
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, &gradient) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    assert(label_rows(list, bounds(app, label), .5f, true, &gradient) > 2);
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, NULL) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    assert(bounds(app, label).width == narrow.width &&
+           label_rows(list, bounds(app, label), .5f, true, NULL) > 2);
+
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, &gradient) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_label_set_text_gradient_v1(app, label, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    const cui_bridge_node replacement = add(app, row, CUI_BRIDGE_LABEL, "new-title");
+    assert(replacement.slot == label.slot && !app->nodes[replacement.slot].label_gradient);
     cui_bridge_event event;
     assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
     cui_bridge_destroy(app);

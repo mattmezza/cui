@@ -4,9 +4,10 @@
 #include "cui/cui.h"
 #include <math.h>
 
-/* Constrain a paragraph to the extent of its enclosing width-bearing box. */
-bool cui_core_text_paragraph_at_parent_width(cui_context *, cui_str, float, cui_color, float,
-                                             cui_text_style, bool wrap, cui_text_align);
+/* use_parent_width constrains the paragraph to its width-bearing box. */
+bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
+                                     bool wrap, cui_text_align, cui_text_paint,
+                                     bool use_parent_width);
 
 static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
     if (p.kind == CUI_TEXT_PAINT_SOLID)

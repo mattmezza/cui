@@ -3112,7 +3112,8 @@ enum {
 typedef struct {
     float position;
     uint32_t color_rgba;
-} cui_bridge_kbd_stop_v1;
+} cui_bridge_text_gradient_stop_v1;
+typedef cui_bridge_text_gradient_stop_v1 cui_bridge_kbd_stop_v1;
 typedef struct {
     uint32_t struct_size, schema_version, fields, reserved;
     uint32_t background_rgba, border_rgba, text_rgba, weight;
@@ -4387,6 +4388,27 @@ typedef struct {
  * Call between steps on the owner thread. Errors preserve the old layout. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_label_configure_layout_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_label_layout_v1 *);
+enum {
+    CUI_BRIDGE_TEXT_GRADIENT_V1 = 1,
+    CUI_BRIDGE_TEXT_GRADIENT_BLOCK_V1 = 0,
+    CUI_BRIDGE_TEXT_GRADIENT_LINE_V1 = 1
+};
+typedef struct {
+    uint32_t struct_size, schema_version, anchor, stop_count;
+    float x0, y0, x1, y1;
+    cui_bridge_text_gradient_stop_v1 stops[8];
+} cui_bridge_text_gradient_v1;
+/* Paint a retained Label's glyphs with a linear gradient. Endpoints must
+ * differ and lie in [0,1]. Supply two to eight nondecreasing stops in
+ * [0,1], with colors in 0xRRGGBBAA. Anchor to the whole text block or
+ * restart at each aligned visual line. The gradient takes precedence over
+ * the solid color. It uses the label's layout and inherited typography.
+ * With no layout option it uses a fitting, left-aligned wrapping paragraph.
+ * Requires a renderer that supports linear text paint. The bridge copies
+ * the record. NULL restores solid paint. Call on the owner thread between
+ * steps. Failed calls preserve the old paint. Changes emit no events. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_label_set_text_gradient_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_text_gradient_v1 *);
 #define CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1 32u
 typedef struct {
     cui_bridge_node pane;

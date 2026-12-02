@@ -133,6 +133,35 @@ Call on the owner thread between steps. Pass `NULL` to restore the default
 text layout. Labels remain passive. The high-level language builders expose
 the ordinary Label. [Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
 
+## Paint a retained heading with a gradient
+
+Pass a copied gradient to `cui_bridge_label_set_text_gradient_v1`. This
+example paints each visual line from blue to purple.
+
+```c
+const cui_bridge_text_gradient_v1 gradient = {
+    .struct_size = sizeof gradient,
+    .schema_version = CUI_BRIDGE_TEXT_GRADIENT_V1,
+    .anchor = CUI_BRIDGE_TEXT_GRADIENT_LINE_V1,
+    .stop_count = 2,
+    .x1 = 1,
+    .stops = {{0, 0x2457c5ff}, {1, 0x9a2d9bff}},
+};
+cui_bridge_status status = cui_bridge_label_set_text_gradient_v1(app, heading, &gradient);
+```
+
+`CUI_BRIDGE_TEXT_GRADIENT_BLOCK_V1` shares a single color field across all
+the heading's lines, including blank lines. Use `.y1 = 1` with `.x1 = 0`
+for a top-to-bottom gradient. Paint uses the selected Label width, wrapping,
+clipping and alignment along with the inherited typography. A plain Label
+with a gradient uses a fitting, left-aligned wrapping paragraph. Pass
+`NULL` to return to solid text. The setting emits no events.
+
+The copied paint record uses 96 bytes per configured Label. The native
+SDL renderer supports the effect. If you step the retained app and render
+its draw list yourself, use a [renderer that supports linear text paint](TEXT_GRADIENT.md#renderer-support).
+[Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
+
 ## Pinned Unicode provenance
 
 Generated tables in `src/components/cui_label.c` derive from official Unicode 17:

@@ -720,6 +720,10 @@ For an aligned, wrapping retained C Label use
 widths can use `CUI_BRIDGE_LABEL_CLIP_V1`. The nearest typography scope still
 applies. Pass `NULL` to reset. See `docs/LABEL.md` and
 `bindings/bridge/examples/responsive_workspace.c`.
+Use `cui_bridge_label_set_text_gradient_v1` for a retained C Label's linear
+glyph paint on supporting renderers such as SDL. Supply two to eight copied
+RGBA stops on a normalized axis. Choose a text-block or per-line anchor.
+Pass `NULL` to restore the solid foreground.
 
 Input, Textarea and Editor default to Ctrl/Command+A, Ctrl/Alt+Left/Right word
 movement, Home/End and Shift selection. Immediate C can consume a targeted key

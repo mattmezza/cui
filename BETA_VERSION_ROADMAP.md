@@ -327,6 +327,11 @@ Retained C Labels can opt into per-line alignment, current-width wrapping and
 clipping. Headless tests verify wrapping and sibling height changes in the
 first frame after a resize, plus fixed-width clipping of unwrapped text.
 [Retained Label layout](docs/LABEL.md#align-a-retained-label-at-its-allocated-width)
+The retained workspace heading uses a copied linear glyph gradient.
+Headless C verifies block and per-line anchoring at the resolved width,
+including clipped text. The software Draw V2 fixture checks both colors within
+one glyph and a return to solid ink. SDL exercises both draw-list versions.
+[Retained Label gradient](docs/LABEL.md#paint-a-retained-heading-with-a-gradient)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

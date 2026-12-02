@@ -8,8 +8,8 @@
 cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *,
                                                   cui_text_view_layout_options,
                                                   cui_text_view_measure_fn);
-/* Refine glyph positions within finished runs before aligning table cells. */
-typedef void (*cui_text_view_project_glyphs_fn)(void *, cui_str, cui_text_view_glyph *, size_t);
+/* Refine glyph positions and return the compacted count before aligning table cells. */
+typedef size_t (*cui_text_view_project_glyphs_fn)(void *, cui_str, cui_text_view_glyph *, size_t);
 cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *,
                                                    cui_text_view_layout_options,
                                                    cui_text_view_measure_fn, void *,

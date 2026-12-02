@@ -233,6 +233,75 @@ static void tracked_paragraph_width(cui_font *font) {
     }
     cui_destroy(ui);
 }
+static void text_view_ligature(cui_context *ui, cui_text_view_state *view, const cui_theme *theme) {
+    const cui_str text = cui_string("office");
+    const cui_text_line_source source = {text, 0, text.length};
+    cui_text_geometry geometry = {0};
+    assert(cui_get_text_geometry_line(ui, source, 24, (cui_text_style){0}, &geometry) ==
+           CUI_TEXT_LAYOUT_OK);
+    cui_text_selection_rect rects[8];
+    size_t count = 0;
+    assert(geometry.ops->selection(geometry.session, 0, text.length, rects, 8, &count) ==
+           CUI_TEXT_LAYOUT_OK);
+    cui_release_text_geometry(&geometry);
+    size_t index = 0;
+    while (index < count && rects[index].byte_end - rects[index].byte_start <= 1)
+        ++index;
+    if (index == count)
+        return; /* Some supplied test fonts omit Latin ligatures. */
+
+    const size_t start = rects[index].byte_start, end = rects[index].byte_end;
+    assert(cui_text_view_set_text(view, text) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_select(view, start, start + 1));
+    cui_text_view_options options = cui_text_view_default();
+    const float widths[] = {168, 4};
+    cui_text_view_glyph *glyphs = view->workspace.glyphs;
+    for (size_t frame = 0; frame < 2; ++frame) {
+        options.width = widths[frame];
+        assert(cui_begin_frame(ui, 200, 260, 0));
+        cui_begin_box(ui, 1, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui,
+                                       (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE,
+                                                              .font_size = 24}));
+        assert(cui_text_view(ui, 2, theme, view, options));
+        cui_end_box(ui);
+        cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        if (frame == 1) {
+            assert(view->selecting && view->glyph_count == text.length);
+            assert(glyphs[start].bounds.y < glyphs[end - 1].bounds.y);
+            assert(view->selection_y >= glyphs[end - 1].bounds.y &&
+                   view->selection_y < glyphs[end - 1].bounds.y + glyphs[end - 1].bounds.h);
+            continue;
+        }
+        assert(view->glyph_count == count);
+        const cui_text_view_glyph *ligature = &glyphs[index];
+        assert(ligature->text.begin == start && ligature->text.end == end);
+        const cui_rect b = ligature->bounds;
+        assert(fabsf(b.x - rects[index].bounds.x) < .05f &&
+               fabsf(b.w - rects[index].bounds.w) < .05f);
+        assert(cui_text_view_hit(view, b.x + b.w * .25f, b.y + 2) == start);
+        assert(cui_text_view_hit(view, b.x + b.w * .75f, b.y + 2) == end);
+        const cui_str selected = cui_text_view_selected_text(view);
+        assert(selected.length == 1 && selected.data[0] == text.data[start]);
+        bool selected_cluster = false;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command *cmd = &list.commands[i];
+            if (cmd->type == CUI_DRAW_RECT &&
+                !memcmp(&cmd->color, &theme->selection, sizeof(theme->selection))) {
+                assert(fabsf(cmd->bounds.x - view->viewport.x - b.x) < .05f);
+                assert(fabsf(cmd->bounds.w - b.w) < .05f);
+                selected_cluster = true;
+            }
+        }
+        assert(selected_cluster);
+        assert(cui_queue_event(ui,
+                               (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                           .pointer_button = CUI_POINTER_PRIMARY,
+                                           .x = view->viewport.x + b.x + b.w * .75f,
+                                           .y = view->viewport.y + b.y + 2}));
+    }
+}
 static void tracked_text_view(cui_font *font, cui_software *renderer) {
     const uint32_t capabilities = cui_font_text_capabilities();
     if (!(capabilities & CUI_TEXT_CAP_LETTER_SPACING))
@@ -316,6 +385,7 @@ static void tracked_text_view(cui_font *font, cui_software *renderer) {
         assert(text_commands >= 3 && selection == 1 && glyph == view.glyph_count);
         assert(cui_software_render(renderer, &list, (cui_color){0, 0, 0, 255}));
     }
+    text_view_ligature(ui, &view, &theme);
     cui_destroy(ui);
 }
 static void tracked_tabs(cui_font *font, cui_software *renderer) {

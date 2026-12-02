@@ -243,8 +243,9 @@ typedef struct {
 } cui_text_view_layout_options;
 cui_text_view_error cui_text_view_layout(cui_text_view_state *, cui_text_view_layout_options,
                                          cui_text_view_measure_fn, void *);
-/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. Inline
- * objects use their slot edges. Coordinates are relative to the document. */
+/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. The
+ * styled presenter may combine several graphemes into one shaped hit cell.
+ * Inline objects use their slot edges. Coordinates are relative to the document. */
 size_t cui_text_view_hit(const cui_text_view_state *, float x, float y);
 typedef struct {
     cui_color foreground, muted, link, selection, code_background, border, mark, table_background;
@@ -337,8 +338,8 @@ bool cui_text_view_with_link_events(cui_context *, cui_id, const cui_theme *, cu
 cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *,
                                                   cui_text_view_layout_options,
                                                   cui_text_view_measure_fn);
-/* Refine glyph positions within finished runs before aligning table cells. */
-typedef void (*cui_text_view_project_glyphs_fn)(void *, cui_str, cui_text_view_glyph *, size_t);
+/* Refine glyph positions and return the compacted count before aligning table cells. */
+typedef size_t (*cui_text_view_project_glyphs_fn)(void *, cui_str, cui_text_view_glyph *, size_t);
 cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *,
                                                    cui_text_view_layout_options,
                                                    cui_text_view_measure_fn, void *,
@@ -4350,8 +4351,9 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
         }
     }
     if (project && first_glyph < s->glyph_count)
-        project(user, cui_text_view_rendered_text(s), s->workspace.glyphs + first_glyph,
-                s->glyph_count - first_glyph);
+        s->glyph_count =
+            first_glyph + project(user, cui_text_view_rendered_text(s),
+                                  s->workspace.glyphs + first_glyph, s->glyph_count - first_glyph);
     if (b->kind == CUI_TEXT_VIEW_TABLE_CELL && b->alignment != CUI_TEXT_VIEW_ALIGN_LEFT) {
         for (size_t first = first_glyph; first < s->glyph_count;) {
             size_t last = first + 1;
@@ -5364,8 +5366,8 @@ cui_text_view_error cui_text_view_selection_copy(const cui_text_view_selection *
 cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *,
                                                   cui_text_view_layout_options,
                                                   cui_text_view_measure_fn);
-/* Refine glyph positions within finished runs before aligning table cells. */
-typedef void (*cui_text_view_project_glyphs_fn)(void *, cui_str, cui_text_view_glyph *, size_t);
+/* Refine glyph positions and return the compacted count before aligning table cells. */
+typedef size_t (*cui_text_view_project_glyphs_fn)(void *, cui_str, cui_text_view_glyph *, size_t);
 cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *,
                                                    cui_text_view_layout_options,
                                                    cui_text_view_measure_fn, void *,
@@ -5588,6 +5590,7 @@ typedef struct {
 typedef struct {
     cui_context *ui;
     cui_text_style face;
+    bool combine_clusters;
 } cui_text_view_measurement;
 
 static cui_text_style cui_text_view_text_style(cui_text_style face, unsigned flags) {
@@ -5620,10 +5623,51 @@ static cui_str cui_text_view_slice(cui_str s, cui_text_view_range r) {
     return r.begin <= r.end && r.end <= s.length ? (cui_str){s.data + r.begin, r.end - r.begin}
                                                  : (cui_str){0};
 }
-/* Keep TextView's logical grapheme cells. Use exact visual positions when the
- * shaper provides one ordered rectangle per cell in the laid-out text run. */
-static void cui_text_view_project_run(const cui_text_view_measurement *measure, cui_str text,
-                                      cui_text_view_glyph *glyphs, size_t count) {
+/* When two boundary grids differ, end a hit cell only at a boundary of
+ * both. This keeps both a ligature and an extended grapheme intact. */
+static size_t cui_text_view_combine_cells(cui_text_view_glyph *glyphs,
+                                           const cui_text_selection_rect *rects, size_t count) {
+    const size_t start = glyphs[0].text.begin;
+    const float origin = glyphs[0].bounds.x;
+    size_t written = 0, glyph = 0, rect = 0;
+    while (rect < count) {
+        const float left = rects[rect].bounds.x;
+        cui_text_view_glyph cell = glyphs[glyph];
+        while (glyphs[glyph].text.end - start != rects[rect].byte_end) {
+            if (glyphs[glyph].text.end - start < rects[rect].byte_end)
+                ++glyph;
+            else
+                ++rect;
+        }
+        const cui_rect right = rects[rect].bounds;
+        cell.text.end = glyphs[glyph++].text.end;
+        cell.bounds.x = origin + left;
+        cell.bounds.w = fmaxf(0, right.x + right.w - left);
+        glyphs[written++] = cell;
+        ++rect;
+    }
+    return written;
+}
+
+static bool cui_text_view_forward_cluster(cui_text_geometry geometry,
+                                           const cui_text_selection_rect *rect) {
+    if (rect->bounds.w == 0)
+        return true;
+    cui_text_caret carets[2];
+    size_t count = 0;
+    if (geometry.ops->carets(geometry.session, rect->byte_start, carets, 2, &count) !=
+            CUI_TEXT_LAYOUT_OK ||
+        count > 2)
+        return false;
+    for (size_t i = 0; i < count; ++i)
+        if (carets[i].run_index == rect->run_index &&
+            carets[i].affinity == CUI_TEXT_DOWNSTREAM && carets[i].byte_offset == rect->byte_start)
+            return fabsf(carets[i].x - rect->bounds.x) <= .05f;
+    return false;
+}
+
+static size_t cui_text_view_project_run(const cui_text_view_measurement *measure, cui_str text,
+                                        cui_text_view_glyph *glyphs, size_t count) {
     const size_t start = glyphs[0].text.begin;
     const cui_str run =
         cui_text_view_slice(text, (cui_text_view_range){start, glyphs[count - 1].text.end});
@@ -5634,39 +5678,50 @@ static void cui_text_view_project_run(const cui_text_view_measurement *measure, 
     const cui_text_style face = cui_text_view_text_style(measure->face, glyphs[0].flags);
     if (cui_get_text_geometry_line(measure->ui, (cui_text_line_source){run, 0, run.length},
                                     glyphs[0].font_size, face, &geometry) != CUI_TEXT_LAYOUT_OK)
-        return;
+        return count;
 
-    cui_text_selection_rect local[32];
-    cui_text_selection_rect *rects =
-        count <= sizeof local / sizeof local[0] ? local : malloc(count * sizeof(*rects));
-    size_t written = 0;
-    bool maps = rects && fabsf(geometry.width - reserved) < .05f &&
-                geometry.ops->selection(geometry.session, 0, run.length, rects, count, &written) ==
+    cui_text_selection_rect local[32], *rects = local;
+    size_t needed = 0, written = 0;
+    bool maps = fabsf(geometry.width - reserved) < .05f &&
+                geometry.ops->selection(geometry.session, 0, run.length, NULL, 0, &needed) ==
                     CUI_TEXT_LAYOUT_OK &&
-                written == count;
+                needed > 0 && needed <= run.length &&
+                (measure->combine_clusters || needed == count);
+    if (maps && needed > sizeof local / sizeof local[0])
+        rects = malloc(needed * sizeof(*rects));
+    maps = maps && rects &&
+           geometry.ops->selection(geometry.session, 0, run.length, rects, needed, &written) ==
+               CUI_TEXT_LAYOUT_OK &&
+           written == needed;
     float edge = 0;
-    for (size_t i = 0; maps && i < count; ++i) {
-        const cui_rect bounds = rects[i].bounds;
-        maps = rects[i].byte_start == glyphs[i].text.begin - start &&
-               rects[i].byte_end == glyphs[i].text.end - start && isfinite(bounds.x) &&
-               isfinite(bounds.w) && fabsf(bounds.x - edge) < .05f && bounds.w >= 0;
-        edge = bounds.x + bounds.w;
+    size_t byte = 0;
+    for (size_t i = 0; maps && i < written; ++i) {
+        const cui_text_selection_rect *rect = &rects[i];
+        maps = rect->byte_start == byte && rect->byte_end > byte && rect->byte_end <= run.length &&
+               isfinite(rect->bounds.x) && isfinite(rect->bounds.w) &&
+               fabsf(rect->bounds.x - edge) < .05f && rect->bounds.w >= 0 &&
+               (measure->combine_clusters || rect->byte_end == glyphs[i].text.end - start);
+        /* Descending byte ranges already fail above. Check direction too for
+         * a run that contributes only one cluster, such as a lone RTL ligature. */
+        if (maps && (!i || rect->run_index != rects[i - 1].run_index))
+            maps = cui_text_view_forward_cluster(geometry, rect);
+        edge = rect->bounds.x + rect->bounds.w;
+        byte = rect->byte_end;
     }
-    if (maps && fabsf(edge - geometry.width) < .05f)
-        for (size_t i = 0; i < count; ++i) {
-            glyphs[i].bounds.x = origin + rects[i].bounds.x;
-            glyphs[i].bounds.w = rects[i].bounds.w;
-        }
+    if (maps && byte == run.length && fabsf(edge - geometry.width) < .05f)
+        count = cui_text_view_combine_cells(glyphs, rects, written);
     if (rects != local)
         free(rects);
     cui_release_text_geometry(&geometry);
+    return count;
 }
 
-static void cui_text_view_project_glyphs(void *user, cui_str text, cui_text_view_glyph *glyphs,
-                                         size_t count) {
+static size_t cui_text_view_project_glyphs(void *user, cui_str text, cui_text_view_glyph *glyphs,
+                                           size_t count) {
+    size_t written = 0;
     for (size_t i = 0; i < count;) {
         if (glyphs[i].flags & CUI_TEXT_VIEW_INLINE_IMAGE) {
-            ++i;
+            glyphs[written++] = glyphs[i++];
             continue;
         }
         size_t end = i + 1;
@@ -5674,9 +5729,13 @@ static void cui_text_view_project_glyphs(void *user, cui_str text, cui_text_view
                glyphs[end].line_top == glyphs[i].line_top &&
                glyphs[end].text.begin == glyphs[end - 1].text.end)
             ++end;
-        cui_text_view_project_run(user, text, glyphs + i, end - i);
+        const size_t run = cui_text_view_project_run(user, text, glyphs + i, end - i);
+        if (written != i)
+            memmove(glyphs + written, glyphs + i, run * sizeof(*glyphs));
+        written += run;
         i = end;
     }
+    return written;
 }
 
 static float cui_text_view_table_offset(const cui_text_view_state *s, float y,
@@ -5890,17 +5949,30 @@ static void cui_text_view_project_pointer(cui_text_view_state *s, cui_text_view_
     const float ay = s->viewport.y + s->selection_y - s->scroll.y;
     cui_text_view_project_document_drag(s, mode, scrollable, ax, ay, x, y);
 }
-static void cui_text_view_rebase_drag(cui_text_view_state *s, size_t index,
-                                      cui_text_view_glyph previous) {
-    /* The same document emits glyphs in source order at every width. */
-    if (index >= s->glyph_count)
+static void cui_text_view_rebase_drag(cui_text_view_state *s, cui_text_view_glyph previous) {
+    if (previous.text.begin >= previous.text.end)
         return;
-    const cui_text_view_glyph *g = &s->workspace.glyphs[index];
-    const cui_rect a = previous.bounds, b = g->bounds;
-    if (previous.text.begin != g->text.begin || previous.text.end != g->text.end ||
-        (a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h))
+    const cui_rect a = previous.bounds;
+    float x = a.w > 0 ? fminf(1, fmaxf(0, (s->selection_x - a.x) / a.w)) : 0;
+    const size_t byte = x > .5f ? previous.text.end - 1 : previous.text.begin;
+    size_t first = 0, end = s->glyph_count;
+    while (first < end) {
+        const size_t middle = first + (end - first) / 2;
+        if (s->workspace.glyphs[middle].text.end <= byte)
+            first = middle + 1;
+        else
+            end = middle;
+    }
+    if (first == s->glyph_count || s->workspace.glyphs[first].text.begin > byte)
         return;
-    const float x = a.w > 0 ? fminf(1, fmaxf(0, (s->selection_x - a.x) / a.w)) : 0;
+    const cui_text_view_glyph *g = &s->workspace.glyphs[first];
+    const cui_rect b = g->bounds;
+    const bool same_range =
+        previous.text.begin == g->text.begin && previous.text.end == g->text.end;
+    if (same_range && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h)
+        return;
+    if (!same_range)
+        x = x > .5f ? 1 : 0;
     const float y = a.h > 0 ? (s->selection_y - a.y) / a.h : .5f;
     s->selection_x = b.x + b.w * x;
     s->selection_y = b.y + b.h * (y >= 0 && y < 1 ? y : .5f);
@@ -6620,7 +6692,8 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
             cui_text_default_line_height(ui, defaults, style.font_size, face, style.line_height);
     }
     const cui_text_view_presentation presentation = {style, face};
-    cui_text_view_measurement measurement = {ui, face};
+    cui_text_view_measurement measurement = {
+        .ui = ui, .face = face, .combine_clusters = !o.highlighter && !o.stream_fade};
     const float allocated = o.width < 0 ? cui_core_definite_column_inner_width(ui) : 0;
     float width = o.width > 0         ? o.width
                   : allocated > 0     ? allocated
@@ -6698,14 +6771,16 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
     const cui_text_view_glyph previous_drag_glyph =
         drag_glyph != SIZE_MAX ? s->workspace.glyphs[drag_glyph] : (cui_text_view_glyph){0};
     const cui_text_view_project_glyphs_fn project =
-        face.letter_spacing != 0 ? cui_text_view_project_glyphs : NULL;
+        cui_has_text_geometry_line(ui) && (measurement.combine_clusters || face.letter_spacing != 0)
+            ? cui_text_view_project_glyphs
+            : NULL;
     if (cui_text_view_layout_validated(s, layout, cui_text_view_core_measure, &measurement,
                                        project) != CUI_TEXT_VIEW_OK) {
         s->glyph_count = 0;
         cui_end_focus_scope(ui);
         return false;
     }
-    cui_text_view_rebase_drag(s, drag_glyph, previous_drag_glyph);
+    cui_text_view_rebase_drag(s, previous_drag_glyph);
     if (!o.scrollable) {
         viewport = s->height;
         s->scroll.y = 0;

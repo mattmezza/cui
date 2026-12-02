@@ -2218,8 +2218,9 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
         }
     }
     if (project && first_glyph < s->glyph_count)
-        project(user, cui_text_view_rendered_text(s), s->workspace.glyphs + first_glyph,
-                s->glyph_count - first_glyph);
+        s->glyph_count =
+            first_glyph + project(user, cui_text_view_rendered_text(s),
+                                  s->workspace.glyphs + first_glyph, s->glyph_count - first_glyph);
     if (b->kind == CUI_TEXT_VIEW_TABLE_CELL && b->alignment != CUI_TEXT_VIEW_ALIGN_LEFT) {
         for (size_t first = first_glyph; first < s->glyph_count;) {
             size_t last = first + 1;

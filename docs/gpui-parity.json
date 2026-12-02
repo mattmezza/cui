@@ -13894,7 +13894,7 @@
             "tests/unit/test_text_view.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Base and Styled C keep Unicode 17 graphemes intact within one formatting span. Headless tests cover combining accents, regional-indicator flags and joined emoji at narrow widths, double-click selection and copying a whole emoji, and Shift+Arrow in both directions. Full ligature and bidirectional selection geometry remain open."
+          "scope": "Base and Styled C keep Unicode 17 graphemes intact within one formatting span. Headless tests cover combining accents, regional-indicator flags and joined emoji at narrow widths, double-click selection and copying a whole emoji, and Shift+Arrow in both directions. Full bidirectional selection geometry remains open."
         },
         {
           "name": "native scoped letter spacing with shaped grapheme geometry",
@@ -13903,7 +13903,16 @@
             "tests/unit/test_contextual_wrap_source.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. The software renderer test verifies positive and negative spacing, reflow, shaped positions of ordered grapheme clusters, selection paint and hit testing with a real font. The current browser provider does not expose letter spacing. Shaping across foreground paint splits and complete ligature and bidirectional hit geometry remain open."
+          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. The software renderer test verifies positive and negative spacing, reflow, shaped positions of ordered grapheme clusters, selection paint and hit testing with a real font. The current browser provider does not expose letter spacing. Shaping across foreground paint splits and bidirectional hit geometry remain open."
+        },
+        {
+          "name": "left-to-right ligature hit testing and selection",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_contextual_wrap_source.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Native styled TextView uses a single hit cell for a shaped left-to-right ligature when the geometry matches the laid-out run. Headless tests with real font geometry cover matching advance, both pointer edges, whole-cell highlight for a partial selection, exact selected bytes and reflow that splits an active drag anchor across lines. Custom syntax highlighting and streaming fades preserve separate grapheme cells. Bidirectional selection geometry remains open."
         },
         {
           "name": "pointer selection against the displayed layout during reflow",

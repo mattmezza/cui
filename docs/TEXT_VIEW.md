@@ -77,13 +77,10 @@ if (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING) {
 
 The value is in logical pixels between eligible shaped clusters. Zero restores
 natural spacing. The current width and spacing determine the visual lines
-together. TextView uses the provider's hit and selection positions when the
-rendered clusters match the document's graphemes in order. Ligatures that
-combine several graphemes and bidirectional runs keep the logical grapheme
-geometry for now. Foreground effects that split a paint run can still affect
-shaping at the split. Native SDL with a tracking-capable font provider
-supports this scope. The WASM gallery currently supports size, line height and
-face. In retained C, use `CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING` with
+together. Styled TextView uses the provider's left-to-right cluster geometry for
+pointer selection, including with zero letter spacing. Native SDL with a
+tracking-capable font provider supports this scope. The WASM gallery currently
+supports size, line height and face. In retained C, use `CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING` with
 `cui_bridge_set_text_defaults_v2` on the containing Row or Column.
 
 ### Fill a retained reading pane
@@ -125,8 +122,14 @@ Wrapping and pointer hit testing keep Unicode 17 extended grapheme clusters
 intact within a formatting span. Combining accents, flags and joined emoji fit
 on one row, even when one cluster is wider than the pane. A double-click selects
 the word under the pointer or the whole grapheme for a standalone symbol.
-Left and Right step by grapheme, including with Shift. Explicit range APIs
-continue to use rendered UTF-8 byte offsets.
+For a left-to-right span with matching shaped geometry, a ligature uses one
+hit cell across its full advance. Selecting part of its byte range highlights
+the whole cell. Copy still returns the exact selected text, and Left and Right
+still step by grapheme, including with Shift. When a resize splits a ligature
+during a drag, the anchor follows the nearer edge into the new layout.
+Bidirectional runs, custom syntax highlighting and streaming fades keep
+grapheme hit cells when the shaped geometry would combine them. Explicit
+range APIs continue to use rendered UTF-8 byte offsets.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard
@@ -174,7 +177,7 @@ face remains the renderer fallback. No Content rich-text parser existed to reuse
 Remaining frozen-source gaps are tracked explicitly: complete CommonMark/HTML5
 and complete nested-list/quote structure, MDX/plugins/YAML front matter, image
 error UI, complete shared-window selection identity, touch selection menus
-and handles, font-shaped ligature geometry and bidirectional selection, inherited
+and handles, full bidirectional selection, inherited
 parent foreground palettes, fully configurable table/action refinements,
 automatic enclosing-list reveal, background
 syntax styles, cached/asynchronous parsing and layout. Default wrap tables use

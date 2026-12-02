@@ -242,8 +242,9 @@ typedef struct {
 } cui_text_view_layout_options;
 cui_text_view_error cui_text_view_layout(cui_text_view_state *, cui_text_view_layout_options,
                                          cui_text_view_measure_fn, void *);
-/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. Inline
- * objects use their slot edges. Coordinates are relative to the document. */
+/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. The
+ * styled presenter may combine several graphemes into one shaped hit cell.
+ * Inline objects use their slot edges. Coordinates are relative to the document. */
 size_t cui_text_view_hit(const cui_text_view_state *, float x, float y);
 typedef struct {
     cui_color foreground, muted, link, selection, code_background, border, mark, table_background;

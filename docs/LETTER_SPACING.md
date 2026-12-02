@@ -47,18 +47,23 @@ The capability does not guarantee that a particular font covers the text.
 | Canvas gallery provider | Unavailable |
 | Sokol / SDL_GPU adapters | Rejected during preflight |
 
-The native bridge host configures the capability, but its foreign style
-representation still needs a separate additive tracking API. Other native hosts
-must opt in through the configuration above. Manual glyph callbacks receive
-already positioned glyph coverage; do not add spacing again.
+The native bridge host configures the capability. Retained C sets the spacing
+with `cui_bridge_set_text_defaults_v2` and
+`CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING`. Other native hosts opt in through the
+configuration above. Manual glyph callbacks receive positioned glyph coverage.
+[Retained C typography](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 
 Unsupported geometry returns `CUI_TEXT_LAYOUT_UNAVAILABLE`; measurement returns
 zero, boolean submission/drawing returns false, and void text helpers submit
 nothing. Prefer boolean paragraph/contextual APIs when failure matters. Invalid
 values return the existing invalid/failure result. No provider silently counts
 UTF-8 bytes, draws individual characters or substitutes solid default text.
-Canvas `letterSpacing` is deliberately not used: it has not been verified to
-match this shaping-cluster policy and the native caret/ligature contract.
+The gallery leaves this capability disabled. Its headless Chromium probe
+measured an extra 5 px on a single Latin glyph with `letterSpacing = "5px"`,
+while the Arabic sample kept its original width. The default `TextMetrics`
+interface exposes whole-run measurements. CUI needs cluster positions as
+well as the same trailing-edge rule in both layout and paint.
+[HTML canvas text metrics](https://html.spec.whatwg.org/multipage/canvas.html#textmetrics)
 
 ## Shaping and negative values
 

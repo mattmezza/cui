@@ -440,27 +440,21 @@ static double cui_chart_plot_right(const cui_chart_options *o, double left) {
                ? o->width
                : (o->width > 36 ? o->width - 12 : left);
 }
-static double cui_chart_plot_bottom(const cui_chart_options *o) {
+cui_chart_band_layout cui_chart_band_layout_internal(const cui_chart_options *o,
+                                                     float category_inset) {
+    const double category = o->hide_x_axis ? 0 : 20 + category_inset;
     if (o->kind == CUI_CHART_CANDLESTICK)
-        return o->height - (o->hide_x_axis ? 0 : 20);
+        return (cui_chart_band_layout){10, o->height - category};
     if (o->kind == CUI_CHART_BAR) {
         if (o->bar_alignment == CUI_CHART_BAR_LEFT || o->bar_alignment == CUI_CHART_BAR_RIGHT)
-            return o->height - (o->show_y_axis && !o->y_axis_inside ? 32 : 0);
+            return (cui_chart_band_layout){0, o->height -
+                                                  (o->show_y_axis && !o->y_axis_inside ? 32 : 0)};
+        const double value_end = o->show_bar_values ? 12 : 10;
         if (o->bar_alignment == CUI_CHART_BAR_TOP)
-            return o->height - (o->show_bar_values ? 12 : 10);
-        return o->height - (o->hide_x_axis ? 0 : 20);
+            return (cui_chart_band_layout){category, o->height - value_end};
+        return (cui_chart_band_layout){value_end, o->height - category};
     }
-    return o->height - 20;
-}
-static double cui_chart_plot_top(const cui_chart_options *o) {
-    if (o->kind == CUI_CHART_BAR) {
-        if (o->bar_alignment == CUI_CHART_BAR_LEFT || o->bar_alignment == CUI_CHART_BAR_RIGHT)
-            return 0;
-        if (o->bar_alignment == CUI_CHART_BAR_TOP)
-            return o->hide_x_axis ? 0 : 20;
-        return o->show_bar_values ? 12 : 10;
-    }
-    return 12;
+    return (cui_chart_band_layout){12, o->height - 20};
 }
 static double cui_chart_x_at(const cui_chart_options *o, size_t i, double left, double right) {
     size_t n = cui_chart_point_slots(o);
@@ -528,9 +522,11 @@ bool cui_chart_value_domain(const cui_chart_options *o, double *minimum, double 
     return isfinite(*minimum) && isfinite(*maximum) && *minimum < *maximum;
 }
 static cui_plot_result cui_chart_bar_bounds_domain(const cui_chart_options *o, size_t index,
-                                                   double lo, double hi, cui_plot_rect *output) {
+                                                   double lo, double hi, cui_plot_rect *output,
+                                                   float category_inset) {
     double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
-    double top = cui_chart_plot_top(o), bottom = cui_chart_plot_bottom(o);
+    const cui_chart_band_layout bounds = cui_chart_band_layout_internal(o, category_inset);
+    const double top = bounds.top, bottom = bounds.bottom;
     if (right <= left || bottom <= top)
         return CUI_PLOT_EMPTY;
     bool horizontal =
@@ -576,7 +572,8 @@ static cui_plot_result cui_chart_bar_bounds_domain(const cui_chart_options *o, s
     *output = r;
     return CUI_PLOT_OK;
 }
-cui_plot_result cui_chart_bar_bounds(const cui_chart_options *o, size_t index, cui_plot_rect *out) {
+cui_plot_result cui_chart_bar_bounds_internal(const cui_chart_options *o, size_t index,
+                                              cui_plot_rect *out, float category_inset) {
     if (!cui_chart_layout_valid(o) || !out || o->kind != CUI_CHART_BAR || !o->data || !o->count ||
         o->count > CUI_CHART_MAX_ITEMS || index >= o->count ||
         o->bar_alignment < CUI_CHART_BAR_BOTTOM || o->bar_alignment > CUI_CHART_BAR_RIGHT ||
@@ -597,7 +594,10 @@ cui_plot_result cui_chart_bar_bounds(const cui_chart_options *o, size_t index, c
     double lo, hi;
     if (!cui_chart_value_domain(o, &lo, &hi))
         return CUI_PLOT_INVALID;
-    return cui_chart_bar_bounds_domain(o, index, lo, hi, out);
+    return cui_chart_bar_bounds_domain(o, index, lo, hi, out, category_inset);
+}
+cui_plot_result cui_chart_bar_bounds(const cui_chart_options *o, size_t index, cui_plot_rect *out) {
+    return cui_chart_bar_bounds_internal(o, index, out, 0);
 }
 cui_plot_result cui_chart_bar_band_center(const cui_chart_options *o, size_t index, float *center) {
     if (!cui_chart_layout_valid(o) || !center || o->kind != CUI_CHART_BAR || !o->data ||
@@ -622,9 +622,9 @@ cui_plot_result cui_chart_bar_band_center(const cui_chart_options *o, size_t ind
     bool horizontal =
         o->bar_alignment == CUI_CHART_BAR_LEFT || o->bar_alignment == CUI_CHART_BAR_RIGHT;
     double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
-    double top = cui_chart_plot_top(o), bottom = cui_chart_plot_bottom(o);
-    double start = horizontal ? top : left;
-    double extent = horizontal ? bottom - top : right - left;
+    const cui_chart_band_layout bounds = cui_chart_band_layout_internal(o, 0);
+    double start = horizontal ? bounds.top : left;
+    double extent = horizontal ? bounds.bottom - bounds.top : right - left;
     if (extent <= 0)
         return CUI_PLOT_EMPTY;
     size_t slots = o->point_count ? o->point_count : o->count;
@@ -644,8 +644,9 @@ cui_plot_result cui_chart_bar_band_center(const cui_chart_options *o, size_t ind
     *center = (float)result;
     return CUI_PLOT_OK;
 }
-cui_plot_result cui_chart_candle_bounds(const cui_chart_options *o, size_t index,
-                                        cui_chart_candle_geometry *out) {
+cui_plot_result cui_chart_candle_bounds_internal(const cui_chart_options *o, size_t index,
+                                                 cui_chart_candle_geometry *out,
+                                                 float category_inset) {
     if (!cui_chart_layout_valid(o) || !out || o->kind != CUI_CHART_CANDLESTICK || !o->data ||
         !o->count || o->count > CUI_CHART_MAX_ITEMS || index >= o->count || !o->width ||
         !o->height || o->width > 4096 || o->height > 4096 ||
@@ -670,7 +671,8 @@ cui_plot_result cui_chart_candle_bounds(const cui_chart_options *o, size_t index
     if (!isfinite(lo) || !isfinite(hi) || lo >= hi)
         return CUI_PLOT_OVERFLOW;
     double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
-    double top = 10, bottom = cui_chart_plot_bottom(o);
+    const cui_chart_band_layout bounds = cui_chart_band_layout_internal(o, category_inset);
+    const double top = bounds.top, bottom = bounds.bottom;
     if (right <= left || bottom <= top)
         return CUI_PLOT_EMPTY;
     size_t slots = o->point_count ? o->point_count : o->count;
@@ -692,6 +694,10 @@ cui_plot_result cui_chart_candle_bounds(const cui_chart_options *o, size_t index
                                         .bullish = d->close > d->open};
     *out = result;
     return CUI_PLOT_OK;
+}
+cui_plot_result cui_chart_candle_bounds(const cui_chart_options *o, size_t index,
+                                        cui_chart_candle_geometry *out) {
+    return cui_chart_candle_bounds_internal(o, index, out, 0);
 }
 static double cui_chart_series_value(const cui_chart_options *o, size_t series, size_t point) {
     return series ? o->extra_series[series - 1].values[point] : o->data[point].value;
@@ -947,10 +953,9 @@ static void cui_chart_cartesian(cui_chart_state *s, const cui_chart_options *o,
                                              ? cui_chart_point_layout_internal(o, category_inset)
                                              : (cui_chart_point_layout){0};
     const double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
-    const double top = point_chart                        ? point.top
-                       : o->kind == CUI_CHART_CANDLESTICK ? 10
-                                                          : cui_chart_plot_top(o);
-    const double bottom = point_chart ? point.bottom : cui_chart_plot_bottom(o);
+    const cui_chart_band_layout band = cui_chart_band_layout_internal(o, category_inset);
+    const double top = point_chart ? point.top : band.top;
+    const double bottom = point_chart ? point.bottom : band.bottom;
     if (right <= left || bottom <= top)
         return;
     const double grid_top = point_chart ? 0 : top;
@@ -1041,11 +1046,11 @@ static void cui_chart_cartesian(cui_chart_state *s, const cui_chart_options *o,
             y = bottom;
         if (o->kind == CUI_CHART_BAR) {
             cui_plot_rect bounds;
-            if (cui_chart_bar_bounds_domain(o, i, lo, hi, &bounds) == CUI_PLOT_OK)
+            if (cui_chart_bar_bounds_domain(o, i, lo, hi, &bounds, category_inset) == CUI_PLOT_OK)
                 cui_chart_draw_bar(s, o, i, bounds, c);
         } else if (o->kind == CUI_CHART_CANDLESTICK) {
             cui_chart_candle_geometry candle;
-            if (cui_chart_candle_bounds(o, i, &candle) != CUI_PLOT_OK)
+            if (cui_chart_candle_bounds_internal(o, i, &candle, category_inset) != CUI_PLOT_OK)
                 continue;
             c = candle.bullish ? (o->bullish.a ? o->bullish : c) : (o->bearish.a ? o->bearish : c);
             cui_chart_line(s, o, candle.wick.x_min, candle.wick.y_min, candle.wick.x_max,
@@ -1936,10 +1941,11 @@ cui_chart_hit cui_chart_hit_test_internal(const cui_chart_options *o, float x, f
     } else {
         double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
         bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
-        double top = o->kind == CUI_CHART_CANDLESTICK || point_chart ? 0 : cui_chart_plot_top(o);
+        const cui_chart_band_layout band = cui_chart_band_layout_internal(o, category_inset);
+        double top = o->kind == CUI_CHART_CANDLESTICK || point_chart ? 0 : band.top;
         double bottom = point_chart
                             ? cui_chart_point_layout_internal(o, category_inset).category_baseline
-                            : cui_chart_plot_bottom(o);
+                            : band.bottom;
         if (x < left || x > right || y < top || y > bottom || right <= left)
             return hit;
         size_t n = point_chart      ? cui_chart_point_slots(o)

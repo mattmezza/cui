@@ -10,8 +10,18 @@ typedef struct {
     double top, bottom, category_baseline;
 } cui_chart_point_layout;
 
+typedef struct {
+    double top, bottom;
+} cui_chart_band_layout;
+
 cui_chart_point_layout cui_chart_point_layout_internal(const cui_chart_options *,
                                                        float category_inset);
+cui_chart_band_layout cui_chart_band_layout_internal(const cui_chart_options *,
+                                                     float category_inset);
+cui_plot_result cui_chart_bar_bounds_internal(const cui_chart_options *, size_t index,
+                                              cui_plot_rect *, float category_inset);
+cui_plot_result cui_chart_candle_bounds_internal(const cui_chart_options *, size_t index,
+                                                 cui_chart_candle_geometry *, float category_inset);
 cui_plot_result cui_chart_render_internal(cui_chart_state *, const cui_chart_options *,
                                           float category_inset);
 uint64_t cui_chart_frame_key_internal(const cui_chart_options *, const cui_chart_state *,

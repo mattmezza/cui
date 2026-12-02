@@ -249,15 +249,20 @@ call it under the same typography scope. For a scaled bitmap, automatic
 gutter measurement translates logical label widths into raster pixels.
 A measured outside value-axis gutter uses at most half the raster width.
 Measured Horizontal Bar side gutters can use up to three quarters combined.
-Explicit side gutters keep their configured sizes. Line and Area reserve a
-category lane using the scoped line height and scale it to the bitmap.
-The data, guides and hover share the resized plot, and retained pointer
-activation uses the geometry from the last presented frame. Hiding the
-category captions restores the nominal lane. If the chart is too short
-to fit the larger lane while keeping at least a quarter of its height for
-data, the nominal plot keeps its space and oversized captions are omitted.
-Bar and Candlestick keep their existing vertical margins. Try **Larger
-labels** in the gallery to see scoped type on a scaled bitmap.
+Explicit side gutters keep their configured sizes. With scoped typography,
+Line, Area, vertical Bar and Candlestick reserve a category lane based on the
+line height, scaled into raster pixels. A top-aligned Bar puts its lane above
+the plot. Other vertical charts place it below. On signed Bars, the zero guide
+stays at the data baseline and category captions stay together at the edge.
+Data, guides and hover share the resized plot. Retained pointer activation
+uses the geometry from the last presented frame.
+
+Hiding the category captions restores the nominal geometry. If the chart is
+too short to fit the larger lane while leaving at least a quarter of its
+height for data, the chart retains its nominal plot and omits oversized
+captions. Standalone Base render and geometry functions use the unscoped
+dimensions in the caller's options. Try **Larger labels** with **Bar** or
+**Candlestick** in the gallery to see the category lane on a scaled bitmap.
 
 ### Size Sankey labels and their margins together
 

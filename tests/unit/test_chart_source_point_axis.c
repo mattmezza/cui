@@ -461,11 +461,94 @@ static void value_axis_fitting(void) {
     cui_destroy(ui);
 }
 
+static void banded_caption_layout(cui_chart_kind kind, cui_chart_bar_alignment alignment) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128,
+                                              .max_commands = 1024,
+                                              .frame_bytes = 65536,
+                                              .measure_styled = measure});
+    assert(ui);
+    static unsigned char pixels[440 * 200 * 4], nominal[sizeof pixels];
+    cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels, .hovered = SIZE_MAX};
+    const cui_chart_datum data[] = {
+        {.label = {"A", 1}, .value = -3, .open = 3, .high = 5, .low = 1, .close = 4},
+        {.label = {"B", 1}, .value = 5, .open = 4, .high = 8, .low = 2, .close = 5},
+        {.label = {"C", 1}, .value = 9, .open = 5, .high = 9, .low = 4, .close = 9},
+    };
+    const bool top = kind == CUI_CHART_BAR && alignment == CUI_CHART_BAR_TOP;
+    cui_chart_options o = {.kind = kind,
+                           .bar_alignment = alignment,
+                           .data = data,
+                           .count = 3,
+                           .width = 440,
+                           .height = 200,
+                           .logical_width = 220,
+                           .logical_height = 100,
+                           .data_revision = 1,
+                           .background = {0, 0, 0, 255},
+                           .series = {{255, 0, 0, 255}},
+                           .bullish = {255, 0, 0, 255},
+                           .noninteractive = true,
+                           .disable_appear = true};
+    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .font_size = 18,
+                                       .line_height = 26};
+    /* At 2x, the scoped lane is (26 + 8) * 2 = 68 raster pixels. */
+    const unsigned boundary = top ? 68 : 132;
+    assert(cui_chart_render(&state, &o) == CUI_PLOT_OK);
+    memcpy(nominal, pixels, sizeof pixels);
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        assert(cui_begin_frame(ui, 240, 150, .016f));
+        cui_begin_box(ui, 20, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, type));
+        o.custom_x_tick_count = pass == 1;
+        if (pass == 2)
+            o.logical_height = 40;
+        assert(cui_chart_render_animated(ui, &state, &o) == CUI_PLOT_OK);
+        assert(cui_chart(ui, 21, &state, &o, cui_string("Band chart")));
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        unsigned captions = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert(cmd->font_size == 18 && cmd->text.length == 1);
+            if (top)
+                assert(cmd->bounds.y >= 2 &&
+                       cmd->bounds.y + cmd->bounds.h <= boundary / 2.f - 3.9f);
+            else
+                assert(cmd->bounds.y >= boundary / 2.f + 3.9f &&
+                       cmd->bounds.y + cmd->bounds.h <= 98);
+            ++captions;
+        }
+        assert(captions == (pass == 0 ? 3u : 0u));
+        unsigned marks = 0;
+        if (pass == 0)
+            for (unsigned y = 0; y < o.height; ++y)
+                for (unsigned x = 0; x < o.width; ++x) {
+                    unsigned char *p = pixels + (y * o.width + x) * 4;
+                    if ((top && y < boundary) || (!top && y > boundary + 1))
+                        assert(!p[0] && !p[1] && !p[2]);
+                    marks += p[0] == 255;
+                }
+        if (pass == 0)
+            assert(memcmp(pixels, nominal, sizeof pixels) && marks > 50);
+        else
+            assert(!memcmp(pixels, nominal, sizeof pixels));
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
     geometry();
     line_markers();
     styled();
     category_fitting();
     value_axis_fitting();
+    banded_caption_layout(CUI_CHART_BAR, CUI_CHART_BAR_BOTTOM);
+    banded_caption_layout(CUI_CHART_BAR, CUI_CHART_BAR_TOP);
+    banded_caption_layout(CUI_CHART_CANDLESTICK, CUI_CHART_BAR_BOTTOM);
     return 0;
 }

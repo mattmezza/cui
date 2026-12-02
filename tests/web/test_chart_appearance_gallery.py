@@ -246,6 +246,45 @@ def verify_axis_typography(browser, url):
         page.close()
 
 
+def verify_banded_axis_typography(browser, url):
+    page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
+    try:
+        page.goto(url + '/#Chart')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
+        for kind in ('2', '5'):
+            wait_for_chart_change(page, lambda: page.locator('#chart-kind').select_option(kind))
+            page.get_by_role('checkbox', name='Larger labels').check()
+            page.wait_for_function(
+                '(' + COMMANDS + ')().some(c=>c.text==="Feb"&&c.size===14&&c.mono)')
+            commands = page.evaluate(COMMANDS)
+            x, y, width, height = next(c['rect'] for c in commands if c['type'] == 5)
+            labels = [c for c in commands if c['type'] == 2 and
+                      c['text'] in {'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'}]
+            assert len(labels) == 6, labels
+            assert all(y + height - 26 + 3.9 <= c['rect'][1] and
+                       c['rect'][1] + c['rect'][3] <= y + height - 1.9 for c in labels), labels
+            assert page.evaluate("""() => {
+                const e = cuiGallery.exports;
+                const image = Array.from({length: e.gallery_count()}, (_, i) => i)
+                    .find(i => e.gallery_command(i, 0) === 5 && e.gallery_bitmap(i, 1) > 0);
+                const row = e.gallery_bitmap(image, 1) - 52;
+                const start = e.gallery_bitmap_pixels(image);
+                const stride = e.gallery_bitmap(image, 2);
+                const bytes = new Uint8Array(e.memory.buffer);
+                const pixel = y => bytes.subarray(start + y * stride + 4, start + y * stride + 8)
+                    .join(',');
+                return pixel(row) !== pixel(row + 2) && pixel(row + 2) === pixel(row + 34);
+            }""")
+            canvas = page.locator('#preview').bounding_box()
+            page.mouse.move(canvas['x'] + x + width / 2, canvas['y'] + y + height - 8)
+            page.wait_for_function('cuiGallery.exports.gallery_chart_stats(1)>6')
+            page.mouse.move(canvas['x'] + x + width / 2, canvas['y'] + y + height - 34)
+            page.wait_for_function('cuiGallery.exports.gallery_chart_stats(1)<6')
+            page.get_by_role('checkbox', name='Larger labels').uncheck()
+    finally:
+        page.close()
+
+
 def verify_sankey_typography(browser, url):
     page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
     try:
@@ -369,6 +408,7 @@ def main():
             verify_category_fit(browser, url)
             verify_value_axis_fit(browser, url)
             verify_axis_typography(browser, url)
+            verify_banded_axis_typography(browser, url)
             verify_sankey_typography(browser, url)
             verify_series_legend(browser, url)
             audit=Audit(browser,url)
@@ -406,7 +446,7 @@ def main():
             assert audit.page.locator('#doc-opt-in-chart-tooltip-appearance').count()==1
             assert not audit.errors,audit.errors
             browser.close()
-        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels and typography, touch series legends, tooltip placement, rows and linked guide')
+        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels and typography with Bar and Candlestick category lanes, touch series legends, tooltip placement, rows and linked guide')
     finally:
         server.shutdown()
 

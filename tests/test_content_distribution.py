@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile generated Content directly, without an umbrella hiding dependencies."""
+"""Compile generated component implementations without the umbrella header."""
 import importlib.util
 import os
 from pathlib import Path
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContentDistributionTests(unittest.TestCase):
-    def test_direct_content_implementation(self):
+    def test_direct_component_implementations(self):
         compiler = shlex.split(os.environ.get("CC", "cc"))
         if not compiler or not shutil.which(compiler[0]):
             self.skipTest("C compiler unavailable")
@@ -27,12 +27,16 @@ class ContentDistributionTests(unittest.TestCase):
                     (output / (name + ".h")).write_text(generator.generate(name, sources), encoding="utf-8")
             for name in ("cui_platform.h", "cui_renderer.h"):
                 (output / name).write_text((ROOT / "include/cui" / name).read_text(encoding="utf-8"), encoding="utf-8")
-            source = output / "content.c"
-            source.write_text('#define CUI_CONTENT_IMPLEMENTATION\n#include "cui_content.h"\n', encoding="utf-8")
-            result = subprocess.run(compiler + ["-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                                               "-fsyntax-only", "-I" + directory, str(source)],
-                                    text=True, capture_output=True, timeout=60)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for name in ("cui_content", "cui_chart"):
+                with self.subTest(component=name):
+                    source = output / (name + ".c")
+                    source.write_text(f'#define {name.upper()}_IMPLEMENTATION\n#include "{name}.h"\n',
+                                      encoding="utf-8")
+                    result = subprocess.run(
+                        compiler + ["-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
+                                    "-fsyntax-only", "-I" + directory, str(source)],
+                        text=True, capture_output=True, timeout=60)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             # C++ consumers get public declarations; C implementation remains C11.
             cxx = shlex.split(os.environ.get("CXX", "c++"))
             if cxx and shutil.which(cxx[0]):

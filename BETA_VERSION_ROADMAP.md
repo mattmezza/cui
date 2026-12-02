@@ -485,10 +485,12 @@ Automatic side gutters convert logical widths to raster pixels and keep
 room for data at narrow widths. Headless C verifies scaled captions,
 Horizontal Bar fitting, and retained activation against the previous gutter.
 Chromium verifies the larger labels through resize and at 2× density.
-Line and Area also reserve height for scoped category captions. Native C
-checks that the grid, hover and retained activation agree with the resized
-plot. Vertical margins for Bar and Candlestick and typography for legends,
-Pie and Radar labels remain open.
+Line, Area, vertical Bar and Candlestick reserve height for scoped category
+captions. Native C checks top and bottom lanes on signed Bars, unscoped
+raster equivalence for hidden or oversized captions, and touch activation
+using the last painted geometry. Headless Chromium checks the scaled Bar
+and Candlestick raster, captions and hover. Bar value-end clearance and
+typography for legends, Pie and Radar labels remain open.
 [Chart caption typography](docs/CHART.md#share-typography-with-chart-captions)
 Retained Chart follows the current pane width up to 512 pixels, with optional
 axis fitting and a reused raster allocation. Headless C covers first-frame

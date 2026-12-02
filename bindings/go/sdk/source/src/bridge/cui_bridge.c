@@ -14223,9 +14223,18 @@ static void bridge_toolbar_render(cui_context *ui, const cui_theme *theme,
     bridge_panel_binding *binding = user;
     cui_bridge_node_record *item = &binding->app->nodes[binding->slot];
     if (!item->first_child) {
-        float font_size =
-            presentation->metrics.design_size ? presentation->metrics.font_size : theme->font_size;
-        cui_text(ui, cui_string(item->text), font_size, theme->text);
+        const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+        const bool named = presentation->metrics.design_size != CUI_DESIGN_INHERIT;
+        const float size = named ? presentation->metrics.font_size : theme->font_size;
+        const cui_color color =
+            (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : theme->text;
+        const cui_str text = cui_string(item->text);
+        if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+            const cui_control_label_type type =
+                cui_control_label_typography(ui, defaults, size, 0, !named);
+            cui_text_line(ui, text, type.size, color, type.line_height, type.style);
+        } else
+            cui_text(ui, text, size, color);
     }
     bool previous = binding->app->render_disabled;
     binding->app->render_disabled =

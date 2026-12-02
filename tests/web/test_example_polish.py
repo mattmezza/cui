@@ -122,6 +122,29 @@ def main():
 
             story('Toolbar')
             assert 'Find: 2 matching lines' in text()
+            base_bar = semantic('Editing toolbar')['b']
+            base_save = semantic('Save')['b']
+            save_type = '''() => {
+                const e = cuiGallery.exports, decoder = new TextDecoder();
+                for (let i = 0; i < e.gallery_count(); i++) {
+                    const length = e.gallery_command_length(i);
+                    if (length !== 4) continue;
+                    const bytes = new Uint8Array(e.memory.buffer, e.gallery_command_text(i), length);
+                    if (decoder.decode(bytes) === 'Save')
+                        return [e.gallery_command(i, 11), e.gallery_command_family(i)];
+                }
+                return null;
+            }'''
+            base_type = page.evaluate(save_type)
+            assert base_type[1] == 0
+            page.locator('#toolbar-serif').check()
+            page.wait_for_function(f'() => ({save_type})()?.[1] === 2')
+            assert page.evaluate(save_type) == [base_type[0], 2]
+            bar, save, find = (semantic(name)['b'] for name in ('Editing toolbar', 'Save', 'Find'))
+            assert bar[3] > base_bar[3] and save[3] > base_save[3]
+            assert abs((bar[1] + bar[3] / 2) - (save[1] + save[3] / 2)) < .5
+            assert abs((bar[1] + bar[3] / 2) - (find[1] + find[3] / 2)) < .5
+            assert 'draw_editing_toolbar' in page.locator('#snippet').text_content()
             page.locator('canvas').focus()
             page.keyboard.press('Control+f')
             page.wait_for_function('''()=>{const e=cuiGallery.exports,d=new TextDecoder();for(let i=0;i<e.gallery_semantic_count();i++)
@@ -149,6 +172,9 @@ def main():
             assert page.evaluate('cuiGallery.exports.gallery_toolbar_activations(4)') == before
             assert 'Find: enter a search term' in text()
             page.locator('#disabled').uncheck()
+            page.locator('#toolbar-serif').uncheck()
+            page.wait_for_function(f'() => ({save_type})()?.[1] === 0')
+            assert semantic('Editing toolbar')['b'][3] == base_bar[3]
             story('Settings')
             wait_text('Email alerts')
             description_label = 'Receive updates by email in your inbox.'

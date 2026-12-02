@@ -113,6 +113,34 @@ int main(void) {
         near(restored.height, legacy[i].height);
     }
     near(bounds(app, button).x, legacy_button.x);
+    const cui_bridge_text_defaults_v2 typography = {.struct_size = sizeof typography,
+                                                    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                    .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                              CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                                                              CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                                    .font_size = 26,
+                                                    .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+                                                    .line_height = 40};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &typography) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect scoped = bounds(app, toolbar), scoped_action = bounds(app, button);
+    near(scoped.height, 48);
+    near(scoped_action.x - scoped.x, 4 + 4 + 4 * .55f * typography.font_size);
+    near(scoped_action.y - scoped.y, (scoped.height - scoped_action.height) * .5f);
+    assert(cui_bridge_set_design_size(app, toolbar, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    scoped = bounds(app, toolbar);
+    scoped_action = bounds(app, button);
+    cui_design_metrics design;
+    assert(cui_design_measure(CUI_DESIGN_XS, 1, &design));
+    near(scoped.height, 40 + 2 * design.padding_y);
+    near(scoped_action.x - scoped.x, design.padding_y + design.gap + 4 * .55f * design.font_size);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, toolbar, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    near(bounds(app, toolbar).height, legacy[0].height);
+    near(bounds(app, button).x, legacy_button.x);
     double value;
     assert(cui_bridge_get_value(app, progress, &value) == CUI_BRIDGE_OK && value == .625);
     assert(cui_bridge_node_remove(app, tag) == CUI_BRIDGE_OK);

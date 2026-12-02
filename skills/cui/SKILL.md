@@ -1823,7 +1823,10 @@ Use `cui_bridge_set_design_size` for retained Tabs, List, Menu, DropdownButton,
 Select, ComboBox and both Badge kinds in C. Use `CUI_BRIDGE_SIZE_INHERIT` to reset.
 The setter also covers retained boolean controls, RadioGroup, text and numeric
 fields, InputGroup, Form, Settings, Toolbar, Tag, DescriptionList, linear
-Progress, ButtonGroup and Rating. Toolbar child controls keep their own sizes.
+Progress, ButtonGroup and Rating. Set box text defaults to style built-in
+Toolbar commands and retained passive Item labels. A named Toolbar size
+sets the label size. The default bar fits taller controls under the scope.
+See `docs/TOOLBAR.md#share-typography-with-an-editing-toolbar`.
 Use `cui_bridge_set_control_cursor_v1` on Rating marks and Clear or on a
 ButtonGroup. An explicit cursor on a segment overrides the group's setting. Size built-in Settings fields through
 the Settings owner. See `docs/DESIGN_SIZES.md` for precedence and runnable C.

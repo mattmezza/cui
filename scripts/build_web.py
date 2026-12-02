@@ -146,6 +146,7 @@ def main():
     for guide, marker, placeholder in [
         ('CHOICE', 'tabs-typography-example', '__CUI_TABS_TYPOGRAPHY__'),
         ('SIDEBAR', 'sidebar-typography-example', '__CUI_SIDEBAR_TYPOGRAPHY__'),
+        ('TOOLBAR', 'toolbar-typography-example', '__CUI_TOOLBAR_TYPOGRAPHY__'),
         ('TEXT_VIEW', 'text-view-reading-pane', '__CUI_TEXT_VIEW_READING_PANE__'),
         ('MESSAGE', 'message-typography-example', '__CUI_MESSAGE_TYPOGRAPHY__'),
     ]:

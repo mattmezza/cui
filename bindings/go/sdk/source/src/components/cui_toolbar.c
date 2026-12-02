@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_design_metrics.h"
 #include "cui/cui_toolbar_events.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 static bool cui_toolbar_items_valid(cui_id id, const cui_toolbar_item *items, size_t count) {
     if (!id || count > CUI_TOOLBAR_ITEM_LIMIT || (count && !items))
@@ -18,6 +19,14 @@ static bool cui_toolbar_items_valid(cui_id id, const cui_toolbar_item *items, si
 cui_toolbar_options cui_toolbar_default(void) {
     return (cui_toolbar_options){0};
 }
+static cui_control_label_type cui_toolbar_label_typography(cui_context *ui,
+                                                           cui_text_defaults_v2 defaults,
+                                                           cui_toolbar_metrics metrics) {
+    const float size =
+        metrics.size == CUI_TOOLBAR_CUSTOM && !metrics.design_size ? 16 : metrics.font_size;
+    return cui_control_label_typography(ui, defaults, size, 0, !metrics.design_size);
+}
+
 static bool cui_toolbar_render_items(cui_context *ui, cui_id id, const cui_theme *theme,
                                      const cui_toolbar_item *items, size_t count,
                                      cui_toolbar_options o, bool group) {
@@ -36,27 +45,42 @@ static bool cui_toolbar_render_items(cui_context *ui, cui_id id, const cui_theme
         metrics.font_size = d.font_size;
         metrics.control_height = d.control_height;
     }
-    cui_box box = o.custom_box ? o.box
-                               : (cui_box){.row = true,
-                                           .align_y = CUI_ALIGN_CENTER,
-                                           .height = group ? 0 : metrics.height,
-                                           .padding = group ? 0 : metrics.padding,
-                                           .gap = group ? 0 : metrics.gap};
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const bool scoped_geometry = (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+    const cui_box row = {.row = true,
+                         .align_y = CUI_ALIGN_CENTER,
+                         .padding = group ? 0 : metrics.padding,
+                         .gap = group ? 0 : metrics.gap};
+    /* The inner row fits hosted controls as well as built-in labels. A spacer
+     * supplies the preset minimum without taking a slot or adding a gap. */
+    const bool fit = scoped_geometry && !group && !o.custom_box;
+    cui_box box = o.custom_box ? o.box : row;
+    if (fit)
+        box = (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER};
+    else if (!group && !o.custom_box)
+        box.height = metrics.height;
     bool begun = group ? cui_base_toolbar_group_begin(ui, id, o.label, box)
                        : cui_base_toolbar_begin(ui, id, o.label, box);
     if (!begun)
         return false;
+    if (fit) {
+        cui_begin_box(ui, 0, (cui_box){.height = metrics.height, .fixed_width = true});
+        cui_end_box(ui);
+        cui_begin_box(ui, 0, row);
+    }
     for (size_t i = 0; i < count; i++) {
         cui_toolbar_presentation p = {.metrics = metrics, .prepared = items[i].sized};
         if (items[i].sized)
             cui_begin_box(ui, items[i].id,
                           (cui_box){.row = true,
                                     .align_y = CUI_ALIGN_CENTER,
-                                    .height = metrics.control_height});
+                                    .height = scoped_geometry ? 0 : metrics.control_height});
         items[i].render(ui, theme, &p, items[i].user);
         if (items[i].sized)
             cui_end_box(ui);
     }
+    if (fit)
+        cui_end_box(ui);
     if (group)
         cui_base_toolbar_group_end(ui);
     else
@@ -114,7 +138,7 @@ cui_toolbar_command_common(cui_context *ui, const cui_theme *theme,
                                                       &snapshot);
     }
     cui_set_semantic_details(ui, c->id, (cui_semantic_details){.cursor = CUI_CURSOR_DEFAULT});
-    float height = p->metrics.control_height;
+    const float height = p->metrics.control_height;
     float padding = p->metrics.size == CUI_TOOLBAR_XSMALL  ? 4
                     : p->metrics.size == CUI_TOOLBAR_SMALL ? 6
                                                            : 8;
@@ -135,10 +159,14 @@ cui_toolbar_command_common(cui_context *ui, const cui_theme *theme,
                       : p->metrics.size == CUI_TOOLBAR_XSMALL ? 12
                       : p->metrics.size == CUI_TOOLBAR_SMALL  ? 14
                                                               : 16;
-    float font_size = p->metrics.size == CUI_TOOLBAR_CUSTOM ? 16 : p->metrics.font_size;
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type type = cui_toolbar_label_typography(ui, defaults, p->metrics);
+    const bool scoped_geometry = (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+    if (!c->disabled && !c->selected && !state.hovered && !state.pressed &&
+        (defaults.fields & CUI_TEXT_DEFAULT_COLOR))
+        fg = defaults.color;
     if (p->metrics.design_size) {
         icon_size = p->metrics.font_size;
-        font_size = p->metrics.font_size;
         padding = p->metrics.gap;
     }
     float gap =
@@ -157,7 +185,10 @@ cui_toolbar_command_common(cui_context *ui, const cui_theme *theme,
         box.height = box.width;
         box.fixed_width = box.fixed_height = true;
     } else {
-        float width = cui_measure_text(ui, c->label, font_size).width + 2 * padding;
+        const cui_size text = cui_measure_text_ex(ui, c->label, type.size, type.style);
+        if (scoped_geometry)
+            box.height = fmaxf(height, fminf(65535, fmaxf(type.line_height, text.height)));
+        float width = text.width + 2 * padding;
         if (c->icon)
             width += icon_size + gap;
         box.width = p->metrics.size == CUI_TOOLBAR_CUSTOM ? width : fmaxf(width, height);
@@ -174,8 +205,12 @@ cui_toolbar_command_common(cui_context *ui, const cui_theme *theme,
         c->icon(ui, icon_size, fg, c->icon_user);
         cui_end_box(ui);
     }
-    if (c->label.length)
-        cui_text(ui, c->label, font_size, fg);
+    if (c->label.length) {
+        if (scoped_geometry)
+            cui_text_line(ui, c->label, type.size, fg, type.line_height, type.style);
+        else
+            cui_text(ui, c->label, type.size, fg);
+    }
     cui_end_box(ui);
     if (state.activated && c->on_activate)
         c->on_activate(c->activate_user);

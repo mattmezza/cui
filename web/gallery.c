@@ -1355,7 +1355,7 @@ static void gallery_empty_action(cui_context *ctx, const cui_theme *theme, cui_c
 }
 
 static int toolbar_size = CUI_TOOLBAR_MEDIUM, toolbar_grouped = 1, toolbar_show_input = 1;
-static bool toolbar_disabled;
+static bool toolbar_disabled, toolbar_serif;
 static unsigned toolbar_activations[4];
 static char toolbar_query_buffer[64] = "find";
 static cui_edit *toolbar_query;
@@ -5466,12 +5466,23 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         if (toolbar_show_input)
             items[count++] = (cui_toolbar_item){.render = toolbar_query_render};
+        if (toolbar_serif) {
+            cui_begin_box(ui, 0, (cui_box){.width = -1});
+            cui_set_text_defaults_v2(
+                ui,
+                (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                                       .line_height = 42});
+        }
         cui_toolbar(ui, cui_id_from(ui, "toolbar-preview"), &t, items, count,
                     (cui_toolbar_options){.size = (cui_toolbar_size)toolbar_size,
                                           .design_size = design_size,
                                           .custom_size = 20,
                                           .label = cui_string("Editing toolbar"),
                                           .disabled = disabled != 0});
+        if (toolbar_serif)
+            cui_end_box(ui);
         cui_str query = cui_edit_get_text(toolbar_query);
         unsigned matches = 0;
         for (unsigned i = 0; i < 3; i++)
@@ -10046,11 +10057,12 @@ unsigned gallery_color_rgba(void) {
     return ((unsigned)chosen_color.r << 24) | ((unsigned)chosen_color.g << 16) |
            ((unsigned)chosen_color.b << 8) | chosen_color.a;
 }
-void gallery_toolbar_options(int size, int grouped, int show_input) {
+void gallery_toolbar_options(int size, int grouped, int show_input, int serif) {
     toolbar_size =
         size >= CUI_TOOLBAR_SMALL && size <= CUI_TOOLBAR_CUSTOM ? size : CUI_TOOLBAR_MEDIUM;
     toolbar_grouped = grouped != 0;
     toolbar_show_input = show_input != 0;
+    toolbar_serif = serif != 0;
 }
 unsigned gallery_toolbar_activations(unsigned index) {
     return index < 4 ? toolbar_activations[index] : index == 4 ? toolbar_query_changes : 0;

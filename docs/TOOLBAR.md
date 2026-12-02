@@ -22,7 +22,7 @@ before submitting the container. Arrays are bounded at 1024 items and borrowed
 for the call; no persistent allocations are required.
 
 Each item has a render callback. Sized items receive `prepared=true`, final
-metrics, and a centered fixed-height wrapper with a distinct nonzero ID. Their
+preset metrics, and a centered wrapper with a distinct nonzero ID. Their
 callback implements the control-specific `prepare_for_toolbar` hook before
 applying the final size; arbitrary C callbacks cannot be mutated automatically.
 Unsized content gets `prepared=false` and no wrapper. Items render in source
@@ -44,8 +44,7 @@ for the render call. Custom label commands retain natural content height and
 than guessing which zero fields in a C aggregate mean a style refinement. It can
 add a background/border or override dimensions, but its owner must preserve the
 source's intended horizontal layout when desired. Default containers have no
-background/border and never shrink their fixed height. The surrounding header or
-pane owns the surface.
+background or border. The surrounding header or pane owns the surface.
 
 The base begin/end API accepts application-owned layout and supports arbitrary
 children without the styled layer. Pair end only after a successful begin. A
@@ -59,3 +58,52 @@ empty Item for a passive label, or add your own controls to its slot. The
 shared `cui_bridge_set_design_size` sizes the bar and its built-in labels.
 Hosted controls keep their own sizes and queued events.
 [Runnable preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
+## Share typography with an editing toolbar
+
+Set box text defaults around a Toolbar to share its font family, weight,
+line height and other text styles with built-in commands and nested
+ToolbarGroups. Ordinary command foregrounds use the scoped color when set.
+Selected, hovered, pressed and disabled commands use their theme colors.
+
+<!-- toolbar-typography-example-begin -->
+```c
+#include "cui/cui_toolbar.h"
+
+bool draw_editing_toolbar(cui_context *ui, cui_id id, const cui_theme *theme,
+                          const cui_toolbar_item *items, size_t count,
+                          cui_design_size size) {
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    const bool ok = cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){
+            .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                      CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+            .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+            .font_size = 26,
+            .line_height = 42
+        });
+    const bool submitted = ok && cui_toolbar(
+        ui, id, theme, items, count,
+        (cui_toolbar_options){.label = cui_string("Editing toolbar"), .design_size = size});
+    cui_end_box(ui);
+    return submitted;
+}
+```
+<!-- toolbar-typography-example-end -->
+
+Use the host's registered family ID, or family zero for its default. Pass
+`CUI_DESIGN_INHERIT` to use the scoped font size. A named design size sets
+the label size and keeps the scoped face and line height. The gallery's
+**Serif labels** option demonstrates this with the selected design size.
+
+With a typography scope, the default bar keeps its preset height as a
+minimum. The bar and sized wrappers fit taller hosted content in the current
+frame and center their contents. Callbacks still receive the preset metrics
+for preparing individual controls. A custom bar box controls its own height.
+The toolbar stays horizontal, so the surrounding layout determines how to
+show commands in a narrow pane.
+
+In retained C, set `cui_bridge_set_text_defaults_v2` on the enclosing Row or
+Column. Passive Item labels share the typography. A hosted control applies
+its own sizing rules and dispatches its ordinary typed events.
+[Box typography guide](TYPOGRAPHY.md#share-typography-with-a-box)

@@ -400,6 +400,12 @@ beside action controls and unchanged activation. Retained navigation updates
 offscreen height estimates when the typography changes. The WASM Sidebar
 includes a larger serif navigation preview.
 [Sidebar typography](docs/SIDEBAR.md#set-typography-for-navigation-labels)
+Toolbar commands and retained passive Items use scoped typography. The
+default bar fits larger labels and hosted controls on the same frame.
+Headless C checks named sizes, nested groups, centered controls and
+activation during a typography change. The WASM preview verifies serif
+command labels and functional Find inside the taller bar.
+[Toolbar typography](docs/TOOLBAR.md#share-typography-with-an-editing-toolbar)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

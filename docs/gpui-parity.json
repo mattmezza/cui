@@ -11423,11 +11423,23 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Source audit corrects initial left/center/right-slot assumption: Toolbar provides ordered sized/unsized children and labelled groups. Scoped wrapping arrow navigation, ordinary Tab, nested consumption and hosted Input caret tested. Callbacks receive explicit preparation metrics; custom-box replacement substitutes full Styled refinement; caller owns icon paint/tooltips. Browser/native visual audit pending."
+        "Source audit corrects initial left/center/right-slot assumption: Toolbar provides ordered sized/unsized children and labelled groups. Scoped wrapping arrow navigation, ordinary Tab, nested consumption and hosted Input caret tested. Callbacks receive preparation metrics and own icon paint/tooltips. Scoped typography applies to built-in C commands and retained passive labels. Browser checks exercise larger type, nested commands and Find. Broader native visual acceptance remains open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scoped Toolbar typography and fitted row height",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_toolbar.c",
+            "tests/unit/test_toolbar_events.c",
+            "tests/unit/test_bridge_status_sizes.c",
+            "tests/web/test_example_polish.py",
+            "docs/TOOLBAR.md"
+          ],
+          "scope": "The default Styled and retained bars fit taller content under box typography. Immediate C tests verify command measurement, named size precedence and input during a scope change. Retained C tests cover passive labels and hosted action placement. The browser checks the serif editing toolbar and hosted Find."
+        },
         {
           "name": "ordered sized/unsized controls and labelled groups",
           "status": "tested",

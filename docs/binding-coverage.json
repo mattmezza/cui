@@ -53,6 +53,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "The retained C bridge supports ROOT and MAIN shadows for the painted frame. The Python, JavaScript, TypeScript and Go fluent setters omit this frame. The Rust generic setter forwards the role to the installed bridge.",
         "Retained C can choose theme severity with cui_bridge_set_severity_v1. Language builders omit this setter."
       ]
     },
@@ -102,6 +103,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "The retained C bridge supports ROOT and MAIN shadows for the painted frame. The Python, JavaScript, TypeScript and Go fluent setters omit this frame. The Rust generic setter forwards the role to the installed bridge.",
         "Retained C can choose theme severity with cui_bridge_set_severity_v1. Language builders omit this setter."
       ]
     },
@@ -292,7 +294,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The retained C bridge supports ROOT and MAIN shadows for the painted frame. The Python, JavaScript, TypeScript and Go fluent setters omit this frame. The Rust generic setter forwards the role to the installed bridge."
+      ]
     },
     {
       "name": "HoverCard",

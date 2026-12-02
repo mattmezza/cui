@@ -3082,6 +3082,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * Textarea, InputGroup, its Item actions and ordinary NumberInput use
  * conditional ROOT (also MAIN). NumberInput targets the full outer frame.
  * NumberInput fields owned by Settings use its separate presenter.
+ * Alert, GroupBox and Bubble expose ROOT (also MAIN) for their painted
+ * surface. Bubble's alignment row is outside that target.
  * See docs/BRIDGE_PART_SHADOWS.md. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_info_v1_size(void);

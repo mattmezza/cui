@@ -702,6 +702,15 @@ static void expanded_slot_content(void) {
     cui_bridge_node group = add(app, body, CUI_BRIDGE_GROUP_BOX, "checks", "Checks");
     cui_bridge_node alert = add(app, group, CUI_BRIDGE_ALERT, "result", "Passed");
     assert(cui_bridge_set_detail_text(app, alert, "All tests passed.") == CUI_BRIDGE_OK);
+    const cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
+    cui_bridge_box_shadows_v1 shadow = {
+        .struct_size = sizeof shadow, .schema_version = 1, .count = 1,
+        .layers = {{1, 2, 1, 0, CUI_BOX_SHADOW_DROP, 0x8c1234ff}}};
+    assert(cui_bridge_set_target_box_shadows_v1(app, group, sizeof target, &target,
+                                               sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+    shadow.layers[0].rgba = 0x8d1234ff;
+    assert(cui_bridge_set_target_box_shadows_v1(app, alert, sizeof target, &target,
+                                               sizeof shadow, &shadow) == CUI_BRIDGE_OK);
     cui_bridge_node fold = add(app, group, CUI_BRIDGE_COLLAPSIBLE, "details", "Details");
     cui_bridge_node rate = add(app, fold, CUI_BRIDGE_RATING, "rating", "Rate this build");
     assert(cui_bridge_set_total(app, rate, 3) == CUI_BRIDGE_OK);
@@ -721,6 +730,20 @@ static void expanded_slot_content(void) {
     cui_rect box = cui_bounds(app->ui, id(app, group));
     assert(banner.w > 0 && banner.x >= box.x && banner.x + banner.w <= box.x + box.w);
     assert(box.w > 0 && close.w > 0 && box.x + box.w <= close.x);
+    unsigned group_shadow = 0, alert_shadow = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (cmd->type != CUI_DRAW_DROP_SHADOW)
+            continue;
+        if (cmd->shadow.layer.color.r == 0x8c) {
+            assert(!memcmp(&cmd->shadow.caster, &box, sizeof box));
+            ++group_shadow;
+        } else if (cmd->shadow.layer.color.r == 0x8d) {
+            assert(!memcmp(&cmd->shadow.caster, &banner, sizeof banner));
+            ++alert_shadow;
+        }
+    }
+    assert(group_shadow == 1 && alert_shadow == 1);
     size_t count;
     const cui_semantic *semantics = cui_semantics(app->ui, &count);
     bool has_alert = false;

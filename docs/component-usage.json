@@ -111,7 +111,8 @@
       "api_symbols": [
         "cui_alert",
         "cui_alert_events",
-        "cui_bridge_set_severity_v1"
+        "cui_bridge_set_severity_v1",
+        "cui_bridge_set_target_box_shadows_v1"
       ],
       "state_types": [
         "cui_alert_options",
@@ -120,11 +121,12 @@
       ],
       "state_ownership": "Caller optionally retains a bool visible flag referenced by cui_alert_options.visible.",
       "interaction": "Returns dismissal; writes supplied visibility.",
-      "usage": "Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1.",
+      "usage": "Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN.",
       "docs": [
         "docs/CONTENT.md",
         "docs/ALERT_EVENTS.md",
-        "docs/ALERT_BUBBLE_GUIDE.md"
+        "docs/ALERT_BUBBLE_GUIDE.md",
+        "docs/BRIDGE_PART_SHADOWS.md"
       ],
       "callback_symbols": [
         "cui_alert_dismiss_fn"
@@ -280,16 +282,18 @@
         "cui_end_bubble",
         "cui_bubble",
         "cui_bubble_part_id",
-        "cui_bridge_set_severity_v1"
+        "cui_bridge_set_severity_v1",
+        "cui_bridge_set_target_box_shadows_v1"
       ],
       "state_types": [],
       "state_ownership": "Caller owns child data; no separate bubble model.",
       "interaction": "Child controls handle their own events.",
-      "usage": "Begin the surface, compose child controls, then end it in the same frame. Retained C selects theme severity with cui_bridge_set_severity_v1.",
+      "usage": "Begin the surface, compose child controls, then end it in the same frame. Retained C selects theme severity with cui_bridge_set_severity_v1. ROOT and MAIN target only the visible bubble surface.",
       "docs": [
         "docs/CONTENT.md",
         "docs/COMPOUND_SHADOW_PARTS.md",
-        "docs/ALERT_BUBBLE_GUIDE.md"
+        "docs/ALERT_BUBBLE_GUIDE.md",
+        "docs/BRIDGE_PART_SHADOWS.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",
@@ -582,20 +586,25 @@
     {
       "api_symbols": [
         "cui_begin_group_box",
-        "cui_end_group_box"
+        "cui_end_group_box",
+        "cui_bridge_set_target_box_shadows_v1"
       ],
       "state_types": [],
       "state_ownership": "Caller owns title and child data; no group model.",
       "interaction": "Child controls handle their own events.",
-      "usage": "Pair begin/end around application-composed children.",
+      "usage": "Pair begin/end around application-composed children. Retained C uses ROOT or MAIN to style the frame independently of its children.",
       "docs": [
-        "docs/CONTENT.md"
+        "docs/CONTENT.md",
+        "docs/BRIDGE_PART_SHADOWS.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",
       "name": "GroupBox",
       "public_header": "include/cui/cui_content.h",
-      "composition": "immediate frame submission"
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [

@@ -238,6 +238,19 @@ int main(int argc, char **argv) {
     cui_bridge_node summary = child(app, checks, CUI_BRIDGE_ALERT, "summary", "Checks passed");
     check(cui_bridge_set_detail_text(app, summary, "Ready to publish."));
     check(cui_bridge_set_severity_v1(app, summary, CUI_BRIDGE_SEVERITY_SUCCESS_V1));
+    check(cui_bridge_shadow_target_query_v1(app, checks, sizeof target, &target,
+                                            sizeof info, &info));
+    if (info.flags & CUI_BRIDGE_SHADOW_SUPPORTED) {
+        cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
+                                            .schema_version = 1,
+                                            .count = 1,
+                                            .top_left = 6, .top_right = 6,
+                                            .bottom_left = 6, .bottom_right = 6};
+        check(cui_bridge_box_shadow_from_css_v1(0, 3, 8, -1, 0x18306030, 0,
+                                                sizeof shadow.layers[0], &shadow.layers[0]));
+        check(cui_bridge_set_target_box_shadows_v1(app, checks, sizeof target, &target,
+                                                   sizeof shadow, &shadow));
+    }
     cui_bridge_node rating = child(app, checks, CUI_BRIDGE_RATING, "rating", "Rate this draft");
     check(cui_bridge_set_total(app, rating, 3));
     check(cui_bridge_set_design_size(app, rating, CUI_BRIDGE_SIZE_SM));

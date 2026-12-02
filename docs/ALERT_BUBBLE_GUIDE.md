@@ -28,6 +28,9 @@ Use `cui_bridge_set_severity_v1` with an existing Alert or Bubble handle.
 The same `INFO`, `SUCCESS`, `WARNING` and `ERROR` severities select the
 active theme's accent and tinted surface. Alert adds its matching icon,
 severity label and border. Bubble keeps its plain message layout.
+To give either surface depth, query the retained handle for ROOT and use the
+same typed CSS-style shadow setter as GroupBox.
+[Retained frame shadows](BRIDGE_PART_SHADOWS.md#alert-bubble-and-groupbox-frames)
 
 ```c
 #include <cui/cui_bridge.h>

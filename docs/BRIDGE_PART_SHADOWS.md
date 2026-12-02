@@ -11,6 +11,8 @@ The legacy `box_shadows` API keeps its existing allowlist. See the
 | Textarea and ordinary NumberInput | Full field frame, conditional | ROOT | None |
 | InputGroup | Shared field and action frame, conditional | ROOT | None |
 | Item immediately owned by InputGroup | Its action Button, conditional | ROOT | None |
+| Alert, GroupBox | Painted frame | ROOT | None |
+| Bubble | Visible bubble surface | ROOT | None |
 | Checkbox, individual Radio | Whole label row | INDICATOR | INDICATOR |
 | Switch | Whole label row | TRACK | TRACK, THUMB |
 | Slider | Framed label/control | TRACK | TRACK |
@@ -57,6 +59,23 @@ The last indicator reset or removal returns the group to its legacy anonymous
 route. Reorder associates styles/derived IDs with stable retained item identity,
 not array position. No partial-naming C API or per-item interactive Radio reducer
 is introduced.
+
+## Alert, Bubble and GroupBox frames
+
+Query ROOT or MAIN on the retained handle before setting its shadow. Both
+aliases address the Alert panel, the GroupBox frame or the visible Bubble
+surface. A Bubble can occupy a wide alignment row, while its shadow follows
+the smaller surface around the message. These are independent of any parent
+card shadow and follow the enclosing clip. A GroupBox and its nested Alert
+can each have a separate shadow in the same Notification Body. Omitting the
+frame keeps its copied style for the next submission. Reset with either alias.
+
+The runnable C Reports example applies a CSS-style drop shadow to the Checks
+GroupBox in its Review details panel. [C example](../bindings/bridge/examples/notification_composition.c)
+
+The Python, JavaScript, TypeScript and Go fluent setters keep their existing
+component lists. Rust's generic target methods forward the role to the
+capability of the installed C bridge.
 
 ## Command frame and result rows
 

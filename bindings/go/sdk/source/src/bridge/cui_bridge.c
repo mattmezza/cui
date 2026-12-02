@@ -1907,12 +1907,24 @@ static bool bridge_edit_frame_shadow(const cui_bridge_app *app,
     }
 }
 
+static cui_id bridge_content_shadow_id(const cui_bridge_node_record *node) {
+    switch (node->kind) {
+    case CUI_BRIDGE_ALERT:
+    case CUI_BRIDGE_GROUP_BOX:
+        return node->id;
+    case CUI_BRIDGE_BUBBLE:
+        return cui_bubble_part_id(node->id, CUI_BUBBLE_PART_SURFACE);
+    default:
+        return 0;
+    }
+}
+
 static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_record *node,
                                    uint32_t role) {
     if (role == CUI_BRIDGE_SHADOW_SEARCH && node->kind == CUI_BRIDGE_COMMAND)
         return role;
     if (node->kind == CUI_BRIDGE_COMMAND || bridge_command_action_item(app, node) ||
-        bridge_edit_frame_shadow(app, node))
+        bridge_edit_frame_shadow(app, node) || bridge_content_shadow_id(node))
         return role == CUI_BRIDGE_SHADOW_ROOT || role == CUI_BRIDGE_SHADOW_MAIN
                    ? CUI_BRIDGE_SHADOW_ROOT
                    : UINT32_MAX;
@@ -23666,6 +23678,11 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     }
     if (cui_bridge_box_shadows_supported_v1(node->kind))
         bridge_apply_shadows(app, node);
+    else if (node->shadows.schema_version) {
+        const cui_id caster = bridge_content_shadow_id(node);
+        if (caster)
+            bridge_apply_target(app, caster, &node->shadows);
+    }
     if (node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_RADIO ||
         node->kind == CUI_BRIDGE_SWITCH || node->kind == CUI_BRIDGE_SLIDER)
         bridge_apply_parts(app, node);

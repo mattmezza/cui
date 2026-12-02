@@ -636,6 +636,9 @@ ordinary NumberInput, InputGroup and its Item actions also support
 conditional ROOT (MAIN alias). Query each mounted node. The same setter
 styles the InputGroup shell and its addon independently. See
 `docs/BRIDGE_PART_SHADOWS.md#editing-frames-and-inline-actions`.
+Alert, Bubble and GroupBox expose ROOT (MAIN alias). A Bubble shadow
+follows its message surface. Query the installed bridge for these targets.
+See `docs/BRIDGE_PART_SHADOWS.md#alert-bubble-and-groupbox-frames`.
 Retained C choice controls support ROOT and POPUP in supported layouts,
 dialog bodies and Item panels. A Settings Select or keyed DataTable Select
 uses the same roles. Query before styling the trigger and menu independently. ROOT and MAIN are distinct concepts; this builder Slider target has no

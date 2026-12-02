@@ -241,6 +241,59 @@ static void part_shadow_caster(cui_draw_list list, cui_context *ui, cui_id part,
     assert(drops == painted && insets == painted);
 }
 
+static void content_frame_shadows(void) {
+    const cui_bridge_kind kinds[] = {CUI_BRIDGE_ALERT, CUI_BRIDGE_BUBBLE, CUI_BRIDGE_GROUP_BOX};
+    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; ++i) {
+        cui_bridge_node handle;
+        cui_bridge_app *app = create(kinds[i], &handle);
+        const cui_id id = bridge_node(app, handle)->id;
+        if (kinds[i] == CUI_BRIDGE_GROUP_BOX) {
+            cui_bridge_node button;
+            assert(cui_bridge_node_create(app, handle, CUI_BRIDGE_BUTTON, "inspect", &button) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, button, "Inspect checks") == CUI_BRIDGE_OK);
+        }
+        if (kinds[i] != CUI_BRIDGE_GROUP_BOX)
+            assert(cui_bridge_set_severity_v1(app, handle, CUI_BRIDGE_SEVERITY_WARNING_V1) ==
+                   CUI_BRIDGE_OK);
+        const cui_id caster = kinds[i] == CUI_BRIDGE_BUBBLE
+                                  ? cui_bubble_part_id(id, CUI_BUBBLE_PART_SURFACE)
+                                  : id;
+        part_text_snapshot text[16];
+        const size_t text_count = capture_part_text(render(app, 0), text);
+        const cui_rect original = cui_bounds(app->ui, caster);
+        assert(text_count && original.w > 0 && original.h > 0);
+        if (kinds[i] == CUI_BRIDGE_BUBBLE)
+            assert(original.w < cui_bounds(app->ui, id).w);
+
+        const cui_bridge_shadow_target_v1 main = target(CUI_BRIDGE_SHADOW_MAIN);
+        cui_bridge_shadow_target_info_v1 info;
+        assert(cui_bridge_shadow_target_query_v1(app, handle, sizeof main, &main,
+                                                sizeof info, &info) == CUI_BRIDGE_OK);
+        assert(info.canonical_role == CUI_BRIDGE_SHADOW_ROOT &&
+               info.flags == CUI_BRIDGE_SHADOW_SUPPORTED);
+        cui_bridge_box_shadows_v1 style = mixed();
+        style.layers[0].rgba = 0x891234ff;
+        style.layers[1].rgba = 0x894565ff;
+        assert(!cui_bridge_box_shadows_supported_v1(kinds[i]));
+        assert(cui_bridge_set_box_shadows_v1(app, handle, sizeof style, &style) ==
+               CUI_BRIDGE_INVALID_ARGUMENT);
+        assert(set_part(app, handle, CUI_BRIDGE_SHADOW_POPUP, &style) == CUI_BRIDGE_INVALID_ARGUMENT);
+        assert(set_part(app, handle, CUI_BRIDGE_SHADOW_MAIN, &style) == CUI_BRIDGE_OK);
+        memset(&style, 0, sizeof style);
+        const cui_draw_list painted = render(app, 0);
+        check_part_text(painted, text, text_count);
+        part_shadow_caster(painted, app->ui, caster, 0x89, true);
+        part_shadow_caster(render(app, 1), app->ui, caster, 0x89, true);
+        part_shadow_caster(render(app, 2), app->ui, caster, 0x89, false);
+        part_shadow_caster(render(app, 3), app->ui, caster, 0x89, false);
+        part_shadow_caster(render(app, 0), app->ui, caster, 0x89, true);
+        reset_part(app, handle, CUI_BRIDGE_SHADOW_ROOT);
+        part_shadow_caster(render(app, 0), app->ui, caster, 0x89, false);
+        cui_bridge_destroy(app);
+    }
+}
+
 static void editing_root_shadows(void) {
     cui_bridge_node parent, group, action, notes, number;
     cui_bridge_app *app = create(CUI_BRIDGE_COLUMN, &parent);
@@ -743,6 +796,7 @@ int main(void) {
     choice_parts(CUI_BRIDGE_COMBOBOX, true);
     part_roots();
     typed_slider_shadows();
+    content_frame_shadows();
     editing_root_shadows();
     group_parts();
     old_root_topology_unchanged();

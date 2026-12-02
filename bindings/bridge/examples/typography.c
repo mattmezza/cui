@@ -64,6 +64,26 @@ static void build(workspace *view) {
     require(cui_bridge_set_text_defaults_v2(app, notes, &body));
     (void)add(app, notes, CUI_BRIDGE_LABEL, "caption", "Release note");
     view->note = add(app, notes, CUI_BRIDGE_TEXTAREA, "draft", "Prepare the next update.");
+
+    cui_bridge_node counts = add(app, root, CUI_BRIDGE_COLUMN, "counts", NULL);
+    const cui_bridge_text_defaults_v2 table_type = {
+        .struct_size = sizeof table_type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = HEADLINE_FACE,
+        .font_size = 15,
+        .line_height = 23,
+    };
+    require(cui_bridge_set_text_defaults_v2(app, counts, &table_type));
+    cui_bridge_node table = add(app, counts, CUI_BRIDGE_TABLE, "Release queue", NULL);
+    require(cui_bridge_set_visual_size(app, table, 360, 0));
+    cui_bridge_node columns = add(app, table, CUI_BRIDGE_ITEM, "columns", NULL);
+    (void)add(app, columns, CUI_BRIDGE_ITEM, "team", "Team");
+    (void)add(app, columns, CUI_BRIDGE_ITEM, "pending", "Pending");
+    cui_bridge_node row = add(app, table, CUI_BRIDGE_ITEM, "platform", NULL);
+    (void)add(app, row, CUI_BRIDGE_ITEM, "name", "Platform");
+    (void)add(app, row, CUI_BRIDGE_ITEM, "count", "3 updates");
     view->toggle = add(app, root, CUI_BRIDGE_BUTTON, "scale", "Change heading size");
 }
 

@@ -2,6 +2,7 @@
 #include "../base/cui_table_internal.h"
 #include "cui/cui_icon.h"
 #include "cui/cui_table_events.h"
+#include "cui_text_defaults_internal.h"
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -277,10 +278,17 @@ static void table_caption_paint(cui_context *ui, cui_id id, const cui_theme *t, 
         return;
     cui_interact(ui, id, CUI_ROLE_LABEL, text, false, false, 0);
     cui_set_tab_stop(ui, id, false);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type type =
+        cui_control_label_typography(ui, defaults, t->font_size, 0, true);
     cui_box box = {.height = t->font_size + 12, .padding = 4};
+    if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        box.height = fmaxf(box.height, cui_control_label_line_extent(ui, type) + 2 * box.padding);
+        box.align_y = CUI_ALIGN_CENTER;
+    }
     table_apply_style(&box, style);
     cui_begin_box(ui, id, box);
-    cui_text(ui, text, t->font_size, t->muted);
+    cui_text_ex(ui, text, type.size, t->muted, type.line_height, type.style);
     cui_end_box(ui);
 }
 void cui_table_caption(cui_context *ui, cui_id id, const cui_theme *t, cui_str text) {

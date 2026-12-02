@@ -332,6 +332,12 @@ Headless C verifies block and per-line anchoring at the resolved width,
 including clipped text. The software Draw V2 fixture checks both colors within
 one glyph and a return to solid ink. SDL exercises both draw-list versions.
 [Retained Label gradient](docs/LABEL.md#paint-a-retained-heading-with-a-gradient)
+Static retained Table cells and the built-in caption use the surrounding
+typography. A named Table size still selects the cell font size. Headless
+C verifies row growth, scoped faces and reset without changing column
+widths or accessible row and column identity. Native apps can use a
+condensed face registered under a separate family ID.
+[Table typography](docs/TABLE.md#use-a-condensed-face-in-a-retained-table)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

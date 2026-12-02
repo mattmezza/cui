@@ -1988,6 +1988,15 @@ typedef struct {
     cui_text_style style;
 } cui_control_label_type;
 
+static inline float cui_control_label_line_extent(cui_context *ui, cui_control_label_type type) {
+    if (type.line_height > 0)
+        return type.line_height;
+    cui_font_metrics metrics;
+    return cui_measure_font_metrics(ui, type.size, type.style, &metrics)
+               ? metrics.line_height
+               : cui_measure_text_ex(ui, cui_string("Mg"), type.size, type.style).height;
+}
+
 static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
                                                                   cui_text_defaults_v2 defaults,
                                                                   float size, float line_height,

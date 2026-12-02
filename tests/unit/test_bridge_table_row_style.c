@@ -1094,7 +1094,107 @@ static void check_proportional_grid(cui_bridge_app *app, cui_bridge_node root) {
     assert(cui_bridge_node_remove(app, viewport) == CUI_BRIDGE_OK);
 }
 
+static cui_draw_list_v2 step_table_text(cui_bridge_app *app) {
+    const cui_frame_v2_options draw = {
+        .size = sizeof draw,
+        .support = {.size = sizeof(cui_draw_v2_support),
+                    .abi_version = CUI_DRAW_ABI_V2,
+                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                    .max_commands = 128},
+    };
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, .016f, &draw, &list) == CUI_BRIDGE_OK);
+    return list;
+}
+
+static const cui_draw_command *table_text(cui_draw_list_v2 list, const char *value) {
+    const size_t length = strlen(value);
+    for (size_t i = 0; i < list.count; ++i) {
+        if (list.commands[i].kind != CUI_DRAW_TEXT)
+            continue;
+        const cui_draw_command *text = &list.commands[i].payload.legacy;
+        if (text->text.length == length && !memcmp(text->text.data, value, length))
+            return text;
+    }
+    return NULL;
+}
+
+static void check_table_typography(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 360,
+                                        .height = 320};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node table = create(app, root, CUI_BRIDGE_TABLE, "releases", NULL);
+    assert(cui_bridge_set_visual_size(app, table, 280, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_node heading = create(app, table, CUI_BRIDGE_ITEM, "head", NULL);
+    const cui_bridge_node team = create(app, heading, CUI_BRIDGE_ITEM, "team", "Team");
+    const cui_bridge_node body = create(app, table, CUI_BRIDGE_ITEM, "body", NULL);
+    const cui_bridge_node release = create(app, body, CUI_BRIDGE_ITEM, "release", "Release");
+    cui_bridge_node caption;
+    assert(cui_bridge_table_caption_create_v1(app, table, "caption", &caption) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, caption, "Active projects") == CUI_BRIDGE_OK);
+    const cui_bridge_node below = create(app, root, CUI_BRIDGE_LABEL, "after", "After the table");
+    cui_draw_list_v2 list = step_table_text(app);
+    const cui_bridge_rect original = bounds(app, table);
+    assert(bounds(app, heading).height == 32);
+    const cui_draw_command *text = table_text(list, "Team");
+    assert(text && text->font_size == app->theme.font_size && text->text_style.family == 0);
+
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_ITALIC,
+        .font_size = 21,
+        .line_height = 42,
+        .family = 7,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+        .italic = 1,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    list = step_table_text(app);
+    assert(bounds(app, table).width == original.width);
+    assert(bounds(app, heading).height == 50 && bounds(app, body).height == 50 &&
+           bounds(app, caption).height == 50);
+    assert(bounds(app, below).y == bounds(app, table).y + bounds(app, table).height);
+    const char *labels[] = {"Team", "Release", "Active projects"};
+    for (size_t i = 0; i < sizeof labels / sizeof *labels; ++i) {
+        text = table_text(list, labels[i]);
+        assert(text && text->font_size == 21 && text->bounds.h == 42 &&
+               text->text_style.family == 7 && text->text_style.italic &&
+               text->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+    }
+    assert(semantic(app, team)->role == CUI_ROLE_COLUMNHEADER);
+    assert(semantic(app, release)->details.row_index == 2);
+    assert(semantic(app, caption)->role == CUI_ROLE_LABEL);
+
+    assert(cui_bridge_set_design_size(app, table, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    list = step_table_text(app);
+    cui_design_metrics design;
+    assert(cui_design_measure(CUI_DESIGN_SM, app->theme.font_size / 16, &design));
+    text = table_text(list, "Team");
+    assert(text && text->font_size == design.font_size && text->text_style.family == 7);
+    assert(bounds(app, team).height >= 42);
+
+    assert(cui_bridge_set_design_size(app, table, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    list = step_table_text(app);
+    assert(bounds(app, table).height == original.height);
+    text = table_text(list, "Release");
+    assert(text && text->font_size == app->theme.font_size && text->text_style.family == 0);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    check_table_typography();
     check_composed_capacity();
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,

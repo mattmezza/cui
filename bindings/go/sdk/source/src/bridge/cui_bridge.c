@@ -17199,6 +17199,7 @@ typedef struct {
     float widths[CUI_BRIDGE_TABLE_MAX_COLUMNS_V1];
     unsigned columns;
     cui_design_metrics metrics;
+    cui_control_label_type text;
 } bridge_table_layout;
 
 static void bridge_render_table_rows(cui_bridge_app *app, const cui_bridge_node_record *node,
@@ -17297,13 +17298,9 @@ static void bridge_render_table_rows(cui_bridge_app *app, const cui_bridge_node_
                                                                               : CUI_ALIGN_START,
                                             row_text);
                 app->static_table_cell = app->static_table_cell_resized = false;
-            } else if (node->size)
-                cui_text_with_line_height(app->ui, cui_string(cell_node->text),
-                                          layout->metrics.font_size, foreground,
-                                          layout->metrics.line_height);
-            else
-                cui_text(app->ui, cui_string(cell_node->text), layout->metrics.font_size,
-                         foreground);
+            } else
+                cui_text_ex(app->ui, cui_string(cell_node->text), layout->text.size, foreground,
+                            layout->text.line_height, layout->text.style);
             cui_table_end(app->ui);
             used_width += current_width;
             column_index += span;
@@ -17366,6 +17363,14 @@ static void bridge_render_table(cui_bridge_app *app, const cui_bridge_node_recor
                                           &layout.metrics)) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
+    }
+    const cui_text_defaults_v2 typography = cui_get_text_defaults_v2(app->ui);
+    layout.text = cui_control_label_typography(app->ui, typography, layout.metrics.font_size,
+                                               layout.metrics.line_height, !node->size);
+    if (typography.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        const float line = cui_control_label_line_extent(app->ui, layout.text);
+        layout.metrics.control_height =
+            fmaxf(layout.metrics.control_height, fminf(65536, line + 2 * layout.metrics.padding_y));
     }
     cui_table_part_style_v1 table_paint = bridge_core_table_style(node->table_part_style);
     if (!cui_table_begin_styled_v1(

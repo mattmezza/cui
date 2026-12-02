@@ -70,6 +70,9 @@ Use a matching library build when requesting an added weight.
 
 The WASM Theme gallery uses the corresponding CSS weight for both measurement
 and paint. Its appearance follows the browser's available font faces.
+A distinct family ID can select an actual condensed face for a portion of a UI.
+The retained release queue uses this pattern with its own size and line height.
+[Condensed Table example](TABLE.md#use-a-condensed-face-in-a-retained-table)
 [Native face fallback](TEXT.md)
 
 ## Share size and color with a box

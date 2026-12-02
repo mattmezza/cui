@@ -189,6 +189,49 @@ summary. A caption is a text-only Item below the grid and the Table key
 provides the accessible table name. Flat Tables can also have a caption.
 Choose direct rows or explicit sections when creating a Table.
 
+### Use a condensed face in a retained Table
+
+Register the actual condensed font file under a family ID and set the text
+defaults on the Row or Column containing the Table. The rest of the app
+can continue using its own face. An SDL app can use the following helper
+after creating the container.
+
+```c
+cui_bridge_status set_table_type(cui_bridge_app *app, cui_bridge_node scope,
+                                 const char *condensed_font_path) {
+    const uint32_t condensed = 17;
+    cui_bridge_status status = cui_bridge_register_font_face_v1(
+        app, condensed, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, condensed_font_path);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = condensed,
+        .font_size = 14,
+        .line_height = 20,
+    };
+    return cui_bridge_set_text_defaults_v2(app, scope, &type);
+}
+```
+
+Built-in cells use the enclosing face, weight, italic, monospace, tracking
+and line height. An inherited size applies when the Table size is
+`CUI_BRIDGE_SIZE_INHERIT`. A named size keeps its font size and padding.
+Rows can grow beyond their baseline height to fit one line and the default
+insets. The grid keeps its column widths and clips content to its cells.
+Custom cell insets and composed children still control their own layout.
+The caption inherits the enclosing typography and uses its own line height.
+The Table's text color rules still apply.
+
+The runnable native typography example includes a release queue Table.
+Pass the condensed font as the alternate face to try it in a window.
+Immediate C Table cells submit their own text. Use scoped text in that
+content and set the same defaults for the built-in caption.
+[Build the example](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
+
 ### Style a table, section, row or caption
 
 In immediate C, pass a `cui_table_part_style_v1` to the checked

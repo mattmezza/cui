@@ -1054,6 +1054,7 @@ cui_rect cui_bounds(cui_context *ui, cui_id id);
  * destinations remain writable/stable through end_frame. Heights/offsets must be
  * finite. Version/size/reserved fields must exactly match V1. See SCROLL_LAYOUT.md
  * for the admitted fixed-width/overlay topology, errors and transactional limits.
+ * Absolute children attached to their actual parent can fill either axis.
  * User composition/input dispatch do not repeat; text measurement may repeat.
  * No registration preserves legacy layout/error behavior. Failed opt-in frames
  * have no valid draw/prepaint/geometry promise; clear error and rebuild next frame. */
@@ -14316,32 +14317,27 @@ static Clay_LayoutElement *cui_core_sl_element(cui_context *ui, cui_id id) {
 }
 static bool cui_core_sl_attachment_axes(const Clay_LayoutElement *element) {
     const Clay_Sizing sizing = element->config.layout.sizing;
-    /* The caller verifies a true parent attachment. A grow-width attachment
-     * inherits the resolved X axis without contributing to that allocation.
-     * Core encodes an explicitly fixed zero axis as 0% in Clay. It also has
-     * no width dependency. Only registered viewports may depend on the
-     * height being solved. */
+    /* A true parent attachment can inherit either resolved axis without
+     * contributing to the parent's intrinsic size. Core encodes explicitly
+     * fixed zero width as 0% in Clay, with no width dependency. */
     bool zero_width =
         sizing.width.type == CLAY__SIZING_TYPE_PERCENT && sizing.width.size.percent == 0;
-    return sizing.height.type == CLAY__SIZING_TYPE_FIXED &&
+    return (sizing.height.type == CLAY__SIZING_TYPE_FIXED ||
+            sizing.height.type == CLAY__SIZING_TYPE_GROW) &&
            (sizing.width.type == CLAY__SIZING_TYPE_FIXED ||
             sizing.width.type == CLAY__SIZING_TYPE_GROW || zero_width);
 }
-static bool cui_core_sl_floating(cui_context *ui, const cui_core_sl_state *state,
-                                 size_t root_node) {
+static bool cui_core_sl_floating(cui_context *ui, size_t root_node) {
     for (size_t n = 0; n < ui->node_count; ++n) {
         Clay_LayoutElement *e = cui_core_sl_element_node(ui, n);
         if (!e || n == root_node || e->config.floating.attachTo == CLAY_ATTACH_TO_NONE ||
             !cui_core_sl_descendant(ui, n, root_node))
             continue;
         size_t parent = ui->nodes[n].parent;
-        bool registered = false;
-        for (size_t b = 0; b < state->header.bodies; ++b)
-            registered |= state->bodies[b].record.viewport == ui->nodes[n].id;
         if (parent >= ui->node_count || e->config.floating.attachTo != CLAY_ATTACH_TO_PARENT ||
             e->config.floating.parentId != ui->nodes[parent].clay_id ||
             e->config.floating.clipTo != CLAY_CLIP_TO_ATTACHED_PARENT ||
-            (!registered && !cui_core_sl_attachment_axes(e)))
+            !cui_core_sl_attachment_axes(e))
             return false;
     }
     return true;
@@ -14357,8 +14353,7 @@ static bool cui_core_sl_no_padding(Clay_LayoutElement *e) {
     Clay_Padding p = e->config.layout.padding;
     return !p.left && !p.right && !p.top && !p.bottom;
 }
-static bool cui_core_sl_tree(cui_context *ui, const cui_core_sl_state *state, Clay_LayoutElement *e,
-                             size_t depth) {
+static bool cui_core_sl_tree(cui_context *ui, Clay_LayoutElement *e, size_t depth) {
     Clay_Context *context = ui->clay;
     if (!e || depth > CUI_CORE_STACK_MAX)
         return false;
@@ -14379,8 +14374,8 @@ static bool cui_core_sl_tree(cui_context *ui, const cui_core_sl_state *state, Cl
     for (int32_t i = 0; i < e->children.length; ++i) {
         int32_t index = e->children.elements[i];
         if (index < 0 || index >= context->layoutElements.length ||
-            !cui_core_sl_tree(
-                ui, state, Clay_LayoutElementArray_Get(&context->layoutElements, index), depth + 1))
+            !cui_core_sl_tree(ui, Clay_LayoutElementArray_Get(&context->layoutElements, index),
+                              depth + 1))
             return false;
     }
     /* Floating roots are excluded from ordinary flow children. Only actual parent
@@ -14396,16 +14391,10 @@ static bool cui_core_sl_tree(cui_context *ui, const cui_core_sl_state *state, Cl
                 return false;
             Clay_LayoutElement *child = Clay_LayoutElementArray_Get(
                 &context->layoutElements, (int32_t)root->layoutElementIndex);
-            bool registered = false;
-            for (size_t b = 0; b < state->header.bodies; ++b) {
-                size_t node = cui_core_sl_node(ui, state->bodies[b].record.viewport);
-                registered |= node != SIZE_MAX && ui->nodes[node].clay_id == child->id;
-            }
             if (child->config.floating.attachTo != CLAY_ATTACH_TO_PARENT ||
                 child->config.floating.parentId != e->id ||
                 child->config.floating.clipTo != CLAY_CLIP_TO_ATTACHED_PARENT ||
-                (!registered && !cui_core_sl_attachment_axes(child)) ||
-                !cui_core_sl_tree(ui, state, child, depth + 1))
+                !cui_core_sl_attachment_axes(child) || !cui_core_sl_tree(ui, child, depth + 1))
                 return false;
         }
     return true;
@@ -15082,8 +15071,8 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
             (v && !cui_core_sl_region_panel(ui, p, v)) ||
             !cui_core_sl_only_child(context, outer, column) ||
             !cui_core_sl_only_child(context, viewport, content) ||
-            !cui_core_sl_floating(ui, state, cui_core_sl_node(ui, r->panel)) ||
-            !cui_core_sl_tree(ui, state, panel, 0))
+            !cui_core_sl_floating(ui, cui_core_sl_node(ui, r->panel)) ||
+            !cui_core_sl_tree(ui, panel, 0))
             return cui_core_sl_abort(ui);
         float natural = cui_core_sl_intrinsic(content, 0, &valid);
         float fixed = column->config.layout.padding.top + column->config.layout.padding.bottom;
@@ -15139,7 +15128,7 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
                 viewport->config.floating.attachTo != CLAY_ATTACH_TO_NONE ||
                 content->config.floating.attachTo != CLAY_ATTACH_TO_NONE ||
                 viewport->config.layout.childAlignment.y != CLAY_ALIGN_Y_TOP ||
-                !cui_core_sl_floating(ui, state, node) || !cui_core_sl_tree(ui, state, viewport, 0))
+                !cui_core_sl_floating(ui, node) || !cui_core_sl_tree(ui, viewport, 0))
                 return cui_core_sl_abort(ui);
             p->maximum = fmaxf(0, content->dimensions.height - viewport->dimensions.height);
             p->staged = fminf(fmaxf(0, *p->destination), p->maximum);

@@ -437,6 +437,12 @@ closing. `cui_bridge_set_open(app, dialog, 0)` schedules
 `CUI_BRIDGE_SURFACE_CLOSED` for the next admitted submission. Immediate C
 continues to offer a synchronous decision callback.
 
+### Mount Settings in the Body
+
+A named Body can host a sized retained Settings pane, including its live
+description controls. Closing the dialog retires an open description popup
+without changing its value. See [Settings in a dialog](SETTINGS.md#mount-settings-in-a-dialog).
+
 ### Place a choice or menu in the Footer
 
 Add Select, Combobox, Menu or DropdownButton to the Footer as an ordinary

@@ -44,11 +44,13 @@ registered subtree, checks the stored-tree width fingerprint and final predicted
 ranges, and fails instead of iterating. Width independence comes from these structural
 constraints and stable provider/X inputs; equality of a 64-bit diagnostic fingerprint
 is not a proof of arbitrary constraint closure. This is not a general solver.
-Absolute decorations may attach to their actual parent with inherited clipping
-and a positive fixed height. With `cui_begin_absolute_box`, set a fixed width
-including zero, or use `-1` to inherit the parent's width. The attachment
-takes no space in its parent's layout. Parent-fill height is reserved for
-registered body viewports. Explicitly fixed zero axes in ordinary flow stay zero.
+Absolute children may attach to their actual parent with inherited clipping.
+With `cui_begin_absolute_box`, set a fixed width (including zero), a positive
+fixed height, or `-1` on either axis to fill that axis of the parent. The
+attachment takes no space in its parent's layout. A fill attachment follows the
+parent's final size when the scroll solver resizes the viewport. Registered
+body viewports still have their own clipping and sizing requirements.
+Explicitly fixed zero axes in ordinary flow stay zero.
 Nested registered bodies solve inside-out. No portal/root fallback is inferred.
 Ordinary Core portals detach from their lexical parent and remain independent
 roots; they do not contribute intrinsic demand or inherit this clip relationship.

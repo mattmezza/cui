@@ -400,9 +400,11 @@ preservation across collapse and restore. The runnable workspace includes a
 document beside a fixed Quick tips column.
 [Fixed sibling sizing](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 [Retained reading pane](docs/TEXT_VIEW.md#fill-a-retained-reading-pane)
-A fixed-size retained Settings pane with a live description can trigger a
-Core layout error inside a composed Dialog. The dismissal test uses a wide
-Sheet for this composition. Compatible nested scroll layout remains open.
+A sized retained Settings pane with a live Select now fits in a composed
+Dialog Body. Headless C verifies popup dismissal and focus restoration.
+Attached pane wrappers follow their parent's solved height in the same frame
+without contributing to the scroll range.
+[Settings in a dialog](docs/SETTINGS.md#mount-settings-in-a-dialog)
 Custom Command results use zero available width in the current frame when
 padding fills a definite column. Headless C verifies collapse and restore
 without selection or confirmation events.

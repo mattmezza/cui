@@ -34,7 +34,8 @@ static cui_context *context(size_t bytes, size_t slots) {
     return ui;
 }
 static cui_scroll_body_layout_v1 tree_content(cui_context *ui, cui_id id, bool inert,
-                                              bool layout_only, cui_box content, bool portal) {
+                                              bool layout_only, cui_box content, bool portal,
+                                              bool fill_viewport) {
     cui_begin_box(
         ui, id, (cui_box){.width = 100, .height = 100, .inert = inert, .layout_only = layout_only});
     cui_begin_box(ui, id + 1, (cui_box){.width = 100, .height = 100, .clip = true});
@@ -46,7 +47,13 @@ static cui_scroll_body_layout_v1 tree_content(cui_context *ui, cui_id id, bool i
         cui_begin_portal(ui, id + 6, (cui_box){.width = 5, .height = 5}, (cui_rect){0, 0, 5, 5}, 2);
         cui_end_box(ui);
     }
-    for (unsigned i = 0; i < 6; ++i)
+    cui_end_box(ui);
+    if (fill_viewport) {
+        cui_begin_absolute_box(ui, id + 7, (cui_box){.background = {60, 40, 20, 255}},
+                               (cui_rect){0, 0, -1, -1});
+        cui_end_box(ui);
+    }
+    for (unsigned i = 0; i < 5; ++i)
         cui_end_box(ui);
     return (cui_scroll_body_layout_v1){.struct_size = 80,
                                        .version = 1,
@@ -63,7 +70,7 @@ static cui_scroll_body_layout_v1 tree_content(cui_context *ui, cui_id id, bool i
 static cui_scroll_body_layout_v1 tree(cui_context *ui, cui_id id, bool inert, bool layout_only) {
     return tree_content(ui, id, inert, layout_only,
                         (cui_box){.width = 100, .height = 200, .background = {20, 40, 60, 255}},
-                        false);
+                        false, false);
 }
 static cui_scroll_clamp_v1 standalone(cui_context *ui, cui_id id, float height) {
     cui_begin_box(ui, id, (cui_box){.width = 100, .height = height, .clip = true});
@@ -280,7 +287,8 @@ static void minimum_and_admission(void) {
         body = 180;
         r = tree_content(
             ui, 100, false, false,
-            (cui_box){.width = 100, .height = mode ? 200 : .5f, .height_percent = !mode}, mode);
+            (cui_box){.width = 100, .height = mode ? 200 : .5f, .height_percent = !mode}, mode,
+            false);
         assert(cui_layout_scroll_body_v1(ui, &r, &outer, &body));
         if (!mode) {
             failed_frame(ui, CUI_ERROR_LAYOUT);
@@ -302,7 +310,7 @@ static void minimum_and_admission(void) {
     assert(cui_last_error(ui) == CUI_OK && body == 100);
     cui_destroy(ui);
 }
-static void parent_width_attachment(void) {
+static void parent_sized_attachment(void) {
     cui_context *ui = context(0, 0);
     for (unsigned trial = 0; trial < 4; ++trial) {
         float y = 180;
@@ -322,21 +330,40 @@ static void parent_width_attachment(void) {
         cui_end_box(ui);
         cui_scroll_clamp_v1 record = {32, 1, CUI_SCROLL_CLAMP_Y, 0, 100, 101};
         assert(cui_layout_scroll_clamp_v1(ui, &record, &y));
-        if (trial == 1) {
-            failed_frame(ui, CUI_ERROR_LAYOUT);
-            assert(y == 180);
-        } else {
-            assert(cui_end_frame(ui).count > 0);
-            assert(cui_last_error(ui) == CUI_OK && y == 100);
-            cui_rect viewport = cui_bounds(ui, 100);
-            cui_rect decoration = cui_bounds(ui, 102);
-            assert(decoration.w == (attachment_width < 0 ? width : attachment_width) &&
-                   decoration.h == 20);
-            assert(decoration.x == viewport.x && decoration.y == viewport.y + 10);
-        }
+        assert(cui_end_frame(ui).count > 0);
+        assert(cui_last_error(ui) == CUI_OK && y == 100);
+        cui_rect viewport = cui_bounds(ui, 100);
+        cui_rect decoration = cui_bounds(ui, 102);
+        assert(decoration.w == (attachment_width < 0 ? width : attachment_width) &&
+               decoration.h == (trial == 1 ? 200 : 20));
+        assert(decoration.x == viewport.x && decoration.y == viewport.y + 10);
     }
     cui_destroy(ui);
 }
+
+static void attachment_follows_solved_viewport(void) {
+    cui_context *ui = context(0, 0);
+    const float heights[] = {160, 60, 160};
+    for (size_t i = 0; i < sizeof heights / sizeof *heights; ++i) {
+        assert(cui_begin_frame(ui, 400, 400, .016f));
+        cui_scroll_body_layout_v1 record = tree_content(
+            ui, 100, false, false,
+            (cui_box){.width = 100, .height = 200, .background = {20, 40, 60, 255}}, false, true);
+        record.requested_height = heights[i];
+        record.max_height = 200;
+        float outer = 0, body = 300;
+        assert(cui_layout_scroll_body_v1(ui, &record, &outer, &body));
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && draw.count > 0);
+        const cui_rect viewport = cui_bounds(ui, record.viewport);
+        const cui_rect child = cui_bounds(ui, 107);
+        assert(viewport.h == heights[i] && child.h == viewport.h && child.w == viewport.w);
+        assert(child.x == viewport.x && child.y == viewport.y);
+        assert(cui_bounds(ui, record.content).h == 200 && body == 200 - heights[i] && outer == 0);
+    }
+    cui_destroy(ui);
+}
+
 static void allocations_and_legacy(void) {
     for (unsigned mode = 0; mode < 3; ++mode) {
         cui_context *ui = context(mode == 0 ? 1 : 0, mode == 1 ? 1 : 0);
@@ -499,7 +526,8 @@ int main(void) {
     atomic_aliases_and_contexts();
     clamps_and_limits();
     minimum_and_admission();
-    parent_width_attachment();
+    parent_sized_attachment();
+    attachment_follows_solved_viewport();
     allocations_and_legacy();
     box_height_at_final_width();
     measured_height_failure();

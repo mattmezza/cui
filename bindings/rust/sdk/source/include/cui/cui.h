@@ -1053,6 +1053,7 @@ cui_rect cui_bounds(cui_context *ui, cui_id id);
  * destinations remain writable/stable through end_frame. Heights/offsets must be
  * finite. Version/size/reserved fields must exactly match V1. See SCROLL_LAYOUT.md
  * for the admitted fixed-width/overlay topology, errors and transactional limits.
+ * Absolute children attached to their actual parent can fill either axis.
  * User composition/input dispatch do not repeat; text measurement may repeat.
  * No registration preserves legacy layout/error behavior. Failed opt-in frames
  * have no valid draw/prepaint/geometry promise; clear error and rebuild next frame. */

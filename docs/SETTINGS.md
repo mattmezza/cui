@@ -62,6 +62,28 @@ width on a follow-up frame. A retained C Settings node opts in with
 handles during resize so the selection, values and reset defaults stay owned by
 the same Settings instance.
 
+## Mount Settings in a dialog
+
+Create a named Body slot on a composed retained Dialog and use that slot as the
+parent of the Settings node. Size the pane to fit the dialog's scrollable Body.
+This example assumes an existing closed `CUI_BRIDGE_DIALOG` node and the same
+`check` helper used in the retained examples below.
+
+```c
+const cui_bridge_dialog_config_v1 config = {.width = 620, .height = 420};
+cui_bridge_node body, settings;
+check(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config));
+check(cui_bridge_dialog_slot_create_v1(app, dialog, CUI_BRIDGE_DIALOG_BODY_V1,
+                                       "preferences", &body));
+check(cui_bridge_node_create(app, body, CUI_BRIDGE_SETTINGS, "Settings", &settings));
+check(cui_bridge_set_visual_size(app, settings, 560, 340));
+```
+
+Build pages and fields under `settings` as usual. A Select in a live description
+owns its value and sends its own notices. Closing the dialog dismisses the
+popup, keeps the value and restores focus to the opener when it is still
+eligible.
+
 ## Set typography for the preferences pane
 
 Set text defaults on an enclosing box in immediate C or on a parent Row or

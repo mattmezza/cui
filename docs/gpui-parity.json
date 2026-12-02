@@ -10206,6 +10206,16 @@
           ]
         },
         {
+          "name": "sized Settings in a composed Dialog Body",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/unit/test_scroll_layout_contract.c",
+            "docs/SETTINGS.md"
+          ],
+          "scope": "A sized retained Settings pane hosts an independently controlled Select in a live description. Closing the dialog dismisses the popup and restores focus without changing its value. Attached pane wrappers follow the solved viewport size without contributing to intrinsic height."
+        },
+        {
           "name": "grouped settings and filtered reset",
           "status": "tested",
           "evidence": [

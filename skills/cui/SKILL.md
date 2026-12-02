@@ -468,7 +468,10 @@ shape, schedule the earliest wake and attach busy state to the application regio
 For current-frame intrinsic scroll-body allocation in C Core, read
 `docs/SCROLL_LAYOUT.md` and `include/cui/cui.h`. The opt-in APIs require widths
 independent of allocated Y, support ordinary GROW descendants and hidden/overlay
-bars, and borrow distinct offset floats through end_frame. Optional 48-byte
+bars, and borrow distinct offset floats through end_frame. An absolute child
+attached to its actual parent with inherited clipping can fill either resolved
+axis using `-1`. See `docs/SETTINGS.md#mount-settings-in-a-dialog` for retained
+Settings with a live Select in a composed Dialog Body. Optional 48-byte
 track records stage actual fixed track/thumb boxes with independent visibility
 and interactivity; INTERACTIVE owns bar enabled policy even when its submitted
 semantic is a disabled placeholder, so clear it to author a disabled bar. Compose

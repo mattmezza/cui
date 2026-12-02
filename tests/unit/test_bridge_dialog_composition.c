@@ -1417,7 +1417,7 @@ static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kin
     cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open preferences");
     cui_bridge_node surface = make_node(app, root, kind, "Preferences");
     cui_bridge_node actions;
-    if (host != DIRECT_POPUP) {
+    if (host != DIRECT_POPUP && kind == CUI_BRIDGE_SHEET) {
         const cui_bridge_sheet_config_v1 config = {.thickness = 610,
                                                    .animation_seconds = animated ? .16f : 0};
         assert(cui_bridge_sheet_configure_v1(app, surface, sizeof config, &config) ==
@@ -1438,10 +1438,14 @@ static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kin
                CUI_BRIDGE_OK);
         actions = surface;
     } else {
-        const cui_bridge_dialog_config_v1 config = {.width = 340, .height = 245};
+        const bool direct = host == DIRECT_POPUP;
+        const cui_bridge_dialog_config_v1 config = {.width = direct ? 340 : 620,
+                                                    .height = direct ? 245 : 420};
         assert(cui_bridge_dialog_configure_v1(app, surface, sizeof config, &config) ==
                CUI_BRIDGE_OK);
-        actions = make_slot(app, surface, CUI_BRIDGE_DIALOG_FOOTER_V1, "Actions");
+        actions =
+            make_slot(app, surface,
+                      direct ? CUI_BRIDGE_DIALOG_FOOTER_V1 : CUI_BRIDGE_DIALOG_BODY_V1, "Actions");
     }
     cui_bridge_node picker = make_child_popup(app, actions, control, host);
     if (control == CUI_BRIDGE_COMBOBOX) {
@@ -2260,6 +2264,8 @@ int main(void) {
     test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_MENU, true, DIRECT_POPUP);
     test_surface_closes_child_popup(CUI_BRIDGE_POPOVER, CUI_BRIDGE_MENU, false, DIRECT_POPUP);
     test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_SELECT, false,
+                                    SETTINGS_DESCRIPTION_POPUP);
+    test_surface_closes_child_popup(CUI_BRIDGE_DIALOG, CUI_BRIDGE_SELECT, false,
                                     SETTINGS_DESCRIPTION_POPUP);
     test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_SELECT, true, DOCK_TOOLBAR_POPUP);
     test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, false, false);

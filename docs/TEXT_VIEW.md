@@ -52,8 +52,9 @@ both measurement and drawing. Markup preserves the relative scale and minimum
 weight of headings, bold and italic spans, and the default monospace face for
 code. Inherited size, line height and ordinary foreground refine the theme
 defaults. When `custom_style` is enabled, its sizes and colors take precedence.
-Links and secondary ink keep their own colors. Document letter spacing still
-uses the provider's natural glyph advances.
+Links and secondary ink keep their own colors. Selection and background
+highlights preserve text runs, so applying them preserves glyph placement and
+kerning. Document layout uses the provider's natural glyph advances.
 
 In retained C, use `cui_bridge_set_text_defaults_v2` on a Row or Column that
 contains the TextView. The gallery's **Reading typography** control switches

@@ -83,9 +83,6 @@ static cui_str cui_text_view_slice(cui_str s, cui_text_view_range r) {
     return r.begin <= r.end && r.end <= s.length ? (cui_str){s.data + r.begin, r.end - r.begin}
                                                  : (cui_str){0};
 }
-static bool cui_text_view_overlap(cui_text_view_range a, cui_text_view_range b) {
-    return a.begin < b.end && a.end > b.begin;
-}
 static size_t cui_text_view_previous(cui_str text, size_t at) {
     if (at) {
         --at;
@@ -486,14 +483,6 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
         }
     }
 }
-static bool cui_text_view_glyph_selected(const cui_text_view_state *s, const cui_text_view_glyph *g,
-                                         cui_text_view_range selection) {
-    if (!s->selection_projected)
-        return cui_text_view_overlap(g->text, selection);
-    if (g->flags & CUI_TEXT_VIEW_INLINE_IMAGE)
-        return false;
-    return cui_text_view_overlap(g->text, s->workspace.blocks[g->block].projected_selection);
-}
 static cui_color cui_text_view_foreground(const cui_text_view_state *s,
                                           const cui_text_view_glyph *g, cui_text_view_style style,
                                           cui_text_view_options o) {
@@ -531,6 +520,23 @@ static void cui_text_view_quad(cui_context *ui, cui_id id, cui_rect r, cui_color
     cui_begin_absolute_box(ui, id, (cui_box){.background = color}, r);
     cui_end_box(ui);
 }
+static void cui_text_view_range_background(cui_context *ui, cui_id id, cui_rect run,
+                                           const cui_text_view_glyph *first,
+                                           const cui_text_view_glyph *last,
+                                           cui_text_view_range range, cui_color color) {
+    if (!color.a || range.begin >= range.end || range.begin >= last->text.end ||
+        range.end <= first->text.begin)
+        return;
+    const float origin = first->bounds.x;
+    while (first->text.end <= range.begin)
+        ++first;
+    while (last->text.begin >= range.end)
+        --last;
+    run.x += first->bounds.x - origin;
+    run.w = last->bounds.x + last->bounds.w - first->bounds.x;
+    cui_text_view_quad(ui, id, run, color);
+}
+
 typedef struct {
     cui_text_view_link_handler handler;
     cui_id previous_secondary, next_secondary;
@@ -793,7 +799,6 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             continue;
         }
         cui_color color = cui_text_view_foreground(s, first, style, o);
-        bool selected = o.selectable && cui_text_view_glyph_selected(s, first, selection);
         float opacity = cui_text_view_stream_opacity(s, first->text.begin);
         size_t end = i + 1;
         while (end < s->glyph_count) {
@@ -801,18 +806,8 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
                                 *previous = &s->workspace.glyphs[end - 1];
             if (g->span != first->span || g->bounds.y != first->bounds.y ||
                 g->text.begin != previous->text.end ||
-                cui_text_view_glyph_selected(s, g, selection) != selected ||
                 cui_text_view_stream_opacity(s, g->text.begin) != opacity ||
                 !cui_text_view_color_equal(cui_text_view_foreground(s, g, style, o), color))
-                break;
-            bool same = true;
-            for (size_t h = 0; h < s->highlight_count; ++h)
-                if (cui_text_view_overlap(g->text, s->workspace.highlights[h].range) !=
-                    cui_text_view_overlap(first->text, s->workspace.highlights[h].range)) {
-                    same = false;
-                    break;
-                }
-            if (!same)
                 break;
             ++end;
         }
@@ -835,16 +830,22 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             r.x -= cell_bounds.x;
             r.y -= cell_bounds.y;
         }
+        /* Background ranges use the laid-out advances without splitting the
+         * foreground run, which would reshape the neighboring glyphs. */
         if (first->flags & CUI_TEXT_VIEW_CODE)
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x719ccbbb), r, style.code_background);
-        for (size_t h = 0; h < s->highlight_count; ++h)
-            if (cui_text_view_overlap(first->text, s->workspace.highlights[h].range))
-                cui_text_view_quad(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h, r,
-                                   s->workspace.highlights[h].background);
+        for (size_t h = 0; h < s->highlight_count; ++h) {
+            const cui_text_view_highlight highlight = s->workspace.highlights[h];
+            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h,
+                                           r, first, last, highlight.range, highlight.background);
+        }
         if (first->flags & CUI_TEXT_VIEW_MARK)
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x714c1d09), r, style.mark);
-        if (selected)
-            cui_text_view_quad(ui, leaf ^ UINT64_C(0x521e8438), r, style.selection);
+        if (o.selectable && !(s->selection_projected && (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE)))
+            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x521e8438), r, first, last,
+                                           s->selection_projected ? block->projected_selection
+                                                                  : selection,
+                                           style.selection);
         cui_begin_absolute_box(ui, leaf, (cui_box){.custom_opacity = true, .opacity = opacity}, r);
         if (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE) {
             if (span->image_ready && span->image_bounds.w > 0 && span->image_bounds.h > 0) {

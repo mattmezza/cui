@@ -3471,6 +3471,69 @@ static void test_styled_multi_click(void) {
            !f.state.selection_projected);
     cui_destroy(ui);
 }
+static cui_size kerned_view_measure(void *user, cui_str span, float font) {
+    cui_size size = measure(user, span, font, 0);
+    for (size_t i = 1; i < span.length; ++i)
+        if (span.data[i - 1] == 'A' && span.data[i] == 'V')
+            size.width -= 3;
+    return size;
+}
+
+static void test_selection_preserves_text_runs(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&f.state, text("[AVATAR](https://example.test)")) ==
+           CUI_TEXT_VIEW_OK);
+    cui_context *ui = cui_create((cui_config){.measure = kerned_view_measure});
+    assert(ui);
+    cui_text_view_options o = cui_text_view_default();
+    o.width = 180;
+    o.custom_style = true;
+    o.style = cui_text_view_style_default();
+    o.style.selection = (cui_color){20, 30, 90, 170};
+    const cui_text_view_highlight highlight = {{1, 4}, {200, 130, 30, 180}};
+
+    const cui_draw_list before = frame(ui, &f, o);
+    cui_rect original = {0};
+    for (size_t i = 0; i < before.count; ++i)
+        if (before.commands[i].type == CUI_DRAW_TEXT)
+            original = before.commands[i].bounds;
+    assert(original.w > 0 && f.glyphs[1].bounds.w == f.glyphs[0].bounds.w - 3);
+    assert(cui_text_view_select(&f.state, 2, 1));
+    assert(cui_text_view_set_highlights(&f.state, &highlight, 1) == CUI_TEXT_VIEW_OK);
+
+    const cui_draw_list after = frame(ui, &f, o);
+    size_t painted = SIZE_MAX, selected = SIZE_MAX, marked = SIZE_MAX;
+    const float x = f.state.viewport.x + f.glyphs[1].bounds.x;
+    const float y = f.state.viewport.y + f.glyphs[1].bounds.y;
+    for (size_t i = 0; i < after.count; ++i) {
+        const cui_draw_command *cmd = &after.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT) {
+            assert(painted == SIZE_MAX);
+            assert(cmd->text.length == 6 && !memcmp(cmd->text.data, "AVATAR", 6));
+            assert(cmd->bounds.x == original.x && cmd->bounds.y == original.y &&
+                   cmd->bounds.w == original.w && cmd->bounds.h == original.h);
+            painted = i;
+        } else if (cmd->type == CUI_DRAW_RECT && cmd->color.r == highlight.background.r) {
+            assert(marked == SIZE_MAX && cmd->bounds.x == x && cmd->bounds.y == y);
+            assert(cmd->bounds.w == f.glyphs[3].bounds.x + f.glyphs[3].bounds.w -
+                                        f.glyphs[1].bounds.x);
+            marked = i;
+        } else if (cmd->type == CUI_DRAW_RECT && cmd->color.r == o.style.selection.r) {
+            assert(selected == SIZE_MAX && cmd->bounds.x == x && cmd->bounds.y == y);
+            assert(cmd->bounds.w == f.glyphs[1].bounds.w);
+            selected = i;
+        }
+    }
+    assert(marked < selected && selected < painted && painted < after.count);
+    char copy[8];
+    size_t copied;
+    assert(cui_text_view_copy_selection(&f.state, CUI_TEXT_VIEW_COPY_PLAIN, copy, sizeof copy,
+                                        &copied) == CUI_TEXT_VIEW_OK &&
+           copied == 1 && !strcmp(copy, "V"));
+    cui_destroy(ui);
+}
+
 static void test_styled_selection(void) {
     fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -3880,6 +3943,7 @@ int main(void) {
 #ifndef CUI_TEXT_VIEW_BASE_ONLY
     test_styled_stream_motion();
     test_styled_selection();
+    test_selection_preserves_text_runs();
     test_scoped_typography_and_definite_width();
     test_pointer_selection_during_reflow();
     test_active_drag_during_reflow(false);

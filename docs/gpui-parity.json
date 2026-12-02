@@ -13884,7 +13884,7 @@
             "tests/unit/test_bridge_responsive_panes.c",
             "tests/web/test_site_extensions.py"
           ],
-          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow for two reading panes or a document next to a growing Label or fitting label group. Tests cover live edits to intrinsic sibling text and typography and selection preservation through collapse and restore. Document letter spacing and unresolved intrinsic widths remain open."
+          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow for two reading panes or a document next to a growing Label or fitting label group. Tests cover live edits to intrinsic sibling text and typography and selection preservation through collapse and restore. Selection and background highlights preserve shaped text runs. Document letter spacing and unresolved intrinsic widths remain open."
         },
         {
           "name": "pointer selection against the displayed layout during reflow",

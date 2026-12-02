@@ -39,6 +39,27 @@ def text_view_typography(page):
     page.locator('#copy-snippet').click()
     page.wait_for_function('async (text) => (await navigator.clipboard.readText()) === text',
                            arg=snippet)
+    heading_bounds = '''() => {
+        const e = cuiGallery.exports, decode = new TextDecoder();
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            const ptr = e.gallery_command_text(i), length = e.gallery_command_length(i);
+            if (!length) continue;
+            if (decode.decode(new Uint8Array(e.memory.buffer, ptr, length)) === 'Project notes')
+                return [1, 2, 3, 4].map(field => e.gallery_command(i, field));
+        }
+        return null;
+    }'''
+    x, y, w, h = page.evaluate(heading_bounds)
+    canvas = page.locator('canvas')
+    canvas.scroll_into_view_if_needed()
+    viewport = canvas.bounding_box()
+    page.mouse.dblclick(viewport['x'] + x + w * .18, viewport['y'] + y + h * .5)
+    page.wait_for_function('''() => {
+        const e = cuiGallery.exports;
+        return Math.min(e.gallery_text_view_stats(2), e.gallery_text_view_stats(3)) === 0 &&
+            Math.max(e.gallery_text_view_stats(2), e.gallery_text_view_stats(3)) === 7;
+    }''')
+    assert page.evaluate(heading_bounds) == [x, y, w, h]
     toggle.uncheck()
     page.wait_for_function(matches_type, arg=['Project notes', 0, None, 0])
 

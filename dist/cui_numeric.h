@@ -29,7 +29,9 @@ typedef struct {
     cui_number_step_fn step_by;
     void *step_user;
     cui_str prefix, suffix;
-    float width; /* Zero chooses an automatic width that fits the named size. */
+    /* Zero chooses an automatic width. Styled width -1 follows a definite
+     * Column, reserving room for the draft as the column narrows. */
+    float width;
     cui_number_size size;
     float custom_size, density;
     bool no_appearance, hide_focus_ring;
@@ -918,6 +920,35 @@ cui_base_pagination_observe_internal(cui_context *, cui_id, size_t *, size_t tot
                                      cui_pagination_event_handler);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_COLUMN_WIDTH_INTERNAL_H
+#define CUI_COLUMN_WIDTH_INTERNAL_H
+
+/* Inner width of the open, unclipped column when its width can be resolved
+ * before all children are submitted. Zero when the allocation is unknown. */
+float cui_core_definite_column_inner_width(cui_context *);
+/* Returns true and writes the width for a definite allocation, including zero. */
+bool cui_core_query_column_inner_width(cui_context *, float *width);
+/* Upper bound from the open layout, including padding on intrinsic ancestors.
+ * Sibling allocations in a Row are outside this bound. Zero means unknown. */
+float cui_core_inherited_width_limit(cui_context *);
+/* Internal measurement for the open named in-flow fixed-height box. Copies
+ * the payload into the frame arena. The callback runs during layout and may
+ * query text metrics but must not issue UI mutations. The submitted fixed
+ * height is a positive lower bound for the measured height. */
+typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+/* Copy data for sharing between a private layout hook and a paint hook. */
+void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
+bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
+/* Resolve an already-submitted scrollbar overlay from a width/height measure.
+ * Track and thumb are floating children of the viewport and track respectively.
+ * Rectangles are relative to those parents. A zero-length track is omitted from
+ * the completed hit map and semantics. No input is processed during layout. */
+bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical);
+#endif
+
 
 
 
@@ -1144,6 +1175,21 @@ static void cui_number_step_paint(cui_context *ui, cui_id id, const cui_theme *t
                                       .color = color});
     cui_end_box(ui);
 }
+static void cui_number_adornment(cui_context *ui, cui_str text,
+                                 const cui_input_presentation *type, float width, bool squeeze) {
+    if (!text.length)
+        return;
+    if (squeeze) {
+        cui_begin_box(ui, 0,
+                      (cui_box){.width = width, .fixed_width = true, .clip = true});
+        cui_text_line(ui, text, type->metrics.font_size, type->foreground,
+                      type->metrics.line_height, type->style);
+        cui_end_box(ui);
+        return;
+    }
+    cui_text_ex(ui, text, type->metrics.font_size, type->foreground, type->metrics.line_height,
+                type->style);
+}
 static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, const cui_theme *t,
                                                  cui_str name, cui_number_state *s, double *value,
                                                  cui_number_options o,
@@ -1154,6 +1200,24 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
         (o.prefix.length && !o.prefix.data) || (o.suffix.length && !o.suffix.data) ||
         (o.placeholder.length && !o.placeholder.data))
         return (cui_number_result){.invalid = true, .error = CUI_EDIT_INVALID_ARGUMENT};
+    const float border = o.no_appearance ? 0 : 1;
+    float width = o.width ? o.width : 200;
+    const bool allocated = o.width == -1 && cui_core_query_column_inner_width(ui, &width);
+    if ((allocated || o.width > 0) && width <= 2 * border && s && s->edit && value) {
+        /* This allocation leaves no edit surface. Suppress stale input for its
+         * previous hit regions, keep the draft, and let core retire focus. */
+        s->was_focused = false;
+        if (s->composition_owned) {
+            /* The frame resource can already have been collected. */
+            s->composition_stale = true;
+            s->composition = NULL;
+        } else if (s->composition && s->composition->active) {
+            s->composition_stale = true;
+            (void)cui_edit_composition_event(
+                s->edit, s->composition, (cui_event){.type = CUI_EVENT_COMPOSITION_CANCEL}, false);
+        }
+        return (cui_number_result){.invalid = s->invalid};
+    }
     cui_number_result result;
     if (handler) {
         cui_number_event_result notification =
@@ -1182,21 +1246,39 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
                                                .padding_y = metrics.padding_y},
                                    .foreground = t->text};
     cui_input_private_apply_typography(ui, field, cui_get_text_defaults_v2(ui), &type);
-    const float font = type.metrics.font_size, line_height = type.metrics.line_height;
-    const float border = o.no_appearance ? 0 : 1;
-    float width = o.width ? o.width : 200;
-    float adornments = 0;
+    const float font = type.metrics.font_size;
+    float prefix = 0, suffix = 0;
     if (width > 0) {
         if (o.prefix.length)
-            adornments += cui_measure_text_ex(ui, o.prefix, font, type.style).width;
+            prefix = cui_measure_text_ex(ui, o.prefix, font, type.style).width;
         if (o.suffix.length)
-            adornments += cui_measure_text_ex(ui, o.suffix, font, type.style).width;
+            suffix = cui_measure_text_ex(ui, o.suffix, font, type.style).width;
     }
+    const float sides = 2 * metrics.step_width + prefix + suffix;
     if (!o.width && o.design_size != CUI_DESIGN_INHERIT)
-        width = fmaxf(width, 2 * (metrics.step_width + metrics.padding_x + border) + 4 * font +
-                                 adornments);
+        width = fmaxf(width, sides + 2 * (metrics.padding_x + border) + 4 * font);
     const float height = type.metrics.height;
     const float inner = fmaxf(0, height - 2 * border);
+    float field_width = -1;
+    bool squeeze = false;
+    if (width > 0) {
+        const float space = width - 2 * border;
+        const float edit_min = fminf(space / 2, 2 * type.metrics.padding_x + font);
+        const float side_space = space - edit_min;
+        /* Fixed widths keep the named step geometry whenever it fits.
+         * A responsive width also reserves a useful share for the draft. */
+        squeeze = sides > (allocated ? side_space : space - 1);
+        if (squeeze) {
+            const float scale = side_space / sides;
+            metrics.step_width *= scale;
+            metrics.icon_size *= scale;
+            prefix *= scale;
+            suffix *= scale;
+        }
+        field_width = space - (squeeze ? side_space : sides);
+        if (allocated || squeeze)
+            type.metrics.padding_x = fminf(type.metrics.padding_x, field_width / 4);
+    }
     cui_color frame_border = t->input;
     if (o.disabled)
         frame_border.a = (uint8_t)lroundf(frame_border.a * .5f);
@@ -1212,6 +1294,7 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
     cui_begin_box(ui, cui_numeric_part_id(id, 0),
                   (cui_box){.width = width,
                             .height = height,
+                            .fixed_width = allocated,
                             .fixed_height = true,
                             .row = true,
                             .padding = border,
@@ -1227,16 +1310,13 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
     float radius = o.no_appearance ? t->radius : fmaxf(0, t->radius - 1);
     cui_number_step_paint(ui, cui_numeric_part_id(id, 1), t, metrics, false, !editable, inner,
                           radius);
-    if (o.prefix.length)
-        cui_text_ex(ui, o.prefix, font, type.foreground, line_height, type.style);
-    field.width =
-        width > 0 ? fmaxf(1, width - 2 * border - 2 * metrics.step_width - adornments) : -1;
+    cui_number_adornment(ui, o.prefix, &type, prefix, squeeze);
+    field.width = field_width;
     type.metrics.height = inner;
     cui_input_state input = {.behavior = {.composition = s->composition}, .scroll_x = s->scroll_x};
     cui_input_private_paint(ui, id, t, s->edit, &input, field, &type);
     s->scroll_x = input.scroll_x;
-    if (o.suffix.length)
-        cui_text_ex(ui, o.suffix, font, type.foreground, line_height, type.style);
+    cui_number_adornment(ui, o.suffix, &type, suffix, squeeze);
     cui_number_step_paint(ui, cui_numeric_part_id(id, 2), t, metrics, true, !editable, inner,
                           radius);
     cui_end_box(ui);

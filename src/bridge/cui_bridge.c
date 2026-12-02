@@ -8088,7 +8088,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     const bool description_command =
         bridge_command_popup_kind(node->kind) && bridge_description_popup(node);
     const bool layout = handle.slot != app->root && bridge_responsive_container(node);
-    if (node->kind != CUI_BRIDGE_AVATAR && node->kind != CUI_BRIDGE_EMPTY_VIEW &&
+    const bool number = node->kind == CUI_BRIDGE_NUMBER_INPUT && !bridge_inside_settings(app, node);
+    if (!number && node->kind != CUI_BRIDGE_AVATAR && node->kind != CUI_BRIDGE_EMPTY_VIEW &&
         node->kind != CUI_BRIDGE_GROUP_BOX && node->kind != CUI_BRIDGE_SCROLLABLE &&
         node->kind != CUI_BRIDGE_SKELETON && node->kind != CUI_BRIDGE_MESSAGE &&
         node->kind != CUI_BRIDGE_ICON && node->kind != CUI_BRIDGE_ATTACHMENT &&
@@ -8116,13 +8117,12 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
                         node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
                         node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
                         node->kind == CUI_BRIDGE_SLIDER || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-                        node->kind == CUI_BRIDGE_PROGRESS ||
-                        node->dock || layout);
+                        node->kind == CUI_BRIDGE_PROGRESS || number || node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
         ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
-          node->kind == CUI_BRIDGE_SLIDER) &&
+          node->kind == CUI_BRIDGE_SLIDER || number) &&
          height != 0) ||
         (node->kind == CUI_BRIDGE_CHART &&
          (width > BRIDGE_CHART_RASTER_LIMIT || height > BRIDGE_CHART_RASTER_LIMIT)))
@@ -8144,7 +8144,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
          bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
-         bridge_in_message(node) || layout) &&
+         bridge_in_message(node) || number || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -23624,6 +23624,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         cui_number_options options = {.disabled = node->disabled,
                                       .design_size = (cui_design_size)node->size,
                                       .step = node->step,
+                                      .width = node->visual_width,
                                       .minimum = node->minimum,
                                       .maximum = node->maximum,
                                       .has_minimum = true,
@@ -23834,6 +23835,10 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         *width = bridge_command_width(node);
         return true;
     }
+    if (node->kind == CUI_BRIDGE_NUMBER_INPUT && node->visual_width > 0) {
+        *width = node->visual_width;
+        return true;
+    }
     if (node->kind == CUI_BRIDGE_PROGRESS && node->visual_width >= 0) {
         *width = bridge_progress_requested_width(node);
         return true;
@@ -23883,6 +23888,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_FORM:
     case CUI_BRIDGE_INPUT_GROUP:
+    case CUI_BRIDGE_NUMBER_INPUT:
     case CUI_BRIDGE_PROGRESS:
     case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_TABLE:

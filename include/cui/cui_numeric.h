@@ -28,7 +28,9 @@ typedef struct {
     cui_number_step_fn step_by;
     void *step_user;
     cui_str prefix, suffix;
-    float width; /* Zero chooses an automatic width that fits the named size. */
+    /* Zero chooses an automatic width. Styled width -1 follows a definite
+     * Column, reserving room for the draft as the column narrows. */
+    float width;
     cui_number_size size;
     float custom_size, density;
     bool no_appearance, hide_focus_ring;

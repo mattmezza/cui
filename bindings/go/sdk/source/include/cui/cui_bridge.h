@@ -3941,6 +3941,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * Column or allocated Row share, or zero to reset. Pass zero for height.
  * Notification slots fit the Slider to the current width and treat a
  * positive width as its cap.
+ * Ordinary NumberInput accepts width -1 in a definite Column or allocated
+ * Row share, or a positive width in logical pixels. Pass zero for height.
+ * Width zero restores automatic sizing. Settings manages its own fields.
  * Linear Progress accepts positive width and height in logical pixels.
  * Width -1 fills a definite Column or allocated Row share. Unresolved width
  * falls back to 160. A definite zero allocation omits the bar for that

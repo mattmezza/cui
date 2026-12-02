@@ -879,7 +879,8 @@
         "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
         "Immediate and retained C support full typography in a box scope. The language builders expose scoped size and foreground.",
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
-        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
+        "Responsive layout with visual width -1 on an ordinary NumberInput is verified in retained C."
       ]
     },
     {

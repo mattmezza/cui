@@ -495,6 +495,70 @@ static void number_typography(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static void responsive_number_adornments(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = number_face_measure});
+    char buffer[128] = {0};
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    assert(ui && edit);
+    cui_number_state state = {.edit = edit};
+    cui_theme theme = cui_theme_light();
+    theme.font_size = 16;
+    double value = 12;
+    const cui_number_options options = {
+        .width = -1, .prefix = cui_string("USD"), .suffix = cui_string("per kilogram")};
+    const float widths[] = {260, 64, 0, 260};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        if (i == 1) {
+            cui_focus(ui, 2);
+            assert(cui_edit_select(edit, 0, 2) == CUI_EDIT_OK);
+            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_COMPOSITION_UPDATE,
+                                                   .text_data = "34",
+                                                   .text_length = 2,
+                                                   .composition_cursor = 2}));
+        } else if (i == 2) {
+            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_COMPOSITION_COMMIT,
+                                                   .text_data = "34",
+                                                   .text_length = 2}));
+        }
+        const float width = widths[i];
+        assert(cui_begin_frame(ui, 480, 160, .016f));
+        cui_begin_box(ui, 8, (cui_box){.width = width, .fixed_width = true});
+        cui_number_result result =
+            cui_number_input(ui, 2, &theme, cui_string("Weight"), &state, &value, options);
+        assert(result.error == CUI_EDIT_OK && !result.changed && value == 12);
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        const cui_rect frame = cui_bounds(ui, cui_numeric_part_id(2, 0));
+        const cui_rect field = cui_bounds(ui, 2);
+        const cui_rect minus = cui_bounds(ui, cui_numeric_part_id(2, 1));
+        const cui_rect plus = cui_bounds(ui, cui_numeric_part_id(2, 2));
+        assert(cui_last_error(ui) == CUI_OK && frame.w == width);
+        assert(!strcmp(buffer, "12"));
+        if (!width) {
+            assert(!field.w && !minus.w && !plus.w && cui_focused(ui) != 2);
+            continue;
+        }
+        assert(field.w > 0 && minus.w > 0 && plus.w == minus.w);
+        assert(minus.x + minus.w < field.x && field.x + field.w < plus.x);
+        assert(fabsf(plus.x + plus.w - (frame.x + frame.w - 1)) < .05f);
+        unsigned decorations = 0;
+        for (size_t j = 0; j < draw.count; ++j) {
+            const cui_draw_command *cmd = &draw.commands[j];
+            if (cmd->type == CUI_DRAW_TEXT &&
+                ((cmd->text.length == 3 && !memcmp(cmd->text.data, "USD", 3)) ||
+                 (cmd->text.length == 12 && !memcmp(cmd->text.data, "per kilogram", 12))))
+                ++decorations;
+        }
+        assert(decorations == 2);
+        if (i == 1)
+            assert(state.composition && state.composition->active && cui_focused(ui) == 2);
+        if (i == 3)
+            assert(state.composition && !state.composition->active);
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void number_sizes_and_icons(void) {
     cui_context *ui = cui_create((cui_config){.width = 800, .height = 600});
     cui_theme theme = cui_theme_light();
@@ -1059,6 +1123,7 @@ int main(void) {
     design_number_sizes();
     number_sizes_and_icons();
     number_typography();
+    responsive_number_adornments();
     rating_star_graphics();
     rating_custom_paint();
     stepper_visible_selection();

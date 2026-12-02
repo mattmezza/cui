@@ -19,7 +19,7 @@ static const struct {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node toolbar, size_button, form, email, alerts, apply, status, summary, digest,
-        progress;
+        progress, frequency;
     size_t size_index;
     bool applied;
 } preferences;
@@ -43,7 +43,8 @@ static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_br
 static cui_bridge_status apply_size(preferences *view) {
     const cui_bridge_design_size size = sizes[view->size_index].size;
     const cui_bridge_node nodes[] = {view->toolbar, view->form,   view->email,   view->alerts,
-                                     view->apply,   view->status, view->summary, view->progress};
+                                     view->apply,   view->status, view->summary, view->progress,
+                                     view->frequency};
     for (size_t i = 0; i < sizeof nodes / sizeof *nodes; i++) {
         cui_bridge_status status = cui_bridge_set_design_size(view->app, nodes[i], size);
         if (status != CUI_BRIDGE_OK)
@@ -113,6 +114,11 @@ static void build_preferences(preferences *view) {
     row = child(app, view->form, CUI_BRIDGE_ITEM, "digest-row", "Weekly digest");
     view->alerts = child(app, row, CUI_BRIDGE_SWITCH, "digest", "Send by email");
     require(cui_bridge_set_checked(app, view->alerts, 1));
+    row = child(app, view->form, CUI_BRIDGE_ITEM, "frequency-row", "Reports per week");
+    view->frequency = child(app, row, CUI_BRIDGE_NUMBER_INPUT, "frequency", "Reports per week");
+    require(cui_bridge_set_range(app, view->frequency, 1, 7, 1));
+    require(cui_bridge_set_value(app, view->frequency, 3));
+    require(cui_bridge_set_visual_size(app, view->frequency, -1, 0));
     view->summary = child(app, root, CUI_BRIDGE_DESCRIPTION_LIST, "delivery", NULL);
     view->digest = child(app, view->summary, CUI_BRIDGE_ITEM, "digest-summary", "Digest");
     view->apply = child(app, root, CUI_BRIDGE_BUTTON, "apply", "Apply preferences");
@@ -144,7 +150,8 @@ static cui_bridge_status after_frame(void *user) {
             view->applied = true;
             status = update_summary(view);
         } else if (event.type == CUI_BRIDGE_EVENT_CHANGE &&
-                   (event.node.slot == view->email.slot || event.node.slot == view->alerts.slot)) {
+                   (event.node.slot == view->email.slot || event.node.slot == view->alerts.slot ||
+                    event.node.slot == view->frequency.slot)) {
             view->applied = false;
             status = update_summary(view);
         }
@@ -198,18 +205,26 @@ int main(int argc, char **argv) {
         require(after_frame(&view));
         click(&view, view.size_button);
         require(cui_bridge_step(view.app, .016f));
-        cui_bridge_rect form, field, progress;
+        click(&view, view.frequency);
+        require(cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_UP_ARROW, 0, 0));
+        require(cui_bridge_step(view.app, .016f));
+        require(after_frame(&view));
+        cui_bridge_rect form, field, progress, frequency;
         require(cui_bridge_node_bounds(view.app, view.form, &form));
         require(cui_bridge_node_bounds(view.app, view.email, &field));
         require(cui_bridge_node_bounds(view.app, view.progress, &progress));
+        require(cui_bridge_node_bounds(view.app, view.frequency, &frequency));
         click(&view, view.apply);
         char email[64], label[16];
         uint32_t required;
-        double completion;
+        double completion, reports;
         require(cui_bridge_get_text(view.app, view.email, email, sizeof email, &required));
         require(cui_bridge_get_text(view.app, view.status, label, sizeof label, &required));
         require(cui_bridge_get_value(view.app, view.progress, &completion));
-        if (field.height != 40 || progress.height != 10 || !view.applied ||
+        require(cui_bridge_get_value(view.app, view.frequency, &reports));
+        if (reports != 4 || frequency.x <= field.x ||
+            frequency.x + frequency.width >= field.x + field.width ||
+            field.height != 40 || progress.height != 10 || !view.applied ||
             progress.x != form.x + SAVE_STATUS_WIDTH + SAVE_ROW_GAP ||
             progress.width != form.width - SAVE_STATUS_WIDTH - SAVE_ROW_GAP ||
             (narrow ? field.x != form.x || field.width != form.width

@@ -382,6 +382,12 @@ Input Group shares the font across editor geometry and addons, with inferred
 widths that fit a narrower row. NumberInput shares the scope across its value
 and units. Headless checks verify centered text, tracking with a real font,
 named sizes and one retained Change per increment.
+NumberInput now fits a definite Column or an allocated retained Row share
+while preserving the active draft. Step buttons resize with the text field.
+Headless checks cover shrink, collapse, restored interaction, and one typed
+Change per step. The Preferences example shows a quantity in a form that
+switches to stacked labels.
+[Responsive NumberInput](docs/NUMERIC.md#fit-numberinput-to-a-form-or-row)
 [NumberInput typography](docs/NUMERIC.md#share-typography-with-a-quantity-field)
 Localized TimeField measures its cells and places its IME candidate anchor
 using the surrounding typography. Headless C verifies scope changes during

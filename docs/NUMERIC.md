@@ -14,7 +14,7 @@ Standalone `cui_number_parse` recognizes strict ASCII decimal/exponent grammar w
 
 NumberInput renders the decrement button, centered editable value and increment button inside a single themed frame. Its `name` is an accessible label rather than a painted legend. Source Minus/Plus SVGs use the theme asset provider; no textual +/- stand-ins are painted. Step buttons remain pointer-only and route pointer focus to the editor, with accessible Increment/Decrement names. They stay enabled at configured bounds; an attempted step reports its direction while the clamped value stays unchanged. Arrow-key stepping still belongs to the focused editor. Step buttons have only the outer corners rounded, one pixel inside the frame radius, and fill the frame's inner height. Normal is transparent, hover uses input at40% alpha and held uses60%; glyphs use secondary foreground. Disabled dims the whole frame to50%, with the source disabled input/border tokens inside. `no_appearance` suppresses the frame surface/border. The renderer shares Input's selection and caret painting, with retained horizontal scrolling.
 
-`cui_number_options.size` defaults to `CUI_NUMBER_MEDIUM` (zero); SMALL, LARGE, XSMALL and CUSTOM are available. `cui_number_measure` exposes the complete metrics. Preset metrics scale by positive `density` or `theme.font_size / 16`: XS/S/M/L heights20/24/32/44, fonts12/14/14/16 and line box20. Step widths24/24/32/32 and SVG sizes12/14/16/24 follow the frozen source. Custom size is the frame height, step width and icon size, with font87.5% of that size. The frame width defaults200; negative width grows. Fixed-width values center correctly on the first frame. The inner field uses Source Input padding without another border or surface.
+`cui_number_options.size` defaults to `CUI_NUMBER_MEDIUM` (zero); SMALL, LARGE, XSMALL and CUSTOM are available. `cui_number_measure` exposes the complete metrics. Preset metrics scale by positive `density` or `theme.font_size / 16`: XS/S/M/L heights20/24/32/44, fonts12/14/14/16 and line box20. Step widths24/24/32/32 and SVG sizes12/14/16/24 follow the frozen source. Custom size is the frame height, step width and icon size, with font87.5% of that size. The frame defaults to 200 logical pixels and can grow to fit a wider named size. An explicit width centers the value on the first frame. The inner field uses Source Input padding without another border or surface.
 
 Remaining GPUI options include thousands-separator masks, custom pattern validation and fully composed prefix/suffix elements. NumberInput still has gaps in pointer text positioning, native clipboard and IME. Its semantic field is currently Textbox rather than a native SpinButton role; the outer focus shadow remains open. The editable value follows the shared [insertion caret policy](INPUT.md#insertion-caret). For editing automatically formatted scientific values, enable `allow_exponent`.
 
@@ -54,6 +54,39 @@ containing Row or Column. NumberInput keeps its existing synchronous
 immediate events and retained Change records. Use the immediate C options
 to author a prefix or suffix.
 [Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
+
+### Fit NumberInput to a form or row
+
+In immediate C, pass `.width = -1` inside a Column with a definite inner
+width. In retained C, pass `-1, 0` to `cui_bridge_set_visual_size` on an
+ordinary NumberInput. A definite retained Row can divide its remaining
+width among growing children, including a NumberInput alongside a sibling
+with an explicit width.
+
+```c
+cui_bridge_node frequency;
+/* Check each returned status before continuing. */
+cui_bridge_node_create(app, form_row, CUI_BRIDGE_NUMBER_INPUT, "frequency", &frequency);
+cui_bridge_set_text(app, frequency, "Reports per week");
+cui_bridge_set_range(app, frequency, 1, 7, 1);
+cui_bridge_set_value(app, frequency, 3);
+cui_bridge_set_visual_size(app, frequency, -1, 0);
+```
+
+As the column contracts, NumberInput reserves room for the editable draft
+by narrowing the step buttons and clipping any immediate C prefix or suffix
+inside its own area. Focus, the draft and the active preedit survive a resize
+while the field is visible. When the allocation cannot fit the frame border,
+the field omits its controls until there is room again. Core retires focus
+and the marked preedit, and NumberInput keeps the committed draft. Resizing
+emits no Change by itself. Pass a positive retained width for an explicit
+size, or zero to restore the automatic width. Settings-managed NumberInput
+uses the Settings pane's own layout.
+
+The [Preferences example](../bindings/bridge/examples/form_sizes.c) includes
+the full form. Run `bridge_form_sizes_example` and
+`bridge_form_sizes_example --narrow` for the headless checks, or
+`bridge_form_sizes_example --native FONT_PATH` to open it on a desktop.
 
 ## Pagination
 

@@ -1399,7 +1399,81 @@ static void progress_fits_shared_row(void) {
     cui_bridge_destroy(app);
 }
 
+static void number_fits_shared_row(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 408,
+                                        .height = 180};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "View");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Quantities");
+    const cui_bridge_node fixed = add(app, row, CUI_BRIDGE_NUMBER_INPUT, "Minimum");
+    const cui_bridge_node quantity = add(app, row, CUI_BRIDGE_NUMBER_INPUT, "Quantity");
+    const cui_id id = bridge_node(app, quantity)->id;
+    const cui_id frame = cui_numeric_part_id(id, 0), plus = cui_numeric_part_id(id, 2);
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, fixed, 120, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, quantity, -2, 0) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, quantity, -1, 30) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, quantity, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, quantity, 12) == CUI_BRIDGE_OK);
+    step_width(app, 408);
+    const cui_rect wide = cui_bounds(app->ui, frame);
+    assert(wide.w == 248);
+    assert(wide.x == cui_bounds(app->ui, cui_numeric_part_id(bridge_node(app, fixed)->id, 0)).x +
+                         128);
+    assert(cui_bounds(app->ui, plus).w == 32);
+
+    cui_focus(app->ui, id);
+    assert(cui_edit_select(bridge_node(app, quantity)->edit, 0, 2) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, "-") == CUI_BRIDGE_OK);
+    step_width(app, 204);
+    const cui_rect narrow = cui_bounds(app->ui, frame);
+    const cui_rect button = cui_bounds(app->ui, plus);
+    const cui_bridge_rect field = bounds(app, quantity);
+    assert(narrow.x == wide.x && narrow.w == 44);
+    assert(cui_focused(app->ui) == id && field.width > 0 && button.w > 0 && button.w < 32);
+    assert(field.x + field.width <= button.x + .05f);
+    assert(button.x + button.w <= narrow.x + narrow.w);
+    assert(!strcmp(cui_edit_get_text(bridge_node(app, quantity)->edit).data, "-"));
+    empty(app);
+
+    const float x = button.x + button.w / 2, y = button.y + button.h / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 160);
+    assert(cui_bounds(app->ui, frame).w == 0 && cui_bounds(app->ui, plus).w == 0);
+    assert(cui_focused(app->ui) != id);
+    empty(app);
+
+    step_width(app, 204);
+    assert(!strcmp(cui_edit_get_text(bridge_node(app, quantity)->edit).data, "-"));
+    empty(app);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 204);
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == quantity.slot);
+    double value;
+    assert(cui_bridge_get_value(app, quantity, &value) == CUI_BRIDGE_OK && value == 13);
+    empty(app);
+    assert(cui_bridge_set_visual_size(app, quantity, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_get_redraw_schedule(app->ui).immediate);
+    step_width(app, 408);
+    assert(cui_bounds(app->ui, frame).w == 200);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    number_fits_shared_row();
     progress_fits_shared_row();
     responsive_project_details();
     workspace(true);

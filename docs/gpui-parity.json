@@ -7315,7 +7315,8 @@
         "bindings/python/test_components.py",
         "bindings/node/test/components.test.cjs",
         "bindings/typescript/components.typecheck.ts",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -7330,6 +7331,17 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "responsive numeric field width",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_numeric.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/form_sizes.c",
+            "docs/NUMERIC.md"
+          ],
+          "scope": "Immediate C follows a definite Column, and retained C also follows an allocated Row share. Headless checks cover step and editor geometry, draft preservation, collapse during preedit, and ordinary Change notifications on restored controls."
+        },
         {
           "name": "retained editing frame shadow",
           "status": "tested",

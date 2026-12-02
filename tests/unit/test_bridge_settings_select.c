@@ -440,7 +440,7 @@ static void live_settings_description(void) {
     assert(cui_bridge_set_text(app, theme, "Dark preview") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, preview, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, details, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_DROPDOWN_BUTTON, "Invalid popup",
+    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_DATE_PICKER, "Invalid popup",
                                   &invalid) == CUI_BRIDGE_INVALID_STATE);
     step(app);
     step(app);
@@ -679,6 +679,140 @@ static void searchable_settings_description(void) {
     expect_current(app, combo, peche);
     assert(cui_bridge_get_text(app, combo, text, sizeof text, &needed) == CUI_BRIDGE_OK &&
            !strcmp(text, "e"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void settings_menu_command(cui_bridge_app *app, cui_bridge_node menu, cui_bridge_kind kind,
+                                  cui_bridge_node command, uint32_t source) {
+    char text[1];
+    uint32_t required;
+    cui_bridge_notification_v1 notice;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice,
+                                                 CUI_BRIDGE_VALUE_MENU_COMMAND_V1, &notice, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(same(notice.node, menu) && notice.node_kind == kind && notice.frame_sequence &&
+           notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND);
+    assert(same(notice.payload.menu_command.command, command) &&
+           notice.payload.menu_command.source == source &&
+           (notice.payload.menu_command.flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
+    assert(notice.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+           same(notice.legacy.selected, command) && required == 1 && !text[0]);
+    empty(app);
+}
+
+static void command_settings_description(bool split) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .width = 800,
+                                       .height = 520};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Editor");
+    cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Formatting");
+    cui_bridge_node field = add(app, group, CUI_BRIDGE_SWITCH, "Preview formatting");
+    assert(cui_bridge_set_detail_text(app, field, "Formatting preview commands") ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node middle = {0};
+    for (unsigned i = 0; i < 10; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "Group %u", i);
+        cui_bridge_node next = add(app, page, CUI_BRIDGE_ITEM, name);
+        snprintf(name, sizeof name, "Use defaults %u", i);
+        (void)add(app, next, CUI_BRIDGE_CHECKBOX, name);
+        if (i == 4)
+            middle = next;
+    }
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 6) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, 768, 350) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_kind kind = split ? CUI_BRIDGE_DROPDOWN_BUTTON : CUI_BRIDGE_MENU;
+    cui_bridge_node description;
+    assert(cui_bridge_settings_live_description_create_v1(
+               app, field, split ? CUI_BRIDGE_COLUMN : kind, "Preview actions", &description) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node menu = split ? add(app, description, kind, "Run preview") : description;
+    assert(cui_bridge_set_text(app, menu, "Run preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, menu, 205, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node markdown = add(app, menu, CUI_BRIDGE_ITEM, "Markdown");
+    cui_bridge_node json = add(app, menu, CUI_BRIDGE_ITEM, "JSON");
+    assert(cui_bridge_set_text(app, markdown, "Markdown") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, json, "JSON") == CUI_BRIDGE_OK);
+    cui_bridge_node invalid = root;
+    assert(cui_bridge_node_create(app, menu, CUI_BRIDGE_BUTTON, "Bad child", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, markdown, CUI_BRIDGE_LABEL, "Bad child", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE && same(invalid, root));
+    set_choice_shadow(app, menu, CUI_BRIDGE_SHADOW_POPUP, 0x483144ff);
+    for (unsigned i = 0; i < 4; ++i)
+        step(app);
+    cui_bridge_node_record *record = bridge_node(app, menu);
+    const cui_overlay *overlay = bridge_popup_overlay(record);
+    const cui_id trigger_id = bridge_popup_trigger(record);
+    const cui_id markdown_id = bridge_node(app, markdown)->id;
+    const cui_id json_id = bridge_node(app, json)->id;
+    assert(bounds(app, menu).width == 205);
+    cui_bridge_rect trigger = bounds(app, menu);
+    if (split) {
+        cui_bridge_rect primary;
+        assert(cui_bridge_dropdown_part_bounds(app, menu, 0, &primary) == CUI_BRIDGE_OK);
+        assert(cui_bridge_dropdown_part_bounds(app, menu, 1, &trigger) == CUI_BRIDGE_OK);
+        click(app, primary);
+        assert(description_notice(app, menu, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE)
+                   .legacy.type == CUI_BRIDGE_EVENT_CLICK);
+        assert(!overlay->open);
+    }
+
+    click(app, trigger);
+    step(app);
+    assert(overlay->open && description_semantic(app, overlay->id) &&
+           description_semantic(app, json_id));
+    click(app, bounds(app, json));
+    settings_menu_command(app, menu, kind, json, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    assert(!overlay->open && cui_focused(app->ui) == trigger_id);
+    expect_current(app, menu, json);
+
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(overlay->open && description_semantic(app, markdown_id));
+    assert(cui_queue_accessibility_action(app->ui, markdown_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    settings_menu_command(app, menu, kind, markdown,
+                          CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    expect_current(app, menu, markdown);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(overlay->open);
+    assert(cui_queue_accessibility_action(app->ui, json_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, middle) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!overlay->open && !description_semantic(app, overlay->id));
+    assert(!description_semantic(app, trigger_id) && !description_semantic(app, json_id));
+    expect_current(app, menu, markdown);
+    empty(app);
+
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, group) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(description_semantic(app, trigger_id));
+    click(app, trigger);
+    assert(overlay->open);
+    assert(cui_queue_accessibility_action(app->ui, json_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(app, field, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!overlay->open && description_semantic(app, trigger_id)->disabled);
+    expect_current(app, menu, markdown);
+    empty(app);
+
+    assert(cui_bridge_set_disabled(app, field, 0) == CUI_BRIDGE_OK);
+    step(app);
+    click(app, trigger);
+    assert(overlay->open);
+    assert(cui_bridge_settings_set_query(app, settings, "No matching field") == CUI_BRIDGE_OK);
+    step(app);
+    assert(!overlay->open && !description_semantic(app, overlay->id));
+    expect_current(app, menu, markdown);
     empty(app);
     cui_bridge_destroy(app);
 }
@@ -1141,5 +1275,7 @@ int main(void) {
     live_settings_description();
     advanced_settings_description();
     searchable_settings_description();
+    command_settings_description(false);
+    command_settings_description(true);
     virtual_settings();
 }

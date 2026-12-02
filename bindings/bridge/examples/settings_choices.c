@@ -8,8 +8,8 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node field, preview_button, preview_text, preview_input, preview_width, wide;
-    cui_bridge_node sample_chooser, json_sample;
-    unsigned changes, previews, edits, width_changes, sample_changes;
+    cui_bridge_node sample_chooser, json_sample, clear_sample;
+    unsigned changes, previews, edits, width_changes, sample_changes, clears;
 } preferences;
 
 static const char *const json_example = "{\"lineWrap\": true}";
@@ -47,7 +47,7 @@ static cui_bridge_status after_step(void *user) {
         cui_bridge_status status = cui_bridge_poll_value_notification_v1(
             p->app, sizeof notice,
             CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
-                CUI_BRIDGE_VALUE_COMBOBOX_V1,
+                CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1,
             &notice, event_text, sizeof event_text, &required);
         if (status == CUI_BRIDGE_EMPTY)
             return CUI_BRIDGE_OK;
@@ -56,9 +56,20 @@ static cui_bridge_status after_step(void *user) {
         if (notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
             notice.node.slot == p->preview_button.slot &&
             notice.node.generation == p->preview_button.generation) {
-            p->previews++;
-            status = cui_bridge_set_text(p->app, p->preview_text,
-                                         "Preview: long lines wrap at the editor edge.");
+            if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) {
+                cui_bridge_node command = notice.payload.menu_command.command;
+                if (command.slot != p->clear_sample.slot ||
+                    command.generation != p->clear_sample.generation)
+                    continue;
+                p->clears++;
+                status = cui_bridge_set_text(p->app, p->preview_input, "");
+                if (status == CUI_BRIDGE_OK)
+                    status = cui_bridge_set_text(p->app, p->preview_text, "No sample to preview.");
+            } else {
+                p->previews++;
+                status = cui_bridge_set_text(p->app, p->preview_text,
+                                             "Preview: long lines wrap at the editor edge.");
+            }
             if (status != CUI_BRIDGE_OK)
                 return status;
             continue;
@@ -188,10 +199,14 @@ int main(int argc, char **argv) {
     check(cui_bridge_settings_live_description_create_v1(p.app, wrap, CUI_BRIDGE_COLUMN,
                                                          "Wrap preview", &wrap_description));
     check(cui_bridge_set_gap(p.app, wrap_description, 6));
-    p.preview_button = add(p.app, wrap_description, CUI_BRIDGE_BUTTON, "Show word wrap preview");
+    p.preview_button =
+        add(p.app, wrap_description, CUI_BRIDGE_DROPDOWN_BUTTON, "Show word wrap preview");
     p.preview_text = add(p.app, wrap_description, CUI_BRIDGE_LABEL, "Word wrap preview text");
     check(cui_bridge_set_text(p.app, p.preview_button, "Show preview"));
-    check(cui_bridge_set_button_variant(p.app, p.preview_button, CUI_BRIDGE_BUTTON_SECONDARY));
+    check(cui_bridge_set_detail_text(p.app, p.preview_button, "Preview commands"));
+    check(cui_bridge_set_visual_size(p.app, p.preview_button, 196, 0));
+    p.clear_sample = add(p.app, p.preview_button, CUI_BRIDGE_ITEM, "Clear sample");
+    check(cui_bridge_set_text(p.app, p.clear_sample, "Clear sample"));
     check(
         cui_bridge_set_text(p.app, p.preview_text, "Preview how the editor displays long lines."));
 
@@ -222,7 +237,7 @@ int main(int argc, char **argv) {
         check(cui_bridge_step(p.app, .016f));
         check(cui_bridge_step(p.app, .016f));
         cui_bridge_rect preview, trigger, option;
-        check(cui_bridge_node_bounds(p.app, p.preview_button, &preview));
+        check(cui_bridge_dropdown_part_bounds(p.app, p.preview_button, 0, &preview));
         click(&p, preview);
         check(cui_bridge_settings_field_bounds(p.app, settings, p.field, &trigger));
         click(&p, trigger);
@@ -295,6 +310,17 @@ int main(int argc, char **argv) {
             if (selected.slot != p.json_sample.slot ||
                 selected.generation != p.json_sample.generation || strcmp(line, "json")) {
                 fputs("Reset changed the sample selection or query.\n", stderr);
+                status = CUI_BRIDGE_CORE_ERROR;
+            }
+        }
+        if (status == CUI_BRIDGE_OK) {
+            check(cui_bridge_dropdown_part_bounds(p.app, p.preview_button, 1, &preview));
+            click(&p, preview);
+            check(cui_bridge_node_bounds(p.app, p.clear_sample, &option));
+            click(&p, option);
+            check(cui_bridge_get_text(p.app, p.preview_input, line, sizeof line, &required));
+            if (p.clears != 1 || p.previews != 1 || *line) {
+                fputs("Clear sample did not apply independently of the primary action.\n", stderr);
                 status = CUI_BRIDGE_CORE_ERROR;
             }
         }

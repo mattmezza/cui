@@ -10328,6 +10328,16 @@
           "scope": "Retained C mounts Button, Checkbox, Switch and Toggle beside standard fields. Headless checks cover child events and ownership, filtering, disabled inheritance, virtual omission and overscan clipping."
         },
         {
+          "name": "retained Settings description command menus",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_settings_select.c",
+            "bindings/bridge/examples/settings_choices.c",
+            "docs/SETTINGS.md#add-commands-to-a-live-description"
+          ],
+          "scope": "Live descriptions in retained C mount Menu and DropdownButton with ordinary typed Item commands and a separate split primary activation. Headless tests cover menu routing, focus return, virtual viewport movement, filtering and disabling. The runnable preferences example clears a sample from the split button menu."
+        },
+        {
           "name": "source field sizes, checked Menu dropdown and reset tooltip",
           "status": "tested",
           "evidence": [

@@ -285,8 +285,8 @@ description path.
 
 Create a live description when a field needs its own help or preview controls.
 Use a Button directly or compose a Row or Column with visual nodes, Buttons,
-Checkboxes, Switches, Toggles, Inputs, Selects and Comboboxes. Both factories
-use the same description slot.
+Checkboxes, Switches, Toggles, Inputs, Selects, Comboboxes, Menus and
+DropdownButtons. Both factories use the same description slot.
 
 ```c
 /* wrap_field is a Checkbox already added to a Settings group. */
@@ -313,9 +313,9 @@ their group is mounted for overscan. The slot uses the existing bridge node
 capacity and runs only on the owner thread. C provides the live factory. Use the
 passive factory for fitted Markdown.
 
-The runnable preferences example handles the Button's event by updating the
-preview text. Build `bridge_settings_choices_example` and run it headlessly or
-use the native launch command below. [Example source](../bindings/bridge/examples/settings_choices.c)
+The runnable preferences example updates the preview text from a split
+button's primary action. Build `bridge_settings_choices_example` and run it
+headlessly or use the native launch command below. [Example source](../bindings/bridge/examples/settings_choices.c)
 
 ## Compose an editable preview in a retained description
 
@@ -392,6 +392,38 @@ All arrays and state remain alive across frames. Capacity must cover `choice_cou
 
 `cui_menu_popup_paint` supports this composition for other custom triggers. Call the drawing-free `cui_base_menu_tree` once, paint the trigger independently, then call the popup painter with its anchor. The painter does not process events, submit a trigger or mutate action/check values; it registers visible popup row semantics and retains layout/window metrics. Settings uses the shared paint-only Button renderer to avoid duplicate registration. For old descriptors with only `item.popup`, the initialized Choice popup still renders the legacy Select. This fallback retains its prior list appearance and is not the source checked Menu.
 
+### Add commands to a live description
+
+Use an ordinary Menu to offer commands or a DropdownButton to keep a primary
+action beside them. Both can be the root of a live description or a child of
+its Row or Column. Create leaf Items for the commands. Use
+`cui_bridge_set_visual_size` to set the width of the trigger and menu.
+
+```c
+cui_bridge_node preview, clear;
+check(cui_bridge_node_create(app, description, CUI_BRIDGE_DROPDOWN_BUTTON,
+                            "Preview actions", &preview));
+check(cui_bridge_set_text(app, preview, "Show preview"));
+check(cui_bridge_set_detail_text(app, preview, "Preview commands"));
+check(cui_bridge_set_visual_size(app, preview, 196, 0));
+check(cui_bridge_node_create(app, preview, CUI_BRIDGE_ITEM, "Clear sample", &clear));
+check(cui_bridge_set_text(app, clear, "Clear sample"));
+```
+
+Poll with `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after stepping. A menu activation
+identifies the control in `notice.node` and the Item in
+`notice.payload.menu_command.command`. The primary action arrives as the
+ordinary Click with no menu payload. The preferences example uses it to show
+the preview and uses the menu command to clear the sample.
+
+Choosing a command closes the menu and returns focus to the trigger. If the
+Settings pane moves, the field is disabled, or its group leaves the visible
+snapshot, the menu closes and drops queued input for its old targets. Its
+commands are available again once the field is visible and enabled. Reset
+applies to the standard Settings field.
+[Typed menu commands](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations) ·
+[Preferences source](../bindings/bridge/examples/settings_choices.c)
+
 ## Add a dropdown to retained Settings
 
 Create a `CUI_BRIDGE_SELECT` under a Settings group. Add up to 64 leaf
@@ -445,5 +477,6 @@ the selected page. Application and core capacities still bound large pages. Sibl
 grow widths and ordinary group jumps depend on measured geometry and can require
 another frame. Filtering resets page scrolling. Callbacks and explicit strings
 provide custom style, labels and icons. Live retained descriptions support action
-and Boolean controls, plus single-line Input, Select and Combobox. Other popup
-and editing kinds remain open. Named and path icons use the theme provider.
+and Boolean controls, plus single-line Input, Select, Combobox, Menu and
+DropdownButton. Other popup and editing kinds remain open. Named and path icons
+use the theme provider.

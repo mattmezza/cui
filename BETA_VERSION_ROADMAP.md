@@ -379,6 +379,12 @@ fit and grow dimensions. The retained workspace demonstrates a fill-width
 TextView nested in a growing typography column. It wraps in the same
 frame at a definite width and keeps selection and focus across the
 stacking breakpoint.
+An ordinary definite Row can allocate its remaining width before submitting
+a growing pane beside fixed layout siblings. Headless C verifies rich TextView
+reflow on the first frame after the later sibling changes, plus selection
+preservation across collapse and restore. The runnable workspace includes a
+document beside a fixed Quick tips column.
+[Fixed sibling sizing](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 [Retained reading pane](docs/TEXT_VIEW.md#fill-a-retained-reading-pane)
 Unresolved intrinsic widths still use follow-up measurement. In Command,
 a width change can change which virtual rows call the application's synchronous

@@ -143,12 +143,22 @@ int main(int argc, char **argv) {
         .line_height = 24,
     };
     check(cui_bridge_set_text_defaults_v2(app, reading, &reading_type));
+    const float guide_gap = 12, tips_width = 112;
+    cui_bridge_node guide_row = create(app, reading, CUI_BRIDGE_ROW, "guide-row", NULL);
+    check(cui_bridge_set_visual_size(app, guide_row, -1, 0));
+    check(cui_bridge_set_gap(app, guide_row, guide_gap));
+    cui_bridge_node guide_pane = create(app, guide_row, CUI_BRIDGE_COLUMN, "guide-pane", NULL);
+    check(cui_bridge_set_visual_size(app, guide_pane, -1, 0));
     cui_bridge_node guide = create(
-        app, reading, CUI_BRIDGE_TEXT_VIEW, "workspace-guide",
+        app, guide_pane, CUI_BRIDGE_TEXT_VIEW, "workspace-guide",
         "**Workspace guide**\n\nKeep project notes in the field above. Use the navigation to "
         "switch between Projects and Account. When the window narrows, the navigation moves "
         "above this page and the guide wraps to fit the new width.");
     check(cui_bridge_set_visual_size(app, guide, -1, 160));
+    cui_bridge_node tips = create(app, guide_row, CUI_BRIDGE_COLUMN, "quick-tips", NULL);
+    check(cui_bridge_set_visual_size(app, tips, tips_width, 0));
+    (void)create(app, tips, CUI_BRIDGE_LABEL, "tips", "Quick tips");
+    (void)create(app, tips, CUI_BRIDGE_LABEL, "drafts", "Drafts stay on this page.");
     check(cui_bridge_set_gap(app, reading, 8));
     cui_bridge_node table = create(app, reading, CUI_BRIDGE_TABLE, "project-status", NULL);
     check(cui_bridge_set_visual_size(app, table, -1, 0));
@@ -182,11 +192,12 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_step(app, .016f));
     cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds, table_bounds;
-    cui_bridge_rect details_bounds;
+    cui_bridge_rect details_bounds, tips_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
     check(cui_bridge_node_bounds(app, guide, &guide_bounds));
+    check(cui_bridge_node_bounds(app, tips, &tips_bounds));
     check(cui_bridge_node_bounds(app, work.heading, &heading_bounds));
     check(cui_bridge_node_bounds(app, table, &table_bounds));
     check(cui_bridge_node_bounds(app, details, &details_bounds));
@@ -194,10 +205,12 @@ int main(int argc, char **argv) {
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
-        guide_bounds.width !=
+        tips_bounds.x != guide_bounds.x + guide_bounds.width + guide_gap ||
+        tips_bounds.width != tips_width || table_bounds.x != guide_bounds.x ||
+        table_bounds.width !=
             main_bounds.width - reading_inset.padding_left - reading_inset.padding_right ||
-        table_bounds.x != guide_bounds.x || table_bounds.width != guide_bounds.width ||
-        details_bounds.x != guide_bounds.x || details_bounds.width != guide_bounds.width)
+        guide_bounds.width != table_bounds.width - guide_gap - tips_width ||
+        details_bounds.x != table_bounds.x || details_bounds.width != table_bounds.width)
         return EXIT_FAILURE;
     const float x = action.x + action.width / 2, y = action.y + action.height / 2;
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));

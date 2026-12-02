@@ -23398,6 +23398,30 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
     return false;
 }
 
+/* Resolve a single growing pane before submitting its contents. Intrinsic
+ * siblings and rows with multiple growers remain in the ordinary layout. */
+static uint32_t bridge_row_fill_width(const cui_bridge_app *app, const cui_bridge_node_record *row,
+                                      float inner_width, float *width) {
+    uint32_t grow = 0, children = 0;
+    float fixed_width = 0;
+    for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
+        const cui_bridge_node_record *pane = &app->nodes[child];
+        if (!bridge_responsive_container(pane) || pane->visual_width == 0)
+            return 0;
+        if (pane->visual_width == -1) {
+            if (grow)
+                return 0;
+            grow = child;
+        } else {
+            fixed_width += pane->visual_width;
+        }
+        children++;
+    }
+    if (grow)
+        *width = fmaxf(0, inner_width - fixed_width - (children - 1) * truncf(row->gap));
+    return grow;
+}
+
 static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assigned_width) {
     cui_bridge_node_record *node = &app->nodes[slot];
     const bool previous_disabled = node->disabled;
@@ -23460,6 +23484,17 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     if (node->responsive_panes)
         box.row = allocated && bridge_responsive_widths(
                                    app, node, fmaxf(0, available - pad.left - pad.right), widths);
+    float fill_width = 0;
+    uint32_t fill = 0;
+    const float row_width = root ? app->width : box.width;
+    if (box.row && !node->responsive_panes && row_width > 0 && bridge_responsive_container(node)) {
+        const float inner_width = fmaxf(0, row_width - pad.left - pad.right);
+        fill = bridge_row_fill_width(app, node, inner_width, &fill_width);
+        if (fill && root) {
+            box.width = row_width;
+            box.fixed_width = true;
+        }
+    }
     cui_begin_box(app->ui, node->id, box);
     if (dock_toolbar)
         cui_core_clip_semantic_descendants(app->ui, node->id, true);
@@ -23467,10 +23502,15 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     uint32_t pane = 0;
     for (uint32_t child = available == 0 ? 0 : node->first_child; child;
          child = app->nodes[child].next_sibling) {
-        if (!allocated)
+        if (allocated) {
+            if (widths[pane] > 0)
+                bridge_render_layout(app, child, widths[pane]);
+        } else if (child == fill) {
+            if (fill_width > 0)
+                bridge_render_layout(app, child, fill_width);
+        } else {
             bridge_render_node(app, child);
-        else if (widths[pane] > 0)
-            bridge_render_layout(app, child, widths[pane]);
+        }
         ++pane;
     }
     cui_end_box(app->ui);

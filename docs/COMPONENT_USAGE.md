@@ -1303,9 +1303,9 @@ API: `cui_table_begin`, `cui_table_begin_row_ex`, `cui_table_begin_row_checked`,
 
 **Interaction:** cui_text_view_link_fn observes admitted link activations with input evidence. on_link/open_url keep their original navigation contracts. on_reveal requests host scrolling in Fit mode. In a surface, a focused TextView clears its selection on Escape. After that frame, another Escape reaches the surface.
 
-**Usage:** Initialize bounded workspace, set text on changes, then submit each frame. Copy the callback-borrowed URI into bounded storage for deferred use. Set box typography for the immediate or retained C reading pane. Markup and code preserve their own emphasis and font roles. Explicit custom sizes and colors take precedence. A growing view wraps at the current width of a definite column. Use width -1 with cui_bridge_set_visual_size to opt into the same layout in retained C. Set width -1 on ordinary nested reading columns to pass the width through to the document. Document tracking uses natural advances.
+**Usage:** Initialize bounded workspace, set text on changes, then submit each frame. Copy the callback-borrowed URI into bounded storage for deferred use. Set box typography for the immediate or retained C reading pane. Markup and code preserve their own emphasis and font roles. Explicit custom sizes and colors take precedence. A growing view wraps at the current width of a definite column. Use width -1 with cui_bridge_set_visual_size to opt into the same layout in retained C. Set width -1 on ordinary nested reading columns to pass the width through to the document. A definite retained Row can allocate a growing reading column beside fixed-width layout siblings. Document tracking uses natural advances.
 
-API: `cui_text_view_init`, `cui_text_view_set_text`, `cui_text_view`, `cui_text_view_with_link_events`. [Public header](../include/cui/cui_text_view.h); [guide](TEXT_VIEW.md).
+API: `cui_text_view_init`, `cui_text_view_set_text`, `cui_text_view`, `cui_text_view_with_link_events`. [Public header](../include/cui/cui_text_view.h) · [TextView guide](TEXT_VIEW.md) · [Responsive layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane).
 
 ## Core layout constraints
 

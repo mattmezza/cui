@@ -285,6 +285,89 @@ static void reading_workspace(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_fixed_pane(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 680,
+                                        .height = 400,
+                                        .max_nodes = 24};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root =
+        add(app, (cui_bridge_node){0}, nested ? CUI_BRIDGE_COLUMN : CUI_BRIDGE_ROW, "Root");
+    const cui_bridge_node row = nested ? add(app, root, CUI_BRIDGE_ROW, "Reading row") : root;
+    if (nested)
+        assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 gutters = {
+        .struct_size = sizeof gutters,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 11.5f,
+        .padding_right = 15.25f,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, row, &gutters) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 13.75f) == CUI_BRIDGE_OK);
+    const cui_bridge_node reading = add(app, row, CUI_BRIDGE_COLUMN, "Reading pane");
+    const cui_bridge_node view = add(app, reading, CUI_BRIDGE_TEXT_VIEW, "Guide");
+    const cui_bridge_node details = add(app, row, CUI_BRIDGE_COLUMN, "Details pane");
+    assert(cui_bridge_set_visual_size(app, reading, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, -1, 140) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, details, 180, 100) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 18,
+        .line_height = 26,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, reading, &typography) == CUI_BRIDGE_OK);
+    assert(
+        cui_bridge_set_text(app, view,
+                            "**Workspace** notes fit beside the details pane. A change in the "
+                            "details width rewraps the current document even when its reading "
+                            "pane was submitted first.\n\n"
+                            "Resize the window to see the same document pack to its new width.") ==
+        CUI_BRIDGE_OK);
+    const float root_padding = nested ? 32 : 0;
+    step_width(app, options.width);
+    const cui_text_view_state *state = &bridge_node(app, view)->text_view->state;
+    const float wide_width = options.width - root_padding - 26 - 13 - 180;
+    assert(bounds(app, view).width == wide_width && state->viewport.w == wide_width);
+    assert(state->width > wide_width - 16 && state->width <= wide_width);
+    assert(state->workspace.glyphs[0].flags & CUI_TEXT_VIEW_BOLD);
+    assert(state->workspace.glyphs[0].line_height == 26);
+    float wide_height = state->height;
+    assert(cui_bridge_text_view_select(app, view, 0, 9) == CUI_BRIDGE_OK);
+    cui_id view_id = bridge_node(app, view)->id;
+    cui_focus(app->ui, view_id);
+
+    /* Change the later sibling with no host resize and step exactly once. */
+    assert(cui_bridge_set_visual_size(app, details, 400, 100) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float narrow_width = wide_width - 220;
+    cui_bridge_rect narrow = bounds(app, view);
+    assert(narrow.width == narrow_width && state->viewport.w == narrow_width);
+    assert(state->width > narrow_width - 16 && state->width <= narrow_width);
+    assert(bounds(app, details).x == narrow.x + narrow.width + 13);
+    assert(state->height > wide_height && cui_focused(app->ui) == view_id);
+    empty(app);
+
+    step_width(app, root_padding + 26 + 13 + 400);
+    assert(cui_bridge_node_bounds(app, view, &narrow) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_focused(app->ui) != view_id);
+    assert(cui_bridge_set_visual_size(app, details, 180, 100) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, view).width == wide_width && state->height == wide_height);
+    char copied[16];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, view, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Workspace" && !strcmp(copied, "Workspace"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void fixed_group_and_growing_height(void) {
     cui_bridge_status status;
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -793,6 +876,8 @@ int main(void) {
     workspace(false);
     capacity_and_empty_pane();
     reading_workspace();
+    reading_reflows_beside_fixed_pane(false);
+    reading_reflows_beside_fixed_pane(true);
     fixed_group_and_growing_height();
     padded_workspace();
     responsive_inbox();

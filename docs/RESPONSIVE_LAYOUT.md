@@ -235,13 +235,35 @@ or `-1` to grow. A responsive parent assigns the width of each direct
 pane. A responsive group with an explicit width uses that width for its
 own breakpoint when its parent leaves the width up to the group. When
 a column's width is definite, a growing child container can pass the
-width through to descendants in the same frame. If siblings still need to
-be measured to settle a row's widths, component-specific measurement
-fallbacks still apply. The viewport controls the retained root's size,
-and components control their own slot roots.
+width through to descendants in the same frame. The viewport controls
+the retained root's size, and components control their own slot roots.
+
+### Fill the remaining width beside a fixed pane
+
+An ordinary Row with a definite width can give one growing Row or Column
+the space left by its fixed-width layout siblings. Declare each width
+before stepping. The parent subtracts its horizontal padding and gaps
+and assigns the remaining width before submitting the growing pane.
+
+```c
+/* guide_pane and tips are direct Column children of guide_row.
+ * guide is a TextView in guide_pane. */
+cui_bridge_set_visual_size(app, guide_row, -1, 0);
+cui_bridge_set_gap(app, guide_row, 12);
+cui_bridge_set_visual_size(app, guide_pane, -1, 0);
+cui_bridge_set_visual_size(app, tips, 112, 0);
+cui_bridge_set_visual_size(app, guide, -1, 160);
+```
+
+The Row can get a definite width from the viewport, a fixed size or a
+definite parent column. A growing pane with zero remaining width is
+omitted for the frame and keeps its state. Use a responsive pane policy
+when both panes should stack. Rows with intrinsic siblings or multiple
+growers use ordinary layout and each component's measurement fallback.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
-shows Projects and Account navigation beside an editable workspace. A
+shows Projects and Account navigation beside an editable workspace. A fixed
+Quick tips column sits beside the growing document. A
 [gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
 in the main pane. The [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
 and [DescriptionList](DESCRIPTION_LIST.md#fit-project-details-to-a-pane)

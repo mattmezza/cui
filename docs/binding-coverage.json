@@ -1336,7 +1336,7 @@
       "omissions": [
         "The immediate C TextView link observer and Fit reveal hook are unavailable in the retained bridge and all five language builders.",
         "Retained C TextView uses the existing ancestor typography setter. The language builders have no TextView-specific typography setters.",
-        "Retained C verifies width -1 on a TextView in responsive panes. Same-frame pane composition is not verified in the language builders."
+        "Same-frame TextView layout is verified in retained C for definite columns, responsive panes, and ordinary rows with a single growing pane and fixed-width layout siblings."
       ]
     }
   ],
@@ -1442,7 +1442,7 @@
     ]
   },
   "retained_responsive_panes_v1": {
-    "scope": "Optional width-based layout for ordinary retained C Rows and Columns. The bridge copies direct pane width hints and preserves the same component model and event FIFO across reflow. Containers support per-edge padding and physical alignment. Responsive panes fit the inner width. An ordinary non-root container accepts fit, grow and fixed sizes. A growing container inside a definite column forwards the current inner width during submission.",
+    "scope": "Optional width-based layout for ordinary retained C Rows and Columns. The bridge copies direct pane width hints and preserves the same component model and event FIFO across reflow. Containers support per-edge padding and physical alignment. Responsive panes fit the inner width. An ordinary non-root container accepts fit, grow and fixed sizes. A growing container inside a definite column forwards the current inner width during submission. A definite ordinary row resolves one growing layout child when its other layout children have fixed widths.",
     "symbols": [
       "cui_bridge_set_responsive_panes_v1",
       "cui_bridge_set_visual_size",

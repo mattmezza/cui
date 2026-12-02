@@ -72,6 +72,9 @@ that column to `cui_bridge_set_visual_size(app, reading, -1, 0)` to scope
 typography without losing the pane's width.
 A padded reading column gives the document its inner width.
 [Retained padding guide](RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
+Place the reading column beside fixed-width Row or Column siblings in a
+definite Row to wrap against the remaining width on the current frame.
+[Fixed sibling guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 Width and height zero restore the respective 360 and 200 defaults. A positive
 width explicitly sizes the view. Unresolved intrinsic widths still use the
 TextView's existing measurement fallback.

@@ -340,8 +340,9 @@ all 78 gallery routes, navigation, search, clipboard, themes and the starter
 download. The redesign is on `main`. The Pages checks led to a Rating fixture
 that waits for the selected artwork, a Carousel fix for the last fractional
 slide stop, and an Attachment fix that keeps stacked card actions in place
-between frames. All 28 touch-navigation cases and the Attachment regression
-pass locally. The updated revision is running through Pages verification.
+between frames. The build and all three browser shards passed. The public
+site serves revision `4970382ab` with 78 baseline entries, matching API headers
+and a checksum-verified native starter archive.
 [Website verification](docs/validation/website-redesign-2026-12-02.md) ·
 [Pages deployment](https://github.com/mattmezza/cui/actions/runs/46918657711)
 

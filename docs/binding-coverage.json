@@ -317,6 +317,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "Runtime shared-size changes through cui_bridge_set_design_size are verified in retained C. See documented sizing options for the language builders.",
         {
           "header": "include/cui/cui_icon.h",
           "languages": ["python", "javascript", "typescript", "go", "rust"],
@@ -551,6 +552,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "Runtime shared-size changes through cui_bridge_set_design_size are verified in retained C. See documented sizing options for the language builders.",
         {
           "header": "include/cui/cui_content.h",
           "languages": [

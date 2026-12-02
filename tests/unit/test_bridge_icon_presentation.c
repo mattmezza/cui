@@ -332,6 +332,63 @@ static void shared_resource(void) {
     cui_bridge_destroy(app);
 }
 
+static void expect_icon_size(cui_bridge_app *app, cui_bridge_node icon, float width, float height) {
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect box;
+    assert(cui_bridge_node_bounds(app, icon, &box) == CUI_BRIDGE_OK);
+    assert(box.width == width && box.height == height);
+}
+
+static void named_design_sizes(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node icon = node(app, root, CUI_BRIDGE_ICON, "status");
+    assert(cui_bridge_set_text(app, icon, "check") == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE,
+                                              .font_size = 21};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    expect_icon_size(app, icon, 21, 21);
+    assert(cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+    expect_icon_size(app, icon, 24, 24);
+    assert(cui_bridge_set_visual_size(app, icon, 19, 11) == CUI_BRIDGE_OK);
+    expect_icon_size(app, icon, 19, 11);
+    assert(cui_bridge_set_visual_size(app, icon, 0, 0) == CUI_BRIDGE_OK);
+
+    cui_bridge_icon_handle_v1 art = resource(app), current;
+    cui_bridge_icon_options_v1 config = defaults();
+    config.size = CUI_ICON_CUSTOM;
+    config.custom_size = 32;
+    assert(cui_bridge_icon_configure_node_v1(app, icon, art, &config, NULL, 0) == CUI_BRIDGE_OK);
+    expect_icon_size(app, icon, 32, 32);
+    assert(cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    (void)result(app, icon, CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_icon_get_node_config_v1(app, icon, &current, &config) == CUI_BRIDGE_OK);
+    assert(current.slot == art.slot && current.generation == art.generation &&
+           config.design_size == CUI_BRIDGE_SIZE_SM && config.custom_size == 32);
+    expect_icon_size(app, icon, 14, 14);
+    assert(result(app, icon, CUI_BRIDGE_OK).icon_error == CUI_ICON_OK);
+    assert(cui_bridge_set_design_size(app, icon, (cui_bridge_design_size)255) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(result(app, icon, CUI_BRIDGE_OK).icon_error == CUI_ICON_OK);
+
+    config.design_size = CUI_BRIDGE_SIZE_XL;
+    assert(cui_bridge_icon_configure_node_v1(app, icon, art, &config, NULL, 0) == CUI_BRIDGE_OK);
+    expect_icon_size(app, icon, 20, 20);
+    assert(cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    expect_icon_size(app, icon, 32, 32);
+    assert(cui_bridge_icon_reset_node_v1(app, icon) == CUI_BRIDGE_OK);
+    expect_icon_size(app, icon, 24, 24);
+    assert(cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    expect_icon_size(app, icon, 21, 21);
+    assert(cui_bridge_icon_destroy_v1(app, art) == CUI_BRIDGE_OK);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     assert(cui_bridge_icon_presentation_versions() == 1);
     assert(cui_bridge_icon_presentation_record_size_v1(CUI_BRIDGE_ICON_STYLE_RECORD_V1) == 128);
@@ -344,4 +401,5 @@ int main(void) {
     pixel_oracle();
     owned_lifecycle();
     shared_resource();
+    named_design_sizes();
 }

@@ -13112,13 +13112,24 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_TOOLBAR:
     case CUI_BRIDGE_TABLE:
+    case CUI_BRIDGE_ICON:
+    case CUI_BRIDGE_SPINNER:
         break;
     default:
         return CUI_BRIDGE_INVALID_STATE;
     }
     if (size < CUI_BRIDGE_SIZE_INHERIT || size > CUI_BRIDGE_SIZE_9XL)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (node->kind == CUI_BRIDGE_BADGE_CONFIGURED) {
+    bridge_icon_presented *icon =
+        node->kind == CUI_BRIDGE_ICON ? bridge_icon_node(app, handle.slot) : NULL;
+    if (icon) {
+        if (icon->config.design_size != (uint32_t)size) {
+            icon->config.design_size = size;
+            icon->decoded.options.design_size = (cui_design_size)size;
+            icon->frame = 0;
+            cui_invalidate(app->ui);
+        }
+    } else if (node->kind == CUI_BRIDGE_BADGE_CONFIGURED) {
         bridge_badge_configured *badge = bridge_badge_node(app, handle.slot);
         if (!badge)
             return CUI_BRIDGE_INVALID_STATE;
@@ -13131,6 +13142,11 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
         node->size = size;
         if (node->rating)
             node->rating->config.design_size = size;
+        if (node->kind == CUI_BRIDGE_SPINNER) {
+            bridge_spinner_owned *spinner = bridge_spinner_node(app, handle.slot);
+            if (spinner)
+                spinner->sampled = false;
+        }
         if (node->in_dock_toolbar)
             bridge_dock_toolbar_relayout(node);
         cui_invalidate(app->ui);
@@ -20601,7 +20617,8 @@ static void bridge_render_icon(cui_bridge_app *app, cui_bridge_node_record *node
         bridge_icon_presentation_render(app, node->id, configured, decorative);
         return;
     }
-    cui_icon_options options = {.decorative = decorative};
+    cui_icon_options options = {.decorative = decorative,
+                                .design_size = (cui_design_size)node->size};
     if (node->visual_width > 0) {
         options.custom_width = true;
         options.width = node->visual_width;
@@ -23168,12 +23185,19 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         }
     } else if (node->kind == CUI_BRIDGE_SPINNER) {
         bridge_spinner_owned *owned = bridge_spinner_node(app, slot);
+        cui_design_metrics metrics;
+        float indicator =
+            cui_design_measure((cui_design_size)node->size, app->theme.font_size / 16, &metrics)
+                ? metrics.indicator_size
+                : 0;
         if (owned)
-            bridge_spinner_render(app, node->id, owned);
+            bridge_spinner_render(app, node->id, owned, indicator);
         else {
+            float extent = indicator > 0            ? indicator
+                           : node->visual_width > 0 ? node->visual_width
+                                                    : 16;
             float phase = cui_loading_phase(cui_frame_time(app->ui), .8f);
-            cui_spinner(app->ui, node->id, &app->theme,
-                        node->visual_width > 0 ? node->visual_width : 16, phase, false);
+            cui_spinner(app->ui, node->id, &app->theme, extent, phase, false);
         }
     } else if (node->kind == CUI_BRIDGE_TAG) {
         cui_tag_options options = cui_tag_options_default();

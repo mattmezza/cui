@@ -1451,7 +1451,10 @@ providers. Ordinary Spinner builders keep the legacy eight-dot ring. Schedule
 only successful samples. Probe shared artwork separately before binding a
 same-app Icon resource to a mounted rotating Spinner. The guide names the C,
 Python, JS/TS, Go and Rust accessors and their ownership rules. Use immediate C
-for custom callbacks.
+for custom callbacks. Retained C can apply `cui_bridge_set_design_size`
+to Icon or Spinner. Icon uses the same copied sizing options; Spinner
+keeps its phase and restores its stored sizing with Inherit. See
+`docs/DESIGN_SIZES.md#retained-c-controls`.
 
 For Badge, read `docs/BADGE.md`. The copyable Support inbox recipe puts
 counts on icon buttons and nested status markers on photos. Keep counts and

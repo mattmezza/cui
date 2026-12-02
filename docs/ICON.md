@@ -116,6 +116,19 @@ Changing tint or opacity reuses the raster. Source content, dimensions and affin
 transform select raster cache entries. The counters in state expose parsing and
 rasterization for diagnostics.
 
+### Size a retained Icon
+
+Use `cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_2XL)` for a
+catalog Icon or an Icon backed by a retained resource. Size 2xl uses
+a 24-pixel indicator at default density. Explicit axes, box overrides
+and constraints follow the usual Icon layout rules.
+
+For a configured node, the setter and the V1 configuration write the
+same `design_size` field. The last successful write wins. The getter
+reports the effective choice and the paint result is available after the
+next step. Set Inherit to use the configuration's legacy size. Resetting
+the whole configuration restores the catalog node's own sizing.
+
 ## Draw lifetimes and bounds
 
 Preparation retains immutable masks: changing a source, size or transform does not

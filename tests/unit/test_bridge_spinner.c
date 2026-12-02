@@ -127,8 +127,9 @@ static void test_shared_artwork(cui_bridge_options options) {
     c.rgba = UINT32_C(0xFF00FFFF);
     strcpy(c.icon, "arrow-right");
     assert(cui_bridge_spinner_configure_v1(app, first, &c) == CUI_BRIDGE_OK);
-    c.pixels = 24;
+    c.pixels = 26;
     assert(cui_bridge_spinner_configure_v1(app, second, &c) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, second, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .125f) == CUI_BRIDGE_OK);
     cui_bridge_rect rect = bounds(app, first, 32);
     uint64_t catalog = inspect_pixels(app, rect).fingerprint;
@@ -272,8 +273,26 @@ int main(void) {
     assert(status_found);
 
     assert(cui_bridge_step(app, .2f) == CUI_BRIDGE_OK);
-    assert(fabsf(sample(app, icon, CUI_BRIDGE_OK).phase - .125f) < 1e-6f);
+    const float phase = sample(app, icon, CUI_BRIDGE_OK).phase;
+    assert(fabsf(phase - .125f) < 1e-6f);
+    assert(cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, legacy, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    (void)sample(app, icon, CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(inspect_pixels(app, bounds(app, icon, 24)).magenta);
+    (void)bounds(app, legacy, 12);
+    assert(sample(app, icon, CUI_BRIDGE_OK).phase == phase);
+    assert(cui_bridge_set_design_size(app, icon, (cui_bridge_design_size)255) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(sample(app, icon, CUI_BRIDGE_OK).phase == phase);
+    assert(cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, legacy, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    (void)bounds(app, icon, 30);
+    (void)bounds(app, legacy, 22);
+    assert(sample(app, icon, CUI_BRIDGE_OK).phase == phase);
     assert(cui_bridge_spinner_get_config_v1(app, icon, &c) == CUI_BRIDGE_OK);
+    assert(c.size == CUI_BRIDGE_SPINNER_LARGE && c.rem_size == 20);
     c.easing = CUI_BRIDGE_SPINNER_LINEAR;
     c.duration = .8f; /* Same effective period as zero. */
     assert(cui_bridge_spinner_configure_v1(app, icon, &c) == CUI_BRIDGE_OK);

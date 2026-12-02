@@ -33,6 +33,8 @@ static cui_bridge_status toggle_sync(sync_panel *panel) {
         if (status == CUI_BRIDGE_OK)
             status =
                 cui_bridge_spinner_set_icon_resource_v1(panel->app, panel->spinner, panel->icon);
+        if (status == CUI_BRIDGE_OK)
+            status = cui_bridge_set_design_size(panel->app, panel->spinner, CUI_BRIDGE_SIZE_2XL);
         if (status != CUI_BRIDGE_OK) {
             (void)cui_bridge_node_remove(panel->app, panel->spinner);
             panel->spinner = (cui_bridge_node){0};
@@ -127,6 +129,9 @@ int main(int argc, char **argv) {
         CHECK(cui_bridge_spinner_get_presentation_v1(panel.app, panel.spinner, &sample) ==
               CUI_BRIDGE_OK);
         CHECK(sample.next_wake_seconds > sample.core_time);
+        cui_bridge_rect spinner;
+        CHECK(cui_bridge_node_bounds(panel.app, panel.spinner, &spinner) == CUI_BRIDGE_OK);
+        CHECK(spinner.width == 24 && spinner.height == 24);
         CHECK(smoke_click(&panel) && !panel.spinner.slot);
         CHECK(cui_bridge_icon_destroy_v1(panel.app, panel.icon) == CUI_BRIDGE_OK);
     }

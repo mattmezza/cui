@@ -648,14 +648,15 @@
         "cui_icon_state_destroy",
         "cui_set_text_defaults",
         "cui_get_text_defaults",
-        "cui_bridge_set_text_defaults_v1"
+        "cui_bridge_set_text_defaults_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_icon_state"
       ],
       "state_ownership": "Caller retains cui_icon_state for custom SVG/resource preparation; named helper uses context resources.",
       "interaction": "cui_icon_loader_fn resolves SVG resources; no click callback.",
-      "usage": "Initialize custom icon state, load data/name/path, submit each frame and destroy prepared resources after use. Share size and solid tint through immediate box defaults or a retained Row or Column.",
+      "usage": "Initialize custom icon state, load data/name/path, submit each frame and destroy prepared resources after use. Share size and solid tint through immediate box defaults or a retained Row or Column. Retained C sizes plain and configured Icon nodes with cui_bridge_set_design_size.",
       "docs": [
         "docs/ICON.md",
         "docs/BRIDGE_ICON_RESOURCES.md",
@@ -1222,7 +1223,8 @@
         "cui_bridge_spinner_set_icon_resource_v1",
         "cui_bridge_spinner_get_icon_resource_v1",
         "cui_set_text_defaults",
-        "cui_bridge_set_text_defaults_v1"
+        "cui_bridge_set_text_defaults_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_loading_motion",
@@ -1235,7 +1237,7 @@
       ],
       "state_ownership": "Immediate C caller owns persistent motion state, host clock and reduced-motion preference. Optional sizing and callback userdata are borrowed through submission. The retained C bridge copies configuration and owns the clock per node.",
       "interaction": "Decorative presentation; paint/ease callbacks customize appearance and phase, with no action callback or implicit busy semantics.",
-      "usage": "Submit cui_spinner_ex while loading and schedule its next wake; zero means idle. Set custom sizing or a box's fallback tint, and use a custom SVG painter or easing. Retained builders offer copied settings and mounted same-app Icon resources.",
+      "usage": "Submit cui_spinner_ex while loading and schedule its next wake; zero means idle. Set custom sizing or a box's fallback tint, and use a custom SVG painter or easing. Retained builders offer copied settings and mounted same-app Icon resources. Retained C uses cui_bridge_set_design_size for the shared indicator extent and preserves the current motion phase.",
       "docs": [
         "docs/SPINNER.md",
         "docs/CONTENT.md"

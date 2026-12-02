@@ -2432,6 +2432,12 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "shared design size in retained C",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_icon_presentation.c"],
+          "scope": "Retained C sizes both catalog and configured Icon nodes, including copied configuration readback, explicit-axis precedence and reset."
+        },
+        {
           "name": "original/licensed vector set",
           "status": "tested",
           "evidence": [
@@ -4640,6 +4646,12 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "shared design size in retained C",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_spinner.c"],
+          "scope": "Retained C changes the indicator extent of dotted and configured Spinners with catalog or resource artwork. The stored size and ongoing motion survive the override."
+        },
         {
           "name": "animation scheduling",
           "status": "tested",

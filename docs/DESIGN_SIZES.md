@@ -64,7 +64,7 @@ Use it with Button, ButtonGroup, Avatar, Stepper, Pagination, Rating, Attachment
 Tabs, List, Menu, DropdownButton, Select, ComboBox, both Badge kinds, Checkbox,
 Switch, Toggle, Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput,
 InputGroup, ColorPicker, DatePicker, DateTimePicker, Form, Settings, Toolbar,
-Tag, DescriptionList, Progress and Table. Size changes
+Tag, DescriptionList, Progress, Table, Icon and Spinner. Size changes
 apply on the next frame and preserve values,
 selection, search queries and queued events. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
 For a configured Badge, the setter updates the indicator size in its copied
@@ -79,6 +79,13 @@ write the same size. The last successful write wins.
 Rust’s generic retained setter delegates to the same C function. Python,
 JavaScript, TypeScript and Go builders expose named sizes for their documented
 subset, including the configured Input and Badge options.
+
+Icon and Spinner use the indicator extent. Configured Icon reports the
+shared size in its copied options and keeps its explicit axis and box
+constraints. A Spinner size overrides its stored pixel or rem sizing
+until you select Inherit. The rotation keeps its current phase.
+[Icon sizing](ICON.md#size-a-retained-icon) ·
+[Spinner sizing](SPINNER.md#use-the-shared-size-scale)
 
 For Table, the size applies to row height, cell padding and text. Set the
 width and row colors separately. [Retained Table example](TABLE.md#style-a-retained-table-in-c)

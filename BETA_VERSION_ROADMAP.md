@@ -131,6 +131,9 @@ qualification and release delivery still apply to that branch.
   theme colors as their immediate C equivalents. The Reports workspace
   uses a success Alert for release checks.
   [Severity guide](docs/ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c)
+  The shared design size setter covers retained Icon and Spinner, including
+  configured resources. A Spinner can change size while it continues
+  rotating. [Shared size guide](docs/DESIGN_SIZES.md#retained-c-controls)
   Retained C shares cursor overrides across Select, Combobox, Menu and
   DropdownButton triggers and individual Items. Slider and SliderModel use
   the same retained setting across their hit areas and captured drags.

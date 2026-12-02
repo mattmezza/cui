@@ -4585,12 +4585,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
  * Rating, Attachment, both Badge kinds, Tabs, List, Menu, DropdownButton,
  * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Input, Textarea,
  * NumberInput, OtpInput, InputGroup, ColorPicker, DatePicker, DateTimePicker,
- * Form, Settings, Progress, Tag, DescriptionList, Toolbar and Table.
+ * Form, Settings, Progress, Tag, DescriptionList, Toolbar, Table, Icon and Spinner.
  * INHERIT restores legacy metrics or the child sizes in ButtonGroup.
  * Settings-owned fields take their owner's size. Explicit Avatar sizes win over
  * visual_size. Configured Badge and Rating update their V1 config size. Input
  * layout V1 and ButtonGroup style V1 write the same scalar. Size changes are
- * silent. Toolbar sizes its chrome and built-in labels. Ordinary children in
+ * silent. Configured Icon updates its copied design_size, with the usual
+ * explicit-axis rules for artwork. Spinner uses the shared indicator extent
+ * without changing its stored sizing fallback or motion. Toolbar sizes its
+ * chrome and built-in labels. Ordinary children in
  * Item slots keep their own configured sizes. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *, cui_bridge_node,
                                                             cui_bridge_design_size);

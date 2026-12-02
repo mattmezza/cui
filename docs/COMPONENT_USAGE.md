@@ -364,7 +364,7 @@ Event API: `cui_hover_update_events`, `cui_begin_hover_card_events`.
 
 **Interaction:** cui_icon_loader_fn resolves SVG resources; no click callback.
 
-**Usage:** Initialize custom icon state, load data/name/path, submit each frame and destroy prepared resources after use. Share size and solid tint through immediate box defaults or a retained Row or Column.
+**Usage:** Initialize custom icon state, load data/name/path, submit each frame and destroy prepared resources after use. Share size and solid tint through immediate box defaults or a retained Row or Column. Retained C sizes plain and configured Icon nodes with cui_bridge_set_design_size.
 
 API: `cui_icon`, `cui_icon_named`, `cui_icon_state_init`, `cui_icon_state_destroy`. [Public header](../include/cui/cui_icon.h), [guide](ICON.md).
 
@@ -549,7 +549,7 @@ API: `cui_skeleton`, `cui_loading_phase`, `cui_skeleton_options_default`, `cui_s
 
 **Interaction:** Decorative presentation; paint/ease callbacks customize appearance and phase, with no action callback or implicit busy semantics.
 
-**Usage:** Submit cui_spinner_ex while loading and schedule its next wake; zero means idle. Set custom sizing or a box's fallback tint, and use a custom SVG painter or easing. Retained builders offer copied settings and mounted same-app Icon resources.
+**Usage:** Submit cui_spinner_ex while loading and schedule its next wake; zero means idle. Set custom sizing or a box's fallback tint, and use a custom SVG painter or easing. Retained builders offer copied settings and mounted same-app Icon resources. Retained C uses cui_bridge_set_design_size for the shared indicator extent and preserves the current motion phase.
 
 API: `cui_spinner_ex`, `cui_spinner_options_default`, `cui_spinner`, `cui_loading_phase`, `cui_bridge_spinner_versions`, `cui_bridge_spinner_config_size_v1`, `cui_bridge_spinner_presentation_size_v1`, `cui_bridge_spinner_configure_v1`, `cui_bridge_spinner_get_config_v1`, `cui_bridge_spinner_get_presentation_v1`, `cui_bridge_spinner_icon_resource_versions`, `cui_bridge_spinner_set_icon_resource_v1`, `cui_bridge_spinner_get_icon_resource_v1`. [Public header](../include/cui/cui_content.h); [guide](SPINNER.md).
 

@@ -262,12 +262,15 @@ static bool bridge_spinner_paint_icon(cui_context *ui, cui_id id, const cui_them
     return error == CUI_ICON_OK;
 }
 
-static void bridge_spinner_render(cui_bridge_app *app, cui_id id, bridge_spinner_owned *owned) {
+static void bridge_spinner_render(cui_bridge_app *app, cui_id id, bridge_spinner_owned *owned,
+                                  float indicator) {
     cui_bridge_spinner_config_v1 *config = &owned->config;
     uint32_t rgba = config->rgba;
     cui_spinner_sizing sizing = {.size = (cui_spinner_size)config->size,
                                  .pixels = config->pixels,
                                  .rem_size = config->rem_size};
+    if (indicator > 0)
+        sizing = (cui_spinner_sizing){.size = CUI_SPINNER_CUSTOM, .pixels = indicator};
     cui_spinner_options options = {
         .sizing = &sizing,
         .now_seconds = cui_frame_time(app->ui),

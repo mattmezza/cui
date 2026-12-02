@@ -274,6 +274,19 @@ in one frame. Default limits are appropriate for ordinary control sizes.
 Dynamic consumers can check `cui_bridge_spinner_icon_resource_versions` and both
 accessors before opting in.
 
+### Use the shared size scale
+
+Call `cui_bridge_set_design_size(app, spinner, CUI_BRIDGE_SIZE_2XL)`
+after mounting a Spinner. This uses the theme-scaled indicator extent
+for the catalog, resource-backed or legacy dotted presentation. Inherit
+restores the stored pixel or rem size. Changing the size preserves motion
+and invalidates the previous presentation sample until the next step.
+
+The [C file-sync example](../bindings/bridge/examples/spinner_status.c)
+uses a 2xl Spinner with a custom SVG. In immediate C, pass the
+`indicator_size` resolved by `cui_design_measure` to a
+`CUI_SPINNER_CUSTOM` sizing record.
+
 ## Use Spinner from a language builder
 
 Opt into the rotating Icon builder. The examples place an indicator beside

@@ -408,14 +408,13 @@ fit and grow dimensions. The retained workspace demonstrates a fill-width
 TextView nested in a growing typography column. It wraps in the same
 frame at a definite width and keeps selection and focus across the
 stacking breakpoint.
-An ordinary definite Row can allocate its remaining width before submitting
-a growing pane, TextView or Settings beside fixed layout siblings. Headless C
-verifies first-frame document wrapping and Settings navigation and text reflow
-as sibling widths change. The tests also cover preserved state through collapse
-and restore. The runnable workspace mounts its document directly beside a fixed
-Quick tips column. Intrinsic siblings and multiple growers still use each
-component's measurement fallback.
-[Fixed sibling sizing](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+An ordinary definite Row distributes its remaining width equally among growing
+panes, TextViews and Settings beside fixed layout siblings. Headless C verifies
+first-frame wrapping in two documents as the window shrinks and Settings reflow
+as a fixed sibling changes width. Selection survives collapse and restore. The
+runnable workspace mounts its document directly beside a fixed Quick tips
+column. Intrinsic siblings still use each component's measurement fallback.
+[Shared row sizing](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 [Retained reading pane](docs/TEXT_VIEW.md#fill-a-retained-reading-pane)
 A sized retained Settings pane with a live Select now fits in a composed
 Dialog Body. Headless C verifies popup dismissal and focus restoration.

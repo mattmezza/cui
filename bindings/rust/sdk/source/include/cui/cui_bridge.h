@@ -3872,8 +3872,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * zero to fit content and -1 to grow on either axis. A responsive parent
  * assigns its direct panes' widths. A growing layout inside a definite
  * column passes its width to its children during submission. A definite Row
- * with one growing layout child and fixed-width layout siblings assigns that
- * child the remaining width after padding and gaps, omitting it at zero width.
+ * can divide its remaining width after padding and gaps equally among growing
+ * Rows, Columns, TextViews and Settings when any other children are fixed-width
+ * Rows or Columns. Growing panes with zero allocated width are omitted.
  * Component-owned slot roots use their component's sizing policy.
  * Command, Form, Settings, TextView, Table and DataTable accept width -1. TextView
  * reflows in the current frame inside a definite-width column, such as a

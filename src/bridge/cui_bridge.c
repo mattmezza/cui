@@ -23485,29 +23485,30 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
     return false;
 }
 
-/* Resolve a single growing child before submission. Only ordinary layout
- * siblings have fixed widths that can be read straight from the descriptor. */
-static uint32_t bridge_row_fill_width(const cui_bridge_app *app, const cui_bridge_node_record *row,
-                                      float inner_width, float *width) {
-    uint32_t grow = 0, children = 0;
+/* Resolve declared pane widths before submission so wrapping content can
+ * measure with this frame's allocation. Intrinsic siblings use normal layout. */
+static bool bridge_row_share_width(const cui_bridge_app *app, const cui_bridge_node_record *row,
+                                   float inner_width, float *width) {
+    uint32_t growers = 0, children = 0;
     float fixed_width = 0;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
         if (pane->visual_width == -1) {
-            if (grow || (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
-                         pane->kind != CUI_BRIDGE_SETTINGS))
-                return 0;
-            grow = child;
+            if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
+                pane->kind != CUI_BRIDGE_SETTINGS)
+                return false;
+            growers++;
         } else {
             if (pane->visual_width <= 0 || !bridge_responsive_container(pane))
-                return 0;
+                return false;
             fixed_width += pane->visual_width;
         }
         children++;
     }
-    if (grow)
-        *width = fmaxf(0, inner_width - fixed_width - (children - 1) * truncf(row->gap));
-    return grow;
+    if (!growers)
+        return false;
+    *width = fmaxf(0, inner_width - fixed_width - (children - 1) * truncf(row->gap)) / growers;
+    return true;
 }
 
 static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assigned_width) {
@@ -23572,13 +23573,13 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     if (node->responsive_panes)
         box.row = allocated && bridge_responsive_widths(
                                    app, node, fmaxf(0, available - pad.left - pad.right), widths);
-    float fill_width = 0;
-    uint32_t fill = 0;
+    float share_width = 0;
+    bool shared = false;
     const float row_width = root ? app->width : box.width;
     if (box.row && !node->responsive_panes && row_width > 0 && bridge_responsive_container(node)) {
         const float inner_width = fmaxf(0, row_width - pad.left - pad.right);
-        fill = bridge_row_fill_width(app, node, inner_width, &fill_width);
-        if (fill && root) {
+        shared = bridge_row_share_width(app, node, inner_width, &share_width);
+        if (shared && root) {
             box.width = row_width;
             box.fixed_width = true;
         }
@@ -23593,15 +23594,15 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         if (allocated) {
             if (widths[pane] > 0)
                 bridge_render_layout(app, child, widths[pane]);
-        } else if (child != fill) {
+        } else if (!shared || app->nodes[child].visual_width != -1) {
             bridge_render_node(app, child);
-        } else if (fill_width > 0) {
+        } else if (share_width > 0) {
             if (bridge_layout_kind(app->nodes[child].kind)) {
-                bridge_render_layout(app, child, fill_width);
+                bridge_render_layout(app, child, share_width);
             } else {
                 /* Give the component a definite column for its normal
                  * measurement, input and drawing path. */
-                cui_begin_box(app->ui, 0, (cui_box){.width = fill_width, .fixed_width = true});
+                cui_begin_box(app->ui, 0, (cui_box){.width = share_width, .fixed_width = true});
                 bridge_render_node(app, child);
                 cui_end_box(app->ui);
             }

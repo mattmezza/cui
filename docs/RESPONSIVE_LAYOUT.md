@@ -240,10 +240,11 @@ the retained root's size, and components control their own slot roots.
 
 ### Fill the remaining width beside a fixed pane
 
-An ordinary definite Row can give one growing Row, Column, TextView or Settings
-node the space left by fixed-width Row and Column siblings. Declare each width
-before stepping. The parent subtracts its horizontal padding and gaps, then
-assigns the remaining width before measuring and submitting the growing child.
+An ordinary definite Row subtracts its horizontal padding, gaps and fixed-pane
+widths before submitting its children. Growing Rows, Columns, TextViews and
+Settings share the remaining width equally. Any other children must be
+fixed-width Rows or Columns. Declare the widths before stepping so that
+documents and settings lay out at the new width in the current frame.
 
 ```c
 /* guide (TextView) and tips (Column) are direct children of guide_row. */
@@ -253,11 +254,22 @@ cui_bridge_set_visual_size(app, tips, 112, 0);
 cui_bridge_set_visual_size(app, guide, -1, 160);
 ```
 
+To compare a draft and a published document, create two TextViews with the
+same parent Row. A fixed-width toolbar can sit between them as a Column.
+
+```c
+cui_bridge_set_visual_size(app, comparison, -1, 0);
+cui_bridge_set_gap(app, comparison, 12);
+cui_bridge_set_visual_size(app, draft, -1, 180);
+cui_bridge_set_visual_size(app, toolbar, 84, 40);
+cui_bridge_set_visual_size(app, published, -1, 180);
+```
+
 The Row can get a definite width from the viewport, a fixed size or a
-definite parent column. A growing pane with zero remaining width is
-omitted for the frame and keeps its state. Use a responsive pane policy
-when both panes should stack. Rows with intrinsic siblings or multiple
-growers use ordinary layout and each component's measurement fallback.
+definite parent column. A growing pane with zero allocated width is omitted
+for the frame and keeps its state. Use the responsive pane policy above for
+uneven weights, per-pane minima or stacking. Rows with intrinsic siblings
+use ordinary layout and each component's measurement fallback.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. A fixed

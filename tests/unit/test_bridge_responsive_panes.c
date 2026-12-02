@@ -369,6 +369,88 @@ static void reading_reflows_beside_fixed_pane(bool nested, bool direct) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_in_shared_row(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 744,
+                                        .height = 440,
+                                        .max_nodes = 24};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Compare documents");
+    const cui_bridge_node draft = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node toolbar = add(app, row, CUI_BRIDGE_COLUMN, "Toolbar");
+    const cui_bridge_node published_pane = add(app, row, CUI_BRIDGE_COLUMN, "Published pane");
+    const cui_bridge_node published = add(app, published_pane, CUI_BRIDGE_TEXT_VIEW, "Published");
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, draft, -1, 170) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, toolbar, 84, 40) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, published_pane, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, published, -1, 190) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 10.75f) == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 insets = {.struct_size = sizeof insets,
+                                                   .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                   .padding_left = 7,
+                                                   .padding_right = 9};
+    assert(cui_bridge_set_container_layout_v1(app, published_pane, &insets) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(
+               app, draft,
+               "**Workspace** draft. Scroll through the growing document to inspect the next "
+               "revision before publishing. Keep selected text while both panes resize in real "
+               "time.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(
+               app, published,
+               "Current release notes. The complete account and team activity report is "
+               "available in the workspace. The toolbar stays between the two reading panes "
+               "when compared side by side.") == CUI_BRIDGE_OK);
+
+    const float deductions = 32 + 84 + 2 * 10;
+    const float wide_share = (options.width - deductions) / 2;
+    step_width(app, options.width);
+    const cui_text_view_state *first = &bridge_node(app, draft)->text_view->state;
+    const cui_text_view_state *second = &bridge_node(app, published)->text_view->state;
+    assert(bounds(app, draft).width == wide_share && first->viewport.w == wide_share);
+    assert(bounds(app, published_pane).width == wide_share);
+    assert(bounds(app, published).width == wide_share - 16 &&
+           second->viewport.w == wide_share - 16);
+    const float first_height = first->height, second_height = second->height;
+    assert(cui_bridge_text_view_select(app, draft, 0, 9) == CUI_BRIDGE_OK);
+    cui_id draft_id = bridge_node(app, draft)->id;
+    cui_focus(app->ui, draft_id);
+
+    const float window_width = 480;
+    const float narrow_share = (window_width - deductions) / 2;
+    step_width(app, window_width);
+    cui_bridge_rect left = bounds(app, draft), middle = bounds(app, toolbar);
+    cui_bridge_rect right = bounds(app, published_pane);
+    assert(left.width == narrow_share && first->viewport.w == narrow_share);
+    assert(middle.x == left.x + left.width + 10 && middle.width == 84);
+    assert(right.x == middle.x + middle.width + 10 && right.width == narrow_share);
+    assert(bounds(app, published).width == narrow_share - 16 &&
+           second->viewport.w == narrow_share - 16);
+    assert(first->height > first_height && second->height > second_height);
+    assert(cui_focused(app->ui) == draft_id);
+    empty(app);
+
+    step_width(app, deductions);
+    assert(cui_bridge_node_bounds(app, draft, &left) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, published, &right) == CUI_BRIDGE_INVALID_STATE);
+    assert(bounds(app, toolbar).width == 84);
+    step_width(app, options.width);
+    assert(bounds(app, draft).width == wide_share && first->height == first_height);
+    assert(bounds(app, published).width == wide_share - 16 && second->height == second_height);
+    char copied[16];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, draft, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Workspace" && !strcmp(copied, "Workspace"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void fixed_group_and_growing_height(void) {
     cui_bridge_status status;
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -881,6 +963,7 @@ int main(void) {
     reading_reflows_beside_fixed_pane(true, false);
     reading_reflows_beside_fixed_pane(false, true);
     reading_reflows_beside_fixed_pane(true, true);
+    reading_reflows_in_shared_row();
     fixed_group_and_growing_height();
     padded_workspace();
     responsive_inbox();

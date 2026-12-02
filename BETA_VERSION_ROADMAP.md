@@ -523,9 +523,16 @@ Linear Progress fills a definite Column or Row share and accepts explicit
 width and height. Headless C verifies same-frame resize, zero allocations and
 animated fill geometry. The Preferences app uses it beside a fixed status lane.
 [Progress sizing](docs/PROGRESS.md#fit-a-retained-progress-bar-to-its-pane)
-The workspace includes a fill-width draft title with an inline Reset action
-and puts a Table beside wrapping project details. Headless C covers InputGroup
-resize and collapse with independent submission and addon activation.
+Definite retained Rows measure the fixed and default widths of Input,
+Textarea and InputGroup before dividing space among growing children.
+The workspace puts a draft title with inline Reset beside a growing
+Textarea. Headless C checks a Textarea and TextView reflowing on the same
+frame when a later Input gets wider. It also checks following controls,
+focus, draft preservation and one Change for an edit during resize.
+[Editing row guide](docs/RESPONSIVE_LAYOUT.md#reflow-an-editing-row)
+The workspace puts a Table beside wrapping project details. Headless C
+covers InputGroup resize and collapse with independent submission and addon
+activation.
 [InputGroup sizing](docs/FORMS.md#fit-a-retained-inputgroup-to-a-pane)
 Headless C
 also verifies Form label stacking with focus retained and DataTable pins,

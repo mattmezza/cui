@@ -6797,6 +6797,7 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "gallery/main.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/web/test_input_acceptance_gallery.py",
         "tests/unit/test_edit_caret.c",
         "tests/unit/test_bridge_input_layout.c",
@@ -6850,6 +6851,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained editing row allocation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "A definite retained C Row accounts for fixed or default editor widths and shares the remainder among growing children. Headless C verifies same-frame Textarea and TextView wrap, auto-grow height, focus, draft preservation and ordinary Change while resizing."
+        },
         {
           "name": "retained editing cursor override",
           "status": "tested",
@@ -8267,6 +8278,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained editing row allocation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "A definite retained C Row accounts for fixed or default editor widths and shares the remainder among growing children. Headless C verifies same-frame Textarea and TextView wrap, auto-grow height, focus, draft preservation and ordinary Change while resizing."
+        },
         {
           "name": "retained editing frame shadow",
           "status": "tested",

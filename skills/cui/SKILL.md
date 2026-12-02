@@ -390,8 +390,12 @@ Settings, Charts and Commands in the current frame. For a growing Label, set wid
 aligned or gradient paragraph, contributes its natural width. A standard
 retained Button contributes its label and padding at the current size.
 Letter spacing requires a tracking-capable provider. Fitting Rows and Columns
-of these controls also contribute their natural size. Other content-sized
-controls can use a fixed-width wrapper or an explicit responsive pane policy.
+of these controls also contribute their natural size. Input, Textarea and
+InputGroup can share a definite Row at width `-1` or reserve a fixed width.
+Use the editor's layout record for Input or Textarea and the visual-size
+setter for InputGroup. Textarea and TextView wrap at the current width even
+with a fixed Input submitted later. Other content-sized controls can use a
+fixed-width wrapper or an explicit responsive pane policy.
 See `docs/RESPONSIVE_LAYOUT.md`.
 For a retained C icon rail, see `docs/SIDEBAR.md`. Create separate expanded and
 compact regions with `cui_bridge_sidebar_slot_create_v1`. Put one decorative

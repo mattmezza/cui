@@ -1511,7 +1511,7 @@ static float bridge_fit_column_width(cui_bridge_app *app, const cui_bridge_node_
     return node->visual_width > 0 ? node->visual_width : default_width;
 }
 
-enum { BRIDGE_PROGRESS_DEFAULT_WIDTH = 160 };
+enum { BRIDGE_EDIT_DEFAULT_WIDTH = 280, BRIDGE_PROGRESS_DEFAULT_WIDTH = 160 };
 
 static bool bridge_live_table_content_kind(uint32_t kind) {
     switch (kind) {
@@ -8454,6 +8454,7 @@ cui_bridge_textarea_configure_layout_v1(cui_bridge_app *app, cui_bridge_node han
     if (!layout) {
         free(node->textarea_layout);
         node->textarea_layout = NULL;
+        cui_invalidate(app->ui);
         return CUI_BRIDGE_OK;
     }
     if (!bridge_textarea_layout_valid(layout))
@@ -8464,6 +8465,7 @@ cui_bridge_textarea_configure_layout_v1(cui_bridge_app *app, cui_bridge_node han
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
     *node->textarea_layout = *layout;
+    cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_textarea_get_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -14486,7 +14488,7 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
     const bool in_card = app->notification_slot_width > 0;
     const bool fit = in_card || node->visual_width == -1;
     const float width = in_card ? bridge_notification_content_width(app, node->visual_width)
-                                : bridge_fit_column_width(app, node, 280);
+                                : bridge_fit_column_width(app, node, BRIDGE_EDIT_DEFAULT_WIDTH);
     if (fit && width <= 2) {
         node->input_group_state.behavior.dragging = false;
         node->input_group_state.behavior.pointer_word_active = false;
@@ -23822,6 +23824,26 @@ static float bridge_progress_requested_width(const cui_bridge_node_record *node)
     return node->visual_width != 0 ? node->visual_width : BRIDGE_PROGRESS_DEFAULT_WIDTH;
 }
 
+static bool bridge_row_edit_kind(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_INPUT || kind == CUI_BRIDGE_TEXTAREA ||
+           kind == CUI_BRIDGE_INPUT_GROUP;
+}
+
+static float bridge_row_requested_width(const cui_bridge_node_record *child) {
+    if (child->kind == CUI_BRIDGE_LABEL)
+        return child->label_layout ? child->label_layout->width : 0;
+    if (child->kind == CUI_BRIDGE_COMMAND)
+        return bridge_command_width(child);
+    if (child->kind == CUI_BRIDGE_PROGRESS)
+        return bridge_progress_requested_width(child);
+    float width = child->visual_width;
+    if (child->kind == CUI_BRIDGE_INPUT)
+        width = child->input_presentation ? child->input_presentation->layout.width : 0;
+    else if (child->kind == CUI_BRIDGE_TEXTAREA)
+        width = child->textarea_layout ? child->textarea_layout->width : 0;
+    return bridge_row_edit_kind(child->kind) && width == 0 ? BRIDGE_EDIT_DEFAULT_WIDTH : width;
+}
+
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
     if (node->kind == CUI_BRIDGE_BUTTON)
@@ -23847,6 +23869,13 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     }
     if (node->kind == CUI_BRIDGE_COMMAND && node->visual_width >= 0) {
         *width = bridge_command_width(node);
+        return true;
+    }
+    if (bridge_row_edit_kind(node->kind)) {
+        const float requested = bridge_row_requested_width(node);
+        if (requested < 0)
+            return false;
+        *width = requested;
         return true;
     }
     if (node->kind == CUI_BRIDGE_NUMBER_INPUT && node->visual_width > 0) {
@@ -23883,16 +23912,6 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     return isfinite(*width);
 }
 
-static float bridge_row_requested_width(const cui_bridge_node_record *child) {
-    if (child->kind == CUI_BRIDGE_LABEL)
-        return child->label_layout ? child->label_layout->width : 0;
-    if (child->kind == CUI_BRIDGE_COMMAND)
-        return bridge_command_width(child);
-    if (child->kind == CUI_BRIDGE_PROGRESS)
-        return bridge_progress_requested_width(child);
-    return child->visual_width;
-}
-
 /* These presenters resolve a definite column's inner width during submission.
  * They also handle a zero allocation, including retiring active gestures. */
 static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
@@ -23921,7 +23940,8 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
         if (bridge_row_requested_width(pane) == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
                 pane->kind != CUI_BRIDGE_SETTINGS && !bridge_uses_definite_column_width(pane->kind) &&
-                pane->kind != CUI_BRIDGE_LABEL && pane->kind != CUI_BRIDGE_COMMAND)
+                pane->kind != CUI_BRIDGE_LABEL && pane->kind != CUI_BRIDGE_COMMAND &&
+                !bridge_row_edit_kind(pane->kind))
                 return false;
             growers++;
         }
@@ -24033,16 +24053,21 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     uint32_t pane = 0;
     for (uint32_t child = available == 0 ? 0 : node->first_child; child;
          child = app->nodes[child].next_sibling) {
+        cui_bridge_node_record *item = &app->nodes[child];
         if (allocated) {
             if (widths[pane] > 0)
                 bridge_render_layout(app, child, widths[pane]);
-        } else if (!shared || bridge_row_requested_width(&app->nodes[child]) != -1) {
+        } else if (!shared || bridge_row_requested_width(item) != -1) {
             bridge_render_node(app, child);
-        } else if (share_width > 0 || bridge_uses_definite_column_width(app->nodes[child].kind)) {
-            if (bridge_layout_kind(app->nodes[child].kind)) {
+        } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind)) {
+            if (bridge_layout_kind(item->kind)) {
                 bridge_render_layout(app, child, share_width);
-            } else if (app->nodes[child].kind == CUI_BRIDGE_LABEL) {
-                bridge_render_label(app, &app->nodes[child], share_width);
+            } else if (item->kind == CUI_BRIDGE_LABEL) {
+                bridge_render_label(app, item, share_width);
+            } else if (item->kind == CUI_BRIDGE_TEXTAREA) {
+                /* The Textarea height pass uses the resolved width and keeps
+                 * in-flight scrollbar input tied to the last painted track. */
+                bridge_render_node(app, child);
             } else {
                 /* Give the component a definite column for its normal
                  * measurement, input and drawing path. */
@@ -24050,6 +24075,12 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                 bridge_render_node(app, child);
                 cui_end_box(app->ui);
             }
+        } else if (item->kind == CUI_BRIDGE_INPUT) {
+            item->input_state.behavior.dragging = false;
+            item->input_state.behavior.pointer_word_active = false;
+        } else if (item->kind == CUI_BRIDGE_TEXTAREA) {
+            item->textarea_state.dragging = false;
+            item->textarea_state.focused = false;
         }
         ++pane;
     }

@@ -200,6 +200,8 @@ typedef struct {
  * in place. Positive sizes are logical pixels up to 4096. Design size uses
  * CUI_BRIDGE_SIZE_*, with INHERIT selecting the original Input metrics.
  * Reserved must be zero. Read-only permits selection and navigation.
+ * In a definite ordinary Row, width -1 shares the remaining width and
+ * a nonnegative width reserves its explicit or default width.
  * These options are for independently rendered Input nodes, including Form
  * children. A built-in Settings field uses the Settings renderer and rejects
  * the options with INVALID_STATE. Changes preserve the edit model and queue. */
@@ -232,6 +234,9 @@ typedef struct {
  * most 512. Zero rows selects 3. Auto-grow defaults to min 1 and max 10,
  * with an omitted maximum raised to the effective minimum if necessary.
  * A positive height overrides row sizing. With no-indent, Tab moves focus.
+ * In a definite ordinary Row, width -1 shares the remaining width and a
+ * nonnegative width reserves its explicit or default width. Replacing the
+ * layout or passing NULL requests a redraw.
  * Growing plain fields use the allocated width in the same paint frame when
  * the placeholder is at most one line. Visible and auto-hide overlays use the
  * resolved viewport on both axes. Visible paint uses the shared frame capacity.

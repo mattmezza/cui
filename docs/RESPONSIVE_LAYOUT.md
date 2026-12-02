@@ -242,11 +242,14 @@ the retained root's size, and components control their own slot roots.
 
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
 widths before submitting its children. Growing Rows, Columns, Labels,
-TextViews, Settings, Charts, Commands, Forms, InputGroups, Progress, Trees,
-DescriptionLists, Tables and DataTables share the remaining width equally. Give each growing
-component width `-1` to opt in.
-Fixed-width Rows, Columns, Labels, Commands and Progress bars contribute their declared
-widths. A Command or Progress bar with width `0` contributes its default width.
+TextViews, Settings, Charts, Commands, Forms, Input, Textarea, InputGroup,
+Slider, NumberInput, Progress, Trees, DescriptionLists, Tables and DataTables
+share the remaining width equally. Give each growing component width `-1` to
+opt in, using its own layout setter when applicable.
+Fixed-width Rows, Columns, Labels, Commands, Input, Textarea, InputGroup,
+NumberInput and Progress contribute their declared widths. Command and
+Progress bars contribute their default width at zero. Input, Textarea and
+InputGroup contribute 280 logical pixels at zero.
 A fitting Label
 contributes its natural width at the current typography. With a configured
 paragraph or gradient, this is the width of its widest hard line before
@@ -301,6 +304,42 @@ for the frame and keeps its state. Use the responsive pane policy above for
 uneven weights, per-pane minima or stacking. Other content-sized components
 and rows that run out of room for intrinsic widths use ordinary layout and
 each component's measurement fallback.
+
+### Reflow an editing row
+
+Use the Input or Textarea layout record to set an editor's width. For
+example, give a short reference field a fixed width and let a draft
+Textarea and a guide share the rest.
+
+```c
+cui_bridge_set_visual_size(app, editors, -1, 0);
+cui_bridge_set_gap(app, editors, 12);
+const cui_bridge_input_layout_v1 reference = {
+    .struct_size = sizeof reference,
+    .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+    .width = 148,
+};
+const cui_bridge_textarea_layout_v1 draft_layout = {
+    .struct_size = sizeof draft_layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .width = -1,
+    .min_rows = 2,
+    .max_rows = 8,
+    .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+};
+cui_bridge_input_configure_layout_v1(app, reference_input, &reference);
+cui_bridge_textarea_configure_layout_v1(app, draft, &draft_layout);
+cui_bridge_set_visual_size(app, guide, -1, 160);
+```
+
+All three controls are direct children of `editors`. The row accounts for a
+reference field submitted after the growing children. The Textarea and
+TextView wrap at their new widths on the resize frame. The Textarea's
+auto-grow height also moves the next row in that frame. Give the
+single-line Input width `-1` if it should also share the remaining space.
+The workspace example uses two growing editors, an InputGroup with a Reset
+action and a Textarea. Use an outer [responsive pane policy](#stack-retained-panes-when-they-no-longer-fit)
+to choose when to stack editors.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. The

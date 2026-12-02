@@ -360,10 +360,12 @@ expose ordinary growing Textarea layout without annotation authoring.
 
 ### Reflow a retained Textarea
 
-In retained C, set a Textarea's width to `-1` inside a Row with a
-fixed-width sibling. The bridge owns the row workspace and uses same-frame
-reflow automatically under the conditions above. Apply the layout to an
-existing Textarea node between steps.
+In retained C, set a Textarea's width to `-1` to share a definite Row
+with other growing children. Fixed-width Inputs and InputGroups reserve their
+width before the Textarea wraps. The bridge owns the row workspace and uses
+same-frame reflow automatically under the conditions above. Apply the layout
+to an existing Textarea node between steps. Replacing the layout or passing
+NULL requests redraw. [Editing row example](RESPONSIVE_LAYOUT.md#reflow-an-editing-row)
 
 For a flexible editing pane beside navigation, put the Textarea in an
 [explicitly allocated retained pane](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit).

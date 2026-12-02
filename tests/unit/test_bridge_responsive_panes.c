@@ -1399,6 +1399,134 @@ static void progress_fits_shared_row(void) {
     cui_bridge_destroy(app);
 }
 
+static void editing_fields_share_a_responsive_row(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 744,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Workspace editors");
+    const cui_bridge_node area = add(app, row, CUI_BRIDGE_TEXTAREA, "Draft notes");
+    const cui_bridge_node guide = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Review guide");
+    const cui_bridge_node input = add(app, row, CUI_BRIDGE_INPUT, "Title");
+    const cui_bridge_node next = add(app, root, CUI_BRIDGE_BUTTON, "Apply");
+    const cui_bridge_container_layout_v1 insets = {.struct_size = sizeof insets,
+                                                   .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                   .padding_left = 7,
+                                                   .padding_right = 9};
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                               .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                               .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                         CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                               .font_size = 18,
+                                               .line_height = 24};
+    cui_bridge_textarea_layout_v1 multiline = {.struct_size = sizeof multiline,
+                                                .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                .width = -1,
+                                                .min_rows = 1,
+                                                .max_rows = 16,
+                                                .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    cui_bridge_input_layout_v1 single = {.struct_size = sizeof single,
+                                        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                        .width = 176};
+    const char *draft = "Publish the revised overview after reviewing the copy, the account "
+                        "settings, and all workspace links in the release checklist.";
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_container_layout_v1(app, row, &insets) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(app, row, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &multiline) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_configure_layout_v1(app, input, &single) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, guide, -1, 48) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, guide, draft) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, area, draft) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, input, "Title") == CUI_BRIDGE_OK);
+    const cui_id area_id = bridge_node(app, area)->id;
+    const cui_id input_id = bridge_node(app, input)->id;
+
+    step_width(app, 744);
+    const cui_text_view_state *view = &bridge_node(app, guide)->text_view->state;
+    const cui_textarea_state *edit = &bridge_node(app, area)->textarea_state;
+    const cui_bridge_rect wide = bounds(app, area);
+    const float below = bounds(app, next).y;
+    assert(wide.width == 250 && bounds(app, input).width == 176);
+    assert(bounds(app, guide).width == wide.width && view->width > wide.width - 16);
+    assert(edit->wrap_width > wide.width - 32 && edit->wrap_width < wide.width);
+    assert(view->workspace.glyphs[0].line_height == 24);
+    const float wide_text_height = view->height;
+    assert(bounds(app, guide).x == wide.x + wide.width + 10);
+
+    assert(cui_edit_select(bridge_node(app, area)->edit, strlen(draft), strlen(draft)) == CUI_EDIT_OK);
+    cui_focus(app->ui, area_id);
+    assert(cui_bridge_queue_text(app, "!") == CUI_BRIDGE_OK);
+    single.width = 224;
+    assert(cui_bridge_input_configure_layout_v1(app, input, &single) == CUI_BRIDGE_OK);
+    step_width(app, 524);
+    const cui_bridge_rect narrow = bounds(app, area), doc = bounds(app, guide);
+    assert(narrow.width == 116 && doc.width == 116 && view->width > doc.width - 16);
+    assert(bounds(app, input).x == doc.x + doc.width + 10);
+    assert(narrow.height > wide.height && view->height > wide_text_height &&
+           bounds(app, next).y > below);
+    assert(edit->wrap_width < narrow.width && edit->wrap_width > narrow.width - 32);
+    assert(cui_focused(app->ui) == area_id);
+    cui_bridge_event_ex event;
+    char current[192];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == area.slot);
+    assert(strlen(current) == strlen(draft) + 1 && current[strlen(draft)] == '!');
+    empty(app);
+
+    assert(cui_bridge_queue_text(app, " hidden") == CUI_BRIDGE_OK);
+    step_width(app, 292);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, area, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, guide, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_focused(app->ui) != area_id);
+    empty(app);
+
+    assert(cui_bridge_input_configure_layout_v1(app, input, NULL) == CUI_BRIDGE_OK);
+    step_width(app, 744);
+    assert(bounds(app, area).width == 198 && bounds(app, input).width == 280);
+    assert(cui_bridge_get_text(app, area, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(strlen(current) == strlen(draft) + 1 && current[strlen(draft)] == '!');
+    single.width = -1;
+    multiline.width = 176;
+    step_width(app, 744); /* Settle redraw requests from remounting. */
+    assert(!cui_get_redraw_schedule(app->ui).immediate);
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &multiline) == CUI_BRIDGE_OK);
+    assert(cui_get_redraw_schedule(app->ui).immediate);
+    assert(cui_bridge_input_configure_layout_v1(app, input, &single) == CUI_BRIDGE_OK);
+    step_width(app, 744);
+    assert(bounds(app, area).width == 176 && bounds(app, input).width == 250);
+    assert(bounds(app, guide).width == 250 && view->width > 234);
+    cui_focus(app->ui, input_id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, " updated") == CUI_BRIDGE_OK);
+    step_width(app, 524);
+    assert(bounds(app, input).width == 140 && bounds(app, guide).width == 140);
+    assert(cui_focused(app->ui) == input_id && view->width > 124 && view->width <= 140);
+    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == input.slot &&
+           !strcmp(current, "Title updated"));
+    empty(app);
+
+    assert(cui_bridge_queue_text(app, " hidden") == CUI_BRIDGE_OK);
+    step_width(app, 244);
+    assert(cui_bridge_node_bounds(app, input, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_focused(app->ui) != input_id);
+    empty(app);
+    step_width(app, 524);
+    assert(cui_bridge_get_text(app, input, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(!strcmp(current, "Title updated"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void number_fits_shared_row(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -1473,6 +1601,7 @@ static void number_fits_shared_row(void) {
 }
 
 int main(void) {
+    editing_fields_share_a_responsive_row();
     number_fits_shared_row();
     progress_fits_shared_row();
     responsive_project_details();

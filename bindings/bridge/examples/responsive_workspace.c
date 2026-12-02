@@ -141,7 +141,19 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_value(app, progress, 40));
     check(cui_bridge_set_design_size(app, progress, CUI_BRIDGE_SIZE_SM));
     check(cui_bridge_set_visual_size(app, progress, -1, 0));
-    work.draft_title = create(app, main, CUI_BRIDGE_INPUT_GROUP, "Draft title",
+    const float editor_gap = 12;
+    cui_bridge_node draft_row = create(app, main, CUI_BRIDGE_ROW, "draft-row", NULL);
+    check(cui_bridge_set_visual_size(app, draft_row, -1, 0));
+    check(cui_bridge_set_gap(app, draft_row, editor_gap));
+    const cui_bridge_text_defaults_v2 draft_type = {
+        .struct_size = sizeof draft_type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 16,
+        .line_height = 24,
+    };
+    check(cui_bridge_set_text_defaults_v2(app, draft_row, &draft_type));
+    work.draft_title = create(app, draft_row, CUI_BRIDGE_INPUT_GROUP, "Draft title",
                               default_draft_title);
     work.reset_title = create(app, work.draft_title, CUI_BRIDGE_ITEM, "reset-title", "Reset");
     check(cui_bridge_set_step_status(app, work.reset_title, CUI_INPUT_GROUP_INLINE_END));
@@ -162,7 +174,7 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_target_box_shadows_v1(app, work.reset_title, sizeof field_shadow_target,
                                                &field_shadow_target, sizeof action_shadow,
                                                &action_shadow));
-    cui_bridge_node notes = create(app, main, CUI_BRIDGE_TEXTAREA, "notes",
+    cui_bridge_node notes = create(app, draft_row, CUI_BRIDGE_TEXTAREA, "notes",
                                   "Keep your notes here. Resize the window and continue editing "
                                   "in the same field as the navigation moves above the page.");
     const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
@@ -245,6 +257,7 @@ int main(int argc, char **argv) {
     check(cui_bridge_step(app, .016f));
     cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds, table_bounds;
     cui_bridge_rect details_bounds, tips_bounds, phase_bounds, progress_bounds, draft_bounds;
+    cui_bridge_rect notes_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
@@ -256,13 +269,17 @@ int main(int argc, char **argv) {
     check(cui_bridge_node_bounds(app, phase, &phase_bounds));
     check(cui_bridge_node_bounds(app, progress, &progress_bounds));
     check(cui_bridge_node_bounds(app, work.draft_title, &draft_bounds));
+    check(cui_bridge_node_bounds(app, notes, &notes_bounds));
     const float reading_width =
         main_bounds.width - reading_inset.padding_left - reading_inset.padding_right;
     const float report_width = (reading_width - report_gap) / 2;
     if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
-        draft_bounds.x != main_bounds.x || draft_bounds.width != main_bounds.width ||
+        draft_bounds.x != main_bounds.x ||
+        draft_bounds.width != (main_bounds.width - editor_gap) / 2 ||
+        notes_bounds.width != draft_bounds.width ||
+        notes_bounds.x != draft_bounds.x + draft_bounds.width + editor_gap ||
         progress_bounds.x != phase_bounds.x + phase_bounds.width + 12 ||
         progress_bounds.width != main_bounds.width - phase_bounds.width - 12 ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||

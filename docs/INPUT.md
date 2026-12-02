@@ -496,7 +496,12 @@ Call these functions on the owner thread between steps. Size accepts the
 shared scale from `CUI_BRIDGE_SIZE_XS` through `CUI_BRIDGE_SIZE_9XL`.
 `CUI_BRIDGE_SIZE_INHERIT` selects the original Input metrics. Width zero uses
 280 logical pixels, and height zero follows the size. Positive dimensions can
-be up to 4096 logical pixels. Select Start, Center or End alignment with
+be up to 4096 logical pixels. In a definite retained Row, width `-1` takes
+an equal share of the remaining width. A fixed or default width leaves the
+rest of that width for growing siblings, including multiline text.
+[Editing row example](RESPONSIVE_LAYOUT.md#reflow-an-editing-row)
+
+Select Start, Center or End alignment with
 `text_align`. Set `CUI_BRIDGE_INPUT_READONLY_V1` in `flags` to allow focus,
 navigation and selection while preventing edits.
 

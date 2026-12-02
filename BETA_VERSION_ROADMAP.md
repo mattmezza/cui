@@ -658,12 +658,12 @@ double-click and Shift+Arrow selection.
 Headless C also checks word selection and its highlight on the first reflowed frame.
 A standalone drag keeps its starting glyph across pane movement and reflow when
 the starting row moves outside a vertical scroll viewport. Native TextView
-uses scoped letter spacing for wrapping, layout and paint. Shaped left-to-right
-hit cells cover entire ligatures while copying retains the selected bytes.
+uses scoped letter spacing for wrapping, layout and paint. Shaped hit cells
+cover single-direction spans while copying retains the selected bytes.
 Headless C with a real font covers emphasis, monospace code, negative tracking,
-selection highlights and a drag when reflow splits a ligature. Browser tracking,
-bidirectional hit geometry, foreground paint splits and shared selection
-across reflow remain open.
+selection highlights, right-to-left hits and dragging, and reflow that splits
+a ligature. Browser tracking, mixed-direction spans, foreground paint splits
+and shared selection across reflow remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 C TextView and its retained setter reparse the same source at runtime without
 replacing the document. Headless C covers keeping a Markdown or plain-text

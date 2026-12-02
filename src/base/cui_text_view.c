@@ -2279,12 +2279,16 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                                   s->workspace.glyphs + first_glyph, s->glyph_count - first_glyph);
     if (b->kind == CUI_TEXT_VIEW_TABLE_CELL && b->alignment != CUI_TEXT_VIEW_ALIGN_LEFT) {
         for (size_t first = first_glyph; first < s->glyph_count;) {
+            const cui_rect head = s->workspace.glyphs[first].bounds;
+            float right = head.x + head.w;
             size_t last = first + 1;
             while (last < s->glyph_count &&
-                   s->workspace.glyphs[last].line_top == s->workspace.glyphs[first].line_top)
+                   s->workspace.glyphs[last].line_top == s->workspace.glyphs[first].line_top) {
+                const cui_rect bounds = s->workspace.glyphs[last].bounds;
+                right = fmaxf(right, bounds.x + bounds.w);
                 ++last;
-            cui_rect tail = s->workspace.glyphs[last - 1].bounds;
-            float extra = fmaxf(0, available - (tail.x + tail.w - x - left));
+            }
+            float extra = fmaxf(0, available - (right - x - left));
             float shift = b->alignment == CUI_TEXT_VIEW_ALIGN_CENTER ? extra * .5f : extra;
             for (size_t j = first; j < last; ++j)
                 s->workspace.glyphs[j].bounds.x += shift;
@@ -2579,7 +2583,9 @@ size_t cui_text_view_hit(const cui_text_view_state *s, float x, float y) {
     if (index == SIZE_MAX)
         return 0;
     const cui_text_view_glyph *g = &s->workspace.glyphs[index];
-    return x > g->bounds.x + g->bounds.w * .5f ? g->text.end : g->text.begin;
+    const float middle = g->bounds.x + g->bounds.w * .5f;
+    const bool rtl = (g->flags & CUI_TEXT_VIEW_GLYPH_RTL) != 0;
+    return (rtl ? x < middle : x > middle) ? g->text.end : g->text.begin;
 }
 
 /* Two-pass writer keeps copy capacity failures transactional. */
@@ -3142,7 +3148,7 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
         top = fminf(top, ay);
         bottom = fmaxf(bottom, nextafterf(ay, INFINITY));
     }
-    size_t first = SIZE_MAX, last = 0;
+    const cui_text_view_glyph *first = NULL, *last = NULL;
     for (size_t j = 0; j < s->block_count; ++j)
         s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
     if (enabled)
@@ -3160,18 +3166,24 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
                 r.x >= s->viewport.x + s->viewport.w)
                 continue;
             if (cui_text_view_selection_band(r, ax, ay, bx, by)) {
-                if (first == SIZE_MAX)
-                    first = g->text.begin;
-                last = g->text.end;
+                if (!first)
+                    first = g;
+                last = g;
                 cui_text_view_range *range = &s->workspace.blocks[g->block].projected_next;
                 if (range->begin == range->end)
                     range->begin = g->text.begin;
                 range->end = g->text.end;
             }
         }
-    const bool forward = ay < by || (ay == by && ax <= bx);
-    size_t a = first == SIZE_MAX ? s->cursor : forward ? first : last;
-    size_t b = first == SIZE_MAX ? s->cursor : forward ? last : first;
+    bool forward = ay < by || (ay == by && ax <= bx);
+    if (first && last && first->span == last->span && first->line_top == last->line_top &&
+        (first->flags & CUI_TEXT_VIEW_GLYPH_RTL) && (last->flags & CUI_TEXT_VIEW_GLYPH_RTL)) {
+        const float y = s->viewport.y - s->scroll.y + first->bounds.y;
+        if (fminf(ay, by) >= y && fmaxf(ay, by) < y + first->bounds.h)
+            forward = ax >= bx;
+    }
+    size_t a = first ? (forward ? first->text.begin : last->text.end) : s->cursor;
+    size_t b = first ? (forward ? last->text.end : first->text.begin) : s->cursor;
     bool changed = s->anchor != a || s->cursor != b || !s->selection_projected;
     s->anchor = a;
     s->cursor = b;

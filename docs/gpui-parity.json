@@ -14322,9 +14322,10 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_contextual_wrap_source.c",
+            "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. The software renderer test verifies positive and negative spacing, reflow, shaped positions of ordered grapheme clusters, selection paint and hit testing with a real font. The current browser provider does not expose letter spacing. Shaping across foreground paint splits and bidirectional hit geometry remain open."
+          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. Headless real-font tests cover positive and negative spacing, reflow, shaped cluster positions, selection highlights, left-to-right and right-to-left hits, and same-line right-to-left drag direction. Browser letter spacing, foreground paint splits and hit geometry within mixed-direction spans remain open."
         },
         {
           "name": "left-to-right ligature hit testing and selection",

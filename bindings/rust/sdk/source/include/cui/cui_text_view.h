@@ -36,6 +36,8 @@ enum {
     CUI_TEXT_VIEW_SEMIBOLD = 64u,
     CUI_TEXT_VIEW_INLINE_IMAGE = 128u
 };
+/* Glyph geometry only. Within this cell, the logical start is on the right. */
+enum { CUI_TEXT_VIEW_GLYPH_RTL = 1u << 8 };
 typedef enum {
     CUI_TEXT_VIEW_PARAGRAPH,
     CUI_TEXT_VIEW_HEADING,

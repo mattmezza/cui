@@ -1615,6 +1615,8 @@ choose the font size. Badge markers use their own indicator sizing and both
 components retain their own label colors. Standalone variants contribute their
 current text and insets when a definite retained Row sizes growing siblings.
 See `docs/BADGE.md`, `docs/STATUS_COMPONENTS.md` and `docs/RESPONSIVE_LAYOUT.md`.
+For Shimmer, supply elapsed time from a double-precision monotonic clock.
+Add the start time to a positive plan deadline to schedule a host wake.
 Built-in Checkbox, Switch, Toggle and standalone Radio labels contribute their
 current widths to the same retained Row layout. A standalone Radio includes
 its copied Base paint geometry and label metrics. See `docs/CONTROLS.md`.

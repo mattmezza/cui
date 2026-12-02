@@ -3264,7 +3264,7 @@ static void gallery_skeleton(const cui_theme *theme) {
 }
 static cui_shimmer_state shimmer_state;
 static int shimmer_mode;
-static float shimmer_started;
+static double shimmer_started;
 static bool otp_masked;
 static int tag_variant, tag_color = CUI_STATUS_COLOR_BLUE;
 static bool tag_outline, tag_pill;

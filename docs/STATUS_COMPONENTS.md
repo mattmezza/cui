@@ -300,9 +300,11 @@ Standalone Shimmer uses `cui_shimmer_text` with caller-owned retained bounds and
 `cui_shimmer_options_default`. It paints the unchanged base glyphs plus twelve
 clipped highlight layers, using the same alpha-aware perceptual highlight as
 Marker. Custom highlight alpha multiplies layer opacity. Duration, relative or
-absolute spread, reverse, once and reduced motion follow the frozen source;
-`cui_base_shimmer` returns the next absolute host deadline, or zero when settled.
-The host supplies elapsed animation seconds and schedules redraws. Explicit IDs
+absolute spread, reverse, once and reduced motion follow the frozen source.
+`cui_base_shimmer` returns the next deadline in elapsed animation seconds, or
+zero when settled. Keep the start time and current time in double precision on
+the same monotonic clock. Subtract the start time when setting `now_seconds`
+and add it to a positive deadline when scheduling a host-clock wake. Explicit IDs
 allow identical sibling labels to animate independently. Font size/color may be
 set per instance; otherwise theme text styling is used. Optional maximum width
 clips the single line without changing glyph positions. Default Label semantics

@@ -198,6 +198,26 @@ def skeleton_recipes(page):
         assert region.locator('[tabindex],button').count() == 0
 
 
+def shimmer_first_frame(page):
+    result = page.evaluate("""() => {
+        const e = cuiGallery.exports, canvas = document.querySelector('canvas');
+        // This time rounds upward as a float. Entering the story sets the
+        // animation origin to the current host time and must yield phase zero.
+        const now = 64.000006;
+        if (!(Math.fround(now) > now)) throw Error('invalid clock fixture');
+        e.gallery_time(now, 1 / 60, 0);
+        if (!e.gallery_frame(59, 0, 0, canvas.clientWidth, canvas.clientHeight))
+            throw Error('Shimmer frame failed');
+        const status = Array.from({length: e.gallery_semantic_count()}, (_, i) => i)
+            .filter(i => e.gallery_semantic(i, 0) === 19)
+            .map(i => new TextDecoder().decode(new Uint8Array(e.memory.buffer,
+                e.gallery_semantic_name(i), e.gallery_semantic_length(i))));
+        return {status, phase: e.gallery_shimmer_phase(), wake: e.gallery_next_wake() - now};
+    }""")
+    assert result['status'] == ['Preparing your workspace'], result
+    assert result['phase'] == 0 and result['wake'] > 0, result
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory',type=Path,default=Path('build/web'))
@@ -257,8 +277,9 @@ def main():
             page.wait_for_function('cuiGallery.renderedReducedMotion===true')
             page.wait_for_timeout(100)
             assert page.evaluate('cuiGallery.exports.gallery_redraw()')==0
+            shimmer_first_frame(page)
             assert not errors,errors
             browser.close()
     finally: server.shutdown()
-    print('Spinner/Skeleton scheduling, three responsive Skeleton recipes and Progress semantics PASS')
+    print('Spinner/Skeleton scheduling, responsive Skeleton recipes, Progress and first-frame Shimmer PASS')
 if __name__=='__main__': main()

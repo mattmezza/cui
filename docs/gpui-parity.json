@@ -4571,7 +4571,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_status.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/web/test_status_motion.py"
       ],
       "status": "tested",
       "platforms": {
@@ -4597,8 +4598,10 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_status.c",
+            "tests/web/test_status_motion.py",
             "docs/STATUS_COMPONENTS.md"
-          ]
+          ],
+          "scope": "The browser starts Shimmer at phase zero with an accessible status and a pending wake, including when the start timestamp rounds up at single precision."
         },
         {
           "name": "reduced-motion static text and idle deadlines",

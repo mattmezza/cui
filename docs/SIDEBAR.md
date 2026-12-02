@@ -188,8 +188,8 @@ through the temporary Theme's `text`. `label_content` and `custom_label_box`
 bridge source label styling, with accessible text still supplied by the label
 or accessibility override. Suffix content gets the same inherited foreground.
 Callbacks own any further controls, loaders or persistent state they compose.
-Built-in rows use accent colors for selection. Use `label_content` with
-`cui_text_line` to choose a font family, weight or style on supported hosts.
+Built-in rows use accent colors for selection. Custom label callbacks own their
+paint and can use the same box typography.
 
 Collapsed icon items use the real delayed Tooltip primitive. Supply
 `tooltip_options.viewport` with the host viewport; the default side is Right,
@@ -212,6 +212,53 @@ frozen API has no Sizable interface.
 
 The browser gallery forwards pixel wheel deltas as precise CUI scroll events for Scrollable, Sidebar and VirtualList. Fractional deltas retain their distance rather than being multiplied by the widget's discrete wheel step. Native hosts can opt into the same contract with `cui_event.scroll_precise = true`; discrete wheel events continue to use the configured step. Sidebar's absolute content position follows its scroll model, while the scrollbar stays anchored in the viewport.
 
+
+## Set typography for navigation labels
+
+Set text defaults on an enclosing box to share a font and line height across
+built-in group headings, menu items and nested items. This example scopes the
+text to one virtual entry. Family 2 uses the registered host face for that ID.
+Use family 0 for the host's default face. The gallery's **Large navigation
+text** control uses its serif face.
+
+<!-- sidebar-typography-example-begin -->
+```c
+#include "cui/cui_sidebar.h"
+
+bool draw_project_navigation(cui_context *ui, const cui_theme *theme, cui_id group_id,
+                             bool collapsed, cui_sidebar_content_fn draw_menu, void *user) {
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    const bool ok = cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){
+            .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                      CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+            .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_MEDIUM},
+            .font_size = 20,
+            .line_height = 28
+        });
+    const bool submitted = ok && cui_sidebar_group(ui, group_id, theme, cui_string("Projects"),
+                                                       draw_menu, user, collapsed);
+    cui_end_box(ui);
+    return submitted;
+}
+```
+<!-- sidebar-typography-example-end -->
+
+Text defaults also support italic, monospace and tracking when the host
+provides tracked text. Expanded rows grow to fit the scoped line and their
+vertical padding. Built-in labels use one line and clip to the space left by
+the icon, suffix and caret. The accessible name keeps the complete label.
+The scoped color applies to ordinary labels and group headings. Active,
+hovered and disabled rows use the theme's corresponding colors. Without a
+typography scope, expanded menu rows retain the default 28px sizing. A custom
+label box or renderer can specify its own text layout.
+
+For immediate virtual entries, update their height estimates and revisions
+when changing the typography. Retained C inherits the scope from an enclosing
+Row or Column via `cui_bridge_set_text_defaults_v2` and updates estimates for
+offscreen menu branches itself. The icon rail omits the labels, and opening
+it again restores the scoped typography. Pinned slots can set their own
+typography on the slot Column. [Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
 
 ## Pin a header and account footer in retained C
 

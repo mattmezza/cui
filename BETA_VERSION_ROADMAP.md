@@ -394,6 +394,12 @@ Tree can fit a definite column on the current frame. Built-in file names
 use scoped typography and clip within their row while preserving the full
 accessible name. Headless C covers shrink, collapse, restored selection
 and explicit row heights. [Responsive file tree](docs/TREE.md#fit-the-file-tree-to-its-pane)
+Sidebar applies scoped typography to navigation headings and expanded
+items. Headless C verifies taller nested rows during resize, safe clipping
+beside action controls and unchanged activation. Retained navigation updates
+offscreen height estimates when the typography changes. The WASM Sidebar
+includes a larger serif navigation preview.
+[Sidebar typography](docs/SIDEBAR.md#set-typography-for-navigation-labels)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

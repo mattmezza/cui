@@ -3,6 +3,7 @@
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_scroll_focus_internal.h"
+#include "cui_sidebar_text_internal.h"
 #include <math.h>
 #include <string.h>
 static void cui_sidebar_spacer(cui_context *ui, float width, float height) {
@@ -87,9 +88,25 @@ static void cui_sidebar_menu_expansion(void *user, const cui_sidebar_expansion_e
     else
         (*count)++;
 }
+static float cui_sidebar_padding(float pad) {
+    return !isfinite(pad) || pad <= 0 ? 0 : floorf(fminf(pad, 65535));
+}
+
+static void cui_sidebar_clipped_label(cui_context *ui, cui_str text, cui_color color,
+                                      cui_control_label_type type) {
+    /* Keep the line's natural width out of the row's minimum width. The
+     * solved grow lane clips paint while icons and suffixes keep their slots. */
+    cui_begin_box(ui, 0, (cui_box){.width = -1, .height = type.line_height, .clip = true});
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){.w = -1, .h = -1});
+    cui_text_line(ui, text, type.size, color, type.line_height, type.style);
+    cui_end_box(ui);
+    cui_end_box(ui);
+}
+
 static void cui_sidebar_menu_render(cui_context *ui, const cui_theme *t,
                                     const cui_sidebar_menu_item *items, size_t count,
                                     bool parent_collapsed, unsigned level,
+                                    cui_control_label_type type, cui_text_defaults_v2 defaults,
                                     cui_sidebar_menu_observer *observer) {
     for (size_t i = 0; i < count; i++) {
         const cui_sidebar_menu_item *item = &items[i];
@@ -128,8 +145,15 @@ static void cui_sidebar_menu_render(cui_context *ui, const cui_theme *t,
             if (!item->custom_box)
                 row.height = 0;
             row.align_x = CUI_ALIGN_CENTER;
-        } else
-            row.height = 28;
+        } else {
+            const float padding_y = row.custom_padding
+                                        ? cui_sidebar_padding(row.padding_edges.top) +
+                                              cui_sidebar_padding(row.padding_edges.bottom)
+                                        : 2 * cui_sidebar_padding(row.padding);
+            row.height = cui_sidebar_menu_row_height(
+                item->label_content || !item->label.length ? (cui_control_label_type){0} : type,
+                padding_y);
+        }
         cui_begin_box(ui, 0, (cui_box){.width = -1});
         cui_begin_box(ui, item->id, row);
         if (item->icon_content) {
@@ -150,8 +174,18 @@ static void cui_sidebar_menu_render(cui_context *ui, const cui_theme *t,
                 cui_theme scoped = *t;
                 scoped.text = fg;
                 item->label_content(ui, &scoped, false, item->label_user);
-            } else
-                cui_text(ui, item->label, 14, fg);
+            } else {
+                cui_color color = !item->disabled && !item->active && !hover &&
+                                          (defaults.fields & CUI_TEXT_DEFAULT_COLOR)
+                                      ? defaults.color
+                                      : fg;
+                if (type.size <= 0)
+                    cui_text(ui, item->label, 14, color);
+                else if (item->custom_label_box)
+                    cui_text_line(ui, item->label, type.size, color, type.line_height, type.style);
+                else
+                    cui_sidebar_clipped_label(ui, item->label, color, type);
+            }
             cui_end_box(ui);
             if (item->suffix) {
                 cui_theme scoped = *t;
@@ -194,7 +228,7 @@ static void cui_sidebar_menu_render(cui_context *ui, const cui_theme *t,
             cui_sidebar_spacer(ui, 11, 0);
             cui_begin_box(ui, 0, (cui_box){.width = -1, .gap = 4});
             cui_sidebar_menu_render(ui, t, item->children, item->child_count, false, level + 1,
-                                    observer);
+                                    type, defaults, observer);
             cui_end_box(ui);
             cui_end_box(ui);
             cui_sidebar_spacer(ui, 0, 2);
@@ -234,7 +268,9 @@ static bool cui_sidebar_menu_common(cui_context *ui, cui_id id, const cui_theme 
         observer->result->valid = true;
     cui_interact(ui, id, CUI_ROLE_TREE, (cui_str){0}, false, false, 0);
     cui_begin_box(ui, id, (cui_box){.width = -1, .gap = 8});
-    cui_sidebar_menu_render(ui, t, items, count, collapsed, 1, observer);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type type = cui_sidebar_label_typography(ui, defaults, 14);
+    cui_sidebar_menu_render(ui, t, items, count, collapsed, 1, type, defaults, observer);
     cui_end_box(ui);
     return true;
 }
@@ -260,12 +296,22 @@ bool cui_sidebar_group(cui_context *ui, cui_id id, const cui_theme *t, cui_str l
     cui_interact(ui, id, CUI_ROLE_GROUP, label, false, false, 0);
     cui_begin_box(ui, id, (cui_box){.width = -1});
     if (!collapsed) {
-        cui_color fg = t->sidebar_foreground;
+        const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+        const cui_control_label_type type = cui_sidebar_label_typography(ui, defaults, 12);
+        cui_color fg =
+            defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color : t->sidebar_foreground;
         fg.a = (uint8_t)(fg.a * .7f);
-        cui_begin_box(
-            ui, 0, (cui_box){.width = -1, .height = 32, .row = true, .align_y = CUI_ALIGN_CENTER});
+        cui_begin_box(ui, 0,
+                      (cui_box){.width = -1,
+                                .height = fmaxf(32, type.line_height),
+                                .row = true,
+                                .align_y = CUI_ALIGN_CENTER,
+                                .clip = type.size > 0});
         cui_sidebar_spacer(ui, 8, 0);
-        cui_text(ui, label, 12, fg);
+        if (type.size > 0)
+            cui_sidebar_clipped_label(ui, label, fg, type);
+        else
+            cui_text(ui, label, 12, fg);
         cui_end_box(ui);
     }
     cui_begin_box(ui, 0, (cui_box){.width = -1, .gap = 8});

@@ -1920,7 +1920,7 @@ function render(){
  wasm.gallery_questionnaire_options(Number($('questionnaire-size').value),$('questionnaire-shortcuts').checked?Number($('questionnaire-numbers').checked):-1,Number($('questionnaire-custom').checked));
  wasm.gallery_questionnaire_progress_mode(Number($('questionnaire-progress').value));
  wasm.gallery_questionnaire_presentation_mode(Number(questionnairePresentationControl.value));
- wasm.gallery_sidebar_options(Number($('sidebar-mode').value),Number($('sidebar-side').value),Number($('sidebar-collapsed').checked));
+ wasm.gallery_sidebar_options(Number($('sidebar-mode').value),Number($('sidebar-side').value),Number($('sidebar-collapsed').checked),Number($('sidebar-large-text').checked));
  wasm.gallery_textarea_options(Number($('textarea-rows').value),Number($('textarea-grow').checked),Number($('textarea-readonly').checked),Number($('textarea-nowrap').checked),Number(textareaLayout.value));
  wasm.gallery_title_options(Number($('title-decoration').value),Number($('title-close').checked),Number($('title-fullscreen').checked));
  wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),Number($('text-weight').value),Number($('text-italic').checked),Number(textPaintControl.value));
@@ -2136,6 +2136,7 @@ function render(){
  if(selected.name==='Input Group'&&$('group-mode').value==='5')$('snippet').textContent='__CUI_INPUT_GROUP_TYPOGRAPHY__';
  if(selected.name==='Command')$('snippet').textContent=$('command-surface-style').checked?'__CUI_COMMAND_SURFACE__':$('command-large-text').checked?'__CUI_COMMAND_TEXT_DEFAULTS__':$('command-details').checked?'__CUI_COMMAND_PANES__':$('command-modal').checked?'__CUI_COMMAND_OWNER__':snippets.Command;
  if(selected.name==='Message')$('snippet').textContent=$('message-large-type').checked?'__CUI_MESSAGE_TYPOGRAPHY__':snippets.Message;
+ if(selected.name==='Sidebar')$('snippet').textContent=$('sidebar-large-text').checked?'__CUI_SIDEBAR_TYPOGRAPHY__':snippets.Sidebar;
  if(selected.name==='TextView')$('snippet').textContent=$('text-view-reading-type').checked?'__CUI_TEXT_VIEW_READING_PANE__':snippets.TextView;
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);
@@ -2593,8 +2594,8 @@ function selectComponent(){
  $('toolbar-size').value='2';$('toolbar-grouped').checked=true;$('toolbar-input').checked=true;
  for(const id of ['title-decoration','title-close-control','title-fullscreen-control'])$(id).hidden=selected.name!=='TitleBar';
  $('title-decoration').value='0';$('title-close').checked=false;$('title-fullscreen').checked=false;
- for(const id of ['sidebar-mode','sidebar-side','sidebar-collapsed-control'])$(id).hidden=selected.name!=='Sidebar';
- $('sidebar-mode').value='0';$('sidebar-side').value='0';$('sidebar-collapsed').checked=false;
+ for(const id of ['sidebar-mode','sidebar-side','sidebar-collapsed-control','sidebar-large-text-control'])$(id).hidden=selected.name!=='Sidebar';
+ $('sidebar-mode').value='0';$('sidebar-side').value='0';$('sidebar-collapsed').checked=false;$('sidebar-large-text').checked=false;
  for(const id of ['textarea-layout','textarea-rows','textarea-grow-control','textarea-readonly-control','textarea-nowrap-control'])$(id).hidden=selected.name!=='Textarea';
  textareaLayout.value='0';
  $('textarea-rows').value='4';$('textarea-grow').checked=false;$('textarea-readonly').checked=false;$('textarea-nowrap').checked=false;
@@ -2986,7 +2987,7 @@ for(const id of ['image-state','image-fit','image-grayscale','image-opacity','at
 for(const id of ['description-columns','description-size','description-vertical','description-plain','status-right','status-custom','resizable-nested','resizable-vertical','resizable-disabled','icon-choice','icon-size','icon-rotate','icon-color'])$(id).addEventListener('change',requestFrame);
 for(const id of ['toolbar-size','toolbar-grouped','toolbar-input'])$(id).addEventListener('change',requestFrame);
 for(const id of ['title-decoration','title-close','title-fullscreen'])$(id).addEventListener('change',requestFrame);
-for(const id of ['motion-duration','motion-stagger','motion-easing','questionnaire-size','questionnaire-shortcuts','questionnaire-numbers','questionnaire-custom','speech-size','speech-unavailable','chart-kind','chart-curve','chart-dots','chart-labels','chart-value-axis','chart-series-legend','chart-animate','chart-custom-rows','chart-tooltip-appearance','text-view-format','text-view-scroll','text-view-fade','text-view-reading-type','settings-size','settings-variant','carousel-axis','carousel-loop','command-modal','command-loading','command-filterable','command-details','command-large-text','command-surface-style','sidebar-mode','sidebar-side','sidebar-collapsed','textarea-rows','textarea-grow','textarea-readonly','textarea-nowrap'])$(id).addEventListener('change',requestFrame);
+for(const id of ['motion-duration','motion-stagger','motion-easing','questionnaire-size','questionnaire-shortcuts','questionnaire-numbers','questionnaire-custom','speech-size','speech-unavailable','chart-kind','chart-curve','chart-dots','chart-labels','chart-value-axis','chart-series-legend','chart-animate','chart-custom-rows','chart-tooltip-appearance','text-view-format','text-view-scroll','text-view-fade','text-view-reading-type','settings-size','settings-variant','carousel-axis','carousel-loop','command-modal','command-loading','command-filterable','command-details','command-large-text','command-surface-style','sidebar-mode','sidebar-side','sidebar-collapsed','sidebar-large-text','textarea-rows','textarea-grow','textarea-readonly','textarea-nowrap'])$(id).addEventListener('change',requestFrame);
 for(const id of ['button-collection','control-size','choice-required','choice-invalid','choice-skip-tab','radio-mode','radio-accept','radio-tab-order','radio-styled-cards','switch-side','switch-color','toggle-variant','toggle-segmented','toggle-selection'])$(id).addEventListener('change',requestFrame);
 for(const id of ['design-size','design-radius','design-spacing'])$(id).addEventListener('change',requestFrame);
 $('checkbox-state').addEventListener('change',()=>{wasm.gallery_checkbox_state(Number($('checkbox-state').value));requestFrame();});

@@ -10694,11 +10694,22 @@
         "linux_x11": "tested_partial"
       },
       "limitations": [
-        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style, nonmodal pinned Menus in both rail modes, and pinned Input, Select, Combobox and DropdownButton in expanded mode. Immediate and retained C support targeted accessibility activation of enabled rows. The browser semantic mirror forwards it. Language-specific helpers and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
+        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style, nonmodal pinned Menus in both rail modes, and pinned Input, Select, Combobox and DropdownButton in expanded mode. Immediate and retained C support targeted accessibility activation of enabled rows. The browser semantic mirror forwards it. Language-specific helpers and physical assistive-technology acceptance remain open. Built-in heading and menu labels inherit box typography. Broader styled states, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scoped typography for Sidebar navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_sidebar.c",
+            "tests/unit/test_bridge_sidebar_slots.c",
+            "tests/web/test_sidebar_clipping.py",
+            "docs/SIDEBAR.md"
+          ],
+          "scope": "Styled and retained C apply inherited font and line height to built-in labels. Headless checks cover taller nested rows, clipping beside caret and suffix, accessible names, ordered activation and refreshed offscreen estimates. The WASM Sidebar shows the larger serif navigation type."
+        },
         {
           "name": "hierarchical navigation and virtual rows",
           "status": "tested",

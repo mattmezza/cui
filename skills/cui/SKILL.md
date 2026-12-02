@@ -397,6 +397,10 @@ split button keeps its primary Click independent of the route and commands.
 See [Sidebar account actions](docs/SIDEBAR.md#pair-a-primary-account-action-with-a-menu).
 The language builders
 expose flat Sidebar Items and standalone Menus.
+Scope expanded Sidebar labels with box text defaults. When changing the
+font on an immediate virtual Sidebar, update entry estimates and revisions.
+Retained C updates menu estimates from the enclosing Row or Column scope.
+See `docs/SIDEBAR.md#set-typography-for-navigation-labels`.
 In a composed Dialog, use a positive Sidebar height or use zero to fill a
 direct fixed-height Row in immediate C. Percentage and grow widths also work
 beside sibling panes. Use pixel extents in retained C. Composed Dialog and

@@ -728,6 +728,116 @@ static void test_icon_clipping(void) {
         cui_destroy(ui);
     }
 }
+static cui_size sidebar_measure(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    return (cui_size){size * text.length * (style.family == 7 ? .75f : .5f), size};
+}
+
+static void styled_menu(cui_context *ui, const cui_theme *theme, bool collapsed, void *user) {
+    assert(cui_sidebar_menu(ui, 201, theme, user, 1, collapsed));
+}
+
+static void test_scoped_label_layout(void) {
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 256, .measure_styled = sidebar_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    cui_sidebar_item_state state = {0};
+    const cui_sidebar_menu_item child = {.id = 211, .label = CUI_STR("Activity")};
+    unsigned suffix_clicks = 0;
+    cui_sidebar_menu_item item = {.id = 210,
+                                  .label = CUI_STR("Long project name"),
+                                  .icon = CUI_STR("folder"),
+                                  .state = &state,
+                                  .default_open = true,
+                                  .children = &child,
+                                  .child_count = 1,
+                                  .suffix = suffix,
+                                  .suffix_user = &suffix_clicks,
+                                  .on_activate = activate,
+                                  .user = &clicks};
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .font_size = 24,
+        .line_height = 34,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_LIGHT, .italic = true},
+        .color = {17, 38, 91, 255}};
+    const float widths[] = {420, 180, 180};
+    clicks = 0;
+    for (size_t frame = 0; frame < sizeof widths / sizeof *widths; ++frame) {
+        const bool styled = frame != 0;
+        assert(cui_begin_frame(ui, widths[frame], 276, .016f));
+        cui_begin_box(ui, 200, (cui_box){.width = widths[frame], .height = 276});
+        if (styled)
+            assert(cui_set_text_defaults_v2(ui, type));
+        assert(
+            cui_sidebar_group(ui, 202, &theme, cui_string("Workspace"), styled_menu, &item, false));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_rect parent = cui_bounds(ui, item.id), nested = cui_bounds(ui, child.id);
+        const cui_rect caret = cui_bounds(ui, cui_sidebar_part_id(item.id, 0));
+        const cui_rect trailing = cui_bounds(ui, 412);
+        closef(parent.h, styled ? 50 : 28);
+        closef(nested.h, parent.h);
+        if (styled) {
+            closef(parent.y, 34);
+            closef(caret.y + caret.h / 2, parent.y + parent.h / 2);
+            closef(trailing.y + trailing.h / 2, parent.y + parent.h / 2);
+            assert(trailing.w == 20 && trailing.x + trailing.w <= caret.x &&
+                   caret.x + caret.w <= parent.x + parent.w);
+        }
+        bool group_painted = false, item_painted = false, child_painted = false;
+        cui_rect clips[32] = {{0, 0, widths[frame], 276}};
+        size_t depth = 1;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type == CUI_DRAW_CLIP_PUSH) {
+                assert(depth < sizeof clips / sizeof *clips);
+                clips[depth] = intersect_clip(clips[depth - 1], cmd->bounds);
+                ++depth;
+            } else if (cmd->type == CUI_DRAW_CLIP_POP) {
+                assert(depth > 1);
+                --depth;
+            }
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            if (styled) {
+                assert(cmd->font_size == type.font_size && cmd->text_style.family == 7 &&
+                       cmd->text_style.weight == CUI_TEXT_WEIGHT_LIGHT && cmd->text_style.italic);
+                assert(cmd->color.r == type.color.r);
+            }
+            group_painted |= cmd->text.length == 9 && !memcmp(cmd->text.data, "Workspace", 9);
+            if (cmd->text.length == item.label.length &&
+                !memcmp(cmd->text.data, item.label.data, item.label.length)) {
+                if (styled) {
+                    const cui_rect clip = clips[depth - 1];
+                    assert(clip.w > 0 && clip.x + clip.w <= trailing.x);
+                    assert(cmd->bounds.x + cmd->bounds.w > clip.x + clip.w);
+                }
+                item_painted = true;
+            }
+            child_painted |= cmd->text.length == 8 && !memcmp(cmd->text.data, "Activity", 8);
+        }
+        assert(depth == 1 && group_painted && item_painted && child_painted);
+        size_t count = 0;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        bool named = false;
+        for (size_t i = 0; i < count; ++i)
+            if (nodes[i].id == item.id)
+                named = nodes[i].name.length == item.label.length &&
+                        !memcmp(nodes[i].name.data, item.label.data, item.label.length);
+        assert(named);
+        if (frame == 1) {
+            cui_focus(ui, item.id);
+            key(ui, CUI_KEY_ENTER);
+        }
+    }
+    assert(state.open && clicks == 1 && suffix_clicks == 0);
+    cui_destroy(ui);
+}
+
 static void test_menu(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     assert(ui);
@@ -780,6 +890,7 @@ int main(void) {
 #ifndef CUI_SIDEBAR_BASE_ONLY
     test_layout();
     test_menu();
+    test_scoped_label_layout();
     test_icon_clipping();
     test_focus_reveal_and_scrollbar_width();
     test_virtual_and_animation();

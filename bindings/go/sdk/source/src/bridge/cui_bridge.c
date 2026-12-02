@@ -20,6 +20,7 @@
 #include "../components/cui_picker_paint_internal.h"
 #include "../components/cui_rating_presentation_internal.h"
 #include "../components/cui_settings_appearance_internal.h"
+#include "../components/cui_sidebar_text_internal.h"
 #include "../components/cui_state_backgrounds_internal.h"
 #include "../components/cui_status_internal.h"
 #include "../components/cui_text_defaults_internal.h"
@@ -20803,6 +20804,11 @@ static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *n
         node->checked ? CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1 : CUI_BRIDGE_SIDEBAR_HEADER_V1;
     uint32_t footer_role =
         node->checked ? CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1 : CUI_BRIDGE_SIDEBAR_FOOTER_V1;
+    const cui_control_label_type type =
+        cui_sidebar_label_typography(app->ui, cui_get_text_defaults_v2(app->ui), 14);
+    const float extra_height = node->checked ? 0 : cui_sidebar_menu_row_height(type, 16) - 28;
+    /* Height changes invalidate estimates even for branches outside the viewport. */
+    const uint64_t geometry_revision = (uint64_t)extra_height << 32;
     size_t count = 0, needed = 0;
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];
@@ -20829,8 +20835,9 @@ static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *n
         entries[count] = (cui_sidebar_entry){.id = item->id | (UINT64_C(1) << 60),
                                              .render = bridge_sidebar_entry_content,
                                              .user = &branches[count],
-                                             .estimated_height = 40 + 36 * (float)(visible - 1),
-                                             .revision = visible};
+                                             .estimated_height = 40 + 36 * (float)(visible - 1) +
+                                                                 extra_height * visible,
+                                             .revision = geometry_revision | visible};
         ++count;
     }
     if (needed > 1 && needed > node->sidebar->menu_capacity) {

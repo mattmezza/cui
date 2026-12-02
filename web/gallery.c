@@ -1385,6 +1385,7 @@ static bool toolbar_contains(const char *line, cui_str query) {
     return false;
 }
 static int sidebar_mode, sidebar_side, sidebar_collapsed;
+static bool sidebar_large_text;
 static int sidebar_selected;
 static unsigned sidebar_actions;
 static cui_sidebar_state sidebar_state;
@@ -1471,9 +1472,21 @@ static void sidebar_menu_content(cui_context *context, const cui_theme *theme, b
 static void sidebar_group_content(cui_context *context, const cui_theme *theme, bool collapsed,
                                   void *user) {
     int group = *(int *)user;
+    if (sidebar_large_text) {
+        cui_begin_box(context, 0, (cui_box){.width = -1});
+        cui_set_text_defaults_v2(
+            context, (cui_text_defaults_v2){
+                         .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                   CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                         .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_MEDIUM},
+                         .font_size = 20,
+                         .line_height = 28});
+    }
     cui_sidebar_group(context, cui_id_from(context, group ? "sidebar-group-2" : "sidebar-group-1"),
                       theme, cui_string(group ? "Projects" : "Workspace"), sidebar_menu_content,
                       user, collapsed);
+    if (sidebar_large_text)
+        cui_end_box(context);
 }
 static int title_decoration, title_override, title_fullscreen;
 static bool title_maximized;
@@ -5520,14 +5533,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 70: {
+        const float entry_height = sidebar_large_text && !sidebar_collapsed ? 336 : 300;
         cui_sidebar_entry entries[2] = {{.id = cui_id_from(ui, "sidebar-entry-1"),
                                          .render = sidebar_group_content,
                                          .user = &sidebar_group_values[0],
-                                         .estimated_height = 300},
+                                         .estimated_height = entry_height,
+                                         .revision = sidebar_large_text},
                                         {.id = cui_id_from(ui, "sidebar-entry-2"),
                                          .render = sidebar_group_content,
                                          .user = &sidebar_group_values[1],
-                                         .estimated_height = 300}};
+                                         .estimated_height = entry_height,
+                                         .revision = sidebar_large_text}};
         cui_sidebar_options options = cui_sidebar_default();
         options.width = 250;
         options.height = height - 48;
@@ -9892,10 +9908,11 @@ int gallery_error(void) {
 int gallery_cursor(void) {
     return (int)cui_pointer_cursor(ui);
 }
-void gallery_sidebar_options(int mode, int side, int collapsed) {
+void gallery_sidebar_options(int mode, int side, int collapsed, int large_text) {
     sidebar_mode = mode >= CUI_SIDEBAR_ICON && mode <= CUI_SIDEBAR_NONE ? mode : CUI_SIDEBAR_ICON;
     sidebar_side = side == CUI_SIDEBAR_RIGHT ? CUI_SIDEBAR_RIGHT : CUI_SIDEBAR_LEFT;
     sidebar_collapsed = collapsed != 0;
+    sidebar_large_text = large_text != 0;
 }
 float gallery_sidebar_stats(unsigned field) {
     switch (field) {

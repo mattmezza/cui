@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Real gallery folder-alpha clipping through expanded/collapsed sidebar scroll."""
+"""Real gallery Sidebar clipping and scoped navigation typography."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -80,8 +80,31 @@ def main():
                 # Return to the initial source position before changing collapse mode.
                 page.mouse.wheel(0, -10000)
                 page.wait_for_function('cuiGallery.exports.gallery_sidebar_stats(2)===0')
+            page.locator('#sidebar-collapsed').uncheck()
+            page.wait_for_function('Math.abs(cuiGallery.exports.gallery_sidebar_stats(1)-250)<.2')
+            label = '''() => {
+                const e = cuiGallery.exports, decoder = new TextDecoder();
+                for (let i = 0; i < e.gallery_count(); i++) {
+                    const length = e.gallery_command_length(i);
+                    if (length !== 8) continue;
+                    const bytes = new Uint8Array(e.memory.buffer, e.gallery_command_text(i), length);
+                    if (decoder.decode(bytes) === 'Overview')
+                        return [e.gallery_command(i, 11), e.gallery_command_family(i)];
+                }
+                return null;
+            }'''
+            assert page.evaluate(label) == [14, 0]
+            legacy_height = page.evaluate(snapshot)['files'][3]
+            page.locator('#sidebar-large-text').check()
+            page.wait_for_function(f'() => ({label})()?.[0] === 20')
+            assert page.evaluate(label) == [20, 2]
+            assert page.evaluate(snapshot)['files'][3] == 44 > legacy_height
+            assert 'draw_project_navigation' in page.locator('#snippet').text_content()
+            page.locator('#sidebar-large-text').uncheck()
+            page.wait_for_function(f'() => ({label})()?.[0] === 14')
+            assert page.evaluate(snapshot)['files'][3] == legacy_height
             browser.close()
-            print('PASS: actual folder alpha respects body viewport above header/below footer in both sidebar modes')
+            print('PASS: Sidebar clipping in both collapse modes and scoped typography in the gallery')
     finally:
         server.shutdown()
         server.server_close()

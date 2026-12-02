@@ -1234,6 +1234,48 @@ static void test_offscreen_branch_extent(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_scoped_navigation_estimates(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "navigation");
+    assert(cui_bridge_set_visual_size(app, sidebar, 200, 170) == CUI_BRIDGE_OK);
+    cui_bridge_node first = {0};
+    for (size_t i = 0; i < 22; ++i) {
+        char label[24];
+        snprintf(label, sizeof label, "Project %zu", i);
+        cui_bridge_node item = add(app, sidebar, CUI_BRIDGE_ITEM, label);
+        assert(cui_bridge_set_text(app, item, label) == CUI_BRIDGE_OK);
+        if (i == 0)
+            first = item;
+    }
+    step(app);
+    step(app);
+    const cui_bridge_node_record *owner = bridge_node(app, sidebar);
+    const cui_sidebar_cache *last = &owner->sidebar_state.cache[21];
+    assert(last->height == 40 && !last->measured && bounds(app, first).height == 28);
+    const cui_bridge_text_defaults_v2 typography = {.struct_size = sizeof typography,
+                                                    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                    .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                              CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                                                              CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+                                                    .font_size = 24,
+                                                    .line_height = 37,
+                                                    .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &typography) == CUI_BRIDGE_OK);
+    step(app);
+    assert(last->height == 65 && !last->measured && bounds(app, first).height == 53);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    cui_focus(app->ui, bridge_node(app, first)->id);
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(last->height == 40 && !last->measured && bounds(app, first).height == 28);
+    event_is(app, CUI_BRIDGE_EVENT_CHANGE, sidebar);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, first);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_pinned_regions();
     test_pinned_menus();
@@ -1245,4 +1287,5 @@ int main(void) {
     test_hierarchy();
     test_hierarchy_capacity();
     test_offscreen_branch_extent();
+    test_scoped_navigation_estimates();
 }

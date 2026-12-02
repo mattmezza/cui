@@ -926,6 +926,8 @@ static void host_owner_styled(void) {
     styled_init(&f, false);
     command_owner owner = {.generation = 1, .expected = 1, .registered = true, .retire = true};
     f.base.options.searchable = false;
+    /* Legacy callbacks share options.user. The fixture callback expects f. */
+    f.base.options.on_select = NULL;
     f.base.options.on_confirm = owner_confirm;
     f.base.options.user = &owner;
     owner_frame(&f, &owner, 0);

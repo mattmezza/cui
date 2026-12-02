@@ -1268,7 +1268,28 @@ cui_bridge_status configure_results_pages(cui_bridge_app *app, cui_bridge_node p
 }
 ```
 
-Run configuration on the bridge owner thread outside `cui_bridge_step`. Supply the current container's inner width in logical pixels if it should wrap, and reconfigure when that width changes. A zero width uses one row. A control wider than the width keeps its natural size. The jump menu places itself in the current host viewport and is available in numbered mode. `CUI_BRIDGE_PAGINATION_COUNTER` selects a page count. `CUI_BRIDGE_PAGINATION_ICON_ONLY` selects just Previous and Next SVG controls with accessible names and takes priority over the other flags.
+Run configuration on the bridge owner thread outside `cui_bridge_step`. A positive `available_width` wraps at that many logical pixels. A zero width uses one row with the default visual sizing. A control wider than the wrap width keeps its natural size. The jump menu places itself in the current host viewport and is available in numbered mode. `CUI_BRIDGE_PAGINATION_COUNTER` selects a page count. `CUI_BRIDGE_PAGINATION_ICON_ONLY` selects just Previous and Next SVG controls with accessible names and takes priority over the other flags.
+
+#### Fit the pager to the current pane
+
+When the parent has a definite width, opt into automatic wrapping once.
+Leave `options.available_width` at zero in `configure_results_pages` to
+wrap at the allocation. A positive override caps the width used for wrapping.
+
+```c
+cui_bridge_status status = configure_results_pages(app, pager, 0);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_visual_size(app, pager, -1, 0);
+```
+
+The pager fills the inner width of a definite Column or its share of a
+definite Row. It wraps and lays out following controls in the resize frame.
+A positive visual width reserves that much space in a Row. The pager clips
+any control wider than its allocation. A zero allocation omits the pager
+and its jump menu until space is available. Width zero restores the V1
+sizing policy. An unresolved fill request also uses that policy. Keep height
+zero here and use the independent custom height for individual controls.
+The builder examples continue to use their explicit V1 wrap widths.
 
 The bridge copies each label, up to 127 UTF-8 bytes plus NUL. Empty fields use English defaults. Labels are single-line and control characters are rejected. Configuration storage is allocated only on use, with one 916-byte configuration per configured node plus a single pointer table bounded by the app's node capacity. Invalid updates and allocation failures preserve the prior configuration. Read it back with a size- and version-initialized `cui_bridge_pagination_get_config_v1` output. Passing NULL to the configure call clears the override. Size, value and total use their independent setters. Both chevron layouts use the current bridge viewport for delayed mouse and pen hover labels. Touch and keyboard can still navigate using the same accessible names.
 

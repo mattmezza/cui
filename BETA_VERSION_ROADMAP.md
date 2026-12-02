@@ -433,6 +433,11 @@ numbers and the counter. Headless checks exercise same-frame wrapping after
 resize, centering, named and custom size precedence, and one typed page change
 against the last visible geometry. Retained C uses the same styled path.
 [Pagination typography](docs/NUMERIC.md#share-the-surrounding-typography)
+Retained Pagination can wrap at the current width of a definite Column or
+its share of a definite Row. Headless C covers first-frame layout, an input
+batch during resize, clipping oversized captions and retiring a jump menu
+when the pager's allocation reaches zero.
+[Retained pager widths](docs/BRIDGE_COMPONENTS.md#fit-the-pager-to-the-current-pane)
 Localized TimeField measures its cells and places its IME candidate anchor
 using the surrounding typography. Headless C verifies scope changes during
 ordinary and ordered composition, and retained C verifies that editing still

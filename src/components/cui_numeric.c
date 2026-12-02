@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_pagination_internal.h"
 #include "../core/cui_column_width_internal.h"
+#include "../core/cui_layout_bounds_internal.h"
 #include "cui/cui_choice.h"
 #include "cui/cui_components.h"
 #include "cui/cui_content.h"
@@ -9,6 +10,7 @@
 #include "cui_button_paint_internal.h"
 #include "cui_control_width_internal.h"
 #include "cui_input_private.h"
+#include "cui_pagination_paint_internal.h"
 #include "cui_rating_presentation_internal.h"
 #include "cui_text_defaults_internal.h"
 #include <math.h>
@@ -601,7 +603,7 @@ static void cui_pagination_paint_tooltip(cui_context *ui, cui_id id, const cui_t
 
 static bool cui_pagination_common(cui_context *ui, cui_id id, const cui_theme *t, size_t *page,
                                   size_t total, cui_pagination_options options, bool legacy,
-                                  const cui_pagination_event_handler *handler,
+                                  float width, const cui_pagination_event_handler *handler,
                                   size_t *change_count) {
     float custom_size = options.custom_size;
     if (!t || !page || !isfinite(options.available_width) || options.available_width < 0 ||
@@ -674,7 +676,14 @@ static bool cui_pagination_common(cui_context *ui, cui_id id, const cui_theme *t
                                     .popup_trigger = menu && menu->menu.overlay.open
                                                          ? cui_pagination_gap_id(id, menu->side)
                                                          : 0};
-    cui_begin_box(ui, id, (cui_box){.row = !wrap, .gap = metrics.gap, .align_y = CUI_ALIGN_CENTER});
+    cui_begin_box(ui, id,
+                  (cui_box){.row = !wrap,
+                            .width = width,
+                            .gap = metrics.gap,
+                            .align_y = CUI_ALIGN_CENTER,
+                            .clip = width > 0});
+    if (width > 0)
+        cui_core_clip_semantic_descendants(ui, id, false);
     if (ends)
         cui_pagination_paint_item(ui, &layout, cui_numeric_part_id(id, 1), labels.first,
                                   disabled || *page <= 1, false, NULL, NULL);
@@ -732,11 +741,17 @@ bool cui_pagination(cui_context *ui, cui_id id, const cui_theme *theme, size_t *
                     bool compact, bool disabled) {
     return cui_pagination_common(ui, id, theme, page, total,
                                  (cui_pagination_options){.compact = compact, .disabled = disabled},
-                                 true, NULL, NULL);
+                                 true, 0, NULL, NULL);
 }
 bool cui_pagination_ex(cui_context *ui, cui_id id, const cui_theme *theme, size_t *page,
                        size_t total, cui_pagination_options options) {
-    return cui_pagination_common(ui, id, theme, page, total, options, false, NULL, NULL);
+    return cui_pagination_common(ui, id, theme, page, total, options, false, 0, NULL, NULL);
+}
+bool cui_pagination_in_width(cui_context *ui, cui_id id, const cui_theme *theme, size_t *page,
+                             size_t total, cui_pagination_options options, float width) {
+    options.available_width =
+        options.available_width > 0 ? fminf(options.available_width, width) : width;
+    return cui_pagination_common(ui, id, theme, page, total, options, false, width, NULL, NULL);
 }
 cui_numeric_selection_event_result cui_pagination_events(cui_context *ui, cui_id id,
                                                          const cui_theme *theme, size_t *page,
@@ -746,7 +761,7 @@ cui_numeric_selection_event_result cui_pagination_events(cui_context *ui, cui_id
     result.control =
         cui_pagination_common(ui, id, theme, page, total,
                               (cui_pagination_options){.compact = compact, .disabled = disabled},
-                              true, &handler, &result.change_count);
+                              true, 0, &handler, &result.change_count);
     return result;
 }
 cui_numeric_selection_event_result cui_pagination_events_ex(cui_context *ui, cui_id id,
@@ -755,7 +770,7 @@ cui_numeric_selection_event_result cui_pagination_events_ex(cui_context *ui, cui
                                                             cui_pagination_options options,
                                                             cui_pagination_event_handler handler) {
     cui_numeric_selection_event_result result = {0};
-    result.control = cui_pagination_common(ui, id, theme, page, total, options, false, &handler,
+    result.control = cui_pagination_common(ui, id, theme, page, total, options, false, 0, &handler,
                                            &result.change_count);
     return result;
 }

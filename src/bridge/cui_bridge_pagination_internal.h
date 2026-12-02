@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_BRIDGE_PAGINATION_INTERNAL_H
 #define CUI_BRIDGE_PAGINATION_INTERNAL_H
+#include "../components/cui_pagination_paint_internal.h"
 
 _Static_assert(sizeof(cui_bridge_pagination_config_v1) == 916 &&
                    offsetof(cui_bridge_pagination_config_v1, available_width) == 16 &&
@@ -150,7 +151,11 @@ cui_bridge_status cui_bridge_pagination_get_custom_size(cui_bridge_app *app, cui
 static bool bridge_pagination_draw(cui_bridge_app *app, const cui_bridge_node_record *node,
                                    size_t *page) {
     const cui_bridge_pagination_config_v1 *config = bridge_pagination_node(app, node->own_slot);
-    if (!config && node->size == CUI_BRIDGE_SIZE_INHERIT && !node->pagination_custom_size)
+    const float width = bridge_fit_column_width(app, node, -1);
+    if (width == 0)
+        return false;
+    if (width < 0 && !config && node->size == CUI_BRIDGE_SIZE_INHERIT &&
+        !node->pagination_custom_size)
         return cui_pagination(app->ui, node->id, &app->theme, page, node->total, false,
                               node->disabled);
     cui_pagination_options options = {.disabled = node->disabled,
@@ -180,6 +185,9 @@ static bool bridge_pagination_draw(cui_bridge_app *app, const cui_bridge_node_re
         };
         options.labels = &labels;
     }
+    if (width > 0)
+        return cui_pagination_in_width(app->ui, node->id, &app->theme, page, node->total, options,
+                                       width);
     return cui_pagination_ex(app->ui, node->id, &app->theme, page, node->total, options);
 }
 #endif

@@ -949,6 +949,25 @@ bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
                                 bool vertical);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_LAYOUT_BOUNDS_INTERNAL_H
+#define CUI_LAYOUT_BOUNDS_INTERNAL_H
+
+/* Final named box from the latest successful layout only. The box need not
+ * have semantics. Missing, inert and layout-only boxes produce no bounds. */
+bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
+/* A named, paint-capable box in the current submission. This is not visibility. */
+bool cui_core_has_paint_box(const cui_context *, cui_id);
+/* Opt the current box's descendants into geometry-based omission.
+ * Local mode requires a clip and stops here to preserve ancestor scroll reveal.
+ * Ancestor mode includes enclosing clips even if this box has no clip. */
+void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_clips);
+/* A live, enabled, clipped pointer region in the preceding input snapshot. */
+bool cui_core_previous_pointer_region(const cui_context *, cui_id);
+/* Positive inner height of the current fixed-height Row, or zero. */
+float cui_core_fixed_row_inner_height(cui_context *);
+#endif
+
 
 
 
@@ -1119,6 +1138,15 @@ cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, con
                                                       cui_str, cui_edit *, cui_input_state *,
                                                       cui_input_options *,
                                                       cui_component_text_handler, const size_t *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_PAGINATION_PAINT_INTERNAL_H
+#define CUI_PAGINATION_PAINT_INTERNAL_H
+
+/* Paint an extended pager in a positive, definite width. */
+bool cui_pagination_in_width(cui_context *, cui_id, const cui_theme *, size_t *page, size_t total,
+                             cui_pagination_options, float width);
 #endif
 
 
@@ -1794,7 +1822,7 @@ static void cui_pagination_paint_tooltip(cui_context *ui, cui_id id, const cui_t
 
 static bool cui_pagination_common(cui_context *ui, cui_id id, const cui_theme *t, size_t *page,
                                   size_t total, cui_pagination_options options, bool legacy,
-                                  const cui_pagination_event_handler *handler,
+                                  float width, const cui_pagination_event_handler *handler,
                                   size_t *change_count) {
     float custom_size = options.custom_size;
     if (!t || !page || !isfinite(options.available_width) || options.available_width < 0 ||
@@ -1867,7 +1895,14 @@ static bool cui_pagination_common(cui_context *ui, cui_id id, const cui_theme *t
                                     .popup_trigger = menu && menu->menu.overlay.open
                                                          ? cui_pagination_gap_id(id, menu->side)
                                                          : 0};
-    cui_begin_box(ui, id, (cui_box){.row = !wrap, .gap = metrics.gap, .align_y = CUI_ALIGN_CENTER});
+    cui_begin_box(ui, id,
+                  (cui_box){.row = !wrap,
+                            .width = width,
+                            .gap = metrics.gap,
+                            .align_y = CUI_ALIGN_CENTER,
+                            .clip = width > 0});
+    if (width > 0)
+        cui_core_clip_semantic_descendants(ui, id, false);
     if (ends)
         cui_pagination_paint_item(ui, &layout, cui_numeric_part_id(id, 1), labels.first,
                                   disabled || *page <= 1, false, NULL, NULL);
@@ -1925,11 +1960,17 @@ bool cui_pagination(cui_context *ui, cui_id id, const cui_theme *theme, size_t *
                     bool compact, bool disabled) {
     return cui_pagination_common(ui, id, theme, page, total,
                                  (cui_pagination_options){.compact = compact, .disabled = disabled},
-                                 true, NULL, NULL);
+                                 true, 0, NULL, NULL);
 }
 bool cui_pagination_ex(cui_context *ui, cui_id id, const cui_theme *theme, size_t *page,
                        size_t total, cui_pagination_options options) {
-    return cui_pagination_common(ui, id, theme, page, total, options, false, NULL, NULL);
+    return cui_pagination_common(ui, id, theme, page, total, options, false, 0, NULL, NULL);
+}
+bool cui_pagination_in_width(cui_context *ui, cui_id id, const cui_theme *theme, size_t *page,
+                             size_t total, cui_pagination_options options, float width) {
+    options.available_width =
+        options.available_width > 0 ? fminf(options.available_width, width) : width;
+    return cui_pagination_common(ui, id, theme, page, total, options, false, width, NULL, NULL);
 }
 cui_numeric_selection_event_result cui_pagination_events(cui_context *ui, cui_id id,
                                                          const cui_theme *theme, size_t *page,
@@ -1939,7 +1980,7 @@ cui_numeric_selection_event_result cui_pagination_events(cui_context *ui, cui_id
     result.control =
         cui_pagination_common(ui, id, theme, page, total,
                               (cui_pagination_options){.compact = compact, .disabled = disabled},
-                              true, &handler, &result.change_count);
+                              true, 0, &handler, &result.change_count);
     return result;
 }
 cui_numeric_selection_event_result cui_pagination_events_ex(cui_context *ui, cui_id id,
@@ -1948,7 +1989,7 @@ cui_numeric_selection_event_result cui_pagination_events_ex(cui_context *ui, cui
                                                             cui_pagination_options options,
                                                             cui_pagination_event_handler handler) {
     cui_numeric_selection_event_result result = {0};
-    result.control = cui_pagination_common(ui, id, theme, page, total, options, false, &handler,
+    result.control = cui_pagination_common(ui, id, theme, page, total, options, false, 0, &handler,
                                            &result.change_count);
     return result;
 }

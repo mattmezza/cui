@@ -48,6 +48,8 @@ static void press(cui_bridge_app *app, cui_bridge_rect bounds) {
 }
 static void press_semantic(cui_bridge_app *app, cui_role role, const char *name) {
     const cui_semantic *item = semantic(app, role, name);
+    if (!item)
+        fprintf(stderr, "Missing pagination action %s\n", name);
     assert(item);
     cui_rect b = cui_bounds(app->ui, item->id);
     press(app, (cui_bridge_rect){b.x, b.y, b.w, b.h});
@@ -73,6 +75,129 @@ static void page_is(cui_bridge_app *app, cui_bridge_node pager, double page, boo
     assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
                                                  &event, text, sizeof text,
                                                  &required) == CUI_BRIDGE_EMPTY);
+}
+
+static cui_bridge_rect node_box(cui_bridge_app *app, cui_bridge_node node) {
+    cui_bridge_rect box;
+    assert(cui_bridge_node_bounds(app, node, &box) == CUI_BRIDGE_OK);
+    return box;
+}
+
+static void pager_fills_column(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 880,
+                                        .height = 560};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "results");
+    const cui_bridge_node pager = create(app, root, CUI_BRIDGE_PAGINATION, "pages");
+    const cui_bridge_node note = create(app, root, CUI_BRIDGE_LABEL, "note");
+    assert(cui_bridge_set_text(app, note, "Results refresh when the page changes") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_total(app, pager, 48) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, pager, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, pager, -1, 12) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, pager, -1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect before = node_box(app, pager), previous = part(app, pager, 2);
+    const cui_bridge_rect next = part(app, pager, 3), before_note = node_box(app, note);
+    assert(before.width == 848 && next.y == previous.y);
+    press(app, next);
+    app->width = 208;
+    step(app);
+    const cui_bridge_rect after = node_box(app, pager), after_note = node_box(app, note);
+    assert(after.width == 176 && after.height > before.height);
+    assert(part(app, pager, 3).y > part(app, pager, 2).y);
+    assert(after_note.y > before_note.y && after_note.y >= after.y + after.height);
+    const cui_semantic *next_action = semantic(app, CUI_ROLE_BUTTON, "Next");
+    assert(next_action && cui_focused(app->ui) == next_action->id);
+    page_is(app, pager, 13, true);
+
+    cui_bridge_pagination_config_v1 config = empty_config();
+    config.available_width = 138;
+    config.flags = CUI_BRIDGE_PAGINATION_COUNTER;
+    strcpy(config.next, "Continue to the next page of results");
+    assert(cui_bridge_pagination_configure_v1(app, pager, &config) == CUI_BRIDGE_OK);
+    app->width = options.width;
+    step(app);
+    assert(node_box(app, pager).width == before.width && part(app, pager, 3).y > previous.y);
+    assert(cui_bridge_set_visual_size(app, pager, 66.5f, 0) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect clipped = node_box(app, pager), long_next = part(app, pager, 3);
+    assert(clipped.width == 66.5f && long_next.width > clipped.width);
+    press(app, (cui_bridge_rect){long_next.x + clipped.width, long_next.y,
+                                 long_next.width - clipped.width, long_next.height});
+    step(app);
+    page_is(app, pager, 13, false);
+    press(app, (cui_bridge_rect){long_next.x, long_next.y, clipped.width, long_next.height});
+    step(app);
+    page_is(app, pager, 14, true);
+    assert(cui_bridge_set_visual_size(app, pager, 0, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(node_box(app, pager).width > clipped.width);
+    cui_bridge_destroy(app);
+}
+
+static void pager_shares_row(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 940,
+                                        .height = 510};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "results");
+    const cui_bridge_node detail = create(app, root, CUI_BRIDGE_TEXT_VIEW, "detail");
+    const cui_bridge_node pager = create(app, root, CUI_BRIDGE_PAGINATION, "pages");
+    const cui_bridge_node aside = create(app, root, CUI_BRIDGE_COLUMN, "aside");
+    assert(cui_bridge_set_total(app, pager, 48) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, pager, 11) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, detail, -1, 124) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, pager, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, aside, 336, 50) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, detail, "Results and details for the current search") ==
+           CUI_BRIDGE_OK);
+    cui_bridge_pagination_config_v1 config = empty_config();
+    config.flags = CUI_BRIDGE_PAGINATION_JUMP_MENU;
+    config.visible_pages = 5;
+    strcpy(config.later_pages, "Later results");
+    assert(cui_bridge_pagination_configure_v1(app, pager, &config) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect before = node_box(app, pager), view = node_box(app, detail);
+    assert(before.width == 276 && view.width == before.width);
+    assert(view.x + view.width + 10 == before.x &&
+           before.x + before.width + 10 == node_box(app, aside).x);
+    assert(bridge_node(app, detail)->text_view->state.viewport.w == view.width);
+    press_semantic(app, CUI_ROLE_BUTTON, "Later results");
+    step(app);
+    assert(semantic(app, CUI_ROLE_MENU, "Later results"));
+    press_semantic(app, CUI_ROLE_MENUITEM, "13");
+    app->width = 388;
+    step(app);
+    assert(!semantic(app, CUI_ROLE_MENU, "Later results") &&
+           !semantic(app, CUI_ROLE_BUTTON, "Next"));
+    page_is(app, pager, 11, false);
+
+    app->width = 784;
+    step(app);
+    const cui_bridge_rect after = node_box(app, pager);
+    assert(after.width == 198 && node_box(app, detail).width == after.width);
+    assert(after.height > before.height && !semantic(app, CUI_ROLE_MENU, "Later results"));
+    press(app, part(app, pager, 3));
+    step(app);
+    page_is(app, pager, 12, true);
+
+    assert(cui_bridge_set_visual_size(app, pager, 154.5f, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(node_box(app, pager).width == 154.5f);
+    assert(node_box(app, detail).width == 241.5f);
+    assert(bridge_node(app, detail)->text_view->state.viewport.w == 241.5f);
+    cui_bridge_destroy(app);
 }
 
 int main(void) {
@@ -220,5 +345,7 @@ int main(void) {
            custom == 0);
     assert(cui_bridge_pagination_configure_v1(app, replacement, &out) == CUI_BRIDGE_OK);
     cui_bridge_destroy(app);
+    pager_fills_column();
+    pager_shares_row();
     return 0;
 }

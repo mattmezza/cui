@@ -8099,6 +8099,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         bridge_command_popup_kind(node->kind) && bridge_description_popup(node);
     const bool layout = handle.slot != app->root && bridge_responsive_container(node);
     const bool number = node->kind == CUI_BRIDGE_NUMBER_INPUT && !bridge_inside_settings(app, node);
+    const bool pagination = node->kind == CUI_BRIDGE_PAGINATION;
     if (!number && node->kind != CUI_BRIDGE_AVATAR && node->kind != CUI_BRIDGE_EMPTY_VIEW &&
         node->kind != CUI_BRIDGE_GROUP_BOX && node->kind != CUI_BRIDGE_SCROLLABLE &&
         node->kind != CUI_BRIDGE_SKELETON && node->kind != CUI_BRIDGE_MESSAGE &&
@@ -8117,21 +8118,22 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_SIDEBAR && node->kind != CUI_BRIDGE_QUESTIONNAIRE &&
         node->kind != CUI_BRIDGE_DOCK && node->kind != CUI_BRIDGE_SETTINGS &&
         node->kind != CUI_BRIDGE_COMBOBOX && !bridge_dock_toolbar_choice(node) && !pinned_popup &&
-        !table_command && !description_command && !bridge_static_table_choice(app, node) && !layout)
+        !table_command && !description_command && !bridge_static_table_choice(app, node) &&
+        !layout && !pagination)
         return CUI_BRIDGE_INVALID_STATE;
-    bool fill_width =
-        width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-                        node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
-                        node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
-                        node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
-                        node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
-                        node->kind == CUI_BRIDGE_SLIDER || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-                        node->kind == CUI_BRIDGE_PROGRESS || number || node->dock || layout);
+    bool fill_width = width == -1 &&
+                      (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
+                       node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
+                       node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
+                       node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_TREE ||
+                       node->kind == CUI_BRIDGE_CHART || node->kind == CUI_BRIDGE_SLIDER ||
+                       node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
+                       number || pagination || node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
         ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
-          node->kind == CUI_BRIDGE_SLIDER || number) &&
+          node->kind == CUI_BRIDGE_SLIDER || number || pagination) &&
          height != 0) ||
         (node->kind == CUI_BRIDGE_CHART &&
          (width > BRIDGE_CHART_RASTER_LIMIT || height > BRIDGE_CHART_RASTER_LIMIT)))
@@ -8153,7 +8155,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
          bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
-         bridge_in_message(node) || number || layout) &&
+         bridge_in_message(node) || number || pagination || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -24092,6 +24094,10 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         *width = bridge_progress_requested_width(node);
         return true;
     }
+    if (node->kind == CUI_BRIDGE_PAGINATION && node->visual_width > 0) {
+        *width = node->visual_width;
+        return true;
+    }
     if (node->kind == CUI_BRIDGE_SLIDER && node->visual_width >= 0 &&
         app->notification_slot_width <= 0) {
         *width = bridge_row_requested_width(app, node);
@@ -24137,6 +24143,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_FORM:
     case CUI_BRIDGE_INPUT_GROUP:
     case CUI_BRIDGE_NUMBER_INPUT:
+    case CUI_BRIDGE_PAGINATION:
     case CUI_BRIDGE_PROGRESS:
     case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_TABLE:

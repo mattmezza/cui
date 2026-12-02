@@ -3920,6 +3920,15 @@
           ]
         },
         {
+          "name": "retained Pagination fitting a definite pane",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_pagination.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "Headless retained C covers Column and shared Row allocations, same-frame wrapping, an activation against the previous snapshot, clipped pointer bounds, and omitted jump-menu input at zero width. Existing language-builder examples use an explicit V1 wrap width."
+        },
+        {
           "name": "retained Python layout and post-step change callback",
           "status": "tested",
           "evidence": [

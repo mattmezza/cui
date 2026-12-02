@@ -3905,8 +3905,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * column passes its width to its children during submission. A definite Row
  * can divide its remaining width after padding and gaps equally among growing
  * Rows, Columns, Labels, TextViews, Settings, Charts, Commands, Forms,
- * InputGroups, Trees, DescriptionLists, Tables and DataTables. Fixed layout siblings, Labels,
- * standard Buttons and fitting containers of these controls supply known widths.
+ * InputGroups, Trees, DescriptionLists, Pagination, Tables and DataTables.
+ * Fixed layout siblings, Labels, standard Buttons and fitting containers of
+ * these controls supply known widths.
  * When content-sized siblings fit, their current widths are measured before
  * submission. Growing panes with zero allocated width are omitted.
  * Component-owned slot roots use their component's sizing policy.
@@ -3955,6 +3956,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * Width -1 fills a definite Column or allocated Row share. Unresolved width
  * falls back to 160. A definite zero allocation omits the bar for that
  * frame. Width zero restores 160. Height zero uses the selected design size.
+ * Pagination width -1 uses a definite Column or allocated Row share. A
+ * positive width fixes the pager's width. Whole controls wrap at that width
+ * or the smaller positive V1 available_width, with overflow clipped to the
+ * pager. Width zero or unresolved fill uses the original V1 sizing policy.
+ * A definite zero allocation omits the pager. Pass zero for height.
  * In a Dock toolbar or keyed DataTable body cell, Menu accepts trigger width
  * and height. For DropdownButton in those containers, set the combined width
  * of both halves and pass zero for height. */

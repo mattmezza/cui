@@ -6,8 +6,9 @@ Updated: **2026-12-02** · Status: **working alpha; beta scope unfinished**.
 requested native, language-binding, documentation and website capabilities.
 The first beta targets C on Linux and the WASM gallery. Complete known C
 component API gaps, layout and typography, accessibility and input, and Linux
-native reliability in that order. The full frozen-baseline audit is later
-work under the overall parity goal. Broader language binding coverage follows
+native reliability in that order. Run focused regression checks for each
+change. Defer the full end-to-end comparison with the frozen baseline until
+later under the overall parity goal. Broader language binding coverage follows
 Linux reliability. Full macOS and Windows acceptance and registry publication
 can follow the first beta. Keep shipped subsets compatible.
 No completion percentage or beta date is asserted. Start with **Next milestones**;
@@ -42,8 +43,10 @@ qualification and release delivery still apply to that branch.
   Sheet also retires choice popups in live Settings descriptions and Dock
   toolbars. Removing an open surface restores its eligible opener, including
   when removing a Popover with a trapped-focus Sheet. A scrolling Sheet reveals newly
-  focused Body controls. Styled Root can replace a mounted Sheet and retain
-  its original opener.
+  focused Body controls. Retained Header and Footer rows can be disabled
+  independently while their layout and values stay in place. The Sheet
+  retires their nested popups silently. [Disable a fixed row](docs/SURFACES.md#disable-a-fixed-sheet-row)
+  Styled Root can replace a mounted Sheet and retain its original opener.
   [Focus after removal](docs/DIALOG_COMPOSITION.md#restore-focus-after-removing-a-retained-surface)
   Nested Popover controls can extend outside their parent's rectangle in
   immediate and retained C. Pressing one leaves the parent open, and Escape
@@ -81,8 +84,9 @@ qualification and release delivery still apply to that branch.
   Workspace opens Account from the primary half and dispatches typed menu
   commands from the caret. Compact mode keeps its single Menu button.
   [Sidebar account actions](docs/SIDEBAR.md#pair-a-primary-account-action-with-a-menu)
-  Finish remaining workspace composition and Command source layout and
-  inherited styling. Keyed DataTable cells now mount DatePicker,
+  Finish known workspace composition gaps. Command text styling and
+  unresolved intrinsic layout also need coverage in the typography and
+  layout milestone. Keyed DataTable cells now mount DatePicker,
   DateTimePicker and palette ColorPicker with ordinary value and lifecycle
   notices. [Calendar cell guide](docs/BRIDGE_COMPONENTS.md#schedule-a-date-in-a-keyed-datatable-cell)
   · [ColorPicker cell guide](docs/BRIDGE_COMPONENTS.md#edit-a-color-in-a-keyed-datatable-cell)
@@ -104,6 +108,9 @@ qualification and release delivery still apply to that branch.
   C also exposes independent frame, Search bar and Item row shadow targets.
   Both C APIs style frame, search and action-row borders and corners.
   Draw V2 adds Search brushes for normal, focused and disabled states.
+  In a definite Row, retained Command shares current width with its siblings.
+  Growing content in Header, Footer and Empty reflows on the same step.
+  [Slot layout](docs/COMMAND.md#fit-a-document-inside-a-slot)
   Broader typography and intrinsic layout remain open. Command
   publishes both selection and the active option to the browser and Linux
   AT-SPI while preserving palette keyboard focus. Physical screen-reader and
@@ -129,6 +136,9 @@ qualification and release delivery still apply to that branch.
   [Retained Chart drill-down](docs/CHART.md#activate-a-retained-series-point)
 - **Styling and sizes.** Finish shared sizes, pointer and focus states, cursor
   options, icon overrides, rounding and shadows on applicable nested parts.
+  Retained DataTable accepts the shared size scale for rows, headings and
+  default text. Keyed selection and the top visible row survive size changes,
+  including in the sparse indexed inbox. [DataTable sizes](docs/TABLE.md#set-the-retained-datatable-row-size)
   Retained Alert and Bubble now share one severity setter and use the same
   theme colors as their immediate C equivalents. The Reports workspace
   uses a success Alert for release checks.

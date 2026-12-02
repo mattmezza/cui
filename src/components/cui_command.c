@@ -382,7 +382,10 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     float width = definite_width ? parent_width
                   : grow_width   ? cui_command_allocated_width(cui_bounds(ui, id), fallback_width)
                                  : o.width;
-    cui_scroll_options scroll = {.width = fmaxf(1, width - frame_border),
+    const bool unresolved_width = grow_width && !definite_width;
+    const float frame_inner_width = fmaxf(0, width - frame_border);
+    const float frame_slot_width = unresolved_width ? -1 : frame_inner_width;
+    cui_scroll_options scroll = {.width = fmaxf(1, frame_inner_width),
                                  .height = o.max_height,
                                  .vertical = true,
                                  .disabled = o.disabled};
@@ -428,7 +431,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         if (!o.disabled && cui_focused(ui) == outgoing)
             cui_command_focus(ui, id, o);
     }
-    if (o.header)
+    if (policy.render_slot && policy.header_slot)
+        policy.render_slot(ui, frame_slot_width, policy.header_slot);
+    else if (o.header)
         o.header(ui, t, s, o.header_user);
     if (o.searchable) {
         cui_box search = {.width = -1,
@@ -503,7 +508,6 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     }
     scroll.height = viewport;
     scroll.content_height = s->row_count ? total : viewport;
-    bool unresolved_width = grow_width && !definite_width;
     bool list_open = unresolved_width
                          ? cui_scroll_private_begin_vertical_grow(ui, list, t, &s->scroll, scroll)
                          : cui_scrollable_begin(ui, list, t, &s->scroll, scroll);
@@ -517,7 +521,13 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                     .align_x = CUI_ALIGN_CENTER,
                                     .align_y = CUI_ALIGN_CENTER,
                                     .padding = inset});
-            if (o.empty)
+            if (policy.render_slot && policy.empty_slot) {
+                const float viewport_width =
+                    cui_scroll_layout(cui_scroll_resolve(t, scroll)).viewport.width;
+                const float slot_width =
+                    unresolved_width ? -1 : fmaxf(0, viewport_width - 2 * inset);
+                policy.render_slot(ui, slot_width, policy.empty_slot);
+            } else if (o.empty)
                 o.empty(ui, t, s, o.empty_user);
             else
                 cui_text_ex(
@@ -702,7 +712,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                    .scroll_y = s->scroll.y,
                                    .scroll_max_y = fmaxf(0, total - viewport)});
     }
-    if (o.footer)
+    if (policy.render_slot && policy.footer_slot)
+        policy.render_slot(ui, frame_slot_width, policy.footer_slot);
+    else if (o.footer)
         o.footer(ui, t, s, o.footer_user);
     size_t event_count;
     const cui_event *events = cui_frame_events(ui, &event_count);

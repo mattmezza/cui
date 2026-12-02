@@ -3617,14 +3617,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_set_insets_v1(cui_bridge_app *
 /* Create the Sheet's one fixed-footer Row. Other direct children remain in
  * the scrolling body. The empty Row reserves no space. Use ordinary retained
  * children and removal. A footer Button queues Click and the app can request
- * close after validating it. The Sheet queues its usual completed Close. */
+ * close after validating it. The Sheet queues its usual completed Close.
+ * cui_bridge_set_disabled on the Row makes its children inert and retires
+ * their open popups silently on the next step. Layout and values persist. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_footer_create_v1(cui_bridge_app *,
                                                                    cui_bridge_node sheet,
                                                                    const char *key_utf8,
                                                                    cui_bridge_node *out_footer);
 /* Create the Sheet's one fixed-header Row. Its children replace the visible
  * title, before the built-in Close and the scrolling body. The Sheet's text
- * remains its accessible name. An empty Row falls back to the text title. */
+ * remains its accessible name. An empty Row falls back to the text title.
+ * The Row accepts cui_bridge_set_disabled just like the fixed footer. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_header_create_v1(cui_bridge_app *,
                                                                    cui_bridge_node sheet,
                                                                    const char *key_utf8,
@@ -4599,8 +4602,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
  * Rating, Attachment, both Badge kinds, Tabs, List, Menu, DropdownButton,
  * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Input, Textarea,
  * NumberInput, OtpInput, InputGroup, ColorPicker, DatePicker, DateTimePicker,
- * Form, Settings, Progress, Tag, DescriptionList, Toolbar, Table, Icon, Spinner,
- * Accordion and Collapsible.
+ * Form, Settings, Progress, Tag, DescriptionList, Toolbar, Table, DataTable,
+ * Icon, Spinner, Accordion and Collapsible.
  * INHERIT restores legacy metrics or the child sizes in ButtonGroup.
  * Settings-owned fields take their owner's size. Explicit Avatar sizes win over
  * visual_size. Configured Badge and Rating update their V1 config size. Input
@@ -4608,7 +4611,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
  * silent. Configured Icon updates its copied design_size, with the usual
  * explicit-axis rules for artwork. Spinner uses the shared indicator extent
  * without changing its stored sizing fallback or motion. Toolbar sizes its
- * chrome and built-in labels. Accordion sizes its triggers and Collapsible
+ * chrome and built-in labels. DataTable uses the scale for its row and heading
+ * minimums and default built-in text. Scoped typography and authored controls
+ * keep their sizing rules. Accordion sizes its triggers and Collapsible
  * sizes its own trigger. Their configured width, icons and expansion policy
  * stay intact. Ordinary children in Item slots keep their configured sizes. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *, cui_bridge_node,

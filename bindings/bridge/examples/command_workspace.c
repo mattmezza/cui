@@ -196,7 +196,11 @@ int main(int argc, char **argv) {
     }
     require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_EMPTY_V1,
                                               "Empty results", &empty));
-    (void)add(view.app, empty, CUI_BRIDGE_LABEL, "Try searching for reports or preferences.");
+    cui_bridge_node advice = add(view.app, empty, CUI_BRIDGE_TEXT_VIEW, "Search suggestions");
+    require(cui_bridge_set_text(view.app, advice,
+                                "Try searching for reports or preferences. Clear search to see "
+                                "all workspace actions again."));
+    require(cui_bridge_set_visual_size(view.app, advice, -1, 58));
     cui_bridge_node dashboard = add(view.app, view.command, CUI_BRIDGE_ITEM, "Open dashboard");
     require(
         cui_bridge_command_item_set_action_v1(view.app, dashboard, OPEN_DASHBOARD, 0, 0, NULL, 0));

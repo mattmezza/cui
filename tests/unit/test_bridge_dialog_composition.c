@@ -1914,6 +1914,90 @@ static void test_press_in_portaled_popover(bool guarded_parent) {
     cui_bridge_destroy(app);
 }
 
+static void test_disable_sheet_actions(bool in_header) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node sheet = make_node(app, root, CUI_BRIDGE_SHEET, "Reports");
+    const cui_bridge_sheet_config_v1 config = {.edge = CUI_SHEET_RIGHT, .thickness = 380};
+    assert(cui_bridge_sheet_configure_v1(app, sheet, sizeof config, &config) == CUI_BRIDGE_OK);
+    cui_bridge_node header, footer;
+    assert(cui_bridge_sheet_header_create_v1(app, sheet, "Header", &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sheet_footer_create_v1(app, sheet, "Footer", &footer) == CUI_BRIDGE_OK);
+    const cui_bridge_node actions = in_header ? header : footer;
+    const cui_bridge_node other = in_header ? footer : header;
+    const cui_bridge_node inner = make_node(app, actions, CUI_BRIDGE_COLUMN, "Export controls");
+    const cui_bridge_node choice = make_node(app, inner, CUI_BRIDGE_SELECT, "Format");
+    const cui_bridge_node pdf = make_node(app, choice, CUI_BRIDGE_ITEM, "PDF");
+    const cui_bridge_node csv = make_node(app, choice, CUI_BRIDGE_ITEM, "CSV");
+    const cui_bridge_node submit = make_node(app, actions, CUI_BRIDGE_BUTTON, "Export");
+    const cui_bridge_node confirmation =
+        make_node(app, inner, CUI_BRIDGE_DIALOG, "Confirm export");
+    const cui_bridge_node confirm = make_node(app, confirmation, CUI_BRIDGE_BUTTON, "Confirm");
+    const cui_bridge_node review = make_node(app, other, CUI_BRIDGE_BUTTON, "Review");
+    const cui_bridge_node body = make_node(app, sheet, CUI_BRIDGE_BUTTON, "Details");
+    const cui_id submit_id = app->nodes[submit.slot].id;
+    const cui_overlay *popup = bridge_popup_overlay(&app->nodes[choice.slot]);
+    assert(cui_bridge_set_selected(app, choice, csv) == CUI_BRIDGE_OK);
+
+    set_open(app, sheet, true);
+    click(app, submit);
+    next_event(app, submit, CUI_BRIDGE_EVENT_CLICK);
+    assert(cui_focused(app->ui) == submit_id);
+    assert(cui_bridge_set_disabled(app, actions, 1) == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_focused(app->ui) != submit_id);
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, actions, 0) == CUI_BRIDGE_OK);
+    step(app);
+    click(app, choice);
+    assert(popup->open);
+    const cui_bridge_rect previous = bounds(app, submit), old_option = bounds(app, pdf);
+    const cui_id pdf_id = app->nodes[pdf.slot].id;
+    assert(cui_queue_accessibility_action(app->ui, pdf_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(app, actions, 1) == CUI_BRIDGE_OK);
+    click_at(app, old_option.x + old_option.width / 2, old_option.y + old_option.height / 2);
+    assert(is_open(app, sheet) && !popup->open);
+    assert(!cui_accessibility_action_supported(app->ui, submit_id, CUI_ACCESSIBILITY_ACTIVATE));
+    const cui_bridge_rect disabled = bounds(app, submit);
+    assert(previous.x == disabled.x && previous.y == disabled.y &&
+           previous.width == disabled.width && previous.height == disabled.height);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, choice, &selected) == CUI_BRIDGE_OK);
+    assert(same_node(selected, csv));
+    expect_empty(app);
+
+    click(app, submit);
+    expect_empty(app);
+    click(app, review);
+    next_event(app, review, CUI_BRIDGE_EVENT_CLICK);
+    click(app, body);
+    next_event(app, body, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+
+    assert(cui_bridge_set_disabled(app, actions, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!popup->open);
+    click(app, choice);
+    assert(popup->open);
+    click(app, pdf);
+    assert(same_node(next_event(app, choice, CUI_BRIDGE_EVENT_CHANGE).selected, pdf));
+    click(app, submit);
+    next_event(app, submit, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, confirmation, true);
+    click(app, confirm);
+    next_event(app, confirm, CUI_BRIDGE_EVENT_CLICK);
+    const cui_bridge_rect old_confirm = bounds(app, confirm);
+    assert(cui_bridge_set_disabled(app, actions, 1) == CUI_BRIDGE_OK);
+    click_at(app, old_confirm.x + old_confirm.width / 2, old_confirm.y + old_confirm.height / 2);
+    assert(is_open(app, sheet) && !is_open(app, confirmation));
+    assert(cui_focused(app->ui) != app->nodes[confirm.slot].id);
+    expect_empty(app);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    expect_close(app, sheet, CUI_BRIDGE_SURFACE_CANCELLED);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_sheet_focus_reveal(void) {
     cui_bridge_app *app = create_app(0);
     const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
@@ -2238,6 +2322,8 @@ int main(void) {
     test_press_in_portaled_popover(false);
     test_press_in_portaled_popover(true);
     test_sheet_focus_reveal();
+    test_disable_sheet_actions(true);
+    test_disable_sheet_actions(false);
     test_remove_open_legacy_surface(CUI_BRIDGE_DIALOG, false, true);
     test_remove_open_legacy_surface(CUI_BRIDGE_ALERT_DIALOG, false, true);
     test_remove_open_legacy_surface(CUI_BRIDGE_SHEET, true, true);

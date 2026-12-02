@@ -20,7 +20,7 @@ typedef struct {
 static bool same(cui_bridge_node a, cui_bridge_node b) {
     return a.slot == b.slot && a.generation == b.generation;
 }
-static palette create(uint32_t events) {
+static palette create_with_root(uint32_t events, cui_bridge_kind layout) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
                                   .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -30,8 +30,8 @@ static palette create(uint32_t events) {
     cui_bridge_status status;
     palette p = {.app = cui_bridge_create(&options, &status)};
     assert(p.app && status == CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(p.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root",
-                                  &p.root) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, (cui_bridge_node){0}, layout, "root", &p.root) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(p.app, p.root, CUI_BRIDGE_COMMAND, "actions", &p.command) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(p.app, p.command, CUI_BRIDGE_ITEM, "open", &p.first) ==
@@ -42,6 +42,9 @@ static palette create(uint32_t events) {
     assert(cui_bridge_set_text(p.app, p.second, "Résumé") == CUI_BRIDGE_OK);
     assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
     return p;
+}
+static palette create(uint32_t events) {
+    return create_with_root(events, CUI_BRIDGE_COLUMN);
 }
 static cui_bridge_status poll(const palette *p, uint32_t mask, cui_bridge_notification_v1 *event,
                               char *text, uint32_t capacity, uint32_t *required) {
@@ -663,6 +666,98 @@ static cui_bridge_node command_slot(const palette *p, uint32_t role, const char 
     return slot;
 }
 
+static void slots_follow_current_palette_width(void) {
+    palette p = create_with_root(16, CUI_BRIDGE_ROW);
+    cui_bridge_app *app = p.app;
+    cui_bridge_node sidebar;
+    assert(cui_bridge_node_create(app, p.root, CUI_BRIDGE_COLUMN, "Context", &sidebar) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, p.root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, p.command, -1, 200) == CUI_BRIDGE_OK);
+
+    const uint32_t roles[] = {CUI_BRIDGE_COMMAND_HEADER_V1, CUI_BRIDGE_COMMAND_FOOTER_V1,
+                              CUI_BRIDGE_COMMAND_EMPTY_V1};
+    const char *names[] = {"Header", "Footer", "Empty"};
+    const char *titles[] = {"Header instructions", "Footer instructions", "Empty instructions"};
+    cui_bridge_node slots[3], reading[3];
+    for (size_t i = 0; i < 3; ++i) {
+        slots[i] = command_slot(&p, roles[i], names[i]);
+        assert(cui_bridge_node_create(app, slots[i], CUI_BRIDGE_TEXT_VIEW, titles[i],
+                                      &reading[i]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, reading[i], -1, 60) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, reading[i],
+                                   "Read the workspace instructions before choosing an action. "
+                                   "Search in this panel to filter the available commands.") ==
+               CUI_BRIDGE_OK);
+    }
+    const cui_text_view_state *view = &bridge_node(app, reading[0])->text_view->state;
+    float height = 0;
+    for (size_t frame = 0; frame < 2; ++frame) {
+        const float side = frame ? 380 : 196;
+        assert(cui_bridge_set_visual_size(app, sidebar, side, 80) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        cui_bridge_rect bounds;
+        assert(cui_bridge_node_bounds(app, p.command, &bounds) == CUI_BRIDGE_OK);
+        assert(bounds.width == 640 - 32 - 12 - side);
+        for (size_t i = 0; i < 2; ++i) {
+            const cui_text_view_state *slot = &bridge_node(app, reading[i])->text_view->state;
+            assert(slot->viewport.w == bounds.width - 2);
+            assert(slot->viewport.x == bounds.x + 1);
+        }
+        empty(&p);
+        if (!frame) {
+            height = view->height;
+            assert(cui_bridge_text_view_select(app, reading[0], 0, 4) == CUI_BRIDGE_OK);
+            cui_focus(app->ui, bridge_node(app, reading[0])->id);
+        } else {
+            assert(view->height > height && view->anchor == 0 && view->cursor == 4);
+            assert(cui_focused(app->ui) == bridge_node(app, reading[0])->id);
+        }
+    }
+
+    assert(cui_bridge_set_text(app, p.command, "no matching results") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, sidebar, 196, 80) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_text_view_state *no_results = &bridge_node(app, reading[2])->text_view->state;
+    const cui_rect results = cui_bounds(app->ui, cui_command_list_id(bridge_node(app, p.command)->id));
+    const cui_scroll_options scroll = {
+        .width = results.w, .height = results.h, .vertical = true};
+    const float viewport = cui_scroll_layout(cui_scroll_resolve(&app->theme, scroll)).viewport.width;
+    const float inset = truncf(4 * app->theme.font_size / 16);
+    assert(no_results->viewport.w == viewport - 2 * inset);
+    assert(no_results->viewport.x == results.x + inset);
+    assert(view->anchor == 0 && view->cursor == 4);
+
+    /* A fixed Command and a fixed sibling both reserve their space. A fitting
+     * label still takes its natural width inside the centered Empty slot. */
+    assert(cui_bridge_node_remove(app, reading[2]) == CUI_BRIDGE_OK);
+    cui_bridge_node hint, document;
+    assert(cui_bridge_node_create(app, slots[2], CUI_BRIDGE_LABEL, "Empty hint", &hint) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, hint, "No matching actions") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, p.root, CUI_BRIDGE_TEXT_VIEW, "Context notes", &document) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "Workspace context") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 60) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, sidebar, 80, 80) == CUI_BRIDGE_OK);
+    for (size_t frame = 0; frame < 2; ++frame) {
+        const float requested = frame ? 240 : 0;
+        const float expected = frame ? requested : cui_command_default().width;
+        assert(cui_bridge_set_visual_size(app, p.command, requested, 200) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        cui_bridge_rect command, label;
+        assert(cui_bridge_node_bounds(app, p.command, &command) == CUI_BRIDGE_OK);
+        assert(cui_bridge_node_bounds(app, hint, &label) == CUI_BRIDGE_OK);
+        assert(command.width == expected);
+        const cui_text_view_state *notes = &bridge_node(app, document)->text_view->state;
+        assert(notes->viewport.w == 640 - 32 - 24 - 80 - expected);
+        const cui_rect list = cui_bounds(app->ui, cui_command_list_id(bridge_node(app, p.command)->id));
+        const cui_size list_viewport = cui_scroll_layout(cui_scroll_resolve(
+            &app->theme, (cui_scroll_options){.width = list.w, .height = list.h, .vertical = true})).viewport;
+        assert(fabsf(label.x + label.width / 2 - (list.x + list_viewport.width / 2)) <= 1);
+    }
+    cui_bridge_destroy(app);
+}
 static const cui_semantic *command_semantic(const palette *p, cui_id id) {
     size_t count;
     const cui_semantic *semantics = cui_semantics(p->app->ui, &count);
@@ -2046,6 +2141,7 @@ int main(void) {
     custom_item_content();
     grouped_capacity();
     slots_loading_and_input();
+    slots_follow_current_palette_width();
     cancel_order_and_compatibility();
     cancel_capacity_and_stale_origin();
     cancel_dialog_policy_and_focus();

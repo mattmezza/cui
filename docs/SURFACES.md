@@ -400,6 +400,28 @@ python scripts/test_local.py --build-dir build -R '^bridge_sheet_drawer_example$
 To use the interactive app, build with SDL bridge support and run
 `./build/bridge_sheet_drawer_example --native /path/to/font.ttf`.
 
+#### Disable a fixed Sheet row
+
+Use `cui_bridge_set_disabled` on the Header or Footer handle between steps.
+The row keeps its layout and values while its descendants become inert. Its
+open popups and nested surfaces retire silently on the next step. The other
+row and the scrolling body stay available, and the Sheet keeps its normal
+close policy. Re-enabling the row restores its controls with their values.
+The app can reopen a nested surface explicitly if needed.
+
+The workspace drawer disables Apply and Discard until the draft differs
+from the saved setting. Use the same rule after each edit or reset.
+
+```c
+uint32_t draft;
+cui_bridge_status status = cui_bridge_get_checked(app, compact_checkbox, &draft);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_disabled(app, footer, draft == saved_compact);
+```
+
+This works in retained C through the existing setter. The language builders
+use their existing Sheet and do not author the named Header or Footer.
+
 #### Keep a draft open on a dismissal request
 
 Set `CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1` in the Sheet config before

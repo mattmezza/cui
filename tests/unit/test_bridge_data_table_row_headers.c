@@ -887,6 +887,13 @@ static void cell_input_actions(void) {
     assert(cui_bridge_input_configure_layout_v1(f.app, input, &field) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(f.app, input, "Draft") == CUI_BRIDGE_OK);
     assert(cui_bridge_input_set_submit_notifications_v1(f.app, input, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(f.app, f.table, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+    const cui_draw_list sized = draw(f);
+    const cui_draw_command *heading = text_paint(sized, "Subject");
+    const cui_draw_command *draft = text_paint(sized, "Draft");
+    assert(heading && heading->font_size == 24);
+    assert(draft && draft->font_size == 12);
+    assert(cui_bridge_set_design_size(f.app, f.table, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
     step(f);
     cell_input_empty(f);
     cui_id id = bridge_node(f.app, input)->id;
@@ -1733,6 +1740,65 @@ static void structured_grid_with_footer(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void shared_data_table_size(void) {
+    fixture f = create(16);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_selection_mode(f.app, f.table, CUI_TABLE_SELECT_ROW) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    const cui_id header = cui_table_header_id(f.id, 1);
+    const float theme_size = f.app->theme.font_size;
+    assert(bounds(f, keys[0]).height == 32 && semantic(f, header)->bounds.h == 32);
+    cui_bridge_rect target;
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, 0, 0, &target) == CUI_BRIDGE_OK);
+    click(f, target, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    selected(f, keys[0], 0);
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK);
+    empty(f);
+    assert(cui_bridge_queue_scroll(f.app, target.x + 2, target.y + 2, 0, -1) == CUI_BRIDGE_OK);
+    step(f);
+    const bridge_data_table_owned *table = bridge_node(f.app, f.table)->data_table;
+    assert(table->state.scroll_y == 48);
+    const cui_bridge_design_size sizes[] = {CUI_BRIDGE_SIZE_XS, CUI_BRIDGE_SIZE_LG,
+                                            CUI_BRIDGE_SIZE_INHERIT};
+    const float heights[] = {20, 40, 32};
+    const float fonts[] = {12, 18, theme_size};
+    for (size_t i = 0; i < sizeof sizes / sizeof *sizes; ++i) {
+        assert(cui_bridge_set_design_size(f.app, f.table, sizes[i]) == CUI_BRIDGE_OK);
+        cui_draw_list list = draw(f);
+        assert(bounds(f, keys[1]).height == heights[i]);
+        assert(semantic(f, header)->bounds.h == heights[i]);
+        assert(table->state.scroll_y == heights[i] + 16);
+        const cui_draw_command *heading = text_paint(list, "Subject");
+        const cui_draw_command *cell = text_paint(list, "Archive");
+        assert(heading && cell && heading->font_size == fonts[i] && cell->font_size == fonts[i]);
+        assert(f.app->theme.font_size == theme_size);
+        selected(f, keys[0], 0);
+        empty(f);
+    }
+    assert(cui_bridge_set_design_size(f.app, f.table, (cui_bridge_design_size)99) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    step(f);
+    assert(semantic(f, header)->bounds.h == 32 && table->state.scroll_y == 48);
+
+    assert(cui_bridge_data_table_set_window_source_v1(f.app, f.table, columns, 3, 100000, 8) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_reveal_index_v1(f.app, f.table, 75000) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(f.app, f.table, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_data_table_window_request_v1 request;
+    assert(cui_bridge_data_table_claim_window_v1(f.app, f.table, sizeof request, &request) ==
+           CUI_BRIDGE_OK);
+    assert(request.visible_begin == 75000);
+    assert(cui_bridge_set_design_size(f.app, f.table, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+    step(f);
+    assert(bridge_node(f.app, f.table)->data_table->window_view.visible_begin == 75000);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 static void scoped_data_table_type(void) {
     fixture f = create(16);
     const cui_bridge_data_table_group_v1 groups[] = {{0, 2, "Details"}, {0, 1, "People"}};
@@ -1783,6 +1849,12 @@ static void scoped_data_table_type(void) {
         assert(memcmp(&paint->color, &f.app->theme.text, sizeof paint->color) == 0);
     }
 
+    assert(cui_bridge_set_design_size(f.app, f.table, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(bounds(f, keys[0]).height == 52);
+    const cui_draw_command *scoped = text_paint(list, "Report");
+    assert(scoped && scoped->font_size == 21 && scoped->bounds.h == 38);
+    assert(cui_bridge_set_design_size(f.app, f.table, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
     list = draw(f);
     const cui_draw_command *loading = text_paint(list, "Loading rows");
@@ -3181,6 +3253,7 @@ int main(void) {
     grouped_and_status_regions();
     structured_grid_with_footer();
     scoped_data_table_type();
+    shared_data_table_size();
     live_footer();
     live_cell_layout();
     live_cell_select();

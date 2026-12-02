@@ -9935,7 +9935,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
             app->nodes[ancestor].questionnaire->state.initialized)
             return CUI_BRIDGE_INVALID_STATE;
     if (!node->attachment_role && !node->dialog_slot_role && !node->notification_slot_role &&
-        !node->sidebar_slot_role && !node->dialog && !node->plot_viewport &&
+        !node->sidebar_slot_role && !node->sheet_slot && !node->dialog && !node->plot_viewport &&
         !bridge_dock_toolbar_calendar(node) &&
         !(node->in_dock_toolbar &&
           (node->kind == CUI_BRIDGE_ROW || node->kind == CUI_BRIDGE_COLUMN)) &&
@@ -9976,7 +9976,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
     node->disabled = disabled != 0;
     bridge_command_invalidate_model(app, node);
     if (node->kind == CUI_BRIDGE_ATTACHMENT || node->attachment_role || node->dialog_slot_role ||
-        node->notification_slot_role || node->sidebar_slot_role ||
+        node->notification_slot_role || node->sidebar_slot_role || node->sheet_slot ||
         node->kind == CUI_BRIDGE_SIDEBAR || node->dialog || node->data_table ||
         bridge_data_table_choice(app, node) || bridge_data_table_choice_item(app, node) ||
         bridge_table_cell_picker(app, node) || node->dock || app->nodes[node->parent].dock ||
@@ -13121,6 +13121,7 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_TOOLBAR:
     case CUI_BRIDGE_TABLE:
+    case CUI_BRIDGE_DATA_TABLE:
     case CUI_BRIDGE_ICON:
     case CUI_BRIDGE_SPINNER:
     case CUI_BRIDGE_ACCORDION:
@@ -14109,6 +14110,8 @@ static void bridge_notification_close(void *user, const cui_notification_close_e
                                    .value = CUI_BRIDGE_SURFACE_CLOSED});
 }
 static void bridge_render_node(cui_bridge_app *app, uint32_t slot);
+static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assigned_width);
+static float bridge_row_requested_width(const cui_bridge_node_record *child);
 typedef struct {
     cui_bridge_app *app;
     uint32_t slot;
@@ -18050,7 +18053,7 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
             cui_id cell = cui_table_cell_id(app->nodes[slot->parent].id, slot->data_table_row_key,
                                             slot->data_table_region);
             cui_core_clip_semantic_descendants(ui, cell, false);
-            bridge_render_data_table_select(app, slot, theme, size, disabled);
+            bridge_render_data_table_select(app, slot, &app->theme, size, disabled);
         } else
             cui_data_table_text_internal(ui, text, theme->font_size, tint, presentation->text_type);
         return;
@@ -18068,7 +18071,7 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
         field.width = size.width;
         field.height = size.height;
         field.disabled |= disabled;
-        bridge_render_input(app, slot, theme, cui_string(slot->key), field);
+        bridge_render_input(app, slot, &app->theme, cui_string(slot->key), field);
         if (field.disabled) {
             size_t count;
             const cui_semantic *semantics = cui_semantics(ui, &count);
@@ -18102,7 +18105,7 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
                                     .radius = theme->radius,
                                     .border = theme->focus,
                                     .border_width = focused ? 2 : 0});
-            cui_theme cell_theme = *theme;
+            cui_theme cell_theme = app->theme;
             cell_theme.text = disabled ? theme->muted : tint;
             bridge_render_boolean(app, slot, &cell_theme, disabled, size.width);
             if (disabled)
@@ -18447,16 +18450,16 @@ static void bridge_data_table_observe_window(cui_bridge_app *app, cui_id id,
 }
 
 static float bridge_data_table_row_height(cui_context *ui, const bridge_data_table_owned *table,
-                                          cui_control_label_type type) {
+                                          cui_control_label_type type, float minimum) {
     if (type.size <= 0)
-        return 32;
+        return minimum;
     float padding = 2 * CUI_TABLE_BODY_CELL_PADDING;
     for (size_t i = 0; i < table->column_count; ++i) {
         cui_border_edges edges;
         if (cui_table_get_column_padding(table->model, i, &edges))
             padding = fmaxf(padding, edges.top + edges.bottom);
     }
-    return fminf(4096, fmaxf(32, cui_control_label_line_extent(ui, type) + padding));
+    return fminf(4096, fmaxf(minimum, cui_control_label_line_extent(ui, type) + padding));
 }
 
 static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
@@ -18475,15 +18478,32 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
     }
     if (width == 0)
         return;
-    const cui_control_label_type type =
-        cui_data_table_typography_internal(app->ui, app->theme.font_size);
+    /* The grid's built-in labels use this theme. Live controls keep the app theme. */
+    const cui_theme *theme = &app->theme;
+    cui_theme sized;
+    float minimum_height = 32;
+    if (node->size != CUI_BRIDGE_SIZE_INHERIT) {
+        cui_design_metrics design;
+        if (!cui_design_measure((cui_design_size)node->size, theme->font_size / 16, &design)) {
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+            return;
+        }
+        sized = *theme;
+        sized.font_size = design.font_size;
+        theme = &sized;
+        minimum_height = design.control_height;
+    }
+    const cui_control_label_type type = cui_data_table_typography_internal(app->ui, theme->font_size);
     if (!table) {
-        cui_data_table_text_internal(app->ui, cui_string("No data"), app->theme.font_size,
-                                     app->theme.muted, type);
+        cui_data_table_text_internal(app->ui, cui_string("No data"), theme->font_size, theme->muted,
+                                     type);
         return;
     }
     cui_table_options options = bridge_data_table_options(node);
-    const float row_height = bridge_data_table_row_height(app->ui, table, type);
+    cui_control_label_type measured = type;
+    if (node->size != CUI_BRIDGE_SIZE_INHERIT && measured.size <= 0)
+        measured.size = theme->font_size;
+    const float row_height = bridge_data_table_row_height(app->ui, table, measured, minimum_height);
     if (row_height != options.row_height) {
         /* The logical top row can be unloaded in a sparse table. */
         const float top = floorf(table->state.scroll_y / options.row_height);
@@ -18559,16 +18579,16 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
                 .user = handler.user,
             };
             result = cui_data_table_set_events_with_parts_v1(
-                         app->ui, node->id, &app->theme, table->model, &table->state, options, view,
+                         app->ui, node->id, theme, table->model, &table->state, options, view,
                          bridge_data_table_label, paint, &presentation, workspace, set_handler)
                          .events.control;
         } else
             result = cui_data_table_events_with_parts_v1(
-                         app->ui, node->id, &app->theme, table->model, &table->state, options, view,
+                         app->ui, node->id, theme, table->model, &table->state, options, view,
                          bridge_data_table_label, paint, &presentation, handler)
                          .control;
     } else {
-        result = cui_data_table_with_parts_v1(app->ui, node->id, &app->theme, table->model,
+        result = cui_data_table_with_parts_v1(app->ui, node->id, theme, table->model,
                                               &table->state, options, view, bridge_data_table_label,
                                               paint, &presentation);
     }
@@ -20348,18 +20368,30 @@ static const cui_command_part_style_v1 *bridge_style_command_row(const cui_comma
     return node->command_part_styles;
 }
 
-static void bridge_render_command_content(cui_context *ui, const cui_theme *theme,
-                                          const cui_command_state *state, void *user) {
-    (void)theme;
-    (void)state;
+static void bridge_render_command_content(cui_context *ui, float width, void *user) {
     const cui_bridge_node_record *slot = user;
     /* Escape is addressed to the innermost focus scope by Core. */
     if (!cui_begin_focus_scope(ui, slot->id, false)) {
         slot->owner->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
-    bridge_render_node(slot->owner, slot->own_slot);
+    cui_bridge_app *app = slot->owner;
+    float assigned_width = -1;
+    /* Keep a fitting slot's natural width, including centered Empty content. */
+    if (width >= 0) {
+        for (uint32_t child = slot->first_child; child; child = app->nodes[child].next_sibling) {
+            if (bridge_row_requested_width(&app->nodes[child]) == -1) {
+                assigned_width = width;
+                break;
+            }
+        }
+    }
+    bridge_render_layout(app, slot->own_slot, assigned_width);
     cui_end_focus_scope(ui);
+}
+
+static float bridge_command_width(const cui_bridge_node_record *node) {
+    return node->visual_width != 0 ? node->visual_width : cui_command_default().width;
 }
 
 static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *node) {
@@ -20371,7 +20403,7 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
     options.searchable = !hide_search;
     options.filterable = (presentation & CUI_BRIDGE_COMMAND_DISABLE_FILTER_V1) == 0;
     options.bordered = (presentation & CUI_BRIDGE_COMMAND_BORDERLESS_V1) == 0;
-    options.width = node->visual_width != 0 ? node->visual_width : 380;
+    options.width = bridge_command_width(node);
     options.max_height = node->visual_height > 0 ? node->visual_height : 300;
     options.disabled = node->disabled;
     options.label = cui_string(node->key);
@@ -20381,18 +20413,6 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
     uint32_t header = node->command_content_slots[CUI_BRIDGE_COMMAND_HEADER_V1 - 1];
     uint32_t footer = node->command_content_slots[CUI_BRIDGE_COMMAND_FOOTER_V1 - 1];
     uint32_t empty = node->command_content_slots[CUI_BRIDGE_COMMAND_EMPTY_V1 - 1];
-    if (header) {
-        options.header = bridge_render_command_content;
-        options.header_user = &app->nodes[header];
-    }
-    if (footer) {
-        options.footer = bridge_render_command_content;
-        options.footer_user = &app->nodes[footer];
-    }
-    if (empty) {
-        options.empty = bridge_render_command_content;
-        options.empty_user = &app->nodes[empty];
-    }
     bridge_command_binding binding = {.node = node};
     options.user = &binding;
     cui_command_event_handler handler = {
@@ -20424,6 +20444,10 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         .search_backgrounds = brushes ? &brushes[1] : NULL,
         .style_result = bridge_style_command_row,
         .paint_result = bridge_paint_command_row,
+        .render_slot = bridge_render_command_content,
+        .header_slot = header ? &app->nodes[header] : NULL,
+        .footer_slot = footer ? &app->nodes[footer] : NULL,
+        .empty_slot = empty ? &app->nodes[empty] : NULL,
     };
     policy.suppress_hover_highlight =
         policy.update_highlight || node->command_highlight_wait_for_motion;
@@ -23577,6 +23601,10 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         return cui_core_preferred_text_width(app->ui, text, size, type.line_height, type.style,
                                              width);
     }
+    if (node->kind == CUI_BRIDGE_COMMAND && node->visual_width >= 0) {
+        *width = bridge_command_width(node);
+        return true;
+    }
     if (!bridge_responsive_container(node) || node->visual_width < 0)
         return false;
     if (node->visual_width > 0) {
@@ -23606,6 +23634,8 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
 static float bridge_row_requested_width(const cui_bridge_node_record *child) {
     if (child->kind == CUI_BRIDGE_LABEL)
         return child->label_layout ? child->label_layout->width : 0;
+    if (child->kind == CUI_BRIDGE_COMMAND)
+        return bridge_command_width(child);
     return child->visual_width;
 }
 
@@ -23617,7 +23647,7 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
         if (bridge_row_requested_width(pane) == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
                 pane->kind != CUI_BRIDGE_SETTINGS && pane->kind != CUI_BRIDGE_CHART &&
-                pane->kind != CUI_BRIDGE_LABEL)
+                pane->kind != CUI_BRIDGE_LABEL && pane->kind != CUI_BRIDGE_COMMAND)
                 return false;
             growers++;
         }
@@ -23685,7 +23715,9 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         box.clip = true;
         box.align_y = CUI_ALIGN_CENTER;
     }
-    if (node->in_dock_toolbar) {
+    if (node->sheet_slot && node->disabled)
+        bridge_retire_surface_descendants(app, node);
+    if (node->in_dock_toolbar || node->sheet_slot) {
         box.inert = node->disabled;
         app->render_disabled = node->disabled;
     }

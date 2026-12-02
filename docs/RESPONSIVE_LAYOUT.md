@@ -242,13 +242,16 @@ the retained root's size, and components control their own slot roots.
 
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
 widths before submitting its children. Growing Rows, Columns, Labels,
-TextViews, Settings and Charts share the remaining width equally. Fixed-width
-Rows, Columns and Labels contribute their declared widths. A fitting Label
+TextViews, Settings, Charts and Commands share the remaining width equally.
+Fixed-width Rows, Columns, Labels and Commands contribute their declared
+widths. A Command with width `0` contributes its default width. A fitting Label
 contributes its natural width at the current typography. With a configured
 paragraph or gradient, this is the width of its widest hard line before
 automatic wrapping. This also applies to letter spacing on a provider that
 supports it. A fitting Row or Column can combine these children, including
-nested boxes with their own padding and typography.
+nested boxes with their own padding and typography. A growing Command passes
+its current content width to the direct growing children of its named slots.
+[Command slot layout](COMMAND.md#fit-a-document-inside-a-slot)
 
 ```c
 /* guide (TextView) and tips (Column) are direct children of guide_row. */

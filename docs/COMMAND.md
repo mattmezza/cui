@@ -721,6 +721,30 @@ toward bridge capacity, independently of the 64 action and group slots.
 Python, JavaScript, TypeScript, Go and Rust still use the existing flat
 authoring path.
 
+### Fit a document inside a slot
+
+The [Reports workspace](../bindings/bridge/examples/command_workspace.c)
+uses a growing TextView for its empty results. Use the same arrangement in
+Header or Footer for instructions that wrap with the palette.
+
+```c
+cui_bridge_node empty, advice;
+require(cui_bridge_command_slot_create_v1(
+    app, command, CUI_BRIDGE_COMMAND_EMPTY_V1, "Empty results", &empty));
+require(cui_bridge_node_create(app, empty, CUI_BRIDGE_TEXT_VIEW, "Search suggestions", &advice));
+require(cui_bridge_set_text(app, advice, "Try searching for reports or preferences."));
+require(cui_bridge_set_visual_size(app, advice, -1, 58));
+```
+
+A definite palette measures a growing direct child in Header or Footer
+within the frame padding. Empty uses the result viewport after its scrollbar
+gutter and insets. A fitting Empty label keeps its centered position. To
+fit the palette beside a fixed-width pane, put them in a definite Row and
+set the Command width to `-1` with `cui_bridge_set_visual_size`. Its slots
+receive the current width on the same step. If a sibling's intrinsic width
+is unavailable before submission, the ordinary width-settling rules apply.
+[Retained Row layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+
 ## Compose a retained Command result
 
 Keep the action's title on its Item and put the visible layout in a passive

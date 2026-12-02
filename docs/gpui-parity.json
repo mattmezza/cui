@@ -10474,6 +10474,12 @@
           "scope": "An animated retained Sheet retires child surfaces and popups at the start of exit, including from the fixed Header and a Dock toolbar. A live Settings description choice also closes with its Sheet and keeps its selection. Reversing exit leaves children closed. A Sheet retired as a child preserves its resized thickness on explicit reopen."
         },
         {
+          "name": "independent inert Header and Footer rows in retained C",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_dialog_composition.c", "bindings/bridge/examples/sheet_drawer.c", "docs/SURFACES.md#disable-a-fixed-sheet-row"],
+          "scope": "Either fixed row accepts the shared disabled setter. Layout and values persist. Descendant popups retire silently, stale input cannot commit a value, and sibling controls remain usable. The workspace sample enables Apply and Discard when the draft differs from the saved value."
+        },
+        {
           "name": "custom fixed C header",
           "status": "tested",
           "evidence": [
@@ -12477,6 +12483,12 @@
           "scope": "Retained C mounts ordinary child controls with independent activation and Tab behavior, keeps the search shortcuts on its own input target and exposes loading without hiding existing results. The headless regressions cover capacity, resize, loading, inert controls, removal and legacy events. Language authoring remains open."
         },
         {
+          "name": "retained Command slot reflow at a definite width",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#fit-a-document-inside-a-slot"],
+          "scope": "A growing retained Command can share its current width in a definite Row. Direct growing TextViews in Header, Footer and Empty reflow when a fixed sibling changes width, preserving selection and focus. Fitting Empty content stays centered. Unresolved intrinsic sibling widths still use ordinary layout."
+        },
+        {
           "name": "passive result composition in retained C",
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#compose-a-retained-command-result"],
@@ -12653,6 +12665,12 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "shared retained C DataTable sizes",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_data_table_row_headers.c", "bindings/bridge/examples/data_table_window.c", "docs/TABLE.md#set-the-retained-datatable-row-size"],
+          "scope": "The shared setter scales retained row and heading minimums and default text. Headless checks cover scoped text precedence, selection, loaded and sparse scroll anchors, legacy sizing and independently sized live Input. The C indexed inbox applies the Small token. Immediate DataTable uses explicit dimensions."
+        },
         {
           "name": "retained keyed Select shadow targets",
           "status": "tested",

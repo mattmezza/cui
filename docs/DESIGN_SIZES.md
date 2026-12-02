@@ -64,7 +64,7 @@ Use it with Button, ButtonGroup, Avatar, Stepper, Pagination, Rating, Attachment
 Tabs, List, Menu, DropdownButton, Select, ComboBox, both Badge kinds, Checkbox,
 Switch, Toggle, Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput,
 InputGroup, ColorPicker, DatePicker, DateTimePicker, Form, Settings, Toolbar,
-Tag, DescriptionList, Progress, Table, Icon, Spinner, Accordion and Collapsible.
+Tag, DescriptionList, Progress, Table, DataTable, Icon, Spinner, Accordion and Collapsible.
 Size changes
 apply on the next frame and preserve values,
 selection, search queries and queued events. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
@@ -94,7 +94,10 @@ configuration write the same size. Authored heading styles can set their own
 typography or row geometry. [Disclosure sizing](BRIDGE_COMPONENTS.md#resize-retained-disclosures)
 
 For Table, the size applies to row height, cell padding and text. Set the
-width and row colors separately. [Retained Table example](TABLE.md#style-a-retained-table-in-c)
+width and row colors separately. For DataTable, it sets the minimum height
+of rows and headings and the default size of built-in text. Changes preserve
+the visible logical row subject to scroll limits.
+[Retained Table example](TABLE.md#style-a-retained-table-in-c) · [DataTable row size](TABLE.md#set-the-retained-datatable-row-size)
 
 The [Project Workspace](../bindings/bridge/examples/choice_workspace.c) uses
 small Tabs and a base-sized List. Follow its [build commands](CHOICE.md#bounded-tabs-and-list-in-retained-c).

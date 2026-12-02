@@ -148,6 +148,7 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_DATA_TABLE, "messages", &view.table) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_visual_size(view.app, view.table, 560, 310) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_design_size(view.app, view.table, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_data_table_set_window_source_v1(view.app, view.table, columns, 2, messages,
                                                      capacity) == CUI_BRIDGE_OK);
     if (font && !smoke) {

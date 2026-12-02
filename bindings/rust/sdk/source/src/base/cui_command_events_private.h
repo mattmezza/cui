@@ -35,6 +35,8 @@ typedef bool (*cui_command_row_binding_fn)(const cui_command_item *, cui_kbd_str
 typedef void (*cui_command_row_paint_fn)(cui_context *, cui_id, const cui_command_item *,
                                          cui_state_background_phase);
 typedef const cui_command_part_style_v1 *(*cui_command_row_style_fn)(const cui_command_item *);
+/* Retained slot content can use the current width. Negative defers to layout. */
+typedef void (*cui_command_slot_render_fn)(cui_context *, float width, void *);
 bool cui_command_private_style_valid(const cui_command_part_style_v1 *);
 typedef struct {
     bool search_keys_only;
@@ -48,6 +50,8 @@ typedef struct {
         *result_backgrounds;
     cui_command_row_style_fn style_result;
     cui_command_row_paint_fn paint_result;
+    cui_command_slot_render_fn render_slot;
+    void *header_slot, *footer_slot, *empty_slot;
 } cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,

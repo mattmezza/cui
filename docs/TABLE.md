@@ -607,8 +607,8 @@ cui_bridge_status style_inbox(cui_bridge_app *app, cui_bridge_node inbox_pane,
 Pass a family registered for that weight on your native app, or pass `0`
 for the default family. Attach the DataTable under `inbox_pane`. With an
 active typography scope, retained body rows, headers and the automatic
-summary are at least 32 logical pixels high and grow to fit the line and
-cell insets. The body viewport, column widths and explicit summary height
+summary grow to fit the line and cell insets. The default minimum is 32
+logical pixels. The body viewport, column widths and explicit summary height
 follow their own settings. While type changes, the top visible logical row
 remains anchored within the new scroll limits. A later keyed refresh uses
 the updated row height.
@@ -619,6 +619,34 @@ Keep choosing the dimensions in `cui_table_options` and
 own text. The C examples use the same
 [registered face and scope](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 API.
+
+### Set the retained DataTable row size
+
+Apply the shared size scale with `cui_bridge_set_design_size`. The
+[Indexed inbox example](../bindings/bridge/examples/data_table_window.c)
+uses `CUI_BRIDGE_SIZE_SM` to fit more messages in its viewport.
+
+```c
+cui_bridge_status status = cui_bridge_set_design_size(app, inbox, CUI_BRIDGE_SIZE_SM);
+```
+
+The token sets the minimum height of body rows and headings, including
+numbered and grouped headings, and the default size of built-in text. An
+explicit scoped font size takes precedence. Large line heights or authored
+column insets can increase the row height. An automatic summary row uses
+the resolved height. An explicitly sized summary and the body viewport
+keep their dimensions. Controls mounted in cells use their own sizes,
+subject to the available cell space.
+
+Switch sizes between steps. Selection and sort state survive. The top
+logical row stays anchored within the new scroll limits, including when a
+sparse table has yet to load it. The table can request a new visible range
+from its source as the number of visible rows changes. Use
+`CUI_BRIDGE_SIZE_INHERIT` to restore the usual geometry and label sizing.
+
+Immediate C callers supply `row_height` and `header_height` in
+`cui_table_options` and may resolve token metrics with `cui_design_measure`.
+The retained C example and headless tests exercise the shared setter.
 
 ### Show a bounded window of remote rows
 

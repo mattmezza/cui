@@ -145,6 +145,111 @@ static void mesh_pixels(cui_sokol *r) {
     assert(vertices[1].x == 24 && vertices[1].s == 0);
 }
 #ifdef CUI_HAS_TEXT
+static void record_coverage(void *user, int x, int y, int w, int h, int pitch,
+                            const unsigned char *glyph) {
+    unsigned char *coverage = user;
+    for (int j = 0; j < h; ++j)
+        for (int i = 0; i < w; ++i) {
+            const int px = x + i, py = y + j;
+            if (px < 0 || px >= 64 || py < 0 || py >= 64)
+                continue;
+            const unsigned ink = glyph[j * pitch + i];
+            unsigned char *target = &coverage[py * 64 + px];
+            *target = (unsigned char)(ink + (*target * (255 - ink) + 127) / 255);
+        }
+}
+
+static int text_layout_right_edge(const unsigned char *expected) {
+    int right = -1;
+    readback();
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x) {
+            const int alpha = pixel(x, y)[3];
+            assert(abs(alpha - expected[y * 64 + x]) <= 1);
+            if (alpha >= 80 && x > right)
+                right = x;
+        }
+    assert(right > 0 && right < 63);
+    return right;
+}
+
+static void text_layout_pixels(cui_sokol *r, cui_font *font) {
+    const cui_text_color_span span = {2, 3, {0, 0, 255, 255}};
+    cui_draw_command c = {
+        .type = CUI_DRAW_TEXT,
+        .bounds = {1.5f, 3.5f, 29, 21},
+        .font_size = 13,
+        .text = CUI_STR("MM"),
+        .text_source = {.paragraph = CUI_STR("XMMY"), .byte_start = 1, .byte_end = 3},
+        .color = {255, 0, 0, 255}};
+    const bool tracking = cui_font_text_capabilities() & CUI_TEXT_CAP_LETTER_SPACING;
+    const float gaps[] = {0, 4, -3};
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        const float density = 1 + .5f * pass;
+        cui_draw_list list = {&c, 1, 64 / density, 64 / density};
+        int plain_right = 0;
+        for (unsigned style = 0; style < (tracking ? 3u : 1u); ++style) {
+            c.text_style.letter_spacing = gaps[style];
+            unsigned char expected[64 * 64] = {0};
+            assert(cui_font_draw_context_line_scaled(font, c.text, c.text_source, c.font_size,
+                                                     c.text_style, c.bounds.x, c.bounds.y, density,
+                                                     record_coverage, expected));
+            const cui_sokol_stats prior = cui_sokol_get_stats(r);
+            assert(cui_sokol_render(r, &list, (cui_color){0}));
+            const int right = text_layout_right_edge(expected);
+            if (style) {
+                assert(fabsf(right - plain_right - gaps[style] * density) <= 1);
+                assert(cui_sokol_get_stats(r).misses == prior.misses);
+            } else
+                plain_right = right;
+
+            if (tracking) {
+                c.text_colors = &span;
+                c.text_color_count = 1;
+                const cui_sokol_stats warm = cui_sokol_get_stats(r);
+                assert(cui_sokol_render(r, &list, (cui_color){0}));
+                assert(text_layout_right_edge(expected) == right);
+                assert(cui_sokol_get_stats(r).misses == warm.misses);
+                unsigned red = 0, blue = 0;
+                for (int y = 0; y < 64; ++y)
+                    for (int x = 0; x < 64; ++x) {
+                        const unsigned char *p = pixel(x, y);
+                        assert(!p[1]);
+                        red += p[0] > p[2] + 30;
+                        blue += p[2] > p[0] + 30;
+                    }
+                assert(red > 7 && blue > 7);
+                c.text_colors = NULL;
+                c.text_color_count = 0;
+            }
+
+            cui_text_gradient_stop stops[] = {{0, {255, 0, 0, 255}}, {1, {0, 255, 0, 255}}};
+            c.text_paint = (cui_text_paint){
+                .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 27, .stops = stops, .stop_count = 2};
+            assert(cui_sokol_render(r, &list, (cui_color){0}));
+            assert(text_layout_right_edge(expected) == right);
+            c.text_paint = (cui_text_paint){0};
+        }
+    }
+
+    /* A nonuniform target still accepts solid text in logical coordinates. */
+    cui_draw_list list = {&c, 1, 64, 32};
+    assert(cui_sokol_render(r, &list, (cui_color){0}));
+    readback();
+    unsigned char before[sizeof(pixels)];
+    memcpy(before, pixels, sizeof before);
+    c.text_style.letter_spacing = NAN;
+    assert(!cui_sokol_render(r, &list, (cui_color){255, 255, 255, 255}));
+    readback();
+    assert(!memcmp(before, pixels, sizeof before));
+    if (!tracking) {
+        c.text_style.letter_spacing = 1;
+        assert(!cui_sokol_render(r, &list, (cui_color){0}));
+        readback();
+        assert(!memcmp(before, pixels, sizeof before));
+    }
+}
+
 static void text_gradient_pixels(cui_sokol *r) {
     cui_text_gradient_stop stops[] = {{0, {255, 0, 0, 255}}, {1, {0, 0, 255, 255}}};
     cui_draw_command c = {
@@ -289,7 +394,9 @@ static cui_font *find_font(const char *explicit_path) {
     return NULL;
 }
 int main(int argc, char **argv) {
-    assert(argc == 1 || (argc == 3 && !strcmp(argv[1], "--text-gradient")));
+    const bool text_gradient = argc == 3 && !strcmp(argv[1], "--text-gradient");
+    const bool text_layout = argc == 3 && !strcmp(argv[1], "--text-layout");
+    assert(argc == 1 || text_gradient || text_layout);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "SKIP SDL video: %s\n", SDL_GetError());
         return 77;
@@ -321,11 +428,12 @@ int main(int argc, char **argv) {
     cui_sokol *r = cui_sokol_create(
         (cui_sokol_config){.font = font, .max_quads = 1024, .target = {fbo, 64, 64}});
     assert(r);
-    if (argc == 3) {
 #ifdef CUI_HAS_TEXT
+    if (text_gradient)
         text_gradient_pixels(r);
+    if (text_layout)
+        text_layout_pixels(r, font);
 #endif
-    }
     mesh_pixels(r);
     cui_draw_command commands[] = {
         {.type = CUI_DRAW_RECT, .bounds = {0, 0, 64, 64}, .color = {255, 0, 0, 128}},

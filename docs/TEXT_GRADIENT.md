@@ -114,7 +114,8 @@ cached by paint identity.
 Sokol GLCORE advertises the same capability with a native font. Gradient text
 requires uniform physical density up to 16×. Sokol samples physical glyphs at
 pixel centers in logical coordinates and draws them in command order through
-the original clips. It allocates a 1024 × 1024 RGBA8 transient atlas and 4 MiB of
+the original clips. With a native Bidi build, gradients also honor letter
+spacing. Sokol allocates a 1024 × 1024 RGBA8 transient atlas and 4 MiB of
 CPU staging on first use, then uploads only occupied rows each frame. GPU atlas
 storage follows the Sokol runtime's in-flight image count. A density or capacity
 failure returns before clearing the target. Solid glyphs retain their own cache.

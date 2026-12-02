@@ -5,11 +5,8 @@ value of `2` adds two logical pixels between eligible visual shaping clusters;
 `-1` compresses them by one. Density scales the distance with the rest of the UI.
 Zero preserves the existing natural shaping and layout path.
 
-This changes the C ABI: rebuild Core, providers, renderers and applications
-against the same headers. Zero-initialize style/config values before setting
-individual fields, or use designated initializers. `cui_text_style`, embedded draw commands and
-`cui_config` have grown. Do not mix prebuilt libraries or generated bindings
-from an older build. The flat bridge style API does not yet expose tracking.
+Build Core, providers, renderers and applications against matching headers.
+Zero-initialize style and config values or use designated initializers.
 
 ## Configure the provider
 
@@ -42,16 +39,24 @@ The capability does not guarantee that a particular font covers the text.
 
 | Provider / renderer | Nonzero tracking |
 | --- | --- |
-| Native HarfBuzz + Bidi, software and SDL3 | Supported |
+| Native HarfBuzz + Bidi, software, SDL3 and Sokol GLCORE | Supported |
 | Native build without Bidi | Unavailable |
 | Canvas gallery provider | Unavailable |
-| Sokol / SDL_GPU adapters | Rejected during preflight |
+| SDL_GPU adapter | Rejected during preflight |
 
 The native bridge host configures the capability. Retained C sets the spacing
 with `cui_bridge_set_text_defaults_v2` and
 `CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING`. Other native hosts opt in through the
 configuration above. Manual glyph callbacks receive positioned glyph coverage.
 [Retained C typography](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
+
+With Sokol GLCORE, configure the same native font on the renderer and in
+the Core context. At uniform densities up to 16×, solid foregrounds,
+byte-color spans and linear gradients rasterize at the physical pixel density.
+Tracking still uses logical units. Anisotropic targets and densities above
+16× use the 1× logical raster for solid foregrounds and color spans. Linear
+gradients require a uniform density within the supported range.
+[Sokol renderer setup](../backends/sokol/README.md)
 
 Unsupported geometry returns `CUI_TEXT_LAYOUT_UNAVAILABLE`; measurement returns
 zero, boolean submission/drawing returns false, and void text helpers submit
@@ -107,6 +112,9 @@ negative widths, no final gap, combining marks, ligatures, zero-width text,
 caret/hit/selection consistency, narrow/wide reflow, unsupported providers and
 software pixels. An optional Arabic font argument exercises joining, RTL and
 mixed-direction runs. `test_letter_spacing_sdl.c` checks actual SDL pixels at
-1×, 1.5× and 2×, including gradient coverage. Native tests run only through the
-private-display wrapper. GPU hardware and unimplemented Canvas tracking are not
-claimed as verified.
+1×, 1.5× and 2×, including gradient coverage. `sokol_text_layout` compares
+solid, span-colored and gradient framebuffer coverage with native raster
+output at the same densities, and verifies positive and negative spacing and
+coverage-cache reuse. Native tests use the private-display wrapper. Sokol's
+tracking pixels are verified on Linux software OpenGL. Hardware checks and
+Canvas tracking remain open.

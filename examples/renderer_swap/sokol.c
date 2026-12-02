@@ -131,6 +131,7 @@ int main(int argc, char **argv) {
         config.text_geometry = cui_font_text_geometry;
         config.text_geometry_line = cui_font_text_geometry_line;
         config.font_metrics = cui_font_get_metrics;
+        config.text_capabilities = cui_font_text_capabilities();
         config.measure_user = font;
     }
 #endif

@@ -423,7 +423,11 @@ field and keep the full semantic heading. The Theme gallery demonstrates both
 the wrapping paragraph and the constrained heading. Sokol GLCORE supports
 glyph gradients at uniform density, with Linux software OpenGL readback
 covering 1×, 1.5× and 2×, clipping, blending, and rejection and recovery.
-SDL_GPU and hardware verification remain open.
+Solid, span-colored and gradient text use the same physical raster positions
+and honor cluster letter spacing with native Bidi enabled. Software OpenGL
+checks alpha coverage against the native raster at all three densities,
+including positive and negative spacing and cache reuse. SDL_GPU gradient
+and tracking support, Canvas tracking and hardware verification remain open.
 [Gradient heading](docs/TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label)
 Static retained Table cells and the built-in caption use the surrounding
 typography. A named Table size still selects the cell font size. Headless

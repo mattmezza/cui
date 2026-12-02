@@ -1770,7 +1770,9 @@ endif()
 if(TARGET test_sokol AND TARGET cui_text AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
  add_test(NAME sokol_text_gradient COMMAND test_sokol --text-gradient
    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/inter/Inter-Bold.otf)
- set_tests_properties(sokol_text_gradient PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 20
+ add_test(NAME sokol_text_layout COMMAND test_sokol --text-layout
+   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/inter/Inter-Bold.otf)
+ set_tests_properties(sokol_text_gradient sokol_text_layout PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 20
    ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;LP_NUM_THREADS=1")
 endif()
 if(TARGET cui_sokol)

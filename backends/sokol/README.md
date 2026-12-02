@@ -56,6 +56,15 @@ destroying a texture still needed by that frame. Warm-cache glyphs allocate no
 new textures and tint/alpha changes reuse coverage. Without a usable font, text
 commands fail and the text capability is absent.
 
+Solid glyphs and color spans rasterize at the target's physical density when
+both axes use the same scale up to 16×. Other transforms use the 1× logical
+raster. Moving a glyph with letter spacing or changing its color reuses its
+coverage at the same density. Set the Core context's `.measure_user` to the
+same font as the renderer and configure `.measure_styled`,
+`.text_geometry`, `.text_geometry_line` and `.text_capabilities` as shown
+in the tracking guide. The native Bidi build supports letter spacing and
+contextual color spans. [Configure tracking](../../docs/LETTER_SPACING.md#configure-the-provider)
+
 Linear text gradients use the same font for physical glyph coverage and sample
 the paint in logical coordinates. A uniform physical density up to 16× is
 required. The first painted glyph lazily allocates a 1024 × 1024 RGBA8 transient
@@ -91,7 +100,9 @@ systems, Wayland, GLES, Metal, Vulkan, D3D11 and WebGPU are unverified or not
 implemented by this adapter. Software OpenGL drivers may run the same GLCORE
 API. Gradient glyph readback has been verified on Linux software OpenGL at
 1×, 1.5× and 2× density, including clipping, alpha and recovery after an
-over-budget frame. Gradient hardware verification remains open.
+over-budget frame. At those densities, the same readback verifies tracked
+solid and span-colored glyphs against the coverage from FreeType/HarfBuzz.
+Hardware verification for physical-density text and gradients remains open.
 
 Native mesh commands upload borrowed XY/ST triangles to the bounded vertex stream.
 A separate premultiplied pipeline computes the pinned quadratic source coverage

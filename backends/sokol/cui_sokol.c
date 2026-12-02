@@ -70,7 +70,6 @@ struct cui_sokol {
     uint64_t clock, frame, hits, misses;
     bool owns_runtime, ok, rendered, listening;
     cui_rect clip;
-    cui_color ink;
 #ifdef CUI_HAS_TEXT
     unsigned char *painted_pixels;
     sg_image painted_image;
@@ -480,20 +479,35 @@ static sg_view glyph_texture(cui_sokol *r, int w, int h, int pitch, const unsign
     r->glyph_bytes += bytes;
     return view;
 }
-static void glyph(void *user, int x, int y, int w, int h, int pitch,
-                  const unsigned char *coverage) {
-    cui_sokol *r = user;
+typedef struct {
+    cui_sokol *renderer;
+    float density;
+    cui_color color;
+} solid_text;
+
+static void solid_glyph(const solid_text *text, int x, int y, int w, int h, int pitch,
+                        const unsigned char *coverage, cui_color color) {
+    cui_sokol *r = text->renderer;
     if (!r->ok || !w || !h || !coverage)
         return;
+    if (w < 0 || h < 0 || pitch < w) {
+        fail(r, "CUI Sokol received invalid glyph coverage");
+        return;
+    }
+    const float density = text->density;
+    const cui_rect bounds = {x / density, y / density, w / density, h / density};
     sg_view texture = glyph_texture(r, w, h, pitch, coverage);
     if (texture.id)
-        quad(r, (cui_rect){(float)x, (float)y, (float)w, (float)h}, r->ink, 0, 0, 2, texture);
+        quad(r, bounds, color, 0, 0, 2, texture);
+}
+static void glyph(void *user, int x, int y, int w, int h, int pitch,
+                  const unsigned char *coverage) {
+    const solid_text *text = user;
+    solid_glyph(text, x, y, w, h, pitch, coverage, text->color);
 }
 static void color_glyph(void *user, int x, int y, int w, int h, int pitch,
                         const unsigned char *data, cui_color color) {
-    cui_sokol *r = user;
-    r->ink = color;
-    glyph(user, x, y, w, h, pitch, data);
+    solid_glyph(user, x, y, w, h, pitch, data, color);
 }
 static bool make_painted_atlas(cui_sokol *r) {
     if (r->painted_pixels)
@@ -594,12 +608,14 @@ static bool text_draw(cui_sokol *r, const cui_draw_command *c, float density) {
                                                  c->font_size, c->text_style, c->bounds.x,
                                                  c->bounds.y, density, painted_glyph, &text);
     }
+    solid_text text = {.renderer = r, .density = density, .color = c->color};
     if (c->text_color_count)
-        return cui_font_draw_context_line_colored(
+        return cui_font_draw_context_line_colored_scaled(
             r->config.font, c->text_source, c->font_size, c->text_style, c->bounds.x, c->bounds.y,
-            c->color, c->text_colors, c->text_color_count, color_glyph, r);
-    return cui_font_draw_context_line(r->config.font, c->text, c->text_source, c->font_size,
-                                      c->text_style, c->bounds.x, c->bounds.y, glyph, r);
+            c->color, c->text_colors, c->text_color_count, density, color_glyph, &text);
+    return cui_font_draw_context_line_scaled(r->config.font, c->text, c->text_source, c->font_size,
+                                             c->text_style, c->bounds.x, c->bounds.y, density,
+                                             glyph, &text);
 }
 
 #endif
@@ -692,12 +708,15 @@ bool cui_sokol_render(cui_sokol *r, const cui_draw_list *list, cui_color clear) 
         return fail(r, "Host must commit before rendering this CUI adapter again");
     const float sx = r->config.target.width / list->width;
     const float sy = r->config.target.height / list->height;
-    bool linear_paint = false;
+    bool linear_paint = false, tracking = false;
 #ifdef CUI_HAS_TEXT
-    linear_paint = r->config.font && cui_shadow_uniform(sx, sy) && sx <= 16;
+    const bool physical_text = cui_shadow_uniform(sx, sy) && sx <= 16;
+    const float density = physical_text ? sx : 1;
+    linear_paint = r->config.font && physical_text;
+    tracking = r->config.font && (cui_font_text_capabilities() & CUI_TEXT_CAP_LETTER_SPACING);
     r->painted_x = r->painted_y = r->painted_row = 0;
 #endif
-    if (!cui_text_tracking_supported(list, false))
+    if (!cui_text_tracking_supported(list, tracking))
         return fail(r, "Unsupported CUI Sokol text tracking");
     if (!cui_text_paints_supported(list, linear_paint))
         return fail(r, "Invalid or unsupported CUI Sokol text paint");
@@ -752,8 +771,7 @@ bool cui_sokol_render(cui_sokol *r, const cui_draw_list *list, cui_color clear) 
             break;
         case CUI_DRAW_TEXT:
 #ifdef CUI_HAS_TEXT
-            r->ink = c->color;
-            if (!r->config.font || !text_draw(r, c, sx))
+            if (!r->config.font || !text_draw(r, c, density))
                 return fail(r, "CUI Sokol font shaping failed");
 #else
             return fail(r, "CUI Sokol text support is disabled");

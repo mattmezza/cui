@@ -4346,6 +4346,26 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_get_selected(cui_bridge_app *, cui_b
                                                          cui_bridge_node *out_item);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node node,
                                                     float gap);
+enum {
+    CUI_BRIDGE_CONTAINER_LAYOUT_V1 = 1,
+    CUI_BRIDGE_CONTAINER_ALIGN_START_V1 = 0,
+    CUI_BRIDGE_CONTAINER_ALIGN_CENTER_V1 = 1,
+    CUI_BRIDGE_CONTAINER_ALIGN_END_V1 = 2
+};
+typedef struct {
+    uint32_t struct_size, schema_version;
+    uint32_t align_x, align_y;
+    float padding_left, padding_right, padding_top, padding_bottom;
+} cui_bridge_container_layout_v1;
+/* Ordinary retained Rows and Columns, including the root. Align on the
+ * physical axes. Padding is finite 0..4096 logical units per side and is
+ * truncated to whole units. A supplied record replaces all four sides,
+ * including zero. NULL restores start alignment and the usual padding
+ * (16 on the root, zero elsewhere). Responsive panes fit the inner width.
+ * The bridge copies the record. Call between steps on the owner thread.
+ * Invalid calls preserve the previous layout. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_container_layout_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_container_layout_v1 *);
 #define CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1 32u
 typedef struct {
     cui_bridge_node pane;
@@ -4355,8 +4375,8 @@ typedef struct {
  * Rows or Columns. Copy up to 32 hints for unique, live direct children.
  * Unlisted and newly mounted panes default to minimum 0 and grow 1. A
  * grow weight of zero keeps a pane fixed at its minimum in a row. Use the
- * existing gap. Panes stack at full width when their minima and gaps do not
- * fit. An unresolved parent uses intrinsic stacked layout. Reset with NULL
+ * existing gap. Panes stack at the container's inner width when their minima
+ * and gaps do not fit. An unresolved parent uses intrinsic stacked layout. Reset with NULL
  * and count 0. Use between steps on the owner thread. Errors preserve layout. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_responsive_panes_v1(
     cui_bridge_app *, cui_bridge_node container, const cui_bridge_responsive_pane_v1 *,

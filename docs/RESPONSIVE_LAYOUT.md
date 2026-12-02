@@ -190,6 +190,35 @@ start at zero minimum with grow weight one. Clear the policy with
 `cui_bridge_set_responsive_panes_v1(app, workspace, NULL, 0)` to restore the
 container's original axis.
 
+### Set padding and alignment in retained C
+
+Use `cui_bridge_set_container_layout_v1` on an ordinary Row or Column, including
+the root. Padding reserves space inside the container. The responsive breakpoint
+uses the resulting inner width. Alignment positions children inside that space
+when there is room on the chosen physical axis.
+
+```c
+const cui_bridge_container_layout_v1 gutters = {
+    .struct_size = sizeof gutters,
+    .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+    .padding_left = 24, .padding_right = 24,
+    .padding_top = 16, .padding_bottom = 16,
+};
+cui_bridge_status status = cui_bridge_set_container_layout_v1(app, workspace, &gutters);
+```
+
+With these root gutters, the example above needs a window width of 578 logical
+units for the side-by-side layout. Change `align_x` or `align_y` to
+`CUI_BRIDGE_CONTAINER_ALIGN_CENTER_V1` or `CUI_BRIDGE_CONTAINER_ALIGN_END_V1`
+to align content. Both axes start at the leading edge by default. Padding is
+expressed in logical units and truncated to whole units, just like the gap.
+If you link the theme library, you can pass a spacing scale value such as
+`cui_space(6)` for 24 logical units.
+
+The bridge copies the record. A record with four zero edges removes padding.
+Pass NULL to restore start alignment and 16 units on each root edge or zero
+padding on an ordinary child. Component-managed slot roots use their own layout.
+
 ### Size a nested retained container
 
 Set the width of an ordinary child Row or Column to `-1` to grow. For

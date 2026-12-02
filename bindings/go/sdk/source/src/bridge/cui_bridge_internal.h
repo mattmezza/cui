@@ -100,6 +100,7 @@ typedef struct {
     cui_bridge_kbd_style_v1 *kbd_style;
     float gap, custom_radius;
     bridge_responsive_panes *responsive_panes;
+    cui_bridge_container_layout_v1 *container_layout;
     cui_bridge_button_variant variant;
     cui_bridge_button_size size;
     char *avatar_placeholder;

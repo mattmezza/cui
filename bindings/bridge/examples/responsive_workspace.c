@@ -71,6 +71,15 @@ int main(int argc, char **argv) {
         {.pane = nav, .minimum = 174},
         {.pane = main, .minimum = 340, .grow = 1},
     };
+    const cui_bridge_container_layout_v1 gutter = {
+        .struct_size = sizeof gutter,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 24,
+        .padding_right = 24,
+        .padding_top = 16,
+        .padding_bottom = 16,
+    };
+    check(cui_bridge_set_container_layout_v1(app, root, &gutter));
     check(cui_bridge_set_gap(app, root, 16));
     check(cui_bridge_set_gap(app, nav, 8));
     check(cui_bridge_set_gap(app, main, 10));
@@ -91,6 +100,13 @@ int main(int argc, char **argv) {
     check(cui_bridge_textarea_configure_layout_v1(app, notes, &layout));
     cui_bridge_node reading = create(app, main, CUI_BRIDGE_COLUMN, "reading", NULL);
     check(cui_bridge_set_visual_size(app, reading, -1, 0));
+    const cui_bridge_container_layout_v1 reading_inset = {
+        .struct_size = sizeof reading_inset,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 8,
+        .padding_right = 8,
+    };
+    check(cui_bridge_set_container_layout_v1(app, reading, &reading_inset));
     const cui_bridge_text_defaults_v2 reading_type = {
         .struct_size = sizeof reading_type,
         .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
@@ -120,8 +136,11 @@ int main(int argc, char **argv) {
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
     check(cui_bridge_node_bounds(app, guide, &guide_bounds));
-    if ((width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
-        guide_bounds.width != main_bounds.width)
+    if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
+        (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
+        guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
+        guide_bounds.width !=
+            main_bounds.width - reading_inset.padding_left - reading_inset.padding_right)
         return EXIT_FAILURE;
     const float x = action.x + action.width / 2, y = action.y + action.height / 2;
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));

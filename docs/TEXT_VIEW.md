@@ -70,6 +70,8 @@ document handle across a breakpoint to preserve its selection and focus.
 An ordinary child column can pass this width through to the document. Set
 that column to `cui_bridge_set_visual_size(app, reading, -1, 0)` to scope
 typography without losing the pane's width.
+A padded reading column gives the document its inner width.
+[Retained padding guide](RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
 Width and height zero restore the respective 360 and 200 defaults. A positive
 width explicitly sizes the view. Unresolved intrinsic widths still use the
 TextView's existing measurement fallback.

@@ -264,7 +264,10 @@ separate follow-ups.
 Retained C can allocate a sidebar and content pane from their minimum widths
 and stack them without rebuilding the tree. The runnable workspace uses an
 auto-growing Textarea in the content pane and keeps the same draft through
-reflow. [Responsive layout guide](docs/RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit)
+reflow. Ordinary Rows and Columns accept per-side padding and physical
+alignment. Headless checks cover exact padded breakpoints, first-frame
+TextView width and Dock fill inside a padded root.
+[Responsive layout guide](docs/RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
 
 Styled Buttons, ButtonGroup segments and dialog actions use the enclosing
 font family, weight, tracking and line height to measure and center their

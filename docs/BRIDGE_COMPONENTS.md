@@ -14,7 +14,7 @@ TypeScript, Go and Rust.
 
 | Kind | Native CUI renderer | State and events | Current limit |
 | --- | --- | --- | --- |
-| Row, Column | `cui_begin_box` | Gap and optional size and color defaults | One root, depth 128. [Text defaults](TYPOGRAPHY.md#share-defaults-in-a-retained-ui) |
+| Row, Column | `cui_begin_box` | Gap, padding, alignment, sizing and scoped typography | One root, depth 128. [Layout](RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c) · [Text defaults](TYPOGRAPHY.md#share-defaults-in-a-retained-ui) |
 | Label | `cui_label` | Copied UTF-8 text | Text only, inherits scoped size and color when set |
 | Button | `cui_button_focus_ex`, `cui_button_group_focus_ex` | Copied text, queued click, optional keyboard focus paint. C and all five language builders support joined action and selection groups with copied group changes. | [Focus options](#choose-focus-paint-for-a-retained-button) · [ButtonGroup guide](BUTTON_GROUP.md) |
 | ButtonGroup | `cui_button_group_focus_ex` | Joined Button children, shared orientation and focus, action or single/multiple selection | Same FIFO as Button Clicks. C supports [shared segment style](BUTTON_GROUP.md#share-segment-styles-in-retained-c) and [wrapping and shell styling](BUTTON_GROUP.md#style-the-retained-group-shell). [Copied Change notifications](BUTTON_GROUP.md#retained-single-and-multiple-selection-in-c). |

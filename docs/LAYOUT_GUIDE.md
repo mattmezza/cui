@@ -79,6 +79,9 @@ working composition; its guide includes native and headless run commands.
 For [retained C panes](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit),
 set minimum widths and grow weights on an existing Row or Column. The panes
 stack when those minimums and the gap exceed the current inner width.
+[Set retained padding and alignment](RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
+to give the group gutters. Nested fit, grow and fixed sizes use the existing
+visual-size setter.
 
 Text can use [body/heading/code role tokens](TYPOGRAPHY_TOKENS.md) inside these
 containers. Wrapping still requires a constrained parent and matching measurement

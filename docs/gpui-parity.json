@@ -13630,7 +13630,7 @@
             "bindings/bridge/examples/responsive_workspace.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Headless checks verify copyable selection, retained focus and current-frame text geometry through a growing nested typography column in wide, narrow and stacked panes."
+          "scope": "Headless checks verify copyable selection, retained focus and current-frame text geometry through growing and padded nested typography columns in wide, narrow and stacked panes."
         },
         {
           "name": "safe Markdown/HTML subset parser",

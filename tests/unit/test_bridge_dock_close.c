@@ -1036,6 +1036,21 @@ static void test_root_fill(void) {
     expect_dock_extent(&w, 680, 478);
     assert(cui_bridge_node_bounds(app, sidebar, &nav) == CUI_BRIDGE_OK && nav.width == 48);
 
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 24.5f,
+        .padding_right = 28,
+        .padding_top = 8,
+        .padding_bottom = 12,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, w.root, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 660, 490);
+    assert(cui_bridge_node_bounds(app, sidebar, &nav) == CUI_BRIDGE_OK && nav.x == 696 &&
+           nav.y == 8);
+    assert(cui_bridge_set_container_layout_v1(app, w.root, NULL) == CUI_BRIDGE_OK);
+
     assert(cui_bridge_set_open(app, sidebar, 1) == CUI_BRIDGE_OK);
     app->width = 100;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);

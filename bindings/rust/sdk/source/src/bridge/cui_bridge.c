@@ -1465,6 +1465,22 @@ static bool bridge_responsive_container(const cui_bridge_node_record *node) {
            !node->settings_description_content;
 }
 
+static cui_border_edges bridge_layout_padding(const cui_bridge_node_record *node, bool root) {
+    const cui_bridge_container_layout_v1 *layout = node->container_layout;
+    if (layout)
+        return (cui_border_edges){.left = truncf(layout->padding_left),
+                                  .right = truncf(layout->padding_right),
+                                  .top = truncf(layout->padding_top),
+                                  .bottom = truncf(layout->padding_bottom)};
+    const float padding = root ? BRIDGE_ROOT_PADDING : 0;
+    return (cui_border_edges){.left = padding, .right = padding, .top = padding, .bottom = padding};
+}
+
+static cui_size bridge_root_inner_extent(const cui_bridge_app *app) {
+    const cui_border_edges pad = bridge_layout_padding(&app->nodes[app->root], true);
+    return (cui_size){app->width - pad.left - pad.right, app->height - pad.top - pad.bottom};
+}
+
 static bool bridge_live_table_content_kind(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_BUTTON:
@@ -2237,6 +2253,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->sheet_insets = NULL;
     free(node->responsive_panes);
     node->responsive_panes = NULL;
+    free(node->container_layout);
+    node->container_layout = NULL;
     bridge_slider_remove(node->owner, node->own_slot);
     bridge_time_remove(node->owner, node->own_slot);
     bridge_skeleton_remove(node->owner, node->own_slot);
@@ -12036,6 +12054,50 @@ cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node handle
     return CUI_BRIDGE_OK;
 }
 
+_Static_assert(sizeof(cui_bridge_container_layout_v1) == 32 &&
+                   offsetof(cui_bridge_container_layout_v1, padding_left) == 16,
+               "retained container layout V1 ABI");
+_Static_assert((int)CUI_BRIDGE_CONTAINER_ALIGN_START_V1 == (int)CUI_ALIGN_START &&
+                   (int)CUI_BRIDGE_CONTAINER_ALIGN_CENTER_V1 == (int)CUI_ALIGN_CENTER &&
+                   (int)CUI_BRIDGE_CONTAINER_ALIGN_END_V1 == (int)CUI_ALIGN_END,
+               "retained container alignment wire values");
+
+cui_bridge_status cui_bridge_set_container_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                     const cui_bridge_container_layout_v1 *layout) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_responsive_container(node))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!layout) {
+        if (node->container_layout) {
+            free(node->container_layout);
+            node->container_layout = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    if (layout->struct_size != sizeof *layout ||
+        layout->schema_version != CUI_BRIDGE_CONTAINER_LAYOUT_V1 ||
+        layout->align_x > CUI_BRIDGE_CONTAINER_ALIGN_END_V1 ||
+        layout->align_y > CUI_BRIDGE_CONTAINER_ALIGN_END_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const float edges[] = {layout->padding_left, layout->padding_right, layout->padding_top,
+                           layout->padding_bottom};
+    for (size_t i = 0; i < sizeof edges / sizeof *edges; ++i)
+        if (!(edges[i] >= 0 && edges[i] <= 4096))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->container_layout) {
+        node->container_layout = malloc(sizeof *layout);
+        if (!node->container_layout)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->container_layout = *layout;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_responsive_panes_v1(
     cui_bridge_app *app, cui_bridge_node container, const cui_bridge_responsive_pane_v1 *panes,
     uint32_t count) {
@@ -20595,10 +20657,6 @@ static void bridge_dock_request_close(void *user, const cui_dock_close_request_i
     }
 }
 
-static cui_size bridge_dock_window_extent(const cui_bridge_app *app) {
-    return (cui_size){app->width - 2 * BRIDGE_ROOT_PADDING, app->height - 2 * BRIDGE_ROOT_PADDING};
-}
-
 static bool bridge_dock_root_extent(const cui_bridge_app *app, const cui_bridge_node_record *node,
                                     cui_size *available) {
     if (node->parent != app->root)
@@ -20607,7 +20665,7 @@ static bool bridge_dock_root_extent(const cui_bridge_app *app, const cui_bridge_
     if (root->kind != CUI_BRIDGE_ROW && root->kind != CUI_BRIDGE_COLUMN)
         return false;
     const bool row = root->kind == CUI_BRIDGE_ROW;
-    const cui_size window = bridge_dock_window_extent(app);
+    const cui_size window = bridge_root_inner_extent(app);
     float remaining = row ? window.width : window.height;
     const float gap = truncf(root->gap); /* Core stores layout gaps as integer logical units. */
     for (uint32_t child = root->first_child; child; child = app->nodes[child].next_sibling) {
@@ -20650,7 +20708,7 @@ static void bridge_dock_begin_allocation(cui_bridge_app *app, const cui_bridge_n
     if (!exact) {
         const cui_rect previous = node->dock->allocation;
         available =
-            previous.w < 0 ? bridge_dock_window_extent(app) : (cui_size){previous.w, previous.h};
+            previous.w < 0 ? bridge_root_inner_extent(app) : (cui_size){previous.w, previous.h};
     }
     const float width = fmaxf(0, fill_width ? available.width : options->width);
     const float height = fmaxf(0, fill_height ? available.height : options->height);
@@ -20733,7 +20791,7 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         owned->panels[i].toolbar = item->dock_toolbar ? bridge_dock_toolbar : NULL;
     }
     cui_dock_view_options options = cui_dock_view_options_default();
-    const cui_size window = bridge_dock_window_extent(app);
+    const cui_size window = bridge_root_inner_extent(app);
     options.width = node->visual_width > 0 ? node->visual_width : window.width;
     options.height = node->visual_height > 0 ? node->visual_height : window.height;
     options.disabled = node->disabled;
@@ -23091,7 +23149,7 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
 
 static float bridge_layout_parent_width(cui_bridge_app *app, const cui_bridge_node_record *node) {
     if (node->parent == app->root && app->nodes[app->root].kind == CUI_BRIDGE_COLUMN)
-        return fmaxf(0, app->width - 2 * BRIDGE_ROOT_PADDING);
+        return fmaxf(0, bridge_root_inner_extent(app).width);
     const float enclosing = cui_core_definite_column_inner_width(app->ui);
     return enclosing > 0 ? enclosing : -1;
 }
@@ -23101,17 +23159,25 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     const bool previous_disabled = node->disabled;
     const bool previous_render_disabled = app->render_disabled;
     node->disabled = node->disabled || previous_render_disabled;
-    cui_box box = {.row = node->kind == CUI_BRIDGE_ROW, .gap = node->gap};
+    const bool root = slot == app->root;
+    const cui_border_edges pad = bridge_layout_padding(node, root);
+    cui_box box = {.row = node->kind == CUI_BRIDGE_ROW,
+                   .gap = node->gap,
+                   .custom_padding = true,
+                   .padding_edges = pad};
+    if (node->container_layout) {
+        box.align_x = (cui_align)node->container_layout->align_x;
+        box.align_y = (cui_align)node->container_layout->align_y;
+    }
     const bool has_visual_size =
         (node->visual_width != 0 || node->visual_height != 0) && bridge_responsive_container(node);
     if (has_visual_size) {
         box.width = node->visual_width;
         box.height = node->visual_height;
     }
-    if (slot == app->root) {
+    if (root) {
         box.width = -1;
         box.height = -1;
-        box.padding = BRIDGE_ROOT_PADDING;
     }
     if (node->sidebar_slot_role == CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1 ||
         node->sidebar_slot_role == CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1) {
@@ -23132,11 +23198,11 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     }
     float widths[CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1];
     float available = assigned_width;
-    if (slot == app->root) {
+    if (root) {
         if (node->responsive_panes) {
             box.width = app->width;
             box.fixed_width = true;
-            available = fmaxf(0, app->width - 2 * BRIDGE_ROOT_PADDING);
+            available = box.width;
         }
     } else {
         if (available < 0 && (node->responsive_panes || (has_visual_size && box.width < 0)))
@@ -23148,7 +23214,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     }
     const bool allocated = node->responsive_panes && available >= 0;
     if (node->responsive_panes)
-        box.row = allocated && bridge_responsive_widths(app, node, available, widths);
+        box.row = allocated && bridge_responsive_widths(
+                                   app, node, fmaxf(0, available - pad.left - pad.right), widths);
     cui_begin_box(app->ui, node->id, box);
     if (dock_toolbar)
         cui_core_clip_semantic_descendants(app->ui, node->id, true);

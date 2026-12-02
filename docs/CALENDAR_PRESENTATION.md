@@ -84,6 +84,16 @@ cui_bridge_set_visual_size(app, date_picker, 240, 0);
 ```
 
 The notes wrap at their current width during resize. A fitting, padded tools
-Column can contain the calendar control. Pickers that render a separate
-Clear button outside their numeric entry box use the general layout pass.
+Column can contain the calendar control. To enable Clear on a DatePicker, set
+`.cleanable = 1` in `cui_bridge_date_picker_set_actions_v1`. For DateTimePicker,
+pass `CUI_BRIDGE_DATE_TIME_CLEANABLE_V1` to its configuration.
+
+An ordinary Row reserves the trigger width, one gap and the Clear label's
+measured button width. A fitting Column uses the larger of the two button
+widths. Clear appears only when a date is set. The reserved width stays the
+same when the date is cleared, so the notes can reflow during the same resize
+step. Changing the Clear label, picker size or inherited type updates the
+reserved width. Numeric date entry keeps both controls in its own fixed box.
+Picker slots in table cells, Dock toolbars, descriptions and notifications
+use their own sizing rules.
 [Definite Row layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)

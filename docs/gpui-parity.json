@@ -6250,7 +6250,7 @@
             "tests/unit/test_bridge_responsive_panes.c",
             "docs/CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane"
           ],
-          "scope": "Default and explicit trigger widths in retained DatePicker and DateTimePicker reserve room before a document wraps. The fixed numeric date-entry box includes the Clear action. Pickers with a separate Clear button use general layout."
+          "scope": "Retained DatePicker and DateTimePicker reserve their trigger and optional Clear width before an adjacent TextView wraps. Headless C covers ordinary Rows, fitting padded Columns, inherited font changes and one typed Clear during resize. The numeric date-entry box keeps its fixed width."
         },
         {
           "name": "localized DatePicker in retained Notification slots",

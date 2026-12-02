@@ -1475,6 +1475,127 @@ static void reading_reflows_beside_calendar(cui_bridge_kind kind, bool nested, b
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_clearable_picker(cui_bridge_kind kind, bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 920,
+                                        .height = 490};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Schedule");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Release notes");
+    const cui_bridge_node pane = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Dates") : row;
+    const cui_bridge_node picker = add(app, pane, kind, "Publication");
+    const cui_bridge_node tail = add(app, row, CUI_BRIDGE_COLUMN, "Status");
+    assert(cui_bridge_set_gap(app, row, 12.5f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, pane, 12.5f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 144) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, picker, 150, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, tail, 48, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Coordinate the review with all contributors. Add the release date "
+                               "and describe how partners can preview the upcoming changes.") ==
+           CUI_BRIDGE_OK);
+    if (nested) {
+        const cui_bridge_container_layout_v1 layout = {
+            .struct_size = sizeof layout,
+            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+            .padding_left = 9.5f,
+            .padding_right = 6.5f,
+        };
+        assert(cui_bridge_set_container_layout_v1(app, pane, &layout) == CUI_BRIDGE_OK);
+    }
+    const bool date_time = kind == CUI_BRIDGE_DATE_TIME_PICKER;
+    const cui_bridge_node_record *node = bridge_node(app, picker);
+    cui_id clear_id;
+    if (date_time) {
+        const cui_bridge_date_time_picker_config_v1 config = {
+            .struct_size = sizeof config,
+            .schema_version = CUI_BRIDGE_DATE_TIME_PICKER_CONFIG_VERSION_V1,
+            .flags = CUI_BRIDGE_DATE_TIME_CLEANABLE_V1,
+            .clear_label = "Clear the planned publication date",
+            .clear_label_length = sizeof "Clear the planned publication date" - 1,
+        };
+        assert(cui_bridge_date_time_picker_configure_v1(app, picker, &config, NULL) ==
+               CUI_BRIDGE_OK);
+        const cui_bridge_date_time_v1 value = {.date = {2026, 12, 15}, .time = {9, 30, 0}};
+        assert(cui_bridge_date_time_picker_set_value_v1(app, picker, &value) == CUI_BRIDGE_OK);
+        clear_id = node->date_time->clear_id;
+    } else {
+        const cui_bridge_date_picker_actions_config_v1 config = {
+            .struct_size = sizeof config,
+            .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+            .cleanable = 1,
+            .clear_label = "Clear the planned publication date",
+            .clear_label_length = sizeof "Clear the planned publication date" - 1,
+        };
+        assert(cui_bridge_date_picker_set_actions_v1(app, picker, &config, NULL) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_date(app, picker, (cui_bridge_date){2026, 12, 15}) == CUI_BRIDGE_OK);
+        clear_id = node->date_actions->clear_id;
+    }
+
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    float clear_width = 0, previous_width = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        if (pass == 1) {
+            const cui_bridge_text_defaults_v2 typography = {
+                .struct_size = sizeof typography,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE,
+                .font_size = 22,
+            };
+            assert(cui_bridge_set_text_defaults_v2(app, pane, &typography) == CUI_BRIDGE_OK);
+        } else if (pass == 2) {
+            const cui_rect clear = cui_bounds(app->ui, clear_id);
+            const float x = clear.x + clear.w * .5f, y = clear.y + clear.h * .5f;
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        }
+        const float width = 920 - 95 * pass;
+        step_width(app, width);
+        const cui_bridge_rect notes = bounds(app, document), trigger = bounds(app, picker);
+        const cui_bridge_rect next = bounds(app, tail);
+        const cui_rect clear = cui_bounds(app->ui, clear_id);
+        if (pass < 2) {
+            assert(clear.w > clear_width && clear.w > trigger.width);
+            clear_width = clear.w;
+            assert(nested ? clear.y >= trigger.y + trigger.height + 12
+                          : fabsf(clear.x - (trigger.x + trigger.width + 12)) < .02f);
+        } else {
+            assert(clear.w == 0 && cui_focused(app->ui) != clear_id);
+            cui_bridge_notification_v1 notice;
+            char text[128];
+            uint32_t needed;
+            const uint32_t mask =
+                date_time ? CUI_BRIDGE_VALUE_DATE_TIME_V1 : CUI_BRIDGE_VALUE_DATE_V1;
+            assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, text,
+                                                         sizeof text, &needed) == CUI_BRIDGE_OK);
+            assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+                   notice.legacy.node.slot == picker.slot);
+            if (date_time)
+                assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_TIME &&
+                       !notice.payload.date_time.date.year);
+            else
+                assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATE && !notice.payload.date.year);
+            assert(fabsf(notes.width - (previous_width - 95)) < .02f);
+        }
+        const float occupied = nested ? clear_width + 15 : trigger.width + 12 + clear_width;
+        assert(trigger.width == 150 && fabsf(state->viewport.w - notes.width) < .02f);
+        const cui_scroll_options scroll = cui_scroll_resolve(
+            &app->theme,
+            (cui_scroll_options){.width = notes.width, .height = 144, .vertical = true});
+        assert(fabsf(state->width - cui_scroll_layout(scroll).viewport.width) < .02f);
+        assert(fabsf(notes.width - (width - 32 - 24 - 48 - occupied)) < .02f);
+        assert(fabsf(next.x - (notes.x + notes.width + 24 + occupied)) < .02f);
+        assert(fabsf(trigger.x - (notes.x + notes.width + 12 + (nested ? 9 : 0))) < .02f);
+        previous_width = notes.width;
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_otp(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2931,6 +3052,10 @@ int main(void) {
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_PICKER, false, false);
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_PICKER, true, true);
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_TIME_PICKER, true, false);
+    reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_PICKER, false);
+    reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_PICKER, true);
+    reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_TIME_PICKER, false);
+    reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_TIME_PICKER, true);
     reading_reflows_beside_otp(false);
     reading_reflows_beside_otp(true);
     reading_reflows_beside_rating();

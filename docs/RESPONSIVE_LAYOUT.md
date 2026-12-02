@@ -276,8 +276,9 @@ can exceed its declared width.
 Calendar contributes its month grid and theme padding. Ordinary DatePicker
 and DateTimePicker contribute their declared trigger width, or 240 logical
 pixels at zero. This includes DatePicker with its optional numeric date entry.
-A picker with a separate Clear button uses the normal layout pass, since
-clearing or selecting a date can remove or add that button during submission.
+A cleanable DatePicker or DateTimePicker reserves a stable width in ordinary
+Rows and fitting Columns. Clear is only visible while a date is selected.
+[Calendar and picker layout](CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane)
 A fitting Label
 contributes its natural width at the current typography. With a configured
 paragraph or gradient, this is the width of its widest hard line before

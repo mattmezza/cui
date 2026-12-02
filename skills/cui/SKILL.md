@@ -1294,8 +1294,10 @@ Set box text defaults around a Styled Calendar or DatePicker to style the
 calendar's labels. In retained C set the same typography on the containing
 Row or Column. Cell size still controls the date grid. See
 `docs/CALENDAR_PRESENTATION.md#share-typography-with-a-calendar-or-picker-popup`.
-Place a fixed calendar control beside a growing retained TextView using
+Place a calendar control beside a growing retained TextView using
 `docs/CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane`.
+A cleanable DatePicker or DateTimePicker reserves the Clear button's space
+in ordinary Rows and fitting Columns, including while its value is empty.
 
 For immediate C DatePicker popup open/close reasons and callback order, use
 `cui_date_picker_present_events` or `cui_base_date_picker_present_events` with

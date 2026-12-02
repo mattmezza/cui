@@ -98,7 +98,10 @@ def check_large_mixed_text(page):
         return e.gallery_typography_bottom() > 1800 && canvas.clientHeight >= e.gallery_typography_bottom();
     }''')
     commands = [c for c in page.evaluate(PAINTS) if c['kind'] == 1]
-    assert commands[-1]['text'].endswith('??'), commands[-1]
+    # A host font may fit one or both question marks on the final line.
+    paragraph = commands[-1]['paragraph']
+    last_paragraph = ''.join(c['text'] for c in commands if c['paragraph'] == paragraph)
+    assert last_paragraph.rstrip().endswith('??'), last_paragraph
     height = page.locator('#preview').evaluate('(e)=>e.clientHeight')
     assert all(c['rect'][1] + c['rect'][3] <= height for c in commands)
     page.locator('#text-size').select_option('24')
@@ -151,12 +154,18 @@ def check_heading(page, width, dpr):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory',type=Path,default=Path('build/web'))
+    parser.add_argument('--url', help='Optional published Pages base URL')
     parser.add_argument('--chromium')
     args=parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self,*_args):pass
-    server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(args.directory.resolve())))
-    threading.Thread(target=server.serve_forever,daemon=True).start()
+    server = None
+    if args.url:
+        base = args.url.rstrip('/') + '/'
+    else:
+        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(args.directory.resolve())))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f'http://127.0.0.1:{server.server_port}/'
     try:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,**({'executable_path':args.chromium} if args.chromium else {}))
@@ -164,7 +173,7 @@ def main():
                 for dpr in [1,2]:
                     context=browser.new_context(viewport={'width':width,'height':900},device_scale_factor=dpr)
                     page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                    page.goto(f'http://127.0.0.1:{server.server_port}/#Theme')
+                    page.goto(base + '#Theme')
                     page.wait_for_function('window.cuiGallery?.renderedComponent==="Theme"')
                     page.locator('#text-size').select_option('48')
                     page.locator('#text-paint').select_option('1')
@@ -203,5 +212,8 @@ def main():
                     context.close()
             browser.close()
         print('PASS WASM gradient and paragraph-direction pixels at DPR 1/2, 128px type at 320px width, copied API and guide')
-    finally:server.shutdown();server.server_close()
+    finally:
+        if server:
+            server.shutdown()
+            server.server_close()
 if __name__=='__main__':main()

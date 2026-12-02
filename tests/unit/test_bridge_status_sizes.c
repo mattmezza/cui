@@ -32,7 +32,7 @@ int main(void) {
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
                                         .width = 1280,
-                                        .height = 1080};
+                                        .height = 2000};
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);

@@ -997,7 +997,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C uses the shared size setter. The Rust generic setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open."
+        "Retained C uses the shared design-size setter and supports fixed or growing width with intrinsic height. Scoped DescriptionList typography is verified in C. The Rust generic design-size setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open."
       ]
     },
     {

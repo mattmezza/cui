@@ -5233,11 +5233,19 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         bool scaled = design_size != CUI_DESIGN_INHERIT &&
                       cui_design_measure(design_size, t.font_size / 16, &metrics);
         float font = scaled ? metrics.font_size : t.font_size;
-        float padding = scaled ? metrics.padding_x : 8;
-        float label_need = cui_measure_text(ui, cui_string("Created"), font * .875f).width;
-        float value_need = fmaxf(cui_measure_text(ui, cui_string("October"), font).width,
-                                 cui_measure_text(ui, cui_string("Lovelace"), font).width);
-        float inner_width = fmaxf(width, fmaxf(label_need, value_need) + 2 * padding + 48);
+        float padding = scaled                                       ? metrics.padding_x
+                        : description_size == CUI_DESCRIPTION_LARGE  ? 12
+                        : description_size == CUI_DESCRIPTION_MEDIUM ? 8
+                                                                     : 4;
+        if (description_plain)
+            padding = 0;
+        /* Leave room for cell borders and the different advances at a wrap boundary. */
+        const float label_need =
+            cui_measure_text(ui, cui_string("Created"), font * .875f).width + 2 * padding + 4;
+        const float value_need = fmaxf(cui_measure_text(ui, cui_string("October"), font).width,
+                                       cui_measure_text(ui, cui_string("Lovelace"), font).width) +
+                                 2 * padding;
+        float inner_width = fmaxf(width, fmaxf(label_need, value_need) + 50);
         bool pan = inner_width > width + 1;
         cui_id pan_id = cui_id_from(ui, "description-horizontal-preview");
         cui_scroll_options pan_options = {.width = width - 48,
@@ -5272,19 +5280,14 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.name = cui_string("Project details");
         options.design_size = design_size;
         if (options.width > 0) {
-            static const float design_fonts[] = {16, 12, 14, 16, 16, 18, 20, 24,
-                                                 30, 36, 48, 60, 72, 96, 128};
-            float font = design_fonts[design_size >= CUI_DESIGN_XS && design_size <= CUI_DESIGN_9XL
-                                          ? design_size
-                                          : 0] *
-                         t.font_size / 16;
-            unsigned fitting = (unsigned)(options.width / (font * 8 + 32));
-            if (fitting < 1)
-                fitting = 1;
+            const float horizontal_cell =
+                fmaxf(2 * label_need, fminf(2 * value_need, options.label_width + value_need));
+            const float inner = options.width - (options.unbordered ? 0 : 2);
+            options.vertical |= label_need > options.label_width || horizontal_cell > inner;
+            const float cell = options.vertical ? fmaxf(label_need, value_need) : horizontal_cell;
+            const unsigned fitting = (unsigned)fmaxf(1, inner / cell);
             if (options.columns > fitting)
                 options.columns = fitting;
-            if (font * 6 + 120 > options.width)
-                options.vertical = true;
         }
         cui_description_list(ui, cui_id_from(ui, "description-list"), &t, items, 5, options);
         if (pan)

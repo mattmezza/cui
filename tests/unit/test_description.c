@@ -122,19 +122,23 @@ static void design_sizes(void) {
             ui, 2, &theme, &item, 1,
             (cui_description_options){.width = 1600, .design_size = (cui_design_size)n}));
         cui_draw_list draw = cui_end_frame(ui);
-        bool value = false, label = false;
+        size_t value = 0, label = 0;
         for (size_t i = 0; i < draw.count; i++) {
             cui_draw_command c = draw.commands[i];
-            if (c.type == CUI_DRAW_TEXT && c.text.length == 3 && !memcmp(c.text.data, "Ada", 3)) {
-                value = true;
+            if (c.type != CUI_DRAW_TEXT)
+                continue;
+            const cui_text_line_source source = c.text_source;
+            if (source.paragraph.length == 3 && !memcmp(source.paragraph.data, "Ada", 3)) {
+                assert(source.byte_start == value);
+                value = source.byte_end;
                 near(c.font_size, m.font_size);
-            }
-            if (c.type == CUI_DRAW_TEXT && c.text.length == 5 && !memcmp(c.text.data, "Owner", 5)) {
-                label = true;
+            } else if (source.paragraph.length == 5 && !memcmp(source.paragraph.data, "Owner", 5)) {
+                assert(source.byte_start == label);
+                label = source.byte_end;
                 near(c.font_size, m.font_size * .875f);
             }
         }
-        assert(value && label && cui_last_error(ui) == CUI_OK);
+        assert(value == 3 && label == 5 && cui_last_error(ui) == CUI_OK);
     }
     cui_begin_frame(ui, 1800, 1800, .016f);
     assert(!cui_description_list(ui, 2, &theme, &item, 1,
@@ -180,7 +184,89 @@ static void narrow_default_label(void) {
     cui_destroy(ui);
 }
 
+static const cui_semantic *named_label(cui_context *ui, const char *name) {
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    const size_t length = strlen(name);
+    for (size_t i = 0; i < count; i++)
+        if (semantics[i].role == CUI_ROLE_LABEL && semantics[i].name.length == length &&
+            !memcmp(semantics[i].name.data, name, length))
+            return &semantics[i];
+    return NULL;
+}
+
+static void pane_typography(void) {
+    cui_context *ui = cui_create((cui_config){.width = 660, .height = 800});
+    const cui_theme theme = cui_theme_light();
+    const char *value = "Ready for wider deployment after the final quality review";
+    const cui_description_item items[] = {
+        {.id = 101, .label = {"Area", 4}, .value = cui_string(value)},
+        {.id = 102, .label = {"Team", 4}, .value = {"Core", 4}},
+    };
+    cui_description_options options = cui_description_options_default();
+    options.columns = 2;
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC,
+        .font_size = 24,
+        .line_height = 30,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+    };
+    assert(ui);
+    float wide_height = 0;
+    cui_id label_id = 0, value_id = 0;
+    for (size_t frame = 0; frame < 3; ++frame) {
+        const bool narrow = frame == 1;
+        const float width = narrow ? 224 : 620;
+        assert(cui_begin_frame(ui, 660, 800, .016f));
+        cui_begin_box(ui, 10, (cui_box){.width = width, .padding = 10});
+        assert(cui_set_text_defaults_v2(ui, type));
+        options.width = narrow ? -1 : 0;
+        options.design_size = frame == 2 ? CUI_DESIGN_SM : CUI_DESIGN_INHERIT;
+        assert(cui_description_list(ui, 11, &theme, items, 2, options));
+        cui_end_box(ui);
+        const cui_draw_list list = cui_end_frame(ui);
+        near(cui_bounds(ui, 11).w, width - 20);
+        const cui_semantic *label = named_label(ui, "Area"), *content = named_label(ui, value);
+        assert(label && content && label->tab_index == -1 && content->tab_index == -1);
+        if (frame == 0) {
+            wide_height = content->bounds.h;
+            label_id = label->id;
+            value_id = content->id;
+        } else {
+            assert(label->id == label_id && content->id == value_id);
+        }
+        if (narrow) {
+            near(label->bounds.w, 33.5f);
+            assert(content->bounds.w > 30 && content->bounds.h > wide_height);
+        }
+        cui_design_metrics small;
+        assert(cui_design_measure(CUI_DESIGN_SM, theme.font_size / 16, &small));
+        float font = frame == 2 ? small.font_size : 24;
+        bool label_painted = false, value_painted = false;
+        for (size_t i = 0; i < list.count; i++) {
+            const cui_draw_command *draw = &list.commands[i];
+            if (draw->type != CUI_DRAW_TEXT)
+                continue;
+            assert(draw->text_style.family == 7 && draw->text_style.italic &&
+                   draw->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+            near(draw->bounds.h, 30);
+            if (!memcmp(&draw->color, &theme.description_list_label_foreground,
+                        sizeof draw->color)) {
+                near(draw->font_size, font * .875f);
+                label_painted = true;
+            } else {
+                near(draw->font_size, font);
+                value_painted = true;
+            }
+        }
+        assert(label_painted && value_painted && cui_last_error(ui) == CUI_OK);
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
+    pane_typography();
     narrow_default_label();
     design_sizes();
     grouping();

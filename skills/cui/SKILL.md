@@ -1285,6 +1285,12 @@ headings and automatic summary height while preserving the visible row.
 Immediate C keeps caller-selected dimensions.
 See `docs/TABLE.md#share-typography-with-a-datatable`.
 
+DescriptionList fills a definite parent width by default. Its horizontal
+labels cap at half their cell, and built-in text inherits the pane's type.
+In retained C, call `cui_bridge_set_visual_size(app, details, -1, 0)` to
+fill with intrinsic height or pass a fixed width.
+See `docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane`.
+
 After binding an immediate C DataTable, copy physical column insets with
 `cui_table_set_column_padding`. A zero record is flush and NULL restores the
 default. Overrides follow keys through moves and rebinds. See

@@ -706,7 +706,89 @@ static void responsive_preferences(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_semantic description_label(cui_bridge_app *app, const char *name) {
+    const size_t length = strlen(name);
+    size_t count;
+    const cui_semantic *items = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (items[i].role == CUI_ROLE_LABEL && items[i].name.length == length &&
+            !memcmp(items[i].name.data, name, length))
+            return items[i];
+    return (cui_semantic){0};
+}
+
+static void responsive_project_details(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 980,
+                                        .height = 800};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node nav = add(app, root, CUI_BRIDGE_COLUMN, "Navigation");
+    const cui_bridge_node button = add(app, nav, CUI_BRIDGE_BUTTON, "Projects");
+    assert(cui_bridge_set_text(app, button, "Projects") == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, root, CUI_BRIDGE_COLUMN, "Details");
+    const cui_bridge_responsive_pane_v1 panes[] = {{.pane = nav, .minimum = 156},
+                                                   {.pane = page, .minimum = 300, .grow = 1}};
+    const cui_bridge_container_layout_v1 inset = {.struct_size = sizeof inset,
+                                                  .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                  .padding_left = 12,
+                                                  .padding_right = 8};
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_responsive_panes_v1(app, root, panes, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_container_layout_v1(app, page, &inset) == CUI_BRIDGE_OK);
+    const cui_bridge_node list = add(app, page, CUI_BRIDGE_DESCRIPTION_LIST, "Metadata");
+    const cui_bridge_node region = add(app, list, CUI_BRIDGE_ITEM, "region");
+    const cui_bridge_node team = add(app, list, CUI_BRIDGE_ITEM, "team");
+    const char *summary = "Southwest region and nearby cities";
+    assert(cui_bridge_set_text(app, region, "Area") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, region, summary) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, team, "Team") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, team, "Core") == CUI_BRIDGE_OK);
+    const cui_bridge_node below = add(app, page, CUI_BRIDGE_BUTTON, "Save");
+    assert(cui_bridge_set_text(app, below, "Save") == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 20,
+        .line_height = 28,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, list, -1, 1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, list, -2, 0) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, list, -1, 0) == CUI_BRIDGE_OK);
+    step_width(app, 980);
+    const cui_bridge_rect wide = bounds(app, list);
+    const cui_semantic wide_value = description_label(app, summary);
+    assert(wide.width == 760 && wide_value.id && wide_value.bounds.w > 200);
+
+    step_width(app, 380);
+    const cui_bridge_rect narrow = bounds(app, list);
+    const cui_semantic narrow_value = description_label(app, summary);
+    const cui_semantic narrow_label = description_label(app, "Area");
+    assert(bounds(app, page).y > bounds(app, nav).y && narrow.width == 328);
+    assert(narrow_value.id == wide_value.id && narrow_label.id && narrow_label.bounds.w < 80);
+    assert(narrow_value.bounds.w > 60 && narrow_value.bounds.h > wide_value.bounds.h);
+    assert(narrow.height > wide.height && bounds(app, below).y >= narrow.y + narrow.height);
+
+    assert(cui_bridge_set_visual_size(app, list, 260, 0) == CUI_BRIDGE_OK);
+    assert(cui_get_redraw_schedule(app->ui).immediate);
+    step_width(app, 980);
+    assert(bounds(app, list).width == 260);
+    assert(description_label(app, summary).bounds.w > 40);
+    assert(cui_bridge_set_visual_size(app, list, 0, 0) == CUI_BRIDGE_OK);
+    step_width(app, 980);
+    assert(bounds(app, list).width == wide.width);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    responsive_project_details();
     workspace(true);
     workspace(false);
     capacity_and_empty_pane();

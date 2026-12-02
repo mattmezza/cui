@@ -3862,6 +3862,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * default. A definite zero inner width omits the component from that frame.
  * The selected grid policy can still expand a static Table to fit column
  * minima. DataTable keeps its authored column widths and scrolls its viewport.
+ * DescriptionList accepts a fixed width or 0/-1 to fill. Its height is
+ * intrinsic, so pass zero for height. Default labels narrow with the cells
+ * at a definite width. A definite zero width omits the list for the frame.
  * Form width -1 uses the current definite column's inner width, or its
  * 480-pixel default if unresolved. A definite zero width omits that frame.
  * Dock accepts -1 on either axis. A root Row or Column can resolve the

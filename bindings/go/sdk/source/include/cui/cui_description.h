@@ -42,7 +42,11 @@ bool cui_description_next_row(const cui_description_item *, size_t count, unsign
 /* CSS flex basis span/columns with equal free-space growth, weighted shrink. */
 float cui_description_fraction(const cui_description_row *, unsigned span, unsigned columns);
 /* Strings and callbacks are borrowed for this call; no persistent state needed.
- * Width 0 uses the available parent width. Custom callbacks own their semantics. */
+ * Width 0 or -1 uses the available parent width. With a definite width,
+ * default horizontal labels use at most 120 units and half their cell.
+ * Built-in labels and values use scoped typography and keep theme colors;
+ * a named design size chooses the font size. Custom callbacks own their
+ * text and semantics. */
 bool cui_description_list(cui_context *, cui_id, const cui_theme *, const cui_description_item *,
                           size_t count, cui_description_options);
 #ifdef __cplusplus

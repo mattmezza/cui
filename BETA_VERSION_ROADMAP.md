@@ -351,6 +351,11 @@ Retained rows grow with the scoped line height and cell padding. Headless
 tests cover preserved visible rows through type changes and keyed refresh,
 along with caller-owned immediate geometry.
 [DataTable typography](docs/TABLE.md#share-typography-with-a-datatable)
+DescriptionList wraps built-in labels and values with the pane's typography.
+A definite width caps the default label lane so values keep their room.
+Headless immediate and retained C verify resize, stable label identity and
+retained intrinsic height. The responsive workspace includes project details.
+[DescriptionList guide](docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

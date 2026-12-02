@@ -243,8 +243,9 @@ and components control their own slot roots.
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. A
 [gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
-in the main pane, and a [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
-shares the reading column's padded width when the navigation stacks.
+in the main pane. The [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
+and [DescriptionList](DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
+share the reading column's padded width when the navigation stacks.
 Build and run either layout from the repository root.
 
 ```sh

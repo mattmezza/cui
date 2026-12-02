@@ -25,19 +25,45 @@ ignores label width. Callbacks receive a theme copy with the appropriate text
 size and color; they own their semantics. Plain content exposes passive labels
 inside a group and adds no Tab stops.
 
+## Fit project details to a pane
+
 In retained C, create a `CUI_BRIDGE_DESCRIPTION_LIST` with Item children.
 Set each Item's label with `cui_bridge_set_text` and its value with
-`cui_bridge_set_detail_text`. Size the list with `cui_bridge_set_design_size`.
-[Runnable preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+`cui_bridge_set_detail_text`. Pass a positive width to fix the list's width,
+or pass `-1` or `0` to fill the parent. Height is intrinsic, so pass zero.
+
+```c
+cui_bridge_set_visual_size(app, details, -1, 0);
+cui_bridge_set_text(app, area_item, "Area");
+cui_bridge_set_detail_text(app, area_item, "Southwest region and nearby cities");
+```
+
+Use `options.width = -1` or leave it at zero in immediate C for the same
+parent-width behavior. When the width is definite, each default horizontal
+label takes at most half its cell, up to 120 logical pixels. Labels and
+values wrap at their current widths, and the next control moves with the row
+on the first resize frame. Built-in text that still exceeds its lane is
+clipped visually. Its full text stays in the accessible label. Custom label
+widths retain their authored sizes.
+An unresolved parent allocation keeps the 120-pixel label default.
+
+Set [text defaults](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
+on the surrounding Row or Column to share font family, size, weight, tracking
+and line height. Labels use seven-eighths of the value's font size and keep
+their theme color. A named design size chooses the base font size and the
+scope still sets the other text properties. Authored callbacks retain their
+own text rendering.
+
+The [runnable C workspace](RESPONSIVE_LAYOUT.md#size-a-nested-retained-container)
+shows scoped project details in a reading pane that changes width when the
+navigation moves above it. The [preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+shows named sizes.
 
 `tests/unit/test_description.c` covers grouping, oversized spans, separators,
 first-frame and resized fractions, all four themes/sizes/layouts/border modes,
 custom content, wrapped row height, percentage labels, and invalid IDs.
 
-Remaining parity limits: CUI currently clips the outer list to a rectangle;
-rounded clip masks and independent per-cell paint clipping are not implemented.
-Custom overflowing children can cross a cell boundary before reaching the outer
-clip. Rich Text values use host callbacks until the complete Text component is
-available. The source's inherited font weight and application-level typography
-are not yet represented by this API. No browser/native visual parity claim is
-made from these headless tests.
+The list and its built-in text use rectangular clips. Custom overflowing
+children can cross a cell boundary before reaching the outer list clip. Rich Text values use host callbacks until the complete Text component is
+available. The headless fixtures verify immediate and retained resize,
+typography, and passive semantic identity.

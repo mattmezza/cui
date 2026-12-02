@@ -164,6 +164,13 @@ int main(int argc, char **argv) {
     cui_bridge_node row = create(app, table, CUI_BRIDGE_ITEM, "workspace-row", NULL);
     (void)create(app, row, CUI_BRIDGE_ITEM, "workspace-name", "Workspace refresh");
     (void)create(app, row, CUI_BRIDGE_ITEM, "workspace-status", "In review");
+    cui_bridge_node details =
+        create(app, reading, CUI_BRIDGE_DESCRIPTION_LIST, "project-details", NULL);
+    check(cui_bridge_set_visual_size(app, details, -1, 0));
+    cui_bridge_node area = create(app, details, CUI_BRIDGE_ITEM, "area", "Area");
+    check(cui_bridge_set_detail_text(app, area, "Southwest region and nearby cities"));
+    cui_bridge_node owner = create(app, details, CUI_BRIDGE_ITEM, "owner", "Owner");
+    check(cui_bridge_set_detail_text(app, owner, "Workspace team"));
 
     if (font) {
         status = cui_bridge_run(app, update, &work);
@@ -175,19 +182,22 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_step(app, .016f));
     cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds, table_bounds;
+    cui_bridge_rect details_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
     check(cui_bridge_node_bounds(app, guide, &guide_bounds));
     check(cui_bridge_node_bounds(app, work.heading, &heading_bounds));
     check(cui_bridge_node_bounds(app, table, &table_bounds));
+    check(cui_bridge_node_bounds(app, details, &details_bounds));
     if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
         guide_bounds.width !=
             main_bounds.width - reading_inset.padding_left - reading_inset.padding_right ||
-        table_bounds.x != guide_bounds.x || table_bounds.width != guide_bounds.width)
+        table_bounds.x != guide_bounds.x || table_bounds.width != guide_bounds.width ||
+        details_bounds.x != guide_bounds.x || details_bounds.width != guide_bounds.width)
         return EXIT_FAILURE;
     const float x = action.x + action.width / 2, y = action.y + action.height / 2;
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));

@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_description.h"
 #include "../base/cui_design_metrics.h"
+#include "../core/cui_column_width_internal.h"
+#include "../core/cui_text_paint_internal.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 static cui_id cui_description_part(cui_id id, unsigned part) {
     return id ^ (UINT64_C(0x918c45e73f120a61) * (part + 1));
@@ -13,13 +16,14 @@ static void cui_description_spacer(cui_context *ui, cui_id id, float width, floa
 }
 static void cui_description_content(cui_context *ui, cui_id id, const cui_theme *theme,
                                     cui_str text, cui_description_render_fn render, void *user,
-                                    cui_box box, float px, float py, bool label) {
+                                    cui_box box, float px, float py, bool label,
+                                    cui_control_label_type type) {
     cui_begin_box(ui, id, box);
     cui_description_spacer(ui, cui_description_part(id, 0), 0, py + box.border_edges.top);
     cui_begin_box(ui, cui_description_part(id, 1), (cui_box){.width = -1, .row = true});
     cui_description_spacer(ui, cui_description_part(id, 2), px + box.border_edges.left, 0);
     cui_id body = cui_description_part(id, 3);
-    cui_begin_box(ui, body, (cui_box){.width = -1});
+    cui_begin_box(ui, body, (cui_box){.width = -1, .clip = !render});
     cui_theme content = *theme;
     if (label) {
         content.font_size *= .875f;
@@ -30,8 +34,9 @@ static void cui_description_content(cui_context *ui, cui_id id, const cui_theme 
     else {
         cui_interact(ui, body, CUI_ROLE_LABEL, text, false, false, 0);
         cui_set_tab_stop(ui, body, false);
-        cui_text_with_line_height(ui, text, content.font_size, content.text,
-                                  content.font_size * 1.618034f);
+        const cui_text_paint paint = {.kind = CUI_TEXT_PAINT_SOLID, .color = content.text};
+        (void)cui_core_text_paragraph_painted(ui, text, type.size, type.line_height, type.style,
+                                              true, CUI_TEXT_ALIGN_LEFT, paint, true);
     }
     cui_end_box(ui);
     cui_description_spacer(ui, cui_description_part(id, 4), px + box.border_edges.right, 0);
@@ -78,8 +83,22 @@ bool cui_description_list(cui_context *ui, cui_id id, const cui_theme *theme,
     }
     if (!bordered)
         px = py = 0;
+    float width = options.width;
+    const bool definite = width > 0 || cui_core_query_column_inner_width(ui, &width);
+    if (definite && width == 0)
+        return true;
+    const float inner = definite ? fmaxf(0, width - (bordered ? 2 : 0)) : 0;
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const float font =
+        !options.design_size && defaults.font_size > 0 ? defaults.font_size : theme->font_size;
+    const float label_font = font * .875f;
+    const cui_control_label_type value_type =
+        cui_control_label_typography(ui, defaults, font, font * 1.618034f, false);
+    const cui_control_label_type label_type =
+        cui_control_label_typography(ui, defaults, label_font, label_font * 1.618034f, false);
+
     cui_begin_box(ui, id,
-                  (cui_box){.width = options.width > 0 ? options.width : -1,
+                  (cui_box){.width = definite ? width : -1,
                             .padding = bordered ? 1 : 0,
                             .gap = bordered ? 0 : gap,
                             .border = theme->border,
@@ -105,9 +124,8 @@ bool cui_description_list(cui_context *ui, cui_id id, const cui_theme *theme,
                 const cui_description_item *item = &items[row.first + col];
                 float fraction = cui_description_fraction(&row, item->span, options.columns);
                 float default_label_width = 120;
-                if (options.width > 0 && !options.vertical && !options.custom_label_width)
-                    default_label_width =
-                        fminf(default_label_width, fmaxf(0, (options.width - 2) * fraction * .5f));
+                if (definite && !options.vertical && !options.custom_label_width)
+                    default_label_width = fminf(default_label_width, inner * fraction * .5f);
                 cui_begin_box(ui, item->id,
                               (cui_box){.width = fraction,
                                         .width_percent = true,
@@ -133,10 +151,11 @@ bool cui_description_list(cui_context *ui, cui_id id, const cui_theme *theme,
                     }
                 }
                 cui_description_content(ui, cui_description_part(item->id, 10), theme, item->label,
-                                        item->render_label, item->label_user, label, px, py, true);
+                                        item->render_label, item->label_user, label, px, py, true,
+                                        label_type);
                 cui_description_content(ui, cui_description_part(item->id, 11), theme, item->value,
                                         item->render_value, item->value_user,
-                                        (cui_box){.width = -1}, px, py, false);
+                                        (cui_box){.width = -1}, px, py, false, value_type);
                 cui_end_box(ui);
             }
         }

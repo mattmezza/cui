@@ -8031,22 +8031,23 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_RESIZABLE && node->kind != CUI_BRIDGE_TEXT_VIEW &&
         node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_CHART &&
         node->kind != CUI_BRIDGE_TABLE && node->kind != CUI_BRIDGE_DATA_TABLE &&
-        node->kind != CUI_BRIDGE_PLOT && node->kind != CUI_BRIDGE_COMMAND &&
-        node->kind != CUI_BRIDGE_VIRTUAL_LIST && node->kind != CUI_BRIDGE_SIDEBAR &&
-        node->kind != CUI_BRIDGE_QUESTIONNAIRE && node->kind != CUI_BRIDGE_DOCK &&
-        node->kind != CUI_BRIDGE_SETTINGS && node->kind != CUI_BRIDGE_COMBOBOX &&
-        !bridge_dock_toolbar_choice(node) && !pinned_popup && !table_command &&
-        !bridge_static_table_choice(app, node) && !layout)
+        node->kind != CUI_BRIDGE_DESCRIPTION_LIST && node->kind != CUI_BRIDGE_PLOT &&
+        node->kind != CUI_BRIDGE_COMMAND && node->kind != CUI_BRIDGE_VIRTUAL_LIST &&
+        node->kind != CUI_BRIDGE_SIDEBAR && node->kind != CUI_BRIDGE_QUESTIONNAIRE &&
+        node->kind != CUI_BRIDGE_DOCK && node->kind != CUI_BRIDGE_SETTINGS &&
+        node->kind != CUI_BRIDGE_COMBOBOX && !bridge_dock_toolbar_choice(node) && !pinned_popup &&
+        !table_command && !bridge_static_table_choice(app, node) && !layout)
         return CUI_BRIDGE_INVALID_STATE;
     bool fill_width =
         width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
                         node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
                         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
-                        node->dock || layout);
+                        node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
-        (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON && height != 0) ||
+        ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST) &&
+         height != 0) ||
         (node->kind == CUI_BRIDGE_CHART && (width > 512 || height > 512)))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (node->kind == CUI_BRIDGE_SKELETON && bridge_skeleton_node(app, handle.slot))
@@ -8061,7 +8062,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->in_passive_item_content || node->in_dock_toolbar || pinned_popup || table_command ||
          bridge_static_table_choice(app, node) || node->kind == CUI_BRIDGE_TABLE ||
          node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
-         node->kind == CUI_BRIDGE_INPUT_GROUP || bridge_table_cell_picker(app, node) ||
+         node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_INPUT_GROUP ||
+         bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node) || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
@@ -20804,6 +20806,14 @@ static void bridge_render_description_list(cui_bridge_app *app, cui_bridge_node_
             .id = item->id, .label = cui_string(item->text), .value = cui_string(item->detail)};
     }
     cui_description_options options = cui_description_options_default();
+    options.width = node->visual_width;
+    if (options.width <= 0) {
+        const float width = bridge_layout_parent_width(app, node);
+        if (width == 0)
+            return;
+        if (width > 0)
+            options.width = width;
+    }
     options.design_size = (cui_design_size)node->size;
     if (!cui_description_list(app->ui, node->id, &app->theme, items, count, options))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;

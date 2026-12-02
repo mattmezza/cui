@@ -593,7 +593,9 @@ Mono. Ordinary retained child Rows and Columns now accept fixed,
 fit and grow dimensions. The retained workspace demonstrates a fill-width
 TextView nested in a growing typography column. It wraps in the same
 frame at a definite width and keeps selection and focus across the
-stacking breakpoint.
+stacking breakpoint. An immediate growing TextView omits paint, input and
+semantics at a definite zero allocation, keeps its document and local
+selection, and rewraps on the reopening frame.
 An ordinary definite Row distributes its remaining width equally among growing
 panes, Labels, TextViews, Settings, Charts, Commands, Forms, InputGroups,
 Trees, DescriptionLists, Tables and DataTables beside fixed layout siblings and

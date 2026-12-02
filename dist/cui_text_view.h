@@ -304,6 +304,8 @@ bool cui_text_view_selection_update(cui_context *, cui_text_view_selection *,
  * the font face and theme-style size, line height and ordinary foreground.
  * Code uses the default monospace face. Letter spacing uses natural advances.
  * A growing view uses the current width of an unclipped, definite column.
+ * At zero inner width it succeeds without submission, keeps the document and
+ * selected range, and resumes layout when space returns.
  * Shared selection, touch handles and full CommonMark/HTML5 are separate. */
 bool cui_text_view(cui_context *, cui_id, const cui_theme *, cui_text_view_state *,
                    cui_text_view_options);
@@ -6985,6 +6987,20 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
         return false;
     if (o.custom_motion && !cui_text_view_set_motion(s, o.motion))
         return false;
+    float allocated;
+    const bool definite = o.width < 0 && cui_core_query_column_inner_width(ui, &allocated);
+    if (definite && allocated == 0) {
+        /* Omit this frame's UI and retire input against the old geometry.
+         * Keep the caller's document, selected range and scroll offsets. */
+        s->glyph_count = 0;
+        s->width = s->height = 0;
+        s->viewport.w = s->viewport.h = 0;
+        s->clamped = false;
+        s->selecting = s->dragged = s->multi_click_release = false;
+        s->secondary_link = 0;
+        s->scroll.dragging_x = s->scroll.dragging_y = false;
+        return true;
+    }
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     const cui_text_style face = defaults.style;
     cui_text_view_style style = o.custom_style ? o.style : cui_text_view_style_from_theme(theme);
@@ -7003,9 +7019,8 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
                                              .face = face,
                                              .code_family = code_family,
                                              .combine_clusters = !o.highlighter && !o.stream_fade};
-    const float allocated = o.width < 0 ? cui_core_definite_column_inner_width(ui) : 0;
     float width = o.width > 0         ? o.width
-                  : allocated > 0     ? allocated
+                  : definite          ? allocated
                   : s->viewport.w > 0 ? s->viewport.w
                                       : 320;
     float viewport = o.height > 0 ? o.height : s->viewport.h > 0 ? s->viewport.h : 240;

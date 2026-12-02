@@ -21,6 +21,13 @@ on the first frame and during resize. When the current width depends on
 unresolved sibling measurements, the view measures with retained bounds or a
 320-pixel first-frame estimate. A bounds change schedules follow-up measurement.
 
+For both fitted and scrollable views, a definite zero inner width omits the
+view for that frame. A zero allocation can pass through a percentage-width
+column. TextView clears its visible geometry and ends any standalone drag.
+It keeps the document, the local selected range and scroll offsets. Core drops
+focus on the omitted view and its links. Link and image callbacks resume when
+the view is visible again.
+
 ## Apply typography to a reading pane
 
 Set text defaults on a containing box. The family must be registered with the

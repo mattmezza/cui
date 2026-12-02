@@ -1578,6 +1578,8 @@ span selects between logical UTF-8 edges and paints each visual fragment.
 Paragraph-wide bidi across styled spans and browser tracking remain open.
 See `docs/TEXT_VIEW.md`.
 A definite containing column gives same-frame wrapping during resize. For
+immediate C, a definite zero inner width omits a growing view and keeps its
+document and local selected range for reopening. For
 retained C, pass width -1 and a viewport height to `cui_bridge_set_visual_size`.
 Use `cui_text_view_with_code_family_v1` or
 `cui_bridge_text_view_set_code_family_v1` for inline and block code in a

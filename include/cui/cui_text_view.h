@@ -303,6 +303,8 @@ bool cui_text_view_selection_update(cui_context *, cui_text_view_selection *,
  * the font face and theme-style size, line height and ordinary foreground.
  * Code uses the default monospace face. Letter spacing uses natural advances.
  * A growing view uses the current width of an unclipped, definite column.
+ * At zero inner width it succeeds without submission, keeps the document and
+ * selected range, and resumes layout when space returns.
  * Shared selection, touch handles and full CommonMark/HTML5 are separate. */
 bool cui_text_view(cui_context *, cui_id, const cui_theme *, cui_text_view_state *,
                    cui_text_view_options);

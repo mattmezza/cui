@@ -3906,6 +3906,100 @@ static void test_active_drag_during_reflow(bool scrollable) {
     cui_destroy(ui);
 }
 
+static bool collapsed_view_image(cui_str uri, cui_bitmap *bitmap, void *user) {
+    (void)uri;
+    (void)bitmap;
+    ++*(unsigned *)user;
+    return false;
+}
+
+static void test_definite_column_collapse(bool scrollable) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(
+               &f.state, text("one two three four five six seven\n\n[Site](https://x.test)\n\n"
+                              "![Example](example.png)")) == CUI_TEXT_VIEW_OK);
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_scrollbar_style scrollbar = {.visibility = CUI_SCROLLBAR_HIDDEN};
+    unsigned image_calls = 0;
+    cui_text_view_options o = cui_text_view_default();
+    o.scrollable = scrollable;
+    o.height = 200;
+    o.scrollbar_style = &scrollbar;
+    o.image = collapsed_view_image;
+    o.image_user = &image_calls;
+    link_observations links = {.ui = ui};
+    cui_id link = 0;
+    for (unsigned step = 0; step < 6; ++step) {
+        const bool collapsed = step == 0 || step == 3;
+        const float width = collapsed ? 0 : step == 4 ? 72 : 300;
+        assert(cui_begin_frame(ui, 400, 300, .016f));
+        cui_begin_box(ui, 75, (cui_box){.width = width + 16, .padding = 8});
+        /* Directly exhausted padding on first mount, then a percentage chain
+         * that inherits exactly zero during an existing selection. */
+        if (step != 0)
+            cui_begin_box(ui, 76, (cui_box){.width = 1, .width_percent = true});
+        assert(cui_text_view_with_link_events(ui, 77, &theme, &f.state, o,
+                                              (cui_text_view_link_handler){observe_link, &links}));
+        if (step != 0)
+            cui_end_box(ui);
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        if (collapsed) {
+            assert(!f.state.selecting && !f.state.dragged && f.state.glyph_count == 0 &&
+                   f.state.width == 0 && f.state.viewport.w == 0 && f.state.viewport.h == 0);
+            assert(draw.count == 0 && count == 0 && cui_focused(ui) == 0);
+            assert(f.state.anchor == (step == 0 ? 0u : 1u) &&
+                   f.state.cursor == (step == 0 ? 0u : 7u));
+            assert(image_calls == (step == 0 ? 0u : 2u) && links.count == 0);
+            if (step == 3) {
+                /* Core withdraws targeted accessibility actions for omitted UI.
+                 * The view itself did not consume the drag's pointer release. */
+                assert(cui_event_consumed(ui, 0) && cui_event_target(ui, 0) == 0);
+                assert(!cui_event_consumed(ui, 1));
+            }
+            continue;
+        }
+        assert(f.state.width == width && f.state.viewport.w == width);
+        if (step == 1) {
+            assert(f.glyphs[8].bounds.y == 0);
+            for (size_t i = 0; i < count; ++i)
+                if (nodes[i].role == CUI_ROLE_LINK)
+                    link = nodes[i].id;
+            assert(link);
+            const cui_rect glyph = f.glyphs[0].bounds;
+            const float x = f.state.viewport.x + glyph.x + 1;
+            const float y = f.state.viewport.y + glyph.y + 2;
+            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                                   .pointer_button = CUI_POINTER_PRIMARY,
+                                                   .x = x,
+                                                   .y = y}));
+        } else if (step == 2) {
+            assert(f.state.selecting && cui_text_view_select(&f.state, 1, 7));
+            cui_focus(ui, link);
+            assert(cui_focused(ui) == link);
+            assert(cui_queue_accessibility_action(ui, link, CUI_ACCESSIBILITY_ACTIVATE));
+            link_pointer(ui, cui_bounds(ui, link), CUI_EVENT_POINTER_UP, CUI_POINTER_PRIMARY);
+        } else if (step == 4) {
+            assert(f.glyphs[8].bounds.y > 0 && !f.state.selecting);
+            assert(f.state.anchor == 1 && f.state.cursor == 7);
+            assert(image_calls == 3 && links.count == 0);
+            for (size_t i = 0; i < count; ++i)
+                if (nodes[i].role == CUI_ROLE_LINK)
+                    link = nodes[i].id;
+            assert(cui_queue_accessibility_action(ui, link, CUI_ACCESSIBILITY_ACTIVATE));
+        } else
+            assert(links.count == 1 && image_calls == 4 && f.glyphs[8].bounds.y == 0);
+    }
+    cui_destroy(ui);
+}
+
 static void test_pointer_selection_during_table_mode_change(void) {
     static fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -4160,6 +4254,8 @@ int main(void) {
     test_pointer_selection_during_reflow();
     test_active_drag_during_reflow(false);
     test_active_drag_during_reflow(true);
+    test_definite_column_collapse(false);
+    test_definite_column_collapse(true);
     test_pointer_selection_during_table_mode_change();
     test_styled_multi_click();
     test_styled_grapheme_selection();

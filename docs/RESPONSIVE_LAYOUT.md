@@ -58,10 +58,12 @@ queries do not read a window, multiply by display density, or schedule work.
 
 A pane can use `.width_percent = true` with a fraction of its parent's inner
 width. When the chain of percentages leads to an explicit width or the
-viewport, [Textarea wrapping](TEXTAREA.md#resize-with-the-container) and
-[custom Command row heights](COMMAND.md) can update in the
-same frame. Keep horizontal gaps at zero along that chain and use padding
-inside panes to space their contents.
+viewport, [Textarea wrapping](TEXTAREA.md#resize-with-the-container),
+[TextView wrapping](TEXT_VIEW.md) and [custom Command row heights](COMMAND.md)
+can update in the same frame. Keep horizontal gaps at zero along that chain
+and use padding inside panes to space their contents. A growing TextView
+omits its visible content when its definite inner width reaches zero and
+keeps its document and selected range for reopening.
 
 For a pane that fills its column up to a maximum, use `.width = -1` and set
 `.max_width`. Textarea and Command can measure against that cap as soon as the

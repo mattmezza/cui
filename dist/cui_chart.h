@@ -199,7 +199,7 @@ typedef struct {
     bool hide_x_axis, show_y_axis, y_axis_inside, grid_solid;
     float value_axis_gutter; /* measured outside y-axis width; zero uses 32px */
     bool custom_horizontal_bar_gutters;
-    float bar_category_gutter, bar_value_end_gutter; /* measured logical pixels */
+    float bar_category_gutter, bar_value_end_gutter; /* raster pixels */
     bool custom_y_padding; /* line/area value scale; defaults source 10px top, 0 bottom */
     float y_padding_top, y_padding_bottom;
     const double *reference_values;
@@ -400,10 +400,14 @@ cui_plot_result cui_chart_render(cui_chart_state *, const cui_chart_options *);
 /* Styled one-second ease-out-quart appear using core frame time and reduced motion. */
 cui_plot_result cui_chart_render_animated(cui_context *, cui_chart_state *,
                                           const cui_chart_options *);
-/* Measure source's max(32px, widest visible tick + 4px) before render; copy
- * result to options.value_axis_gutter for consistent paint and hit geometry. */
+/* Measure source's max(32px, widest visible tick + 4px) before render.
+ * In a typography scope, convert logical widths to raster pixels and cap
+ * the gutter at half the raster width. Copy it to options.value_axis_gutter
+ * for consistent paint and hit geometry. */
 float cui_chart_measure_value_axis_gutter(cui_context *, const cui_chart_options *);
 /* Measure horizontal Bar category/value-end label gutters before rasterization.
+ * In a typography scope, convert logical widths to raster pixels and limit
+ * the combined gutters to three quarters of the raster width.
  * Copy the result to options and set custom_horizontal_bar_gutters. */
 cui_plot_result cui_chart_measure_horizontal_bar_gutters(cui_context *, const cui_chart_options *,
                                                          float *category, float *value_end);
@@ -455,7 +459,8 @@ cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *, float x, floa
  * Use validated options (the same geometry passed to render/hit_test). */
 cui_chart_hit cui_chart_update_hover(cui_chart_state *, const cui_chart_options *, float x,
                                      float y);
-/* Renders and draws the caller-owned bitmap, labels and a named image semantic. */
+/* Renders the bitmap, labels and a named image semantic. Cartesian captions
+ * and Bar value labels use the containing box's typography and chart colors. */
 bool cui_chart(cui_context *, cui_id, cui_chart_state *, const cui_chart_options *, cui_str name);
 /* Draw with opt-in category label fitting. Line, Area, Bar and Candlestick
  * omit labels that exceed or overlap along the logical category axis.
@@ -2484,6 +2489,88 @@ bool cui_chart_with_focus_internal(cui_context *, cui_id, cui_chart_state *,
                                    const cui_chart_focus_readout *, bool *tooltip_failed);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
+}
+
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_control_label_type;
+
+static inline float cui_control_label_line_extent(cui_context *ui, cui_control_label_type type) {
+    if (type.line_height > 0)
+        return type.line_height;
+    cui_font_metrics metrics;
+    return cui_measure_font_metrics(ui, type.size, type.style, &metrics)
+               ? metrics.line_height
+               : cui_measure_text_ex(ui, cui_string("Mg"), type.size, type.style).height;
+}
+
+static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
+                                                                  cui_text_defaults_v2 defaults,
+                                                                  float size, float line_height,
+                                                                  bool inherit_size) {
+    if (inherit_size && defaults.font_size > 0) {
+        if (size > 0)
+            line_height *= defaults.font_size / size;
+        size = defaults.font_size;
+    }
+    return (cui_control_label_type){.size = size,
+                                    .line_height = cui_text_default_line_height(
+                                        ui, defaults, size, defaults.style, line_height),
+                                    .style = defaults.style};
+}
+
+static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
+                                                                        float size) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, size, 0, true);
+}
+
+static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, float size,
+                                                cui_color tint, cui_control_label_type type) {
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, tint, type.line_height, type.style);
+    else
+        cui_text(ui, text, size, tint);
+}
+#endif
+
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -2680,6 +2767,22 @@ static size_t chart_point_slots(const cui_chart_options *o) {
                ? slots
                : (o->point_count ? o->point_count : o->count);
 }
+static cui_control_label_type chart_caption_typography(cui_context *ui) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, 10, 0, true);
+}
+static cui_size chart_caption_measure(cui_context *ui, cui_str label, cui_control_label_type type) {
+    cui_size size = cui_measure_text_ex(ui, label, type.size > 0 ? type.size : 10, type.style);
+    size.height = fmaxf(size.height, type.line_height);
+    return size;
+}
+static float chart_caption_raster_scale(const cui_chart_options *o, cui_control_label_type type) {
+    return type.size > 0 && o->logical_width > 0 && isfinite(o->logical_width)
+               ? o->width / o->logical_width
+               : 1;
+}
 float cui_chart_measure_value_axis_gutter(cui_context *ui, const cui_chart_options *o) {
     if (!ui || !o || !o->show_y_axis || o->y_axis_inside || !o->data || !o->count ||
         (o->kind == CUI_CHART_BAR &&
@@ -2703,6 +2806,8 @@ float cui_chart_measure_value_axis_gutter(cui_context *ui, const cui_chart_optio
                                       (o->custom_y_padding ? o->y_padding_bottom : 0)
                                 : 0;
     cui_plot_scale scale = {CUI_PLOT_LINEAR, lo, hi, bottom, top, true};
+    const cui_control_label_type type = chart_caption_typography(ui);
+    const float raster_scale = chart_caption_raster_scale(o, type);
     for (unsigned i = 0; i < visible; i++) {
         unsigned tick = i;
         double value = 0;
@@ -2717,11 +2822,12 @@ float cui_chart_measure_value_axis_gutter(cui_context *ui, const cui_chart_optio
         char buffer[48];
         cui_str label =
             cui_chart_tick_number(buffer, sizeof buffer, value, o->y_tick_format, o->format_user);
-        cui_size measured = cui_measure_text(ui, label, 10);
+        cui_size measured = chart_caption_measure(ui, label, type);
         if (isfinite(measured.width))
-            gutter = fmaxf(gutter, measured.width + 4);
+            gutter = fmaxf(gutter, (measured.width + 4) * raster_scale);
     }
-    return gutter;
+    /* Keep a usable data viewport when a large label cannot fit. */
+    return type.size > 0 ? fminf(gutter, o->width * .5f) : gutter;
 }
 cui_plot_result cui_chart_measure_horizontal_bar_gutters(cui_context *ui,
                                                          const cui_chart_options *o,
@@ -2730,13 +2836,14 @@ cui_plot_result cui_chart_measure_horizontal_bar_gutters(cui_context *ui,
         (o->bar_alignment != CUI_CHART_BAR_LEFT && o->bar_alignment != CUI_CHART_BAR_RIGHT) ||
         !o->data || !o->count || o->count > 4096 || !o->width || !o->height)
         return CUI_PLOT_INVALID;
+    const cui_control_label_type type = chart_caption_typography(ui);
     float measured_category = 0, measured_end = o->show_bar_values ? 0 : 8;
     for (size_t i = 0; i < o->count; i++) {
         cui_str label = o->data[i].label;
         if ((label.length && !label.data) || !isfinite(o->data[i].value))
             return CUI_PLOT_INVALID;
         if (!o->hide_x_axis) {
-            cui_size size = cui_measure_text(ui, label, 10);
+            cui_size size = chart_caption_measure(ui, label, type);
             if (!isfinite(size.width) || size.width < 0)
                 return CUI_PLOT_INVALID;
             measured_category = fmaxf(measured_category, size.width);
@@ -2745,7 +2852,7 @@ cui_plot_result cui_chart_measure_horizontal_bar_gutters(cui_context *ui,
             char buffer[48];
             cui_str value = cui_chart_number(buffer, sizeof buffer, o->data[i].value,
                                              o->bar_label_format, o->format_user);
-            cui_size size = cui_measure_text(ui, value, 10);
+            cui_size size = chart_caption_measure(ui, value, type);
             if (!isfinite(size.width) || size.width < 0)
                 return CUI_PLOT_INVALID;
             measured_end = fmaxf(measured_end, size.width);
@@ -2755,6 +2862,17 @@ cui_plot_result cui_chart_measure_horizontal_bar_gutters(cui_context *ui,
         measured_category += 4;
     if (o->show_bar_values)
         measured_end += 4;
+    const float scale = chart_caption_raster_scale(o, type);
+    measured_category *= scale;
+    measured_end *= scale;
+    if (type.size > 0 && isfinite(measured_category + measured_end)) {
+        const float total = measured_category + measured_end;
+        if (total > o->width * .75f) {
+            const float fit = o->width * .75f / total;
+            measured_category *= fit;
+            measured_end *= fit;
+        }
+    }
     if (!isfinite(measured_category) || !isfinite(measured_end) ||
         measured_category + measured_end >= o->width)
         return CUI_PLOT_EMPTY;
@@ -4353,8 +4471,29 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
     *p->state = next;
     return true;
 }
+static bool chart_caption_inside(cui_rect box, float width, float height) {
+    const float epsilon = .001f;
+    return box.x >= -epsilon && box.y >= -epsilon && box.x + box.w <= width + epsilon &&
+           box.y + box.h <= height + epsilon;
+}
+static void chart_paint_caption(cui_context *ui, cui_id id, cui_str text, cui_color color,
+                                cui_rect box, cui_control_label_type type) {
+    cui_begin_absolute_box(ui, id,
+                           (cui_box){.width = box.w,
+                                     .height = box.h,
+                                     .fixed_width = true,
+                                     .fixed_height = true,
+                                     .align_y = type.size > 0 ? CUI_ALIGN_CENTER : CUI_ALIGN_START},
+                           box);
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, color, 0, type.style);
+    else
+        cui_text(ui, text, 10, color);
+    cui_end_box(ui);
+}
 static bool chart_category_label_rect(cui_context *ui, const cui_chart_options *o, size_t slots,
-                                      size_t i, float w, float h, cui_rect *out) {
+                                      size_t i, float w, float h, cui_rect *out,
+                                      cui_control_label_type type) {
     cui_str label = o->data[i].label;
     if (!label.length || !label.data)
         return false;
@@ -4371,9 +4510,11 @@ static bool chart_category_label_rect(cui_context *ui, const cui_chart_options *
     float y = point_chart && o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT
                   ? (o->height - chart_point_gutter(o) + 6) * h / o->height
                   : h - 14;
-    cui_size measured = cui_measure_text(ui, label, 10);
+    cui_size measured = chart_caption_measure(ui, label, type);
     float box_width = fmaxf(1, measured.width);
     float box_height = fmaxf(12, measured.height);
+    if (type.size > 0)
+        y = fminf(y, h - box_height - 2);
     float box_x = x - box_width / 2;
     if (point_chart && slots > 1) {
         if (i == 0)
@@ -4424,12 +4565,14 @@ static bool chart_category_label_rect(cui_context *ui, const cui_chart_options *
                                      ? bottom - (bottom - top) * fraction
                                      : top + (bottom - top) * fraction;
                 bool below = (o->data[i].value < 0) == (o->bar_alignment == CUI_CHART_BAR_TOP);
-                y = baseline + (below ? 2 : -12);
+                y = baseline + (below ? 2 : -(type.size > 0 ? box_height : 12));
+                if (type.size > 0 && below)
+                    y = fminf(y, h - box_height);
             }
         }
     }
     *out = (cui_rect){box_x, y, box_width, box_height};
-    return true;
+    return type.size == 0 || chart_caption_inside(*out, w, h);
 }
 
 static bool chart_category_interval(cui_rect box, bool vertical, float extent, float *start,
@@ -4440,7 +4583,7 @@ static bool chart_category_interval(cui_rect box, bool vertical, float extent, f
 }
 
 static void chart_category_labels(cui_context *ui, cui_id id, const cui_chart_options *o, float w,
-                                  float h, bool fit) {
+                                  float h, bool fit, cui_control_label_type type) {
     if (o->hide_axes || o->hide_x_axis || w < 60 || h < 40 || o->kind == CUI_CHART_PIE ||
         o->kind == CUI_CHART_RADAR || o->kind == CUI_CHART_SANKEY || !o->count)
         return;
@@ -4456,7 +4599,7 @@ static void chart_category_labels(cui_context *ui, cui_id id, const cui_chart_op
     const size_t last = o->count - 1;
     cui_rect last_box;
     bool have_last_box =
-        fit && last && chart_category_label_rect(ui, o, slots, last, w, h, &last_box);
+        fit && last && chart_category_label_rect(ui, o, slots, last, w, h, &last_box, type);
     bool reserve_last = have_last_box &&
                         chart_category_interval(last_box, vertical, extent, &last_start, &last_end);
     for (size_t i = 0; i < o->count; i++) {
@@ -4465,7 +4608,7 @@ static void chart_category_labels(cui_context *ui, cui_id id, const cui_chart_op
         cui_rect box;
         if (i == last && have_last_box)
             box = last_box;
-        else if (!chart_category_label_rect(ui, o, slots, i, w, h, &box))
+        else if (!chart_category_label_rect(ui, o, slots, i, w, h, &box, type))
             continue;
         if (fit) {
             float start, end;
@@ -4480,12 +4623,8 @@ static void chart_category_labels(cui_context *ui, cui_id id, const cui_chart_op
             }
             previous = end;
         }
-        cui_begin_absolute_box(
-            ui, id ^ (UINT64_C(0x5db92a387c4e1100) + i),
-            (cui_box){.width = box.w, .height = box.h, .fixed_width = true, .fixed_height = true},
-            box);
-        cui_text(ui, o->data[i].label, 10, o->foreground);
-        cui_end_box(ui);
+        chart_paint_caption(ui, id ^ (UINT64_C(0x5db92a387c4e1100) + i), o->data[i].label,
+                            o->foreground, box, type);
     }
 }
 
@@ -4497,17 +4636,15 @@ typedef struct {
 } chart_value_caption;
 
 static void chart_draw_value_caption(cui_context *ui, cui_id id, const cui_chart_options *o,
-                                     const chart_value_caption *caption) {
-    const cui_rect box = caption->box;
-    cui_begin_absolute_box(
-        ui, id ^ (UINT64_C(0x9120416c66313b00) + caption->tick),
-        (cui_box){.width = box.w, .height = box.h, .fixed_width = true, .fixed_height = true}, box);
-    cui_text(ui, (cui_str){caption->text, caption->length}, 10, o->foreground);
-    cui_end_box(ui);
+                                     const chart_value_caption *caption,
+                                     cui_control_label_type type) {
+    chart_paint_caption(ui, id ^ (UINT64_C(0x9120416c66313b00) + caption->tick),
+                        (cui_str){caption->text, caption->length}, o->foreground, caption->box,
+                        type);
 }
 
 static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_options *o, float w,
-                               float h, bool fit) {
+                               float h, bool fit, cui_control_label_type type) {
     if (o->hide_axes || !o->show_y_axis || o->kind == CUI_CHART_PIE || o->kind == CUI_CHART_RADAR ||
         o->kind == CUI_CHART_SANKEY || w < 60 || h < 40 || o->width < 60 || o->height < 40)
         return;
@@ -4560,13 +4697,17 @@ static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_optio
                                               o->y_tick_format, o->format_user);
         float y = (float)(pixel_y * h / o->height);
         float gutter = o->value_axis_gutter > 0 ? o->value_axis_gutter : 32;
-        cui_size measured = cui_measure_text(ui, label, 10);
+        cui_size measured = chart_caption_measure(ui, label, type);
         float label_width = fmaxf(1, measured.width);
+        const float label_height = fmaxf(12, measured.height);
+        const float position_height = type.size > 0 ? label_height : 10;
         float x = o->y_axis_inside ? 2 : gutter * w / o->width - 4 - label_width;
-        float label_y = o->y_axis_inside ? (y < 12 ? y + 2 : y - 12) : y - 5;
+        const float inside_height = type.size > 0 ? label_height : 12;
+        float label_y = o->y_axis_inside ? (y < inside_height ? y + 2 : y - inside_height)
+                                         : y - position_height / 2;
         if (point_chart && !o->y_axis_inside)
-            label_y =
-                fmaxf(0, fminf(label_y, (o->height - chart_point_gutter(o)) * h / o->height - 10));
+            label_y = fmaxf(0, fminf(label_y, (o->height - chart_point_gutter(o)) * h / o->height -
+                                                  position_height));
         if (horizontal_bar) {
             float bar_left, bar_right;
             cui_chart_horizontal_bar_extent(o, &bar_left, &bar_right);
@@ -4576,28 +4717,33 @@ static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_optio
             x = (o->bar_alignment == CUI_CHART_BAR_LEFT ? left + (right - left) * fraction
                                                         : right - (right - left) * fraction) -
                 label_width / 2;
-            label_y = o->y_axis_inside ? h - 12 : h - 26;
+            label_y = o->y_axis_inside ? h - inside_height : h - 26;
+            if (type.size > 0)
+                label_y = fminf(label_y, h - label_height - 2);
         }
         caption.length = label.length;
-        caption.box = (cui_rect){x, label_y, label_width, 12};
+        caption.box = (cui_rect){x, label_y, label_width, type.size > 0 ? label_height : 12};
         if (!fit) {
-            chart_draw_value_caption(ui, id, o, &caption);
+            if (type.size == 0 || chart_caption_inside(caption.box, w, h))
+                chart_draw_value_caption(ui, id, o, &caption, type);
             continue;
         }
         if (!label.length)
             continue;
-        caption.box.h = fmaxf(12, measured.height);
+        caption.box.h = label_height;
         float span = horizontal_bar ? caption.box.w : caption.box.h;
         if (span > extent)
             continue;
         float *origin = horizontal_bar ? &caption.box.x : &caption.box.y;
         *origin = fmaxf(0, fminf(*origin, extent - span));
+        if (type.size > 0 && !chart_caption_inside(caption.box, w, h))
+            continue;
         float start = reversed ? extent - (*origin + span) : *origin;
         if (start < painted_end + gap)
             continue;
         if (has_pending) {
             if (start >= pending_end + gap) {
-                chart_draw_value_caption(ui, id, o, &pending);
+                chart_draw_value_caption(ui, id, o, &pending, type);
                 painted_end = pending_end;
                 painted = true;
             } else if (tick + 1 != count || !painted) {
@@ -4609,7 +4755,7 @@ static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_optio
         has_pending = true;
     }
     if (has_pending)
-        chart_draw_value_caption(ui, id, o, &pending);
+        chart_draw_value_caption(ui, id, o, &pending, type);
 }
 
 bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *state,
@@ -4973,8 +5119,11 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
             cui_chart_hover_dot(ui, id ^ (UINT64_C(0x46a5c19a4f310000) + series), dot_x, dot_y, dot,
                                 o->background, state->tooltip_focus);
         }
-    chart_category_labels(ui, id, o, w, h, (axis_fit_flags & CUI_CHART_FIT_CATEGORY_V1) != 0);
-    chart_value_labels(ui, id, o, w, h, (axis_fit_flags & CUI_CHART_FIT_VALUE_V1) != 0);
+    const cui_control_label_type caption_type = chart_caption_typography(ui);
+    chart_category_labels(ui, id, o, w, h, (axis_fit_flags & CUI_CHART_FIT_CATEGORY_V1) != 0,
+                          caption_type);
+    chart_value_labels(ui, id, o, w, h, (axis_fit_flags & CUI_CHART_FIT_VALUE_V1) != 0,
+                       caption_type);
     if (o->kind == CUI_CHART_RADAR && w >= 50 && h >= 50) {
         double cx = w / 2.0, cy = h / 2.0;
         double radius =
@@ -5101,7 +5250,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                                              o->bar_label_format, o->format_user);
             if (!label.length)
                 continue;
-            cui_size measured = cui_measure_text(ui, label, 10);
+            cui_size measured = chart_caption_measure(ui, label, caption_type);
             float label_width = fmaxf(1, measured.width);
             float label_height = fmaxf(12, measured.height);
             float x, y;
@@ -5119,17 +5268,14 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                 if (above)
                     y -= label_height;
             }
-            cui_begin_absolute_box(ui, id ^ (UINT64_C(0x81ce703914b50000) + i),
-                                   (cui_box){.width = label_width,
-                                             .height = label_height,
-                                             .fixed_width = true,
-                                             .fixed_height = true},
-                                   (cui_rect){x, y, label_width, label_height});
+            const cui_rect box = {x, y, label_width, label_height};
+            if (caption_type.size > 0 && !chart_caption_inside(box, w, h))
+                continue;
             cui_color color = o->bar_label_color_fn
                                   ? o->bar_label_color_fn(&o->data[i], i, o->bar_label_color_user)
                                   : (o->bar_label_color.a ? o->bar_label_color : o->foreground);
-            cui_text(ui, label, 10, color);
-            cui_end_box(ui);
+            chart_paint_caption(ui, id ^ (UINT64_C(0x81ce703914b50000) + i), label, color, box,
+                                caption_type);
         }
     }
     if (o->kind == CUI_CHART_PIE && o->pie_show_labels && o->count <= 256) {

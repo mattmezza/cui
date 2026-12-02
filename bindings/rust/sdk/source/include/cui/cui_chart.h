@@ -198,7 +198,7 @@ typedef struct {
     bool hide_x_axis, show_y_axis, y_axis_inside, grid_solid;
     float value_axis_gutter; /* measured outside y-axis width; zero uses 32px */
     bool custom_horizontal_bar_gutters;
-    float bar_category_gutter, bar_value_end_gutter; /* measured logical pixels */
+    float bar_category_gutter, bar_value_end_gutter; /* raster pixels */
     bool custom_y_padding; /* line/area value scale; defaults source 10px top, 0 bottom */
     float y_padding_top, y_padding_bottom;
     const double *reference_values;
@@ -399,10 +399,14 @@ cui_plot_result cui_chart_render(cui_chart_state *, const cui_chart_options *);
 /* Styled one-second ease-out-quart appear using core frame time and reduced motion. */
 cui_plot_result cui_chart_render_animated(cui_context *, cui_chart_state *,
                                           const cui_chart_options *);
-/* Measure source's max(32px, widest visible tick + 4px) before render; copy
- * result to options.value_axis_gutter for consistent paint and hit geometry. */
+/* Measure source's max(32px, widest visible tick + 4px) before render.
+ * In a typography scope, convert logical widths to raster pixels and cap
+ * the gutter at half the raster width. Copy it to options.value_axis_gutter
+ * for consistent paint and hit geometry. */
 float cui_chart_measure_value_axis_gutter(cui_context *, const cui_chart_options *);
 /* Measure horizontal Bar category/value-end label gutters before rasterization.
+ * In a typography scope, convert logical widths to raster pixels and limit
+ * the combined gutters to three quarters of the raster width.
  * Copy the result to options and set custom_horizontal_bar_gutters. */
 cui_plot_result cui_chart_measure_horizontal_bar_gutters(cui_context *, const cui_chart_options *,
                                                          float *category, float *value_end);
@@ -454,7 +458,8 @@ cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *, float x, floa
  * Use validated options (the same geometry passed to render/hit_test). */
 cui_chart_hit cui_chart_update_hover(cui_chart_state *, const cui_chart_options *, float x,
                                      float y);
-/* Renders and draws the caller-owned bitmap, labels and a named image semantic. */
+/* Renders the bitmap, labels and a named image semantic. Cartesian captions
+ * and Bar value labels use the containing box's typography and chart colors. */
 bool cui_chart(cui_context *, cui_id, cui_chart_state *, const cui_chart_options *, cui_str name);
 /* Draw with opt-in category label fitting. Line, Area, Bar and Candlestick
  * omit labels that exceed or overlap along the logical category axis.

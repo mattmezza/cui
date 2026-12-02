@@ -178,6 +178,52 @@ width. Tick values, grid guides, formatter call order and hit testing keep their
 existing behavior. Outside value axes still reserve the same gutter width.
 The flag is optional, and the five language builders keep their scalar Chart API.
 
+### Share typography with Chart captions
+
+Set text defaults on the box that contains the chart. Category captions,
+value-axis labels and Bar value-end labels share its font family, weight,
+size, and line height. Italic, monospace and supported tracking also apply.
+Existing chart colors and Bar label color callbacks still control the ink.
+
+```c
+#include <cui/cui_bridge_chart.h>
+
+bool draw_report_chart(cui_context *ui, cui_id scope, cui_id chart_id,
+                       cui_chart_state *state, const cui_chart_options *options) {
+    cui_begin_box(ui, scope, (cui_box){0});
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_MONOSPACE | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.monospace = true}, .font_size = 14, .line_height = 18,
+    });
+    bool ok = cui_chart_with_axis_fit_v1(ui, chart_id, state, options,
+        cui_string("Activity"), CUI_CHART_FIT_CATEGORY_V1 | CUI_CHART_FIT_VALUE_V1);
+    cui_end_box(ui);
+    return ok;
+}
+
+cui_bridge_status style_report_chart(cui_bridge_app *app, cui_bridge_node pane) {
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type, .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_MONOSPACE | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .monospace = true, .font_size = 14, .line_height = 18,
+    };
+    return cui_bridge_set_text_defaults_v2(app, pane, &type);
+}
+```
+
+Pass the containing Row or Column to the retained helper. If you also call
+`cui_chart_render_animated` or a gutter measurement helper in immediate C,
+call it under the same typography scope. For a scaled bitmap, automatic
+gutter measurement translates logical label widths into raster pixels.
+A measured outside value-axis gutter uses at most half the raster width.
+Measured Horizontal Bar side gutters can use up to three quarters combined.
+Explicit gutters keep their configured sizes. Captions that exceed the
+chart bounds are omitted. Vertical plot margins retain the existing chart
+layout. Use the gallery's **Larger axis labels** checkbox to see scoped type
+on a scaled bitmap.
+
 ## Compose an interactive series legend
 
 Use a Checkbox per series on a Line, Area or Radar Chart. The Checkbox owns

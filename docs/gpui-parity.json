@@ -12192,6 +12192,17 @@
           "scope": "Opt-in immediate and retained C fit measured value captions along the logical axis. Immediate Candlestick also supports value captions. Native tests verify resize, both horizontal Bar directions, formatter behavior and unchanged chart pixels. The WASM gallery exercises dense Line, Area and Bar value axes. Tick values and grid guides are independent of caption fitting."
         },
         {
+          "name": "scoped typography for Cartesian captions and Bar value labels",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_chart.c",
+            "tests/unit/test_bridge_chart_model.c",
+            "tests/web/test_chart_appearance_gallery.py",
+            "docs/CHART.md"
+          ],
+          "scope": "Immediate and retained C use the box font for Cartesian captions and preserve chart colors. Axis fitting measures the scoped labels. Automatic side gutters account for raster scaling and keep data visible in narrow charts. Retained pointer activation uses the previously displayed gutter. Chromium verifies the scoped labels through resize at 2× density. Automatic vertical gutter growth and other chart text roles remain open."
+        },
+        {
           "name": "complete source chart layout, motion, tooltip and accessibility parity",
           "status": "not_started",
           "evidence": []

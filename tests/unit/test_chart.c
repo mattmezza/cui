@@ -721,10 +721,118 @@ static void test_series_hit(void) {
     assert(hit.datum_index == 1 && hit.series_index == 1 && hit.value == 150);
 }
 
+#ifndef CUI_CHART_BASE_ONLY
+static cui_size measure_chart_caption(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    return (cui_size){text.length * size * (style.family == 7 ? .75f : .5f), size + 2};
+}
+
+static size_t format_axis_caption(double value, char *buffer, size_t capacity, void *user) {
+    (void)value;
+    (void)user;
+    assert(capacity >= 5);
+    memcpy(buffer, "Tick", 5);
+    return 4;
+}
+
+static void test_scoped_chart_axes(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_chart_caption});
+    assert(ui);
+    static unsigned char pixels[640 * 300 * 4];
+    cui_chart_state chart = {.pixels = pixels, .byte_capacity = sizeof pixels};
+    const cui_chart_datum data[] = {{.label = {"Start", 5}, .value = 10},
+                                    {.label = {"Milestone", 9}, .value = 24},
+                                    {.label = {"End", 3}, .value = 40}};
+    cui_chart_options o = {.kind = CUI_CHART_LINE,
+                           .layout_mode = CUI_CHART_LAYOUT_SOURCE_POINT,
+                           .data = data,
+                           .count = sizeof data / sizeof *data,
+                           .height = 300,
+                           .logical_height = 150,
+                           .disable_appear = true,
+                           .hide_legend = true,
+                           .show_y_axis = true,
+                           .y_tick_format = format_axis_caption};
+    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                                 CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+                                       .font_size = 14,
+                                       .line_height = 20};
+    for (unsigned i = 0; i < 2; ++i) {
+        o.width = i ? 320 : 640;
+        o.logical_width = o.width / 2.0f;
+        assert(cui_begin_frame(ui, 660, 350, .016f));
+        cui_begin_box(ui, 40, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, type));
+        assert(cui_chart_measure_value_axis_gutter(ui, &o) == 92);
+        assert(cui_chart_with_axis_fit_v1(ui, 41, &chart, &o, cui_string("Activity"),
+                                          CUI_CHART_FIT_CATEGORY_V1 | CUI_CHART_FIT_VALUE_V1));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        unsigned categories = 0, values = 0;
+        for (size_t j = 0; j < draw.count; ++j) {
+            const cui_draw_command *cmd = &draw.commands[j];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert(cmd->font_size == 14 && cmd->text_style.family == 7 &&
+                   cmd->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+            const cui_rect r = cmd->bounds;
+            assert(r.x >= chart.bounds.x && r.x + r.w <= chart.bounds.x + chart.bounds.w &&
+                   r.y >= chart.bounds.y && r.y + r.h <= chart.bounds.y + chart.bounds.h);
+            if (cmd->text.length == 4 && !memcmp(cmd->text.data, "Tick", 4)) {
+                assert(r.x + r.w == chart.bounds.x + 42 && r.w == 42);
+                ++values;
+            } else
+                ++categories;
+        }
+        assert(categories == (i ? 2u : 3u) && values > 1);
+    }
+    o.kind = CUI_CHART_BAR;
+    o.layout_mode = CUI_CHART_LAYOUT_LEGACY;
+    o.bar_alignment = CUI_CHART_BAR_LEFT;
+    o.show_y_axis = false;
+    o.show_bar_values = true;
+    o.bar_label_format = format_axis_caption;
+    const unsigned widths[] = {640, 180};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        o.width = widths[i];
+        o.logical_width = o.width / 2.0f;
+        assert(cui_begin_frame(ui, 660, 350, .016f));
+        cui_begin_box(ui, 40, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, type));
+        float category, end;
+        assert(cui_chart_measure_horizontal_bar_gutters(ui, &o, &category, &end) == CUI_PLOT_OK);
+        if (i == 0)
+            assert(category == 197 && end == 92);
+        else
+            assert(fabsf(category + end - 135) < .001f);
+        assert(cui_chart_with_category_fit_v1(ui, 41, &chart, &o, cui_string("Horizontal bar")));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        unsigned labels = 0;
+        for (size_t j = 0; j < draw.count; ++j) {
+            const cui_draw_command *cmd = &draw.commands[j];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert(cmd->font_size == 14 && cmd->text_style.family == 7);
+            assert(cmd->bounds.x >= chart.bounds.x &&
+                   cmd->bounds.x + cmd->bounds.w <= chart.bounds.x + chart.bounds.w);
+            ++labels;
+        }
+        assert(i ? labels < 6 : labels == 6);
+    }
+    cui_destroy(ui);
+}
+#endif
+
 int main(void) {
     test_series_hit();
 #ifndef CUI_CHART_BASE_ONLY
     test_appearance_hover_gate();
+    test_scoped_chart_axes();
 #endif
     test_reusable_chart_hover();
     test_visible_series_projection();

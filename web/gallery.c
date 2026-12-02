@@ -521,7 +521,7 @@ static bool gallery_text_view_load(void);
 static unsigned char chart_pixels[1600 * 800 * 4];
 static cui_chart_state chart_state;
 static int chart_kind, chart_curve, chart_dots, chart_labels, chart_animate, chart_value_axis;
-static bool chart_custom_rows, chart_series_legend;
+static bool chart_custom_rows, chart_series_legend, chart_large_axis;
 static uint32_t chart_hidden_series;
 static int chart_tooltip_appearance;
 static unsigned chart_tooltip_calls;
@@ -771,7 +771,7 @@ const char *gallery_speech_text(void) {
     return cui_speech_transcript(&speech_state).data;
 }
 void gallery_chart_options(int kind, int curve, int dots, int labels, int animate, int value_axis,
-                           int series_legend) {
+                           int series_legend, int large_axis) {
     if (kind < CUI_CHART_LINE || kind > CUI_CHART_SANKEY)
         kind = CUI_CHART_LINE;
     bool legend = series_legend &&
@@ -789,6 +789,9 @@ void gallery_chart_options(int kind, int curve, int dots, int labels, int animat
     chart_animate = animate;
     chart_value_axis = value_axis;
     chart_series_legend = legend;
+    const bool larger = large_axis != 0;
+    redraw |= chart_large_axis != larger;
+    chart_large_axis = larger;
     if (!legend)
         chart_hidden_series = 0;
 }
@@ -6089,10 +6092,24 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             options.data_revision = options.appear_key = chart_revision;
             name = view.primary_name;
         }
+        const bool scoped_axis = chart_large_axis && (point_chart || chart_kind == CUI_CHART_BAR ||
+                                                      chart_kind == CUI_CHART_CANDLESTICK);
+        if (scoped_axis) {
+            cui_begin_box(ui, 0, (cui_box){0});
+            (void)cui_set_text_defaults_v2(
+                ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_MONOSPACE |
+                                                     CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                     CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                           .style = {.monospace = true},
+                                           .font_size = 14,
+                                           .line_height = 18});
+        }
         chart_result = cui_chart_render_animated(ui, &chart_state, &options);
         if (chart_result == CUI_PLOT_OK)
             (void)cui_chart_with_axis_fit_v1(ui, chart_id, &chart_state, &options, name,
                                              CUI_CHART_FIT_CATEGORY_V1 | CUI_CHART_FIT_VALUE_V1);
+        if (scoped_axis)
+            cui_end_box(ui);
         break;
     }
     case 78: {

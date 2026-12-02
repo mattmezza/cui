@@ -14,6 +14,7 @@ from test_touch_components import Audit
 COMMANDS = """()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.from(
  {length:e.gallery_count()},(_,i)=>({type:e.gallery_command(i,0),
  rect:[1,2,3,4].map(j=>e.gallery_command(i,j)),alpha:e.gallery_command(i,8),
+ size:e.gallery_command(i,11),mono:!!e.gallery_command(i,24),
  text:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
  e.gallery_command_length(i)))}));}"""
 
@@ -189,6 +190,43 @@ def verify_value_axis_fit(browser, url):
         page.close()
 
 
+def verify_axis_typography(browser, url):
+    page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
+    try:
+        page.goto(url + '/#Chart')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
+        wait_for_chart_change(page, page.get_by_role('checkbox', name='Value axis').check)
+        page.get_by_role('checkbox', name='Larger axis labels').check()
+        page.wait_for_function('(' + COMMANDS + ')().some(c=>c.text==="Jan"&&c.size===14&&c.mono)')
+
+        def captions():
+            commands = page.evaluate(COMMANDS)
+            x, y, width, height = next(cmd['rect'] for cmd in commands if cmd['type'] == 5)
+            categories, values = [], []
+            for cmd in commands:
+                if cmd['type'] != 2 or not cmd['alpha']:
+                    continue
+                text = cmd['text']
+                if text in {'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'}:
+                    categories.append(cmd)
+                elif re.fullmatch(r'-?\d+(?:\.\d+)?', text):
+                    values.append(cmd)
+            assert len(categories) >= 2 and len(values) >= 2, (categories, values)
+            for cmd in categories + values:
+                cx, cy, w, h = cmd['rect']
+                assert cmd['size'] == 14 and cmd['mono'], cmd
+                assert x - .1 <= cx and cx + w <= x + width + .1, cmd
+                assert y - .1 <= cy and cy + h <= y + height + .1, cmd
+            return {cmd['text'] for cmd in categories}
+
+        assert len(captions()) == 6
+        page.set_viewport_size({'width': 390, 'height': 900})
+        page.wait_for_function('(' + COMMANDS + ')().some(c=>c.type===5&&c.rect[2]<350)')
+        assert {'Jan', 'Jun'}.issubset(captions())
+    finally:
+        page.close()
+
+
 def verify_series_legend(browser, url):
     audit = Audit(browser, url)
     page = audit.page
@@ -273,6 +311,7 @@ def main():
             verify_stroke_pixels(browser, url)
             verify_category_fit(browser, url)
             verify_value_axis_fit(browser, url)
+            verify_axis_typography(browser, url)
             verify_series_legend(browser, url)
             audit=Audit(browser,url)
             for width in [1280,390]:
@@ -309,7 +348,7 @@ def main():
             assert audit.page.locator('#doc-opt-in-chart-tooltip-appearance').count()==1
             assert not audit.errors,audit.errors
             browser.close()
-        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels, touch series legends, tooltip placement, rows and linked guide')
+        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels and typography, touch series legends, tooltip placement, rows and linked guide')
     finally:
         server.shutdown()
 

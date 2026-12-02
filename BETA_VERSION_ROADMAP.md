@@ -411,6 +411,13 @@ sizes and colors still take precedence. Headless C verifies measured
 alignment, retained collision handling and stable data bounds across resize.
 The WASM Plot offers larger monospace labels for its interactive shapes.
 [Plot axis typography](docs/PLOT.md#set-typography-for-axis-labels)
+Chart Cartesian captions and Bar value-end labels use scoped typography.
+Automatic side gutters convert logical widths to raster pixels and keep
+room for data at narrow widths. Headless C verifies scaled captions,
+Horizontal Bar fitting, and retained activation against the previous gutter.
+Chromium verifies the larger labels through resize and at 2× density.
+Automatic vertical gutter growth, legends and other chart labels remain open.
+[Chart caption typography](docs/CHART.md#share-typography-with-chart-captions)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

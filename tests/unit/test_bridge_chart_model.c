@@ -540,6 +540,66 @@ static void test_activation_uses_ordered_release_evidence(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_scoped_retained_axes(void) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    const cui_bridge_node root = {app->root, app->nodes[app->root].generation};
+    const cui_bridge_chart_datum_v1 data[] = {
+        {.label_utf8 = "January", .value = 1000},
+        {.label_utf8 = "February", .value = 6000},
+        {.label_utf8 = "March", .value = 10000},
+    };
+    const cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                             .schema_version = 1,
+                                             .kind = CUI_BRIDGE_CHART_LINE_V1,
+                                             .datum_count = sizeof data / sizeof *data,
+                                             .data = data};
+    const cui_bridge_chart_axes_v1 axes = {.struct_size = sizeof axes,
+                                           .schema_version = 1,
+                                           .flags = CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1 |
+                                                    CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1 |
+                                                    CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1};
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = 7,
+        .font_size = 19,
+        .line_height = 25,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD};
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, chart, 400, 170) == CUI_BRIDGE_OK);
+    step(app);
+    const bridge_chart_owned *owner = bridge_node(app, chart)->chart;
+    const float prior_gutter = owner->activation_value_axis_gutter;
+    tap(app, chart, CUI_POINTER_MOUSE, 0, prior_gutter + 2, 80);
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "January", 1000, CUI_BRIDGE_CHART_LINE_V1, 0,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    expect_no_datum(app);
+    assert(owner->activation_value_axis_gutter > prior_gutter + 4);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, 452, 332) == CUI_BRIDGE_OK);
+    step(app);
+    assert(has_text("January") && has_text("February") && has_text("March"));
+    const cui_rect bounds = owner->state.bounds;
+    unsigned captions = 0;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT)
+            continue;
+        assert(cmd->font_size == 19 && cmd->text_style.family == 7 &&
+               cmd->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+        assert(cmd->bounds.y >= bounds.y && cmd->bounds.y + cmd->bounds.h <= bounds.y + bounds.h);
+        ++captions;
+    }
+    assert(captions > 3);
+    cui_bridge_destroy(app);
+}
+
 static void chart_key(cui_bridge_app *, cui_event_type, cui_key, bool repeat, unsigned modifiers);
 
 static void test_activation_uses_painted_geometry(void) {
@@ -1256,6 +1316,7 @@ int main(void) {
     test_activation_uses_ordered_release_evidence();
     test_activation_uses_painted_geometry();
     test_retained_axes();
+    test_scoped_retained_axes();
     test_chart_datum_navigation();
     test_series_visibility();
     test_series_activation(CUI_BRIDGE_CHART_LINE_V1);

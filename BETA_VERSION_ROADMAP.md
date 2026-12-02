@@ -487,12 +487,15 @@ stacking breakpoint.
 An ordinary definite Row distributes its remaining width equally among growing
 panes, Labels, TextViews, Settings, Charts, Commands, Forms, Trees,
 DescriptionLists, Tables and DataTables beside fixed layout siblings and
-fitting label groups. Headless C verifies that a wrapping summary beside a
-document reflows on the resize frame and moves the controls below it.
+fitting Labels and standard Buttons. The Button's current text and size
+determine its width without dispatching input. Headless C verifies that a
+wrapping summary beside a document reflows on the resize frame and moves
+the controls below it.
 Tests cover the space left by aligned and gradient fitting Labels when their
 multiline text and font size change. A font-backed test checks natural width
 and clipped no-wrap for tracked text. Selection survives collapse and restore. The runnable workspace uses an intrinsic Quick tips
-column that changes with account navigation. Other intrinsic controls and
+column with a Checklist button that opens review notes in the document pane.
+Other intrinsic controls and
 oversubscribed rows use the existing measurement fallback.
 The workspace puts a Table beside wrapping project details. Headless C
 also verifies Form label stacking with focus retained and DataTable pins,
@@ -551,8 +554,8 @@ Close button. Headless C and the WASM gallery exercise wrapped text, current
 panel height and Footer position during resize. Authored slots control their
 own placements.
 [Composed dialog typography](docs/DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog)
-Retained Footer ButtonGroups can wrap beside fitting labels on the resize
-frame and stack below them as space runs out. Headless C verifies the current
+Retained Footer ButtonGroups can wrap beside fitting labels and standalone
+Buttons on the resize frame and stack as space runs out. Headless C verifies the current
 width, inherited font size, focus and typed action delivery across reflow.
 [Responsive Footer example](docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup)
 

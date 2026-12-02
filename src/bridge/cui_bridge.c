@@ -9,6 +9,7 @@
 #include "../base/cui_picker_observer_internal.h"
 #include "../base/cui_table_internal.h"
 #include "../base/cui_tree_drop_internal.h"
+#include "../components/cui_button_paint_internal.h"
 #include "../components/cui_chart_focus_internal.h"
 #include "../components/cui_choice_internal.h"
 #include "../components/cui_color_picker_popup_internal.h"
@@ -23733,6 +23734,9 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
  * contents are measurable without executing their presenters. */
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
+    if (node->kind == CUI_BRIDGE_BUTTON)
+        return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text),
+                                          (cui_design_size)node->size, type, width);
     if (node->kind == CUI_BRIDGE_LABEL) {
         const cui_bridge_label_layout_v1 *layout = node->label_layout;
         if (layout && layout->width != 0) {

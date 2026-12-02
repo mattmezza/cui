@@ -1120,6 +1120,107 @@ static inline float cui_core_scroll_x_alignment(float width, float content, cui_
 }
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_PAINT_INTERNAL_H
+#define CUI_TEXT_PAINT_INTERNAL_H
+
+#include <math.h>
+
+/* Apply the explicit fields of a validated typography scope. */
+cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
+                                                  cui_text_defaults_v2 local);
+/* Natural width used by ordinary untracked text during layout. Does not
+ * submit boxes, text or input. */
+bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
+                                   cui_text_style, float *width);
+/* Widest hard line at the ordinary paragraph painter's natural width. */
+bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
+                                        cui_text_style, bool wrap, float *width);
+
+/* use_parent_width constrains the paragraph to its width-bearing box. */
+bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
+                                     bool wrap, cui_text_align, cui_text_paint,
+                                     bool use_parent_width);
+
+static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.stop_count == 0;
+    if (p.kind != CUI_TEXT_PAINT_LINEAR || !p.stops || p.stop_count < 2 || p.stop_count > 8 ||
+        p.anchor < CUI_TEXT_ANCHOR_BLOCK || p.anchor > CUI_TEXT_ANCHOR_LINE || !isfinite(p.x0) ||
+        !isfinite(p.y0) || !isfinite(p.x1) || !isfinite(p.y1))
+        return false;
+    if (!resolved && (p.x0 < 0 || p.x0 > 1 || p.y0 < 0 || p.y0 > 1 || p.x1 < 0 || p.x1 > 1 ||
+                      p.y1 < 0 || p.y1 > 1 || (p.x0 == p.x1 && p.y0 == p.y1)))
+        return false;
+    float previous = 0;
+    for (size_t i = 0; i < p.stop_count; ++i) {
+        float at = p.stops[i].position;
+        if (!isfinite(at) || at < previous || at > 1)
+            return false;
+        previous = at;
+    }
+    return true;
+}
+static inline cui_text_paint cui_text_paint_resolve_axis(cui_text_paint p, cui_rect bounds) {
+    p.x0 = bounds.x + p.x0 * bounds.w;
+    p.y0 = bounds.y + p.y0 * bounds.h;
+    p.x1 = bounds.x + p.x1 * bounds.w;
+    p.y1 = bounds.y + p.y1 * bounds.h;
+    return p;
+}
+static inline cui_color cui_text_paint_sample(cui_text_paint p, double x, double y) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.color;
+    double dx = (double)p.x1 - p.x0, dy = (double)p.y1 - p.y0;
+    double length = dx * dx + dy * dy;
+    double t = length > 0 ? ((x - p.x0) * dx + (y - p.y0) * dy) / length : 1;
+    size_t right = 0;
+    while (right < p.stop_count && p.stops[right].position <= t)
+        ++right;
+    if (!right)
+        return p.stops[0].color;
+    if (right == p.stop_count)
+        return p.stops[right - 1].color;
+    cui_text_gradient_stop a = p.stops[right - 1], b = p.stops[right];
+    double f = (t - a.position) / (b.position - a.position);
+    double alpha = a.color.a + (b.color.a - a.color.a) * f;
+    if (alpha <= 0)
+        return (cui_color){0};
+    cui_color result;
+#define CUI_PAINT_CHANNEL(ch)                                                                      \
+    (uint8_t)lround(((1 - f) * a.color.ch * a.color.a + f * b.color.ch * b.color.a) / alpha)
+    result.r = CUI_PAINT_CHANNEL(r);
+    result.g = CUI_PAINT_CHANNEL(g);
+    result.b = CUI_PAINT_CHANNEL(b);
+#undef CUI_PAINT_CHANNEL
+    result.a = (uint8_t)lround(alpha);
+    return result;
+}
+static inline bool cui_text_tracking_supported(const cui_draw_list *list, bool supported) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->type == CUI_DRAW_TEXT && (!isfinite(c->text_style.letter_spacing) ||
+                                         (c->text_style.letter_spacing != 0 && !supported)))
+            return false;
+    }
+    return true;
+}
+static inline bool cui_text_paints_supported(const cui_draw_list *list, bool linear) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->text_paint.kind == CUI_TEXT_PAINT_SOLID) {
+            if (c->text_paint.stop_count)
+                return false;
+            continue;
+        }
+        if (!linear || c->type != CUI_DRAW_TEXT || c->text_color_count ||
+            !cui_text_paint_valid(c->text_paint, true))
+            return false;
+    }
+    return true;
+}
+#endif
+
 
 
 /* SPDX-License-Identifier: MIT */
@@ -1127,6 +1228,10 @@ static inline float cui_core_scroll_x_alignment(float width, float content, cui_
 #define CUI_BUTTON_PAINT_INTERNAL_H
 
 #include <math.h>
+
+/* Matches a standard retained Button with a built-in label. */
+bool cui_button_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                cui_text_defaults_v2, float *width);
 
 /* Shared by styled controls that handle interaction and geometry separately. */
 static inline cui_button_style_paint cui_button_default_paint(cui_box b, const cui_theme *t,
@@ -2178,6 +2283,75 @@ cui_button_focus_decoration(cui_button_style_paint *paint, const cui_theme *them
     return (cui_button_focus_band){.width = 1, .offset = -1 - 2 * density, .color = color};
 }
 
+typedef struct {
+    cui_control_label_type type;
+    float padding, density;
+} cui_button_label_metrics;
+
+static cui_button_label_metrics
+cui_button_resolve_label_metrics(cui_context *ui, const cui_theme *t, cui_button_options o,
+                                 cui_design_metrics design, cui_text_defaults_v2 defaults) {
+    float density = isfinite(t->font_size) && t->font_size > 0 ? t->font_size / 16 : 1;
+    float font = (o.size == CUI_CONTROL_XSMALL  ? 12
+                  : o.size == CUI_CONTROL_LARGE ? 16
+                                                : 14) *
+                 density;
+    float padding = (o.size == CUI_CONTROL_XSMALL  ? 4
+                     : o.size == CUI_CONTROL_SMALL ? 8
+                     : o.size == CUI_CONTROL_LARGE ? 12
+                                                   : 10) *
+                    density;
+    if (o.design_size != CUI_DESIGN_INHERIT) {
+        font = design.font_size;
+        padding = design.padding_x;
+    }
+    if (o.pixel_size > 0) {
+        font = 16 * density;
+        padding = o.pixel_size * .2f;
+    }
+    if (o.design_size == CUI_DESIGN_INHERIT && o.size == CUI_CONTROL_MEDIUM && !o.pixel_size &&
+        defaults.font_size > 0)
+        font = defaults.font_size;
+    if (cui_button_dimension(o.font_size))
+        font = o.font_size;
+    const cui_control_label_type type =
+        cui_control_label_typography(ui, defaults, font, font * 1.25f, false);
+    if (o.compact && o.pixel_size == 0) {
+        if (o.design_size != CUI_DESIGN_INHERIT)
+            padding *= .8f;
+        else
+            padding = (o.size == CUI_CONTROL_XSMALL  ? 4
+                       : o.size == CUI_CONTROL_SMALL ? 6
+                                                     : 8) *
+                      density;
+    }
+    if (o.icon_only || o.variant == CUI_BUTTON_LINK || o.variant == CUI_BUTTON_TEXT)
+        padding = 0;
+    return (cui_button_label_metrics){type, padding, density};
+}
+
+bool cui_button_preferred_width(cui_context *ui, const cui_theme *t, cui_str label,
+                                cui_design_size size, cui_text_defaults_v2 defaults,
+                                float *width) {
+    cui_design_metrics design;
+    if (!ui || !t || !width || !cui_components_design(t, size, &design))
+        return false;
+    const cui_button_label_metrics metrics = cui_button_resolve_label_metrics(
+        ui, t, (cui_button_options){.size = CUI_CONTROL_MEDIUM, .design_size = size}, design,
+        defaults);
+    const cui_control_label_type type = metrics.type;
+    float label_width;
+    bool measured = type.style.letter_spacing == 0
+                        ? cui_core_preferred_text_width(ui, label, type.size, type.line_height,
+                                                         type.style, &label_width)
+                        : cui_core_preferred_paragraph_width(ui, label, type.size, type.line_height,
+                                                              type.style, true, &label_width);
+    if (!measured)
+        return false;
+    *width = label_width + 2 * metrics.padding;
+    return isfinite(*width);
+}
+
 static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                                    cui_button_options o, cui_interaction state,
                                    const cui_button_styles *styles,
@@ -2191,16 +2365,11 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
         return;
     bool disabled = o.disabled;
     cui_box b = cui_components_control(t, disabled, false);
-    float density = isfinite(t->font_size) && t->font_size > 0 ? t->font_size / 16 : 1;
-    float font = (o.size == CUI_CONTROL_XSMALL  ? 12
-                  : o.size == CUI_CONTROL_LARGE ? 16
-                                                : 14) *
-                 density;
-    float padding = (o.size == CUI_CONTROL_XSMALL  ? 4
-                     : o.size == CUI_CONTROL_SMALL ? 8
-                     : o.size == CUI_CONTROL_LARGE ? 12
-                                                   : 10) *
-                    density;
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_button_label_metrics label = cui_button_resolve_label_metrics(ui, t, o, design,
+                                                                             defaults);
+    const cui_control_label_type type = label.type;
+    const float font = type.size, padding = label.padding, density = label.density;
     float gap = (o.size == CUI_CONTROL_XSMALL || o.size == CUI_CONTROL_SMALL ? 4 : 8) * density;
     float icon = (o.size == CUI_CONTROL_XSMALL  ? 12
                   : o.size == CUI_CONTROL_SMALL ? 14
@@ -2212,48 +2381,23 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
                                               : 32) *
                density;
     if (o.design_size != CUI_DESIGN_INHERIT) {
-        font = design.font_size;
-        padding = design.padding_x;
         b.height = design.control_height;
         gap = design.gap;
         icon = design.indicator_size;
     }
-    float caret = icon;
     if (o.pixel_size > 0) {
-        font = 16 * density;
-        padding = o.pixel_size * .2f;
         gap = 8 * density;
         icon = o.pixel_size * .75f;
-        caret = 16 * density;
         b.height = o.icon_only ? o.pixel_size : 0;
     }
     if (cui_button_dimension(o.height))
         b.height = o.height;
-    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    if (o.design_size == CUI_DESIGN_INHERIT && o.size == CUI_CONTROL_MEDIUM && !o.pixel_size &&
-        defaults.font_size > 0)
-        font = defaults.font_size;
-    if (cui_button_dimension(o.font_size))
-        font = o.font_size;
-    const cui_control_label_type type =
-        cui_control_label_typography(ui, defaults, font, font * 1.25f, false);
     if (cui_button_dimension(o.icon_size))
         icon = o.icon_size;
     /* Raster icons occupy integral pixels; reserve the complete painted extent. */
     icon = ceilf(icon);
-    caret = o.pixel_size > 0 ? ceilf(caret) : icon;
-    if (o.compact && o.pixel_size == 0) {
-        if (o.design_size != CUI_DESIGN_INHERIT)
-            padding *= .8f;
-        else
-            padding = (o.size == CUI_CONTROL_XSMALL  ? 4
-                       : o.size == CUI_CONTROL_SMALL ? 6
-                                                     : 8) *
-                      density;
-    }
-    bool text = o.variant == CUI_BUTTON_TEXT;
-    if (o.variant == CUI_BUTTON_LINK || text)
-        padding = 0;
+    const float caret = o.pixel_size > 0 ? ceilf(16 * density) : icon;
+    const bool text = o.variant == CUI_BUTTON_TEXT;
     bool numeric_no_padding = o.pixel_size > 0 && (o.variant == CUI_BUTTON_LINK || text);
     if ((text || numeric_no_padding) && !cui_button_dimension(o.height))
         b.height = 0;
@@ -2269,7 +2413,6 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     b.width = isfinite(o.width) ? o.width : 0;
     b.fixed_width = b.width > 0;
     if (o.icon_only) {
-        padding = 0;
         if (text && !b.height && !numeric_no_padding)
             b.height = icon;
         if (!b.width && !numeric_no_padding) {

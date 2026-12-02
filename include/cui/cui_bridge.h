@@ -3889,8 +3889,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * column passes its width to its children during submission. A definite Row
  * can divide its remaining width after padding and gaps equally among growing
  * Rows, Columns, Labels, TextViews, Settings, Charts, Commands, Forms, Trees,
- * DescriptionLists, Tables and DataTables. Fixed layout siblings and fitting
- * groups of Labels can supply known widths.
+ * DescriptionLists, Tables and DataTables. Fixed layout siblings, Labels,
+ * standard Buttons and fitting containers of these controls supply known widths.
  * When content-sized siblings fit, their current widths are measured before
  * submission. Growing panes with zero allocated width are omitted.
  * Component-owned slot roots use their component's sizing policy.

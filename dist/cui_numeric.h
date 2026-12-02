@@ -929,6 +929,10 @@ cui_base_pagination_observe_internal(cui_context *, cui_id, size_t *, size_t tot
 
 #include <math.h>
 
+/* Matches a standard retained Button with a built-in label. */
+bool cui_button_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                cui_text_defaults_v2, float *width);
+
 /* Shared by styled controls that handle interaction and geometry separately. */
 static inline cui_button_style_paint cui_button_default_paint(cui_box b, const cui_theme *t,
                                                               cui_button_options o,

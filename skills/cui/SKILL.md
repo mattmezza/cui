@@ -387,10 +387,11 @@ breakpoints use the width inside the padding. A definite ordinary Row
 splits remaining width equally among growing Rows, Columns, Labels, TextViews,
 Settings, Charts and Commands in the current frame. For a growing Label, set width to
 `-1` in `cui_bridge_label_configure_layout_v1`. A fitting Label, including an
-aligned or gradient paragraph, contributes its natural width. Letter spacing
-requires a tracking-capable provider. Fitting Rows and Columns of Labels also
-contribute their natural size. Other content-sized controls can use a fixed-width
-wrapper or an explicit responsive pane policy.
+aligned or gradient paragraph, contributes its natural width. A standard
+retained Button contributes its label and padding at the current size.
+Letter spacing requires a tracking-capable provider. Fitting Rows and Columns
+of these controls also contribute their natural size. Other content-sized
+controls can use a fixed-width wrapper or an explicit responsive pane policy.
 See `docs/RESPONSIVE_LAYOUT.md`.
 For a retained C icon rail, see `docs/SIDEBAR.md`. Create separate expanded and
 compact regions with `cui_bridge_sidebar_slot_create_v1`. Put one decorative

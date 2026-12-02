@@ -778,8 +778,9 @@ const cui_bridge_button_group_shell_v1 shell = {
 check(cui_bridge_button_group_set_shell_v1(app, actions, &shell));
 ```
 
-The Footer reserves space for fitting siblings such as a status Label and
-gives the remaining width to the wrapping groups on the same frame. If the
+The Footer reserves space for fitting siblings such as a status Label or
+standalone Help Button and gives the remaining width to the wrapping groups
+on the same frame. If the
 siblings cannot be measured before submission, or there is too little space
 for one segment per group, the Footer stacks its children in order. An
 explicit shell `max_width` still caps the group. Keyboard focus stays with

@@ -1283,9 +1283,20 @@ static void test_wrapped_footer_actions(void) {
     assert(bounds(app, save).y > bounds(app, cancel).y && bounds(app, group).width <= 180);
     const cui_bridge_node more = make_node(app, footer, CUI_BRIDGE_BUTTON, "Learn more");
     step(app);
+    const cui_bridge_rect inline_group = bounds(app, group);
+    const cui_bridge_rect inline_note = bounds(app, status);
+    const cui_bridge_rect inline_more = bounds(app, more);
+    assert(inline_group.x >= inline_note.x + inline_note.width + 9 &&
+           inline_more.x >= inline_group.x + inline_group.width + 9);
+    assert(cui_focused(app->ui) == save_id);
+    expect_empty(app);
+
+    app->width = 244;
+    step(app);
     const cui_bridge_rect stacked_group = bounds(app, group);
     assert(stacked_group.y > bounds(app, status).y &&
            bounds(app, more).y >= stacked_group.y + stacked_group.height + 9);
+    assert(cui_focused(app->ui) == save_id);
     expect_empty(app);
     click(app, save);
     action_notice(app, save, dialog, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1,

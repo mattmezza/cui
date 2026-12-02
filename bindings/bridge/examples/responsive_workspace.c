@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,7 +23,7 @@ static cui_bridge_node create(cui_bridge_app *app, cui_bridge_node parent, cui_b
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node projects, account, heading, tip;
+    cui_bridge_node projects, account, heading, tip, checklist, guide;
 } workspace;
 
 static cui_bridge_status update(void *user) {
@@ -38,6 +39,11 @@ static cui_bridge_status update(void *user) {
         } else if (event.node.slot == work->account.slot) {
             check(cui_bridge_set_text(work->app, work->heading, "Account"));
             check(cui_bridge_set_text(work->app, work->tip, "Manage your account."));
+        } else if (event.node.slot == work->checklist.slot) {
+            check(cui_bridge_set_text(
+                work->app, work->guide,
+                "**Review checklist**\n\n- Confirm project notes.\n- Verify workspace access.\n"
+                "- Share the report with your team."));
         }
     }
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
@@ -166,9 +172,13 @@ int main(int argc, char **argv) {
         "switch between Projects and Account. When the window narrows, the navigation moves "
         "above this page and the guide wraps to fit the new width.");
     check(cui_bridge_set_visual_size(app, guide, -1, 160));
+    work.guide = guide;
     cui_bridge_node tips = create(app, guide_row, CUI_BRIDGE_COLUMN, "quick-tips", NULL);
     (void)create(app, tips, CUI_BRIDGE_LABEL, "tips", "Quick tips");
     work.tip = create(app, tips, CUI_BRIDGE_LABEL, "context-tip", "Drafts stay here.");
+    work.checklist = create(app, tips, CUI_BRIDGE_BUTTON, "checklist", "Checklist");
+    check(cui_bridge_set_button_variant(app, work.checklist, CUI_BRIDGE_BUTTON_OUTLINE));
+    check(cui_bridge_set_design_size(app, work.checklist, CUI_BRIDGE_SIZE_SM));
     check(cui_bridge_set_gap(app, reading, 8));
     const float report_gap = 12;
     cui_bridge_node report_row = create(app, reading, CUI_BRIDGE_ROW, "report-row", NULL);
@@ -250,6 +260,17 @@ int main(int argc, char **argv) {
     uint32_t needed;
     check(cui_bridge_get_text(app, work.heading, heading, sizeof heading, &needed));
     printf("%s navigation: %s\n", width == 380 ? "Stacked" : "Side-by-side", heading);
+    check(cui_bridge_node_bounds(app, work.checklist, &action));
+    const float checklist_x = action.x + action.width / 2, checklist_y = action.y + action.height / 2;
+    check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, checklist_x, checklist_y));
+    check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, checklist_x, checklist_y));
+    check(cui_bridge_step(app, .016f));
+    check(update(&work));
+    char guide_copy[256];
+    check(cui_bridge_get_text(app, guide, guide_copy, sizeof guide_copy, &needed));
+    const char checklist_heading[] = "**Review checklist**";
+    const bool opened_checklist =
+        strncmp(guide_copy, checklist_heading, sizeof checklist_heading - 1) == 0;
     cui_bridge_destroy(app);
-    return strcmp(heading, "Account") ? EXIT_FAILURE : EXIT_SUCCESS;
+    return !strcmp(heading, "Account") && opened_checklist ? EXIT_SUCCESS : EXIT_FAILURE;
 }

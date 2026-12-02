@@ -1146,7 +1146,7 @@ def main():
             assert page.locator('#gallery-page').is_hidden()
             assert 'Portable C11 UI' in page.title()
             assert page.locator('#home-story-count').inner_text() == str(len(page.evaluate('Object.keys(cuiGallery.stories)')))
-            assert page.get_by_role('link', name='GitHub').count() == 1
+            assert page.locator('header').get_by_role('link', name='GitHub', exact=True).count() == 1
             assert page.locator('header a[href*="github.com"] svg[aria-hidden="true"]').count() == 1
             assert page.locator('.search svg[aria-hidden="true"]').count() == 1
             page.screenshot(path='/tmp/cui-web-home-light.png')
@@ -1251,9 +1251,14 @@ def main():
                     raise
             assert page.locator('#theme').input_value() == '3'
             assert page.evaluate('getComputedStyle(document.body).colorScheme') == 'light'
+            neutral_backgrounds = {
+                'default-light': page.evaluate('getComputedStyle(document.body).backgroundColor'),
+            }
             light_canvas = page.evaluate('Array.from({length:3},(_,i)=>cuiGallery.exports.gallery_command(0,i+5))')
             page.emulate_media(color_scheme='dark')
             page.wait_for_function('getComputedStyle(document.body).colorScheme==="dark"&&cuiGallery.exports.gallery_command(0,0)===0')
+            neutral_backgrounds['default-dark'] = page.evaluate('getComputedStyle(document.body).backgroundColor')
+            assert neutral_backgrounds['default-dark'] != neutral_backgrounds['default-light']
             page.wait_for_function('(light)=>Array.from({length:3},(_,i)=>cuiGallery.exports.gallery_command(0,i+5)).some((value,i)=>value!==light[i])', arg=light_canvas)
             control_change('theme', '0')
             assert page.evaluate('getComputedStyle(document.body).colorScheme') == 'light'
@@ -1270,7 +1275,8 @@ def main():
             assert page.evaluate('getComputedStyle(document.body).backgroundColor') == 'rgb(255, 255, 255)'
             page.locator('#palette-trigger').click()
             page.locator('#palette-menu [data-palette="system"]').click()
-            # The picker uses the same pinned palette data for CSS and the C draw theme.
+            # Named themes use pinned colors in the draw theme. The neutral presets
+            # share the site's system colors, and other presets also tint the shell.
             presets = page.evaluate('cuiGallery.themes')
             assert len(presets) == 38
             assert page.locator('#palette-menu [role=group]').count() == 4
@@ -1282,8 +1288,11 @@ def main():
                     page.screenshot(path='/tmp/cui-web-palette-light.png')
                 before_palette_frame = page.evaluate('cuiGallery.frame')
                 page.locator(f'#palette-menu [data-palette="{preset["id"]}"]').click()
-                page.wait_for_function('(expected)=>cuiGallery.themeChoice===expected.id&&getComputedStyle(document.body).backgroundColor===expected.css', arg={'id':preset['id'],'css':f'rgb({int(preset["colors"]["background"][1:3],16)}, {int(preset["colors"]["background"][3:5],16)}, {int(preset["colors"]["background"][5:7],16)})'})
                 expected_channels = [int(preset['colors']['background'][n:n+2],16) for n in (1,3,5,7)]
+                red, green, blue, _ = expected_channels
+                shell_background = neutral_backgrounds.get(preset['id'], f'rgb({red}, {green}, {blue})')
+                assert page.evaluate('cuiGallery.themeChoice') == preset['id']
+                assert page.evaluate('getComputedStyle(document.body).backgroundColor') == shell_background, preset['id']
                 page.wait_for_function('''expected=>cuiGallery.frame>expected.before&&
                     [0,1,2,3].every((channel)=>cuiGallery.exports.gallery_theme_channel(0,channel)===expected.rgba[channel])''',
                     arg={'before':before_palette_frame,'rgba':expected_channels})
@@ -4188,7 +4197,11 @@ def main():
             static.goto(f'http://127.0.0.1:{server.server_port}/cui/components/checkbox/')
             assert static.locator('meta[property="og:title"]').get_attribute('content') == 'Checkbox · CUI'
             assert static.locator('noscript').get_by_role('heading', name='Checkbox', exact=True).is_visible()
-            assert static.locator('noscript a[href$="/components/radio/"]').count() == 1
+            static.locator('noscript').get_by_role('link', name='Full site index').click()
+            site_index = static.locator('noscript #static-index')
+            site_index.locator('summary').click()
+            site_index.get_by_role('link', name='Radio', exact=True).click()
+            assert static.locator('noscript').get_by_role('heading', name='Radio', exact=True).is_visible()
             static.goto(f'http://127.0.0.1:{server.server_port}/cui/docs/start-here/')
             assert static.locator('noscript pre code').count() > 0
             static_context.close()

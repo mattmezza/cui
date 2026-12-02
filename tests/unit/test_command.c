@@ -785,6 +785,26 @@ static void test_grow_custom_measure(void) {
         assert(row.w == measured_width && row.h == (i == 1 ? 60 : 32));
         assert(!cui_needs_redraw(ui));
     }
+    /* Padding can consume the entire width of a column even though its
+     * width is known. Custom rows must see the new width before paint. */
+    const float padded_widths[] = {520, 16, 260};
+    order_count = 0;
+    options.on_select = selection;
+    options.on_confirm = confirm;
+    options.user = order;
+    for (size_t i = 0; i < sizeof padded_widths / sizeof *padded_widths; ++i) {
+        measured_width = -1;
+        assert(cui_begin_frame(ui, 640, 400, .016f));
+        cui_begin_box(ui, 41, (cui_box){.width = padded_widths[i], .padding = 8});
+        assert(cui_command(ui, 42, &theme, &state, &entry, 1, options));
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        row = cui_bounds(ui, row_id);
+        assert(cui_last_error(ui) == CUI_OK && !order_count);
+        assert(measured_width == fmaxf(0, padded_widths[i] - 36));
+        assert(row.w == measured_width && rows[0].height == (i == 0 ? 32 : 60));
+        assert(!cui_get_redraw_schedule(ui).immediate);
+    }
     const float caps[] = {480, 260, 400};
     for (size_t i = 0; i < sizeof caps / sizeof *caps; ++i) {
         assert(cui_begin_frame(ui, 640, 400, .016f));

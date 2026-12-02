@@ -429,7 +429,8 @@ the body. Custom rows measure at the current width in an unclipped column
 with a resolvable allocation, including fixed and percentage widths and a
 grow column whose cap fits. Resolve side-by-side panes up front with
 `cui_responsive_panes` for first-frame heights. Intrinsic sibling widths
-otherwise settle on a follow-up. In a composed Dialog Body, a narrow
+otherwise settle on a follow-up. Padding that fills a definite column gives
+custom rows zero width on the current frame. In a composed Dialog Body, a narrow
 positive palette width can leave zero width for its result rows. Row
 measurement must accept zero and return a positive height. Reflow keeps a
 fully visible selection in view. Short custom lists retain the measured row

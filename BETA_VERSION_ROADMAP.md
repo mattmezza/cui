@@ -398,6 +398,9 @@ preservation across collapse and restore. The runnable workspace includes a
 document beside a fixed Quick tips column.
 [Fixed sibling sizing](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 [Retained reading pane](docs/TEXT_VIEW.md#fill-a-retained-reading-pane)
+Custom Command results use zero available width in the current frame when
+padding fills a definite column. Headless C verifies collapse and restore
+without selection or confirmation events.
 Unresolved intrinsic widths still use follow-up measurement. In Command,
 a width change can change which virtual rows call the application's synchronous
 measure and content callbacks. Same-frame layout for those rows needs a

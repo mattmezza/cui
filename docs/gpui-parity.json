@@ -12243,7 +12243,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Sibling-determined allocations take a follow-up, including collapse and reopen. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Retained C copies action IDs and resolved shortcut hints and exposes the same queued activation with the captured ID. Retained C also supports a hidden query field, app-provided filtering and a borderless frame. Native window lifecycle, language authoring and source layout remain open; see docs/COMMAND.md."
+        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap and a zero content width after padding, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Sibling-determined allocations take a follow-up, including collapse and reopen. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Retained C copies action IDs and resolved shortcut hints and exposes the same queued activation with the captured ID. Retained C also supports a hidden query field, app-provided filtering and a borderless frame. Native window lifecycle, language authoring and source layout remain open; see docs/COMMAND.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -12376,7 +12376,7 @@
           "name": "first-frame custom result measurement in declared responsive panes",
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#put-a-palette-beside-a-flexible-panel"],
-          "scope": "Immediate C computes fixed and flexible pane widths before submission and stacks them when their minima and gap do not fit. Custom rows use the current width on open and resize, including zero result width at a known narrow allocation. Measurement and input callbacks keep their existing timing."
+          "scope": "Immediate C computes fixed and flexible pane widths before submission and stacks them when their minima and gap do not fit. Custom rows use the current width on open and resize, including zero result width at a known narrow allocation. A definite column whose padding consumes its width measures zero in the current frame and restores width on the first wider frame. Measurement and input callbacks keep their existing timing."
         },
         {
           "name": "owner retirement during hosted Command dispatch",

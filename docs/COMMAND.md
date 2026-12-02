@@ -265,7 +265,9 @@ follows layout and a follow-up frame updates custom heights. A pane that
 collapses to zero width measures its rows with zero available space after
 that follow-up. A stable pane stops requesting layout frames even if its
 insets or scrollbar extend beyond the clip. Measurement callbacks should
-accept zero width and return a positive outer height.
+accept zero width and return a positive outer height. If padding consumes
+the entire width of a definite column, Command passes zero on the current
+frame and measures again immediately when space returns.
 
 The same rules apply in the named Body of a composed Dialog. When a positive
 palette width is explicit or resolves from a known column, custom measurement

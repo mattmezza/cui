@@ -2400,9 +2400,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     const float frame_border =
         frame.custom_padding ? truncf(frame.padding_edges.left) + truncf(frame.padding_edges.right)
                              : 2 * frame.padding;
-    float parent_width = grow_width ? cui_core_definite_column_inner_width(ui) : 0;
-    /* A narrow known column can leave zero room for a row after the insets. */
-    bool definite_width = parent_width > 0;
+    float parent_width = 0;
+    /* A definite column can have zero content width when its padding fills it. */
+    bool definite_width = grow_width && cui_core_query_column_inner_width(ui, &parent_width);
     float fallback_width = 380 * density;
     float width = definite_width ? parent_width
                   : grow_width   ? cui_command_allocated_width(cui_bounds(ui, id), fallback_width)

@@ -190,11 +190,19 @@ static void scoped_modal_copy(bool styled) {
                action->bounds.y + action->bounds.h <= panel.y + panel.h + .01f);
         dialog_equal(f.layout.completed[2].h, pass == 1 ? 56 : 28, "current title height");
         dialog_equal(f.layout.completed[3].h, 28, "styled description line height");
-        unsigned title_lines = 0, detail_lines = 0;
+        unsigned title_lines = 0, detail_lines = 0, action_lines = 0;
         for (size_t i = 0; i < draw.count; ++i) {
             const cui_draw_command *line = &draw.commands[i];
             if (line->type != CUI_DRAW_TEXT || line->text_style.family != 9)
                 continue;
+            if (line->text.length == 6 && !memcmp(line->text.data, "Accept", 6)) {
+                const cui_color button_ink = f.theme.buttons[CUI_THEME_BUTTON_PRIMARY].foreground;
+                assert(!memcmp(&line->color, &button_ink, sizeof button_ink));
+                assert(line->text_style.italic && line->font_size == f.typography.font_size &&
+                       line->text_style.weight == f.typography.style.weight);
+                ++action_lines;
+                continue;
+            }
             const bool description =
                 line->text.length == 12 && !memcmp(line->text.data, "Saved draft.", 12);
             const cui_color color = description ? detail : ink;
@@ -210,6 +218,7 @@ static void scoped_modal_copy(bool styled) {
                 title_lines++;
         }
         assert(title_lines == (pass == 1 ? 2u : 1u) && detail_lines == 1);
+        assert(action_lines == (styled ? 1u : 0u));
         if (!pass) {
             panel_height = panel.h;
             footer_offset = footer.y - panel.y;

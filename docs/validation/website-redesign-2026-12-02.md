@@ -52,3 +52,24 @@ The workspace exhibit shows real CUI renders of Northstar at desktop and mobile
 widths. The share card uses the same desktop app capture. Decorative component
 cards use HTML and CSS. The product copy draws on the public headers, starter
 guide and component manifest.
+
+## Deployed DatePicker
+
+Headless Chromium verified the public Pages build at `72cea9ad6f17c7861530efcffde2c7a9d47d4e08`.
+The tester checked the revision before and after the three runs. Each ran
+with desktop pointer and emulated touch. The standard scenario exercised
+month and day navigation, localized date and range entry, and scrolling in
+a short window. The actions scenario covered presets, Clear, Delete and
+disabled state. The DateTime scenario covered time-segment editing,
+confirmation, localized patterns and presets. The displayed C11 examples
+compiled against the matching headers. Touch hardware acceptance is tracked
+separately.
+[Public build metadata](https://matteo.merola.co/cui/build-info.json) ·
+[Pages run](https://github.com/mattmezza/cui/actions/runs/46964607371)
+
+```sh
+python scripts/verify_developer_site.py --revision 72cea9ad6f17c7861530efcffde2c7a9d47d4e08
+uv run tests/web/test_date_picker_presentation_gallery.py --url https://matteo.merola.co/cui/
+uv run tests/web/test_date_picker_actions_gallery.py --url https://matteo.merola.co/cui/
+uv run tests/web/test_date_time_picker_gallery.py --url https://matteo.merola.co/cui/
+```

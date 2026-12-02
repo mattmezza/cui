@@ -31,8 +31,9 @@ class Audit:
         self.page.set_default_timeout(3000)
         self.errors = []
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
-        self.page.goto(url + '/#Button')
-        self.page.wait_for_function('window.cuiGallery && cuiGallery.renderedComponent==="Button"')
+        self.page.goto(url + '/#Button', timeout=15000)
+        self.page.wait_for_function('window.cuiGallery && cuiGallery.renderedComponent==="Button"',
+                                    timeout=15000)
         self.page.emulate_media(reduced_motion='reduce')
         self.session = self.page.context.new_cdp_session(self.page)
         self.active_touch = False

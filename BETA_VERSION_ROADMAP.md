@@ -1230,12 +1230,10 @@ that every listed defect still reproduces.
 - [ ] **Alignment and sizing:** button/control text, Accordion caret, Avatar initials,
   Pagination counter, Select label, Tooltip, DatePicker, AlertDialog and HoverCard
   content sizing; all applicable size tokens, including Attachment layout.
-- [ ] **DatePicker gallery deployment acceptance** · Fresh headless Chromium
-  verifies standard dates and ranges, presets and Clear, and civil DateTime
-  on desktop and emulated touch. Check the deployed gallery from the next
-  release revision. [Standard check](tests/web/test_date_picker_presentation_gallery.py)
-  · [Preset check](tests/web/test_date_picker_actions_gallery.py)
-  · [DateTime check](tests/web/test_date_time_picker_gallery.py)
+- [x] **DatePicker gallery deployment acceptance** · Headless Chromium verified
+  dates and ranges, presets and Clear, and civil DateTime on Pages revision
+  `72cea9ad6` with desktop pointer and emulated touch.
+  [Deployment evidence and commands](docs/validation/website-redesign-2026-12-02.md#deployed-datepicker)
 - [ ] **Images and presentation:** real Attachment/Image previews, avatar stack,
   semantic Alert/Bubble variants, reusable Message demo, Notification action/close
   spacing and Markdown code blocks.

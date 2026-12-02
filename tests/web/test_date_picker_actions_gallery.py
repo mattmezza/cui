@@ -16,6 +16,8 @@ from test_touch_components import Audit
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--url', help='Optional published gallery base URL')
+    parser.add_argument('--chromium')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
 
@@ -23,13 +25,17 @@ def main():
         def log_message(self, *args):
             pass
 
-    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(args.directory.resolve())))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    server = None
+    url = args.url.rstrip('/') if args.url else None
+    if not url:
+        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(args.directory.resolve())))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f'http://127.0.0.1:{server.server_port}'
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=True, executable_path=args.chromium)
             for touch in (False, True):
-                a = Audit(browser, f'http://127.0.0.1:{server.server_port}')
+                a = Audit(browser, url)
                 if touch:
                     a.page.set_viewport_size({'width': 390, 'height': 844})
                 a.route('DatePicker')
@@ -179,8 +185,9 @@ def main():
                 print(f'PASS: DatePicker presets, Clear and Delete, disabled state, short-window scrolling and copied C11 usage; touch={touch}', flush=True)
             browser.close()
     finally:
-        server.shutdown()
-        server.server_close()
+        if server:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == '__main__':

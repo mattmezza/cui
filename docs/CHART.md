@@ -249,10 +249,15 @@ call it under the same typography scope. For a scaled bitmap, automatic
 gutter measurement translates logical label widths into raster pixels.
 A measured outside value-axis gutter uses at most half the raster width.
 Measured Horizontal Bar side gutters can use up to three quarters combined.
-Explicit gutters keep their configured sizes. Captions that exceed the
-chart bounds are omitted. Vertical plot margins retain the existing chart
-layout. Use the gallery's **Larger labels** checkbox to see scoped type
-on a scaled bitmap.
+Explicit side gutters keep their configured sizes. Line and Area reserve a
+category lane using the scoped line height and scale it to the bitmap.
+The data, guides and hover share the resized plot, and retained pointer
+activation uses the geometry from the last presented frame. Hiding the
+category captions restores the nominal lane. If the chart is too short
+to fit the larger lane while keeping at least a quarter of its height for
+data, the nominal plot keeps its space and oversized captions are omitted.
+Bar and Candlestick keep their existing vertical margins. Try **Larger
+labels** in the gallery to see scoped type on a scaled bitmap.
 
 ### Size Sankey labels and their margins together
 
@@ -371,7 +376,11 @@ Radar. Pass the rendered options and chart-local logical coordinates. The
 radius is also in logical units, even if the chart bitmap is larger than
 its displayed rectangle. A miss leaves the output untouched. The query
 chooses the nearer datum and series, with exact ties going to the later
-painted series and then to the earlier datum.
+painted series and then to the earlier datum. The standalone hit and
+coordinate helpers use the nominal Base geometry. Scoped Line and Area
+presentations can reserve additional caption space. Use the Styled chart's
+hover state for datum inspection or the retained activation API for
+point-level events on those charts.
 
 Use the view you actually display when a legend hides series. The example
 maps the selected visible series back to its original slot.

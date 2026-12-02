@@ -386,7 +386,7 @@ struct bridge_chart_owned {
     unsigned activation_width, activation_height;
     cui_chart_sankey_margins activation_margins;
     cui_bridge_chart_axes_v1 axes, activation_axes;
-    float activation_value_axis_gutter;
+    float activation_value_axis_gutter, activation_category_inset;
 };
 enum { BRIDGE_SIDEBAR_SIBLING_LIMIT = 64, BRIDGE_SIDEBAR_DEPTH_LIMIT = 32 };
 struct bridge_sidebar_owned {
@@ -16540,8 +16540,8 @@ static void bridge_chart_begin_series_press(bridge_chart_owned *chart,
                                             cui_rect bounds, const cui_event *event) {
     cui_chart_series_hit_v1 hit;
     chart->series_press.active = false;
-    if (cui_chart_hit_series_v1(painted, event->x - bounds.x, event->y - bounds.y, 12, &hit) !=
-        CUI_PLOT_OK)
+    if (cui_chart_hit_series_internal(painted, event->x - bounds.x, event->y - bounds.y, 12, &hit,
+                                      chart->activation_category_inset) != CUI_PLOT_OK)
         return;
     chart->series_press = (bridge_chart_series_press){
         .sample = {.x = event->x,
@@ -16564,8 +16564,9 @@ static bool bridge_chart_release_series(bridge_chart_owned *chart, const cui_cha
         press.sample.contact != input->press.contact ||
         press.sample.device != input->press.device || press.sample.x != input->press.x ||
         press.sample.y != input->press.y ||
-        cui_chart_hit_series_v1(painted, input->release.x - bounds.x, input->release.y - bounds.y,
-                                12, hit) != CUI_PLOT_OK)
+        cui_chart_hit_series_internal(painted, input->release.x - bounds.x,
+                                      input->release.y - bounds.y, 12, hit,
+                                      chart->activation_category_inset) != CUI_PLOT_OK)
         return false;
     *series_index = bridge_chart_source_series(slots, hit->series_index);
     return press.datum_index == hit->datum_index && press.series_index == *series_index;
@@ -16658,12 +16659,14 @@ static void bridge_chart_capture(cui_bridge_app *app, const cui_bridge_node_reco
             notice.pointer_type = bridge_activation_pointer_type(input.release.type);
             label = hit.label;
         } else if (source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1) {
-            cui_chart_hit hit = cui_chart_hit_test(&painted, input.release.x - bounds.x,
-                                                   input.release.y - bounds.y);
+            cui_chart_hit hit = cui_chart_hit_test_internal(&painted, input.release.x - bounds.x,
+                                                            input.release.y - bounds.y,
+                                                            chart->activation_category_inset);
             if (!hit.valid)
                 continue;
-            cui_chart_hit press =
-                cui_chart_hit_test(&painted, input.press.x - bounds.x, input.press.y - bounds.y);
+            cui_chart_hit press = cui_chart_hit_test_internal(&painted, input.press.x - bounds.x,
+                                                              input.press.y - bounds.y,
+                                                              chart->activation_category_inset);
             if (!press.valid || press.hovered != hit.hovered)
                 continue;
             notice.value = hit.value;
@@ -16861,9 +16864,11 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
     const uint32_t fit_flags =
         (axis_flags & CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1 ? CUI_CHART_FIT_CATEGORY_V1 : 0) |
         (axis_flags & CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1 ? CUI_CHART_FIT_VALUE_V1 : 0);
+    float category_inset;
     if (!cui_chart_with_focus_internal(app->ui, node->id, &chart->state, &options, name, fit_flags,
                                        navigation ? &chart->focus_readout : NULL,
-                                       tooltip ? &app->tooltip_paint_failed : NULL)) {
+                                       tooltip ? &app->tooltip_paint_failed : NULL,
+                                       &category_inset)) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
@@ -16883,6 +16888,7 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
         chart->activation_margins = options.sankey_margins;
         chart->activation_axes = chart->axes;
         chart->activation_value_axis_gutter = options.value_axis_gutter;
+        chart->activation_category_inset = category_inset;
     }
 }
 _Static_assert(sizeof(cui_bridge_table_row_style_v1) == 24 &&

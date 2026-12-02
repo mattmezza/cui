@@ -199,6 +199,8 @@ def generate(name,sources):
             if include in code:
                 code = code.replace(include,
                                     (ROOT/'src/components'/private_name).read_text(encoding='utf-8'))
+        for include in ['#include "cui_chart_geometry_internal.h"', '#include "../base/cui_chart_geometry_internal.h"']:
+            code=code.replace(include, (ROOT/'src/base/cui_chart_geometry_internal.h').read_text(encoding='utf-8'))
         code=code.replace('#include "cui_shadow_profile_internal.h"', (ROOT/'src/effects/cui_shadow_profile_internal.h').read_text(encoding='utf-8'))
         for private_include in ['#include "cui_drop_shadow_bounds_internal.h"', '#include "../core/cui_drop_shadow_bounds_internal.h"']:
             code=code.replace(private_include, (ROOT/'src/core/cui_drop_shadow_bounds_internal.h').read_text(encoding='utf-8'))

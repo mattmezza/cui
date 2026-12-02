@@ -580,13 +580,25 @@ static void test_scoped_retained_axes(void) {
     step(app);
     const bridge_chart_owned *owner = bridge_node(app, chart)->chart;
     const float prior_gutter = owner->activation_value_axis_gutter;
-    tap(app, chart, CUI_POINTER_MOUSE, 0, prior_gutter + 2, 80);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, prior_gutter + 2, 145);
     assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     expect_datum(app, chart, "January", 1000, CUI_BRIDGE_CHART_LINE_V1, 0,
                  CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
     expect_no_datum(app);
     assert(owner->activation_value_axis_gutter > prior_gutter + 4);
+    // The queued tap used the old chart. This height is now in the category
+    // lane, even when X falls well within the data viewport.
+    tap(app, chart, CUI_POINTER_TOUCH, 8, 200, 145);
+    point(app, chart, CUI_EVENT_POINTER_MOVE, CUI_POINTER_MOUSE, 0, 200, 145);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_no_datum(app);
+    assert(owner->state.hovered == SIZE_MAX);
+    tap(app, chart, CUI_POINTER_TOUCH, 9, 200, 132);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "February", 6000, CUI_BRIDGE_CHART_LINE_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    expect_no_datum(app);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, 452, 332) == CUI_BRIDGE_OK);
     step(app);
     assert(has_text("January") && has_text("February") && has_text("March"));
@@ -1359,6 +1371,49 @@ static void expect_series_point(cui_bridge_app *app, cui_bridge_node chart, uint
     assert(!pick.reserved[0] && !pick.reserved[1] && !pick.reserved[2] && !strcmp(actual, label));
 }
 
+static void test_scoped_series_activation(uint32_t kind) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    const cui_bridge_node root = {app->root, app->nodes[app->root].generation};
+    const cui_bridge_chart_datum_v1 data[] = {
+        {.label_utf8 = "Jan", .value = 10},
+        {.label_utf8 = "Feb", .value = 0},
+        {.label_utf8 = "Mar", .value = 40},
+    };
+    const cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                             .schema_version = 1,
+                                             .kind = kind,
+                                             .datum_count = 3,
+                                             .data = data};
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .line_height = 55};
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, chart, 320, 180) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_series_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    step(app);
+    tap(app, chart, CUI_POINTER_PEN, 8, 160, 160);
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_series_point(app, chart, kind, "Feb", 1, 0, 0, 1,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1);
+
+    tap(app, chart, CUI_POINTER_PEN, 9, 160, 120);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_no_series_point(app);  // Within the point's radius but below the category baseline.
+    tap(app, chart, CUI_POINTER_PEN, 10, 160, 116);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_series_point(app, chart, kind, "Feb", 1, 0, 0, 1,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1);
+    expect_no_series_point(app);
+    cui_bridge_destroy(app);
+}
+
 static void painted_series_point(const bridge_chart_owned *chart, size_t datum, size_t series,
                                  float *x, float *y) {
     const bridge_chart_visibility_owned *visibility = chart->visibility;
@@ -1532,6 +1587,8 @@ int main(void) {
     test_chart_shares_definite_row();
     test_chart_datum_navigation();
     test_series_visibility();
+    test_scoped_series_activation(CUI_BRIDGE_CHART_LINE_V1);
+    test_scoped_series_activation(CUI_BRIDGE_CHART_AREA_V1);
     test_series_activation(CUI_BRIDGE_CHART_LINE_V1);
     test_series_activation(CUI_BRIDGE_CHART_AREA_V1);
     test_series_activation(CUI_BRIDGE_CHART_RADAR_V1);

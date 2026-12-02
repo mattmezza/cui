@@ -750,6 +750,11 @@ static void test_scoped_chart_axes(void) {
                            .height = 300,
                            .logical_height = 150,
                            .disable_appear = true,
+                           .interaction_mode = CUI_PLOT_INTERACTION_CURRENT_FRAME,
+                           .background = {0, 0, 0, 255},
+                           .grid = {255, 0, 0, 255},
+                           .hide_grid = true,
+                           .data_revision = 1,
                            .hide_legend = true,
                            .show_y_axis = true,
                            .y_tick_format = format_axis_caption};
@@ -762,6 +767,12 @@ static void test_scoped_chart_axes(void) {
     for (unsigned i = 0; i < 2; ++i) {
         o.width = i ? 320 : 640;
         o.logical_width = o.width / 2.0f;
+        o.kind = i ? CUI_CHART_AREA : CUI_CHART_LINE;
+        // Default bitmap still uses the nominal source baseline of 282px.
+        assert(cui_chart_render(&chart, &o) == CUI_PLOT_OK);
+        assert(pixels[(282 * o.width + o.width / 2) * 4] == 255);
+        assert(cui_queue_event(
+            ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 80, .y = chart.bounds.y + 126}));
         assert(cui_begin_frame(ui, 660, 350, .016f));
         cui_begin_box(ui, 40, (cui_box){0});
         assert(cui_set_text_defaults_v2(ui, type));
@@ -771,6 +782,10 @@ static void test_scoped_chart_axes(void) {
         cui_end_box(ui);
         const cui_draw_list draw = cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
+        // The scoped lane reserves 20px line height, 6px gap and 2px at the bottom.
+        assert(pixels[(244 * o.width + o.width / 2) * 4] == 255);
+        assert(pixels[(282 * o.width + o.width / 2) * 4] == 0);
+        assert(chart.hovered == SIZE_MAX);
         unsigned categories = 0, values = 0;
         for (size_t j = 0; j < draw.count; ++j) {
             const cui_draw_command *cmd = &draw.commands[j];
@@ -783,12 +798,46 @@ static void test_scoped_chart_axes(void) {
                    r.y >= chart.bounds.y && r.y + r.h <= chart.bounds.y + chart.bounds.h);
             if (cmd->text.length == 4 && !memcmp(cmd->text.data, "Tick", 4)) {
                 assert(r.x + r.w == chart.bounds.x + 42 && r.w == 42);
+                assert(r.y + r.h <= chart.bounds.y + 122);
                 ++values;
-            } else
+            } else {
+                assert(r.y >= chart.bounds.y + 128);
                 ++categories;
+            }
         }
         assert(categories == (i ? 2u : 3u) && values > 1);
+
+        // Hiding category captions restores the nominal baseline without discarding
+        // the selected font for the value axis. A stationary pointer can pick again.
+        o.custom_x_tick_count = true;
+        assert(cui_begin_frame(ui, 660, 350, .016f));
+        cui_begin_box(ui, 40, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, type));
+        assert(cui_chart(ui, 41, &chart, &o, cui_string("Activity")));
+        cui_end_box(ui);
+        (void)cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && chart.hovered != SIZE_MAX);
+        assert(pixels[(282 * o.width + o.width / 2) * 4] == 255);
+        o.custom_x_tick_count = false;
     }
+    // An oversized line height leaves the nominal plot available for marks.
+    cui_text_defaults_v2 oversized = type;
+    oversized.line_height = 150;
+    o.show_y_axis = false;
+    assert(cui_begin_frame(ui, 660, 350, .016f));
+    cui_begin_box(ui, 40, (cui_box){0});
+    assert(cui_set_text_defaults_v2(ui, oversized));
+    assert(cui_chart(ui, 41, &chart, &o, cui_string("Activity")));
+    cui_end_box(ui);
+    const cui_draw_list crowded = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(pixels[(282 * o.width + o.width / 2) * 4] == 255);
+    for (size_t i = 0; i < crowded.count; ++i) {
+        const cui_draw_command *cmd = &crowded.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT)
+            assert(cmd->text.length != 5 || memcmp(cmd->text.data, "Start", 5));
+    }
+
     o.kind = CUI_CHART_BAR;
     o.layout_mode = CUI_CHART_LAYOUT_LEGACY;
     o.bar_alignment = CUI_CHART_BAR_LEFT;

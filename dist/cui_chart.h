@@ -497,6 +497,34 @@ cui_chart_options cui_chart_theme(cui_chart_options, const cui_theme *);
 #include "cui_plot_motion.h"
 /* src/base/cui_chart.c */
 /* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_CHART_GEOMETRY_INTERNAL_H
+#define CUI_CHART_GEOMETRY_INTERNAL_H
+
+/* Point charts share a category baseline for guides and hit admission. The
+ * scale of the plotted data can also have caller-defined padding. All these
+ * positions, and the extra category inset, use raster pixels. */
+typedef struct {
+    double top, bottom, category_baseline;
+} cui_chart_point_layout;
+
+cui_chart_point_layout cui_chart_point_layout_internal(const cui_chart_options *,
+                                                       float category_inset);
+cui_plot_result cui_chart_render_internal(cui_chart_state *, const cui_chart_options *,
+                                          float category_inset);
+uint64_t cui_chart_frame_key_internal(const cui_chart_options *, const cui_chart_state *,
+                                      float category_inset);
+cui_plot_result cui_chart_point_coordinates_internal(const cui_chart_options *, size_t index,
+                                                     size_t series, float *x, float *y,
+                                                     float category_inset);
+cui_chart_hit cui_chart_hit_test_internal(const cui_chart_options *, float x, float y,
+                                          float category_inset);
+cui_chart_hit cui_chart_update_hover_internal(cui_chart_state *, const cui_chart_options *, float x,
+                                              float y, float category_inset);
+cui_plot_result cui_chart_hit_series_internal(const cui_chart_options *, float x, float y,
+                                              float radius, cui_chart_series_hit_v1 *,
+                                              float category_inset);
+#endif
 
 #include <float.h>
 #include <math.h>
@@ -594,6 +622,13 @@ static float cui_chart_point_gutter(const cui_chart_options *o) {
         return gutter;
     /* Preserve raw legacy geometry, including configurations render rejects. */
     return o->hide_x_axis ? 0 : 20;
+}
+cui_chart_point_layout cui_chart_point_layout_internal(const cui_chart_options *o,
+                                                       float category_inset) {
+    const double baseline = o->height - cui_chart_point_gutter(o) - category_inset;
+    return (cui_chart_point_layout){o->custom_y_padding ? o->y_padding_top : 10,
+                                    baseline - (o->custom_y_padding ? o->y_padding_bottom : 0),
+                                    baseline};
 }
 static size_t cui_chart_point_slots(const cui_chart_options *o) {
     size_t slots;
@@ -934,9 +969,6 @@ static double cui_chart_plot_right(const cui_chart_options *o, double left) {
 static double cui_chart_plot_bottom(const cui_chart_options *o) {
     if (o->kind == CUI_CHART_CANDLESTICK)
         return o->height - (o->hide_x_axis ? 0 : 20);
-    if (o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA)
-        return o->height - cui_chart_point_gutter(o) -
-               (o->custom_y_padding ? o->y_padding_bottom : 0);
     if (o->kind == CUI_CHART_BAR) {
         if (o->bar_alignment == CUI_CHART_BAR_LEFT || o->bar_alignment == CUI_CHART_BAR_RIGHT)
             return o->height - (o->show_y_axis && !o->y_axis_inside ? 32 : 0);
@@ -1205,7 +1237,8 @@ typedef struct {
 } cui_chart_point_projection;
 
 static cui_plot_result cui_chart_point_domain(const cui_chart_options *o,
-                                              cui_chart_point_projection *projection) {
+                                              cui_chart_point_projection *projection,
+                                              float category_inset) {
     if (!cui_chart_layout_valid(o) || !o->data ||
         (o->kind != CUI_CHART_LINE && o->kind != CUI_CHART_AREA) || !o->count ||
         o->count > CUI_CHART_MAX_ITEMS || !o->width || !o->height || o->width > 4096 ||
@@ -1218,8 +1251,9 @@ static cui_plot_result cui_chart_point_domain(const cui_chart_options *o,
         return CUI_PLOT_INVALID;
     projection->left = cui_chart_plot_left(o);
     projection->right = cui_chart_plot_right(o, projection->left);
-    projection->top = o->custom_y_padding ? o->y_padding_top : 10;
-    projection->bottom = cui_chart_plot_bottom(o);
+    const cui_chart_point_layout layout = cui_chart_point_layout_internal(o, category_inset);
+    projection->top = layout.top;
+    projection->bottom = layout.bottom;
     if (projection->right <= projection->left || projection->bottom <= projection->top)
         return CUI_PLOT_EMPTY;
     return cui_chart_value_domain(o, &projection->minimum, &projection->maximum) ? CUI_PLOT_OK
@@ -1234,12 +1268,13 @@ static void cui_chart_project_point(const cui_chart_options *o,
                            projection->bottom, x, y);
 }
 
-cui_plot_result cui_chart_point_coordinates(const cui_chart_options *o, size_t index, size_t series,
-                                            float *x, float *y) {
+cui_plot_result cui_chart_point_coordinates_internal(const cui_chart_options *o, size_t index,
+                                                     size_t series, float *x, float *y,
+                                                     float category_inset) {
     if (!o || !x || !y || index >= o->count || series > o->extra_series_count)
         return CUI_PLOT_INVALID;
     cui_chart_point_projection projection;
-    cui_plot_result status = cui_chart_point_domain(o, &projection);
+    cui_plot_result status = cui_chart_point_domain(o, &projection, category_inset);
     if (status != CUI_PLOT_OK)
         return status;
     double px, py;
@@ -1249,6 +1284,10 @@ cui_plot_result cui_chart_point_coordinates(const cui_chart_options *o, size_t i
     *x = (float)px;
     *y = (float)py;
     return CUI_PLOT_OK;
+}
+cui_plot_result cui_chart_point_coordinates(const cui_chart_options *o, size_t index, size_t series,
+                                            float *x, float *y) {
+    return cui_chart_point_coordinates_internal(o, index, series, x, y, 0);
 }
 /* Preserve logical marker size in supersampled bitmaps and bound raster work. */
 static double cui_chart_dot_radius(unsigned pixels, float logical) {
@@ -1427,19 +1466,21 @@ static void cui_chart_draw_bar(cui_chart_state *s, const cui_chart_options *o, s
             cui_chart_pixel(s, o, x, y, color);
         }
 }
-static void cui_chart_cartesian(cui_chart_state *s, const cui_chart_options *o) {
-    double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left),
-           top = cui_chart_plot_top(o), bottom = cui_chart_plot_bottom(o);
-    if (o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA) {
-        top = o->custom_y_padding ? o->y_padding_top : 10;
-        bottom = cui_chart_plot_bottom(o);
-    } else if (o->kind == CUI_CHART_CANDLESTICK)
-        top = 10;
+static void cui_chart_cartesian(cui_chart_state *s, const cui_chart_options *o,
+                                float category_inset) {
+    const bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
+    const cui_chart_point_layout point = point_chart
+                                             ? cui_chart_point_layout_internal(o, category_inset)
+                                             : (cui_chart_point_layout){0};
+    const double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
+    const double top = point_chart                        ? point.top
+                       : o->kind == CUI_CHART_CANDLESTICK ? 10
+                                                          : cui_chart_plot_top(o);
+    const double bottom = point_chart ? point.bottom : cui_chart_plot_bottom(o);
     if (right <= left || bottom <= top)
         return;
-    bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
-    double grid_top = point_chart ? 0 : top;
-    double grid_bottom = point_chart ? o->height - cui_chart_point_gutter(o) : bottom;
+    const double grid_top = point_chart ? 0 : top;
+    const double grid_bottom = point_chart ? point.category_baseline : bottom;
     double lo, hi;
     cui_chart_domain(o, &lo, &hi);
     bool horizontal = o->kind == CUI_CHART_BAR && (o->bar_alignment == CUI_CHART_BAR_LEFT ||
@@ -2012,7 +2053,8 @@ static uint64_t cui_chart_bits(double v) {
     memcpy(&u, &v, sizeof u);
     return u;
 }
-static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_state *s) {
+static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_state *s,
+                                    float category_inset) {
     if (!o->data_revision)
         return 0;
     uint64_t h = UINT64_C(1469598103934665603);
@@ -2027,6 +2069,8 @@ static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_
     h = cui_chart_mix(h, o->kind);
     h = cui_chart_mix(h, o->width);
     h = cui_chart_mix(h, o->height);
+    if (category_inset > 0)
+        h = cui_chart_mix(h, cui_chart_bits(category_inset));
     h = cui_chart_mix(h, o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT ? cui_chart_point_slots(o)
                                                                          : o->point_count);
     if (o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT) {
@@ -2152,7 +2196,8 @@ static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_
 }
 /* Compare explicit animation and styled rendering in the same frame, including
  * caller-owned data when normal cross-frame caching is disabled. */
-uint64_t cui_chart_frame_key(const cui_chart_options *o, const cui_chart_state *s) {
+uint64_t cui_chart_frame_key_internal(const cui_chart_options *o, const cui_chart_state *s,
+                                      float category_inset) {
     if (!o || !s || !o->data || o->count > CUI_CHART_MAX_ITEMS || o->extra_series_count > 7 ||
         (o->extra_series_count && !o->extra_series) || o->link_count > 1024 ||
         (o->link_count && !o->links))
@@ -2160,7 +2205,7 @@ uint64_t cui_chart_frame_key(const cui_chart_options *o, const cui_chart_state *
     cui_chart_options normalized = *o;
     if (!normalized.data_revision)
         normalized.data_revision = 1;
-    uint64_t h = cui_chart_cache_key(&normalized, s);
+    uint64_t h = cui_chart_cache_key(&normalized, s, category_inset);
     for (size_t i = 0; i < o->count; i++) {
         const cui_chart_datum *d = &o->data[i];
         h = cui_chart_mix(h, (uintptr_t)d->label.data);
@@ -2190,7 +2235,8 @@ uint64_t cui_chart_frame_key(const cui_chart_options *o, const cui_chart_state *
     }
     return h ? h : 1;
 }
-cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o) {
+cui_plot_result cui_chart_render_internal(cui_chart_state *s, const cui_chart_options *o,
+                                          float category_inset) {
     cui_plot_result status = cui_chart_validate(s, o);
     if (status != CUI_PLOT_OK)
         return status;
@@ -2225,7 +2271,7 @@ cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o)
         memset(s->pie_lift, 0, sizeof s->pie_lift);
         memset(s->pie_lift_velocity, 0, sizeof s->pie_lift_velocity);
     }
-    uint64_t key = cui_chart_cache_key(o, s);
+    uint64_t key = cui_chart_cache_key(o, s, category_inset);
     s->animated_at_valid = false;
     if (key && key == s->cache_key)
         return CUI_PLOT_OK;
@@ -2238,7 +2284,7 @@ cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o)
     if (o->kind == CUI_CHART_PIE)
         cui_chart_pie(s, o);
     else if (o->kind <= CUI_CHART_BAR || o->kind == CUI_CHART_CANDLESTICK)
-        cui_chart_cartesian(s, o);
+        cui_chart_cartesian(s, o, category_inset);
     else if (o->kind == CUI_CHART_RADAR)
         cui_chart_radar(s, o);
     else if (o->kind == CUI_CHART_SANKEY) {
@@ -2255,6 +2301,9 @@ cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o)
     s->cache_key = key;
     s->rendered_reveal_progress = o->reveal_enabled && !o->reduced_motion ? o->reveal_progress : 1;
     return CUI_PLOT_OK;
+}
+cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o) {
+    return cui_chart_render_internal(s, o, 0);
 }
 static size_t cui_chart_band_nearest(const cui_chart_options *o, double position, double start,
                                      double extent) {
@@ -2275,8 +2324,9 @@ static size_t cui_chart_band_nearest(const cui_chart_options *o, double position
         candidate = slots - 1;
     return (size_t)candidate;
 }
-cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, float y, float radius,
-                                        cui_chart_series_hit_v1 *out) {
+cui_plot_result cui_chart_hit_series_internal(const cui_chart_options *o, float x, float y,
+                                              float radius, cui_chart_series_hit_v1 *out,
+                                              float category_inset) {
     if (!cui_chart_layout_valid(o) || !out || !isfinite(x) || !isfinite(y) || !isfinite(radius) ||
         radius < 0 || !isfinite(o->logical_width) || o->logical_width < 0 ||
         !isfinite(o->logical_height) || o->logical_height < 0)
@@ -2284,8 +2334,8 @@ cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, flo
     const bool radar = o->kind == CUI_CHART_RADAR;
     cui_chart_point_projection projection = {0};
     double radar_max = 0;
-    cui_plot_result status =
-        radar ? cui_chart_radar_domain(o, &radar_max) : cui_chart_point_domain(o, &projection);
+    cui_plot_result status = radar ? cui_chart_radar_domain(o, &radar_max)
+                                   : cui_chart_point_domain(o, &projection, category_inset);
     if (status != CUI_PLOT_OK)
         return status;
     const double progress = o->reveal_enabled && !o->reduced_motion ? o->reveal_progress : 1;
@@ -2294,7 +2344,10 @@ cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, flo
     const double width = o->logical_width > 0 ? o->logical_width : o->width;
     const double height = o->logical_height > 0 ? o->logical_height : o->height;
     if (o->noninteractive || x < 0 || x >= width || y < 0 || y >= height || progress == 0 ||
-        (radar && o->count < 3))
+        (radar && o->count < 3) ||
+        (!radar && category_inset > 0 &&
+         y * o->height / height >
+             cui_chart_point_layout_internal(o, category_inset).category_baseline))
         return CUI_PLOT_EMPTY;
 
     const double x_scale = width / o->width, y_scale = height / o->height;
@@ -2335,7 +2388,12 @@ cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, flo
     return CUI_PLOT_OK;
 }
 
-cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
+cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, float y, float radius,
+                                        cui_chart_series_hit_v1 *out) {
+    return cui_chart_hit_series_internal(o, x, y, radius, out, 0);
+}
+cui_chart_hit cui_chart_hit_test_internal(const cui_chart_options *o, float x, float y,
+                                          float category_inset) {
     cui_chart_hit hit = {0};
     if (!cui_chart_layout_valid(o) || !o->data || !o->count || o->count > CUI_CHART_MAX_ITEMS ||
         o->point_count > 1000000 || o->noninteractive || !isfinite(x) || !isfinite(y) || x < 0 ||
@@ -2405,8 +2463,9 @@ cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
         double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
         bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
         double top = o->kind == CUI_CHART_CANDLESTICK || point_chart ? 0 : cui_chart_plot_top(o);
-        double bottom =
-            point_chart ? o->height - cui_chart_point_gutter(o) : cui_chart_plot_bottom(o);
+        double bottom = point_chart
+                            ? cui_chart_point_layout_internal(o, category_inset).category_baseline
+                            : cui_chart_plot_bottom(o);
         if (x < left || x > right || y < top || y > bottom || right <= left)
             return hit;
         size_t n = point_chart      ? cui_chart_point_slots(o)
@@ -2435,12 +2494,16 @@ cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
     return hit;
 }
 
-cui_chart_hit cui_chart_update_hover(cui_chart_state *state, const cui_chart_options *options,
-                                     float x, float y) {
+cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
+    return cui_chart_hit_test_internal(o, x, y, 0);
+}
+cui_chart_hit cui_chart_update_hover_internal(cui_chart_state *state,
+                                              const cui_chart_options *options, float x, float y,
+                                              float category_inset) {
     cui_chart_hit hit = {0};
     if (!state)
         return hit;
-    hit = cui_chart_hit_test(options, x, y);
+    hit = cui_chart_hit_test_internal(options, x, y, category_inset);
     state->hovered = hit.valid ? hit.hovered : SIZE_MAX;
     state->hovered_value = hit.valid ? hit.value : 0;
     if (!hit.valid)
@@ -2455,11 +2518,45 @@ cui_chart_hit cui_chart_update_hover(cui_chart_state *state, const cui_chart_opt
     return hit;
 }
 
+cui_chart_hit cui_chart_update_hover(cui_chart_state *state, const cui_chart_options *options,
+                                     float x, float y) {
+    return cui_chart_update_hover_internal(state, options, x, y, 0);
+}
+
 /* src/components/cui_chart.c */
 /* SPDX-License-Identifier: MIT */
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_CHART_FOCUS_INTERNAL_H
 #define CUI_CHART_FOCUS_INTERNAL_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_CHART_GEOMETRY_INTERNAL_H
+#define CUI_CHART_GEOMETRY_INTERNAL_H
+
+/* Point charts share a category baseline for guides and hit admission. The
+ * scale of the plotted data can also have caller-defined padding. All these
+ * positions, and the extra category inset, use raster pixels. */
+typedef struct {
+    double top, bottom, category_baseline;
+} cui_chart_point_layout;
+
+cui_chart_point_layout cui_chart_point_layout_internal(const cui_chart_options *,
+                                                       float category_inset);
+cui_plot_result cui_chart_render_internal(cui_chart_state *, const cui_chart_options *,
+                                          float category_inset);
+uint64_t cui_chart_frame_key_internal(const cui_chart_options *, const cui_chart_state *,
+                                      float category_inset);
+cui_plot_result cui_chart_point_coordinates_internal(const cui_chart_options *, size_t index,
+                                                     size_t series, float *x, float *y,
+                                                     float category_inset);
+cui_chart_hit cui_chart_hit_test_internal(const cui_chart_options *, float x, float y,
+                                          float category_inset);
+cui_chart_hit cui_chart_update_hover_internal(cui_chart_state *, const cui_chart_options *, float x,
+                                              float y, float category_inset);
+cui_plot_result cui_chart_hit_series_internal(const cui_chart_options *, float x, float y,
+                                              float radius, cui_chart_series_hit_v1 *,
+                                              float category_inset);
+#endif
+
 
 typedef struct {
     cui_str text;
@@ -2489,7 +2586,8 @@ bool cui_chart_tooltip_emit_clamped_internal(cui_prepaint_writer *,
  * tooltip_failed, if supplied, is set on a tooltip prepaint failure. */
 bool cui_chart_with_focus_internal(cui_context *, cui_id, cui_chart_state *,
                                    const cui_chart_options *, cui_str, uint32_t axis_fit_flags,
-                                   const cui_chart_focus_readout *, bool *tooltip_failed);
+                                   const cui_chart_focus_readout *, bool *tooltip_failed,
+                                   float *out_category_inset);
 #endif
 
 
@@ -2580,7 +2678,6 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-uint64_t cui_chart_frame_key(const cui_chart_options *, const cui_chart_state *);
 static double chart_appear_duration(const cui_chart_options *o) {
     return o->appear_duration > 0 ? o->appear_duration
            : o->custom_motion     ? o->motion.appear.duration
@@ -2757,13 +2854,6 @@ static cui_str chart_tooltip_fallback_title(const cui_chart_options *o,
         return (cui_str){0};
     return datum->label;
 }
-static float chart_point_gutter(const cui_chart_options *o) {
-    size_t slots;
-    float gutter;
-    return cui_chart_point_axis_layout(o, &slots, &gutter) == CUI_PLOT_OK
-               ? gutter
-               : (o->hide_x_axis ? 0 : 20);
-}
 static size_t chart_point_slots(const cui_chart_options *o) {
     size_t slots;
     float gutter;
@@ -2782,8 +2872,48 @@ static cui_size chart_caption_measure(cui_context *ui, cui_str label, cui_contro
     size.height = fmaxf(size.height, type.line_height);
     return size;
 }
-static cui_control_label_type chart_sankey_typography(cui_context *ui,
-                                                      const cui_chart_options *o) {
+static bool cui_chart_x_label_visible(const cui_chart_options *o, size_t index) {
+    size_t slots = o->point_count > o->count ? o->point_count : o->count;
+    if (!o->x_tick_count && !o->custom_x_tick_count) {
+        size_t margin = o->x_tick_margin ? o->x_tick_margin : 1;
+        return (index + 1) % margin == 0;
+    }
+    if (!o->x_tick_count)
+        return false;
+    if (o->x_tick_count >= slots)
+        return true;
+    if (o->x_tick_count == 1)
+        return index == 0;
+    for (unsigned tick = 0; tick < o->x_tick_count; tick++) {
+        size_t selected = (size_t)lround((double)tick * (slots - 1) / (o->x_tick_count - 1));
+        if (selected == index)
+            return true;
+    }
+    return false;
+}
+static float chart_point_category_inset(cui_context *ui, const cui_chart_options *o,
+                                        cui_control_label_type type) {
+    const float w = o->logical_width > 0 ? o->logical_width : (float)o->width;
+    const float h = o->logical_height > 0 ? o->logical_height : (float)o->height;
+    if (type.size <= 0 || (o->kind != CUI_CHART_LINE && o->kind != CUI_CHART_AREA) ||
+        o->hide_axes || o->hide_x_axis || !isfinite(w) || !isfinite(h) || w < 60 || h < 40 ||
+        !o->data || o->count > 4096)
+        return 0;
+    for (size_t i = 0; i < o->count; ++i) {
+        const cui_str label = o->data[i].label;
+        if (!label.data || !label.length || !cui_chart_x_label_visible(o, i))
+            continue;
+        const float line = fmaxf(12, chart_caption_measure(ui, cui_string("Mg"), type).height);
+        const cui_chart_point_layout nominal = cui_chart_point_layout_internal(o, 0);
+        const double needed = ceil((line + 8.0) * o->height / h);
+        const double extra = needed - (o->height - nominal.category_baseline);
+        /* Leave the nominal plot intact when the scoped lane would crowd it. */
+        const double budget = nominal.bottom - nominal.top - o->height * .25;
+        return extra > 0 && extra <= budget ? (float)extra : 0;
+    }
+    return 0;
+}
+static cui_control_label_type chart_sankey_typography(cui_context *ui, const cui_chart_options *o) {
     if (o->sankey_labels || o->sankey_label_measure)
         return (cui_control_label_type){0};
     if (o->sankey_font_size == 0) {
@@ -2832,12 +2962,11 @@ float cui_chart_measure_value_axis_gutter(cui_context *ui, const cui_chart_optio
     unsigned visible = count;
     float gutter = 32;
     bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
-    double top = point_chart ? (o->custom_y_padding ? o->y_padding_top : 10) : 0;
-    double bottom = point_chart ? o->height - chart_point_gutter(o) -
-                                      (o->custom_y_padding ? o->y_padding_bottom : 0)
-                                : 0;
-    cui_plot_scale scale = {CUI_PLOT_LINEAR, lo, hi, bottom, top, true};
     const cui_control_label_type type = chart_caption_typography(ui);
+    const cui_chart_point_layout point =
+        point_chart ? cui_chart_point_layout_internal(o, chart_point_category_inset(ui, o, type))
+                    : (cui_chart_point_layout){0};
+    cui_plot_scale scale = {CUI_PLOT_LINEAR, lo, hi, point.bottom, point.top, true};
     const float raster_scale = chart_caption_raster_scale(o, type);
     for (unsigned i = 0; i < visible; i++) {
         unsigned tick = i;
@@ -2846,7 +2975,7 @@ float cui_chart_measure_value_axis_gutter(cui_context *ui, const cui_chart_optio
         if (cui_plot_inverse(&tick_scale, (double)tick / (count - 1), &value) != CUI_PLOT_OK)
             return 0;
         if (point_chart) {
-            double pixel_y = (o->height - chart_point_gutter(o)) * tick / (count - 1);
+            double pixel_y = point.category_baseline * tick / (count - 1);
             if (cui_plot_inverse(&scale, pixel_y, &value) != CUI_PLOT_OK)
                 return 0;
         }
@@ -3003,25 +3132,6 @@ cui_plot_result cui_chart_measure_sankey_margins(cui_context *ui, const cui_char
     *out = measured;
     return CUI_PLOT_OK;
 }
-static bool cui_chart_x_label_visible(const cui_chart_options *o, size_t index) {
-    size_t slots = o->point_count > o->count ? o->point_count : o->count;
-    if (!o->x_tick_count && !o->custom_x_tick_count) {
-        size_t margin = o->x_tick_margin ? o->x_tick_margin : 1;
-        return (index + 1) % margin == 0;
-    }
-    if (!o->x_tick_count)
-        return false;
-    if (o->x_tick_count >= slots)
-        return true;
-    if (o->x_tick_count == 1)
-        return index == 0;
-    for (unsigned tick = 0; tick < o->x_tick_count; tick++) {
-        size_t selected = (size_t)lround((double)tick * (slots - 1) / (o->x_tick_count - 1));
-        if (selected == index)
-            return true;
-    }
-    return false;
-}
 cui_chart_options cui_chart_theme(cui_chart_options o, const cui_theme *theme) {
     if (!theme)
         return o;
@@ -3102,7 +3212,8 @@ cui_plot_result cui_chart_render_animated(cui_context *ui, cui_chart_state *stat
             return CUI_PLOT_INVALID;
         frame.reveal_progress = (float)fmax(0, fmin(1, sampled));
     }
-    cui_plot_result result = cui_chart_render(state, &frame);
+    const float inset = chart_point_category_inset(ui, options, chart_caption_typography(ui));
+    cui_plot_result result = cui_chart_render_internal(state, &frame, inset);
     if (result != CUI_PLOT_OK)
         return result;
     state->appear_started = true;
@@ -3113,7 +3224,7 @@ cui_plot_result cui_chart_render_animated(cui_context *ui, cui_chart_state *stat
     state->animated_custom_motion = options->custom_motion;
     if (options->custom_motion)
         state->animated_motion = options->motion;
-    state->animated_request_key = cui_chart_frame_key(&request, state);
+    state->animated_request_key = cui_chart_frame_key_internal(&request, state, inset);
     if (appearance_active)
         cui_invalidate(ui);
     return CUI_PLOT_OK;
@@ -3149,7 +3260,7 @@ static bool chart_pointer_at(const chart_paint_clock *clock, const cui_chart_opt
 }
 static bool chart_paint_update(const chart_paint_clock *clock, cui_chart_state *state,
                                const cui_chart_options *o, float w, float h,
-                               bool rendered_for_appearance) {
+                               bool rendered_for_appearance, float category_inset) {
     /* Source prepaint supplies no live datum until appearance is complete.
      * Keep the valid cursor separately so a stationary pointer can resume;
      * retained tooltip/emphasis presentation still follows its exit clock. */
@@ -3301,21 +3412,21 @@ static bool chart_paint_update(const chart_paint_clock *clock, cui_chart_state *
                 frame.reveal_enabled = true;
                 frame.reveal_progress = state->rendered_reveal_progress;
             }
-            if (cui_chart_render(state, &frame) != CUI_PLOT_OK)
+            if (cui_chart_render_internal(state, &frame, category_inset) != CUI_PLOT_OK)
                 return false;
         }
     }
     if (o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA) {
         bool active = !o->noninteractive && state->hovered < o->count;
         float target_x = 0, target_y[8] = {0}, pixel_x, pixel_y;
-        if (active &&
-            cui_chart_point_coordinates(o, state->hovered, 0, &pixel_x, &pixel_y) != CUI_PLOT_OK)
+        if (active && cui_chart_point_coordinates_internal(o, state->hovered, 0, &pixel_x, &pixel_y,
+                                                           category_inset) != CUI_PLOT_OK)
             active = false;
         if (active) {
             target_x = pixel_x * w / o->width;
             for (size_t series = 0; series <= o->extra_series_count; series++) {
-                if (cui_chart_point_coordinates(o, state->hovered, series, &pixel_x, &pixel_y) ==
-                    CUI_PLOT_OK)
+                if (cui_chart_point_coordinates_internal(o, state->hovered, series, &pixel_x,
+                                                         &pixel_y, category_inset) == CUI_PLOT_OK)
                     target_y[series] = pixel_y * h / o->height;
             }
             if (!state->hover_visual_started) {
@@ -4325,6 +4436,7 @@ typedef struct {
     size_t name_length;
     const cui_chart_focus_readout *readout;
     bool *tooltip_failed;
+    float category_inset;
     bool reduced;
 } chart_prepaint_payload;
 static bool chart_paint_focus(cui_prepaint_writer *writer, cui_rect bounds,
@@ -4379,6 +4491,7 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
     next.bounds = info->bounds;
     o.logical_width = info->bounds.w;
     o.logical_height = info->bounds.h;
+    const float inset = p->category_inset;
     if (!o.reveal_enabled) {
         bool restart = !next.appear_started || next.active_appear_key != o.appear_key;
         double started = restart ? info->frame_time : next.appear_started_at;
@@ -4394,7 +4507,7 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
         cui_chart_options frame = o;
         frame.reveal_enabled = true;
         frame.reveal_progress = (float)fmax(0, fmin(1, sampled));
-        if (cui_chart_render(&next, &frame) != CUI_PLOT_OK)
+        if (cui_chart_render_internal(&next, &frame, inset) != CUI_PLOT_OK)
             return false;
         next.appear_started = true;
         next.appear_started_at = started;
@@ -4402,18 +4515,19 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
         if (t < 1)
             chart_request(&clock);
     }
-    (void)cui_chart_update_hover(
+    (void)cui_chart_update_hover_internal(
         &next, &o,
         info->pointer_valid && info->pointer_visible ? info->pointer_x - info->bounds.x : NAN,
-        info->pointer_valid && info->pointer_visible ? info->pointer_y - info->bounds.y : NAN);
-    if (!chart_paint_update(&clock, &next, &o, info->bounds.w, info->bounds.h, true))
+        info->pointer_valid && info->pointer_visible ? info->pointer_y - info->bounds.y : NAN,
+        inset);
+    if (!chart_paint_update(&clock, &next, &o, info->bounds.w, info->bounds.h, true, inset))
         return false;
     cui_chart_options frame = o;
     if (!frame.reveal_enabled) {
         frame.reveal_enabled = true;
         frame.reveal_progress = next.rendered_reveal_progress;
     }
-    if (cui_chart_render(&next, &frame) != CUI_PLOT_OK)
+    if (cui_chart_render_internal(&next, &frame, inset) != CUI_PLOT_OK)
         return false;
     if (!chart_emit(writer,
                     (cui_draw_command){.type = CUI_DRAW_IMAGE,
@@ -4425,7 +4539,8 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
         return false;
     if ((o.kind == CUI_CHART_LINE || o.kind == CUI_CHART_AREA) && next.hover_visual_started &&
         next.tooltip_focus > 0) {
-        float bottom = info->bounds.h - chart_point_gutter(&o) * info->bounds.h / o.height;
+        const float bottom = cui_chart_point_layout_internal(&o, inset).category_baseline *
+                             info->bounds.h / o.height;
         cui_color color =
             chart_alpha(o.grid.a ? o.grid : (cui_color){120, 120, 120, 150}, next.tooltip_focus);
         for (float y = 0; y < bottom; y += 6)
@@ -4538,7 +4653,7 @@ static void chart_paint_caption(cui_context *ui, cui_id id, cui_str text, cui_co
 }
 static bool chart_category_label_rect(cui_context *ui, const cui_chart_options *o, size_t slots,
                                       size_t i, float w, float h, cui_rect *out,
-                                      cui_control_label_type type) {
+                                      cui_control_label_type type, double category_baseline) {
     cui_str label = o->data[i].label;
     if (!label.length || !label.data)
         return false;
@@ -4552,14 +4667,22 @@ static bool chart_category_label_rect(cui_context *ui, const cui_chart_options *
     float right = point_chart ? o->width : o->width - 12;
     float x =
         slots > 1 ? (left + (right - left) * (float)i / (float)(slots - 1)) * w / o->width : w / 2;
-    float y = point_chart && o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT
-                  ? (o->height - chart_point_gutter(o) + 6) * h / o->height
-                  : h - 14;
+    float y = h - 14;
+    if (point_chart) {
+        if (type.size > 0)
+            y = (float)(category_baseline * h / o->height) + 6;
+        else if (o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT)
+            y = (float)((category_baseline + 6) * h / o->height);
+    }
     cui_size measured = chart_caption_measure(ui, label, type);
     float box_width = fmaxf(1, measured.width);
     float box_height = fmaxf(12, measured.height);
-    if (type.size > 0)
-        y = fminf(y, h - box_height - 2);
+    if (type.size > 0) {
+        if (point_chart && y + box_height > h - 2 + .001f)
+            return false;
+        if (!point_chart)
+            y = fminf(y, h - box_height - 2);
+    }
     float box_x = x - box_width / 2;
     if (point_chart && slots > 1) {
         if (i == 0)
@@ -4628,13 +4751,16 @@ static bool chart_category_interval(cui_rect box, bool vertical, float extent, f
 }
 
 static void chart_category_labels(cui_context *ui, cui_id id, const cui_chart_options *o, float w,
-                                  float h, bool fit, cui_control_label_type type) {
+                                  float h, bool fit, cui_control_label_type type,
+                                  float category_inset) {
     if (o->hide_axes || o->hide_x_axis || w < 60 || h < 40 || o->kind == CUI_CHART_PIE ||
         o->kind == CUI_CHART_RADAR || o->kind == CUI_CHART_SANKEY || !o->count)
         return;
-    size_t slots = (o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA)
-                       ? chart_point_slots(o)
-                       : (o->point_count ? o->point_count : o->count);
+    const bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
+    const size_t slots =
+        point_chart ? chart_point_slots(o) : (o->point_count ? o->point_count : o->count);
+    const double baseline =
+        point_chart ? cui_chart_point_layout_internal(o, category_inset).category_baseline : 0;
     fit = fit && !o->custom_x_tick_count && !o->x_tick_count && !o->x_tick_margin;
     const bool vertical = o->kind == CUI_CHART_BAR && (o->bar_alignment == CUI_CHART_BAR_LEFT ||
                                                        o->bar_alignment == CUI_CHART_BAR_RIGHT);
@@ -4644,7 +4770,8 @@ static void chart_category_labels(cui_context *ui, cui_id id, const cui_chart_op
     const size_t last = o->count - 1;
     cui_rect last_box;
     bool have_last_box =
-        fit && last && chart_category_label_rect(ui, o, slots, last, w, h, &last_box, type);
+        fit && last &&
+        chart_category_label_rect(ui, o, slots, last, w, h, &last_box, type, baseline);
     bool reserve_last = have_last_box &&
                         chart_category_interval(last_box, vertical, extent, &last_start, &last_end);
     for (size_t i = 0; i < o->count; i++) {
@@ -4653,7 +4780,7 @@ static void chart_category_labels(cui_context *ui, cui_id id, const cui_chart_op
         cui_rect box;
         if (i == last && have_last_box)
             box = last_box;
-        else if (!chart_category_label_rect(ui, o, slots, i, w, h, &box, type))
+        else if (!chart_category_label_rect(ui, o, slots, i, w, h, &box, type, baseline))
             continue;
         if (fit) {
             float start, end;
@@ -4689,7 +4816,8 @@ static void chart_draw_value_caption(cui_context *ui, cui_id id, const cui_chart
 }
 
 static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_options *o, float w,
-                               float h, bool fit, cui_control_label_type type) {
+                               float h, bool fit, cui_control_label_type type,
+                               float category_inset) {
     if (o->hide_axes || !o->show_y_axis || o->kind == CUI_CHART_PIE || o->kind == CUI_CHART_RADAR ||
         o->kind == CUI_CHART_SANKEY || w < 60 || h < 40 || o->width < 60 || o->height < 40)
         return;
@@ -4702,10 +4830,11 @@ static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_optio
     bool horizontal_bar = o->kind == CUI_CHART_BAR && (o->bar_alignment == CUI_CHART_BAR_LEFT ||
                                                        o->bar_alignment == CUI_CHART_BAR_RIGHT);
     bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
-    double top = point_chart ? (o->custom_y_padding ? o->y_padding_top : 10) : 12;
-    double bottom = point_chart ? o->height - chart_point_gutter(o) -
-                                      (o->custom_y_padding ? o->y_padding_bottom : 0)
-                                : (o->height > 32 ? o->height - 20 : 12);
+    const cui_chart_point_layout point = point_chart
+                                             ? cui_chart_point_layout_internal(o, category_inset)
+                                             : (cui_chart_point_layout){0};
+    double top = point_chart ? point.top : 12;
+    double bottom = point_chart ? point.bottom : (o->height > 32 ? o->height - 20 : 12);
     if (o->kind == CUI_CHART_BAR) {
         bool top_aligned = o->bar_alignment == CUI_CHART_BAR_TOP;
         top = horizontal_bar ? 0
@@ -4728,9 +4857,8 @@ static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_optio
     bool has_pending = false, painted = false;
     for (unsigned tick = 0; tick < count; tick++) {
         chart_value_caption caption = {.tick = tick};
-        double pixel_y = point_chart
-                             ? (o->height - chart_point_gutter(o)) * (double)tick / (count - 1)
-                             : top + (bottom - top) * (double)tick / (count - 1);
+        double pixel_y = point_chart ? point.category_baseline * (double)tick / (count - 1)
+                                     : top + (bottom - top) * (double)tick / (count - 1);
         double value = lo;
         if (horizontal_bar) {
             cui_plot_scale tick_scale = {CUI_PLOT_LINEAR, lo, hi, 0, 1, true};
@@ -4751,7 +4879,7 @@ static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_optio
         float label_y = o->y_axis_inside ? (y < inside_height ? y + 2 : y - inside_height)
                                          : y - position_height / 2;
         if (point_chart && !o->y_axis_inside)
-            label_y = fmaxf(0, fminf(label_y, (o->height - chart_point_gutter(o)) * h / o->height -
+            label_y = fmaxf(0, fminf(label_y, (float)(point.category_baseline * h / o->height) -
                                                   position_height));
         if (horizontal_bar) {
             float bar_left, bar_right;
@@ -4806,7 +4934,7 @@ static void chart_value_labels(cui_context *ui, cui_id id, const cui_chart_optio
 bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *state,
                                    const cui_chart_options *o, cui_str name,
                                    uint32_t axis_fit_flags, const cui_chart_focus_readout *readout,
-                                   bool *tooltip_failed) {
+                                   bool *tooltip_failed, float *out_category_inset) {
     cui_chart_options resolved;
     cui_chart_tooltip_style resolved_style;
     if (o && o->tooltip_build && o->interaction_mode == CUI_PLOT_INTERACTION_AUTO) {
@@ -4892,12 +5020,15 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         measured_options.custom_horizontal_bar_gutters = true;
         o = &measured_options;
     }
+    const cui_control_label_type caption_type = chart_caption_typography(ui);
+    const float category_inset = chart_point_category_inset(ui, o, caption_type);
     bool current = o->interaction_mode == CUI_PLOT_INTERACTION_CURRENT_FRAME;
     chart_prepaint_payload payload = {.options = *o,
                                       .state = state,
                                       .name_length = name.length,
                                       .readout = readout,
                                       .tooltip_failed = tooltip_failed,
+                                      .category_inset = category_inset,
                                       .reduced = cui_reduced_motion(ui)};
     payload.has_tooltip_style = o->tooltip_style != NULL;
     if (o->tooltip_style)
@@ -4910,7 +5041,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         /* Reuse Base's complete atomic validation before any UI is submitted.
          * Prepared pixels remain borrowed until final current-frame paint. */
         cui_chart_state checked = *state;
-        if (cui_chart_render(&checked, o) != CUI_PLOT_OK)
+        if (cui_chart_render_internal(&checked, o, category_inset) != CUI_PLOT_OK)
             return false;
         layout_state = *state;
         layout_options = *o;
@@ -4928,7 +5059,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         state->animated_custom_motion == o->custom_motion &&
         (!o->custom_motion || chart_motion_equal(state->animated_motion, o->motion)) &&
         state->active_appear_key == o->appear_key && state->animated_request_key != 0 &&
-        state->animated_request_key == cui_chart_frame_key(o, state) &&
+        state->animated_request_key == cui_chart_frame_key_internal(o, state, category_inset) &&
         (!(o->disable_appear || o->reduced_motion || cui_reduced_motion(ui)) ||
          state->rendered_reveal_progress == 1);
     bool rendered_for_appearance = animation_current && !o->reveal_enabled;
@@ -4950,28 +5081,30 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
     }
     if (o->noninteractive) {
         state->appear_hover_pending = false;
-        (void)cui_chart_update_hover(state, o, NAN, NAN);
+        (void)cui_chart_update_hover_internal(state, o, NAN, NAN, category_inset);
     } else {
         if ((state->hovered < o->count || state->appear_hover_pending) &&
             state->tooltip_cursor_valid)
-            (void)cui_chart_update_hover(state, o, state->tooltip_cursor_x,
-                                         state->tooltip_cursor_y);
+            (void)cui_chart_update_hover_internal(state, o, state->tooltip_cursor_x,
+                                                  state->tooltip_cursor_y, category_inset);
         size_t count = 0;
         const cui_event *events = cui_frame_events(ui, &count);
         for (size_t i = 0; i < count; i++) {
             if (events[i].type == CUI_EVENT_POINTER_MOVE) {
                 if (cui_event_target(ui, i) != id && !cui_hovered(ui, id)) {
-                    (void)cui_chart_update_hover(state, o, NAN, NAN);
+                    (void)cui_chart_update_hover_internal(state, o, NAN, NAN, category_inset);
                     continue;
                 }
-                (void)cui_chart_update_hover(state, o, events[i].x - state->bounds.x,
-                                             events[i].y - state->bounds.y);
+                (void)cui_chart_update_hover_internal(state, o, events[i].x - state->bounds.x,
+                                                      events[i].y - state->bounds.y,
+                                                      category_inset);
             }
         }
     }
     chart_paint_clock clock = {cui_frame_time(ui), cui_frame_delta(ui), cui_reduced_motion(ui),
                                NULL, ui};
-    if (!current && !chart_paint_update(&clock, state, o, w, h, rendered_for_appearance))
+    if (!current &&
+        !chart_paint_update(&clock, state, o, w, h, rendered_for_appearance, category_inset))
         return false;
     if (staged) {
         typed_active = !o->noninteractive && state->tooltip_visual_index < o->count &&
@@ -5093,7 +5226,9 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
             float opacity = state->tooltip_focus;
             float x = state->hover_x;
             float top = 0;
-            float bottom = h - chart_point_gutter(o) * h / o->height;
+            const float bottom =
+                cui_chart_point_layout_internal(o, category_inset).category_baseline * h /
+                o->height;
             cui_color crosshair = o->grid.a ? o->grid : (cui_color){120, 120, 120, 150};
             crosshair.a = (unsigned char)lroundf(crosshair.a * opacity);
             unsigned char *guide_pixels = state->hover_guide_pixels;
@@ -5164,11 +5299,10 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
             cui_chart_hover_dot(ui, id ^ (UINT64_C(0x46a5c19a4f310000) + series), dot_x, dot_y, dot,
                                 o->background, state->tooltip_focus);
         }
-    const cui_control_label_type caption_type = chart_caption_typography(ui);
     chart_category_labels(ui, id, o, w, h, (axis_fit_flags & CUI_CHART_FIT_CATEGORY_V1) != 0,
-                          caption_type);
+                          caption_type, category_inset);
     chart_value_labels(ui, id, o, w, h, (axis_fit_flags & CUI_CHART_FIT_VALUE_V1) != 0,
-                       caption_type);
+                       caption_type, category_inset);
     if (o->kind == CUI_CHART_RADAR && w >= 50 && h >= 50) {
         double cx = w / 2.0, cy = h / 2.0;
         double radius =
@@ -5603,22 +5737,24 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
             return false;
         *published_state = *state;
     }
+    if (ok && out_category_inset)
+        *out_category_inset = category_inset;
     return ok;
 }
 bool cui_chart(cui_context *ui, cui_id id, cui_chart_state *state, const cui_chart_options *o,
                cui_str name) {
-    return cui_chart_with_focus_internal(ui, id, state, o, name, 0, NULL, NULL);
+    return cui_chart_with_focus_internal(ui, id, state, o, name, 0, NULL, NULL, NULL);
 }
 bool cui_chart_with_category_fit_v1(cui_context *ui, cui_id id, cui_chart_state *state,
                                     const cui_chart_options *o, cui_str name) {
     return cui_chart_with_focus_internal(ui, id, state, o, name, CUI_CHART_FIT_CATEGORY_V1, NULL,
-                                         NULL);
+                                         NULL, NULL);
 }
 bool cui_chart_with_axis_fit_v1(cui_context *ui, cui_id id, cui_chart_state *state,
                                 const cui_chart_options *o, cui_str name, uint32_t flags) {
     if (flags & ~(CUI_CHART_FIT_CATEGORY_V1 | CUI_CHART_FIT_VALUE_V1))
         return false;
-    return cui_chart_with_focus_internal(ui, id, state, o, name, flags, NULL, NULL);
+    return cui_chart_with_focus_internal(ui, id, state, o, name, flags, NULL, NULL, NULL);
 }
 
 #endif

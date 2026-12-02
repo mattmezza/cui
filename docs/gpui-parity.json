@@ -12200,7 +12200,7 @@
             "tests/web/test_chart_appearance_gallery.py",
             "docs/CHART.md"
           ],
-          "scope": "Immediate and retained C use the box font for Cartesian captions and preserve chart colors. Axis fitting measures the scoped labels. Automatic side gutters account for raster scaling and keep data visible in narrow charts. Retained pointer activation uses the previously displayed gutter. Chromium verifies the scoped labels through resize at 2× density. Automatic vertical gutter growth and other chart text roles remain open."
+          "scope": "Immediate and retained C use the box font for Cartesian captions and preserve chart colors. Axis fitting measures the scoped labels. Automatic side gutters account for raster scaling and keep data visible in narrow charts. Line and Area reserve a category lane using the scoped line height. Grid, hover and retained pointer activation use the matching data bounds, with activation using the previously displayed geometry. Chromium verifies the scoped labels and bitmap baseline through resize at 2× density. Bar and Candlestick vertical gutter growth and other chart text roles remain open."
         },
         {
           "name": "retained Chart responsive width and bounded bitmap reuse",

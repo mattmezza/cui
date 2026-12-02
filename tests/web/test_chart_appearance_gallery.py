@@ -212,6 +212,25 @@ def verify_axis_typography(browser, url):
                 elif re.fullmatch(r'-?\d+(?:\.\d+)?', text):
                     values.append(cmd)
             assert len(categories) >= 2 and len(values) >= 2, (categories, values)
+            baseline = page.evaluate("""() => {
+                const e = cuiGallery.exports;
+                const image = Array.from({length: e.gallery_count()}, (_, i) => i)
+                    .find(i => e.gallery_command(i, 0) === 5 && e.gallery_bitmap(i, 1) > 0);
+                const width = e.gallery_bitmap(image, 0), height = e.gallery_bitmap(image, 1);
+                const bytes = new Uint8Array(e.memory.buffer);
+                const start = e.gallery_bitmap_pixels(image), stride = e.gallery_bitmap(image, 2);
+                const pixel = (x, y) => Array.from(bytes.subarray(start + y * stride + x * 4,
+                    start + y * stride + x * 4 + 4)).join(',');
+                // The 18px line, 6px gap and 2px bottom clearance are rasterized at 2×.
+                const row = height - 52;
+                const x = Math.floor(width * .8);
+                if (pixel(x, row) === pixel(x, row + 2) ||
+                    pixel(x, height - 18) !== pixel(x, row + 2))
+                    throw new Error('Chart bitmap did not move its category baseline');
+                return row * e.gallery_command(image, 4) / height;
+            }""")
+            assert all(cmd['rect'][1] >= y + baseline + 5.9 for cmd in categories), categories
+            assert all(cmd['rect'][1] + cmd['rect'][3] <= y + baseline + .1 for cmd in values), values
             for cmd in categories + values:
                 cx, cy, w, h = cmd['rect']
                 assert cmd['size'] == 14 and cmd['mono'], cmd

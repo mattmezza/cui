@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_CHART_GEOMETRY_INTERNAL_H
+#define CUI_CHART_GEOMETRY_INTERNAL_H
+#include "cui/cui_chart.h"
+
+/* Point charts share a category baseline for guides and hit admission. The
+ * scale of the plotted data can also have caller-defined padding. All these
+ * positions, and the extra category inset, use raster pixels. */
+typedef struct {
+    double top, bottom, category_baseline;
+} cui_chart_point_layout;
+
+cui_chart_point_layout cui_chart_point_layout_internal(const cui_chart_options *,
+                                                       float category_inset);
+cui_plot_result cui_chart_render_internal(cui_chart_state *, const cui_chart_options *,
+                                          float category_inset);
+uint64_t cui_chart_frame_key_internal(const cui_chart_options *, const cui_chart_state *,
+                                      float category_inset);
+cui_plot_result cui_chart_point_coordinates_internal(const cui_chart_options *, size_t index,
+                                                     size_t series, float *x, float *y,
+                                                     float category_inset);
+cui_chart_hit cui_chart_hit_test_internal(const cui_chart_options *, float x, float y,
+                                          float category_inset);
+cui_chart_hit cui_chart_update_hover_internal(cui_chart_state *, const cui_chart_options *, float x,
+                                              float y, float category_inset);
+cui_plot_result cui_chart_hit_series_internal(const cui_chart_options *, float x, float y,
+                                              float radius, cui_chart_series_hit_v1 *,
+                                              float category_inset);
+#endif

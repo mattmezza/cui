@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_chart.h"
+#include "cui_chart_geometry_internal.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -96,6 +96,13 @@ static float cui_chart_point_gutter(const cui_chart_options *o) {
         return gutter;
     /* Preserve raw legacy geometry, including configurations render rejects. */
     return o->hide_x_axis ? 0 : 20;
+}
+cui_chart_point_layout cui_chart_point_layout_internal(const cui_chart_options *o,
+                                                       float category_inset) {
+    const double baseline = o->height - cui_chart_point_gutter(o) - category_inset;
+    return (cui_chart_point_layout){o->custom_y_padding ? o->y_padding_top : 10,
+                                    baseline - (o->custom_y_padding ? o->y_padding_bottom : 0),
+                                    baseline};
 }
 static size_t cui_chart_point_slots(const cui_chart_options *o) {
     size_t slots;
@@ -436,9 +443,6 @@ static double cui_chart_plot_right(const cui_chart_options *o, double left) {
 static double cui_chart_plot_bottom(const cui_chart_options *o) {
     if (o->kind == CUI_CHART_CANDLESTICK)
         return o->height - (o->hide_x_axis ? 0 : 20);
-    if (o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA)
-        return o->height - cui_chart_point_gutter(o) -
-               (o->custom_y_padding ? o->y_padding_bottom : 0);
     if (o->kind == CUI_CHART_BAR) {
         if (o->bar_alignment == CUI_CHART_BAR_LEFT || o->bar_alignment == CUI_CHART_BAR_RIGHT)
             return o->height - (o->show_y_axis && !o->y_axis_inside ? 32 : 0);
@@ -707,7 +711,8 @@ typedef struct {
 } cui_chart_point_projection;
 
 static cui_plot_result cui_chart_point_domain(const cui_chart_options *o,
-                                              cui_chart_point_projection *projection) {
+                                              cui_chart_point_projection *projection,
+                                              float category_inset) {
     if (!cui_chart_layout_valid(o) || !o->data ||
         (o->kind != CUI_CHART_LINE && o->kind != CUI_CHART_AREA) || !o->count ||
         o->count > CUI_CHART_MAX_ITEMS || !o->width || !o->height || o->width > 4096 ||
@@ -720,8 +725,9 @@ static cui_plot_result cui_chart_point_domain(const cui_chart_options *o,
         return CUI_PLOT_INVALID;
     projection->left = cui_chart_plot_left(o);
     projection->right = cui_chart_plot_right(o, projection->left);
-    projection->top = o->custom_y_padding ? o->y_padding_top : 10;
-    projection->bottom = cui_chart_plot_bottom(o);
+    const cui_chart_point_layout layout = cui_chart_point_layout_internal(o, category_inset);
+    projection->top = layout.top;
+    projection->bottom = layout.bottom;
     if (projection->right <= projection->left || projection->bottom <= projection->top)
         return CUI_PLOT_EMPTY;
     return cui_chart_value_domain(o, &projection->minimum, &projection->maximum) ? CUI_PLOT_OK
@@ -736,12 +742,13 @@ static void cui_chart_project_point(const cui_chart_options *o,
                            projection->bottom, x, y);
 }
 
-cui_plot_result cui_chart_point_coordinates(const cui_chart_options *o, size_t index, size_t series,
-                                            float *x, float *y) {
+cui_plot_result cui_chart_point_coordinates_internal(const cui_chart_options *o, size_t index,
+                                                     size_t series, float *x, float *y,
+                                                     float category_inset) {
     if (!o || !x || !y || index >= o->count || series > o->extra_series_count)
         return CUI_PLOT_INVALID;
     cui_chart_point_projection projection;
-    cui_plot_result status = cui_chart_point_domain(o, &projection);
+    cui_plot_result status = cui_chart_point_domain(o, &projection, category_inset);
     if (status != CUI_PLOT_OK)
         return status;
     double px, py;
@@ -751,6 +758,10 @@ cui_plot_result cui_chart_point_coordinates(const cui_chart_options *o, size_t i
     *x = (float)px;
     *y = (float)py;
     return CUI_PLOT_OK;
+}
+cui_plot_result cui_chart_point_coordinates(const cui_chart_options *o, size_t index, size_t series,
+                                            float *x, float *y) {
+    return cui_chart_point_coordinates_internal(o, index, series, x, y, 0);
 }
 /* Preserve logical marker size in supersampled bitmaps and bound raster work. */
 static double cui_chart_dot_radius(unsigned pixels, float logical) {
@@ -929,19 +940,21 @@ static void cui_chart_draw_bar(cui_chart_state *s, const cui_chart_options *o, s
             cui_chart_pixel(s, o, x, y, color);
         }
 }
-static void cui_chart_cartesian(cui_chart_state *s, const cui_chart_options *o) {
-    double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left),
-           top = cui_chart_plot_top(o), bottom = cui_chart_plot_bottom(o);
-    if (o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA) {
-        top = o->custom_y_padding ? o->y_padding_top : 10;
-        bottom = cui_chart_plot_bottom(o);
-    } else if (o->kind == CUI_CHART_CANDLESTICK)
-        top = 10;
+static void cui_chart_cartesian(cui_chart_state *s, const cui_chart_options *o,
+                                float category_inset) {
+    const bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
+    const cui_chart_point_layout point = point_chart
+                                             ? cui_chart_point_layout_internal(o, category_inset)
+                                             : (cui_chart_point_layout){0};
+    const double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
+    const double top = point_chart                        ? point.top
+                       : o->kind == CUI_CHART_CANDLESTICK ? 10
+                                                          : cui_chart_plot_top(o);
+    const double bottom = point_chart ? point.bottom : cui_chart_plot_bottom(o);
     if (right <= left || bottom <= top)
         return;
-    bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
-    double grid_top = point_chart ? 0 : top;
-    double grid_bottom = point_chart ? o->height - cui_chart_point_gutter(o) : bottom;
+    const double grid_top = point_chart ? 0 : top;
+    const double grid_bottom = point_chart ? point.category_baseline : bottom;
     double lo, hi;
     cui_chart_domain(o, &lo, &hi);
     bool horizontal = o->kind == CUI_CHART_BAR && (o->bar_alignment == CUI_CHART_BAR_LEFT ||
@@ -1514,7 +1527,8 @@ static uint64_t cui_chart_bits(double v) {
     memcpy(&u, &v, sizeof u);
     return u;
 }
-static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_state *s) {
+static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_state *s,
+                                    float category_inset) {
     if (!o->data_revision)
         return 0;
     uint64_t h = UINT64_C(1469598103934665603);
@@ -1529,6 +1543,8 @@ static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_
     h = cui_chart_mix(h, o->kind);
     h = cui_chart_mix(h, o->width);
     h = cui_chart_mix(h, o->height);
+    if (category_inset > 0)
+        h = cui_chart_mix(h, cui_chart_bits(category_inset));
     h = cui_chart_mix(h, o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT ? cui_chart_point_slots(o)
                                                                          : o->point_count);
     if (o->layout_mode == CUI_CHART_LAYOUT_SOURCE_POINT) {
@@ -1654,7 +1670,8 @@ static uint64_t cui_chart_cache_key(const cui_chart_options *o, const cui_chart_
 }
 /* Compare explicit animation and styled rendering in the same frame, including
  * caller-owned data when normal cross-frame caching is disabled. */
-uint64_t cui_chart_frame_key(const cui_chart_options *o, const cui_chart_state *s) {
+uint64_t cui_chart_frame_key_internal(const cui_chart_options *o, const cui_chart_state *s,
+                                      float category_inset) {
     if (!o || !s || !o->data || o->count > CUI_CHART_MAX_ITEMS || o->extra_series_count > 7 ||
         (o->extra_series_count && !o->extra_series) || o->link_count > 1024 ||
         (o->link_count && !o->links))
@@ -1662,7 +1679,7 @@ uint64_t cui_chart_frame_key(const cui_chart_options *o, const cui_chart_state *
     cui_chart_options normalized = *o;
     if (!normalized.data_revision)
         normalized.data_revision = 1;
-    uint64_t h = cui_chart_cache_key(&normalized, s);
+    uint64_t h = cui_chart_cache_key(&normalized, s, category_inset);
     for (size_t i = 0; i < o->count; i++) {
         const cui_chart_datum *d = &o->data[i];
         h = cui_chart_mix(h, (uintptr_t)d->label.data);
@@ -1692,7 +1709,8 @@ uint64_t cui_chart_frame_key(const cui_chart_options *o, const cui_chart_state *
     }
     return h ? h : 1;
 }
-cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o) {
+cui_plot_result cui_chart_render_internal(cui_chart_state *s, const cui_chart_options *o,
+                                          float category_inset) {
     cui_plot_result status = cui_chart_validate(s, o);
     if (status != CUI_PLOT_OK)
         return status;
@@ -1727,7 +1745,7 @@ cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o)
         memset(s->pie_lift, 0, sizeof s->pie_lift);
         memset(s->pie_lift_velocity, 0, sizeof s->pie_lift_velocity);
     }
-    uint64_t key = cui_chart_cache_key(o, s);
+    uint64_t key = cui_chart_cache_key(o, s, category_inset);
     s->animated_at_valid = false;
     if (key && key == s->cache_key)
         return CUI_PLOT_OK;
@@ -1740,7 +1758,7 @@ cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o)
     if (o->kind == CUI_CHART_PIE)
         cui_chart_pie(s, o);
     else if (o->kind <= CUI_CHART_BAR || o->kind == CUI_CHART_CANDLESTICK)
-        cui_chart_cartesian(s, o);
+        cui_chart_cartesian(s, o, category_inset);
     else if (o->kind == CUI_CHART_RADAR)
         cui_chart_radar(s, o);
     else if (o->kind == CUI_CHART_SANKEY) {
@@ -1757,6 +1775,9 @@ cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o)
     s->cache_key = key;
     s->rendered_reveal_progress = o->reveal_enabled && !o->reduced_motion ? o->reveal_progress : 1;
     return CUI_PLOT_OK;
+}
+cui_plot_result cui_chart_render(cui_chart_state *s, const cui_chart_options *o) {
+    return cui_chart_render_internal(s, o, 0);
 }
 static size_t cui_chart_band_nearest(const cui_chart_options *o, double position, double start,
                                      double extent) {
@@ -1777,8 +1798,9 @@ static size_t cui_chart_band_nearest(const cui_chart_options *o, double position
         candidate = slots - 1;
     return (size_t)candidate;
 }
-cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, float y, float radius,
-                                        cui_chart_series_hit_v1 *out) {
+cui_plot_result cui_chart_hit_series_internal(const cui_chart_options *o, float x, float y,
+                                              float radius, cui_chart_series_hit_v1 *out,
+                                              float category_inset) {
     if (!cui_chart_layout_valid(o) || !out || !isfinite(x) || !isfinite(y) || !isfinite(radius) ||
         radius < 0 || !isfinite(o->logical_width) || o->logical_width < 0 ||
         !isfinite(o->logical_height) || o->logical_height < 0)
@@ -1786,8 +1808,8 @@ cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, flo
     const bool radar = o->kind == CUI_CHART_RADAR;
     cui_chart_point_projection projection = {0};
     double radar_max = 0;
-    cui_plot_result status =
-        radar ? cui_chart_radar_domain(o, &radar_max) : cui_chart_point_domain(o, &projection);
+    cui_plot_result status = radar ? cui_chart_radar_domain(o, &radar_max)
+                                   : cui_chart_point_domain(o, &projection, category_inset);
     if (status != CUI_PLOT_OK)
         return status;
     const double progress = o->reveal_enabled && !o->reduced_motion ? o->reveal_progress : 1;
@@ -1796,7 +1818,10 @@ cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, flo
     const double width = o->logical_width > 0 ? o->logical_width : o->width;
     const double height = o->logical_height > 0 ? o->logical_height : o->height;
     if (o->noninteractive || x < 0 || x >= width || y < 0 || y >= height || progress == 0 ||
-        (radar && o->count < 3))
+        (radar && o->count < 3) ||
+        (!radar && category_inset > 0 &&
+         y * o->height / height >
+             cui_chart_point_layout_internal(o, category_inset).category_baseline))
         return CUI_PLOT_EMPTY;
 
     const double x_scale = width / o->width, y_scale = height / o->height;
@@ -1837,7 +1862,12 @@ cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, flo
     return CUI_PLOT_OK;
 }
 
-cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
+cui_plot_result cui_chart_hit_series_v1(const cui_chart_options *o, float x, float y, float radius,
+                                        cui_chart_series_hit_v1 *out) {
+    return cui_chart_hit_series_internal(o, x, y, radius, out, 0);
+}
+cui_chart_hit cui_chart_hit_test_internal(const cui_chart_options *o, float x, float y,
+                                          float category_inset) {
     cui_chart_hit hit = {0};
     if (!cui_chart_layout_valid(o) || !o->data || !o->count || o->count > CUI_CHART_MAX_ITEMS ||
         o->point_count > 1000000 || o->noninteractive || !isfinite(x) || !isfinite(y) || x < 0 ||
@@ -1907,8 +1937,9 @@ cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
         double left = cui_chart_plot_left(o), right = cui_chart_plot_right(o, left);
         bool point_chart = o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA;
         double top = o->kind == CUI_CHART_CANDLESTICK || point_chart ? 0 : cui_chart_plot_top(o);
-        double bottom =
-            point_chart ? o->height - cui_chart_point_gutter(o) : cui_chart_plot_bottom(o);
+        double bottom = point_chart
+                            ? cui_chart_point_layout_internal(o, category_inset).category_baseline
+                            : cui_chart_plot_bottom(o);
         if (x < left || x > right || y < top || y > bottom || right <= left)
             return hit;
         size_t n = point_chart      ? cui_chart_point_slots(o)
@@ -1937,12 +1968,16 @@ cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
     return hit;
 }
 
-cui_chart_hit cui_chart_update_hover(cui_chart_state *state, const cui_chart_options *options,
-                                     float x, float y) {
+cui_chart_hit cui_chart_hit_test(const cui_chart_options *o, float x, float y) {
+    return cui_chart_hit_test_internal(o, x, y, 0);
+}
+cui_chart_hit cui_chart_update_hover_internal(cui_chart_state *state,
+                                              const cui_chart_options *options, float x, float y,
+                                              float category_inset) {
     cui_chart_hit hit = {0};
     if (!state)
         return hit;
-    hit = cui_chart_hit_test(options, x, y);
+    hit = cui_chart_hit_test_internal(options, x, y, category_inset);
     state->hovered = hit.valid ? hit.hovered : SIZE_MAX;
     state->hovered_value = hit.valid ? hit.value : 0;
     if (!hit.valid)
@@ -1955,4 +1990,9 @@ cui_chart_hit cui_chart_update_hover(cui_chart_state *state, const cui_chart_opt
         state->tooltip_cursor_valid = false;
     /* Retain the visual index/cursor on ordinary exit for the styled fade. */
     return hit;
+}
+
+cui_chart_hit cui_chart_update_hover(cui_chart_state *state, const cui_chart_options *options,
+                                     float x, float y) {
+    return cui_chart_update_hover_internal(state, options, x, y, 0);
 }

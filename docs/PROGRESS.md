@@ -91,6 +91,17 @@ indeterminate mode. The bar uses the app clock and the context's reduced
 motion preference. Its target value remains available while loading.
 
 [Style a retained bar with Draw V2](BRIDGE_DRAW_V2.md#style-retained-progress)
+
+### Style a retained Progress shadow
+
+Query `CUI_BRIDGE_SHADOW_TRACK` and `CUI_BRIDGE_SHADOW_FILL` on the Progress
+handle, then set the copied layers with `cui_bridge_set_target_box_shadows_v1`.
+MAIN aliases TRACK. A drop shadow on the track can extend outside the bar
+where its parent allows. The fill shadow stays clipped to the track and is
+drawn whenever there is a visible segment. Both parts support inset shadows.
+The Preferences app uses an inset track and a fill shadow for save feedback.
+[Runnable C app](../bindings/bridge/examples/form_sizes.c) ·
+[Target and ownership guide](BRIDGE_PART_SHADOWS.md#toggle-faces-and-linear-progress)
 · [Notification preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 
 ## Base composition

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui.h"
 #include "cui/cui_bridge.h"
 #include <stdbool.h>
 #include <stdio.h>
@@ -61,6 +62,27 @@ static cui_bridge_status update_summary(preferences *view) {
     return status;
 }
 
+static void style_save_progress(cui_bridge_app *app, cui_bridge_node progress) {
+    cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    require(cui_bridge_shadow_target_query_v1(app, progress, sizeof target, &target,
+                                              sizeof info, &info));
+    if (!(info.flags & CUI_BRIDGE_SHADOW_SUPPORTED))
+        return;
+    cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow, .schema_version = 1,
+                                        .count = 1, .top_left = 4, .top_right = 4,
+                                        .bottom_left = 4, .bottom_right = 4};
+    require(cui_bridge_box_shadow_from_css_v1(0, 1, 4, 0, 0x07183350, CUI_BOX_SHADOW_INSET,
+                                              sizeof shadow.layers[0], &shadow.layers[0]));
+    require(cui_bridge_set_target_box_shadows_v1(app, progress, sizeof target, &target,
+                                                 sizeof shadow, &shadow));
+    target.role = CUI_BRIDGE_SHADOW_FILL;
+    require(cui_bridge_box_shadow_from_css_v1(1, 0, 4, 0, 0x15294d80, CUI_BOX_SHADOW_DROP,
+                                              sizeof shadow.layers[0], &shadow.layers[0]));
+    require(cui_bridge_set_target_box_shadows_v1(app, progress, sizeof target, &target,
+                                                 sizeof shadow, &shadow));
+}
+
 static void build_preferences(preferences *view) {
     cui_bridge_app *app = view->app;
     cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
@@ -95,6 +117,7 @@ static void build_preferences(preferences *view) {
     cui_bridge_node state = child(app, root, CUI_BRIDGE_ROW, "save-state", NULL);
     view->status = child(app, state, CUI_BRIDGE_TAG, "status", NULL);
     view->progress = child(app, state, CUI_BRIDGE_PROGRESS, "progress", NULL);
+    style_save_progress(app, view->progress);
     require(update_summary(view));
     require(apply_size(view));
 }

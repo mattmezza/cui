@@ -639,6 +639,9 @@ styles the InputGroup shell and its addon independently. See
 Alert, Bubble and GroupBox expose ROOT (MAIN alias). A Bubble shadow
 follows its message surface. Query the installed bridge for these targets.
 See `docs/BRIDGE_PART_SHADOWS.md#alert-bubble-and-groupbox-frames`.
+Toggle supports ROOT (MAIN alias), including keyed DataTable cells. Linear
+Progress uses TRACK (MAIN alias) and conditional FILL, clipped to the track.
+See `docs/BRIDGE_PART_SHADOWS.md#toggle-faces-and-linear-progress`.
 Retained C choice controls support ROOT and POPUP in supported layouts,
 dialog bodies and Item panels. A Settings Select or keyed DataTable Select
 uses the same roles. Query before styling the trigger and menu independently. ROOT and MAIN are distinct concepts; this builder Slider target has no

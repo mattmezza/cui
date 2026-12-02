@@ -13,6 +13,8 @@ The legacy `box_shadows` API keeps its existing allowlist. See the
 | Item immediately owned by InputGroup | Its action Button, conditional | ROOT | None |
 | Alert, GroupBox | Painted frame | ROOT | None |
 | Bubble | Visible bubble surface | ROOT | None |
+| Toggle, including keyed DataTable cells | Control face | ROOT | None |
+| Linear Progress | Unsupported | TRACK | TRACK, FILL (conditional) |
 | Checkbox, individual Radio | Whole label row | INDICATOR | INDICATOR |
 | Switch | Whole label row | TRACK | TRACK, THUMB |
 | Slider | Framed label/control | TRACK | TRACK |
@@ -47,6 +49,8 @@ Empty lists and preset NONE explicitly suppress both shadow kinds; reset removes
 an override and restores defaults. Explicit empty indicator styles still opt into
 the named C painter. Reset returns standalone Checkbox/Radio to the legacy
 anonymous indicator route even when a ROOT override remains.
+A successful assignment or removal requests repaint so an idle host can present
+the new appearance without a separate input event.
 
 ## RadioGroup identity boundary
 
@@ -107,6 +111,20 @@ roles. A shadow update never invalidates a queued value receipt. The same
 shadow record works with legacy painting and Draw V2 gradient fills. The
 language builders omit these SliderModel targets.
 [Runnable C example](../bindings/bridge/examples/slider_model.c)
+
+## Toggle faces and linear Progress
+
+Toggle exposes ROOT and MAIN for the same control box as its normal background.
+A Toggle mounted at a keyed DataTable cell keeps its shadow with the key after
+the row moves or becomes visible again. Cell and viewport clipping still apply.
+The setter keeps checked state, focus and activation unchanged.
+
+Use MAIN or TRACK for the linear Progress track and FILL for its independently
+shadowed progress segment. The track is the outer surface. The fill casts within
+the track clip and follows the displayed segment as its size and position animate.
+At zero displayed width the fill is omitted and its copied shadow is kept for
+the next non-empty segment. The circle has its own raster painter.
+[Progress guide](PROGRESS.md#style-a-retained-progress-shadow)
 
 ## Choice controls and their popup panels
 

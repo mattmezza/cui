@@ -3084,6 +3084,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * NumberInput fields owned by Settings use its separate presenter.
  * Alert, GroupBox and Bubble expose ROOT (also MAIN) for their painted
  * surface. Bubble's alignment row is outside that target.
+ * Toggle uses ROOT (also MAIN) on its control face, including keyed DataTable
+ * cells. Linear Progress exposes TRACK (also MAIN) and FILL. The FILL shadow
+ * follows the visible segment, is clipped by the track and is omitted when
+ * the segment has zero width. Successful style changes request a repaint.
  * See docs/BRIDGE_PART_SHADOWS.md. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_info_v1_size(void);

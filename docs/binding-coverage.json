@@ -477,7 +477,7 @@
       },
       "omissions": [
         "Retained C uses the shared size setter. The Rust generic setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open.",
-        "Retained linear Progress motion and independent Draw V2 brushes are available through C."
+        "Retained C exposes linear Progress motion and independent Draw V2 brushes and shadows. Python, JavaScript, TypeScript and Go fluent shadow setters omit these targets. The Rust generic setter forwards TRACK to the installed bridge; its existing roles omit FILL."
       ]
     },
     {
@@ -686,7 +686,7 @@
       "omissions": [
         "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
-        "The retained appearance and Draw V2 brush setters are available in C, along with the portable cursor override. The language builders omit these setters.",
+        "The retained appearance and Draw V2 brush setters are available in C, along with the portable cursor override. The language builders omit these setters. Python, JavaScript, TypeScript and Go fluent shadow setters omit the Toggle control face. The Rust generic shadow setter forwards ROOT to the installed bridge.",
         "The retained C bridge applies box font family, style and line height to built-in labels. The language builders keep their existing size and foreground options for box defaults."
       ]
     },

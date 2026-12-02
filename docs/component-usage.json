@@ -996,7 +996,8 @@
         "cui_progress_circle",
         "cui_bridge_set_design_size",
         "cui_bridge_progress_set_motion_v1",
-        "cui_bridge_progress_set_background_v1"
+        "cui_bridge_progress_set_background_v1",
+        "cui_bridge_set_target_box_shadows_v1"
       ],
       "state_types": [
         "cui_progress_options",
@@ -1007,7 +1008,7 @@
       ],
       "state_ownership": "Caller owns the target fraction, host clock and optional zero-initialized cui_progress_motion.",
       "interaction": "Presentation only; the extended return reports whether another animation frame is needed.",
-      "usage": "Submit the controlled fraction each frame. Use cui_progress_defaults for the loading cycle and retain motion state for smooth value changes. Use cui_progress_ex_v2 for independent linear track and fill brushes. Retained C has copied brushes, named sizes and opt-in motion. Circles need caller-owned pixel storage retained through rendering.",
+      "usage": "Submit the controlled fraction each frame. Use cui_progress_defaults for the loading cycle and retain motion state for smooth value changes. Use cui_progress_ex_v2 for independent linear track and fill brushes. Retained C has copied brushes and shadows for TRACK and FILL, named sizes and opt-in motion. Fill shadows follow the visible segment inside the track clip. Circles need caller-owned pixel storage retained through rendering.",
       "docs": [
         "docs/PROGRESS.md",
         "docs/DESIGN_SIZES.md"
@@ -1398,6 +1399,7 @@
         "cui_toggle_group_ex_v2",
         "cui_bridge_toggle_set_appearance_v1",
         "cui_bridge_toggle_set_background_v1",
+        "cui_bridge_set_target_box_shadows_v1",
         "cui_bridge_set_design_size",
         "cui_bridge_set_control_cursor_v1"
       ],
@@ -1406,12 +1408,13 @@
       ],
       "state_ownership": "Caller retains bool pressed value.",
       "interaction": "Returns activation/change; optional cui_boolean_change_fn receives the requested value.",
-      "usage": "Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can choose Ghost or Outline paint, set a focus paint policy, copy Draw V2 brushes and override the pointer cursor between frames. Built-in labels inherit box typography and can grow the control to fit wrapped text.",
+      "usage": "Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can choose Ghost or Outline paint, set a focus paint policy, copy Draw V2 brushes and ROOT shadows, and override the pointer cursor between frames. Built-in labels inherit box typography and can grow the control to fit wrapped text.",
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
         "docs/BOOLEAN_EVENTS.md",
         "docs/DESIGN_SIZES.md",
+        "docs/BRIDGE_PART_SHADOWS.md",
         "docs/INTERACTION.md"
       ],
       "callback_symbols": [

@@ -662,6 +662,20 @@ static void check_cell_boolean(fixture f, cui_bridge_node control, uint32_t valu
     selected(f, 0, 0);
 }
 
+static void check_cell_toggle_shadow(fixture f, cui_id id, bool visible) {
+    const cui_draw_list list = draw(f);
+    const cui_rect bounds = cui_bounds(f.app->ui, id);
+    unsigned matched = 0;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command *cmd = &list.commands[i];
+        if (cmd->type == CUI_DRAW_INSET_SHADOW && cmd->shadow.layer.color.r == 0x7d) {
+            assert(!memcmp(&cmd->shadow.caster, &bounds, sizeof bounds));
+            ++matched;
+        }
+    }
+    assert(matched == visible && f.app->frame_error == CUI_BRIDGE_OK);
+}
+
 static void cell_boolean_actions(void) {
     fixture f = create(8);
     cui_bridge_node control[3], untouched = {99, 98};
@@ -696,6 +710,12 @@ static void cell_boolean_actions(void) {
     assert(cui_bridge_data_table_content_create_v1(f.app, f.table, keys[0], 1, "dup", &untouched) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_set_checked(f.app, control[2], 1) == CUI_BRIDGE_OK);
+    const cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
+    const cui_bridge_box_shadows_v1 shadow = {
+        .struct_size = sizeof shadow, .schema_version = 1, .count = 1,
+        .layers = {{1, 1, 1, 0, CUI_BOX_SHADOW_INSET, 0x7d1440ff}}};
+    assert(cui_bridge_set_target_box_shadows_v1(f.app, control[2], sizeof target, &target,
+                                               sizeof shadow, &shadow) == CUI_BRIDGE_OK);
     step(f);
     empty(f);
     cui_bridge_rect rect[3];
@@ -711,6 +731,7 @@ static void cell_boolean_actions(void) {
         assert(cui_bridge_node_bounds(f.app, control[column], &rect[column]) == CUI_BRIDGE_OK);
         assert(rect[column].width > 0 && rect[column].height > 0);
     }
+    check_cell_toggle_shadow(f, id[2], true);
     assert(cui_queue_accessibility_action(f.app->ui, cui_table_cell_id(f.id, keys[0], 1),
                                           CUI_ACCESSIBILITY_FOCUS));
     step(f);
@@ -764,6 +785,7 @@ static void cell_boolean_actions(void) {
     step(f);
     assert(!semantic(f, id[0]) && !semantic(f, id[1]) && !semantic(f, id[2]));
     empty(f);
+    check_cell_toggle_shadow(f, id[2], false);
     assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, keys, 12) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
@@ -786,6 +808,7 @@ static void cell_boolean_actions(void) {
     assert(semantic(f, id[0]) && semantic(f, id[1]) && !semantic(f, id[2]));
     assert(!cui_accessibility_action_supported(f.app->ui, id[2], CUI_ACCESSIBILITY_ACTIVATE));
     empty(f);
+    check_cell_toggle_shadow(f, id[2], false);
     assert(cui_bridge_set_visual_size(f.app, f.table, 310, 96) == CUI_BRIDGE_OK);
     table->state.scroll_x = 0;
     step(f);

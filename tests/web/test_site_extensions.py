@@ -60,6 +60,47 @@ def text_view_typography(page):
             Math.max(e.gallery_text_view_stats(2), e.gallery_text_view_stats(3)) === 7;
     }''')
     assert page.evaluate(heading_bounds) == [x, y, w, h]
+    page.evaluate('''() => {
+        const canvas = document.querySelector('#preview');
+        const runs = () => {
+            const e = cuiGallery.exports, decoder = new TextDecoder(), result = new Map();
+            for (let i = 0; i < e.gallery_count(); ++i) {
+                const length = e.gallery_command_length(i);
+                if (!length) continue;
+                const text = decoder.decode(new Uint8Array(e.memory.buffer,
+                    e.gallery_command_text(i), length));
+                result.set(text, [1, 2, 3].map(field => e.gallery_command(i, field)));
+            }
+            return result;
+        };
+        const wide = runs();
+        const prefix = wide.get('Review the re'), strong = wide.get('structure');
+        if (!prefix || !strong || prefix[1] !== strong[1])
+            throw Error('Expected the styled word to fit on the wide line');
+        return new Promise((resolve, reject) => {
+            const observer = new MutationObserver(() => {
+                observer.disconnect();
+                clearTimeout(timeout);
+                const narrow = runs(), first = narrow.get('Review the ');
+                const wordStart = narrow.get('re'), wordBody = narrow.get('structure');
+                const end = narrow.get('d plan.');
+                if (!first || !wordStart || !wordBody || !end ||
+                    first[1] >= wordStart[1] || wordStart[1] !== wordBody[1] ||
+                    wordStart[1] !== end[1] || first[0] !== wordStart[0])
+                    reject(Error('Expected the complete styled word to move on the first resized frame: ' +
+                                 JSON.stringify([...narrow.keys()])));
+                else resolve();
+            });
+            const timeout = setTimeout(() => {
+                observer.disconnect();
+                reject(Error('TextView canvas did not repaint after resize'));
+            }, 5000);
+            observer.observe(canvas, {attributes: true, attributeFilter: ['width']});
+            canvas.style.width = `${48 + Math.ceil(prefix[2] + strong[2] / 2)}px`;
+        });
+    }''')
+    assert sorted(page.evaluate('''() => [2, 3].map(i => cuiGallery.exports.gallery_text_view_stats(i))''')) == [0, 7]
+    canvas.evaluate("el => el.style.removeProperty('width')")
     toggle.uncheck()
     page.wait_for_function(matches_type, arg=['Project notes', 0, None, 0])
 

@@ -107,6 +107,34 @@ static void test_grapheme_wrap_and_hit(void) {
     assert(selection.begin == 3 && selection.end == 4);
 }
 
+static void test_wrap_across_inline_styles(void) {
+    static fixture f;
+    static const char *sources[] = {"Plan re**view**er",
+                                    "<p>Plan re<strong>vie</strong><em>w</em>er</p>"};
+    for (size_t i = 0; i < sizeof sources / sizeof *sources; ++i) {
+        setup(&f, i == 0 ? CUI_TEXT_VIEW_MARKDOWN : CUI_TEXT_VIEW_HTML);
+        assert(cui_text_view_set_text(&f.state, text(sources[i])) == CUI_TEXT_VIEW_OK);
+        cui_text_view_layout_options o = {.width = 45, .font_size = 10, .line_height = 14};
+        assert(cui_text_view_layout(&f.state, o, measure, NULL) == CUI_TEXT_VIEW_OK);
+        assert(f.state.glyph_count == 13 && f.glyphs[4].bounds.y == 0);
+        assert(f.glyphs[5].bounds.x == 0);
+        assert(f.glyphs[5].bounds.y == o.line_height && f.glyphs[12].bounds.y == o.line_height);
+        assert(f.glyphs[7].flags & CUI_TEXT_VIEW_BOLD);
+        assert(cui_text_view_hit(&f.state, 11, o.line_height + 2) == 7);
+
+        assert(cui_text_view_select(&f.state, 5, 13));
+        o.width = 65;
+        assert(cui_text_view_layout(&f.state, o, measure, NULL) == CUI_TEXT_VIEW_OK);
+        assert(f.glyphs[12].bounds.y == 0 && f.glyphs[5].bounds.x == 25);
+        assert(f.state.anchor == 5 && f.state.cursor == 13);
+
+        o.width = 30;
+        assert(cui_text_view_layout(&f.state, o, measure, NULL) == CUI_TEXT_VIEW_OK);
+        assert(f.glyphs[5].bounds.y == o.line_height && f.glyphs[10].bounds.y == o.line_height);
+        assert(f.glyphs[11].bounds.x == 0 && f.glyphs[11].bounds.y == o.line_height * 2);
+    }
+}
+
 static void test_inline_image_objects(void) {
     fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -3975,6 +4003,7 @@ static void test_scoped_typography_and_definite_width(void) {
 int main(void) {
     test_multi_click_ranges();
     test_grapheme_wrap_and_hit();
+    test_wrap_across_inline_styles();
     test_document_plain_copy();
     test_shared_disjoint_cells();
     test_shared_selection_model();

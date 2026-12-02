@@ -122,6 +122,9 @@ Wrapping and pointer hit testing keep Unicode 17 extended grapheme clusters
 intact within a formatting span. Combining accents, flags and joined emoji fit
 on one row, even when one cluster is wider than the pane. A double-click selects
 the word under the pointer or the whole grapheme for a standalone symbol.
+In Markdown and HTML, inline emphasis and other face changes inside a word
+move with the word when it wraps. A word wider than the pane can still break
+at grapheme boundaries.
 For a left-to-right span with matching shaped geometry, a ligature uses one
 hit cell across its full advance. Selecting part of its byte range highlights
 the whole cell. Copy still returns the exact selected text, and Left and Right

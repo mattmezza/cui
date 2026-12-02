@@ -1492,7 +1492,8 @@ A definite containing column gives same-frame wrapping during resize. For
 retained C, pass width -1 and a viewport height to `cui_bridge_set_visual_size`.
 Code keeps the default monospace face and the document uses natural glyph
 advances. Wrapping and hit testing keep Unicode graphemes together within
-formatting spans. Arrow selection steps by grapheme. Selection backgrounds
+formatting spans. Bold or italic changes inside a word move with the word when
+it wraps. Arrow selection steps by grapheme. Selection backgrounds
 preserve text shaping. Pointer input uses the last displayed layout during reflow.
 A standalone drag keeps the same starting glyph across width or font changes.
 See `docs/TEXT_VIEW.md#fill-a-retained-reading-pane`.

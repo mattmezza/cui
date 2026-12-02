@@ -4267,6 +4267,7 @@ static bool gallery_text_view_load(void) {
     static const char *documents[] = {
         "# Project notes\n\n```c\n"
         "cui_text_view(ui, id, theme, &state, options);\n```\n\n"
+        "Review the re**structure**d plan.\n\n"
         "A **bold** idea with *emphasis* and `inline code`. "
         "Read the [CUI guide](https://example.com/cui).\n\n"
         "- First task\n- Second task\n\n"

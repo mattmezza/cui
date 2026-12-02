@@ -523,7 +523,9 @@ TextView resolves pointer selection using the previously painted document when
 width, typography or a table's horizontal viewport changes. Selection and
 background highlights preserve the painted text runs and their kerning.
 Wrapping and hit testing keep visible graphemes intact within a formatting
-span. Headless C covers combining marks, flags, joined emoji and round-trip
+span. Words with inline face changes move together when wrapped. Headless C
+covers Markdown and HTML at several widths, including grapheme breaks for
+overlong words. Headless C also covers combining marks, flags, joined emoji and round-trip
 double-click and Shift+Arrow selection.
 Headless C also checks word selection and its highlight on the first reflowed frame.
 A standalone drag keeps its starting glyph across pane movement and reflow when

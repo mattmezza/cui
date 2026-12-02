@@ -2006,6 +2006,50 @@ static float cui_text_view_finish_inline_line(cui_text_view_state *s, size_t fir
     }
     return height;
 }
+static bool cui_text_view_word_space(char ch) {
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
+}
+
+static float cui_text_view_span_font(const cui_text_view_block *block, float font,
+                                      unsigned flags) {
+    return flags & CUI_TEXT_VIEW_CODE && block->kind != CUI_TEXT_VIEW_CODE_BLOCK ? font * .875f
+                                                                                : font;
+}
+
+/* The next wrap opportunity may be several paint spans away. Measure each
+ * piece with its own face, including any context already on this line. */
+static bool cui_text_view_word_fits(const cui_text_view_state *s, size_t span, size_t start,
+                                     size_t segment, float prefix_width, float remaining,
+                                     float font, cui_text_view_measure_fn measure, void *user,
+                                     bool *fits) {
+    const size_t block_index = s->workspace.spans[span].block;
+    const cui_text_view_block *block = &s->workspace.blocks[block_index];
+    const char *rendered = s->workspace.rendered;
+    for (; span < s->span_count; ++span) {
+        const cui_text_view_span *run = &s->workspace.spans[span];
+        if (run->block != block_index || run->text.begin > start ||
+            (run->flags & CUI_TEXT_VIEW_INLINE_IMAGE))
+            break;
+        size_t end = start;
+        while (end < run->text.end && !cui_text_view_word_space(rendered[end]))
+            ++end;
+        if (end == start)
+            break;
+        const unsigned flags = run->flags | cui_text_view_block_flags(block);
+        const cui_size size = measure(user, (cui_str){rendered + segment, end - segment},
+                                      cui_text_view_span_font(block, font, flags), flags);
+        if (!isfinite(size.width) || size.width < 0 || size.width > 10000000)
+            return false;
+        remaining -= fmaxf(0, size.width - prefix_width);
+        if (remaining < 0 || end < run->text.end)
+            break;
+        start = segment = end;
+        prefix_width = 0;
+    }
+    *fits = remaining >= 0;
+    return true;
+}
+
 static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, float x, float y,
                                        float width, cui_text_view_layout_options o,
                                        cui_text_view_measure_fn measure, void *user,
@@ -2048,6 +2092,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
     b->image_line = (cui_rect){0};
     float available = fmaxf(1, width - left - (b->kind == CUI_TEXT_VIEW_TABLE_CELL ? 8 : padding));
     float cursor_x = 0, cursor_y = 0;
+    const bool wrap = b->kind != CUI_TEXT_VIEW_TABLE_CELL ||
+                      o.table_mode != CUI_TEXT_VIEW_TABLE_NOWRAP;
     size_t first_glyph = s->glyph_count, line_first = first_glyph;
     if (b->kind == CUI_TEXT_VIEW_RULE) {
         b->bounds = (cui_rect){x, y, width, 1};
@@ -2076,8 +2122,7 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
         if (r->block != index)
             continue;
         unsigned flags = r->flags | cui_text_view_block_flags(b);
-        float size =
-            flags & CUI_TEXT_VIEW_CODE && b->kind != CUI_TEXT_VIEW_CODE_BLOCK ? font * .875f : font;
+        float size = cui_text_view_span_font(b, font, flags);
         if (r->flags & CUI_TEXT_VIEW_INLINE_IMAGE) {
             float ratio = r->image_ready && r->image.width && r->image.height
                               ? (float)r->image.width / r->image.height
@@ -2098,9 +2143,7 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 return false;
             if (!isfinite(w) || w > 10000000 || s->glyph_count >= s->workspace.glyph_capacity)
                 return false;
-            if (cursor_x > 0 && cursor_x + w > available &&
-                !(b->kind == CUI_TEXT_VIEW_TABLE_CELL &&
-                  o.table_mode == CUI_TEXT_VIEW_TABLE_NOWRAP)) {
+            if (wrap && cursor_x > 0 && cursor_x + w > available) {
                 cursor_x = 0;
                 float height = cui_text_view_finish_inline_line(s, line_first,
                                                                 y + padding + cursor_y, line, o);
@@ -2151,22 +2194,14 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 measured = 0;
                 continue;
             }
-            bool word = s->workspace.rendered[i] != ' ' && s->workspace.rendered[i] != '\t' &&
-                        (i == r->text.begin || s->workspace.rendered[i - 1] == ' ' ||
-                         s->workspace.rendered[i - 1] == '\n');
-            if (word && cursor_x > 0 &&
-                !(b->kind == CUI_TEXT_VIEW_TABLE_CELL &&
-                  o.table_mode == CUI_TEXT_VIEW_TABLE_NOWRAP)) {
-                size_t end = i;
-                while (end < r->text.end && s->workspace.rendered[end] != ' ' &&
-                       s->workspace.rendered[end] != '\t' && s->workspace.rendered[end] != '\n' &&
-                       s->workspace.rendered[end] != '\r')
-                    end += cui_text_view_scalar(cui_text_view_rendered_text(s), end);
-                cui_size word_size =
-                    measure(user, (cui_str){s->workspace.rendered + i, end - i}, size, flags);
-                if (!isfinite(word_size.width) || word_size.width < 0 || word_size.width > 10000000)
+            if (wrap && cursor_x > 0 && i &&
+                !cui_text_view_word_space(s->workspace.rendered[i]) &&
+                cui_text_view_word_space(s->workspace.rendered[i - 1])) {
+                bool fits;
+                if (!cui_text_view_word_fits(s, span, i, segment, measured,
+                                             available - cursor_x, font, measure, user, &fits))
                     return false;
-                if (word_size.width > available - cursor_x) {
+                if (!fits) {
                     cursor_x = 0;
                     float height = cui_text_view_finish_inline_line(
                         s, line_first, y + padding + cursor_y, line, o);
@@ -2184,9 +2219,7 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
             if (!isfinite(m.width) || m.width < 0 || m.width > 10000000)
                 return false;
             float advance = fmaxf(0, m.width - measured);
-            if (cursor_x > 0 && cursor_x + advance > available &&
-                !(b->kind == CUI_TEXT_VIEW_TABLE_CELL &&
-                  o.table_mode == CUI_TEXT_VIEW_TABLE_NOWRAP)) {
+            if (wrap && cursor_x > 0 && cursor_x + advance > available) {
                 cursor_x = 0;
                 float height = cui_text_view_finish_inline_line(s, line_first,
                                                                 y + padding + cursor_y, line, o);

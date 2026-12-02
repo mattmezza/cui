@@ -37,8 +37,9 @@ enum {
     CUI_TEXT_VIEW_SEMIBOLD = 64u,
     CUI_TEXT_VIEW_INLINE_IMAGE = 128u
 };
-/* Glyph geometry only. Within this cell, the logical start is on the right. */
-enum { CUI_TEXT_VIEW_GLYPH_RTL = 1u << 8 };
+/* Glyph geometry flags. The first byte of an RTL cell is at its right edge.
+ * MIXED_DIRECTION identifies a painted span with both directions. */
+enum { CUI_TEXT_VIEW_GLYPH_RTL = 1u << 8, CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION = 1u << 9 };
 typedef enum {
     CUI_TEXT_VIEW_PARAGRAPH,
     CUI_TEXT_VIEW_HEADING,
@@ -250,8 +251,8 @@ typedef struct {
 } cui_text_view_layout_options;
 cui_text_view_error cui_text_view_layout(cui_text_view_state *, cui_text_view_layout_options,
                                          cui_text_view_measure_fn, void *);
-/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. The
- * styled presenter may combine several graphemes into one shaped hit cell.
+/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. The styled
+ * presenter can combine graphemes and place hit cells in shaped visual order.
  * Inline objects use their slot edges. Coordinates are relative to the document. */
 size_t cui_text_view_hit(const cui_text_view_state *, float x, float y);
 typedef struct {
@@ -4716,6 +4717,12 @@ size_t cui_text_view_nearest_glyph(const cui_text_view_state *s, float x, float 
     return index;
 }
 
+static size_t cui_text_view_cell_hit(const cui_text_view_glyph *g, float cell_x) {
+    const float middle = g->bounds.w * .5f;
+    const bool rtl = (g->flags & CUI_TEXT_VIEW_GLYPH_RTL) != 0;
+    return (rtl ? cell_x < middle : cell_x > middle) ? g->text.end : g->text.begin;
+}
+
 size_t cui_text_view_hit(const cui_text_view_state *s, float x, float y) {
     if (!s || !isfinite(x) || !isfinite(y))
         return SIZE_MAX;
@@ -4723,9 +4730,7 @@ size_t cui_text_view_hit(const cui_text_view_state *s, float x, float y) {
     if (index == SIZE_MAX)
         return 0;
     const cui_text_view_glyph *g = &s->workspace.glyphs[index];
-    const float middle = g->bounds.x + g->bounds.w * .5f;
-    const bool rtl = (g->flags & CUI_TEXT_VIEW_GLYPH_RTL) != 0;
-    return (rtl ? x < middle : x > middle) ? g->text.end : g->text.begin;
+    return cui_text_view_cell_hit(g, x - g->bounds.x);
 }
 
 /* Two-pass writer keeps copy capacity failures transactional. */
@@ -5289,6 +5294,8 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
         bottom = fmaxf(bottom, nextafterf(ay, INFINITY));
     }
     const cui_text_view_glyph *first = NULL, *last = NULL;
+    const cui_text_view_glyph *anchor_cell = NULL, *cursor_cell = NULL;
+    size_t anchor_byte = 0, cursor_byte = 0;
     for (size_t j = 0; j < s->block_count; ++j)
         s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
     if (enabled)
@@ -5305,6 +5312,16 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
             if (r.y + r.h <= top || r.y >= bottom || r.x + r.w <= s->viewport.x ||
                 r.x >= s->viewport.x + s->viewport.w)
                 continue;
+            if (g->flags & CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION) {
+                if (ax >= r.x && ax < r.x + r.w && ay >= r.y && ay < r.y + r.h) {
+                    anchor_cell = g;
+                    anchor_byte = cui_text_view_cell_hit(g, ax - r.x);
+                }
+                if (bx >= r.x && bx < r.x + r.w && by >= r.y && by < r.y + r.h) {
+                    cursor_cell = g;
+                    cursor_byte = cui_text_view_cell_hit(g, bx - r.x);
+                }
+            }
             if (cui_text_view_selection_band(r, ax, ay, bx, by)) {
                 if (!first)
                     first = g;
@@ -5324,6 +5341,16 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
     }
     size_t a = first ? (forward ? first->text.begin : last->text.end) : s->cursor;
     size_t b = first ? (forward ? last->text.end : first->text.begin) : s->cursor;
+    if (anchor_cell && cursor_cell && anchor_cell->span == cursor_cell->span &&
+        anchor_cell->line_top == cursor_cell->line_top) {
+        /* The visual band can cross text outside the two logical endpoints. */
+        a = anchor_byte;
+        b = cursor_byte;
+        for (size_t j = 0; j < s->block_count; ++j)
+            s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
+        s->workspace.blocks[anchor_cell->block].projected_next =
+            (cui_text_view_range){a < b ? a : b, a < b ? b : a};
+    }
     bool changed = s->anchor != a || s->cursor != b || !s->selection_projected;
     s->anchor = a;
     s->cursor = b;
@@ -5757,6 +5784,97 @@ static cui_text_view_direction cui_text_view_cluster_direction(cui_text_geometry
     return CUI_TEXT_VIEW_UNKNOWN;
 }
 
+static int cui_text_view_compare_cluster_bytes(const void *left, const void *right) {
+    const cui_text_selection_rect *a = left, *b = right;
+    if (a->byte_start == b->byte_start)
+        return 0;
+    return a->byte_start < b->byte_start ? -1 : 1;
+}
+
+static size_t cui_text_view_project_mixed(cui_text_geometry geometry, cui_text_view_glyph *glyphs,
+                                          size_t count, cui_text_selection_rect *rects,
+                                          size_t length, size_t bytes) {
+    float edge = 0;
+    for (size_t i = 0; i < length; ++i) {
+        const cui_text_selection_rect *r = &rects[i];
+        if (!isfinite(r->bounds.x) || !isfinite(r->bounds.w) || r->bounds.w < 0 ||
+            fabsf(r->bounds.x - edge) >= .05f || r->byte_start >= r->byte_end ||
+            r->byte_end > bytes)
+            return count;
+        edge = r->bounds.x + r->bounds.w;
+    }
+    if (fabsf(edge - geometry.width) >= .05f)
+        return count;
+
+    qsort(rects, length, sizeof(*rects), cui_text_view_compare_cluster_bytes);
+    cui_text_view_glyph local[32], *projected = local;
+    const size_t capacity = length < count ? length : count;
+    if (capacity > sizeof local / sizeof local[0]) {
+        if (capacity > SIZE_MAX / sizeof(*projected))
+            return count;
+        projected = malloc(capacity * sizeof(*projected));
+        if (!projected)
+            return count;
+    }
+    const size_t start = glyphs[0].text.begin;
+    const float origin = glyphs[0].bounds.x;
+    size_t byte = 0, glyph = 0, cell_start = 0, written = 0;
+    float left = 0, right = 0;
+    bool has_ltr = false, has_rtl = false;
+    cui_text_view_direction run = CUI_TEXT_VIEW_UNKNOWN, cell = CUI_TEXT_VIEW_UNKNOWN;
+    for (size_t i = 0; i < length; ++i) {
+        const cui_text_selection_rect *r = &rects[i];
+        const float x = r->bounds.x, end = x + r->bounds.w;
+        if (r->byte_start != byte || glyph == count)
+            break;
+        if (i && r->run_index != rects[i - 1].run_index)
+            run = CUI_TEXT_VIEW_UNKNOWN;
+        if (r->bounds.w > 0) {
+            if (run == CUI_TEXT_VIEW_UNKNOWN)
+                run = cui_text_view_cluster_direction(geometry, r);
+            if (run == CUI_TEXT_VIEW_UNKNOWN ||
+                (cell != CUI_TEXT_VIEW_UNKNOWN &&
+                 (cell != run || x > right + .05f || end < left - .05f)))
+                break;
+            if (cell == CUI_TEXT_VIEW_UNKNOWN) {
+                left = x;
+                right = end;
+            } else {
+                left = fminf(left, x);
+                right = fmaxf(right, end);
+            }
+            cell = run;
+        }
+        byte = r->byte_end;
+        while (glyph < count && glyphs[glyph].text.end - start < byte)
+            ++glyph;
+        if (glyph == count)
+            break;
+        if (glyphs[glyph].text.end - start != byte)
+            continue;
+        cui_text_view_glyph g = glyphs[cell_start];
+        g.text.end = glyphs[glyph++].text.end;
+        g.bounds.x = origin + (cell == CUI_TEXT_VIEW_UNKNOWN ? x : left);
+        g.bounds.w = cell == CUI_TEXT_VIEW_UNKNOWN ? 0 : right - left;
+        g.flags |= CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION;
+        if (cell == CUI_TEXT_VIEW_RTL)
+            g.flags |= CUI_TEXT_VIEW_GLYPH_RTL;
+        has_ltr |= cell == CUI_TEXT_VIEW_LTR;
+        has_rtl |= cell == CUI_TEXT_VIEW_RTL;
+        projected[written++] = g;
+        cell = CUI_TEXT_VIEW_UNKNOWN;
+        cell_start = glyph;
+    }
+    /* Keep all original cells if a grapheme would span unrelated visual runs. */
+    if (byte == bytes && glyph == count && cell_start == count && has_ltr && has_rtl) {
+        memcpy(glyphs, projected, written * sizeof(*glyphs));
+        count = written;
+    }
+    if (projected != local)
+        free(projected);
+    return count;
+}
+
 static size_t cui_text_view_project_run(const cui_text_view_measurement *measure, cui_str text,
                                         cui_text_view_glyph *glyphs, size_t count) {
     const size_t start = glyphs[0].text.begin;
@@ -5781,11 +5899,12 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
                 needed > 0 && needed <= run.length &&
                 (measure->combine_clusters || needed == count);
     if (maps && needed > sizeof local / sizeof local[0])
-        rects = malloc(needed * sizeof(*rects));
+        rects = needed <= SIZE_MAX / sizeof(*rects) ? malloc(needed * sizeof(*rects)) : NULL;
     maps = maps && rects &&
            geometry.ops->selection(geometry.session, 0, run.length, rects, needed, &written) ==
                CUI_TEXT_LAYOUT_OK &&
            written == needed;
+    const bool have_shaped_rects = maps;
     float edge = 0;
     /* The rectangles are in visual order. Only project spans with a single
      * logical direction and preserve byte order in the caller's workspace. */
@@ -5820,6 +5939,11 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
     if (maps && (measure->combine_clusters || !rtl) && byte == (reversed ? 0 : run.length) &&
         fabsf(edge - geometry.width) < .05f)
         count = cui_text_view_combine_cells(glyphs, rects, written, rtl);
+    else if (have_shaped_rects && measure->combine_clusters &&
+             (matching_width ||
+              fabsf(geometry.width - cui_measure_text_ex(measure->ui, run, glyphs[0].font_size,
+                                                         face).width) < .05f))
+        count = cui_text_view_project_mixed(geometry, glyphs, count, rects, written, run.length);
     if (rects != local)
         free(rects);
     cui_release_text_geometry(&geometry);
@@ -6286,31 +6410,63 @@ static void cui_text_view_quad(cui_context *ui, cui_id id, cui_rect r, cui_color
     cui_begin_absolute_box(ui, id, (cui_box){.background = color}, r);
     cui_end_box(ui);
 }
-/* Cells within one paint span have monotone positions in either direction. */
-static cui_rect cui_text_view_cell_bounds(const cui_text_view_glyph *first,
-                                          const cui_text_view_glyph *last) {
-    cui_rect bounds = first->bounds;
-    bounds.x = fminf(bounds.x, last->bounds.x);
-    bounds.w = fmaxf(first->bounds.x + first->bounds.w, last->bounds.x + last->bounds.w) -
-               bounds.x;
+static cui_rect cui_text_view_include_cell(cui_rect bounds, cui_rect cell) {
+    const float right = fmaxf(bounds.x + bounds.w, cell.x + cell.w);
+    bounds.x = fminf(bounds.x, cell.x);
+    bounds.w = right - bounds.x;
     return bounds;
 }
+static cui_rect cui_text_view_cell_bounds(const cui_text_view_glyph *first,
+                                          const cui_text_view_glyph *last) {
+    cui_rect bounds = cui_text_view_include_cell(first->bounds, last->bounds);
+    if (first->flags & CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION)
+        for (const cui_text_view_glyph *g = first + 1; g < last; ++g)
+            bounds = cui_text_view_include_cell(bounds, g->bounds);
+    return bounds;
+}
+static void cui_text_view_background_fragment(cui_context *ui, cui_id id, cui_rect run,
+                                               float origin, cui_rect fragment, cui_color color) {
+    run.x += fragment.x - origin;
+    run.w = fragment.w;
+    cui_text_view_quad(ui, id, run, color);
+}
 static void cui_text_view_range_background(cui_context *ui, cui_id id, cui_rect run,
+                                           float origin,
                                            const cui_text_view_glyph *first,
                                            const cui_text_view_glyph *last,
                                            cui_text_view_range range, cui_color color) {
     if (!color.a || range.begin >= range.end || range.begin >= last->text.end ||
         range.end <= first->text.begin)
         return;
-    const float origin = fminf(first->bounds.x, last->bounds.x);
     while (first->text.end <= range.begin)
         ++first;
     while (last->text.begin >= range.end)
         --last;
-    const cui_rect bounds = cui_text_view_cell_bounds(first, last);
-    run.x += bounds.x - origin;
-    run.w = bounds.w;
-    cui_text_view_quad(ui, id, run, color);
+    if (!(first->flags & CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION)) {
+        cui_text_view_background_fragment(ui, id, run, origin,
+                                          cui_text_view_cell_bounds(first, last), color);
+        return;
+    }
+    /* A source range may have separate visual intervals in a mixed span. */
+    cui_rect fragment = first->bounds;
+    size_t index = 0;
+    for (const cui_text_view_glyph *g = first + 1; g <= last; ++g) {
+        cui_rect cell = g->bounds;
+        if (cell.w == 0)
+            continue;
+        if (fragment.w == 0) {
+            fragment = cell;
+        } else if (cell.x > fragment.x + fragment.w + .05f ||
+                   cell.x + cell.w < fragment.x - .05f) {
+            cui_text_view_background_fragment(ui, id ^ (UINT64_C(0x9e3779b97f4a7c15) * index++),
+                                              run, origin, fragment, color);
+            fragment = cell;
+        } else {
+            fragment = cui_text_view_include_cell(fragment, cell);
+        }
+    }
+    cui_text_view_background_fragment(ui, id ^ (UINT64_C(0x9e3779b97f4a7c15) * index),
+                                      run, origin, fragment, color);
 }
 
 typedef struct {
@@ -6592,6 +6748,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
         }
         cui_text_view_glyph *last = &s->workspace.glyphs[end - 1];
         cui_rect r = cui_text_view_cell_bounds(first, last);
+        const float text_left = r.x;
         cui_id leaf = id ^ UINT64_C(0x164b82d900000000) ^ (uint64_t)first->text.begin;
         cui_text_view_span *span = &s->workspace.spans[first->span];
         bool is_link = span->link.end > span->link.begin;
@@ -6614,14 +6771,15 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x719ccbbb), r, style.code_background);
         for (size_t h = 0; h < s->highlight_count; ++h) {
             const cui_text_view_highlight highlight = s->workspace.highlights[h];
-            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h, r,
-                                           first, last, highlight.range, highlight.background);
+            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h,
+                                           r, text_left, first, last, highlight.range,
+                                           highlight.background);
         }
         if (first->flags & CUI_TEXT_VIEW_MARK)
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x714c1d09), r, style.mark);
         if (o.selectable && !(s->selection_projected && (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE)))
             cui_text_view_range_background(
-                ui, leaf ^ UINT64_C(0x521e8438), r, first, last,
+                ui, leaf ^ UINT64_C(0x521e8438), r, text_left, first, last,
                 s->selection_projected ? block->projected_selection : selection, style.selection);
         cui_begin_absolute_box(ui, leaf, (cui_box){.custom_opacity = true, .opacity = opacity}, r);
         if (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE) {

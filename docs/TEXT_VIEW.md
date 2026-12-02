@@ -77,8 +77,8 @@ if (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING) {
 
 The value is in logical pixels between eligible shaped clusters. Zero restores
 natural spacing. The current width and spacing determine the visual lines
-together. Styled TextView uses the provider's cluster geometry for
-single-direction spans, even at zero letter spacing. Native SDL with a
+together. Styled TextView uses the provider's cluster geometry within a
+painted span, including mixed directions and zero letter spacing. Native SDL with a
 tracking-capable font provider supports this scope. The WASM gallery currently
 supports size, line height and face. In retained C, use
 `CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING` with `cui_bridge_set_text_defaults_v2`
@@ -153,17 +153,21 @@ the word under the pointer or the whole grapheme for a standalone symbol.
 In Markdown and HTML, inline emphasis and other face changes inside a word
 move with the word when it wraps. A word wider than the pane can still break
 at grapheme boundaries.
-In a single-direction span with matching shaped geometry, a ligature uses one
+In a span with matching shaped geometry, a ligature uses one
 hit cell across its full advance. Selecting part of its byte range highlights
-the whole cell. Right-to-left spans place the first byte boundary on the right
-and follow visual order while dragging within the span on one line.
-`CUI_TEXT_VIEW_GLYPH_RTL` identifies cells with this geometry. Copy returns the
-exact selected text. Left and Right step by grapheme in source order,
-including with Shift. When a resize splits a ligature during a drag, the
-anchor follows the nearer edge into the new layout. Spans with mixed directions
-use grapheme hit cells. Syntax foreground changes and streaming fades can
-split shaped runs and limit this geometry. Explicit range APIs use rendered
-UTF-8 byte offsets.
+the whole cell. Right-to-left cells place the first byte boundary on the right.
+A drag whose endpoints land in the same mixed-direction span on one line
+selects the bytes between those edges. Highlights and selection follow the
+selected cells, including separated visual regions. Copy returns the selected
+bytes in source order. `CUI_TEXT_VIEW_GLYPH_RTL` identifies a reversed cell.
+`CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION` identifies geometry projected from a
+mixed-direction shaped span.
+
+Left and Right step by grapheme in source order, including with Shift. When a
+resize splits a ligature during a drag, the anchor follows the nearer edge into
+the new layout. Shaping across separately styled spans, drag affinity across
+lines and text runs split by foreground changes or streaming fades remain
+limited. Explicit range APIs use rendered UTF-8 byte offsets.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard

@@ -92,30 +92,57 @@ static cui_config config(cui_font *font) {
                         .text_geometry_line = cui_font_text_geometry_line,
                         .text_capabilities = cui_font_text_capabilities()};
 }
-static void rtl_text_view(cui_font *font) {
-    const char sample[] = "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85";
-    cui_context *ui = cui_create(config(font));
-    assert(ui);
+typedef struct {
     char source[64], rendered[64];
     cui_text_view_mapping mapping[64];
     cui_text_view_span spans[8];
     cui_text_view_block blocks[8];
     cui_text_view_glyph glyphs[32];
-    cui_text_view_state view;
-    assert(cui_text_view_init(&view,
-                              (cui_text_view_workspace){.source = source,
-                                                        .source_capacity = sizeof source,
-                                                        .rendered = rendered,
-                                                        .rendered_capacity = sizeof rendered,
-                                                        .mapping = mapping,
+} text_view_buffers;
+
+static void init_text_view(cui_text_view_state *view, text_view_buffers *buffers,
+                           cui_text_view_format format) {
+    assert(cui_text_view_init(view,
+                              (cui_text_view_workspace){.source = buffers->source,
+                                                        .source_capacity = sizeof buffers->source,
+                                                        .rendered = buffers->rendered,
+                                                        .rendered_capacity = sizeof buffers->rendered,
+                                                        .mapping = buffers->mapping,
                                                         .mapping_capacity = 64,
-                                                        .spans = spans,
+                                                        .spans = buffers->spans,
                                                         .span_capacity = 8,
-                                                        .blocks = blocks,
+                                                        .blocks = buffers->blocks,
                                                         .block_capacity = 8,
-                                                        .glyphs = glyphs,
+                                                        .glyphs = buffers->glyphs,
                                                         .glyph_capacity = 32},
-                              CUI_TEXT_VIEW_MARKDOWN));
+                              format));
+}
+static cui_draw_list draw_text_view(cui_context *ui, cui_text_view_state *view,
+                                    const cui_theme *theme, float width, float spacing) {
+    assert(cui_begin_frame(ui, width + 40, 120, 0));
+    cui_begin_box(ui, 1, (cui_box){0});
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                           CUI_TEXT_DEFAULT_LETTER_SPACING,
+                                  .font_size = 32,
+                                  .style.letter_spacing = spacing}));
+    cui_text_view_options options = cui_text_view_default();
+    options.width = width;
+    options.height = 80;
+    assert(cui_text_view(ui, 2, theme, view, options));
+    cui_end_box(ui);
+    cui_draw_list draws = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return draws;
+}
+static void rtl_text_view(cui_font *font) {
+    const char sample[] = "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85";
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    const cui_text_view_glyph *glyphs = buffers.glyphs;
     char markdown[64];
     int length = snprintf(markdown, sizeof markdown, "[%s](https://example.test/)", sample);
     assert(length > 0 && (size_t)length < sizeof markdown);
@@ -132,20 +159,8 @@ static void rtl_text_view(cui_font *font) {
         const size_t selected = rects[1].byte_start;
         (void)cui_text_view_select(&view, selected, selected + 2);
         assert(view.anchor == selected && view.cursor == selected + 2);
-        assert(cui_begin_frame(ui, 240, 120, 0));
-        cui_begin_box(ui, 1, (cui_box){0});
-        assert(cui_set_text_defaults_v2(
-            ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
-                                               CUI_TEXT_DEFAULT_LETTER_SPACING,
-                                      .font_size = 32,
-                                      .style.letter_spacing = spacing}));
-        cui_text_view_options options = cui_text_view_default();
-        options.width = 200;
-        options.height = 80;
-        assert(cui_text_view(ui, 2, &theme, &view, options));
-        cui_end_box(ui);
-        cui_draw_list draws = cui_end_frame(ui);
-        assert(cui_last_error(ui) == CUI_OK && view.glyph_count == count);
+        cui_draw_list draws = draw_text_view(ui, &view, &theme, 200, spacing);
+        assert(view.glyph_count == count);
         for (size_t i = 0; i < count; ++i) {
             const cui_text_selection_rect *r = &rects[count - i - 1];
             const cui_text_view_glyph *g = &glyphs[i];
@@ -202,6 +217,96 @@ static void rtl_text_view(cui_font *font) {
     assert(view.anchor == 0 && view.cursor == sizeof sample - 1);
     assert(cui_text_view_selection_project(&selection, 1, left, top, right, top + 1));
     assert(view.cursor == 0 && view.anchor == sizeof sample - 1);
+    cui_destroy(ui);
+}
+static void mixed_text_view(cui_font *font) {
+    const char sample[] = "abc \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 12";
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_PLAIN);
+    assert(cui_text_view_set_text(&view, cui_string(sample)) == CUI_TEXT_VIEW_OK);
+    cui_text_layout *shaped = layout(font, sample, 3);
+    cui_text_layout_view shaped_view;
+    assert(cui_text_layout_get(shaped, &shaped_view));
+    cui_text_selection_rect cells[32];
+    size_t count = 0;
+    assert(cui_text_layout_selection(shaped, 0, sizeof sample - 1, cells, 32, &count) ==
+           CUI_TEXT_LAYOUT_OK);
+    size_t arabic = 0;
+    while (arabic < count && cells[arabic].byte_start != 4)
+        ++arabic;
+    assert(arabic < count);
+    const size_t selected_end = cells[arabic].byte_end;
+    assert(cui_text_view_select(&view, 0, selected_end));
+    const cui_theme theme = cui_theme_light();
+    cui_draw_list draws = draw_text_view(ui, &view, &theme, 370, 3);
+    assert(view.glyph_count == count);
+    const float top = buffers.glyphs[0].bounds.y + 2;
+    size_t painted_text = 0, fragments = 0;
+    for (size_t i = 0; i < draws.count; ++i) {
+        const cui_draw_command *d = &draws.commands[i];
+        if (d->type == CUI_DRAW_TEXT) {
+            assert(d->text.length == sizeof sample - 1);
+            assert(!memcmp(d->text.data, sample, d->text.length));
+            assert(fabsf(d->bounds.x - view.viewport.x) < .05f);
+            ++painted_text;
+        } else if (d->type == CUI_DRAW_RECT &&
+                   !memcmp(&d->color, &theme.selection, sizeof theme.selection)) {
+            ++fragments;
+        }
+    }
+    assert(painted_text == 1);
+    for (size_t i = 0; i < count; ++i) {
+        const cui_text_selection_rect cell = cells[i];
+        const float center = cell.bounds.x + cell.bounds.w * .5f + view.viewport.x;
+        size_t hits = 0;
+        for (size_t j = 0; j < draws.count; ++j) {
+            const cui_draw_command *d = &draws.commands[j];
+            if (d->type == CUI_DRAW_RECT &&
+                !memcmp(&d->color, &theme.selection, sizeof theme.selection) &&
+                center >= d->bounds.x && center < d->bounds.x + d->bounds.w)
+                ++hits;
+        }
+        assert(hits == (cell.byte_end <= selected_end ? 1u : 0u));
+        const float left = cell.bounds.x + cell.bounds.w * .25f;
+        const float right = cell.bounds.x + cell.bounds.w * .75f;
+        assert(cell.run_index < shaped_view.run_count);
+        const bool rtl = (shaped_view.runs[cell.run_index].level & 1) != 0;
+        assert(cui_text_view_hit(&view, left, top) == (rtl ? cell.byte_end : cell.byte_start));
+        assert(cui_text_view_hit(&view, right, top) == (rtl ? cell.byte_start : cell.byte_end));
+    }
+    assert(fragments == 2);
+    const float left = cells[0].bounds.x + cells[0].bounds.w * .25f;
+    const float end = cells[arabic].bounds.x + cells[arabic].bounds.w * .25f;
+    assert(cui_text_view_hit(&view, left, top) == 0);
+    assert(cui_text_view_hit(&view, end, top) == selected_end);
+    cui_text_view_selection selection;
+    cui_text_view_selection_member member[1];
+    assert(cui_text_view_selection_init(&selection, member, 1));
+    assert(cui_text_view_selection_register(
+        &selection, (cui_text_view_selection_member){
+                        .id = 2, .state = &view, .scope = 1, .enabled = true}));
+    assert(cui_text_view_selection_project(&selection, 1, view.viewport.x + left,
+                                           view.viewport.y + top, view.viewport.x + end,
+                                           view.viewport.y + top));
+    assert(view.anchor == 0 && view.cursor == selected_end);
+    const cui_str copy = cui_text_view_selected_text(&view);
+    assert(copy.length == selected_end && !memcmp(copy.data, sample, copy.length));
+    cui_text_view_selection_clear(&selection);
+    const cui_event events[] = {
+        {.type = CUI_EVENT_POINTER_DOWN, .pointer_button = CUI_POINTER_PRIMARY,
+         .x = view.viewport.x + end, .y = view.viewport.y + top},
+        {.type = CUI_EVENT_POINTER_MOVE, .x = view.viewport.x + left, .y = view.viewport.y + top},
+        {.type = CUI_EVENT_POINTER_UP, .pointer_button = CUI_POINTER_PRIMARY,
+         .x = view.viewport.x + left, .y = view.viewport.y + top},
+    };
+    for (size_t i = 0; i < sizeof events / sizeof events[0]; ++i)
+        assert(cui_queue_event(ui, events[i]));
+    (void)draw_text_view(ui, &view, &theme, 370, 3);
+    assert(view.anchor == selected_end && view.cursor == 0);
+    cui_text_layout_destroy(shaped);
     cui_destroy(ui);
 }
 static void unsupported(cui_font *font) {
@@ -448,6 +553,7 @@ int main(int argc, char **argv) {
         cui_font *fallbacks[] = {arabic};
         assert(cui_font_set_fallbacks(font, fallbacks, 1));
         clusters(font, "abc مرحبا 123");
+        mixed_text_view(font);
         assert(cui_font_set_fallbacks(font, NULL, 0));
         cui_font_close(arabic);
     }

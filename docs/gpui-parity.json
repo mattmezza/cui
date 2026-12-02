@@ -14325,7 +14325,7 @@
             "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. Headless real-font tests cover positive and negative spacing, reflow, shaped cluster positions, selection highlights, left-to-right and right-to-left hits, and same-line right-to-left drag direction. Browser letter spacing, foreground paint splits and hit geometry within mixed-direction spans remain open."
+          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. Headless real-font tests cover positive and negative spacing, reflow, shaped cluster positions, selection highlights and pointer hits in left-to-right, right-to-left and mixed-direction spans. Browser letter spacing, foreground paint splits and paragraph-wide bidi across styled spans remain open."
         },
         {
           "name": "left-to-right ligature hit testing and selection",
@@ -14335,6 +14335,15 @@
             "docs/TEXT_VIEW.md"
           ],
           "scope": "Native styled TextView uses a single hit cell for a shaped left-to-right ligature when the geometry matches the laid-out run. Headless tests with real font geometry cover matching advance, both pointer edges, whole-cell highlight for a partial selection, exact selected bytes and reflow that splits an active drag anchor across lines. Custom syntax highlighting and streaming fades preserve separate grapheme cells. Bidirectional selection geometry remains open."
+        },
+        {
+          "name": "mixed-direction hit and selection geometry within a painted span",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_letter_spacing.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Native shaped TextView keeps painted Latin, Arabic and digits in native visual order. Headless C checks both edges of each real-font cell, two visual selection fragments, same-line pointer drag in both directions and copy in UTF-8 source order. Paragraph-wide direction across styles and drag affinity across lines remain open."
         },
         {
           "name": "pointer selection against the displayed layout during reflow",

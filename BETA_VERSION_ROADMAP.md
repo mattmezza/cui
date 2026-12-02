@@ -344,11 +344,12 @@ all 78 gallery routes, navigation, search, clipboard, themes and the starter
 download. The redesign is on `main`. The Pages checks led to a Rating fixture
 that waits for the selected artwork, a Carousel fix for the last fractional
 slide stop, and an Attachment fix that keeps stacked card actions in place
-between frames. The build and all three browser shards passed. The public
-site serves revision `4970382ab` with 78 baseline entries, matching API headers
-and a checksum-verified native starter archive.
+between frames. The public site serves revision `72cea9ad6` with versioned
+assets, a Shimmer first-frame clock fix, 78 baseline entries, matching API
+headers and a checksum-verified native starter archive. The build and all
+three headless browser shards passed.
 [Website verification](docs/validation/website-redesign-2026-12-02.md) ·
-[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46918657711)
+[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46964607371)
 
 Retained C can allocate a sidebar and content pane from their minimum widths
 and stack them without rebuilding the tree. The runnable workspace uses an
@@ -659,11 +660,12 @@ Headless C also checks word selection and its highlight on the first reflowed fr
 A standalone drag keeps its starting glyph across pane movement and reflow when
 the starting row moves outside a vertical scroll viewport. Native TextView
 uses scoped letter spacing for wrapping, layout and paint. Shaped hit cells
-cover single-direction spans while copying retains the selected bytes.
+cover mixed directions within a painted span. Same-line dragging selects
+between logical edges, and a source range can paint separate visual highlights.
 Headless C with a real font covers emphasis, monospace code, negative tracking,
-selection highlights, right-to-left hits and dragging, and reflow that splits
-a ligature. Browser tracking, mixed-direction spans, foreground paint splits
-and shared selection across reflow remain open.
+selection highlights, right-to-left and mixed-direction hits and dragging, and
+reflow that splits a ligature. Browser tracking, bidi across styled spans and
+lines, foreground paint splits and shared selection across reflow remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 C TextView and its retained setter reparse the same source at runtime without
 replacing the document. Headless C covers keeping a Markdown or plain-text

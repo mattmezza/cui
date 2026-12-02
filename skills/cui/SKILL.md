@@ -1554,10 +1554,11 @@ Format changes reparse unchanged bytes and leave the old document on failure.
 See `docs/TEXT_VIEW.md` section `Switch format while the view is open`.
 Styled and retained C support letter spacing with a tracking-capable native
 provider. The styled view uses shaped geometry for pointer hits and selection
-highlights in supported single-direction spans. The
-`CUI_TEXT_VIEW_GLYPH_RTL` flag places the first byte boundary on the right.
-Copy still uses the exact UTF-8 selection. Browser tracking and hit geometry
-within mixed-direction spans remain open. See `docs/TEXT_VIEW.md`.
+highlights within a painted span. A same-line drag within one mixed-direction
+span selects between logical UTF-8 edges and paints each visual fragment.
+`CUI_TEXT_VIEW_GLYPH_RTL` identifies cells whose first byte is on the right.
+Paragraph-wide bidi across styled spans and browser tracking remain open.
+See `docs/TEXT_VIEW.md`.
 A definite containing column gives same-frame wrapping during resize. For
 retained C, pass width -1 and a viewport height to `cui_bridge_set_visual_size`.
 Code keeps the default monospace face and the document uses natural glyph

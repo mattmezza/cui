@@ -36,8 +36,9 @@ enum {
     CUI_TEXT_VIEW_SEMIBOLD = 64u,
     CUI_TEXT_VIEW_INLINE_IMAGE = 128u
 };
-/* Glyph geometry only. Within this cell, the logical start is on the right. */
-enum { CUI_TEXT_VIEW_GLYPH_RTL = 1u << 8 };
+/* Glyph geometry flags. The first byte of an RTL cell is at its right edge.
+ * MIXED_DIRECTION identifies a painted span with both directions. */
+enum { CUI_TEXT_VIEW_GLYPH_RTL = 1u << 8, CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION = 1u << 9 };
 typedef enum {
     CUI_TEXT_VIEW_PARAGRAPH,
     CUI_TEXT_VIEW_HEADING,
@@ -249,8 +250,8 @@ typedef struct {
 } cui_text_view_layout_options;
 cui_text_view_error cui_text_view_layout(cui_text_view_state *, cui_text_view_layout_options,
                                          cui_text_view_measure_fn, void *);
-/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. The
- * styled presenter may combine several graphemes into one shaped hit cell.
+/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. The styled
+ * presenter can combine graphemes and place hit cells in shaped visual order.
  * Inline objects use their slot edges. Coordinates are relative to the document. */
 size_t cui_text_view_hit(const cui_text_view_state *, float x, float y);
 typedef struct {

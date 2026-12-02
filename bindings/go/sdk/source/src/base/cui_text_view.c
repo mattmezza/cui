@@ -2576,6 +2576,12 @@ size_t cui_text_view_nearest_glyph(const cui_text_view_state *s, float x, float 
     return index;
 }
 
+static size_t cui_text_view_cell_hit(const cui_text_view_glyph *g, float cell_x) {
+    const float middle = g->bounds.w * .5f;
+    const bool rtl = (g->flags & CUI_TEXT_VIEW_GLYPH_RTL) != 0;
+    return (rtl ? cell_x < middle : cell_x > middle) ? g->text.end : g->text.begin;
+}
+
 size_t cui_text_view_hit(const cui_text_view_state *s, float x, float y) {
     if (!s || !isfinite(x) || !isfinite(y))
         return SIZE_MAX;
@@ -2583,9 +2589,7 @@ size_t cui_text_view_hit(const cui_text_view_state *s, float x, float y) {
     if (index == SIZE_MAX)
         return 0;
     const cui_text_view_glyph *g = &s->workspace.glyphs[index];
-    const float middle = g->bounds.x + g->bounds.w * .5f;
-    const bool rtl = (g->flags & CUI_TEXT_VIEW_GLYPH_RTL) != 0;
-    return (rtl ? x < middle : x > middle) ? g->text.end : g->text.begin;
+    return cui_text_view_cell_hit(g, x - g->bounds.x);
 }
 
 /* Two-pass writer keeps copy capacity failures transactional. */
@@ -3149,6 +3153,8 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
         bottom = fmaxf(bottom, nextafterf(ay, INFINITY));
     }
     const cui_text_view_glyph *first = NULL, *last = NULL;
+    const cui_text_view_glyph *anchor_cell = NULL, *cursor_cell = NULL;
+    size_t anchor_byte = 0, cursor_byte = 0;
     for (size_t j = 0; j < s->block_count; ++j)
         s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
     if (enabled)
@@ -3165,6 +3171,16 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
             if (r.y + r.h <= top || r.y >= bottom || r.x + r.w <= s->viewport.x ||
                 r.x >= s->viewport.x + s->viewport.w)
                 continue;
+            if (g->flags & CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION) {
+                if (ax >= r.x && ax < r.x + r.w && ay >= r.y && ay < r.y + r.h) {
+                    anchor_cell = g;
+                    anchor_byte = cui_text_view_cell_hit(g, ax - r.x);
+                }
+                if (bx >= r.x && bx < r.x + r.w && by >= r.y && by < r.y + r.h) {
+                    cursor_cell = g;
+                    cursor_byte = cui_text_view_cell_hit(g, bx - r.x);
+                }
+            }
             if (cui_text_view_selection_band(r, ax, ay, bx, by)) {
                 if (!first)
                     first = g;
@@ -3184,6 +3200,16 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
     }
     size_t a = first ? (forward ? first->text.begin : last->text.end) : s->cursor;
     size_t b = first ? (forward ? last->text.end : first->text.begin) : s->cursor;
+    if (anchor_cell && cursor_cell && anchor_cell->span == cursor_cell->span &&
+        anchor_cell->line_top == cursor_cell->line_top) {
+        /* The visual band can cross text outside the two logical endpoints. */
+        a = anchor_byte;
+        b = cursor_byte;
+        for (size_t j = 0; j < s->block_count; ++j)
+            s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
+        s->workspace.blocks[anchor_cell->block].projected_next =
+            (cui_text_view_range){a < b ? a : b, a < b ? b : a};
+    }
     bool changed = s->anchor != a || s->cursor != b || !s->selection_projected;
     s->anchor = a;
     s->cursor = b;

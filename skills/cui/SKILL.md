@@ -1357,6 +1357,11 @@ pure borrowed submission values; new callbacks win over old. Minimum blank area
 belongs to the same interactive card. Input asymmetric padding/editor styles,
 Button/trailing actions and language-builder geometry remain separate gaps.
 
+DropdownButton's primary label and its built-in leading and trailing text use
+box typography. Named sizes keep their own font size. In an ordinary retained
+Row, the styled label width is reserved before growing siblings wrap. See
+`docs/CHOICE.md` section `Share typography across the split action`.
+
 For bounded DropdownButton paint, read `docs/DROPDOWN_BUTTON_STYLES.md` and
 `include/cui/cui_dropdown_button_styles.h`. NULL/zero retains the legacy path;
 explicit BUTTON policy enables source state ordering with CUI palette tokens.

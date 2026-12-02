@@ -593,6 +593,11 @@ widths before a growing document wraps. The workspace uses a Select to update
 the project Table status. Headless C checks exact text layout widths
 after resize and selection, including a fitting tools column and trigger focus
 return. [Choice layout](docs/CHOICE.md#place-a-choice-beside-a-growing-document)
+DropdownButton uses scoped typography for its action label and built-in
+adornments. Headless C checks centered labels, named sizes and current-frame
+width beside a document. The WASM gallery shows serif labels and verifies the
+independent click targets with pointer and touch.
+[Split-button typography](docs/CHOICE.md#share-typography-across-the-split-action)
 Linear Progress fills a definite Column or Row share and accepts explicit
 width and height. Headless C verifies same-frame resize, zero allocations and
 animated fill geometry. The Preferences app uses it beside a fixed status lane.

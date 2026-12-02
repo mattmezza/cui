@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-export function dropdownUsage(policy, shadow, names=0, order=0, skip=0, toggle=0, cursor='') {
+export function dropdownUsage(policy, shadow, names=0, order=0, skip=0, toggle=0, cursor='', typography=false) {
  const cursorCalls=cursor?`
     (void)cui_set_cursor(ui, primary, CUI_CURSOR_${cursor});
     (void)cui_set_cursor(ui, trigger, CUI_CURSOR_${cursor});
@@ -37,11 +37,18 @@ cui_dropdown_button_result draw_export(
      * Callback refinements are optional; see DropdownButton styles docs. */
     const cui_id primary = cui_id_from(ui, "export-action");
     const cui_id trigger = cui_id_from(ui, "export-menu");
-    cui_dropdown_button_result result = cui_dropdown_button_with_metadata_ex(
+${typography?`    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+        .font_size = 24, .line_height = 40,
+    });
+`:''}    cui_dropdown_button_result result = cui_dropdown_button_with_metadata_ex(
         ui, cui_id_from(ui, "export"), primary, trigger, theme, cui_string("Export workspace"),
         cui_string("Export options"), entries, count, menu_action, menu,
         options, &styles, &metadata);${cursorCalls}
-    return result;
+${typography?'    cui_end_box(ui);\n':''}    return result;
 }
 `;
 }

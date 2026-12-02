@@ -447,7 +447,64 @@ static void source_pixels(void) {
           output[at + 2] == expected.b);
     cui_destroy(ui);
 }
+static void scoped_labels(void) {
+    cui_context *ui = make();
+    cui_menu_tree_state menu;
+    cui_menu_tree_init(&menu, 10);
+    cui_theme theme = cui_theme_light();
+    const cui_text_defaults_v2 defaults = {
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+        .font_size = 23.5f,
+        .line_height = 36,
+    };
+    const cui_str leading = cui_string("PDF"), action = cui_string("Save"),
+                  trailing = cui_string("Ctrl+S");
+    cui_design_metrics small;
+    CHECK(cui_design_measure(CUI_DESIGN_SM, theme.font_size / 16, &small));
+    for (int named = 0; named < 2; ++named) {
+        CHECK(cui_begin_frame(ui, 360, 180, .016f));
+        cui_begin_box(ui, 0, (cui_box){.width = -1, .height = -1});
+        CHECK(cui_set_text_defaults_v2(ui, defaults));
+        cui_dropdown_button_options options = {
+            .variant = CUI_DROPDOWN_BUTTON_OUTLINE,
+            .design_size = named ? CUI_DESIGN_SM : CUI_DESIGN_INHERIT,
+            .width = 260,
+            .height = named ? 30 : 50,
+            .leading = leading,
+            .trailing = trailing,
+            .menu = {.popup = {.viewport = {0, 0, 360, 180}}},
+        };
+        (void)cui_dropdown_button(ui, 1, 2, 3, &theme, action, cui_string("More"), entries, 1,
+                                  &command, &menu, options);
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        CHECK(cui_last_error(ui) == CUI_OK);
+        const cui_rect button = cui_bounds(ui, 2), trigger = cui_bounds(ui, 3);
+        CHECK(button.w == options.width && button.h == options.height);
+        CHECK(trigger.x == button.x + button.w && trigger.h == button.h);
+        unsigned labels = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            CHECK(cmd->text_style.family == 7 && cmd->text_style.italic);
+            CHECK(cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+            CHECK(cmd->font_size == (named ? small.font_size : defaults.font_size));
+            CHECK(cmd->bounds.h == (named ? options.height : defaults.line_height));
+            const float natural = cui_measure_text_ex(ui, cmd->text, cmd->font_size,
+                                                      cmd->text_style).height;
+            CHECK(fabsf(cmd->bounds.y + natural / 2 - (button.y + button.h / 2)) < .6f);
+            ++labels;
+        }
+        CHECK(labels == 3);
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
+    scoped_labels();
     legacy_zero();
     source_formulas();
     callbacks();

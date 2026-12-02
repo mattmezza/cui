@@ -23885,7 +23885,7 @@ static bool bridge_measure_popup_trigger(const cui_bridge_app *app,
     const cui_design_size size = (cui_design_size)node->size;
     cui_str text = cui_string(node->text);
     if (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON)
-        return cui_dropdown_trigger_preferred_width(app->ui, &app->theme, text, size, width);
+        return cui_dropdown_trigger_preferred_width(app->ui, &app->theme, text, size, type, width);
     if (node->kind == CUI_BRIDGE_SELECT) {
         const cui_bridge_node_record *selected = bridge_choice_selected_item(app, node);
         text = cui_string(selected ? selected->text : node->detail);

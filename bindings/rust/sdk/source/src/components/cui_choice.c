@@ -415,12 +415,12 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
     }
     cui_end_box(ui);
 }
-static cui_control_label_type cui_choice_trigger_type(cui_context *ui, const cui_theme *theme,
+static cui_control_label_type cui_choice_trigger_type(cui_context *ui, float font_size,
                                                       cui_design_size design_size,
                                                       cui_text_defaults_v2 defaults) {
     if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
         return (cui_control_label_type){0};
-    cui_control_label_type type = cui_control_label_typography(ui, defaults, theme->font_size, 0,
+    cui_control_label_type type = cui_control_label_typography(ui, defaults, font_size, 0,
                                                                design_size == CUI_DESIGN_INHERIT);
     type.line_height = cui_control_label_line_extent(ui, type);
     return type;
@@ -429,7 +429,7 @@ static void cui_choice_draw(cui_context *ui, const cui_choice_item *item, const 
                             bool selected, bool disabled, cui_tab_variant variant,
                             cui_design_size design_size) {
     const cui_control_label_type type =
-        cui_choice_trigger_type(ui, theme, design_size, cui_get_text_defaults_v2(ui));
+        cui_choice_trigger_type(ui, theme->font_size, design_size, cui_get_text_defaults_v2(ui));
     cui_theme sized;
     if (type.size > 0) {
         sized = *theme;
@@ -1144,25 +1144,27 @@ static bool cui_choice_design_theme(const cui_theme *theme, cui_design_size size
     out->gap = m.gap;
     return true;
 }
+static bool cui_choice_measure_trigger_label(cui_context *ui, cui_str text,
+                                            cui_control_label_type type, float *width) {
+    return type.style.letter_spacing != 0
+               ? cui_core_preferred_paragraph_width(ui, text, type.size, type.line_height,
+                                                    type.style, false, width)
+               : cui_core_preferred_text_width(ui, text, type.size, type.line_height,
+                                               type.style, width);
+}
 bool cui_choice_trigger_preferred_width(cui_context *ui, const cui_theme *theme, cui_str text,
                                          cui_design_size size, cui_text_defaults_v2 defaults,
                                          float *width) {
     cui_theme sized;
     if (!cui_choice_design_theme(theme, size, &sized))
         return false;
-    cui_control_label_type type = cui_choice_trigger_type(ui, &sized, size, defaults);
+    cui_control_label_type type = cui_choice_trigger_type(ui, sized.font_size, size, defaults);
     if (type.size <= 0)
         type.size = sized.font_size;
     float label_width;
     /* The natural trigger places tracked text on a clipped line, with a
      * spacer on either side. The spacers keep fractional widths. */
-    const bool measured = type.style.letter_spacing != 0
-                              ? cui_core_preferred_paragraph_width(
-                                    ui, text, type.size, type.line_height, type.style, false,
-                                    &label_width)
-                              : cui_core_preferred_text_width(ui, text, type.size, type.line_height,
-                                                               type.style, &label_width);
-    if (!measured)
+    if (!cui_choice_measure_trigger_label(ui, text, type, &label_width))
         return false;
     *width = label_width + 2 * sized.padding;
     return isfinite(*width);
@@ -1433,7 +1435,7 @@ static void cui_choice_sized_trigger(cui_context *ui, cui_id id, const cui_theme
     float caret = fminf(theme->font_size * .85f, fminf(size.height * .65f, size.width / 4));
     float text_width = size.width - 3 * padding - caret;
     cui_control_label_type type =
-        cui_choice_trigger_type(ui, theme, design_size, cui_get_text_defaults_v2(ui));
+        cui_choice_trigger_type(ui, theme->font_size, design_size, cui_get_text_defaults_v2(ui));
     if (type.size > 0)
         type.line_height = fminf(type.line_height, size.height);
     else
@@ -3007,13 +3009,23 @@ static void cui_dropdown_shadow(cui_context *ui, const cui_dropdown_button_style
         (void)cui_set_shadow_preset(ui, CUI_SHADOW_XS, r);
     }
 }
-static void cui_dropdown_label(cui_context *ui, cui_id id, cui_str text, float size,
-                               cui_color color, bool underline) {
+static cui_control_label_type cui_dropdown_label_type(cui_context *ui, float font_size,
+                                                       cui_design_size size,
+                                                       cui_text_defaults_v2 defaults) {
+    cui_control_label_type type = cui_choice_trigger_type(ui, font_size, size, defaults);
+    if (type.size <= 0)
+        type.size = font_size;
+    return type;
+}
+static void cui_dropdown_label(cui_context *ui, cui_id id, cui_str text,
+                               cui_control_label_type type, cui_color color, bool underline) {
+    const float height = type.line_height > 0 ? type.line_height + (underline ? 1 : 0)
+                                             : type.size * 1.25f;
     cui_begin_box(ui, id ^ UINT64_C(0xc8134e39119b750d),
-                  (cui_box){.height = size * 1.25f, .align_y = CUI_ALIGN_CENTER});
-    cui_text(ui, text, size, color);
+                  (cui_box){.height = height, .align_y = CUI_ALIGN_CENTER});
+    cui_choice_label_text(ui, text, type, color);
     if (underline) {
-        cui_size measured = cui_measure_text(ui, text, size);
+        cui_size measured = cui_measure_text_ex(ui, text, type.size, type.style);
         cui_begin_box(ui, id ^ UINT64_C(0xc8134e39119b751d),
                       (cui_box){.width = measured.width, .height = 1, .background = color});
         cui_end_box(ui);
@@ -3034,14 +3046,16 @@ static bool cui_dropdown_design_metrics(cui_dropdown_button_size size, cui_desig
     return true;
 }
 bool cui_dropdown_trigger_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
-                                           cui_design_size size, float *width) {
+                                           cui_design_size size, cui_text_defaults_v2 defaults,
+                                           float *width) {
     cui_dropdown_button_metrics metrics;
     if (!cui_dropdown_design_metrics(CUI_DROPDOWN_BUTTON_MEDIUM, size, theme->font_size / 16,
                                       &metrics))
         return false;
+    const cui_control_label_type type = cui_dropdown_label_type(ui, metrics.font_size, size,
+                                                                defaults);
     float label_width;
-    if (!cui_core_preferred_text_width(ui, label, metrics.font_size, 0, (cui_text_style){0},
-                                         &label_width))
+    if (!cui_choice_measure_trigger_label(ui, label, type, &label_width))
         return false;
     *width = label_width + 2 * metrics.padding_x + metrics.height;
     return isfinite(*width);
@@ -3147,6 +3161,12 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
         }
         if (fitted)
             action_box.clip = true;
+        const bool underline = options.variant == CUI_DROPDOWN_BUTTON_LINK;
+        const float underline_height = underline ? 1 : 0;
+        cui_control_label_type label = cui_dropdown_label_type(
+            ui, metrics.font_size, options.design_size, cui_get_text_defaults_v2(ui));
+        if (label.line_height > 0 && action_box.height > underline_height)
+            label.line_height = fminf(label.line_height, action_box.height - underline_height);
         cui_begin_box(ui, action_id, action_box);
         cui_dropdown_shadow(ui, styles, options, all_disabled || options.action_disabled,
                             action_box);
@@ -3175,15 +3195,15 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
                                        .color = action_foreground});
             else if (options.leading.length)
                 cui_dropdown_label(ui, action_id ^ UINT64_C(0x4aef702b79ab3180), options.leading,
-                                   metrics.font_size, action_foreground, false);
+                                   label, action_foreground, false);
             if (options.content)
                 options.content(ui, options.content_user);
             else
-                cui_dropdown_label(ui, action_id, action_name, metrics.font_size, action_foreground,
-                                   options.variant == CUI_DROPDOWN_BUTTON_LINK);
+                cui_dropdown_label(ui, action_id, action_name, label, action_foreground,
+                                   underline);
             if (options.trailing.length)
                 cui_dropdown_label(ui, action_id ^ UINT64_C(0x4aef702b79ab3190), options.trailing,
-                                   metrics.font_size, action_foreground, false);
+                                   label, action_foreground, false);
         }
         cui_end_box(ui);
         if (padding > 0) {

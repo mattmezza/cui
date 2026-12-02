@@ -16,6 +16,7 @@ from test_questionnaire_progress_gallery import compile_usage
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--chromium')
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -24,7 +25,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            browser = pw.chromium.launch(headless=True, executable_path=args.chromium)
             for mobile, dpr in ((False, 1), (False, 2), (True, 2)):
                 context = browser.new_context(viewport={'width':390 if mobile else 1280,'height':1000},has_touch=mobile,device_scale_factor=dpr)
                 a = Audit.__new__(Audit)
@@ -45,6 +46,22 @@ def main():
                     return a.page.evaluate('()=>{const e=cuiGallery.exports;return Array.from({length:e.gallery_count()},(_,i)=>i).filter(i=>e.gallery_command(i,0)===7).length;}')
                 assert a.page.locator('#dropdown-paint').input_value() == '1'
                 assert a.page.locator('#dropdown-shadow').is_disabled()
+                unstyled_height = a.target('Export workspace', 1)['f'][4]
+                a.configure('choice-typography', True)
+                typography = a.page.evaluate("""() => {
+                    const e = cuiGallery.exports, decoder = new TextDecoder();
+                    for (let i = 0; i < e.gallery_count(); ++i) {
+                        if (e.gallery_command(i, 0) !== 2) continue;
+                        const label = decoder.decode(new Uint8Array(
+                            e.memory.buffer, e.gallery_command_text(i), e.gallery_command_length(i)));
+                        if (label === 'Export workspace')
+                            return [e.gallery_command_family(i), e.gallery_command(i, 11),
+                                    e.gallery_command(i, 4), e.gallery_command(i, 22)];
+                    }
+                }""")
+                assert a.target('Export workspace', 1)['f'][4] == unstyled_height
+                assert typography == [2, 16, min(40, unstyled_height), 2], typography
+                assert 'cui_set_text_defaults_v2' in a.page.locator('#snippet').inner_text()
                 for policy in ('0', '1'):
                     a.configure('dropdown-paint', policy)
                     compile_usage(a.page.locator('#snippet').inner_text())
@@ -56,6 +73,7 @@ def main():
                     activate('Priority', 16)
                     assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
                     assert a.page.evaluate('cuiGallery.exports.gallery_clicks()') == before+1
+                a.configure('choice-typography', False)
                 if not mobile:
                     a.configure('theme', '1')
                     a.configure('dropdown-variant', '5')

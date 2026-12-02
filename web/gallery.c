@@ -9279,6 +9279,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                             .skip_tab = dropdown_skip == 2},
                 .toggle_semantics = dropdown_toggle != 0,
                 .toggled = dropdown_toggle == 2};
+            if (choice_typography)
+                gallery_choice_type_begin();
             cui_dropdown_button_result result = cui_dropdown_button_with_metadata_ex(
                 ui, cui_id_from(ui, "split-button"), cui_id_from(ui, "split-action"),
                 cui_id_from(ui, "split-trigger"), &t, cui_string("Export workspace"),
@@ -9302,6 +9304,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                          {40, 20, 120, 255}},
                                               .menu = options},
                 &styles, &metadata);
+            if (choice_typography)
+                cui_end_box(ui);
             if (result.action_activated)
                 clicks++;
             invoked = result.menu_activated;

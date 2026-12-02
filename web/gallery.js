@@ -2207,7 +2207,7 @@ function render(){
   $('snippet').textContent=stepperUsage(...stepperValues(),$('disabled').checked);
  }
  const cursor=controlCursor.hidden?'':controlCursorChoices.find(([value])=>value===Number(controlCursor.value))[2];
- if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)),cursor);
+ if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)),cursor,choiceTypography);
  if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)));
  if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(designSizeToken());
  if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1',cursor,choiceTypography);
@@ -2704,7 +2704,7 @@ function selectComponent(){
  controlShadowLabel.hidden=!['Button','Checkbox','Radio','Switch','Slider'].includes(selected.name);controlShadowInput.checked=false;
  $('input-mode').hidden=selected.name!=='Input';$('input-mode').value='0';
  $('menu-kind').hidden=selected.name!=='Menu';$('menu-kind').value='0';
- $('choice-typography-control').hidden=!['List','Select','Combobox'].includes(selected.name);
+ $('choice-typography-control').hidden=!['List','Select','Combobox','DropdownButton'].includes(selected.name);
  $('choice-typography').checked=false;
  $('combobox-dialog-control').hidden=!['Select','Combobox'].includes(selected.name);$('combobox-dialog').checked=false;
  $('selection-mode').hidden=!['List','Select','Combobox','DataTable'].includes(selected.name);$('selection-mode').value='0';

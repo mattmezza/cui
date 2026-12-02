@@ -682,6 +682,26 @@ real hover delay, painted tooltip text, Escape, keyboard focus and loading/menu
 suppression. This reuses the Tooltip component rather than introducing a second
 hover state machine.
 
+### Share typography across the split action
+
+Set text defaults on a containing box using `cui_set_text_defaults_v2` in
+immediate C or `cui_bridge_set_text_defaults_v2` on a retained Row or Column.
+The primary label and built-in leading and trailing text use the scoped face,
+weight, italic or monospace style and supported letter spacing. A named design
+size controls font size. Without a named size, the scope can set it. The
+line box centers the text in the action. A definite action height caps the
+scoped line height, with room for the Link variant's underline.
+
+An ordinary retained Row measures the styled split label during submission.
+A growing document beside it reflows on the first frame after a typography
+change. Custom action content can use the same scope when it draws its own
+text. Foreground colors use the control's paint and state. The menu's items
+use the menu typography rules.
+
+Enable **Serif labels** in the DropdownButton gallery to compare the two
+styles and copy the scoped C example.
+[Box typography](TYPOGRAPHY.md#share-typography-with-a-box)
+
 ## Tab label width
 
 `max_width` caps long built-in tab labels and appends a measured Unicode ellipsis.

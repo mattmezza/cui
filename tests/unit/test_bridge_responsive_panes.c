@@ -913,6 +913,13 @@ static void reading_reflows_beside_popup_controls(bool nested) {
         assert(fabsf(state->width - content_width) < .02f);
         assert(fabsf(choice.x - (doc.x + doc.width + 10)) < .02f);
         assert(field.width == (pass ? 150 : 280));
+        const cui_dropdown_button_metrics metrics =
+            cui_dropdown_button_size_metrics(CUI_DROPDOWN_BUTTON_MEDIUM, app->theme.font_size / 16);
+        const float split_label_width = cui_measure_text_ex(
+            app->ui, cui_string("Export"), pass ? style.font_size : metrics.font_size,
+            (cui_text_style){0}).width;
+        assert(fabsf(bounds(app, split).width -
+                     (split_label_width + 2 * metrics.padding_x + metrics.height)) < .02f);
         empty(app);
         if (pass) {
             assert(cui_focused(app->ui) == document_id);
@@ -923,7 +930,6 @@ static void reading_reflows_beside_popup_controls(bool nested) {
             assert(cui_bridge_set_text(app, markdown, "Markdown document") == CUI_BRIDGE_OK);
             assert(cui_bridge_set_selected(app, select, markdown) == CUI_BRIDGE_OK);
             assert(cui_bridge_set_text(app, menu, "More actions") == CUI_BRIDGE_OK);
-            assert(cui_bridge_set_design_size(app, split, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
             assert(cui_bridge_set_visual_size(app, combo, 150, 0) == CUI_BRIDGE_OK);
         }
     }

@@ -29,15 +29,31 @@ typedef struct {
 } workspace;
 
 static const char default_draft_title[] = "Workspace refresh";
+static const char workspace_guide[] =
+    "**Workspace guide**\n\nKeep project notes in the field above. Use the navigation to "
+    "switch between Projects and Account. When the window narrows, the navigation moves "
+    "above this page and the guide wraps to fit the new width.";
+static const char review_checklist[] =
+    "**Review checklist**\n\n- Confirm project notes.\n- Verify workspace access.\n"
+    "- Share the report with your team.";
 
 static cui_bridge_status update(void *user) {
     const workspace *work = user;
-    cui_bridge_event event;
+    cui_bridge_notification_v1 event;
+    char text[4097];
+    uint32_t needed;
     cui_bridge_status status;
-    while ((status = cui_bridge_poll_event(work->app, &event)) == CUI_BRIDGE_OK) {
-        if (event.type != CUI_BRIDGE_EVENT_CLICK)
+    while ((status = cui_bridge_poll_notification_v1(work->app, sizeof event, &event, text,
+                                                       sizeof text, &needed)) == CUI_BRIDGE_OK) {
+        if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+            event.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN &&
+            event.node.slot == work->checklist.slot) {
+            check(cui_bridge_set_text(work->app, work->guide,
+                                       event.payload.boolean_value ? review_checklist
+                                                                   : workspace_guide));
+        } else if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE) {
             continue;
-        if (event.node.slot == work->projects.slot) {
+        } else if (event.node.slot == work->projects.slot) {
             check(cui_bridge_set_text(work->app, work->heading, "Projects"));
             check(cui_bridge_set_text(work->app, work->tip, "Drafts stay here."));
         } else if (event.node.slot == work->account.slot) {
@@ -45,11 +61,6 @@ static cui_bridge_status update(void *user) {
             check(cui_bridge_set_text(work->app, work->tip, "Manage your account."));
         } else if (event.node.slot == work->reset_title.slot) {
             check(cui_bridge_set_text(work->app, work->draft_title, default_draft_title));
-        } else if (event.node.slot == work->checklist.slot) {
-            check(cui_bridge_set_text(
-                work->app, work->guide,
-                "**Review checklist**\n\n- Confirm project notes.\n- Verify workspace access.\n"
-                "- Share the report with your team."));
         }
     }
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
@@ -206,18 +217,14 @@ int main(int argc, char **argv) {
     cui_bridge_node guide_row = create(app, reading, CUI_BRIDGE_ROW, "guide-row", NULL);
     check(cui_bridge_set_visual_size(app, guide_row, -1, 0));
     check(cui_bridge_set_gap(app, guide_row, guide_gap));
-    cui_bridge_node guide = create(
-        app, guide_row, CUI_BRIDGE_TEXT_VIEW, "workspace-guide",
-        "**Workspace guide**\n\nKeep project notes in the field above. Use the navigation to "
-        "switch between Projects and Account. When the window narrows, the navigation moves "
-        "above this page and the guide wraps to fit the new width.");
+    cui_bridge_node guide =
+        create(app, guide_row, CUI_BRIDGE_TEXT_VIEW, "workspace-guide", workspace_guide);
     check(cui_bridge_set_visual_size(app, guide, -1, 160));
     work.guide = guide;
     cui_bridge_node tips = create(app, guide_row, CUI_BRIDGE_COLUMN, "quick-tips", NULL);
     (void)create(app, tips, CUI_BRIDGE_LABEL, "tips", "Quick tips");
     work.tip = create(app, tips, CUI_BRIDGE_TAG, "context-tip", "Drafts stay here.");
-    work.checklist = create(app, tips, CUI_BRIDGE_BUTTON, "checklist", "Checklist");
-    check(cui_bridge_set_button_variant(app, work.checklist, CUI_BRIDGE_BUTTON_OUTLINE));
+    work.checklist = create(app, tips, CUI_BRIDGE_CHECKBOX, "checklist", "Show checklist");
     check(cui_bridge_set_design_size(app, work.checklist, CUI_BRIDGE_SIZE_SM));
     check(cui_bridge_set_gap(app, reading, 8));
     const float report_gap = 12;
@@ -315,9 +322,16 @@ int main(int argc, char **argv) {
     check(update(&work));
     char guide_copy[256];
     check(cui_bridge_get_text(app, guide, guide_copy, sizeof guide_copy, &needed));
-    const char checklist_heading[] = "**Review checklist**";
-    const bool opened_checklist =
-        strncmp(guide_copy, checklist_heading, sizeof checklist_heading - 1) == 0;
+    const bool opened_checklist = !strcmp(guide_copy, review_checklist);
+    check(cui_bridge_step(app, .016f));
+    check(cui_bridge_node_bounds(app, work.checklist, &action));
+    const float restore_x = action.x + action.width / 2, restore_y = action.y + action.height / 2;
+    check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, restore_x, restore_y));
+    check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, restore_x, restore_y));
+    check(cui_bridge_step(app, .016f));
+    check(update(&work));
+    check(cui_bridge_get_text(app, guide, guide_copy, sizeof guide_copy, &needed));
+    const bool restored_guide = !strcmp(guide_copy, workspace_guide);
     check(cui_bridge_set_text(app, work.draft_title, "Edited title"));
     cui_bridge_rect reset;
     check(cui_bridge_node_bounds(app, work.reset_title, &reset));
@@ -329,11 +343,12 @@ int main(int argc, char **argv) {
     char draft_title[32];
     check(cui_bridge_get_text(app, work.draft_title, draft_title, sizeof draft_title, &needed));
     cui_bridge_destroy(app);
-    if (strcmp(heading, "Account") || !opened_checklist ||
+    if (strcmp(heading, "Account") || !opened_checklist || !restored_guide ||
         strcmp(draft_title, default_draft_title)) {
-        fprintf(stderr, "Workspace actions: Account %s, Checklist %s, Reset %s\n",
+        fprintf(stderr, "Workspace actions: Account %s, show Checklist %s, restore guide %s, "
+                        "Reset %s\n",
                 !strcmp(heading, "Account") ? "passed" : "failed",
-                opened_checklist ? "passed" : "failed",
+                opened_checklist ? "passed" : "failed", restored_guide ? "passed" : "failed",
                 !strcmp(draft_title, default_draft_title) ? "passed" : "failed");
         return EXIT_FAILURE;
     }

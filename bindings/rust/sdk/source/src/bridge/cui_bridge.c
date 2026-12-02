@@ -13,6 +13,7 @@
 #include "../components/cui_chart_focus_internal.h"
 #include "../components/cui_choice_internal.h"
 #include "../components/cui_color_picker_popup_internal.h"
+#include "../components/cui_control_width_internal.h"
 #include "../components/cui_date_picker_actions_internal.h"
 #include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
@@ -23865,15 +23866,32 @@ static float bridge_row_requested_width(const cui_bridge_node_record *child) {
 
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
+    const cui_design_size size = (cui_design_size)node->size;
     if (node->kind == CUI_BRIDGE_BUTTON)
-        return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text),
-                                          (cui_design_size)node->size, type, width);
+        return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text), size, type,
+                                          width);
+    if (node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_RADIO) {
+        if (node->radio_paints &&
+            (node->radio_paints->layers[CUI_BRIDGE_RADIO_PAINT_BASE].fields &
+             (CUI_BRIDGE_RADIO_ROOT_PADDING | CUI_BRIDGE_RADIO_ROOT_GAP |
+              CUI_BRIDGE_RADIO_INDICATOR_EXTENT | CUI_BRIDGE_RADIO_LABEL_SIZE |
+              CUI_BRIDGE_RADIO_LABEL_WEIGHT)))
+            return false;
+        return cui_check_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
+                                               type, width);
+    }
+    if (node->kind == CUI_BRIDGE_SWITCH)
+        return cui_switch_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
+                                                type, width);
+    if (node->kind == CUI_BRIDGE_TOGGLE)
+        return cui_toggle_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
+                                                type, width);
     if (node->kind == CUI_BRIDGE_BADGE)
-        return cui_badge_label_preferred_width(app->ui, &app->theme, cui_string(node->text),
-                                               (cui_design_size)node->size, type, width);
+        return cui_badge_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
+                                               type, width);
     if (node->kind == CUI_BRIDGE_TAG) {
         cui_tag_options options = cui_tag_options_default();
-        options.design_size = (cui_design_size)node->size;
+        options.design_size = size;
         return cui_tag_preferred_width(app->ui, &app->theme, cui_string(node->text), options,
                                         type, width);
     }

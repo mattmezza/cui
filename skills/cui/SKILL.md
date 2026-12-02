@@ -1588,6 +1588,9 @@ choose the font size. Badge markers use their own indicator sizing and both
 components retain their own label colors. Standalone variants contribute their
 current text and insets when a definite retained Row sizes growing siblings.
 See `docs/BADGE.md`, `docs/STATUS_COMPONENTS.md` and `docs/RESPONSIVE_LAYOUT.md`.
+Built-in Checkbox, Switch, Toggle and standalone Radio labels contribute their
+current widths to the same retained Row layout. Radio paint overrides that
+change geometry use ordinary measurement. See `docs/CONTROLS.md`.
 
 For hidden native windows, read `docs/BINDING_BUILDERS.md` section `Native window
 visibility` and the chosen Go/Rust guide. C SDL3 uses

@@ -574,8 +574,9 @@ stacking breakpoint.
 An ordinary definite Row distributes its remaining width equally among growing
 panes, Labels, TextViews, Settings, Charts, Commands, Forms, InputGroups,
 Trees, DescriptionLists, Tables and DataTables beside fixed layout siblings and
-fitting Labels, standard Buttons, and standalone Badge and Tag labels. Their
-current text, typography and sizes determine their widths during submission.
+fitting Labels, standard Buttons, standalone Badge and Tag labels, Checkbox,
+Switch, Toggle and standalone Radio. Their current text, typography and sizes
+determine their widths during submission.
 Headless C checks resize and label changes, including fitting status columns
 and fractional insets. It also verifies that a
 wrapping summary beside a document reflows on the resize frame and moves
@@ -583,10 +584,10 @@ the controls below it.
 Tests cover the space left by aligned and gradient fitting Labels when their
 multiline text and font size change. A font-backed test checks natural width
 and clipped no-wrap for tracked text. Selection survives collapse and restore. The runnable workspace uses an intrinsic Quick tips
-column with a status Tag and a Checklist button that opens review notes in the
-document pane.
-Other intrinsic controls and
-oversubscribed rows use the existing measurement fallback.
+column with a status Tag and a Checkbox that shows or hides review notes in the
+document pane. Headless C also verifies reflow beside labeled controls and one
+Toggle change during resize. Other intrinsic controls, Radio geometry overrides,
+and oversubscribed rows use the existing measurement fallback.
 Linear Progress fills a definite Column or Row share and accepts explicit
 width and height. Headless C verifies same-frame resize, zero allocations and
 animated fill geometry. The Preferences app uses it beside a fixed status lane.

@@ -45,6 +45,12 @@ application layout for a custom content callback. In retained C, set
 `cui_bridge_set_text_defaults_v2` on the parent Row or Column.
 [Box typography guide](TYPOGRAPHY.md#share-defaults-in-a-retained-ui)
 
+In a [definite retained Row](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane),
+Checkbox, Switch, Toggle and standalone Radio contribute their current label
+and indicator or padding widths before growing siblings wrap. A Radio with
+copied paint overrides for its dimensions or label metrics uses ordinary
+layout measurement.
+
 ## Checkbox indicator fills
 
 Use `cui_checkbox_ex_v2` in a Draw V2 frame with backgrounds enabled. The

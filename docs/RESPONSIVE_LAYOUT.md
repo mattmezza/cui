@@ -259,6 +259,9 @@ and its horizontal padding. A named Button size controls those metrics.
 Standalone Badge and Tag labels also contribute their current text and insets.
 Use them beside a growing document to keep the resize and text wrapping in
 the same frame, even when a status label changes.
+Checkbox, Switch, Toggle and standalone Radio contribute their label and
+control widths. Radio paint overrides that change label or control metrics
+use ordinary layout measurement.
 A fitting Row or Column can combine these children, including nested boxes
 with their own padding and typography. A growing Command passes
 its current content width to the direct growing children of its named slots.
@@ -346,9 +349,10 @@ to choose when to stack editors.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. The
-Quick tips column fits its heading, status Tag and Checklist button. Switching
-to Account changes the Tag, and that frame wraps the document at its new width.
-Choose Checklist to open the review steps in the same pane. A
+Quick tips column fits its heading, status Tag and **Show checklist** Checkbox.
+Switching to Account changes the Tag, and that frame wraps the document at its
+new width. The Checkbox swaps between the guide and review steps using the
+applied Boolean value from `cui_bridge_poll_notification_v1`. A
 [gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
 in the main pane. The [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
 and [DescriptionList](DESCRIPTION_LIST.md#fit-project-details-to-a-pane)

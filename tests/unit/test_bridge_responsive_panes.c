@@ -728,6 +728,75 @@ static void reading_reflows_beside_status_labels(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_form_controls(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 780,
+                                        .height = 380};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    /* A fractional density exercises indicator widths and layout gap rounding. */
+    app->theme.font_size = 18.5f;
+    const cui_bridge_node reader = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Reader");
+    const cui_bridge_node document = add(app, reader, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node settings =
+        nested ? add(app, reader, CUI_BRIDGE_COLUMN, "Review options") : reader;
+    const cui_bridge_node checkbox = add(app, settings, CUI_BRIDGE_CHECKBOX, "Confirm");
+    const cui_bridge_node toggle = add(app, settings, CUI_BRIDGE_TOGGLE, "Outline");
+    const cui_bridge_node radio = add(app, settings, CUI_BRIDGE_RADIO, "Approved");
+    const cui_bridge_node email = add(app, settings, CUI_BRIDGE_SWITCH, "Email");
+    assert(cui_bridge_set_gap(app, reader, 11) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, checkbox, "Confirm") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, toggle, "") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, radio, "Approved") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, email, "Email") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Workspace** notes explain how to publish a revised guide. "
+                               "Confirm the export metadata, send the review to the team, "
+                               "and record the release number in the project notes.") ==
+           CUI_BRIDGE_OK);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    step_width(app, options.width);
+    const float first_height = state->height;
+    const cui_bridge_rect old_toggle = bounds(app, toggle);
+    empty(app);
+
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE,
+                                              .font_size = 22.5f};
+    assert(cui_bridge_set_text_defaults_v2(app, settings, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, checkbox, "Confirm the draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, radio, "Ready to send") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, radio, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, toggle, "Outline") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, email, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    /* Activate from the last painted geometry while resizing this frame. */
+    const float x = old_toggle.x + old_toggle.width / 2, y = old_toggle.y + old_toggle.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    const float narrow_width = options.width - 140;
+    step_width(app, narrow_width);
+    const cui_bridge_rect doc = bounds(app, document), check = bounds(app, checkbox);
+    const float occupied = nested ? bounds(app, settings).width
+                                  : check.width + bounds(app, toggle).width +
+                                        bounds(app, radio).width + bounds(app, email).width;
+    assert(fabsf(doc.width + (nested ? 11 : 44) + occupied - (narrow_width - 32)) < .02f);
+    assert(fabsf(state->viewport.w - doc.width) < .02f && state->height > first_height);
+    assert(fabsf(check.x - (doc.x + doc.width + 11)) < .02f);
+    cui_bridge_event_ex event;
+    uint32_t needed;
+    char payload[16];
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == toggle.slot &&
+           event.checked);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void input_group_fits_workspace(bool in_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -1703,6 +1772,8 @@ int main(void) {
     reading_reflows_beside_button(true);
     reading_reflows_beside_status_labels(false);
     reading_reflows_beside_status_labels(true);
+    reading_reflows_beside_form_controls(false);
+    reading_reflows_beside_form_controls(true);
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);
     fixed_group_and_growing_height();

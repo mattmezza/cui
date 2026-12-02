@@ -114,6 +114,24 @@ int main(int argc, char **argv) {
         }
         assert(!r->dirty);
     }
+    c->text_color_count = 0;
+    const cui_text_gradient_stop stops[] = {{0, {240, 20, 35, 0}}, {1, {12, 45, 80, 255}}};
+    c->text_paint = (cui_text_paint){.kind = CUI_TEXT_PAINT_LINEAR,
+                                    .x0 = 8, .y0 = 4, .x1 = 32, .y1 = 36,
+                                    .stops = stops, .stop_count = 2};
+    assert(cui_text_paints_supported(&list, true) && !cui_text_paints_supported(&list, false));
+    check_draws(r, &list, c, 1);
+    for (size_t i = 0; i < r->draw_count; ++i)
+        assert(r->draws[i].gradient == &c->text_paint && r->draws[i].params.viewport[2] == 1);
+    assert(!r->dirty);
+
+    /* With unequal drawable scales, project from physical centers using each
+       axis independently, even though glyph coverage uses the 1x raster. */
+    const gpu_gradient paint = gradient_uniform(&c->text_paint, &list, 200, 80);
+    assert(paint.projection[0] == .0075f && paint.projection[1] == .02f &&
+           paint.projection[2] == -.2f && paint.projection[3] == 2);
+    assert(paint.positions[0] == 0 && paint.positions[1] == 1 && paint.colors[0][3] == 0 &&
+           paint.colors[1][3] == 1);
     cui_font_close(r->font);
     free(r->pixels);
     free(r->draws);

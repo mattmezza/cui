@@ -311,7 +311,7 @@ Read these with `read PATH --source CUI_SOURCE`:
 | Retained Plot series | `cui_bridge_plot_set_series_v1` copies keyed mixed marks and `cui_bridge_plot_set_series_visible_v1` drives legend controls. Poll `CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2` for copied series and point keys. See `docs/PLOT_INTERACTIONS.md#combine-series-in-one-retained-plot`. |
 | Retained Plot bar layouts | `cui_bridge_plot_set_bar_layout_v1` groups or stacks keyed Bar series in C. See `docs/PLOT_INTERACTIONS.md#group-or-stack-retained-bars`. |
 | Retained Plot line or area | `cui_bridge_plot_set_connected_v1` copies Linear, Natural or Step After style. For Area use monotonic X and a numeric Y baseline. Hover and activation keep the same points with hidden dots. See `docs/PLOT_INTERACTIONS.md#connect-retained-plot-samples`. |
-| Gradient heading | Use `cui_text_ellipsis_painted` from `cui/cui_text_overflow.h` for copied linear stops and current-frame truncation with the full accessible name. In custom prepaint, submit an already resolved axis to `cui_prepaint_emit`. The writer copies stops and applies inherited opacity. Software, SDL_Renderer, Sokol GLCORE and Canvas support this paint. Sokol requires uniform density up to 16×. See `docs/TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label`. |
+| Gradient heading | Use `cui_text_ellipsis_painted` from `cui/cui_text_overflow.h` for copied linear stops and current-frame truncation with the full accessible name. In custom prepaint, submit an already resolved axis to `cui_prepaint_emit`. The writer copies stops and applies inherited opacity. Software, SDL_Renderer, SDL_GPU, Sokol GLCORE and Canvas support this paint. Sokol requires uniform density up to 16×. See `docs/TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label`. |
 | Chart caption typography | Set box text defaults around Chart in immediate or retained C. Pie captions and leaders fit together. Radar dimensions and passive Line/Area legends fit the space available. Line, Area, vertical Bar and Candlestick reserve a category lane for the scoped line height. Enable Bar tip values via show_bar_values or CUI_BRIDGE_CHART_AXES_BAR_VALUES_V1. Measure and render under the same scope. Standalone Base hit helpers use nominal geometry. Styled hover and retained activation account for the scoped lane. See `docs/CHART.md#share-typography-with-chart-captions`. |
 | Responsive retained Chart | Pass `-1` width to `cui_bridge_set_visual_size` to follow a definite Column or Row share in C. Width caps at 512; unresolved width uses 320. Pair this with automatic axis fitting for Cartesian captions. See the two-chart dashboard in `bindings/bridge/examples/chart_workspace.c` and `docs/CHART.md#fit-a-retained-chart-to-its-pane`. |
 | Sankey label typography | Set box typography around built-in Sankey labels. Automatic margins convert logical label metrics to raster pixels with default or scoped typography and custom measurements. Explicit margins are raster pixels. Apply matching measured margins for raw rendering and hit testing. See `docs/CHART.md#size-sankey-labels-and-their-margins-together`. |
@@ -754,8 +754,9 @@ nonzero value.
 See `docs/TYPOGRAPHY_TOKENS.md` at the matching revision.
 Native Sokol GLCORE and SDL_GPU support tracking with Bidi enabled. Configure
 Core and the renderer with the same font. Both use physical glyph coverage for
-solid text and color spans at uniform densities through 16×. Sokol also
-supports linear glyph gradients at those densities. See
+solid text and color spans at uniform densities through 16× and support linear
+glyph gradients there. SDL_GPU samples gradient paint at the drawable pixel
+center even when glyph coverage falls back to 1×. See
 `docs/LETTER_SPACING.md#configure-the-provider`.
 
 Use `cui_text_paragraph` to choose word wrapping, explicit breaks only or

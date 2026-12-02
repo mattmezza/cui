@@ -433,8 +433,11 @@ checks alpha coverage against the native raster at all three densities,
 including positive and negative spacing and cache reuse. SDL_GPU uses native
 cluster spacing with Bidi enabled. Its windowless test checks solid and
 span-colored glyph placement and atlas coverage at 1×, 1.5× and 2×, including
-rebuilds on density changes. Vulkan presentation and resize recovery still
-need a compatible display. SDL_GPU gradients and Canvas tracking remain open.
+rebuilds on density changes. SDL_GPU paints linear glyph gradients through the
+same coverage atlas. Linux offscreen Vulkan readback checks both positive
+tracking and the gradient against the native raster at those three densities.
+The offscreen lifecycle fixture checks late-density-change recovery. Physical
+window presentation and Canvas tracking remain open.
 [Gradient heading](docs/TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label)
 Static retained Table cells and the built-in caption use the surrounding
 typography. A named Table size still selects the cell font size. Headless

@@ -31,8 +31,14 @@ coverage when only tracking or ink changes. Capacity failure rejects the frame.
 If the swapchain size changes after preparation and the new size needs a
 different text density, the adapter preserves the previous completed surface
 when available and returns `false` so the host can submit a fresh frame.
-Linear glyph gradients remain unsupported.
+Linear glyph gradients sample the resolved axis in the fragment shader.
+The shader reads coverage from the same atlas. A painted command submits a
+176-byte uniform with its projection, positions and colors. Pass the draw
+list and stop arrays intact until the synchronous render call returns.
 
 Run the windowless glyph preparation check through `test_local.py` with
-`-R '^sdl_gpu_text$'`. The optional `sdl_gpu_lifecycle` test exercises the
-late-density-change recovery on a Vulkan-capable display.
+`-R '^sdl_gpu_text$'`. With `CUI_GPU_TESTS=ON`, `sdl_gpu_gradient` forces SDL's
+offscreen driver and checks Vulkan readback through a headless swapchain. The
+optional `sdl_gpu_lifecycle` test exercises late-density-change recovery with a
+Vulkan-capable display or with `SDL_VIDEO_DRIVER=offscreen` when the installed
+Vulkan driver supports a headless swapchain.

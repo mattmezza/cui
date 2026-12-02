@@ -18,10 +18,15 @@ typedef struct {
     float bounds[4], viewport[4], color[4], shape[4], atlas[4], radii[4], edges[4];
 } gpu_params;
 typedef struct {
+    float projection[4], positions[8], colors[8][4];
+} gpu_gradient;
+_Static_assert(sizeof(gpu_gradient) == 11 * 16, "std140 gradient uniforms");
+typedef struct {
     gpu_params params;
     SDL_Rect clip;
     bool shadow;
     SDL_GPUTexture *texture;
+    const cui_text_paint *gradient;
     Uint32 mesh_first, mesh_count;
 } gpu_draw;
 typedef struct {
@@ -74,7 +79,7 @@ static SDL_GPUShader *shader(SDL_GPUDevice *d, bool fragment, bool mesh) {
         .format = SDL_GPU_SHADERFORMAT_SPIRV,
         .stage = fragment ? SDL_GPU_SHADERSTAGE_FRAGMENT : SDL_GPU_SHADERSTAGE_VERTEX,
         .num_samplers = fragment && !mesh ? 1 : 0,
-        .num_uniform_buffers = 1};
+        .num_uniform_buffers = fragment && !mesh ? 2 : 1};
     return SDL_CreateGPUShader(d, &info);
 }
 cui_sdl_gpu *cui_sdl_gpu_create(void *device, void *window, cui_font *font) {
@@ -335,6 +340,7 @@ static bool matches(cui_sdl_gpu *r, gpu_glyph g, int pitch, const unsigned char 
 typedef struct {
     cui_sdl_gpu *renderer;
     cui_color color;
+    const cui_text_paint *gradient;
 } gpu_text;
 static void color_glyph(void *user, int x, int y, int w, int h, int pitch,
                         const unsigned char *coverage, cui_color color) {
@@ -380,11 +386,14 @@ static void color_glyph(void *user, int x, int y, int w, int h, int pitch,
     }
     const float scale = r->text_density;
     gpu_draw *d = append(r, (cui_rect){x / scale, y / scale, w / scale, h / scale}, color, 0, 0);
-    if (d)
+    if (d) {
         memcpy(
             d->params.atlas,
             (float[]){g->x / (float)ATLAS, g->y / (float)ATLAS, w / (float)ATLAS, h / (float)ATLAS},
             16);
+        d->gradient = text->gradient;
+        d->params.viewport[2] = text->gradient != NULL;
+    }
 }
 static void glyph(void *user, int x, int y, int w, int h, int pitch, const unsigned char *data) {
     const gpu_text *text = user;
@@ -400,7 +409,9 @@ static bool text_draw(cui_sdl_gpu *r, const cui_draw_command *c, float density) 
         memset(r->pixels, 0, ATLAS * ATLAS);
         r->dirty = true;
     }
-    gpu_text text = {.renderer = r, .color = c->color};
+    gpu_text text = {.renderer = r,
+                     .color = c->color,
+                     .gradient = c->text_paint.kind == CUI_TEXT_PAINT_LINEAR ? &c->text_paint : NULL};
     if (c->text_color_count)
         return cui_font_draw_context_line_colored_scaled(
             r->font, c->text_source, c->font_size, c->text_style, c->bounds.x, c->bounds.y,
@@ -541,6 +552,30 @@ static SDL_GPUTexture *frame_surface(cui_sdl_gpu *r, Uint32 w, Uint32 h) {
                                                .layer_count_or_depth = 1,
                                                .num_levels = 1});
 }
+static gpu_gradient gradient_uniform(const cui_text_paint *paint, const cui_draw_list *list,
+                                     Uint32 width, Uint32 height) {
+    const double dx = (double)paint->x1 - paint->x0, dy = (double)paint->y1 - paint->y0;
+    const double length = dx * dx + dy * dy;
+    const double u = length > 0 ? dx / length : 0;
+    const double v = length > 0 ? dy / length : 0;
+    const double x = u * list->width / width, y = v * list->height / height;
+    const double origin = length > 0 ? -((double)paint->x0 * u + (double)paint->y0 * v) : 1;
+
+    /* Scale the projection and stop domain together for very short axes.
+       This keeps even a float-subnormal axis representable in GPU uniforms. */
+    const double limit = 0x1p64;
+    const double magnitude = fmax(fabs(origin), fmax(fabs(x), fabs(y)));
+    const double scale = magnitude > limit ? limit / magnitude : 1;
+    gpu_gradient result = {.projection = {(float)(x * scale), (float)(y * scale),
+                                          (float)(origin * scale), (float)paint->stop_count}};
+    for (size_t i = 0; i < paint->stop_count; i++) {
+        const cui_color c = paint->stops[i].color;
+        result.positions[i] = (float)(paint->stops[i].position * scale);
+        memcpy(result.colors[i], (float[]){c.r / 255.f, c.g / 255.f, c.b / 255.f, c.a / 255.f},
+               sizeof(result.colors[i]));
+    }
+    return result;
+}
 bool cui_sdl_gpu_render(cui_sdl_gpu *r, const cui_draw_list *list, cui_color clear) {
     if (!r || !list || !isfinite(list->width) || !isfinite(list->height) || list->width <= 0 ||
         list->height <= 0 || list->width > 32768 || list->height > 32768 ||
@@ -554,7 +589,7 @@ bool cui_sdl_gpu_render(cui_sdl_gpu *r, const cui_draw_list *list, cui_color cle
     const bool tracking = r->font && (cui_font_text_capabilities() & CUI_TEXT_CAP_LETTER_SPACING);
     if (!cui_text_tracking_supported(list, tracking))
         return SDL_SetError("Unsupported CUI GPU text tracking");
-    if (!cui_text_paints_supported(list, false))
+    if (!cui_text_paints_supported(list, r->font != NULL))
         return SDL_SetError("Invalid or unsupported CUI GPU text paint");
     const float density = text_density(list, (Uint32)physical_w, (Uint32)physical_h);
     cui_draw_list prepared;
@@ -685,6 +720,8 @@ bool cui_sdl_gpu_render(cui_sdl_gpu *r, const cui_draw_list *list, cui_color cle
     }
     SDL_BindGPUGraphicsPipeline(pass, r->pipeline);
     SDL_BindGPUFragmentSamplers(pass, 0, &(SDL_GPUTextureSamplerBinding){r->atlas, r->sampler}, 1);
+    const cui_text_paint *last_gradient = NULL;
+    SDL_PushGPUFragmentUniformData(cb, 1, &(const gpu_gradient){0}, sizeof(gpu_gradient));
     for (size_t i = 0; i < r->draw_count; i++) {
         gpu_draw *d = &r->draws[i];
         if (d->clip.w <= 0 || d->clip.h <= 0)
@@ -713,6 +750,11 @@ bool cui_sdl_gpu_render(cui_sdl_gpu *r, const cui_draw_list *list, cui_color cle
         SDL_SetGPUScissor(pass, &clip);
         SDL_PushGPUVertexUniformData(cb, 0, &d->params, sizeof(d->params));
         SDL_PushGPUFragmentUniformData(cb, 0, &d->params, sizeof(d->params));
+        if (d->gradient && d->gradient != last_gradient) {
+            const gpu_gradient paint = gradient_uniform(d->gradient, list, w, h);
+            SDL_PushGPUFragmentUniformData(cb, 1, &paint, sizeof(paint));
+            last_gradient = d->gradient;
+        }
         SDL_DrawGPUPrimitives(pass, d->mesh_count ? d->mesh_count : 6, 1, d->mesh_first, 0);
     }
     SDL_EndGPURenderPass(pass);
@@ -778,7 +820,8 @@ static void destroy(void *r) {
 }
 cui_renderer cui_sdl_gpu_interface(cui_sdl_gpu *r) {
     return (cui_renderer){r, cui_sdl_gpu_driver(r),
-                          (r && r->font ? CUI_RENDER_TEXT : 0) | CUI_RENDER_ROUNDED |
+                          (r && r->font ? CUI_RENDER_TEXT | CUI_RENDER_TEXT_LINEAR_GRADIENT : 0) |
+                              CUI_RENDER_ROUNDED |
                               CUI_RENDER_CLIP | CUI_RENDER_IMAGE | CUI_RENDER_MESH |
                               CUI_RENDER_DROP_SHADOW | CUI_RENDER_INSET_SHADOW,
                           render, destroy};

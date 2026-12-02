@@ -118,5 +118,6 @@ coverage-cache reuse. `sdl_gpu_text` compares atlas coverage, logical glyph
 quads and span ink against the native raster at those densities. It checks
 both spacing signs and coverage reuse within one density. Native tests use
 the private-display wrapper. Sokol's tracking pixels are verified on Linux
-software OpenGL. SDL_GPU presentation requires a Vulkan-capable display.
-Hardware checks and Canvas tracking remain open.
+software OpenGL. `sdl_gpu_gradient` also checks the tracked raster through the
+offscreen Vulkan shader and swapchain. Physical-window acceptance and Canvas
+tracking remain open.

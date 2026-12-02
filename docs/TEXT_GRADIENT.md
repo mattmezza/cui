@@ -104,7 +104,7 @@ This explicit contract does not promise CSS gradient color-space equivalence.
 
 ## Renderer support
 
-Software and SDL advertise `CUI_RENDER_TEXT_LINEAR_GRADIENT` when a native font is
+Software and SDL_Renderer advertise `CUI_RENDER_TEXT_LINEAR_GRADIENT` when a native font is
 available. They sample actual glyph masks. SDL samples in logical coordinates at
 the current raster density, preserving Retina positioning and existing solid
 text cache behavior. Its temporary colored glyph surface is bounded to 4 MiB;
@@ -120,6 +120,14 @@ CPU staging on first use, then uploads only occupied rows each frame. GPU atlas
 storage follows the Sokol runtime's in-flight image count. A density or capacity
 failure returns before clearing the target. Solid glyphs retain their own cache.
 
+SDL_GPU advertises the same capability with a native font. Its fragment shader
+samples the field at the drawable pixel center and applies the same shaped
+coverage atlas used by solid text. Changing the stops can reuse cached coverage.
+Uniform scales through 16× use physical glyph rasters. Unequal X/Y scales and
+scale above 16× use the 1× coverage raster, with the gradient still sampled at
+each drawable pixel. The Vulkan adapter uploads a 176-byte uniform for each
+painted command that emits glyphs. It uses no extra glyph texture.
+
 The Canvas module `web/modules/cui_text_paint.js` paints one complete shaped
 visual row into a coverage mask, then samples the same field per physical pixel.
 It preserves contextual shaping and italic ink overhang. Existing clipping,
@@ -127,7 +135,6 @@ alpha and compositing apply when the mask is drawn. Its temporary mask is bounde
 to 4 MiB per row. Positive axis-aligned scale and translation are supported;
 rotation, shear, invalid paint and oversized masks throw explicit errors.
 
-SDL_GPU rejects gradient draw lists before clearing or submitting commands.
 Custom renderers must inspect the capability and paint kind, and implement the
 documented sampling or reject the list. Ignoring paint and drawing a solid
 substitute is unsupported.
@@ -145,8 +152,11 @@ transparent interpolation and two colors inside one actual native glyph.
 `test_text_gradient_sdl.c` checks captured glyph pixels and clips at densities
 1, 1.5 and 2 under private Xvfb. The `sokol_text_gradient` test reads an RGBA8
 framebuffer at the same densities on Linux software OpenGL, including nested
-clips, alpha blending, atlas exhaustion and recovery. Hardware acceptance for
-gradient text remains open. `tests/web/test_text_gradient.py` runs headless
+clips, alpha blending, atlas exhaustion and recovery. `sdl_gpu_gradient` compares
+Vulkan readback at those densities with the native raster and CPU paint sampler.
+It covers clipping, hard stops, translucent interpolation and failed-list
+recovery. The test uses SDL offscreen and requires a headless Vulkan swapchain.
+Physical-window acceptance remains open. `tests/web/test_text_gradient.py` runs headless
 Chromium pixel checks at the same densities and compares contextual italic mask
 coverage with a direct full-line Canvas fill.
 

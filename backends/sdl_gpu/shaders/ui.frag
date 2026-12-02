@@ -1,6 +1,11 @@
 #version 450
 layout(set=2,binding=0) uniform sampler2D glyphs;
 layout(set=3,binding=0) uniform Params { vec4 bounds; vec4 viewport; vec4 color; vec4 shape; vec4 atlas; vec4 radii; vec4 edges; } p;
+layout(set=3,binding=1) uniform GlyphGradient {
+    vec4 projection;
+    vec4 positions[2];
+    vec4 colors[8];
+} g;
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 result;
 float arcDistance(vec2 p,vec2 r) {
@@ -31,10 +36,30 @@ float shapeCoverage(vec2 p,vec2 size,vec4 radii,vec4 edges,float border) {
     }
     return alpha;
 }
+float stopPosition(int index) {
+    return g.positions[index / 4][index % 4];
+}
+vec4 gradientInk() {
+    float t = g.projection.z + dot(gl_FragCoord.xy, g.projection.xy);
+    int count = int(g.projection.w);
+    int right = 0;
+    while (right < count && stopPosition(right) <= t) ++right;
+    if (right == 0) return g.colors[0];
+    if (right == count) return g.colors[right - 1];
+
+    float lo = stopPosition(right - 1), hi = stopPosition(right);
+    float f = (t - lo) / (hi - lo);
+    vec4 a = g.colors[right - 1], b = g.colors[right];
+    float alpha = mix(a.a, b.a, f);
+    if (alpha <= 0.0) return vec4(0.0);
+    vec3 rgb = mix(a.rgb * a.a, b.rgb * b.a, f) / alpha;
+    return floor(vec4(rgb, alpha) * 255.0 + 0.5) / 255.0;
+}
 void main() {
     if(p.shape.z<0) { result=texture(glyphs,uv)*p.color; return; }
     float alpha;
     if(p.atlas.z>0) alpha=texture(glyphs,p.atlas.xy+uv*p.atlas.zw).r;
     else alpha=shapeCoverage(uv*p.bounds.zw,p.bounds.zw,p.radii,p.edges,p.shape.w);
-    result=vec4(p.color.rgb,p.color.a*alpha);
+    vec4 ink = p.viewport.z > 0.0 ? gradientInk() : p.color;
+    result=vec4(ink.rgb,ink.a*alpha);
 }

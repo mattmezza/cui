@@ -632,6 +632,11 @@ participate in definite Rows. Headless C checks the width used to wrap the
 document on the first frame and during resize, including Table grid overflow
 and Chart and DataTable placeholders when their data arrives.
 [Data view widths](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+The retained Calendar grid and fixed DatePicker and DateTimePicker triggers
+also reserve their widths. Headless C covers direct and padded nested Rows,
+numeric date entry with Clear, and one Calendar selection during resize.
+Pickers with a separate Clear button still use the general layout pass.
+[Schedule layout](docs/CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane)
 The workspace puts a Table beside wrapping project details. Headless C
 covers InputGroup resize and collapse with independent submission and addon
 activation.

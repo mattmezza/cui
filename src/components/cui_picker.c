@@ -13,6 +13,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+enum { CUI_PICKER_CELL_GAP = 2 };
 static cui_id cui_picker_style_id(cui_id id, unsigned index) {
     return id ^ (UINT64_C(0x713d9902fd4b5a97) + UINT64_C(0x9e3779b97f4a7c15) * index);
 }
@@ -21,6 +22,9 @@ static unsigned cui_picker_style_months(cui_calendar_options o) {
 }
 static float cui_picker_cell(cui_calendar_options o) {
     return isfinite(o.cell_size) && o.cell_size >= 20 ? fminf(o.cell_size, 128) : 32;
+}
+float cui_picker_calendar_month_width(cui_calendar_options o) {
+    return cui_picker_cell(o) * 7 + CUI_PICKER_CELL_GAP * 6;
 }
 static bool cui_picker_style_selected(cui_date d, cui_date_selection s, bool range) {
     if (!cui_date_valid(s.start))
@@ -166,7 +170,8 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                                       cui_calendar_presentation_options presentation) {
     if (!t || !s || !selection)
         return;
-    float cell = cui_picker_cell(o), gap = 2, width = cell * 7 + gap * 6;
+    float cell = cui_picker_cell(o), gap = CUI_PICKER_CELL_GAP;
+    float width = cui_picker_calendar_month_width(o);
     unsigned months = cui_picker_style_months(o);
     bool month_toggle = presentation.month_toggle && months == 1;
     const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
@@ -444,7 +449,8 @@ static cui_size cui_picker_popup_content(const cui_theme *t, cui_calendar_option
                                          float minimum_width, float extra_height) {
     float cell = cui_picker_cell(calendar);
     unsigned months = cui_picker_style_months(calendar);
-    float width = (cell * 7 + 12) * months + t->padding * 2 + t->gap * (months - 1);
+    float width =
+        cui_picker_calendar_month_width(calendar) * months + t->padding * 2 + t->gap * (months - 1);
     return (cui_size){fmaxf(width, minimum_width),
                       cell * 7.7f + 14 + t->padding * 2 + extra_height};
 }
@@ -453,8 +459,8 @@ static void cui_picker_popup_fit_width(const cui_theme *t, cui_calendar_options 
                                        float width) {
     unsigned months = cui_picker_style_months(*calendar);
     float available = (width - 2 * t->padding - (months - 1) * t->gap) / months;
-    calendar->cell_size =
-        fmaxf(20, fminf(cui_picker_cell(*calendar), floorf((available - 12) / 7)));
+    calendar->cell_size = fmaxf(
+        20, fminf(cui_picker_cell(*calendar), floorf((available - CUI_PICKER_CELL_GAP * 6) / 7)));
 }
 
 cui_picker_popup_layout cui_picker_popup_resolve(const cui_theme *t, cui_date_picker_options *o,

@@ -23039,6 +23039,12 @@ static bool bridge_prepare_inline_calendar(cui_bridge_app *app, cui_bridge_node_
     return true;
 }
 
+static float bridge_date_picker_width(const cui_bridge_app *app,
+                                      const cui_bridge_node_record *node) {
+    const float width = node->visual_width > 0 ? node->visual_width : 240;
+    return node->kind == CUI_BRIDGE_DATE_TIME_PICKER ? fminf(width, app->width) : width;
+}
+
 static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     const cui_bridge_date_presentation_v1 *display = node->date_presentation;
@@ -23046,7 +23052,7 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
                                        .viewport = {0, 0, app->width, app->height},
                                        .placeholder = cui_string(node->text),
                                        .disabled = node->disabled,
-                                       .width = node->visual_width > 0 ? node->visual_width : 240};
+                                       .width = bridge_date_picker_width(app, node)};
     cui_id clear =
         node->date_actions && node->date_actions->cleanable ? node->date_actions->clear_id : 0;
     bool inline_popup = bridge_prepare_inline_calendar(app, node, clear, &options);
@@ -23134,7 +23140,7 @@ static void bridge_render_date_time(cui_bridge_app *app, cui_bridge_node_record 
         .picker = {.calendar = bridge_calendar_options(node),
                    .viewport = {0, 0, app->width, app->height},
                    .placeholder = cui_string(node->text),
-                   .width = fminf(node->visual_width > 0 ? node->visual_width : 240, app->width),
+                   .width = bridge_date_picker_width(app, node),
                    .disabled = node->disabled},
         .calendar = {.presentation = {.month_toggle = true, .neighboring_days = true}},
         .precision = (cui_date_time_precision)config->precision,
@@ -23986,6 +23992,23 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     }
 }
 
+static bool bridge_measure_date_picker(const cui_bridge_app *app,
+                                       const cui_bridge_node_record *node, float *width) {
+    if (app->notification_slot_width > 0 || app->static_table_cell || app->data_table_live_cell ||
+        bridge_dock_toolbar_calendar(node) || bridge_description_picker(node))
+        return false;
+    /* A separate Clear button can appear or disappear while the picker reduces
+     * input. The numeric entry variant already contains both in a fixed box. */
+    if (node->kind == CUI_BRIDGE_DATE_PICKER && node->date_actions &&
+        node->date_actions->cleanable && !node->date_entry)
+        return false;
+    if (node->kind == CUI_BRIDGE_DATE_TIME_PICKER &&
+        (node->date_time->config.flags & CUI_BRIDGE_DATE_TIME_CLEANABLE_V1))
+        return false;
+    *width = bridge_date_picker_width(app, node);
+    return *width > 0;
+}
+
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
     const cui_design_size size = (cui_design_size)node->size;
@@ -24018,6 +24041,13 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     }
     if (bridge_bounded_popup_kind(node->kind))
         return bridge_measure_popup_trigger(app, node, type, width);
+    if (node->kind == CUI_BRIDGE_CALENDAR) {
+        *width = cui_picker_calendar_month_width(bridge_calendar_options(node)) +
+                 2 * truncf(app->theme.padding);
+        return true;
+    }
+    if (bridge_calendar_popup_kind(node->kind))
+        return bridge_measure_date_picker(app, node, width);
     if (node->kind == CUI_BRIDGE_LABEL) {
         const cui_bridge_label_layout_v1 *layout = node->label_layout;
         if (layout && layout->width != 0) {

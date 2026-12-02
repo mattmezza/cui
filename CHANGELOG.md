@@ -17,6 +17,9 @@
   transitions from placeholder text to loaded data.
 - Calendar and DatePicker calendar panels honor scoped typography. Long labels
   fit their cells and headings. The gallery shows the options and C usage.
+- Retained Calendar and fixed date triggers reserve room before growing Row
+  siblings wrap during resize. DatePicker with numeric entry uses the same
+  layout path.
 
 ## 0.1.0-alpha.22
 

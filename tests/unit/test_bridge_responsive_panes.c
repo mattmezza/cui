@@ -1311,6 +1311,116 @@ static void reading_reflows_beside_popup_controls(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_calendar(cui_bridge_kind kind, bool nested, bool entry) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 900,
+                                        .height = 495};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.padding = 9.5f;
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Schedule");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Notes");
+    const cui_bridge_node pane = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Dates") : row;
+    const cui_bridge_node calendar = add(app, pane, kind, "Publish date");
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 144) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Schedule** the review for all contributors and confirm the "
+                               "publication date. Send a reminder with the agenda and add the "
+                               "decision to the release notes for the next monthly update.") ==
+           CUI_BRIDGE_OK);
+    if (entry) {
+        const cui_bridge_date_picker_entry_config_v1 config = {
+            .struct_size = sizeof config,
+            .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1};
+        assert(cui_bridge_date_picker_set_entry_v1(app, calendar, &config) == CUI_BRIDGE_OK);
+        const cui_bridge_date_picker_actions_config_v1 actions = {
+            .struct_size = sizeof actions,
+            .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+            .cleanable = 1};
+        assert(cui_bridge_date_picker_set_actions_v1(app, calendar, &actions, NULL) ==
+               CUI_BRIDGE_OK);
+    }
+    if (nested) {
+        const cui_bridge_container_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version =
+                                                           CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                       .padding_left = 9.5f,
+                                                       .padding_right = 6.5f};
+        assert(cui_bridge_set_container_layout_v1(app, pane, &layout) == CUI_BRIDGE_OK);
+    }
+
+    const bool grid = kind == CUI_BRIDGE_CALENDAR;
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const cui_id document_id = bridge_node(app, document)->id;
+    float initial_height = 0;
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        const float viewport = pass ? 630 : options.width;
+        const float requested = grid ? 254 : pass ? 276.5f : 240;
+        if (pass) {
+            if (!grid)
+                assert(cui_bridge_set_visual_size(app, calendar, requested, 0) == CUI_BRIDGE_OK);
+            const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                                      .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                      .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE,
+                                                      .font_size = 24};
+            assert(cui_bridge_set_text_defaults_v2(app, pane, &type) == CUI_BRIDGE_OK);
+        }
+        step_width(app, viewport);
+        const cui_bridge_rect text = bounds(app, document), control = bounds(app, calendar);
+        const float inset = nested ? 15 : 0;
+        assert(fabsf(control.width - requested) < .02f);
+        assert(fabsf(text.width + control.width + inset + 12 - (viewport - 32)) < .02f);
+        assert(fabsf(control.x - (text.x + text.width + 12 + (nested ? 9 : 0))) < .02f);
+        assert(fabsf(state->viewport.w - text.width) < .02f);
+        if (entry) {
+            const cui_id clear_id = bridge_node(app, calendar)->date_actions->clear_id;
+            const cui_rect clear = cui_bounds(app->ui, clear_id);
+            assert(clear.w > 0 && clear.x >= control.x &&
+                   clear.x + clear.w <= control.x + control.width);
+        }
+        const cui_scroll_options scroll = cui_scroll_resolve(
+            &app->theme,
+            (cui_scroll_options){.width = text.width, .height = 144, .vertical = true});
+        assert(fabsf(state->width - cui_scroll_layout(scroll).viewport.width) < .02f);
+        empty(app);
+        if (!pass) {
+            initial_height = state->height;
+            cui_focus(app->ui, document_id);
+            assert(cui_bridge_text_view_select(app, document, 0, 8) == CUI_BRIDGE_OK);
+        } else {
+            assert(state->height > initial_height);
+            assert(cui_focused(app->ui) == document_id);
+        }
+    }
+    char copied[24];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, document, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Schedule" && !strcmp(copied, "Schedule"));
+    if (grid) {
+        const cui_id day =
+            cui_calendar_day_id(bridge_node(app, calendar)->id, (cui_date){2000, 1, 12});
+        const cui_rect cell = cui_bounds(app->ui, day);
+        assert(cell.w > 0 && cell.h > 0);
+        const float x = cell.x + cell.w / 2, y = cell.y + cell.h / 2;
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        step_width(app, 724);
+        cui_bridge_event_ex event;
+        assert(cui_bridge_poll_event_ex(app, &event, copied, sizeof copied, &needed) ==
+               CUI_BRIDGE_OK);
+        assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == calendar.slot);
+        assert(bridge_node(app, calendar)->date_selection.start.day == 12);
+        assert(cui_focused(app->ui) == day);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void input_group_fits_workspace(bool in_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2359,6 +2469,11 @@ int main(void) {
     reading_reflows_beside_view(CUI_BRIDGE_DESCRIPTION_LIST, false);
     reading_reflows_beside_popup_controls(false);
     reading_reflows_beside_popup_controls(true);
+    reading_reflows_beside_calendar(CUI_BRIDGE_CALENDAR, false, false);
+    reading_reflows_beside_calendar(CUI_BRIDGE_CALENDAR, true, false);
+    reading_reflows_beside_calendar(CUI_BRIDGE_DATE_PICKER, false, false);
+    reading_reflows_beside_calendar(CUI_BRIDGE_DATE_PICKER, true, true);
+    reading_reflows_beside_calendar(CUI_BRIDGE_DATE_TIME_PICKER, true, false);
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);
     fixed_group_and_growing_height();

@@ -911,6 +911,7 @@ bool cui_picker_popup_begin(cui_context *, cui_id trigger, const cui_theme *, cu
                             bool was_open, cui_picker_popup_scope *);
 void cui_picker_popup_end(cui_context *, const cui_theme *, cui_picker_popup_scope *);
 void cui_picker_popup_viewport_reason(cui_picker_popup_trace *, bool disabled_by_viewport);
+float cui_picker_calendar_month_width(cui_calendar_options);
 bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui_str,
                                    cui_date_picker_state *, cui_date_selection *,
                                    cui_date_picker_options, cui_date_picker_calendar_options,
@@ -971,6 +972,7 @@ bool cui_picker_popup_begin(cui_context *, cui_id trigger, const cui_theme *, cu
                             bool was_open, cui_picker_popup_scope *);
 void cui_picker_popup_end(cui_context *, const cui_theme *, cui_picker_popup_scope *);
 void cui_picker_popup_viewport_reason(cui_picker_popup_trace *, bool disabled_by_viewport);
+float cui_picker_calendar_month_width(cui_calendar_options);
 bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui_str,
                                    cui_date_picker_state *, cui_date_selection *,
                                    cui_date_picker_options, cui_date_picker_calendar_options,

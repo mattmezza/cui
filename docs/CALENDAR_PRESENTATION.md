@@ -70,3 +70,20 @@ This implements independent month access, host-supplied today paint and opt-in n
 Legacy DatePicker keeps zero presentation options; the additive [DatePicker Calendar API](DATE_PICKER_CALENDAR.md) forwards this record through its existing popup composition. The cell helper and presentation calls do not allocate or retain per-cell pointers; frame data and borrowed locale/policy lifetimes remain as described above.
 
 The legacy range, year-view and recenter defaults above can be selected independently through [Calendar behavior policies](CALENDAR_BEHAVIOR.md), including optional completed-endpoint validation. These are separate value-only options and APIs; they do not resize the presentation record or change legacy calls.
+
+## Reserve room beside a reading pane
+
+Place a retained Calendar, DatePicker or DateTimePicker in a definite Row
+with a growing TextView. Calendar uses its grid and theme padding. Use
+`cui_bridge_set_visual_size` to set a picker trigger's width.
+
+```c
+cui_bridge_set_gap(app, row, 12);
+cui_bridge_set_visual_size(app, notes, -1, 144);
+cui_bridge_set_visual_size(app, date_picker, 240, 0);
+```
+
+The notes wrap at their current width during resize. A fitting, padded tools
+Column can contain the calendar control. Pickers that render a separate
+Clear button outside their numeric entry box use the general layout pass.
+[Definite Row layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)

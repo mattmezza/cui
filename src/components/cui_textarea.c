@@ -40,6 +40,9 @@ typedef struct {
     cui_id id;
     cui_textarea_state *state;
     cui_str text;
+    const cui_edit_token_span *tokens;
+    const cui_textarea_fold *folds;
+    size_t token_count, fold_count;
     size_t first, last, preedit_start, preedit_end, min_rows, max_rows;
     size_t byte_offset, first_row, last_row;
     cui_color foreground, muted, selection, caret;
@@ -90,7 +93,10 @@ static float cui_textarea_measure_reflow(cui_context *ui, float width, const voi
     cui_textarea_reflow *flow = *(cui_textarea_reflow *const *)payload;
     cui_textarea_state *state = flow->state;
     const float inner_w = fmaxf(0, width - 2 * flow->px);
-    if (cui_textarea_project_width(ui, state, flow->placeholder ? (cui_str){0} : flow->text,
+    const cui_edit_content display = {.text = flow->placeholder ? (cui_str){0} : flow->text,
+                                      .tokens = flow->tokens,
+                                      .token_count = flow->token_count};
+    if (cui_textarea_project_width(ui, state, display, flow->folds, flow->fold_count,
                                    fmaxf(1, inner_w)) != CUI_TEXTAREA_OK)
         return NAN;
     size_t rows = state->count < flow->min_rows ? flow->min_rows : state->count;
@@ -362,8 +368,7 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
                                                                       : theme->text;
     size_t min_rows = cui_textarea_visible_rows(options, 0);
     size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
-    reflow = reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui) &&
-             !state->fold_count && !cui_edit_get_content(edit).token_count;
+    reflow = reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui);
     cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
     bool placeholder = !display.length && options.placeholder.length;
     reflow = reflow && (!placeholder ||
@@ -426,6 +431,25 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
         if (caret.composing) {
             snapshot.preedit_start = state->composition->start;
             snapshot.preedit_end = state->composition->start + state->composition->length;
+        }
+        if (!options.no_wrap && !caret.composing) {
+            /* The row builder reads only the byte endpoints in the token
+             * snapshot. Token strings and live folds remain caller-owned. */
+            const cui_edit_content content = cui_edit_get_content(edit);
+            if (content.token_count) {
+                snapshot.tokens = cui_core_copy_layout_payload(
+                    ui, content.tokens, content.token_count * sizeof *content.tokens, NULL, 0);
+                if (!snapshot.tokens)
+                    return (cui_textarea_result){.error = CUI_TEXTAREA_CAPACITY};
+                snapshot.token_count = content.token_count;
+            }
+            if (state->fold_count) {
+                snapshot.folds = cui_core_copy_layout_payload(
+                    ui, state->folds, state->fold_count * sizeof *state->folds, NULL, 0);
+                if (!snapshot.folds)
+                    return (cui_textarea_result){.error = CUI_TEXTAREA_CAPACITY};
+                snapshot.fold_count = state->fold_count;
+            }
         }
         cui_str bytes = placeholder ? options.placeholder : display;
         if (options.no_wrap && !placeholder)

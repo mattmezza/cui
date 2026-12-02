@@ -291,8 +291,10 @@ covers a selected 50-row viewport with 128 commands and verifies the
 following sibling, scroll position and IME anchor. With wrapping disabled,
 plain rows reuse their measurements. The current frame updates horizontal
 scrolling, the caret, and both overlays, including in retained C and the
-WASM Details preview. Folds and inline tokens still use a follow-up redraw
-where width is unresolved.
+WASM Details preview. Immediate C now resolves folded lines and atomic inline
+tokens in that frame. The headless fixture verifies that the submitted
+annotations survive a resize, and one edit detaches stale annotations and
+notifies once.
 [Textarea guide](docs/TEXTAREA.md#wrap-at-the-width-allocated-by-a-sibling)
 
 Reusable typography tokens reject nonfinite cluster tracking. Native

@@ -243,7 +243,8 @@ static void cui_textarea_update_scroll_limits(cui_textarea_state *state) {
 /* Project submitted text into visual rows without consulting the edit model. */
 static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_state *state,
                                                   cui_edit_content content, size_t prefix_count,
-                                                  size_t effective_fold_count) {
+                                                  const cui_textarea_fold *folds,
+                                                  size_t fold_count) {
     const cui_str text = content.text;
     const float font = state->font_size, width = state->wrap_width;
     const bool wrap = state->layout_wrap;
@@ -266,9 +267,8 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
     size_t logical_line = prefix_count ? state->lines[prefix_count].logical_line : 0;
     size_t fold_index = 0, hidden_until = 0;
     for (;;) {
-        while (fold_index < effective_fold_count &&
-               state->folds[fold_index].start_line < logical_line) {
-            cui_textarea_fold fold = state->folds[fold_index++];
+        while (fold_index < fold_count && folds[fold_index].start_line < logical_line) {
+            cui_textarea_fold fold = folds[fold_index++];
             if (fold.collapsed && fold.end_line > hidden_until)
                 hidden_until = fold.end_line;
         }
@@ -348,12 +348,14 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
 }
 
 cui_textarea_error cui_textarea_project_width(cui_context *ui, cui_textarea_state *state,
-                                              cui_str text, float width) {
+                                              cui_edit_content content,
+                                              const cui_textarea_fold *folds, size_t fold_count,
+                                              float width) {
     if (state->wrap_width != width) {
         state->wrap_width = width;
         if (!state->layout_wrap)
             return state->error;
-        state->error = cui_textarea_build_rows(ui, state, (cui_edit_content){.text = text}, 0, 0);
+        state->error = cui_textarea_build_rows(ui, state, content, 0, folds, fold_count);
         if (state->error != CUI_TEXTAREA_OK)
             state->initialized = false;
         else
@@ -490,8 +492,8 @@ cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
     state->layout_lines = state->lines;
     state->layout_capacity = state->capacity;
     state->text_metrics_revision = cui_text_metrics_revision(ui);
-    const cui_textarea_error layout =
-        cui_textarea_build_rows(ui, state, content, prefix_count, effective_fold_count);
+    const cui_textarea_error layout = cui_textarea_build_rows(ui, state, content, prefix_count,
+                                                              state->folds, effective_fold_count);
     if (layout != CUI_TEXTAREA_OK)
         return state->error = layout;
     cui_edit_state current = cui_edit_composition_selection(edit, state->composition);

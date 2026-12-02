@@ -105,6 +105,11 @@ are emitted. No-wrap resolves the horizontal range and both tracks in the same
 measurement, leaving a clear shared corner. Existing row measurements supply
 height without traversing the full document on width-only changes. The frame
 copies the visible rows and the full paragraphs they need for shaping.
+The resolved-width pass now uses the ordinary row builder with frame-owned
+fold ranges and a snapshot of token endpoints for wrapped text. With no
+wrap, the projection keeps the rows measured during submission. Active
+preedit keeps its existing plain, unfolded projection. A later change to
+the live annotations does not alter this frame.
 See the [retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
 
 ## Acceptance

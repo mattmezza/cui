@@ -752,15 +752,14 @@ padding. The same scoped metrics drive wrap, paint and IME. During a width
 or typography change, pointer selection uses the last painted rows when the
 document, wrap mode and font-provider revision match. No-wrap Textarea reuses
 plain-text row measurements across width changes. For sibling allocation,
-`cui_textarea_reflow_v1` can wrap a growing plain-text field in the same
-frame. Vertical overlays use the resolved viewport. Keep its state and
-row array available through `cui_end_frame`, handle changes synchronously
-and check frame errors after layout. Retained C applies this automatically
-when `cui_bridge_textarea_configure_layout_v1` sets a growing width and
-the field has plain wrapped content. Tall viewports use the shared frame
-command capacity for visible paint. Folds, inline tokens, legacy
-unresolved Textarea and Command custom heights can
-need a following redraw. Width zero
+`cui_textarea_reflow_v1` wraps a growing field in the same frame, including
+folded lines and atomic inline tokens. Scrollbars use the resolved viewport.
+Keep its state and row array available through `cui_end_frame`, handle
+changes synchronously and check frame errors after layout. Retained C
+applies the path automatically to eligible growing Textareas. Tall
+viewports use the shared frame command capacity for visible paint.
+Legacy unresolved Textarea and Command custom heights can need a following
+redraw. Width zero
 rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and
@@ -794,9 +793,10 @@ For retained C Textarea sizing, wrapping, read-only and Tab behavior, use
 Go uses `TextareaLayout` and `Detail` with the `SupportsTextareaLayout` probe.
 Rust uses `textarea_layout` and `detail_text` with `supports_textarea_layout`.
 Use Styled C `cui_textarea_reflow_v1` for a field whose width a sibling
-allocates. Plain wrapped and unwrapped rows and visible overlays use the new
+allocates. Wrapped and unwrapped rows and visible overlays use the new
 width in that frame. The retained bridge applies this path to eligible growing
-fields. See `docs/TEXTAREA.md` for examples and provider compatibility.
+fields. Fold and inline-token authoring uses the immediate C edit model.
+See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep
 the committed option until activation. In a modal, Escape closes the Styled

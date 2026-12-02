@@ -15,9 +15,11 @@ cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
                                      cui_textarea_state *, cui_textarea_options,
                                      cui_textarea_metrics, cui_component_text_handler,
                                      cui_size viewport, cui_textarea_view_intent *);
-/* Apply a resolved width. Wrapped rows rebuild from the submitted display
- * snapshot. Unwrapped rows keep their measurements. */
-cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_str, float);
+/* Apply a resolved width. Wrapped rows rebuild from the submitted display,
+ * token offsets and effective folds. Unwrapped rows keep their measurements. */
+cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_edit_content,
+                                              const cui_textarea_fold *, size_t fold_count,
+                                              float width);
 void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
                                    float caret_x);
 float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);

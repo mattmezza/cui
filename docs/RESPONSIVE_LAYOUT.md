@@ -127,8 +127,9 @@ logical units. The widths are available during submission, so Textarea can
 wrap and choose its height before the details pane is submitted. When the
 field can wait for the final allocation, use
 [`cui_textarea_reflow_v1`](TEXTAREA.md#wrap-at-the-width-allocated-by-a-sibling)
-with a growing width and a hidden scrollbar. The Textarea gallery's
-**With details panel** example uses that path beside its fixed-width pane.
+with a growing width. The frame keeps folds and inline tokens and places
+overlays at the allocated viewport. The Textarea gallery's **With details
+panel** example uses this layout beside its fixed-width pane.
 
 ## Compose fixed and flexible panes
 

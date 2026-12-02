@@ -177,9 +177,11 @@ cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
                                      cui_textarea_state *, cui_textarea_options,
                                      cui_textarea_metrics, cui_component_text_handler,
                                      cui_size viewport, cui_textarea_view_intent *);
-/* Apply a resolved width. Wrapped rows rebuild from the submitted display
- * snapshot. Unwrapped rows keep their measurements. */
-cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_str, float);
+/* Apply a resolved width. Wrapped rows rebuild from the submitted display,
+ * token offsets and effective folds. Unwrapped rows keep their measurements. */
+cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_edit_content,
+                                              const cui_textarea_fold *, size_t fold_count,
+                                              float width);
 void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
                                    float caret_x);
 float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
@@ -435,7 +437,8 @@ static void cui_textarea_update_scroll_limits(cui_textarea_state *state) {
 /* Project submitted text into visual rows without consulting the edit model. */
 static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_state *state,
                                                   cui_edit_content content, size_t prefix_count,
-                                                  size_t effective_fold_count) {
+                                                  const cui_textarea_fold *folds,
+                                                  size_t fold_count) {
     const cui_str text = content.text;
     const float font = state->font_size, width = state->wrap_width;
     const bool wrap = state->layout_wrap;
@@ -458,9 +461,8 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
     size_t logical_line = prefix_count ? state->lines[prefix_count].logical_line : 0;
     size_t fold_index = 0, hidden_until = 0;
     for (;;) {
-        while (fold_index < effective_fold_count &&
-               state->folds[fold_index].start_line < logical_line) {
-            cui_textarea_fold fold = state->folds[fold_index++];
+        while (fold_index < fold_count && folds[fold_index].start_line < logical_line) {
+            cui_textarea_fold fold = folds[fold_index++];
             if (fold.collapsed && fold.end_line > hidden_until)
                 hidden_until = fold.end_line;
         }
@@ -540,12 +542,14 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
 }
 
 cui_textarea_error cui_textarea_project_width(cui_context *ui, cui_textarea_state *state,
-                                              cui_str text, float width) {
+                                              cui_edit_content content,
+                                              const cui_textarea_fold *folds, size_t fold_count,
+                                              float width) {
     if (state->wrap_width != width) {
         state->wrap_width = width;
         if (!state->layout_wrap)
             return state->error;
-        state->error = cui_textarea_build_rows(ui, state, (cui_edit_content){.text = text}, 0, 0);
+        state->error = cui_textarea_build_rows(ui, state, content, 0, folds, fold_count);
         if (state->error != CUI_TEXTAREA_OK)
             state->initialized = false;
         else
@@ -682,8 +686,8 @@ cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
     state->layout_lines = state->lines;
     state->layout_capacity = state->capacity;
     state->text_metrics_revision = cui_text_metrics_revision(ui);
-    const cui_textarea_error layout =
-        cui_textarea_build_rows(ui, state, content, prefix_count, effective_fold_count);
+    const cui_textarea_error layout = cui_textarea_build_rows(ui, state, content, prefix_count,
+                                                              state->folds, effective_fold_count);
     if (layout != CUI_TEXTAREA_OK)
         return state->error = layout;
     cui_edit_state current = cui_edit_composition_selection(edit, state->composition);
@@ -1493,9 +1497,11 @@ cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
                                      cui_textarea_state *, cui_textarea_options,
                                      cui_textarea_metrics, cui_component_text_handler,
                                      cui_size viewport, cui_textarea_view_intent *);
-/* Apply a resolved width. Wrapped rows rebuild from the submitted display
- * snapshot. Unwrapped rows keep their measurements. */
-cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_str, float);
+/* Apply a resolved width. Wrapped rows rebuild from the submitted display,
+ * token offsets and effective folds. Unwrapped rows keep their measurements. */
+cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_edit_content,
+                                              const cui_textarea_fold *, size_t fold_count,
+                                              float width);
 void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
                                    float caret_x);
 float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
@@ -1689,6 +1695,9 @@ typedef struct {
     cui_id id;
     cui_textarea_state *state;
     cui_str text;
+    const cui_edit_token_span *tokens;
+    const cui_textarea_fold *folds;
+    size_t token_count, fold_count;
     size_t first, last, preedit_start, preedit_end, min_rows, max_rows;
     size_t byte_offset, first_row, last_row;
     cui_color foreground, muted, selection, caret;
@@ -1739,7 +1748,10 @@ static float cui_textarea_measure_reflow(cui_context *ui, float width, const voi
     cui_textarea_reflow *flow = *(cui_textarea_reflow *const *)payload;
     cui_textarea_state *state = flow->state;
     const float inner_w = fmaxf(0, width - 2 * flow->px);
-    if (cui_textarea_project_width(ui, state, flow->placeholder ? (cui_str){0} : flow->text,
+    const cui_edit_content display = {.text = flow->placeholder ? (cui_str){0} : flow->text,
+                                      .tokens = flow->tokens,
+                                      .token_count = flow->token_count};
+    if (cui_textarea_project_width(ui, state, display, flow->folds, flow->fold_count,
                                    fmaxf(1, inner_w)) != CUI_TEXTAREA_OK)
         return NAN;
     size_t rows = state->count < flow->min_rows ? flow->min_rows : state->count;
@@ -2011,8 +2023,7 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
                                                                       : theme->text;
     size_t min_rows = cui_textarea_visible_rows(options, 0);
     size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
-    reflow = reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui) &&
-             !state->fold_count && !cui_edit_get_content(edit).token_count;
+    reflow = reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui);
     cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
     bool placeholder = !display.length && options.placeholder.length;
     reflow = reflow && (!placeholder ||
@@ -2075,6 +2086,25 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
         if (caret.composing) {
             snapshot.preedit_start = state->composition->start;
             snapshot.preedit_end = state->composition->start + state->composition->length;
+        }
+        if (!options.no_wrap && !caret.composing) {
+            /* The row builder reads only the byte endpoints in the token
+             * snapshot. Token strings and live folds remain caller-owned. */
+            const cui_edit_content content = cui_edit_get_content(edit);
+            if (content.token_count) {
+                snapshot.tokens = cui_core_copy_layout_payload(
+                    ui, content.tokens, content.token_count * sizeof *content.tokens, NULL, 0);
+                if (!snapshot.tokens)
+                    return (cui_textarea_result){.error = CUI_TEXTAREA_CAPACITY};
+                snapshot.token_count = content.token_count;
+            }
+            if (state->fold_count) {
+                snapshot.folds = cui_core_copy_layout_payload(
+                    ui, state->folds, state->fold_count * sizeof *state->folds, NULL, 0);
+                if (!snapshot.folds)
+                    return (cui_textarea_result){.error = CUI_TEXTAREA_CAPACITY};
+                snapshot.fold_count = state->fold_count;
+            }
         }
         cui_str bytes = placeholder ? options.placeholder : display;
         if (options.no_wrap && !placeholder)

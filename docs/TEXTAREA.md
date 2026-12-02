@@ -292,9 +292,9 @@ cui_end_box(ui);
 
 Keep the Textarea state and row array exclusively available through
 `cui_end_frame`. Read the resolved row count, viewport and scroll offset after
-frame completion. The facade copies the display text and paint options for
-layout, so the edit buffer, theme, and handler do not carry an additional
-borrow. The optional change handler still runs synchronously within the
+frame completion. The facade copies the display text, effective fold projection,
+token ranges and paint options for layout. The edit buffer, attached annotations,
+theme and handler keep their ordinary submission lifetimes. The optional change handler still runs synchronously within the
 call. `result.control` describes synchronous interaction. Check
 `cui_last_error` after frame completion for deferred layout and paint errors.
 Provide enough row workspace for the narrowest expected width, and enough
@@ -308,22 +308,55 @@ If resolved wrapping exhausts the row array, the frame fails with
 `CUI_ERROR_LAYOUT` and the state reports `CUI_TEXTAREA_CAPACITY`. Clear the
 frame error before retrying with more row space or a wider field.
 
-This path supports plain text, preedit, one-line placeholders, fixed height and
-auto-grow. The viewport height follows `height`, `rows` or the auto-grow limits
+This path supports folded lines, inline tokens, preedit, one-line placeholders,
+fixed height and auto-grow. The viewport height follows `height`, `rows` or the auto-grow limits
 as usual. Visible and auto-hide overlays place their tracks, thumbs and
 accessible scroll ranges at the new size in the same frame. When both axes
 overflow, the tracks leave the shared corner clear. A drag or keyboard scroll
 uses the displayed track and range, then clamps the result to the new range.
 Each overlay disappears when its axis fits. Hidden overlays still allow
-scrolling. Folds and inline tokens use the existing Textarea layout path.
+scrolling. Active preedit keeps the usual unfolded preview.
 
-With `.no_wrap = true`, resizing reuses measured rows while the font and other
-text metrics stay the same. The field copies the viewport's rows and complete
+With `.no_wrap = true`, resizing reuses measured plain rows while the font and
+other text metrics stay the same. Folded lines and spans use the ordinary
+synchronous layout, then the final width updates the viewport. The field copies the viewport's rows and complete
 paragraphs needed to shape them. It recalculates scroll limits for the
 new width. Changing the wrapping mode keeps a visible focused caret in view.
 When a single edit arrives with the resize, rows before the edited
 paragraph can also keep their measurements. See the
 [large-document regression](PERFORMANCE.md#textarea-width-resize).
+
+### Keep folds and tokens during reflow
+
+Attach folds and tokens to an immediate C field before submitting it with
+`cui_textarea_reflow_v1`. For an edit initialized with
+`"Notify @Design team\nEarlier note\nMore history\nNext step"`, the
+following helper folds the two history rows and keeps the team mention
+together even in a narrow pane. Pass app-owned fold storage and keep it alive
+while attached.
+
+```c
+#include "cui/cui_multiline_events.h"
+
+bool annotate_notes(cui_edit *edit, cui_textarea_state *notes,
+                    cui_textarea_fold *history) {
+    static const cui_edit_token_span team = {
+        .start = 7,
+        .end = 19,
+        .token = {.id = {"team", 4}, .text = {"@Design team", 12},
+                  .label = {"Design team", 11}},
+    };
+    *history = (cui_textarea_fold){.start_line = 0, .end_line = 3, .collapsed = true};
+    return cui_textarea_set_folds(notes, edit, history, 1) &&
+           cui_edit_set_tokens(edit, &team, 1) == CUI_EDIT_OK;
+}
+```
+
+A text revision detaches the annotations. Reattach updated ranges if the
+application maintains them after edits. A viewport resize preserves the
+annotations and never splits a token at a soft wrap. The frame byte budget
+includes the copied projection. Retained and foreign builders currently
+expose ordinary growing Textarea layout without annotation authoring.
 
 ### Reflow a retained Textarea
 
@@ -360,9 +393,8 @@ provider and growing Textarea option inherit this behavior.
 
 Pointer hit testing and caret placement can use host-provided text geometry. Complete bidi caret and selection behavior, automatic wrapping context, multiple cursors, language features, rich paste interception and native context menus remain open. Numeric Tab ordering and external accessibility IDs require shared APIs.
 
-Fields whose width depends on a sibling still need deferred layout support
-for folds and inline tokens. Placeholder painting uses
-the core text renderer. A dedicated per-field line-height option and a
+A multiline placeholder still uses the existing Textarea path. Placeholder
+painting uses the core text renderer. A dedicated per-field line-height option and a
 configurable focus shadow remain open. Box typography can set line height.
 
 Keyboard events marked `ime_composing` or `prefer_character_input` are left unconsumed by Input, the edit engine's routed event helper, and Textarea. They cannot navigate, edit, invoke clipboard shortcuts, submit or insert a newline. Committed text inserts normally, and ordinary keyboard navigation resumes afterward. Textarea paints single-selection preedit and publishes caret geometry to the host. See the transport and lifetime details in the [IME guide](IME.md).

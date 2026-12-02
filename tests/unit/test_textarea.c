@@ -704,6 +704,114 @@ static void test_opt_in_reflow(void) {
     cui_destroy(ui);
 }
 
+static void test_annotated_sibling_reflow(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    cui_theme theme = cui_theme_light();
+    char buffer[96] = "Lead @Mary Jane end\nHIDDEN ONE\nHIDDEN TWO\nTail";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+    cui_textarea_fold fold = {0, 3, true};
+    cui_edit_token_span token = {
+        5, 15, {cui_string("mary"), cui_string("@Mary Jane"), cui_string("Mary")}};
+    assert(cui_textarea_set_folds(&state, edit, &fold, 1));
+    assert(cui_edit_set_tokens(edit, &token, 1) == CUI_EDIT_OK);
+    cui_textarea_options options = {
+        .width = -1, .auto_grow = true, .scrollbar_style = &reflow_hidden};
+
+    const float siblings[] = {40, 210, 210};
+    const size_t expected_rows[] = {2, 4, 2};
+    for (size_t pass = 0; pass < 3; ++pass) {
+        options.no_wrap = pass == 2;
+        begin_reflow_row(ui);
+        assert(cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                      (cui_component_text_handler){0})
+                   .control.error == CUI_TEXTAREA_OK);
+        if (pass == 1) {
+            /* After submission the caller may replace the annotations. The
+               current frame still uses the bounds and folds it submitted. */
+            assert(cui_edit_set_tokens(edit, NULL, 0) == CUI_EDIT_OK);
+            token.end = 0;
+            fold.collapsed = false;
+        }
+        end_reflow_row(ui, siblings[pass]);
+        assert(state.wrap_width == 300 - 6 - siblings[pass] - 22);
+        assert(state.viewport.w == state.wrap_width && state.count == expected_rows[pass]);
+        const cui_rect box = cui_bounds(ui, 10);
+        assert(box.h == expected_rows[pass] * 20 + 18);
+        assert(cui_bounds(ui, 31).y == box.y + box.h + 4);
+        assert(lines[state.count - 1].logical_line == 3);
+        bool whole_token = false;
+        size_t painted = 0;
+        for (size_t i = 0; i < drawing.count; ++i) {
+            const cui_draw_command *cmd = &drawing.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert(painted < state.count);
+            const cui_textarea_line line = lines[painted++];
+            assert(line.logical_line == 0 || line.logical_line == 3);
+            assert((line.start <= 5 || line.start >= 15) && (line.end <= 5 || line.end >= 15));
+            assert(cmd->text.length == line.end - line.start);
+            assert(memcmp(cmd->text.data, buffer + line.start, cmd->text.length) == 0);
+            whole_token |= cmd->text.length == 10 && memcmp(cmd->text.data, "@Mary Jane", 10) == 0;
+        }
+        assert(painted == state.count && whole_token == (pass == 1));
+        assert((state.maximum_x > 0) == options.no_wrap);
+        if (pass == 1) {
+            token.end = 15;
+            fold.collapsed = true;
+            assert(cui_edit_set_tokens(edit, &token, 1) == CUI_EDIT_OK);
+        }
+    }
+
+    /* Preedit uses the ordinary unfolded display and keeps live annotations. */
+    cui_focus(ui, 10);
+    assert(cui_edit_select(edit, 0, 0) == CUI_EDIT_OK);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_COMPOSITION_START}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_COMPOSITION_UPDATE,
+                                           .text = "X",
+                                           .composition_cursor = 1,
+                                           .composition_anchor = 1}));
+    options.no_wrap = false;
+    reflow_observer observer = {.ui = ui};
+    begin_reflow_row(ui);
+    assert(cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                  (cui_component_text_handler){observe_reflow, &observer})
+               .control.error == CUI_TEXTAREA_OK);
+    end_reflow_row(ui, 40);
+    assert(state.count == 4 && state.layout_composing && observer.calls == 0);
+    assert(lines[1].logical_line == 1 && lines[2].logical_line == 2);
+    assert(state.fold_count == 1 && fold.collapsed && cui_edit_get_content(edit).token_count == 1);
+    assert_visible_line(&state, "XLead @Mary Jane end");
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_COMPOSITION_CANCEL}));
+    begin_reflow_row(ui);
+    assert(cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                                  (cui_component_text_handler){observe_reflow, &observer})
+               .control.error == CUI_TEXTAREA_OK);
+    end_reflow_row(ui, 210);
+    assert(!state.layout_composing && state.count == 4 && observer.calls == 0);
+    assert(lines[1].start == 5 && lines[1].end == 15 && lines[3].logical_line == 3);
+
+    /* Delete the complete atom while resizing. A changed document naturally
+       detaches annotations and the ordinary change handler runs once. */
+    assert(cui_edit_select(edit, 5, 5) == CUI_EDIT_OK);
+    key(ui, CUI_KEY_DELETE, 0);
+    begin_reflow_row(ui);
+    const cui_multiline_event_result change =
+        cui_textarea_reflow_v1(ui, 10, &theme, cui_string("Notes"), edit, &state, options,
+                               (cui_component_text_handler){observe_reflow, &observer});
+    assert(change.control.error == CUI_TEXTAREA_OK && change.control.changed);
+    assert(change.change_count == 1 && observer.calls == 1);
+    assert(!strcmp(buffer, "Lead  end\nHIDDEN ONE\nHIDDEN TWO\nTail"));
+    end_reflow_row(ui, 40);
+    assert(state.fold_count == 0 && cui_edit_get_content(edit).token_count == 0);
+    assert(state.count == 4 && observer.calls == 1);
+    assert(lines[1].logical_line == 1 && lines[2].logical_line == 2);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void test_reflow_scroll_and_preedit(void) {
     cui_context *ui = cui_create((cui_config){.measure = exact_width});
     const cui_theme theme = cui_theme_light();
@@ -2228,6 +2336,7 @@ int main(void) {
     test_flexible_row_rewrap();
     test_flexible_row_keeps_submitted_text();
     test_opt_in_reflow();
+    test_annotated_sibling_reflow();
     test_reflow_scroll_and_preedit();
     test_tall_reflow_viewport();
     test_unwrapped_sibling_reflow();

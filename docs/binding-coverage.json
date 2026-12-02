@@ -951,7 +951,7 @@
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust expose width, height, row sizing, wrapping, read-only mode, Tab traversal and a placeholder through optional bridge support. These builders can inherit the existing retained size and color defaults. Eligible growing fields inherit same-frame sibling reflow and both scrollbar axes from a compatible provider. No-wrap resize reuses measured rows. Taller viewports use ordinary frame capacity. The immediate C facade and caller-owned edit state have no language wrappers.",
+        "Python, JavaScript, TypeScript, Go and Rust expose width, height, row sizing, wrapping, read-only mode, Tab traversal and a placeholder through optional bridge support. These builders can inherit the existing retained size and color defaults. Eligible growing fields inherit same-frame sibling reflow and both scrollbar axes from a compatible provider. No-wrap resize reuses measured rows. Taller viewports use ordinary frame capacity. Fold and inline-token authoring use immediate C and caller-owned edit state. The retained bridge and language builders omit these annotations.",
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
       ]

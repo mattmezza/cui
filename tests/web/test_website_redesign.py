@@ -9,6 +9,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 
@@ -38,10 +39,19 @@ def main():
             page = context.new_page()
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
+            shell_requests = []
+            page.on('request', lambda request: shell_requests.append(urlsplit(request.url)))
             base = f'http://127.0.0.1:{server.server_port}/cui/'
             page.goto(base)
             page.wait_for_function('window.cuiGallery && document.body.classList.contains("home-route")')
             page.evaluate('document.fonts.ready')
+            shell_assets = [url for url in shell_requests
+                            if url.path.endswith(('.js', '.css', '.woff2'))]
+            assert {f'/cui/{asset}' for asset in ('gallery.css', 'gallery.js', 'secure_input.js',
+                    'modules/cui_usage.js', 'modules/cui_control_shadow_usage.js',
+                    'assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2')} <= {url.path for url in shell_assets}
+            versions = {url.query for url in shell_assets}
+            assert len(versions) == 1 and versions.pop().startswith('v=')
             assert page.locator('#home-page h1').inner_text() == 'Make something\nworth clicking.'
             assert page.locator('#sidebar').is_hidden()
             assert page.evaluate('document.fonts.check("16px Geist") && document.fonts.check("16px \\"Geist Mono\\"")')

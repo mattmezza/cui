@@ -83,6 +83,40 @@ def versioned_index(template, header):
         raise ValueError('Expected one web version placeholder')
     return template.replace('__CUI_VERSION__', html.escape(public_version(header), quote=True))
 
+def write_gallery_shell(out, index, javascript):
+    """Use one content key for the entrypoints and their static dependencies."""
+    modules = [out / path.relative_to(ROOT / 'web')
+               for path in sorted((ROOT / 'web/modules').rglob('*.js'))]
+    scripts = [out / 'secure_input.js', *modules]
+    stylesheet = out / 'gallery.css'
+    fonts = [out / 'assets/fonts' / name for name in ('geist.woff2', 'geist-mono.woff2')]
+    fingerprint = hashlib.sha256(javascript.encode('utf-8'))
+    for asset in [stylesheet, *scripts, *fonts]:
+        fingerprint.update(hashlib.sha256(asset.read_bytes()).digest())
+    version = fingerprint.hexdigest()[:16]
+
+    imports = re.compile(r'''^(import .* from ['"]\./[^'"\n]+\.js)(['"];)''', re.MULTILINE)
+    script = out / 'gallery.js'
+    replacement = rf'\g<1>?v={version}\2'
+    script.write_text(imports.sub(replacement, javascript), encoding='utf-8', newline='\n')
+    for path in scripts:
+        content = path.read_text(encoding='utf-8')
+        path.write_text(imports.sub(replacement, content), encoding='utf-8', newline='\n')
+    css = stylesheet.read_text(encoding='utf-8')
+    for font in fonts:
+        url = './' + font.relative_to(out).as_posix()
+        css = css.replace(url, f'{url}?v={version}')
+        index = index.replace(url, f'{url}?v={version}')
+    stylesheet.write_text(css, encoding='utf-8', newline='\n')
+
+    assets = {}
+    for path in [stylesheet, script]:
+        url = f'{path.name}?v={version}'
+        index = index.replace(f'"./{path.name}"', f'"./{url}"')
+        assets[url] = hashlib.sha256(path.read_bytes()).hexdigest()
+    (out / 'index.html').write_text(index, encoding='utf-8', newline='\n')
+    return assets
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', type=Path, default=ROOT / 'build/web')
@@ -107,12 +141,11 @@ def main():
         *[f'-Wl,--export={s}' for s in EXPORTS], '-o', str(out / 'gallery.wasm')], check=True)
     shutil.copytree(ROOT / 'web/modules', out / 'modules', dirs_exist_ok=True)
     shutil.copytree(ROOT / 'web/assets', out / 'assets', dirs_exist_ok=True)
-    for name in ['index.html', 'gallery.css', 'secure_input.js']:
+    for name in ['gallery.css', 'secure_input.js']:
         shutil.copyfile(ROOT / 'web' / name, out / name)
     shutil.copyfile(ROOT / 'examples/skeleton_recipes/scene.h', out / 'skeleton_recipes_example.h')
     index = (ROOT / 'web/index.html').read_text(encoding='utf-8')
     index = versioned_index(index, (ROOT / 'include/cui/cui.h').read_text(encoding='utf-8'))
-    (out / 'index.html').write_text(index, encoding='utf-8')
     wasm_version = hashlib.sha256((out / 'gallery.wasm').read_bytes()).hexdigest()[:16]
     javascript = (ROOT / 'web/gallery.js').read_text(encoding='utf-8').replace('__CUI_WASM_VERSION__', wasm_version)
     attachment_example = (ROOT / 'web/attachment_slots_example.h').read_text(encoding='utf-8')
@@ -162,7 +195,7 @@ def main():
     example = (ROOT / 'examples/settings_recipes/virtual_groups.c').read_text(encoding='utf-8')
     settings_workspaces = model + '\n' + example.split('#include "workspace_pages.h"\n', 1)[1]
     javascript = javascript.replace("'__CUI_SETTINGS_WORKSPACE_EXAMPLE__'", json.dumps(settings_workspaces))
-    (out / 'gallery.js').write_text(javascript, encoding='utf-8', newline='\n')
+    shell_assets = write_gallery_shell(out, index, javascript)
     shutil.copyfile(ROOT / 'third_party/gpui_themes/presets.json', out / 'themes.json')
     subprocess.run(['uv', 'run', str(ROOT / 'scripts/build_docs.py'), '--output', str(out), '--profile', 'web-default-icons' + ('-regex' if args.regex_library else '')], check=True)
     icon_archive = json.loads((ROOT / 'third_party/gpui_icons/icons.json').read_text())
@@ -215,6 +248,7 @@ def main():
     info = json.loads((out / 'build-info.json').read_text())
     info['build_options'] = {'CUI_ICON_ALL_ASSETS': False, 'CUI_GALLERY_REGEX': bool(args.regex_library),
                              'target': 'wasm32-wasi', 'zig': version}
+    info['shell_assets_sha256'] = shell_assets
     info['downloads'] = {'downloads/cui-native.tar.gz': {'sha256': checksum, 'bytes': archive.stat().st_size}}
     (out / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
     subprocess.run([sys.executable, str(ROOT / 'scripts/build_sharing.py'), '--output', str(out)], check=True)

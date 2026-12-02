@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check published docs, API headers and native downloads against one source revision."""
+"""Check the published gallery shell, docs and native downloads against one revision."""
 import argparse
 import hashlib
 import io
@@ -12,13 +12,22 @@ from urllib.request import urlopen
 
 def verify(base, revision):
     def fetch(path):
-        url = urljoin(base, path) + '?' + urlencode({'revision': revision})
+        url = urljoin(base, path)
+        if '?' not in path:
+            url += '?' + urlencode({'revision': revision})
         with urlopen(url, timeout=20) as response:
             return response.read()
 
     info = json.loads(fetch('build-info.json'))
     if info['source_revision'] != revision:
         raise ValueError('Published revision has not reached this endpoint yet')
+    home = fetch('').decode()
+    shell = info['shell_assets_sha256']
+    if {path.partition('?')[0] for path in shell} != {'gallery.css', 'gallery.js'}:
+        raise ValueError('Missing published gallery shell assets')
+    for path, digest in shell.items():
+        if f'"./{path}"' not in home or hashlib.sha256(fetch(path)).hexdigest() != digest:
+            raise ValueError('Published gallery shell asset differs: ' + path)
     catalog = json.loads(fetch('catalog.json'))
     if len(catalog['components']) != 78:
         raise ValueError('Published component catalog lost entries')
@@ -48,7 +57,7 @@ def verify(base, revision):
     for task in ('native-app', 'layout', 'debugging'):
         if not fetch('tasks/' + task + '.md').startswith(b'# CUI'):
             raise ValueError('Missing focused reading set: ' + task)
-    print(f'Verified published developer docs, 78 entries, API headers and native archive at {revision}.', flush=True)
+    print(f'Verified published gallery shell, developer docs, 78 entries, API headers and native archive at {revision}.', flush=True)
 
 
 def main():

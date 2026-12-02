@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify every crawler-visible share page, image, canonical, scope and sitemap."""
 from html.parser import HTMLParser
+import hashlib
 import importlib.util
 import json
 import os
@@ -57,6 +58,13 @@ class SharingTests(unittest.TestCase):
         output = OUTPUT
         routes = json.loads((output / 'routes.json').read_text())
         documents = json.loads((output / 'docs.json').read_text())
+        shell = json.loads((output / 'build-info.json').read_text())['shell_assets_sha256']
+        self.assertEqual({urlsplit(url).path for url in shell}, {'gallery.css', 'gallery.js'})
+        fingerprints = {urlsplit(url).query for url in shell}
+        self.assertEqual(len(fingerprints), 1)
+        self.assertRegex(fingerprints.pop(), r'^v=[0-9a-f]{16}$')
+        for url, digest in shell.items():
+            self.assertEqual(hashlib.sha256((output / urlsplit(url).path).read_bytes()).hexdigest(), digest)
         extensions=json.loads((output/'catalog.json').read_text()).get('extensions',[])
         self.assertEqual(len(routes), 80+len(documents)+len(extensions))
         self.assertEqual(len({r['url'] for r in routes}), len(routes))
@@ -64,6 +72,8 @@ class SharingTests(unittest.TestCase):
         for route in routes:
             markup = (output / route['path'] / 'index.html').read_text()
             self.assertNotIn('__CUI_VERSION__', markup)
+            for url in shell:
+                self.assertIn(f'"./{url}"', markup)
             head = Head()
             head.feed(markup)
             self.assertEqual(head.canonical, [route['url']])

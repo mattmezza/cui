@@ -1512,7 +1512,10 @@ function updatePaletteSelection(){
  $('palette-label').textContent=active==='system'?'Follow System':active==='high-contrast'?'High contrast':themes?.find(t=>t.id===active)?.name||'Follow System';
 }
 function syncTheme(){
- const preset=themes?.[selectedPreset()];const colors=preset?.colors||{};
+ const preset=themes?.[selectedPreset()];
+ // Keep the website identity for neutral/system presets; custom palettes still color the shell.
+ const neutral=themeChoice==='system'||themeChoice==='high-contrast'||themeChoice===lightDefault||themeChoice===darkDefault;
+ const colors=neutral?{}:preset?.colors||{};
  const tokens={'--bg':'background','--surface':'popover.background','--text':'foreground','--muted':'muted.foreground','--line':'border','--accent':'primary.background','--accent-foreground':'primary.foreground','--soft':'muted.background','--code':'muted.background'};
  for(const [css,key] of Object.entries(tokens)){
   if(colors[key])document.body.style.setProperty(css,colors[key]);
@@ -2442,6 +2445,7 @@ $('icon-catalog-embedded').addEventListener('change',renderIconCatalog);
 function route(){
  if(!['Video','VideoPlayer'].includes(location.hash.slice(1)||document.body.dataset.route))videoHost.stop();
  const raw=location.hash.slice(1)||document.body.dataset.route||'home';
+ document.body.classList.toggle('home-route',raw==='home');
  if(!raw||raw==='home'){
   sliderControls.hidden=true;stepperControls.hidden=true;resetStepperControls();selected=null;$('home-page').hidden=false;$('docs-page').hidden=true;$('gallery-page').hidden=true;$('catalog').hidden=false;$('docs-nav').hidden=true;
   document.title='CUI · Portable C11 UI';shareRoute('', 'home',document.title,'Build portable C11 interfaces with CUI: themed components, explicit state, composable behavior, live WebAssembly examples and browsable documentation.');navigation();document.body.classList.remove('menu-open');return;
@@ -2997,6 +3001,7 @@ async function copyCode(button,code){
  catch{button.textContent='Copy unavailable';}
  setTimeout(()=>button.textContent=original,1800);
 }
+$('copy-install').addEventListener('click',()=>copyCode($('copy-install'),$('install-code').textContent));
 $('copy-quickstart').addEventListener('click',()=>copyCode($('copy-quickstart'),$('quickstart-code').textContent));
 textPaintControl.addEventListener('change',requestFrame);
 $('copy-snippet').addEventListener('click',()=>copyCode($('copy-snippet'),$('snippet').textContent));
@@ -3039,7 +3044,7 @@ $('table-pin').addEventListener('change',requestFrame);
 $('surface-variant').addEventListener('change',requestFrame);
 $('date-locale').addEventListener('change',requestFrame);$('density').addEventListener('change',requestFrame);
 $('date-display-pattern').addEventListener('change',requestFrame);
-$('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>document.body.classList.toggle('menu-open');new ResizeObserver(requestFrame).observe(canvas);
+$('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>{const open=document.body.classList.toggle('menu-open');if(open&&document.body.classList.contains('home-route')&&innerWidth>700)$('search').focus();};new ResizeObserver(requestFrame).observe(canvas);
 window.addEventListener('resize',()=>{if(selected?.name==='DatePicker')requestFrame();});
 try{
  const [response,data,docs,presets]=await Promise.all([fetch('./gallery.wasm?v=__CUI_WASM_VERSION__'),fetch('./catalog.json',{cache:'no-cache'}).then(r=>r.json()),fetch('./docs.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch('./themes.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;

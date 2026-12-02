@@ -9,6 +9,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
+from test_calendar_presentation_gallery import calendar_day_type
 from test_questionnaire_progress_gallery import compile_usage
 from test_touch_components import Audit
 
@@ -27,6 +28,7 @@ def wait_semantic(audit, target, field):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--chromium')
     args = parser.parse_args()
 
     class Handler(SimpleHTTPRequestHandler):
@@ -37,7 +39,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=True, executable_path=args.chromium)
             for mobile in (False, True):
                 a = Audit(browser, f'http://127.0.0.1:{server.server_port}')
                 if mobile:
@@ -65,6 +67,12 @@ def main():
                 click('10/12/2026')
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
                 a.assert_shows_text('Calendar opened')
+                a.configure('date-typography', True)
+                assert calendar_day_type(a.page, '12', 2)['weight'] == 2
+                assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
+                compile_usage(a.page.locator('#snippet').inner_text())
+                a.configure('date-typography', False)
+                calendar_day_type(a.page, '12', 0)
                 click('Choose month')
                 click('February')
                 assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20261012
@@ -203,6 +211,17 @@ def main():
                 click('02.02.1980')
                 a.page.wait_for_function('cuiGallery.exports.gallery_date_value()===19800202')
                 wait_entry_value('Date text', '02.02.1980')
+                a.configure('date-typography', True)
+                click('Date-only actions', 2)
+                a.page.wait_for_function('cuiGallery.exports.gallery_control_stats(7)===1')
+                usage = a.page.locator('#snippet').inner_text()
+                assert 'cui_set_text_defaults_v2' in usage and 'render_date_actions' in usage
+                compile_usage(usage)
+                click('Date + time', 2)
+                a.page.wait_for_function('cuiGallery.exports.gallery_control_stats(9)===1')
+                usage = a.page.locator('#snippet').inner_text()
+                assert 'cui_set_text_defaults_v2' in usage and 'render_date_time' in usage
+                compile_usage(usage)
                 assert a.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not a.errors, a.errors
                 a.page.close()

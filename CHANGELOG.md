@@ -15,6 +15,8 @@
 - Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths now
   contribute to same-frame Row layout, including Table grid overflow and
   transitions from placeholder text to loaded data.
+- Calendar and DatePicker calendar panels honor scoped typography. Long labels
+  fit their cells and headings. The gallery shows the options and C usage.
 
 ## 0.1.0-alpha.22
 

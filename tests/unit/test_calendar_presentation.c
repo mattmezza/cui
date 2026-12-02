@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_calendar_presentation.h"
 #include "cui/cui_software.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,7 @@ typedef struct {
     cui_date_selection selection;
     cui_calendar_options options;
     cui_calendar_presentation_options presentation;
+    cui_text_defaults_v2 typography;
     cui_calendar_result result;
 } fixture;
 static fixture create(bool dark) {
@@ -33,6 +35,10 @@ static fixture create(bool dark) {
 }
 static cui_draw_list frame(fixture *f, unsigned mode) {
     CHECK(cui_begin_frame(f->ui, 800, 500, .016f));
+    if (f->typography.fields) {
+        cui_begin_box(f->ui, 0, (cui_box){0});
+        CHECK(cui_set_text_defaults_v2(f->ui, f->typography));
+    }
     if (mode == 0)
         f->result = cui_calendar(f->ui, 10, &f->theme, &f->state, &f->selection, f->options);
     else if (mode == 1)
@@ -54,6 +60,8 @@ static cui_draw_list frame(fixture *f, unsigned mode) {
             cui_end_box(f->ui);
         }
     }
+    if (f->typography.fields)
+        cui_end_box(f->ui);
     cui_draw_list draw = cui_end_frame(f->ui);
     CHECK(cui_last_error(f->ui) == CUI_OK);
     return draw;
@@ -306,6 +314,65 @@ static void invalid_and_omission(void) {
     CHECK(!semantic(&f, cui_calendar_month_toggle_id(10)));
     frame(&f, 1);
     CHECK(f.state.month.year == 2024 && f.state.month.month == 2);
+    cui_destroy(f.ui);
+}
+
+static const cui_draw_command *calendar_text(cui_draw_list draw, const char *label) {
+    const size_t length = strlen(label);
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *command = &draw.commands[i];
+        if (command->type == CUI_DRAW_TEXT && command->text.length == length &&
+            !memcmp(command->text.data, label, length))
+            return command;
+    }
+    CHECK(false);
+    return NULL;
+}
+
+static void scoped_calendar_type(void) {
+    fixture f = create(false);
+    cui_date_locale locale = *f.options.locale;
+    locale.months[1] = "Febbraio con un nome molto lungo";
+    f.options.locale = &locale;
+    const cui_id date = cui_calendar_day_id(10, f.selection.start);
+    const cui_id month = cui_calendar_month_toggle_id(10);
+    const cui_id year = cui_calendar_navigation_id(10, 5);
+    (void)frame(&f, 1);
+    const cui_rect before = cui_bounds(f.ui, date);
+    f.typography = (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC,
+        .font_size = 36,
+        .line_height = 50,
+        .style = {.family = 91, .weight = CUI_TEXT_WEIGHT_BLACK, .italic = true}};
+    cui_draw_list draw = frame(&f, 1);
+    const cui_draw_command *day = calendar_text(draw, "15");
+    CHECK(day->text_style.family == 91 && day->text_style.italic &&
+          day->text_style.weight == CUI_TEXT_WEIGHT_BLACK);
+    CHECK(day->font_size == 20 && day->bounds.h == 32 &&
+          color_equal(day->color, f.theme.on_primary));
+    const cui_rect now = cui_bounds(f.ui, date);
+    CHECK(now.x == before.x && now.y == before.y && now.w == before.w && now.h == before.h);
+    CHECK(fabsf(day->bounds.x + day->bounds.w / 2 - (now.x + now.w / 2)) < .02f);
+    const cui_draw_command *weekday = calendar_text(draw, "lu");
+    CHECK(weekday->text_style.family == 91 && weekday->bounds.h <= 32 * .7f &&
+          color_equal(weekday->color, f.theme.muted));
+    CHECK(calendar_text(draw, "2024")->text_style.family == 91);
+    const cui_rect month_header = cui_bounds(f.ui, month);
+    const cui_rect ellipsis = calendar_text(draw, "…")->bounds;
+    CHECK(ellipsis.x >= month_header.x &&
+          ellipsis.x + ellipsis.w <= month_header.x + month_header.w);
+
+    activate(&f, month, 0);
+    draw = frame(&f, 1);
+    CHECK(f.state.view == CUI_CALENDAR_MONTHS && f.result.navigated && !f.result.changed);
+    CHECK(calendar_text(draw, "marzo")->text_style.family == 91);
+    key(&f, CUI_KEY_ESCAPE);
+    (void)frame(&f, 1);
+    activate(&f, year, 2);
+    draw = frame(&f, 1);
+    CHECK(f.state.view == CUI_CALENDAR_YEARS &&
+          calendar_text(draw, "2024")->text_style.family == 91);
     cui_destroy(f.ui);
 }
 static cui_calendar_cell_info cell_for(fixture *f, unsigned panel, cui_date date) {
@@ -601,6 +668,7 @@ int main(void) {
     policies();
     today();
     equivalence();
+    scoped_calendar_type();
     invalid_and_omission();
     puts("Calendar presentation checks passed");
     return 0;

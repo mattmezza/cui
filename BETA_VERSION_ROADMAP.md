@@ -719,6 +719,12 @@ with larger type.
 [Responsive form example](docs/FORMS.md#reflow-a-form-and-share-its-typography)
 [Retained preferences](docs/FORMS.md#fit-a-retained-form-to-its-pane)
 
+Standalone calendars and DatePicker calendar panels use scoped typography for
+their grid and headings. Long locale labels fit their lanes, and the date
+targets retain their size and names. The WASM previews expose the same scope
+and show the corresponding C usage.
+[Calendar typography](docs/CALENDAR_PRESENTATION.md#share-typography-with-a-calendar-or-picker-popup)
+
 Styled Sheet and the simpler Styled surfaces use box typography for built-in
 titles and descriptions. Sheet reflows at the current width, keeps Close
 clear of the title, and keeps the fixed footer pinned in the WASM gallery.

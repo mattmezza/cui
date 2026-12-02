@@ -12,9 +12,24 @@ import threading
 from playwright.sync_api import sync_playwright
 
 
+def calendar_day_type(page, label, family):
+    return page.wait_for_function('''([label, family]) => {
+        const w = cuiGallery.exports, decoder = new TextDecoder();
+        for (let i = 0; i < w.gallery_count(); ++i) {
+            const f = field => w.gallery_command(i, field);
+            if (f(0) !== 2 || w.gallery_command_family(i) !== family) continue;
+            const text = decoder.decode(new Uint8Array(w.memory.buffer,
+                w.gallery_command_text(i), w.gallery_command_length(i)));
+            if (text === label) return {size: f(11), weight: f(22)};
+        }
+        return null;
+    }''', arg=[label, family]).json_value()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--chromium')
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -23,7 +38,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=True, executable_path=args.chromium)
             page = browser.new_page(viewport={'width': 1200, 'height': 1000}, device_scale_factor=2)
             page.clock.set_fixed_time(datetime(2026, 10, 20, tzinfo=timezone.utc))
             errors = []
@@ -53,6 +68,17 @@ def main():
                     if(f(0)===0&&Math.abs(f(1)-b.x)<.1&&Math.abs(f(2)-b.y)<.1&&Math.abs(f(3)-b.width)<.1)
                       return [f(5),f(6),f(7),f(8)];
                   }throw Error('Missing cell paint');}''', target(name))
+            day = target('2026-10-12')
+            plain = calendar_day_type(page, '12', 0)
+            page.locator('#date-typography').check()
+            serif = calendar_day_type(page, '12', 2)
+            assert serif['size'] > plain['size'] and serif['weight'] == 2
+            restyled = target('2026-10-12')
+            assert (restyled['width'], restyled['height']) == (day['width'], day['height'])
+            assert 'cui_set_text_defaults_v2' in page.locator('#snippet').inner_text()
+            page.locator('#date-typography').uncheck()
+            assert calendar_day_type(page, '12', 0) == plain
+
             ordinary = cell_color('2026-10-20')
             click('Mark today')
             assert cell_color('2026-10-20') != ordinary
@@ -84,7 +110,7 @@ def main():
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             assert not errors, errors
             browser.close()
-            print('PASS: month menu, neighboring-date selection/recenter, disabled suppression and responsive control layout')
+            print('PASS: scoped calendar typography, month menu, date selection and responsive layout')
     finally:
         server.shutdown()
         server.server_close()

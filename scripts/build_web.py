@@ -68,7 +68,7 @@ EXPORTS = ['gallery_badge_options', 'gallery_skeleton_options', 'gallery_slider_
            'gallery_semantic_id', 'gallery_semantic_parent', 'gallery_semantic_controls', 'gallery_semantic_labelled_by',
            'gallery_semantic_active_option',
            'gallery_semantic_count', 'gallery_semantic', 'gallery_semantic_name', 'gallery_semantic_description', 'gallery_semantic_description_length', 'gallery_semantic_text_value', 'gallery_semantic_text_value_length',
-           'gallery_semantic_length', 'gallery_clicks', 'malloc', 'free']
+           'gallery_semantic_length', 'gallery_date_typography', 'gallery_clicks', 'malloc', 'free']
 
 def public_version(header):
     """Read exactly one public string version; never substitute the CMake ABI version."""

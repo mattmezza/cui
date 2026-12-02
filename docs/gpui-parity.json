@@ -5603,6 +5603,16 @@
           "scope": "Headless bridge tests verify German day and navigation labels, week placement and reset to ISO. Retained custom locale tables and language wrappers remain open."
         },
         {
+          "name": "scoped Calendar typography",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_calendar_presentation.c",
+            "tests/web/test_calendar_presentation_gallery.py",
+            "docs/CALENDAR_PRESENTATION.md#share-typography-with-a-calendar-or-picker-popup"
+          ],
+          "scope": "Styled Calendar uses inherited typography in day, month and year views. Locale labels fit fixed date targets with the same accessible names and theme role colors. Immediate C and the WASM gallery exercise the scope."
+        },
+        {
           "name": "date/leap-year/month geometry",
           "status": "tested",
           "evidence": [
@@ -6182,6 +6192,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scoped DatePicker calendar typography",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_presentation.c",
+            "tests/web/test_date_picker_presentation_gallery.py",
+            "docs/CALENDAR_PRESENTATION.md#share-typography-with-a-calendar-or-picker-popup"
+          ],
+          "scope": "The retained and WASM DatePicker calendar inherits the surrounding face and line height while open. Checks cover preserved calendar focus, cell extents, and a compilable browser usage example."
+        },
         {
           "name": "localized DatePicker in retained Notification slots",
           "status": "tested",

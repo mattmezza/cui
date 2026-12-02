@@ -29,11 +29,16 @@ static cui_draw_list draw_frame(cui_bridge_app *app) {
     return list;
 }
 
-static float text_size(cui_draw_list list, const char *expected) {
+static const cui_draw_command *find_text(cui_draw_list list, const char *expected) {
     for (size_t i = 0; i < list.count; ++i)
         if (list.commands[i].type == CUI_DRAW_TEXT && text_is(list.commands[i].text, expected))
-            return list.commands[i].font_size;
-    return 0;
+            return &list.commands[i];
+    return NULL;
+}
+
+static float text_size(cui_draw_list list, const char *expected) {
+    const cui_draw_command *text = find_text(list, expected);
+    return text ? text->font_size : 0;
 }
 
 static unsigned borders(cui_draw_list list) {
@@ -809,6 +814,42 @@ static void picker_date_time(cui_bridge_app *app, cui_bridge_node root) {
     no_event(app);
 }
 
+static void scoped_picker(cui_bridge_app *app, cui_bridge_node root) {
+    cui_bridge_node picker;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DATE_PICKER, "Appointment", &picker) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_date selected = {1984, 2, 27};
+    assert(cui_bridge_set_date(app, picker, selected) == CUI_BRIDGE_OK);
+    const cui_bridge_date_presentation_v1 display = {
+        .struct_size = sizeof display, .schema_version = 1, .locale = CUI_BRIDGE_DATE_LOCALE_FR_V1};
+    assert(cui_bridge_set_date_presentation_v1(app, picker, &display) == CUI_BRIDGE_OK);
+    const cui_id trigger = app->nodes[picker.slot].id;
+    const cui_id day =
+        cui_calendar_day_id(cui_date_picker_calendar_id(trigger), (cui_date){1984, 2, 27});
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    click(app, trigger);
+    const cui_rect prior = cui_bounds(app->ui, day);
+    assert(prior.w > 0 && cui_focused(app->ui) == day);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = 93,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .line_height = 26,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    const cui_draw_list draw = draw_frame(app);
+    const cui_draw_command *digit = find_text(draw, "27");
+    assert(digit && digit->text_style.family == 93 &&
+           digit->text_style.weight == CUI_TEXT_WEIGHT_BOLD && digit->bounds.h == 26);
+    assert(cui_bounds(app->ui, day).w == prior.w && cui_bounds(app->ui, day).h == prior.h);
+    assert(cui_focused(app->ui) == day && semantic(app, day)->details.selected);
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, picker) == CUI_BRIDGE_OK);
+}
+
 int main(void) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -837,6 +878,7 @@ int main(void) {
     assert(cui_bridge_node_remove(app, calendar) == CUI_BRIDGE_OK);
     picker_date_only_scroll(app, root);
     picker_date_time(app, root);
+    scoped_picker(app, root);
     cui_bridge_destroy(app);
     return 0;
 }

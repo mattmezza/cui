@@ -2628,7 +2628,17 @@ static cui_date calendar_today;
 static bool calendar_month_menu, calendar_neighbors, calendar_mark_today;
 static int date_locale = -1;
 static int date_display_pattern;
-static bool date_minimal;
+static bool date_minimal, date_typography;
+static void gallery_apply_date_typography(cui_context *context) {
+    if (date_typography)
+        (void)cui_set_text_defaults_v2(
+            context, (cui_text_defaults_v2){
+                         .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                   CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                         .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                         .font_size = 18,
+                         .line_height = 24});
+}
 static cui_str gallery_date_pattern(void) {
     return date_display_pattern == 1   ? cui_string("%d %b %Y")
            : date_display_pattern == 2 ? cui_string("%B %d, %Y")
@@ -8487,6 +8497,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 29: {
+        gallery_apply_date_typography(ui);
         cui_begin_box(ui, cui_id_from(ui, "calendar-presentation-controls"),
                       (cui_box){.row = width > 540, .gap = 8});
         cui_checkbox(ui, cui_id_from(ui, "calendar-month-menu"), &t, cui_string("Month menu"),
@@ -9626,6 +9637,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 40: {
+        gallery_apply_date_typography(ui);
         cui_date_picker_presentation_v1 presentation = {
             .pattern = gallery_date_pattern(), .design_size = design_size, .minimal = date_minimal};
         float trigger_width =
@@ -10123,6 +10135,9 @@ void gallery_status_options(int right, int custom) {
 }
 void gallery_date_locale(int locale) {
     date_locale = locale >= -1 && locale <= CUI_DATE_LOCALE_JA ? locale : -1;
+}
+void gallery_date_typography(int enabled) {
+    date_typography = enabled != 0;
 }
 void gallery_date_display_pattern(int pattern, int minimal) {
     date_minimal = minimal != 0;

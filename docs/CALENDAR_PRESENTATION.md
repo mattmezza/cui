@@ -24,6 +24,37 @@ cui_calendar_result appointment_calendar_submit(cui_context *ui, const cui_theme
 
 Call initialization once and submission inside each active frame. The host supplies its local civil date; the core reads no clock or timezone. Invalid/zero `today` omits decoration. Today uses theme accent and accent foreground, selected cells use the existing primary paint, and disabled cells retain muted foreground. Today never changes selection or date eligibility. Configure fonts for the labels and consume draw/semantic data before the next frame.
 
+## Share typography with a calendar or picker popup
+
+Set typography on a containing box before presenting a Styled Calendar or
+DatePicker. Use the same scope for a DatePicker with actions or a DateTimePicker
+to style its calendar. For example, put a localized appointment calendar
+inside a box with the application's registered serif family.
+
+```c
+cui_begin_box(ui, 0, (cui_box){0});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = serif_family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    .font_size = 18, .line_height = 24,
+});
+appointment_calendar_submit(ui, theme, app, host_today);
+cui_end_box(ui);
+```
+
+The grid uses the scoped face, size and line height for dates, weekdays,
+headings, months and years. Tracking requires a capable host. Cell and heading
+slots cap size and line height. Labels that exceed their lane get an ellipsis
+at a grapheme boundary. Selection, disabled and today colors still come from
+the theme. The date targets and their full accessible names stay in place.
+Increase `calendar.cell_size` when the grid has room for larger text.
+
+In retained C, use `cui_bridge_set_text_defaults_v2` on the surrounding Row
+or Column. In the web gallery, use **Date typography** to compare the scoped
+face with the defaults on both Calendar and DatePicker.
+[Retained typography](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
+
 With `month_toggle=true` and one displayed month (`months` zero or one), separate localized month and year headers open their respective grids. Activating an open header closes it; Escape returns to days and focuses that grid's header. Selecting a month returns to days and focuses its first enabled date. Year selection retains the legacy transition through the month grid. Header semantics expose selected/expanded state. The month header ID is `cui_calendar_month_toggle_id(root)`; the year header retains navigation part 5. Multimonth calendars ignore the month-toggle option. Existing arrows, Home/End, PageUp/Down, Enter/Space and policy checks remain in the same reducer; this adds no global key listener.
 
 `cui_calendar_reduce_ex` and `cui_calendar_submit_ex` retain the split reducer/submission contract; Base performs both and Styled also paints. Locale strings and disabled predicate/user resources are borrowed and must remain valid through use and frame consumption. The presentation record contains no retained pointer. Predicates must not mutate or recursively submit active UI. Omission of the widget is allowed after its outer call and frame consumption; persistent application state remains caller-owned.

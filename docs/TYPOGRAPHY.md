@@ -284,6 +284,10 @@ height. Form keeps its role colors and sizes the supporting copy relative to
 the scoped base size.
 [Responsive form example](FORMS.md#reflow-a-form-and-share-its-typography)
 
+Calendar and the calendar inside a Styled DatePicker use the box's typography.
+Labels fit their day cells and heading lanes while preserving the date targets.
+[Calendar typography](CALENDAR_PRESENTATION.md#share-typography-with-a-calendar-or-picker-popup)
+
 [Letter spacing](LETTER_SPACING.md) · [Gradient text](TEXT_GRADIENT.md)
 
 The Theme gallery's regular typography sample uses this scope on a Label.

@@ -1273,6 +1273,11 @@ line height. Use `CUI_DESIGN_INHERIT` to inherit the font size. This also works
 on the parent of a configured retained C TimeField. See
 `docs/TIME_FIELD_LOCALIZED.md#share-typography-with-a-schedule`.
 
+Set box text defaults around a Styled Calendar or DatePicker to style the
+calendar's labels. In retained C set the same typography on the containing
+Row or Column. Cell size still controls the date grid. See
+`docs/CALENDAR_PRESENTATION.md#share-typography-with-a-calendar-or-picker-popup`.
+
 For immediate C DatePicker popup open/close reasons and callback order, use
 `cui_date_picker_present_events` or `cui_base_date_picker_present_events` with
 `docs/PICKER_EVENTS.md#datepicker-popup-events`. Use the corresponding

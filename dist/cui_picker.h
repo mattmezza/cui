@@ -2233,6 +2233,128 @@ void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_cale
                               cui_calendar_presentation_options);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
+}
+
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_control_label_type;
+
+static inline float cui_control_label_line_extent(cui_context *ui, cui_control_label_type type) {
+    if (type.line_height > 0)
+        return type.line_height;
+    cui_font_metrics metrics;
+    return cui_measure_font_metrics(ui, type.size, type.style, &metrics)
+               ? metrics.line_height
+               : cui_measure_text_ex(ui, cui_string("Mg"), type.size, type.style).height;
+}
+
+static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
+                                                                  cui_text_defaults_v2 defaults,
+                                                                  float size, float line_height,
+                                                                  bool inherit_size) {
+    if (inherit_size && defaults.font_size > 0) {
+        if (size > 0)
+            line_height *= defaults.font_size / size;
+        size = defaults.font_size;
+    }
+    return (cui_control_label_type){.size = size,
+                                    .line_height = cui_text_default_line_height(
+                                        ui, defaults, size, defaults.style, line_height),
+                                    .style = defaults.style};
+}
+
+static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
+                                                                        float size) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, size, 0, true);
+}
+
+static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, float size,
+                                                cui_color tint, cui_control_label_type type) {
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, tint, type.line_height, type.style);
+    else
+        cui_text(ui, text, size, tint);
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_OVERFLOW_INTERNAL_H
+#define CUI_TEXT_OVERFLOW_INTERNAL_H
+
+
+/* The surrounding component supplies the clip and owns the accessible name. */
+bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                               float line_height);
+
+typedef float (*cui_ellipsis_measure_fn)(void *, cui_str);
+typedef struct {
+    size_t prefix;
+    float prefix_width, tail_width;
+    bool show_tail;
+} cui_ellipsis_fit;
+
+static inline cui_ellipsis_fit cui_text_fit_ellipsis(cui_str text, float width, float natural_width,
+                                                     cui_str tail, cui_ellipsis_measure_fn measure,
+                                                     void *user) {
+    if (natural_width <= width)
+        return (cui_ellipsis_fit){.prefix = text.length, .prefix_width = natural_width};
+    float tail_width = measure(user, tail);
+    if (tail_width > width)
+        return (cui_ellipsis_fit){0};
+    cui_ellipsis_fit result = {.tail_width = tail_width, .show_tail = true};
+    cui_grapheme_iterator iterator;
+    if (!cui_grapheme_iterator_init(&iterator, text))
+        return result;
+    size_t next;
+    while ((next = cui_grapheme_iterator_next(&iterator)) > result.prefix && next < text.length) {
+        float prefix_width = measure(user, (cui_str){text.data, next});
+        if (prefix_width + tail_width > width)
+            break;
+        result.prefix = next;
+        result.prefix_width = prefix_width;
+    }
+    return result;
+}
+#endif
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -2252,26 +2374,75 @@ static bool cui_picker_style_selected(cui_date d, cui_date_selection s, bool ran
         return !cui_date_compare(d, s.start);
     return cui_date_compare(d, s.start) >= 0 && cui_date_compare(d, s.end) <= 0;
 }
+
+typedef struct {
+    cui_context *ui;
+    cui_control_label_type type;
+} cui_calendar_measurement;
+
+static float cui_calendar_label_width(void *user, cui_str text) {
+    const cui_calendar_measurement *m = user;
+    return cui_measure_text_ex(m->ui, text, m->type.size, m->type.style).width;
+}
+
+static bool cui_calendar_scoped_type(cui_text_defaults_v2 defaults) {
+    return (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+}
+
+static float cui_calendar_font(cui_text_defaults_v2 defaults, const cui_theme *theme) {
+    return defaults.font_size > 0 ? defaults.font_size : theme->font_size;
+}
+
+/* Keep the date target fixed when a nearby label uses a larger face or line
+ * height. Fit both ellipsis runs inside one centered line. */
+static void cui_calendar_paint_label(cui_context *ui, cui_str label, cui_text_defaults_v2 defaults,
+                                     float font, cui_size extent, cui_color color) {
+    if (!cui_calendar_scoped_type(defaults)) {
+        cui_text(ui, label, font, color);
+        return;
+    }
+    const cui_control_label_type type = cui_control_label_typography(ui, defaults, font, 0, false);
+    const float line = fminf(extent.height, cui_control_label_line_extent(ui, type));
+    cui_calendar_measurement measure = {ui, type};
+    const float width = cui_calendar_label_width(&measure, label);
+    if (width <= extent.width) {
+        cui_text_line(ui, label, font, color, line, type.style);
+        return;
+    }
+    const cui_str tail = cui_string("…");
+    const cui_ellipsis_fit fit =
+        cui_text_fit_ellipsis(label, extent.width, width, tail, cui_calendar_label_width, &measure);
+    if (!fit.show_tail)
+        return;
+    cui_begin_box(ui, 0, (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER});
+    if (fit.prefix)
+        cui_text_line(ui, (cui_str){label.data, fit.prefix}, font, color, line, type.style);
+    cui_text_line(ui, tail, font, color, line, type.style);
+    cui_end_box(ui);
+}
+
 static void cui_picker_paint_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_str label,
                                   float size, bool disabled, bool selected, bool today,
-                                  bool neighboring) {
+                                  bool neighboring, cui_text_defaults_v2 type) {
     cui_begin_box(ui, id,
                   (cui_box){.width = size,
                             .height = size,
                             .align_x = CUI_ALIGN_CENTER,
                             .align_y = CUI_ALIGN_CENTER,
+                            .clip = cui_calendar_scoped_type(type),
                             .radius = t->radius,
                             .background = selected ? t->primary
                                           : today  ? t->accent
                                                    : t->surface,
                             .border = cui_focused(ui) == id ? t->focus : t->border,
                             .border_width = cui_focused(ui) == id ? 2 : 0});
-    cui_text(ui, label, fminf(t->font_size, size * .625f),
-             disabled      ? t->muted
-             : selected    ? t->on_primary
-             : today       ? t->accent_foreground
-             : neighboring ? t->muted
-                           : t->text);
+    cui_calendar_paint_label(ui, label, type, fminf(cui_calendar_font(type, t), size * .625f),
+                             (cui_size){size, size},
+                             disabled      ? t->muted
+                             : selected    ? t->on_primary
+                             : today       ? t->accent_foreground
+                             : neighboring ? t->muted
+                                           : t->text);
     cui_end_box(ui);
 }
 static void cui_picker_paint_navigation(cui_context *ui, cui_id id, const cui_theme *t, float size,
@@ -2305,7 +2476,7 @@ static bool cui_picker_style_year_page(int page, cui_calendar_options o) {
 }
 static void cui_picker_paint_calendar_headers(cui_context *ui, cui_id id, const cui_theme *t,
                                               const cui_calendar_state *s, cui_calendar_options o,
-                                              float cell) {
+                                              float cell, float width, cui_text_defaults_v2 type) {
     const cui_date_locale *locale = o.locale;
     const char *month = locale ? locale->months[s->month.month - 1] : NULL;
     if (!month)
@@ -2320,14 +2491,17 @@ static void cui_picker_paint_calendar_headers(cui_context *ui, cui_id id, const 
                                 .height = cell,
                                 .align_x = CUI_ALIGN_CENTER,
                                 .align_y = CUI_ALIGN_CENTER,
+                                .clip = cui_calendar_scoped_type(type),
                                 .radius = t->radius,
                                 .background = active ? t->accent : t->surface,
                                 .border = t->focus,
                                 .border_width = cui_focused(ui) == header ? 2 : 0});
-        cui_text(ui, cui_string(part ? year : month), fminf(t->font_size, cell * .4f),
-                 o.disabled ? t->muted
-                 : active   ? t->accent_foreground
-                            : t->text);
+        cui_calendar_paint_label(ui, cui_string(part ? year : month), type,
+                                 fminf(cui_calendar_font(type, t), cell * .4f),
+                                 (cui_size){width / 2, cell},
+                                 o.disabled ? t->muted
+                                 : active   ? t->accent_foreground
+                                            : t->text);
         cui_end_box(ui);
     }
 }
@@ -2340,6 +2514,9 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
     float cell = cui_picker_cell(o), gap = 2, width = cell * 7 + gap * 6;
     unsigned months = cui_picker_style_months(o);
     bool month_toggle = presentation.month_toggle && months == 1;
+    const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
+    const bool scoped = cui_calendar_scoped_type(type);
+    const float font = cui_calendar_font(type, t);
     const char *weekday[] = {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
     cui_begin_box(ui, id,
                   (cui_box){.row = true,
@@ -2349,6 +2526,7 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                             .background = t->surface});
     if (s->view != CUI_CALENDAR_DAYS) {
         bool years = s->view == CUI_CALENDAR_YEARS;
+        const float header_width = width - (years ? 2 * cell : 0);
         cui_begin_box(ui, cui_picker_style_id(id, 800), (cui_box){.width = width, .gap = gap});
         cui_begin_box(
             ui, 0,
@@ -2358,7 +2536,7 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                 ui, cui_calendar_navigation_id(id, 1), t, cell,
                 o.disabled || !cui_picker_style_year_page((int)s->year_page - 20, o), true, true);
         if (month_toggle)
-            cui_picker_paint_calendar_headers(ui, id, t, s, o, cell);
+            cui_picker_paint_calendar_headers(ui, id, t, s, o, cell, header_width, type);
         else {
             char heading[40];
             unsigned last = s->year_page + 19;
@@ -2372,8 +2550,11 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                           (cui_box){.width = -1,
                                     .height = cell,
                                     .align_x = CUI_ALIGN_CENTER,
-                                    .align_y = CUI_ALIGN_CENTER});
-            cui_text(ui, cui_string(heading), t->font_size, t->text);
+                                    .align_y = CUI_ALIGN_CENTER,
+                                    .clip = scoped});
+            cui_calendar_paint_label(ui, cui_string(heading), type,
+                                     scoped ? fminf(font, cell * .625f) : font,
+                                     (cui_size){header_width, cell}, t->text);
             cui_end_box(ui);
         }
         if (years)
@@ -2382,6 +2563,7 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                 o.disabled || !cui_picker_style_year_page((int)s->year_page + 20, o), false, true);
         cui_end_box(ui);
         unsigned first = years ? s->year_page : 1, total = years ? 20 : 12;
+        const cui_size item_size = {(width - gap * 3) / 4, cell * 1.2f};
         for (unsigned row = 0; row < total / 4; row++) {
             cui_begin_box(ui, 0, (cui_box){.row = true, .gap = gap});
             for (unsigned col = 0; col < 4; col++) {
@@ -2398,17 +2580,18 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                 bool enabled = years ? cui_calendar_year_enabled(item, o)
                                      : cui_calendar_month_enabled((unsigned)s->month.year, item, o);
                 cui_begin_box(ui, child,
-                              (cui_box){.width = (width - gap * 3) / 4,
-                                        .height = cell * 1.2f,
+                              (cui_box){.width = item_size.width,
+                                        .height = item_size.height,
                                         .align_x = CUI_ALIGN_CENTER,
                                         .align_y = CUI_ALIGN_CENTER,
+                                        .clip = scoped,
                                         .radius = t->radius,
                                         .background = t->surface,
                                         .border = cui_focused(ui) == child ? t->focus : t->border,
                                         .border_width = cui_focused(ui) == child ? 2 : 0});
                 if (!years || item <= 9999)
-                    cui_text(ui, cui_string(label), fminf(t->font_size, cell * .4f),
-                             enabled ? t->text : t->muted);
+                    cui_calendar_paint_label(ui, cui_string(label), type, fminf(font, cell * .4f),
+                                             item_size, enabled ? t->text : t->muted);
                 cui_end_box(ui);
             }
             cui_end_box(ui);
@@ -2433,8 +2616,9 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
             cui_picker_paint_navigation(ui, cui_calendar_navigation_id(id, 2), t, cell, o.disabled,
                                         true, false);
         }
+        const float header_width = width - (m == 0 ? 4 * (cell + gap) : 0);
         if (month_toggle)
-            cui_picker_paint_calendar_headers(ui, id, t, s, o, cell);
+            cui_picker_paint_calendar_headers(ui, id, t, s, o, cell, header_width - gap, type);
         else {
             char title[24];
             snprintf(title, sizeof(title), "%04d-%02d", month.year, month.month);
@@ -2443,17 +2627,22 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                 (cui_box){.width = -1,
                           .height = cell,
                           .align_x = CUI_ALIGN_CENTER,
-                          .align_y = CUI_ALIGN_CENTER});
+                          .align_y = CUI_ALIGN_CENTER,
+                          .clip = scoped});
             if (o.locale) {
                 const char *month_label = o.locale->months[month.month - 1];
                 if (!month_label)
                     month_label =
                         cui_date_locale_builtin(CUI_DATE_LOCALE_EN_US)->months[month.month - 1];
-                cui_text(ui, cui_string(month_label), fminf(t->font_size, cell * .4f), t->text);
+                const cui_size line = {header_width, cell / 2};
+                cui_calendar_paint_label(ui, cui_string(month_label), type, fminf(font, cell * .4f),
+                                         line, t->text);
                 snprintf(title, sizeof title, "%04d", month.year);
-                cui_text(ui, cui_string(title), fminf(t->font_size, cell * .4f), t->text);
+                cui_calendar_paint_label(ui, cui_string(title), type, fminf(font, cell * .4f), line,
+                                         t->text);
             } else
-                cui_text(ui, cui_string(title), fminf(t->font_size, cell * .625f), t->text);
+                cui_calendar_paint_label(ui, cui_string(title), type, fminf(font, cell * .625f),
+                                         (cui_size){header_width, cell}, t->text);
             cui_end_box(ui);
         }
         if (m == 0) {
@@ -2469,13 +2658,13 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                           (cui_box){.width = cell,
                                     .height = cell * .7f,
                                     .align_x = CUI_ALIGN_CENTER,
-                                    .align_y = CUI_ALIGN_CENTER});
-            cui_text(
-                ui,
-                cui_string(o.locale && o.locale->weekdays[(cui_calendar_first_weekday(o) + w) % 7]
-                               ? o.locale->weekdays[(cui_calendar_first_weekday(o) + w) % 7]
-                               : weekday[(cui_calendar_first_weekday(o) + w) % 7]),
-                t->font_size * .8f, t->muted);
+                                    .align_y = CUI_ALIGN_CENTER,
+                                    .clip = scoped});
+            const unsigned index = (cui_calendar_first_weekday(o) + w) % 7;
+            const char *label = o.locale ? o.locale->weekdays[index] : NULL;
+            cui_calendar_paint_label(ui, cui_string(label ? label : weekday[index]), type,
+                                     scoped ? fminf(font * .8f, cell * .5f) : font * .8f,
+                                     (cui_size){cell, cell * .7f}, t->muted);
             cui_end_box(ui);
         }
         cui_end_box(ui);
@@ -2502,7 +2691,7 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                         cui_picker_style_selected(grid[index], *selection, o.range),
                         cui_date_valid(presentation.today) &&
                             !cui_date_compare(grid[index], presentation.today),
-                        presentation.neighboring_days && info.neighboring);
+                        presentation.neighboring_days && info.neighboring, type);
                 } else {
                     cui_begin_box(ui, cui_picker_style_id(id, 400 + m * 42 + index),
                                   (cui_box){.width = cell, .height = cell});

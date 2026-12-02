@@ -847,6 +847,15 @@ function datePickerLocale(){
  return locale<0?'NULL':`cui_date_locale_builtin(CUI_DATE_LOCALE_${names[locale]})`;
 }
 function datePickerPattern(){return ['', '%d %b %Y', '%B %d, %Y'][Number($('date-display-pattern').value)];}
+const dateTypographySnippet=`    /* Register family 2 with your font provider. */
+    cui_begin_box(ui, 0, (cui_box){0});
+    cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+        .font_size = 18, .line_height = 24,
+    });
+`;
 function designSizeToken(){
  const sizes=['INHERIT','XS','SM','BASE','MD','LG','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL','9XL'];
  return 'CUI_DESIGN_'+sizes[Number($('design-size').value)];
@@ -863,7 +872,7 @@ function datePickerWidth(width){
 const datePopupCopy = `static void copy_popup(void *user, const cui_date_picker_popup_event *event) {
     *(cui_date_picker_popup_event *)user = *event;
 }`;
-function datePickerSnippet(entry,range){
+function datePickerSnippet(entry,range,typography){
  const calendar=`{.first_weekday = 1, .cell_size = 28${range?", .range = true":""}, .locale = ${datePickerLocale()}}`;
  const dateEntry=entry?`
     const cui_calendar_options calendar = ${calendar};
@@ -883,7 +892,8 @@ ${datePopupCopy}
 /* Initialize state with cui_date_picker_init and retain it across frames. */
 void render_date(cui_context *ui, const cui_theme *theme, cui_date_picker_state *state,
                  cui_date_selection *selection, cui_rect viewport, bool disabled,
-                 cui_date_picker_popup_event *last_popup) {${dateEntry}
+                 cui_date_picker_popup_event *last_popup) {
+${typography?dateTypographySnippet:''}${dateEntry}
     cui_date_picker_present_scrollable_v1(ui, cui_id_from(ui, "date"), theme, cui_string("${range?"Date range":"Date"}"),
         state, selection, (cui_date_picker_options){
             .calendar = ${entry?'calendar':calendar},
@@ -893,9 +903,9 @@ void render_date(cui_context *ui, const cui_theme *theme, cui_date_picker_state 
             .month_toggle = true, .neighboring_days = true}},
         ${datePickerPresentation(datePickerPattern())}, NULL,
         (cui_date_picker_handlers){.popup = {copy_popup, last_popup}});
-}`;
+${typography?'    cui_end_box(ui);\n':''}}`;
 }
-function dateTimeSnippet(seconds,twelve,clear){
+function dateTimeSnippet(seconds,twelve,clear,typography){
  const date=datePickerPattern();
  const clock=twelve?(seconds?'%I:%M:%S %p':'%I:%M %p'):(seconds?'%T':'%R');
  const style=datePickerPresentation(date?`${date} · ${clock}`:'');
@@ -912,7 +922,7 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
                       float width, float height, bool disabled,
                       cui_date_time_value *appointment,
                       cui_date_picker_popup_event *last_popup) {
-    static cui_date_time_picker_state state;
+${typography?dateTypographySnippet:''}    static cui_date_time_picker_state state;
     static cui_date_time_value value = {{2026, 10, 12}, {9, 30, 0}};
     static bool initialized;
     if (!initialized) {
@@ -946,8 +956,8 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
     /* Single civil date/time: no timezone/range. Empty date has year == 0.
        Same-day selection confirms; changed day stays open for time editing.
        The popup scrolls in short windows. Pass a scrollbar style to override the theme. */
-}`;}
-function dateActionsSnippet(clear){
+${typography?'    cui_end_box(ui);\n':''}}`;}
+function dateActionsSnippet(clear,typography){
  const style=datePickerPresentation(datePickerPattern());
  return `#include "cui/cui_date_picker_actions.h"
 
@@ -963,7 +973,7 @@ ${datePopupCopy}
 void render_date_actions(cui_context *ui, const cui_theme *theme,
                          float width, float height, bool disabled,
                          unsigned *change_count, cui_date_picker_popup_event *last_popup) {
-    static cui_date_picker_actions_state state;
+${typography?dateTypographySnippet:''}    static cui_date_picker_actions_state state;
     static cui_date_picker_value value = {.dates = {.start = {2026, 10, 12}}};
     static bool initialized;
     if (!initialized) {
@@ -997,7 +1007,7 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
     /* Consume value.dates in application code. Empty dates have year == 0.
        The popup scrolls in short windows and inherits the theme scrollbar style.
        For an open modal popup, dismiss before clicking its outside clear button. */
-}`;}
+${typography?'    cui_end_box(ui);\n':''}}`;}
 const attachmentSlotsUsage = '__CUI_ATTACHMENT_SLOTS__';
 const responsiveFormUsage = `/* available_width is the container's inner width in logical pixels. */
 cui_responsive layout = cui_responsive_query(available_width, NULL);
@@ -2028,6 +2038,8 @@ function render(){
  wasm.gallery_form_typography(Number(formLargeType.checked));
  if(selected.name==='Form')$('snippet').textContent=formLargeType.checked?responsiveFormUsage:snippets.Form;
  wasm.gallery_date_locale(Number($('date-locale').value));
+ const dateTypography=$('date-typography').checked;
+ wasm.gallery_date_typography(Number(dateTypography));
  wasm.gallery_date_display_pattern(Number($('date-display-pattern').value),Number($('date-appearance').value));
  const today=new Date();wasm.gallery_calendar_today(today.getFullYear(),today.getMonth()+1,today.getDate());
  wasm.gallery_density(density);
@@ -2220,7 +2232,8 @@ function render(){
  }
  const cursor=controlCursor.hidden?'':controlCursorChoices.find(([value])=>value===Number(controlCursor.value))[2];
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)),cursor,choiceTypography);
- if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)));
+ if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13)),dateTypography):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8)),dateTypography):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)),dateTypography);
+ if(selected.name==='Calendar')$('snippet').textContent=dateTypography?dateTypographySnippet+snippets.Calendar+'\ncui_end_box(ui);':snippets.Calendar;
  if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(designSizeToken());
  if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1',cursor,choiceTypography);
  else if(['Select','Combobox','List'].includes(selected.name)){
@@ -2663,6 +2676,7 @@ function selectComponent(){
  $('status-right').checked=true;$('status-custom').checked=false;
  for(const id of ['resizable-nested-control','resizable-vertical-control','resizable-disabled-control'])$(id).hidden=selected.name!=='Resizable';
  $('date-locale').hidden=!['Calendar','DatePicker'].includes(selected.name);$('date-locale').value='-1';
+ $('date-typography-control').hidden=$('date-locale').hidden;$('date-typography').checked=false;
  for(const id of ['date-display-pattern','date-appearance']){$(id).hidden=selected.name!=='DatePicker';$(id).value='0';}
  $('resizable-nested').checked=false;$('resizable-vertical').checked=false;$('resizable-disabled').checked=false;
  for(const id of ['icon-choice','icon-size','icon-rotate-control','icon-color-control','icon-layout'])$(id).hidden=selected.name!=='Icon';
@@ -3091,6 +3105,7 @@ $('table-pin').addEventListener('change',requestFrame);
  $('table-striped').addEventListener('change',requestFrame);
 $('surface-variant').addEventListener('change',requestFrame);
 $('date-locale').addEventListener('change',requestFrame);$('density').addEventListener('change',requestFrame);
+$('date-typography').addEventListener('change',requestFrame);
 $('date-display-pattern').addEventListener('change',requestFrame);
 $('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>{const open=document.body.classList.toggle('menu-open');if(open&&document.body.classList.contains('home-route')&&innerWidth>700)$('search').focus();};new ResizeObserver(requestFrame).observe(canvas);
 window.addEventListener('resize',()=>{if(selected?.name==='DatePicker')requestFrame();});

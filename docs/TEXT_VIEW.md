@@ -67,6 +67,9 @@ After creating the TextView in a column, call
 units and the scrollable view wraps to the current width of a definite column,
 including a column allocated by the retained responsive pane API. Keep the
 document handle across a breakpoint to preserve its selection and focus.
+An ordinary child column can pass this width through to the document. Set
+that column to `cui_bridge_set_visual_size(app, reading, -1, 0)` to scope
+typography without losing the pane's width.
 Width and height zero restore the respective 360 and 200 defaults. A positive
 width explicitly sizes the view. Unresolved intrinsic widths still use the
 TextView's existing measurement fallback.

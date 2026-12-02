@@ -3843,7 +3843,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_set_scroll_notifica
 CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
     cui_bridge_app *, cui_bridge_node scroller, uint32_t *following);
 
-/* Command, Settings and TextView accept width -1. TextView reflows during
+/* Ordinary non-root Rows and Columns accept positive logical dimensions,
+ * zero to fit content and -1 to grow on either axis. A responsive parent
+ * assigns its direct panes' widths. A growing layout inside a definite
+ * column passes its width to its children during submission. Component-owned
+ * slot roots use their component's sizing policy.
+ * Command, Settings and TextView accept width -1. TextView reflows during
  * the current frame inside a definite-width column, such as a responsive pane.
  * Zero retains component defaults. TextView defaults to 360 by 200.
  * Dock accepts -1 on either axis. A root Row or Column can resolve the

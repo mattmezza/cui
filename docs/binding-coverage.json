@@ -1438,15 +1438,17 @@
     ]
   },
   "retained_responsive_panes_v1": {
-    "scope": "Optional width-based layout for ordinary retained C Rows and Columns. The bridge copies direct pane width hints and preserves the same component model and event FIFO across reflow.",
+    "scope": "Optional width-based layout for ordinary retained C Rows and Columns. The bridge copies direct pane width hints and preserves the same component model and event FIFO across reflow. An ordinary non-root container accepts fit, grow and fixed sizes. A growing container inside a definite column forwards the current width during submission.",
     "symbols": [
-      "cui_bridge_set_responsive_panes_v1"
+      "cui_bridge_set_responsive_panes_v1",
+      "cui_bridge_set_visual_size"
     ],
     "languages": [],
     "omissions": "Language builders keep their existing Row and Column APIs. Component-managed slots keep their own placement rules.",
     "docs": [
       "docs/RESPONSIVE_LAYOUT.md",
-      "docs/TEXTAREA.md"
+      "docs/TEXTAREA.md",
+      "docs/TEXT_VIEW.md"
     ],
     "tests": [
       "tests/unit/test_bridge_responsive_panes.c",

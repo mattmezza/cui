@@ -364,7 +364,11 @@ the same scope through `cui_bridge_set_text_defaults_v2`. See `docs/CONTROLS.md`
 In retained C, use `cui_bridge_set_responsive_panes_v1` on an ordinary Row
 or Column with direct Row or Column children. The bridge copies per-pane
 minimums and grow weights, uses a row when the current inner width fits,
-and stacks otherwise. See the retained workspace in `docs/RESPONSIVE_LAYOUT.md`.
+and stacks otherwise. On an ordinary non-root Row or Column, use
+`cui_bridge_set_visual_size` with `-1` to grow either axis, `0` to fit,
+or a positive logical size. A child growing inside a definite column can
+pass the current width through to TextView or Textarea. Direct pane widths
+come from their responsive parent. See `docs/RESPONSIVE_LAYOUT.md`.
 For a retained C icon rail, see `docs/SIDEBAR.md`. Create separate expanded and
 compact regions with `cui_bridge_sidebar_slot_create_v1`. Put one decorative
 Icon child in each Item and set the Item text for its accessible name. Nest

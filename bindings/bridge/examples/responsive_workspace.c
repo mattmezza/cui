@@ -89,16 +89,18 @@ int main(int argc, char **argv) {
                                                  .min_rows = 2,
                                                  .max_rows = 8};
     check(cui_bridge_textarea_configure_layout_v1(app, notes, &layout));
-    const cui_bridge_text_defaults_v2 page_type = {
-        .struct_size = sizeof page_type,
+    cui_bridge_node reading = create(app, main, CUI_BRIDGE_COLUMN, "reading", NULL);
+    check(cui_bridge_set_visual_size(app, reading, -1, 0));
+    const cui_bridge_text_defaults_v2 reading_type = {
+        .struct_size = sizeof reading_type,
         .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
         .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
         .font_size = 16,
         .line_height = 24,
     };
-    check(cui_bridge_set_text_defaults_v2(app, main, &page_type));
+    check(cui_bridge_set_text_defaults_v2(app, reading, &reading_type));
     cui_bridge_node guide = create(
-        app, main, CUI_BRIDGE_TEXT_VIEW, "workspace-guide",
+        app, reading, CUI_BRIDGE_TEXT_VIEW, "workspace-guide",
         "**Workspace guide**\n\nKeep project notes in the field above. Use the navigation to "
         "switch between Projects and Account. When the window narrows, the navigation moves "
         "above this page and the guide wraps to fit the new width.");

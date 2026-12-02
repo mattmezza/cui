@@ -175,9 +175,8 @@ panes fill the available width and stack in child order. Use a growing width
 such as `width = -1` on the Textarea inside the page so it can wrap at the
 current allocation. Use `cui_bridge_set_visual_size(app, guide, -1, 160)`
 for a scrollable TextView that wraps to the page width. Pane handles, control
-values and queued event contracts
-stay the same across the breakpoint. A pane allocated zero width is omitted
-from that frame.
+values and queued event contracts stay the same across the breakpoint. A pane
+allocated zero width is omitted from that frame.
 
 The bridge can resolve the current width at the root, in a direct child of
 the root Column, in a pane with an explicit allocation, or in another column
@@ -190,6 +189,27 @@ The setter copies the hints for up to 32 panes. Unlisted panes and new children
 start at zero minimum with grow weight one. Clear the policy with
 `cui_bridge_set_responsive_panes_v1(app, workspace, NULL, 0)` to restore the
 container's original axis.
+
+### Size a nested retained container
+
+Set the width of an ordinary child Row or Column to `-1` to grow. For
+example, a reading column inside the page can fill its width and give a
+TextView a separate typography scope.
+
+```c
+cui_bridge_set_visual_size(app, reading, -1, 0);
+cui_bridge_set_visual_size(app, guide, -1, 160);
+```
+
+Each axis accepts a positive size in logical units, `0` to fit content,
+or `-1` to grow. A responsive parent assigns the width of each direct
+pane. A responsive group with an explicit width uses that width for its
+own breakpoint when its parent leaves the width up to the group. When
+a column's width is definite, a growing child container can pass the
+width through to descendants in the same frame. If siblings still need to
+be measured to settle a row's widths, component-specific measurement
+fallbacks still apply. The viewport controls the retained root's size,
+and components control their own slot roots.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable page. Build and run

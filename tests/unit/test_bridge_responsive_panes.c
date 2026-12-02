@@ -204,7 +204,8 @@ static void reading_workspace(void) {
     cui_bridge_node link = add(app, nav, CUI_BRIDGE_BUTTON, "Account");
     assert(cui_bridge_set_text(app, link, "Account") == CUI_BRIDGE_OK);
     cui_bridge_node page = add(app, root, CUI_BRIDGE_COLUMN, "Reading pane");
-    cui_bridge_node view = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Document");
+    cui_bridge_node reading = add(app, page, CUI_BRIDGE_COLUMN, "Reading typography");
+    cui_bridge_node view = add(app, reading, CUI_BRIDGE_TEXT_VIEW, "Document");
     assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
     const cui_bridge_responsive_pane_v1 panes[] = {
         {.pane = nav, .minimum = 150},
@@ -218,7 +219,7 @@ static void reading_workspace(void) {
         .font_size = 18,
         .line_height = 26,
     };
-    assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(app, reading, &type) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, view,
                                "Workspace notes make it easy to continue a project. "
                                "Keep the document beside the navigation when there is "
@@ -228,6 +229,10 @@ static void reading_workspace(void) {
 
     step_width(app, 652);
     assert(bounds(app, view).width == 360);
+    assert(cui_bridge_set_visual_size(app, root, -1, 0) == CUI_BRIDGE_INVALID_STATE);
+    /* The responsive owner still allocates a width for its direct pane. */
+    assert(cui_bridge_set_visual_size(app, page, 200, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, reading, -1, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, view, -1, 120) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, view, -2, 120) == CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_set_visual_size(app, view, -1, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
@@ -235,7 +240,8 @@ static void reading_workspace(void) {
     const cui_text_view_state *state = &app->nodes[view.slot].text_view->state;
     const float wide_height = state->height;
     assert(bounds(app, view).width == 458 && bounds(app, view).height == 120);
-    assert(bounds(app, page).width == 458 && state->viewport.w == 458);
+    assert(bounds(app, page).width == 458 && bounds(app, reading).width == 458);
+    assert(state->viewport.w == 458);
     assert(state->glyph_count > 0 && state->workspace.glyphs[0].line_height == 26);
     assert(cui_bridge_text_view_select(app, view, 0, 9) == CUI_BRIDGE_OK);
     cui_id document = app->nodes[view.slot].id;
@@ -243,11 +249,13 @@ static void reading_workspace(void) {
 
     step_width(app, 464);
     assert(bounds(app, view).width == 270 && bounds(app, page).y == bounds(app, nav).y);
+    assert(bounds(app, reading).width == 270);
     const float side_height = state->height;
     assert(side_height > wide_height && state->viewport.w == 270);
 
     step_width(app, 252);
     assert(bounds(app, view).width == 220 && bounds(app, page).y > bounds(app, nav).y);
+    assert(bounds(app, reading).width == 220);
     assert(state->height > side_height && state->viewport.w == 220);
     assert(cui_focused(app->ui) == document);
     char copied[16];
@@ -259,12 +267,70 @@ static void reading_workspace(void) {
 
     step_width(app, 652);
     assert(bounds(app, view).width == 458 && state->height == wide_height);
-    assert(cui_bridge_set_visual_size(app, view, 210, 120) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, reading, 210, 152) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, reading, -2, 152) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, reading, NAN, 152) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, reading, 210, 4097) == CUI_BRIDGE_INVALID_ARGUMENT);
     step_width(app, 252);
-    assert(bounds(app, view).width == 210);
+    assert(bounds(app, reading).width == 210 && bounds(app, reading).height == 152);
+    assert(bounds(app, view).width == 210 && state->viewport.w == 210);
+    assert(cui_focused(app->ui) == document);
+    empty(app);
+
+    assert(cui_bridge_set_visual_size(app, reading, 0, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, view, 0, 0) == CUI_BRIDGE_OK);
     step_width(app, 652);
     assert(bounds(app, view).width == 360 && bounds(app, view).height == 200);
+    assert(bounds(app, reading).width == 360 && bounds(app, reading).height == 200);
+    cui_bridge_destroy(app);
+}
+
+static void fixed_group_and_growing_height(void) {
+    cui_bridge_status status;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 600,
+                                        .height = 400,
+                                        .max_nodes = 16};
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Window");
+    cui_bridge_node group = add(app, root, CUI_BRIDGE_ROW, "Workspace");
+    cui_bridge_node nav = add(app, group, CUI_BRIDGE_COLUMN, "Navigation");
+    cui_bridge_node page = add(app, group, CUI_BRIDGE_COLUMN, "Page");
+    cui_bridge_node account = add(app, nav, CUI_BRIDGE_BUTTON, "Account");
+    (void)add(app, page, CUI_BRIDGE_BUTTON, "Save");
+    assert(cui_bridge_set_gap(app, group, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, 300, 160) == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = nav, .minimum = 130},
+        {.pane = page, .minimum = 190, .grow = 1},
+    };
+    assert(cui_bridge_set_responsive_panes_v1(app, group, panes, 2) == CUI_BRIDGE_OK);
+    step_width(app, 600);
+    assert(bounds(app, group).width == 300 && bounds(app, group).height == 160);
+    assert(bounds(app, nav).width == 300 && bounds(app, page).width == 300);
+    assert(bounds(app, page).y > bounds(app, nav).y);
+
+    assert(cui_bridge_set_visual_size(app, group, 460, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, page, 220, -1) == CUI_BRIDGE_OK);
+    step_width(app, 600);
+    assert(bounds(app, nav).width == 130 && bounds(app, page).width == 318);
+    assert(bounds(app, page).y == bounds(app, nav).y && bounds(app, page).height == 160);
+
+    assert(cui_bridge_set_responsive_panes_v1(app, group, NULL, 0) == CUI_BRIDGE_OK);
+    step_width(app, 600);
+    assert(bounds(app, page).width == 220 && bounds(app, page).height == 160);
+
+    assert(cui_bridge_set_visual_size(app, group, -1, 160) == CUI_BRIDGE_OK);
+    step_width(app, 600);
+    assert(bounds(app, group).width == 568 && bounds(app, account).width > 0);
+    step_width(app, 32);
+    assert(cui_bounds(app->ui, app->nodes[account.slot].id).w == 0);
+    step_width(app, 600);
+    assert(bounds(app, group).width == 568 && bounds(app, account).width > 0);
+    empty(app);
     cui_bridge_destroy(app);
 }
 
@@ -273,5 +339,6 @@ int main(void) {
     workspace(false);
     capacity_and_empty_pane();
     reading_workspace();
+    fixed_group_and_growing_height();
     return 0;
 }

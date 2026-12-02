@@ -1679,6 +1679,28 @@ bool cui_check_label_preferred_width(cui_context *ui, const cui_theme *t, cui_st
     return isfinite(*width);
 }
 
+bool cui_radio_label_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
+                                     cui_design_size size, cui_text_defaults_v2 defaults,
+                                     const cui_radio_styles *styles, float *width) {
+    cui_design_metrics design;
+    if (!cui_components_design(theme, size, &design))
+        return false;
+    const cui_check_label_metrics metrics = cui_components_check_label(
+        ui, theme, (cui_checkbox_options){.design_size = size}, design, defaults);
+    const cui_radio_paint paint = cui_radio_resolve_paint(
+        ui, 0, theme, metrics.indicator, metrics.text, theme->font_size / 16, 0, false, false,
+        false, true, false, 0, styles);
+    const cui_control_label_type text = {.size = paint.label.font_size,
+                                         .line_height = paint.label.line_height,
+                                         .style = paint.label.style};
+    float text_width;
+    if (!cui_components_intrinsic_label(ui, label, text, &text_width))
+        return false;
+    *width = paint.indicator.width + 2 * truncf(paint.root.padding) +
+             (label.length ? truncf(paint.root.gap) + text_width : 0);
+    return isfinite(*width);
+}
+
 static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui_theme *t,
                                            cui_str label, cui_check_state *value,
                                            cui_checkbox_options options, cui_id indicator,

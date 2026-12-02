@@ -4142,6 +4142,16 @@
           ]
         },
         {
+          "name": "same-step reflow beside styled retained Radio",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c:reading_reflows_beside_form_controls",
+            "docs/CONTROLS.md",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "A definite retained Row accounts for a standalone Radio's copied Base geometry and label typography before laying out a growing sibling. Headless C verifies same-step reflow beside a direct or nested option and one selection during resize."
+        },
+        {
           "name": "group exclusivity and roving focus",
           "status": "tested",
           "evidence": [

@@ -262,8 +262,9 @@ Standalone Badge and Tag labels also contribute their current text and insets.
 Use them beside a growing document to keep the resize and text wrapping in
 the same frame, even when a status label changes.
 Checkbox, Switch, Toggle and standalone Radio contribute their label and
-control widths. Radio paint overrides that change label or control metrics
-use ordinary layout measurement.
+control widths. A standalone Radio also contributes its copied Base paint
+geometry, including inside a fitting Column. This accounts for style changes
+before the growing sibling wraps whenever the controls fit.
 Ordinary Select, Menu and DropdownButton contribute their trigger widths.
 Select measures its displayed choice or placeholder. Combobox contributes its
 explicit query width or the default 280 logical units.

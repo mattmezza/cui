@@ -47,9 +47,9 @@ application layout for a custom content callback. In retained C, set
 
 In a [definite retained Row](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane),
 Checkbox, Switch, Toggle and standalone Radio contribute their current label
-and indicator or padding widths before growing siblings wrap. A Radio with
-copied paint overrides for its dimensions or label metrics uses ordinary
-layout measurement.
+and indicator or padding widths before growing siblings wrap. Retained Radio
+includes the padding, gap, indicator extent and label typography from its
+copied Base paint. Changes to that paint affect the Row on the next step.
 
 ## Checkbox indicator fills
 

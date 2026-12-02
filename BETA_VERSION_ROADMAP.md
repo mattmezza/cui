@@ -587,8 +587,11 @@ multiline text and font size change. A font-backed test checks natural width
 and clipped no-wrap for tracked text. Selection survives collapse and restore. The runnable workspace uses an intrinsic Quick tips
 column with a status Tag and a Checkbox that shows or hides review notes in the
 document pane. Headless C also verifies reflow beside labeled controls and one
-Toggle change during resize. Other intrinsic controls, Radio geometry overrides,
-and oversubscribed rows use the existing measurement fallback.
+Toggle change during resize. Standalone Radio accounts for copied Base paint
+dimensions and label metrics in the same step, including inside a fitting
+Column. Headless C covers a Radio activation during that resize. Other
+intrinsic controls and oversubscribed rows use the existing measurement
+fallback.
 Ordinary Select, Menu, DropdownButton and Combobox triggers now reserve their
 widths before a growing document wraps. The workspace uses a Select to update
 the project Table status. Headless C checks exact text layout widths

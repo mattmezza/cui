@@ -856,6 +856,45 @@ static void reading_reflows_beside_form_controls(bool nested) {
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == toggle.slot &&
            event.checked);
     empty(app);
+
+    const cui_bridge_rect old_radio = bounds(app, radio);
+    const cui_bridge_radio_paint_v1 paint = {
+        .struct_size = sizeof paint,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_RADIO_ROOT_PADDING | CUI_BRIDGE_RADIO_ROOT_GAP |
+                  CUI_BRIDGE_RADIO_INDICATOR_EXTENT | CUI_BRIDGE_RADIO_LABEL_SIZE |
+                  CUI_BRIDGE_RADIO_LABEL_WEIGHT,
+        .root_padding = 7.75f,
+        .root_gap = 13.5f,
+        .indicator_extent = 31.5f,
+        .label_size = 19.75f,
+        .label_weight = CUI_BRIDGE_FONT_WEIGHT_BLACK,
+    };
+    assert(cui_bridge_radio_set_paint_v1(app, radio, CUI_BRIDGE_RADIO_PAINT_BASE, &paint) ==
+           CUI_BRIDGE_OK);
+    const float rx = old_radio.x + old_radio.width / 2, ry = old_radio.y + old_radio.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, rx, ry) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, rx, ry) == CUI_BRIDGE_OK);
+    const float styled_width = 756;
+    step_width(app, styled_width);
+    const cui_bridge_rect styled_doc = bounds(app, document), styled_radio = bounds(app, radio);
+    const float styled_occupied = nested ? bounds(app, settings).width
+                                         : bounds(app, checkbox).width + bounds(app, toggle).width +
+                                               styled_radio.width + bounds(app, email).width;
+    const float label_width =
+        cui_measure_text_ex(app->ui, cui_string("Ready to send"), paint.label_size,
+                            (cui_text_style){.weight = CUI_TEXT_WEIGHT_BLACK})
+            .width;
+    const float expected_radio = paint.indicator_extent + 2 * truncf(paint.root_padding) +
+                                 truncf(paint.root_gap) + label_width;
+    assert(fabsf(styled_radio.width - expected_radio) < .02f);
+    assert(fabsf(styled_doc.width + (nested ? 11 : 44) + styled_occupied - (styled_width - 32)) <
+           .02f);
+    assert(fabsf(state->viewport.w - styled_doc.width) < .02f);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == radio.slot && event.checked);
+    empty(app);
     cui_bridge_destroy(app);
 }
 

@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_CONTROL_WIDTH_INTERNAL_H
 #define CUI_CONTROL_WIDTH_INTERNAL_H
-#include "cui/cui_theme.h"
+#include "cui/cui_components.h"
 
 /* Width of a built-in label and its control geometry without submitting input. */
 bool cui_check_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                      cui_text_defaults_v2, float *);
+/* Only for retained, copied Radio paint. Geometry is invariant across states. */
+bool cui_radio_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                     cui_text_defaults_v2, const cui_radio_styles *, float *);
 bool cui_switch_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                       cui_text_defaults_v2, float *);
 bool cui_toggle_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,

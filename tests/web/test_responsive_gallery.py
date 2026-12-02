@@ -33,11 +33,15 @@ def main():
             page = browser.new_page(viewport={'width': 1280, 'height': 950})
             page.goto((args.url.rstrip('/') if args.url else f'http://127.0.0.1:{server.server_port}') + '/#Button')
             page.wait_for_function('window.cuiGallery?.renderedComponent==="Button"')
-            for width in (390, 1280):
+            all_families = tuple((name, range(1, 15))
+                                 for name in ('Button', 'DescriptionList', 'Settings'))
+            # At this width a large DescriptionList can switch to stacked labels
+            # before an estimate based on the font size alone would predict it.
+            cases = ((390, all_families), (1280, all_families),
+                     (1220, (('DescriptionList', range(11, 15)),)))
+            for width, families in cases:
                 page.set_viewport_size({'width': width, 'height': 950})
-                for family, sizes in (('Button', range(1, 15)),
-                                      ('DescriptionList', range(1, 15)),
-                                      ('Settings', range(1, 15))):
+                for family, sizes in families:
                     page.evaluate('(name)=>location.hash=name', family)
                     page.wait_for_function('(name)=>cuiGallery.renderedComponent===name', arg=family)
                     for size in sizes:

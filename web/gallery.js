@@ -1622,11 +1622,23 @@ function descriptionPreviewHeight(width, scale, density){
  const heights=[0,20,24,32,32,40,48,56,64,80,104,128,152,200,264];
  const lines=[0,16,20,24,24,28,28,32,36,40,48,60,72,96,128];
  const paddings=[0,4,8,10,10,12,16,20,24,28,32,40,48,56,64];
- const font=fonts[scale]*density,px=paddings[scale]*density,py=(heights[scale]-lines[scale])*density/2;
- const available=Math.max(1,width-48),requested=Number($('description-columns').value);
- const columns=Math.max(1,Math.min(requested,Math.floor(available/(font*8+32))));
- const vertical=Boolean($('description-vertical').checked)||font*6+120>available;
- const cell=Math.max(1,available/columns-2*px-2);
+ const font=fonts[scale]*density,labelFont=font*.875;
+ const bordered=!$('description-plain').checked;
+ const px=bordered?paddings[scale]*density:0;
+ const py=bordered?(heights[scale]-lines[scale])*density/2:0;
+ // Match the WASM preview's column and orientation decisions at the current font metrics.
+ ctx.font=canvasFont(labelFont);
+ const labelNeed=ctx.measureText('Created').width+2*px+4;
+ ctx.font=canvasFont(font);
+ const valueNeed=Math.max(ctx.measureText('October').width,ctx.measureText('Lovelace').width)+2*px;
+ const contentWidth=Math.max(width,Math.max(labelNeed,valueNeed)+50)-48-(bordered?2:0);
+ const horizontalCell=Math.max(2*labelNeed,Math.min(2*valueNeed,120+valueNeed));
+ const vertical=$('description-vertical').checked||labelNeed>120||horizontalCell>contentWidth;
+ const minCell=vertical?Math.max(labelNeed,valueNeed):horizontalCell;
+ const columns=Math.max(1,Math.min(Number($('description-columns').value),Math.floor(contentWidth/minCell)));
+ // Each row in this example has at most two entries and shares unused columns.
+ const cell=contentWidth/Math.min(columns,2);
+ const labelWidth=vertical?cell:Math.min(120,cell/2);
  const lineCount=(value,size,space)=>{
   ctx.font=canvasFont(size);
   let lines=1,run='';
@@ -1637,9 +1649,9 @@ function descriptionPreviewHeight(width, scale, density){
   return lines;
  };
  const item=(label,value)=>{
-  const labelSpace=vertical?cell:Math.max(1,Math.min(120,cell/2)-2*px);
-  const valueSpace=vertical?cell:Math.max(1,cell-Math.min(120,cell/2)-2*px);
-  const labelHeight=lineCount(label,font*.875,labelSpace)*font*.875*1.618;
+  const labelSpace=Math.max(1,labelWidth-2*px-2);
+  const valueSpace=Math.max(1,(vertical?cell:cell-labelWidth)-2*px);
+  const labelHeight=lineCount(label,labelFont,labelSpace)*labelFont*1.618;
   const valueHeight=lineCount(value,font,valueSpace)*font*1.618;
   return (vertical?labelHeight+valueHeight:Math.max(labelHeight,valueHeight))+4*py+2;
  };

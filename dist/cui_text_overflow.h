@@ -19,6 +19,11 @@ typedef struct {
  * contextual shaping across the ellipsis boundary is promised. Height is natural.
  * Use fixed-width siblings for trailing controls in a constrained row. */
 bool cui_text_ellipsis(cui_context *, cui_id, cui_str, cui_text_ellipsis_options);
+/* Same layout, truncation and semantic name as cui_text_ellipsis. Paint replaces
+ * options.color. Both anchor modes use the displayed advance box (including the
+ * ellipsis), with normalized endpoints and copied stops. Inherits box opacity. */
+bool cui_text_ellipsis_painted(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                               cui_text_paint);
 #ifdef __cplusplus
 }
 #endif
@@ -33,6 +38,104 @@ bool cui_text_ellipsis(cui_context *, cui_id, cui_str, cui_text_ellipsis_options
 #include "cui_edit.h"
 /* src/components/cui_text_overflow.c */
 /* SPDX-License-Identifier: MIT */
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_PAINT_INTERNAL_H
+#define CUI_TEXT_PAINT_INTERNAL_H
+
+#include <math.h>
+
+/* Apply the explicit fields of a validated typography scope. */
+cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
+                                                  cui_text_defaults_v2 local);
+/* Natural width used by ordinary untracked text during layout. Does not
+ * submit boxes, text or input. */
+bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
+                                   cui_text_style, float *width);
+
+/* use_parent_width constrains the paragraph to its width-bearing box. */
+bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
+                                     bool wrap, cui_text_align, cui_text_paint,
+                                     bool use_parent_width);
+
+static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.stop_count == 0;
+    if (p.kind != CUI_TEXT_PAINT_LINEAR || !p.stops || p.stop_count < 2 || p.stop_count > 8 ||
+        p.anchor < CUI_TEXT_ANCHOR_BLOCK || p.anchor > CUI_TEXT_ANCHOR_LINE || !isfinite(p.x0) ||
+        !isfinite(p.y0) || !isfinite(p.x1) || !isfinite(p.y1))
+        return false;
+    if (!resolved && (p.x0 < 0 || p.x0 > 1 || p.y0 < 0 || p.y0 > 1 || p.x1 < 0 || p.x1 > 1 ||
+                      p.y1 < 0 || p.y1 > 1 || (p.x0 == p.x1 && p.y0 == p.y1)))
+        return false;
+    float previous = 0;
+    for (size_t i = 0; i < p.stop_count; ++i) {
+        float at = p.stops[i].position;
+        if (!isfinite(at) || at < previous || at > 1)
+            return false;
+        previous = at;
+    }
+    return true;
+}
+static inline cui_text_paint cui_text_paint_resolve_axis(cui_text_paint p, cui_rect bounds) {
+    p.x0 = bounds.x + p.x0 * bounds.w;
+    p.y0 = bounds.y + p.y0 * bounds.h;
+    p.x1 = bounds.x + p.x1 * bounds.w;
+    p.y1 = bounds.y + p.y1 * bounds.h;
+    return p;
+}
+static inline cui_color cui_text_paint_sample(cui_text_paint p, double x, double y) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.color;
+    double dx = (double)p.x1 - p.x0, dy = (double)p.y1 - p.y0;
+    double length = dx * dx + dy * dy;
+    double t = length > 0 ? ((x - p.x0) * dx + (y - p.y0) * dy) / length : 1;
+    size_t right = 0;
+    while (right < p.stop_count && p.stops[right].position <= t)
+        ++right;
+    if (!right)
+        return p.stops[0].color;
+    if (right == p.stop_count)
+        return p.stops[right - 1].color;
+    cui_text_gradient_stop a = p.stops[right - 1], b = p.stops[right];
+    double f = (t - a.position) / (b.position - a.position);
+    double alpha = a.color.a + (b.color.a - a.color.a) * f;
+    if (alpha <= 0)
+        return (cui_color){0};
+    cui_color result;
+#define CUI_PAINT_CHANNEL(ch)                                                                      \
+    (uint8_t)lround(((1 - f) * a.color.ch * a.color.a + f * b.color.ch * b.color.a) / alpha)
+    result.r = CUI_PAINT_CHANNEL(r);
+    result.g = CUI_PAINT_CHANNEL(g);
+    result.b = CUI_PAINT_CHANNEL(b);
+#undef CUI_PAINT_CHANNEL
+    result.a = (uint8_t)lround(alpha);
+    return result;
+}
+static inline bool cui_text_tracking_supported(const cui_draw_list *list, bool supported) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->type == CUI_DRAW_TEXT && (!isfinite(c->text_style.letter_spacing) ||
+                                         (c->text_style.letter_spacing != 0 && !supported)))
+            return false;
+    }
+    return true;
+}
+static inline bool cui_text_paints_supported(const cui_draw_list *list, bool linear) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->text_paint.kind == CUI_TEXT_PAINT_SOLID) {
+            if (c->text_paint.stop_count)
+                return false;
+            continue;
+        }
+        if (!linear || c->type != CUI_DRAW_TEXT || c->text_color_count ||
+            !cui_text_paint_valid(c->text_paint, true))
+            return false;
+    }
+    return true;
+}
+#endif
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_OVERFLOW_INTERNAL_H
@@ -76,6 +179,11 @@ typedef struct {
     size_t length;
 } cui_ellipsis_payload;
 typedef struct {
+    cui_ellipsis_payload label;
+    cui_text_paint paint;
+    cui_text_gradient_stop stops[8];
+} cui_ellipsis_gradient_payload;
+typedef struct {
     cui_prepaint_writer *writer;
     cui_text_ellipsis_options options;
 } cui_ellipsis_prepaint_measurement;
@@ -85,11 +193,8 @@ static float cui_ellipsis_prepaint_width(void *user, cui_str text) {
                                 measurement->options.text_style)
         .width;
 }
-static bool cui_ellipsis_paint(const cui_prepaint_info *info, const void *data,
-                               cui_prepaint_writer *writer) {
-    const cui_ellipsis_payload *p = data;
-    cui_str text = {(const char *)data + sizeof *p, p->length};
-    cui_text_ellipsis_options o = p->options;
+static bool cui_ellipsis_draw(const cui_prepaint_info *info, cui_prepaint_writer *writer,
+                              cui_str text, cui_text_ellipsis_options o, cui_text_paint paint) {
     if (!text.length || info->bounds.w <= 0)
         return true;
     cui_size natural = cui_prepaint_measure(writer, text, o.font_size, o.text_style);
@@ -97,15 +202,23 @@ static bool cui_ellipsis_paint(const cui_prepaint_info *info, const void *data,
     cui_ellipsis_prepaint_measurement measurement = {writer, o};
     cui_ellipsis_fit fit = cui_text_fit_ellipsis(text, info->bounds.w, natural.width, tail,
                                                  cui_ellipsis_prepaint_width, &measurement);
-    cui_color color = o.color;
-    color.a = (uint8_t)(color.a * info->opacity);
+    cui_color color = {255, 255, 255, 255};
+    if (paint.kind == CUI_TEXT_PAINT_LINEAR) {
+        paint = cui_text_paint_resolve_axis(paint, (cui_rect){info->bounds.x, info->bounds.y,
+                                                              fit.prefix_width + fit.tail_width,
+                                                              natural.height});
+    } else {
+        color = paint.color;
+        color.a = (uint8_t)(color.a * info->opacity);
+    }
     cui_draw_command command = {
         .type = CUI_DRAW_TEXT,
         .bounds = {info->bounds.x, info->bounds.y, fit.prefix_width, natural.height},
         .color = color,
         .font_size = o.font_size,
         .text_style = o.text_style,
-        .text = {text.data, fit.prefix}};
+        .text = {text.data, fit.prefix},
+        .text_paint = paint.kind == CUI_TEXT_PAINT_LINEAR ? paint : (cui_text_paint){0}};
     if (fit.prefix && !cui_prepaint_emit(writer, &command, false))
         return false;
     if (fit.show_tail) {
@@ -116,7 +229,24 @@ static bool cui_ellipsis_paint(const cui_prepaint_info *info, const void *data,
     }
     return true;
 }
-bool cui_text_ellipsis(cui_context *ui, cui_id id, cui_str text, cui_text_ellipsis_options o) {
+static bool cui_ellipsis_paint(const cui_prepaint_info *info, const void *data,
+                               cui_prepaint_writer *writer) {
+    const cui_ellipsis_payload *label = data;
+    const cui_str text = {(const char *)(label + 1), label->length};
+    return cui_ellipsis_draw(info, writer, text, label->options,
+                             (cui_text_paint){.color = label->options.color});
+}
+static bool cui_ellipsis_paint_gradient(const cui_prepaint_info *info, const void *data,
+                                        cui_prepaint_writer *writer) {
+    const cui_ellipsis_gradient_payload *payload = data;
+    const cui_str text = {(const char *)(payload + 1), payload->label.length};
+    cui_text_paint paint = payload->paint;
+    paint.stops = payload->stops;
+    return cui_ellipsis_draw(info, writer, text, payload->label.options, paint);
+}
+static bool cui_text_ellipsis_submit(cui_context *ui, cui_id id, cui_str text,
+                                     cui_text_ellipsis_options o, cui_prepaint_fn draw,
+                                     const void *payload, size_t payload_bytes) {
     if (ui && !id) {
         cui_diagnostic diagnostic = {.error = CUI_ERROR_INVALID_ACTION,
                                      .detail = CUI_DIAGNOSTIC_ZERO_ID,
@@ -139,15 +269,34 @@ bool cui_text_ellipsis(cui_context *ui, cui_id id, cui_str text, cui_text_ellips
                             .clip = true});
     cui_interact(ui, id, CUI_ROLE_LABEL, text, false, false, 0);
     cui_set_tab_stop(ui, id, false);
-    cui_ellipsis_payload payload = {o, text.length};
     bool ok = cui_set_prepaint_parts(ui,
-                                     (cui_prepaint_options){.callback = cui_ellipsis_paint,
-                                                            .payload = &payload,
-                                                            .payload_bytes = sizeof payload,
+                                     (cui_prepaint_options){.callback = draw,
+                                                            .payload = payload,
+                                                            .payload_bytes = payload_bytes,
                                                             .command_budget = 4},
                                      text.data, text.length);
     cui_end_box(ui);
     return ok;
+}
+
+bool cui_text_ellipsis(cui_context *ui, cui_id id, cui_str text, cui_text_ellipsis_options o) {
+    const cui_ellipsis_payload payload = {o, text.length};
+    return cui_text_ellipsis_submit(ui, id, text, o, cui_ellipsis_paint, &payload, sizeof payload);
+}
+
+bool cui_text_ellipsis_painted(cui_context *ui, cui_id id, cui_str text,
+                               cui_text_ellipsis_options o, cui_text_paint paint) {
+    if (!cui_text_paint_valid(paint, false))
+        return false;
+    if (paint.kind == CUI_TEXT_PAINT_SOLID) {
+        o.color = paint.color;
+        return cui_text_ellipsis(ui, id, text, o);
+    }
+    cui_ellipsis_gradient_payload payload = {.label = {o, text.length}, .paint = paint};
+    memcpy(payload.stops, paint.stops, paint.stop_count * sizeof(*paint.stops));
+    payload.paint.stops = NULL;
+    return cui_text_ellipsis_submit(ui, id, text, o, cui_ellipsis_paint_gradient, &payload,
+                                    sizeof payload);
 }
 
 #endif

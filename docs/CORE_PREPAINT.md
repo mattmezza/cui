@@ -54,8 +54,9 @@ stream clips to the viewport and uses the requested layer; zero inherits the
 owner's layer. Its clip commands also count toward the budget. A layer cannot
 precede its owner, and modal rules can deny deferred output. Use
 `cui_prepaint_measure` for text measurement and emit a text draw command; its string
-is copied into frame storage. This does not construct an arbitrary component tree
-inside a tooltip.
+is copied into frame storage. Linear gradient text uses resolved global endpoints.
+Its stops are also copied, and their alpha includes inherited opacity.
+[Gradient text](TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label)
 
 The callback receives an immutable geometry/input snapshot. Use writer operations
 for paint, measurement and `cui_prepaint_request_frame` when another animation

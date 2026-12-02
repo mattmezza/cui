@@ -36,6 +36,13 @@ static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
     }
     return true;
 }
+static inline cui_text_paint cui_text_paint_resolve_axis(cui_text_paint p, cui_rect bounds) {
+    p.x0 = bounds.x + p.x0 * bounds.w;
+    p.y0 = bounds.y + p.y0 * bounds.h;
+    p.x1 = bounds.x + p.x1 * bounds.w;
+    p.y1 = bounds.y + p.y1 * bounds.h;
+    return p;
+}
 static inline cui_color cui_text_paint_sample(cui_text_paint p, double x, double y) {
     if (p.kind == CUI_TEXT_PAINT_SOLID)
         return p.color;

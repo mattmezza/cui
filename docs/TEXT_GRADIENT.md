@@ -33,6 +33,52 @@ With a configured Label width and wrap policy, changing the paint preserves
 the submitted geometry. The bridge owns the stop record until it is replaced,
 reset or removed with the Label. [Retained workspace heading](LABEL.md#paint-a-retained-heading-with-a-gradient)
 
+## Fit a gradient heading beside a status label
+
+Use `cui_text_ellipsis_painted` for a single-line heading in a constrained row.
+With `.width = -1`, the heading uses the space remaining after the row's other
+children. It truncates on the same frame that the row resizes. Both the visible
+prefix and the ellipsis share an axis anchored to their combined advance box.
+The full heading remains the accessible name.
+
+```c
+#include <cui/cui_components.h>
+#include <cui/cui_text_overflow.h>
+
+bool draw_report_heading(cui_context *ui, const cui_theme *theme, float width) {
+    const cui_text_gradient_stop stops[] = {
+        {0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}},
+    };
+    const cui_text_paint paint = {
+        .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2,
+    };
+    cui_begin_box(ui, cui_id_from(ui, "report-header"),
+                  (cui_box){.row = true, .width = width, .fixed_width = true, .gap = 12});
+    bool ok = cui_text_ellipsis_painted(
+        ui, cui_id_from(ui, "report-heading"), cui_string("Quarterly workspace report"),
+        (cui_text_ellipsis_options){.width = -1, .font_size = 24}, paint);
+    cui_begin_box(ui, cui_id_from(ui, "report-status"),
+                  (cui_box){.width = 64, .fixed_width = true, .align_x = CUI_ALIGN_CENTER});
+    cui_label(ui, theme, cui_string("Draft"));
+    cui_end_box(ui);
+    cui_end_box(ui);
+    return ok;
+}
+```
+
+Call inside an active frame, passing the available row width. The heading sizes
+to the chosen face's natural height. Paint overrides the ellipsis options'
+color and inherits opacity from the containing box. Both parts use the same
+normalized endpoints, and each retains the standalone shaping behavior of
+`cui_text_ellipsis`. The C helper copies text and stops during submission.
+
+For custom layout-aware drawing, `cui_prepaint_emit` also accepts a linear text
+command. Resolve the endpoints in global logical coordinates. The writer
+copies the stops into bounded frame storage and applies inherited opacity
+before returning. A
+malformed paint rolls back that callback's output. Exhausting frame storage
+empties the final draw list, as with other prepaint capacity failures.
+
 ## Coordinates and interpolation
 
 Input endpoints are finite normalized coordinates in [0, 1], and must differ.
@@ -77,9 +123,8 @@ acceptance remain future work. Custom renderers must inspect the capability and
 paint kind, and implement the documented sampling or reject the list. Ignoring
 paint and drawing a solid substitute is unsupported.
 
-Gradient paragraphs currently do not combine with byte color spans. Prepaint
-writers reject gradient commands explicitly. Paint uses linear interpolation
-along one axis, and selection highlighting remains a separate draw operation.
+Gradient text and byte color spans are separate paint modes. Linear paint
+uses one axis, and selection highlighting is a separate draw operation.
 Retained Label gradients are available from C. The high-level language
 builders expose ordinary Label text.
 
@@ -103,7 +148,7 @@ with the public draw-command layout change. Test native builds through
 ## Public gallery example
 
 Open **Theme** in the public gallery, then change **Typography paint** from
-**Solid text** to **Linear gradient text**. The typography sample uses the real
+**Solid text** to **Linear gradient paragraph**. The typography sample uses the real
 Core painted-paragraph API with copied pink-to-blue stops; the browser receives
 the resolved axis and stops from WASM. The font family, size, weight and italic
 controls continue to apply. The gradient's paragraph wraps within the sample
@@ -111,12 +156,15 @@ container. The solid sample keeps its existing single-line presentation.
 
 The component's copy button supplies the painted-paragraph C example while the
 gradient is selected. Its **Gradient text** guide link opens this guide. This
-uses the existing Theme entry and preserves all 78 catalog families. It does not
-reuse byte color spans as a gradient substitute.
+uses the existing Theme entry and preserves all 78 catalog families. Select
+**Linear gradient heading** to see a heading truncate beside a fixed Draft label
+as its container narrows and restore its full text when space returns. This mode
+copies the corresponding `cui_text_ellipsis_painted` example.
 
 `tests/web/test_gradient_gallery.py --directory <built-gallery>` loads the real
 compiled gallery, changes the public paint control, checks serialized paint
 stops and resolved coordinates, and reads actual glyph interiors. It exercises
-desktop and 390px viewports at device pixel ratios 1 and 2, copyable code, the
-return to solid paint and guide navigation. The guide must be included in the
+desktop and 390px viewports at device pixel ratios 1 and 2, heading
+truncation and restoration during resize, copyable code, the return to solid
+paint and guide navigation. The guide must be included in the
 public documentation generator before this integration test runs.

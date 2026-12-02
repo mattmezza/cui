@@ -730,7 +730,7 @@ for(const [id,label,choices] of [
 const textPaintControl=document.createElement('select');
 textPaintControl.id='text-paint';textPaintControl.setAttribute('aria-label','Typography paint');
 textPaintControl.hidden=true;
-for(const [value,label] of [['0','Solid text'],['1','Linear gradient text']]){
+for(const [value,label] of [['0','Solid text'],['1','Linear gradient paragraph'],['2','Linear gradient heading']]){
  const option=document.createElement('option');option.value=value;option.textContent=label;textPaintControl.append(option);
 }
 $('text-weight').after(textPaintControl);
@@ -739,20 +739,27 @@ const textWeights = [
  [400,'NORMAL'], [500,'MEDIUM'], [600,'SEMIBOLD'], [700,'BOLD'],
  [100,'THIN'], [200,'EXTRA_LIGHT'], [300,'LIGHT'], [800,'EXTRA_BOLD'], [900,'BLACK'],
 ];
-const gradientSnippet=`cui_text_gradient_stop stops[] = {
+const gradientPaintSnippet=`cui_text_gradient_stop stops[] = {
     {0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}},
 };
 cui_text_paint paint = {.kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1,
-    .anchor = CUI_TEXT_ANCHOR_BLOCK, .stops = stops, .stop_count = 2};
+    .anchor = CUI_TEXT_ANCHOR_BLOCK, .stops = stops, .stop_count = 2};`;
+const gradientSnippet=`${gradientPaintSnippet}
 /* Inside an active frame; Core copies the stops. Check the return value. */
 bool ok = cui_text_paragraph_painted(ui, cui_string("WiiW: Build with CUI"),
     24, 30, (cui_text_style){0}, true, CUI_TEXT_ALIGN_LEFT, paint);`;
+const gradientHeadingSnippet=`${gradientPaintSnippet}
+/* Inside a width-constrained row. Add the fixed-width status or action next. */
+bool ok = cui_text_ellipsis_painted(ui, cui_id_from(ui, "report-heading"),
+    cui_string("WiiW: Build with CUI"),
+    (cui_text_ellipsis_options){.width = -1, .font_size = 24,
+        .text_style = (cui_text_style){0}}, paint);`;
 function typographyUsage(){
  if(selected?.name!=='Theme')return;
  const weight='CUI_TEXT_WEIGHT_'+(textWeights[Number($('text-weight').value)]?.[1]??'NORMAL');
- const paint=textPaintControl.value==='1';
- const usage=paint
-  ?gradientSnippet.replace('(cui_text_style){0}',`(cui_text_style){.weight = ${weight}}`)
+ const paint=textPaintControl.value;
+ const usage=paint!=='0'
+  ?(paint==='2'?gradientHeadingSnippet:gradientSnippet).replace('(cui_text_style){0}',`(cui_text_style){.weight = ${weight}}`)
   :snippets.Theme.replace('CUI_TEXT_WEIGHT_SEMIBOLD',weight);
  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
 }

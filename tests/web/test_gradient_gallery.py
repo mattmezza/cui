@@ -16,6 +16,49 @@ PAINTS = '''()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.fro
  stops:Array.from({length:e.gallery_command(i,30)},(_,s)=>Array.from({length:5},(_,v)=>e.gallery_command(i,31+s*5+v))),
  text:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i)))}));}'''
 
+def check_glyph_pixels(page, paint, width, dpr):
+    # Read glyph interiors whose colors match the spatial field.
+    result = page.evaluate('''c => {
+        const canvas = document.querySelector('#preview');
+        const ctx = canvas.getContext('2d');
+        const scale = canvas.width / canvas.clientWidth;
+        const [x, y, , height] = c.rect;
+        const left = Math.floor(x * scale), top = Math.floor(y * scale);
+        const width = Math.ceil(40 * scale), rows = Math.ceil(height * scale);
+        const pixels = ctx.getImageData(left, top, width, rows).data;
+        const colors = [];
+        for (let py = 0; py < rows; py++) {
+            for (let px = 0; px < width; px++) {
+                const at = (py * width + px) * 4;
+                const fraction = ((left + px + .5) / scale - c.axis[0]) / (c.axis[2] - c.axis[0]);
+                const t = Math.max(0, Math.min(1, fraction));
+                const expected = [244 - 214 * t, 40 + 50 * t, 90 + 160 * t].map(Math.round);
+                if (expected.every((value, channel) => Math.abs(pixels[at + channel] - value) <= 2))
+                    colors.push(pixels[at]);
+            }
+        }
+        return {count: colors.length, range: Math.max(...colors) - Math.min(...colors)};
+    }''', paint)
+    assert result['count'] > 10 and result['range'] > 3, (width, dpr, result, paint)
+
+
+def check_heading(page, width, dpr):
+    page.wait_for_function('(' + PAINTS + ')().some(c=>c.type===2&&c.text==="Draft")')
+    commands = page.evaluate(PAINTS)
+    heading = [c for c in commands if c['kind'] == 1]
+    draft = next(c for c in commands if c['type'] == 2 and c['text'] == 'Draft')
+    assert heading and all(c['axis'] == heading[0]['axis'] for c in heading)
+    assert all(c['stops'] == [[0,244,40,90,255],[1,30,90,250,255]] for c in heading)
+    label = ''.join(c['text'] for c in heading)
+    if width == 390:
+        assert len(heading) == 2 and label.endswith('…') and label.startswith('WiiW'), heading
+    else:
+        assert len(heading) == 1 and label == 'WiiW: Build with CUI', heading
+    assert abs(heading[-1]['rect'][0] + heading[-1]['rect'][2] - heading[0]['axis'][2]) < .1
+    assert heading[0]['axis'][2] < draft['rect'][0]
+    check_glyph_pixels(page, heading[0], width, dpr)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory',type=Path,default=Path('build/web'))
@@ -41,26 +84,24 @@ def main():
                     assert paints and all(c['type']==2 for c in paints)
                     assert all(c['stops']==[[0,244,40,90,255],[1,30,90,250,255]] for c in paints)
                     assert all(c['axis'][2]>c['axis'][0] for c in paints)
-                    # Read actual rendered interiors of the first glyph, not the
-                    # background or a separately generated color preview.
-                    result=page.evaluate('''c=>{const cv=document.querySelector('#preview'),ctx=cv.getContext('2d'),
-                     scale=cv.width/cv.clientWidth,[x,y,w,h]=c.rect;
-                     const left=Math.floor(x*scale),top=Math.floor(y*scale),iw=Math.ceil(40*scale),ih=Math.ceil(h*scale);
-                     const pixels=ctx.getImageData(left,top,iw,ih).data;
-                     const colors=[];for(let py=0;py<ih;py++)for(let px=0;px<iw;px++){
-                      const at=(py*iw+px)*4,t=Math.max(0,Math.min(1,((left+px+.5)/scale-c.axis[0])/(c.axis[2]-c.axis[0])));
-                      const expected=[244-214*t,40+50*t,90+160*t].map(Math.round);
-                      // Only fully covered glyph interiors match the spatial
-                      // field in all channels; antialias/background edges do not.
-                      if(expected.every((v,k)=>Math.abs(pixels[at+k]-v)<=2))colors.push(pixels[at]);
-                     }
-                     return {count:colors.length,range:Math.max(...colors)-Math.min(...colors)};
-                    }''',paints[0])
-                    assert result['count']>10 and result['range']>3,(width,dpr,result,paints)
+                    check_glyph_pixels(page, paints[0], width, dpr)
                     assert 'cui_text_paragraph_painted' in page.locator('#snippet').inner_text()
                     page.evaluate('''()=>{window.copiedCode=null;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedCode=text;}}});}''')
                     page.locator('#copy-snippet').click()
                     page.wait_for_function('window.copiedCode?.includes("cui_text_gradient_stop")')
+                    page.locator('#text-paint').select_option('2')
+                    check_heading(page, width, dpr)
+                    assert 'cui_text_ellipsis_painted' in page.locator('#snippet').inner_text()
+                    page.locator('#copy-snippet').click()
+                    page.wait_for_function('window.copiedCode?.includes("cui_text_ellipsis_painted")')
+                    if width == 1280 and dpr == 2:
+                        for target in (390, 1280):
+                            page.set_viewport_size({'width': target, 'height': 900})
+                            page.wait_for_function(
+                                'expected=>(' + PAINTS +
+                                ')().some(c=>c.kind===1&&c.text==="…")===expected',
+                                arg=target == 390)
+                            check_heading(page, target, dpr)
                     page.locator('#text-paint').select_option('0')
                     page.wait_for_function('!('+PAINTS+')().some(c=>c.kind===1)')
                     assert page.evaluate('cuiGallery.exports.gallery_error()')==0

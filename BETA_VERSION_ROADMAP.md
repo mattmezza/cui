@@ -356,6 +356,11 @@ Headless C verifies block and per-line anchoring at the resolved width,
 including clipped text. The software Draw V2 fixture checks both colors within
 one glyph and a return to solid ink. SDL exercises both draw-list versions.
 [Retained Label gradient](docs/LABEL.md#paint-a-retained-heading-with-a-gradient)
+Immediate C can paint an ellipsized heading with a gradient in the same frame
+that a sibling constrains its width. The prefix and ellipsis share one color
+field and keep the full semantic heading. The Theme gallery demonstrates both
+the wrapping paragraph and the constrained heading. GPU text gradients remain
+open. [Gradient heading](docs/TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label)
 Static retained Table cells and the built-in caption use the surrounding
 typography. A named Table size still selects the cell font size. Headless
 C verifies row growth, scoped faces and reset without changing column

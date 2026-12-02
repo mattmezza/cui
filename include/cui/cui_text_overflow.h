@@ -18,6 +18,11 @@ typedef struct {
  * contextual shaping across the ellipsis boundary is promised. Height is natural.
  * Use fixed-width siblings for trailing controls in a constrained row. */
 bool cui_text_ellipsis(cui_context *, cui_id, cui_str, cui_text_ellipsis_options);
+/* Same layout, truncation and semantic name as cui_text_ellipsis. Paint replaces
+ * options.color. Both anchor modes use the displayed advance box (including the
+ * ellipsis), with normalized endpoints and copied stops. Inherits box opacity. */
+bool cui_text_ellipsis_painted(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                               cui_text_paint);
 #ifdef __cplusplus
 }
 #endif

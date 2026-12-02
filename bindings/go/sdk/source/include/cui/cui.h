@@ -811,9 +811,12 @@ bool cui_set_prepaint_parts(cui_context *, cui_prepaint_options, const void *tai
 bool cui_set_hover_hitbox(cui_context *, bool enabled);
 /* Global-coordinate paint. Local stream clips to visible_bounds; deferred stream
  * clips to viewport, uses the requested layer and is denied outside modal scope.
- * No caller clip commands. TEXT data is copied; bitmap/mesh storage is borrowed
- * through renderer completion. A false callback/invalid emit rolls back its output;
- * capacity failure empties the final draw list. Writer is callback-local only. */
+ * No caller clip commands. TEXT data and linear gradient stops are copied into
+ * frame storage. Supply a resolved global logical axis. CUI multiplies the stop
+ * alpha by inherited opacity. Linear paint and text color spans cannot be combined.
+ * Bitmap/mesh storage is borrowed through rendering. A false callback or invalid
+ * emit rolls back its output. Capacity failure empties the final
+ * draw list. Writer is callback-local only. */
 bool cui_prepaint_emit(cui_prepaint_writer *, const cui_draw_command *, bool deferred);
 cui_size cui_prepaint_measure(cui_prepaint_writer *, cui_str, float, cui_text_style);
 void cui_prepaint_request_frame(cui_prepaint_writer *);

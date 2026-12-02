@@ -67,6 +67,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_surface.h"
 #include "cui/cui_table.h"
 #include "cui/cui_tabs_events.h"
+#include "cui/cui_text_overflow.h"
 #include "cui/cui_text_view.h"
 #include "cui/cui_textarea.h"
 #include "cui/cui_time_field_v1.h"
@@ -243,9 +244,9 @@ static uint32_t typography_family;
 static float typography_size = 24;
 static int typography_weight;
 static bool typography_italic;
-static bool typography_gradient;
-void gallery_typography_options(uint32_t family, float size, int weight, int italic, int gradient) {
-    typography_gradient = gradient != 0;
+static int typography_paint_mode;
+void gallery_typography_options(uint32_t family, float size, int weight, int italic, int paint_mode) {
+    typography_paint_mode = paint_mode >= 0 && paint_mode <= 2 ? paint_mode : 0;
     typography_family = family;
     typography_size = isfinite(size) && size >= 8 && size <= 128 ? size : 24;
     typography_weight =
@@ -7472,21 +7473,37 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_label(ui, &t, cui_string("Typography: host-mapped family, size, weight and italic"));
         cui_begin_box(
             ui, cui_id_from(ui, "typography-sample"),
-            (cui_box){.width = width - 48, .height = typography_size * 1.5f, .clip = true});
+            (cui_box){.width = width - 48,
+                      .height = typography_size * 1.5f,
+                      .row = typography_paint_mode == 2,
+                      .gap = 10,
+                      .clip = true});
         const cui_text_style typography_style = {.family = typography_family,
                                                  .weight = (cui_text_weight)typography_weight,
                                                  .italic = typography_italic};
-        if (typography_gradient) {
+        if (typography_paint_mode != 0) {
             const cui_text_gradient_stop stops[] = {{0, {244, 40, 90, 255}},
                                                     {1, {30, 90, 250, 255}}};
-            cui_text_paragraph_painted(ui, cui_string("WiiW: Build with CUI"), typography_size,
-                                       typography_size * 1.25f, typography_style, true,
-                                       CUI_TEXT_ALIGN_LEFT,
-                                       (cui_text_paint){.kind = CUI_TEXT_PAINT_LINEAR,
-                                                        .x1 = 1,
-                                                        .anchor = CUI_TEXT_ANCHOR_BLOCK,
-                                                        .stops = stops,
-                                                        .stop_count = 2});
+            const cui_text_paint paint = {.kind = CUI_TEXT_PAINT_LINEAR,
+                                          .x1 = 1,
+                                          .stops = stops,
+                                          .stop_count = 2};
+            const cui_str title = cui_string("WiiW: Build with CUI");
+            if (typography_paint_mode == 2) {
+                const cui_text_ellipsis_options label = {
+                    .width = -1, .font_size = typography_size, .text_style = typography_style};
+                cui_text_ellipsis_painted(ui, cui_id_from(ui, "gradient-heading"), title,
+                                          label, paint);
+                cui_begin_box(ui, cui_id_from(ui, "heading-status"),
+                              (cui_box){.width = 64, .height = typography_size * 1.25f,
+                                        .fixed_width = true, .align_x = CUI_ALIGN_CENTER,
+                                        .align_y = CUI_ALIGN_CENTER});
+                cui_label(ui, &t, cui_string("Draft"));
+                cui_end_box(ui);
+            } else {
+                cui_text_paragraph_painted(ui, title, typography_size, typography_size * 1.25f,
+                                            typography_style, true, CUI_TEXT_ALIGN_LEFT, paint);
+            }
         } else {
             cui_set_text_defaults_v2(
                 ui, (cui_text_defaults_v2){

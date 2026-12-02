@@ -245,8 +245,80 @@ static void test_shared_prepaint(void) {
     cui_destroy(ui);
 }
 
+static bool paint_gradient(const cui_prepaint_info *info, const void *copied,
+                           cui_prepaint_writer *writer) {
+    const int mode = *(const int *)copied;
+    cui_text_gradient_stop stops[] = {{0, {240, 0, 0, 150}}, {1, {0, 0, 240, 200}}};
+    char text[114];
+    memset(text, 'M', sizeof text);
+    cui_draw_command command = {.type = CUI_DRAW_TEXT,
+                                .bounds = info->bounds,
+                                .font_size = 18,
+                                .color = {255, 255, 255, 255},
+                                .text = {text, mode == 4 ? sizeof text : 3},
+                                .text_paint = {.kind = CUI_TEXT_PAINT_LINEAR,
+                                               .x0 = info->bounds.x,
+                                               .x1 = info->bounds.x + info->bounds.w,
+                                               .stops = stops,
+                                               .stop_count = 2}};
+    if (mode == 4) {
+        /* Text fits in frame_bytes, but the following aligned stop copy does not. */
+        assert(!cui_prepaint_emit(writer, &command, false));
+        return true;
+    }
+    assert(cui_prepaint_emit(writer, &command, false));
+    stops[0].color.r = 17;
+    memset(text, 'x', sizeof text);
+    if (mode == 1)
+        stops[1].position = NAN;
+    else if (mode == 2)
+        command.type = CUI_DRAW_RECT;
+    else if (mode == 3) {
+        command.text_source = (cui_text_line_source){.paragraph = command.text, .byte_end = 3};
+        const cui_text_color_span span = {
+            .byte_start = 0, .byte_end = 1, .color = {20, 30, 40, 255}};
+        command.text_colors = &span;
+        command.text_color_count = 1;
+        assert(!cui_prepaint_emit(writer, &command, false));
+        return true;
+    }
+    if (mode)
+        assert(!cui_prepaint_emit(writer, &command, false));
+    return true;
+}
+
+static void test_prepaint_gradient(void) {
+    cui_context *ui = create(32, 128);
+    for (int mode = 0; mode <= 4; ++mode) {
+        assert(cui_begin_frame(ui, 100, 100, 0));
+        cui_begin_box(ui, 1,
+                      (cui_box){.width = 60, .height = 24, .custom_opacity = true, .opacity = .5f});
+        assert(cui_set_prepaint(ui, (cui_prepaint_options){.callback = paint_gradient,
+                                                           .payload = &mode,
+                                                           .payload_bytes = sizeof mode,
+                                                           .command_budget = 4}));
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        if (!mode) {
+            assert(cui_last_error(ui) == CUI_OK && draw.count == 3);
+            const cui_draw_command *text = &draw.commands[1];
+            assert(text->type == CUI_DRAW_TEXT && !memcmp(text->text.data, "MMM", 3));
+            assert(text->text_paint.x1 == 60 && text->text_paint.stops[0].color.r == 240);
+            assert(text->text_paint.stops[0].color.a == 75 &&
+                   text->text_paint.stops[1].color.a == 100);
+            balanced(draw);
+        } else {
+            assert(draw.count == 0);
+            assert(cui_last_error(ui) == (mode == 4 ? CUI_ERROR_CAPACITY : CUI_ERROR_LAYOUT));
+        }
+        cui_clear_error(ui);
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
     test_shared_prepaint();
+    test_prepaint_gradient();
     cui_context *ui = create(128, 4096);
     cui_prepaint_info info = {0};
     unsigned calls = 0;

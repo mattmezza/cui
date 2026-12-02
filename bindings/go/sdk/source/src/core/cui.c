@@ -4656,8 +4656,10 @@ static bool cui_core_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_c
     if (ui->prepaint_failed)
         return false;
     cui_draw_command c = command ? *command : (cui_draw_command){.type = (cui_draw_type)-1};
-    if (!command || c.text_paint.kind != CUI_TEXT_PAINT_SOLID || c.text_paint.stop_count ||
-        !cui_core_prepaint_command(&c) ||
+    if (!command ||
+        (c.text_paint.kind == CUI_TEXT_PAINT_LINEAR &&
+         (c.type != CUI_DRAW_TEXT || c.text_color_count)) ||
+        !cui_text_paint_valid(c.text_paint, true) || !cui_core_prepaint_command(&c) ||
         (c.type == CUI_DRAW_TEXT && !cui_core_tracking_supported(ui, c.text_style)) ||
         (deferred && !p->info.modal_allowed)) {
         cui_core_fail(ui, CUI_ERROR_LAYOUT);
@@ -4689,6 +4691,15 @@ static bool cui_core_prepaint_emit(cui_prepaint_writer *writer, const cui_draw_c
             c.text = cui_core_copy_string(ui, c.text);
             if (ui->prepaint_failed)
                 return false;
+        }
+        if (c.text_paint.kind == CUI_TEXT_PAINT_LINEAR) {
+            cui_text_gradient_stop *stops = cui_core_frame_copy(
+                ui, c.text_paint.stops, c.text_paint.stop_count * sizeof(*stops));
+            if (!stops)
+                return false;
+            for (size_t i = 0; i < c.text_paint.stop_count; ++i)
+                stops[i].color.a = (uint8_t)(stops[i].color.a * p->info.opacity);
+            c.text_paint.stops = stops;
         }
     }
     ui->prepaint_commands[p->offset + p->count] = c;
@@ -5308,10 +5319,7 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
                             anchor = (cui_rect){box.boundingBox.x, box.boundingBox.y,
                                                 box.boundingBox.width, box.boundingBox.height};
                     }
-                    d.text_paint.x0 = anchor.x + record->paint.x0 * anchor.w;
-                    d.text_paint.y0 = anchor.y + record->paint.y0 * anchor.h;
-                    d.text_paint.x1 = anchor.x + record->paint.x1 * anchor.w;
-                    d.text_paint.y1 = anchor.y + record->paint.y1 * anchor.h;
+                    d.text_paint = cui_text_paint_resolve_axis(d.text_paint, anchor);
                 }
                 d.text_source = record->source;
                 d.text_colors = record->colors;

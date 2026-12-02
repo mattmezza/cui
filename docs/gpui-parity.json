@@ -11214,6 +11214,18 @@
           "scope": "C and retained C preserve the original four weight IDs and accept five additional named weights. Native measurement, metrics and glyph raster tests compare requested weights with the registered face. WASM measures and paints using the corresponding CSS weight."
         },
         {
+          "name": "responsive ellipsized heading with linear glyph paint",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_prepaint.c",
+            "tests/unit/test_component_usability.c",
+            "tests/distribution/text_overflow.c",
+            "tests/web/test_gradient_gallery.py",
+            "docs/TEXT_GRADIENT.md"
+          ],
+          "scope": "CUI extension. Immediate C fits the heading beside a sibling in the current frame and maintains the accessible name. The visible prefix and ellipsis share copied paint stops and one axis. Headless Chromium verifies actual gradient pixels, truncation and restoration in Theme at desktop and mobile widths. GPU text gradients stay unsupported."
+        },
+        {
           "name": "per-component overrides/density",
           "status": "tested",
           "evidence": [

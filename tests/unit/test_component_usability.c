@@ -4,12 +4,24 @@
 #include <assert.h>
 #include <math.h>
 #include <string.h>
-static void mail_row(cui_context *ui, float width, cui_str label) {
+static void mail_row(cui_context *ui, float width, cui_str label, bool painted) {
     assert(cui_begin_frame(ui, width, 120, .016f));
-    cui_begin_box(ui, 1, (cui_box){.width = width, .fixed_width = true, .row = true});
-    assert(cui_text_ellipsis(
-        ui, 2, label,
-        (cui_text_ellipsis_options){.width = -1, .font_size = 16, .color = {0, 0, 0, 255}}));
+    cui_begin_box(ui, 1,
+                  (cui_box){.width = width,
+                            .fixed_width = true,
+                            .row = true,
+                            .custom_opacity = painted,
+                            .opacity = .5f});
+    const cui_text_ellipsis_options options = {
+        .width = -1, .font_size = 16, .color = {0, 0, 0, 255}};
+    if (painted) {
+        cui_text_gradient_stop stops[] = {{0, {245, 30, 0, 255}}, {1, {0, 30, 245, 255}}};
+        const cui_text_paint paint = {
+            .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2};
+        assert(cui_text_ellipsis_painted(ui, 2, label, options, paint));
+        stops[0].color = (cui_color){0};
+    } else
+        assert(cui_text_ellipsis(ui, 2, label, options));
     cui_begin_box(ui, 3, (cui_box){.width = 24, .height = 24, .fixed_width = true});
     cui_text(ui, cui_string("*"), 16, (cui_color){0, 0, 0, 255});
     cui_end_box(ui);
@@ -23,11 +35,23 @@ static void mail_row(cui_context *ui, float width, cui_str label) {
     assert(count == 1 && sem[0].name.length == label.length);
     assert(!memcmp(sem[0].name.data, label.data, label.length));
     bool ellipsis = false;
+    float painted_right = 0, gradient_end = 0;
     for (size_t i = 0; i < draw.count; ++i) {
         const cui_draw_command *d = &draw.commands[i];
         if (d->type != CUI_DRAW_TEXT || (d->text.length == 1 && d->text.data[0] == '*'))
             continue;
         assert(d->bounds.x + d->bounds.w <= cui_bounds(ui, 2).w + .01f);
+        assert(d->text_paint.kind == (painted ? CUI_TEXT_PAINT_LINEAR : CUI_TEXT_PAINT_SOLID));
+        if (painted) {
+            cui_text_paint paint = d->text_paint;
+            assert(paint.x0 == cui_bounds(ui, 2).x && paint.x1 > paint.x0 &&
+                   (!gradient_end || fabsf(gradient_end - paint.x1) < .01f));
+            assert(paint.stop_count == 2 && paint.stops[0].color.r == 245 &&
+                   paint.stops[1].color.b == 245 && paint.stops[0].color.a == 127 &&
+                   paint.stops[1].color.a == 127);
+            gradient_end = paint.x1;
+            painted_right = d->bounds.x + d->bounds.w;
+        }
         if (d->text.length == 3 && !memcmp(d->text.data, "…", 3))
             ellipsis = true;
         else {
@@ -35,6 +59,7 @@ static void mail_row(cui_context *ui, float width, cui_str label) {
             assert(cui_grapheme_boundary(label, d->text.length));
         }
     }
+    assert(fabsf(gradient_end - painted_right) < .01f);
     assert(ellipsis == (cui_measure_text(ui, label, 16).width > width - 24 &&
                         cui_measure_text(ui, cui_string("…"), 16).width <= width - 24));
 }
@@ -165,11 +190,15 @@ int main(void) {
     button_three_lines(ui);
     cui_str label =
         cui_string("e\xcc\x81👩‍👩‍👧‍👧 mail subject with a very long title");
-    mail_row(ui, 170, label);
-    mail_row(ui, 95, label); /* Resizing must apply immediately, without previous bounds. */
-    mail_row(ui, 900, label);
-    mail_row(ui, 30, label);
-    mail_row(ui, 24, label);
+    mail_row(ui, 170, label, false);
+    mail_row(ui, 95, label, false); /* Resizing must apply immediately, without previous bounds. */
+    mail_row(ui, 900, label, false);
+    mail_row(ui, 30, label, false);
+    mail_row(ui, 24, label, false);
+    mail_row(ui, 900, label, true);
+    mail_row(ui, 95, label, true);
+    mail_row(ui, 58, label, true);
+    mail_row(ui, 24, label, true);
     assert(cui_begin_frame(ui, 100, 100, .016f));
     assert(!cui_text_ellipsis(ui, 2, cui_string("two\nlines"),
                               (cui_text_ellipsis_options){.width = 50, .font_size = 16}));

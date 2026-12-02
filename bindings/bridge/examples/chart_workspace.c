@@ -222,7 +222,17 @@ int main(int argc, char **argv) {
     require(cui_bridge_chart_capture_activation_v1(app, sales, 1));
     require(cui_bridge_chart_set_datum_navigation_v1(app, sales, 1));
     (void)child(app, root, CUI_BRIDGE_LABEL, "pipeline-label", "Delivery pipeline");
-    cui_bridge_node pipeline = child(app, root, CUI_BRIDGE_CHART, "pipeline", NULL);
+    cui_bridge_node pipeline_pane = child(app, root, CUI_BRIDGE_COLUMN, "pipeline-pane", NULL);
+    require(cui_bridge_set_visual_size(app, pipeline_pane, -1, 0));
+    const cui_bridge_text_defaults_v2 pipeline_type = {
+        .struct_size = sizeof pipeline_type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 13,
+        .line_height = 19,
+    };
+    require(cui_bridge_set_text_defaults_v2(app, pipeline_pane, &pipeline_type));
+    cui_bridge_node pipeline = child(app, pipeline_pane, CUI_BRIDGE_CHART, "pipeline", NULL);
     require(cui_bridge_set_visual_size(app, pipeline, -1, 170));
     set_pipeline(app, pipeline);
     require(cui_bridge_chart_capture_activation_v1(app, pipeline, 1));

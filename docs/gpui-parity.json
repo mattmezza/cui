@@ -12214,6 +12214,18 @@
           "scope": "CUI extension. A definite retained pane or supported Row share fits Chart on the current frame up to 512 logical pixels. Reuses the pixel allocation through shrink and growth within capacity, preserves last-painted pointer geometry and retires interaction on omission. A sufficiently narrow Sankey drops labels or the graph. Native headless checks cover the retained C path; the WASM gallery remains on the immediate C path."
         },
         {
+          "name": "scoped typography and measured margins for Sankey labels",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_chart.c",
+            "tests/unit/test_bridge_chart_model.c",
+            "tests/web/test_chart_appearance_gallery.py",
+            "bindings/bridge/examples/chart_workspace.c",
+            "docs/CHART.md"
+          ],
+          "scope": "Built-in Sankey labels and values inherit box typography in immediate and retained C. Measured margins grow in both axes at the chart's raster scale. Explicit built-in sizes, margins and custom label callbacks keep their existing roles. Headless checks cover native raster alignment, ellipsis, touch against the displayed geometry and gallery resizing."
+        },
+        {
           "name": "complete source chart layout, motion, tooltip and accessibility parity",
           "status": "not_started",
           "evidence": []

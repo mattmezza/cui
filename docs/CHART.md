@@ -251,8 +251,31 @@ A measured outside value-axis gutter uses at most half the raster width.
 Measured Horizontal Bar side gutters can use up to three quarters combined.
 Explicit gutters keep their configured sizes. Captions that exceed the
 chart bounds are omitted. Vertical plot margins retain the existing chart
-layout. Use the gallery's **Larger axis labels** checkbox to see scoped type
+layout. Use the gallery's **Larger labels** checkbox to see scoped type
 on a scaled bitmap.
+
+### Size Sankey labels and their margins together
+
+Enable `sankey_show_labels` or `sankey_show_values` and set text defaults
+around the chart, as in the example above. Built-in labels use the scope's
+font and line height. Automatic margins reserve room to the left of input
+nodes, to the right of output nodes and above intermediate nodes. Scaled
+bitmaps convert logical label sizes and spacing to raster pixels. Long lines
+can end in an ellipsis. The label block is omitted when its margin cannot
+hold it vertically.
+
+Set `sankey_font_size` for explicit built-in label metrics. The
+`sankey_labels` and paired custom content callbacks continue to supply
+their own metrics. For fixed graph geometry, set `custom_sankey_margins` and
+provide margins in raster pixels. Call `cui_chart_measure_sankey_margins`
+under the label's scope and use the result in the options when using raw
+rendering and hit testing.
+
+The C dashboard uses a 13-pixel font and a 19-pixel line height on its
+retained Sankey pane and keeps pointer activation on the displayed graph
+during resize. In the WASM gallery, choose **Sankey**, enable **Labels**,
+then toggle **Larger labels** to see the margin change.
+[Runnable dashboard](../bindings/bridge/examples/chart_workspace.c)
 
 ## Compose an interactive series legend
 

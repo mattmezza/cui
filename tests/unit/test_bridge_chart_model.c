@@ -981,6 +981,40 @@ static void test_chart_fits_responsive_pane(void) {
     step(app);
     expect_bitmap(owned, 180, 144);
     assert(owned->activation_margins.left > 0 && has_text("January"));
+
+    /* The left input node moves when the new type needs more room. A tap
+     * queued before the scope changes still selects the displayed node. */
+    app->width = 500;
+    step(app);
+    const cui_chart_options prior_geometry = {.kind = CUI_CHART_SANKEY,
+                                              .width = owned->activation_width,
+                                              .height = owned->activation_height,
+                                              .data = owned->data,
+                                              .count = owned->count,
+                                              .links = owned->links,
+                                              .link_count = owned->link_count,
+                                              .sankey_margins = owned->activation_margins};
+    cui_chart_sankey_node nodes[3];
+    assert(cui_chart_sankey_layout(&prior_geometry, nodes, 3) == CUI_PLOT_OK);
+    const float tap_x = (nodes[0].x0 + nodes[0].x1) / 2;
+    const float tap_y = (nodes[0].y0 + nodes[0].y1) / 2;
+    const cui_bridge_text_defaults_v2 larger = {
+        .struct_size = sizeof larger,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 22,
+        .line_height = 30,
+    };
+    tap(app, chart, CUI_POINTER_TOUCH, 42, tap_x, tap_y);
+    assert(cui_bridge_set_text_defaults_v2(app, report, &larger) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "January", 6, CUI_BRIDGE_CHART_SANKEY_V1, 0,
+                 CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    assert(owned->activation_margins.left > tap_x &&
+           owned->activation_margins.top > prior_geometry.sankey_margins.top);
+    tap(app, chart, CUI_POINTER_TOUCH, 43, tap_x, tap_y);
+    step(app);
+    expect_no_datum(app);
     cui_bridge_destroy(app);
 }
 

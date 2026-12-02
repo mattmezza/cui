@@ -826,6 +826,97 @@ static void test_scoped_chart_axes(void) {
     }
     cui_destroy(ui);
 }
+
+static void test_scoped_sankey_labels(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_chart_caption});
+    assert(ui);
+    static unsigned char pixels[640 * 300 * 4], expected_pixels[sizeof pixels];
+    cui_chart_state chart = {.pixels = pixels, .byte_capacity = sizeof pixels};
+    cui_chart_state expected = {.pixels = expected_pixels, .byte_capacity = sizeof expected_pixels};
+    const cui_chart_datum data[] = {{.label = {"Upstream source", 15}, .value = 24},
+                                    {.label = {"Stage", 5}, .value = 24},
+                                    {.label = {"Downstream target", 17}, .value = 24}};
+    const cui_chart_link links[] = {{0, 1, 24, {0}}, {1, 2, 24, {0}}};
+    cui_chart_options options = {.kind = CUI_CHART_SANKEY,
+                                 .data = data,
+                                 .count = 3,
+                                 .links = links,
+                                 .link_count = 2,
+                                 .width = 640,
+                                 .height = 300,
+                                 .logical_width = 320,
+                                 .logical_height = 150,
+                                 .data_revision = 1,
+                                 .disable_appear = true,
+                                 .noninteractive = true,
+                                 .sankey_show_labels = true,
+                                 .sankey_show_values = true,
+                                 .foreground = {37, 67, 97, 255}};
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+        .font_size = 14,
+        .line_height = 26,
+    };
+    cui_chart_sankey_margins unscoped, scoped;
+    assert(cui_begin_frame(ui, 320, 150, .016f));
+    assert(cui_chart_measure_sankey_margins(ui, &options, &unscoped) == CUI_PLOT_OK);
+    cui_begin_box(ui, 40, (cui_box){0});
+    assert(cui_set_text_defaults_v2(ui, type));
+    assert(cui_chart_measure_sankey_margins(ui, &options, &scoped) == CUI_PLOT_OK);
+    assert(scoped.left == 128 && scoped.right == 128 && scoped.bottom == 4);
+    assert(scoped.left > unscoped.left && scoped.right > unscoped.right && scoped.top == 108);
+    cui_chart_options explicit_layout = options;
+    explicit_layout.sankey_margins = scoped;
+    assert(cui_chart_render(&expected, &explicit_layout) == CUI_PLOT_OK);
+    assert(cui_chart_render_animated(ui, &chart, &options) == CUI_PLOT_OK);
+    assert(cui_chart(ui, 41, &chart, &options, cui_string("Flow")));
+    cui_end_box(ui);
+    const cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && !memcmp(pixels, expected_pixels, sizeof pixels));
+    cui_chart_sankey_node nodes[3];
+    assert(cui_chart_sankey_layout(&explicit_layout, nodes, 3) == CUI_PLOT_OK);
+    unsigned ellipses = 0, process = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT)
+            continue;
+        assert(cmd->font_size == 14 && cmd->text_style.family == 7 &&
+               cmd->text_style.weight == CUI_TEXT_WEIGHT_BOLD && cmd->color.r == 37);
+        const cui_rect box = cmd->bounds;
+        assert(box.x >= chart.bounds.x && box.x + box.w <= chart.bounds.x + chart.bounds.w &&
+               box.y >= chart.bounds.y && box.y + box.h <= chart.bounds.y + chart.bounds.h);
+        if (cmd->text.length == 5 && !memcmp(cmd->text.data, "Stage", 5)) {
+            assert(box.y + box.h <= chart.bounds.y + nodes[1].y0 * .5f - 2);
+            ++process;
+        }
+        if (cmd->text.length == 3 && !memcmp(cmd->text.data, "…", 3))
+            ++ellipses;
+    }
+    assert(ellipses == 2 && process == 1);
+
+    /* An explicit font size retains the caller's label metrics in a scope. */
+    options.sankey_font_size = 10;
+    assert(cui_begin_frame(ui, 320, 150, .016f));
+    cui_begin_box(ui, 40, (cui_box){0});
+    assert(cui_set_text_defaults_v2(ui, type));
+    assert(cui_chart_measure_sankey_margins(ui, &options, &scoped) == CUI_PLOT_OK);
+    assert(scoped.left == unscoped.left && scoped.top == unscoped.top);
+    assert(cui_chart(ui, 41, &chart, &options, cui_string("Flow")));
+    cui_end_box(ui);
+    cui_draw_list legacy = cui_end_frame(ui);
+    unsigned labels = 0;
+    for (size_t i = 0; i < legacy.count; ++i) {
+        const cui_draw_command *cmd = &legacy.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT) {
+            assert(cmd->font_size == 10 && cmd->text_style.family == 0);
+            ++labels;
+        }
+    }
+    assert(labels >= 6 && cui_last_error(ui) == CUI_OK);
+    cui_destroy(ui);
+}
 #endif
 
 int main(void) {
@@ -833,6 +924,7 @@ int main(void) {
 #ifndef CUI_CHART_BASE_ONLY
     test_appearance_hover_gate();
     test_scoped_chart_axes();
+    test_scoped_sankey_labels();
 #endif
     test_reusable_chart_hover();
     test_visible_series_projection();

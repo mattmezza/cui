@@ -196,7 +196,7 @@ def verify_axis_typography(browser, url):
         page.goto(url + '/#Chart')
         page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
         wait_for_chart_change(page, page.get_by_role('checkbox', name='Value axis').check)
-        page.get_by_role('checkbox', name='Larger axis labels').check()
+        page.get_by_role('checkbox', name='Larger labels').check()
         page.wait_for_function('(' + COMMANDS + ')().some(c=>c.text==="Jan"&&c.size===14&&c.mono)')
 
         def captions():
@@ -223,6 +223,45 @@ def verify_axis_typography(browser, url):
         page.set_viewport_size({'width': 390, 'height': 900})
         page.wait_for_function('(' + COMMANDS + ')().some(c=>c.type===5&&c.rect[2]<350)')
         assert {'Jan', 'Jun'}.issubset(captions())
+    finally:
+        page.close()
+
+
+def verify_sankey_typography(browser, url):
+    page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
+    try:
+        page.goto(url + '/#Chart')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
+        wait_for_chart_change(page, lambda: page.locator('#chart-kind').select_option('6'))
+        wait_for_chart_change(page, page.get_by_role('checkbox', name='Labels', exact=True).check)
+        names = {'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'}
+
+        def captions(size):
+            commands = page.evaluate(COMMANDS)
+            x, y, w, h = next(c['rect'] for c in commands if c['type'] == 5)
+            labels = {c['text']: c for c in commands if c['type'] == 2 and c['text'] in names}
+            assert labels.keys() == names, labels
+            for caption in labels.values():
+                assert caption['size'] == size and caption['mono'] == (size == 14), caption
+                if size == 14:
+                    cx, cy, cw, ch = caption['rect']
+                    assert x - .1 <= cx and cx + cw <= x + w + .1, caption
+                    assert y - .1 <= cy and cy + ch <= y + h + .1, caption
+
+        def set_larger(enabled):
+            before = page.evaluate('cuiGallery.exports.gallery_chart_stats(3)')
+            page.get_by_role('checkbox', name='Larger labels').set_checked(enabled)
+            page.wait_for_function('before=>cuiGallery.exports.gallery_chart_stats(3)>before',
+                                   arg=before)
+
+        captions(10)
+        set_larger(True)
+        captions(14)
+        page.set_viewport_size({'width': 390, 'height': 900})
+        page.wait_for_function('(' + COMMANDS + ')().some(c=>c.type===5&&c.rect[2]<350)')
+        captions(14)
+        set_larger(False)
+        captions(10)
     finally:
         page.close()
 
@@ -312,6 +351,7 @@ def main():
             verify_category_fit(browser, url)
             verify_value_axis_fit(browser, url)
             verify_axis_typography(browser, url)
+            verify_sankey_typography(browser, url)
             verify_series_legend(browser, url)
             audit=Audit(browser,url)
             for width in [1280,390]:

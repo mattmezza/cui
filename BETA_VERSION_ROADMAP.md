@@ -416,13 +416,19 @@ Automatic side gutters convert logical widths to raster pixels and keep
 room for data at narrow widths. Headless C verifies scaled captions,
 Horizontal Bar fitting, and retained activation against the previous gutter.
 Chromium verifies the larger labels through resize and at 2× density.
-Automatic vertical gutter growth, legends and other chart labels remain open.
+Automatic Cartesian vertical gutter growth, legends, Pie and Radar labels
+remain open.
 [Chart caption typography](docs/CHART.md#share-typography-with-chart-captions)
 Retained Chart follows the current pane width up to 512 pixels, with optional
 axis fitting and a reused raster allocation. Headless C covers first-frame
 resize, the last presented hit geometry, collapse, touch and narrow Sankey
 fallback. The C dashboard uses fill width for both charts.
 [Responsive charts](docs/CHART.md#fit-a-retained-chart-to-its-pane)
+Sankey inherits typography for built-in labels and values. Automatic margins
+scale with the raster and leave room for intermediate labels above the graph.
+Headless C verifies ellipsis, raw raster equivalence and touch activation across
+a change in margins. The gallery offers larger Sankey labels during resize.
+[Sankey label typography](docs/CHART.md#size-sankey-labels-and-their-margins-together)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

@@ -241,12 +241,12 @@ the retained root's size, and components control their own slot roots.
 ### Fill the remaining width beside a fixed pane
 
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
-widths before submitting its children. Growing Rows, Columns, TextViews,
-Settings and Charts share the remaining width equally. Fixed-width Rows, Columns and
-Labels contribute their declared widths. A plain Label without letter spacing
-contributes its natural width at the current typography. A fitting Row or
-Column can combine these children, including nested boxes with their own
-padding and typography.
+widths before submitting its children. Growing Rows, Columns, Labels,
+TextViews, Settings and Charts share the remaining width equally. Fixed-width
+Rows, Columns and Labels contribute their declared widths. A plain Label
+without letter spacing contributes its natural width at the current typography.
+A fitting Row or Column can combine these children, including nested boxes
+with their own padding and typography.
 
 ```c
 /* guide (TextView) and tips (Column) are direct children of guide_row. */
@@ -267,12 +267,29 @@ cui_bridge_set_visual_size(app, toolbar, 84, 40);
 cui_bridge_set_visual_size(app, published, -1, 180);
 ```
 
+For a wrapping summary beside a document, make the Label and TextView direct
+children of the same growing Row. Both use their new width on the frame that
+resizes the Row, and the row height accounts for the summary's new line count.
+
+```c
+cui_bridge_set_visual_size(app, overview, -1, 0);
+cui_bridge_set_gap(app, overview, 12);
+const cui_bridge_label_layout_v1 wrapping_summary = {
+    .struct_size = sizeof wrapping_summary,
+    .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+    .width = -1,
+};
+cui_bridge_label_configure_layout_v1(app, summary, &wrapping_summary);
+cui_bridge_set_visual_size(app, document, -1, 160);
+```
+
 The Row can get a definite width from the viewport, a fixed size or a
 definite parent column. A growing pane with zero allocated width is omitted
 for the frame and keeps its state. Use the responsive pane policy above for
 uneven weights, per-pane minima or stacking. Other content-sized components,
-Labels with custom flow or letter spacing, and rows that run out of room for
-intrinsic widths use ordinary layout and each component's measurement fallback.
+fitting Labels with custom flow or letter spacing, and rows that run out of
+room for intrinsic widths use ordinary layout and each component's measurement
+fallback.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. The

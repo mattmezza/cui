@@ -541,6 +541,85 @@ static void reading_reflows_beside_intrinsic_labels(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_growing_label(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 720,
+                                        .height = 440,
+                                        .max_nodes = 24};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Release overview");
+    const cui_bridge_node heading = add(app, row, CUI_BRIDGE_LABEL, "Summary");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Release notes");
+    const cui_bridge_node next = add(app, root, CUI_BRIDGE_BUTTON, "Continue");
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 52) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 18,
+        .line_height = 24,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, row, &typography) == CUI_BRIDGE_OK);
+    cui_bridge_label_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+        .alignment = CUI_BRIDGE_LABEL_ALIGN_CENTER_V1,
+        .width = -1,
+    };
+    assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, heading,
+                               "Review upcoming changes to account settings and workspace roles "
+                               "before publishing the release.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Release notes.** Check the updated publishing and account "
+                               "navigation in the next version of the workspace.") == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    const float wide_share = (options.width - 32 - 12) / 2;
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const cui_bridge_rect wide = bounds(app, heading);
+    assert(wide.width == wide_share && state->viewport.w == wide_share);
+    const float wide_notes_height = state->height;
+    const float wide_next_y = bounds(app, next).y;
+
+    const float narrow_width = 308;
+    const float narrow_share = (narrow_width - 32 - 12) / 2;
+    step_width(app, narrow_width);
+    const cui_bridge_rect narrow = bounds(app, heading), notes = bounds(app, document);
+    assert(narrow.width == narrow_share && narrow.height > wide.height);
+    assert(notes.x == narrow.x + narrow.width + 12 && notes.width == narrow_share);
+    assert(state->viewport.w == narrow_share && state->height > wide_notes_height);
+    assert(bounds(app, next).y > wide_next_y);
+
+    layout.flags = CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_CLIP_V1;
+    assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
+    step_width(app, narrow_width);
+    assert(bounds(app, heading).width == narrow_share && bounds(app, heading).height == 24);
+    assert(bounds(app, document).x == notes.x && state->viewport.w == narrow_share);
+    assert(bounds(app, next).y < wide_next_y);
+
+    step_width(app, 32 + 12);
+    cui_bridge_rect collapsed;
+    assert(cui_bridge_node_bounds(app, heading, &collapsed) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, document, &collapsed) == CUI_BRIDGE_INVALID_STATE);
+
+    layout.flags = 0;
+    assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, heading).width == wide.width && bounds(app, heading).height == wide.height);
+    assert(state->viewport.w == wide_share && state->height == wide_notes_height);
+    assert(bounds(app, next).y == wide_next_y);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void fixed_group_and_growing_height(void) {
     cui_bridge_status status;
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -1054,6 +1133,7 @@ int main(void) {
     reading_reflows_beside_fixed_pane(false, true);
     reading_reflows_beside_fixed_pane(true, true);
     reading_reflows_in_shared_row();
+    reading_reflows_beside_growing_label();
     reading_reflows_beside_intrinsic_labels(false);
     reading_reflows_beside_intrinsic_labels(true);
     fixed_group_and_growing_height();

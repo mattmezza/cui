@@ -22949,6 +22949,36 @@ static void bridge_render_hover(cui_bridge_app *app, uint32_t slot, cui_bridge_n
     }
 }
 
+static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *node,
+                                float assigned_width) {
+    const cui_bridge_label_layout_v1 *layout = node->label_layout;
+    const bool clip = layout && (layout->flags & CUI_BRIDGE_LABEL_CLIP_V1);
+    const cui_str text = cui_string(node->text);
+    const float requested_width = layout ? layout->width : 0;
+    const float width = assigned_width > 0 ? assigned_width : requested_width;
+    cui_begin_box(app->ui, node->id, (cui_box){.width = width, .clip = clip});
+    if (layout || node->label_gradient) {
+        const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
+        const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
+        const bool wrap = !layout || !(layout->flags & CUI_BRIDGE_LABEL_NO_WRAP_V1);
+        const cui_text_align align =
+            layout ? (cui_text_align)layout->alignment : CUI_TEXT_ALIGN_LEFT;
+        const bool exact_width = width > 0 || clip;
+        cui_text_gradient_stop stops[8];
+        cui_text_paint paint = {
+            .color = (type.fields & CUI_TEXT_DEFAULT_COLOR) ? type.color : app->theme.text,
+        };
+        if (node->label_gradient)
+            paint = bridge_text_gradient(node->label_gradient, stops);
+        if (!cui_core_text_paragraph_painted(app->ui, text, size, type.line_height, type.style,
+                                             wrap, align, paint, exact_width))
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    } else
+        cui_label(app->ui, &app->theme, text);
+    cui_end_box(app->ui);
+    bridge_apply_shadows(app, node);
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
     bool previous_disabled = node->disabled;
@@ -23114,31 +23144,6 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_ITEM) {
         /* Items are rendered by their owning composite. */
-    } else if (node->kind == CUI_BRIDGE_LABEL) {
-        const cui_bridge_label_layout_v1 *layout = node->label_layout;
-        const bool clip = layout && (layout->flags & CUI_BRIDGE_LABEL_CLIP_V1);
-        const cui_str text = cui_string(node->text);
-        cui_begin_box(app->ui, node->id,
-                      (cui_box){.width = layout ? layout->width : 0, .clip = clip});
-        if (layout || node->label_gradient) {
-            const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
-            const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
-            const bool wrap = !layout || !(layout->flags & CUI_BRIDGE_LABEL_NO_WRAP_V1);
-            const cui_text_align align =
-                layout ? (cui_text_align)layout->alignment : CUI_TEXT_ALIGN_LEFT;
-            const bool exact_width = layout && (layout->width > 0 || clip);
-            cui_text_gradient_stop stops[8];
-            cui_text_paint paint = {
-                .color = (type.fields & CUI_TEXT_DEFAULT_COLOR) ? type.color : app->theme.text,
-            };
-            if (node->label_gradient)
-                paint = bridge_text_gradient(node->label_gradient, stops);
-            if (!cui_core_text_paragraph_painted(app->ui, text, size, type.line_height, type.style,
-                                                 wrap, align, paint, exact_width))
-                app->frame_error = CUI_BRIDGE_CORE_ERROR;
-        } else
-            cui_label(app->ui, &app->theme, text);
-        cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_COLLAPSIBLE) {
         bridge_panel_binding binding = {app, slot};
         const cui_bridge_disclosure_config_v1 *config = node->disclosure_config;
@@ -23591,14 +23596,21 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     return isfinite(*width);
 }
 
+static float bridge_row_requested_width(const cui_bridge_node_record *child) {
+    if (child->kind == CUI_BRIDGE_LABEL)
+        return child->label_layout ? child->label_layout->width : 0;
+    return child->visual_width;
+}
+
 static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_record *row,
                                    float inner_width, float *width) {
     uint32_t growers = 0, children = 0;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
-        if (pane->visual_width == -1) {
+        if (bridge_row_requested_width(pane) == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
-                pane->kind != CUI_BRIDGE_SETTINGS && pane->kind != CUI_BRIDGE_CHART)
+                pane->kind != CUI_BRIDGE_SETTINGS && pane->kind != CUI_BRIDGE_CHART &&
+                pane->kind != CUI_BRIDGE_LABEL)
                 return false;
             growers++;
         }
@@ -23612,13 +23624,13 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     bool has_content_sized_sibling = false;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
-        if (pane->visual_width == -1)
+        if (bridge_row_requested_width(pane) == -1)
             continue;
         float taken;
         if (!bridge_measure_pane_width(app, pane, type, &taken))
             return false;
         remaining -= taken;
-        has_content_sized_sibling |= pane->visual_width == 0;
+        has_content_sized_sibling |= bridge_row_requested_width(pane) == 0;
     }
     /* Leave Clay free to shrink content-sized children when even their
      * preferred widths do not fit. */
@@ -23711,11 +23723,13 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         if (allocated) {
             if (widths[pane] > 0)
                 bridge_render_layout(app, child, widths[pane]);
-        } else if (!shared || app->nodes[child].visual_width != -1) {
+        } else if (!shared || bridge_row_requested_width(&app->nodes[child]) != -1) {
             bridge_render_node(app, child);
         } else if (share_width > 0) {
             if (bridge_layout_kind(app->nodes[child].kind)) {
                 bridge_render_layout(app, child, share_width);
+            } else if (app->nodes[child].kind == CUI_BRIDGE_LABEL) {
+                bridge_render_label(app, &app->nodes[child], share_width);
             } else {
                 /* Give the component a definite column for its normal
                  * measurement, input and drawing path. */
@@ -23734,6 +23748,10 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
 /* Keep legal structural recursion away from component-specific stack locals. */
 static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
+    if (node->kind == CUI_BRIDGE_LABEL) {
+        bridge_render_label(app, node, -1);
+        return;
+    }
     if (node->kind == CUI_BRIDGE_BADGE_CONFIGURED) {
         bool previous = app->render_disabled;
         app->render_disabled = previous || node->disabled;

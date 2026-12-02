@@ -128,6 +128,9 @@ scoped line height. Use `CUI_BRIDGE_LABEL_NO_WRAP_V1` to keep hard breaks
 while skipping automatic wrapping. With a growing or fixed width, set
 `CUI_BRIDGE_LABEL_CLIP_V1` to clip paint to the Label's bounds. You can
 combine the two flags for a fixed-width title that keeps its original lines.
+A direct growing Label in a definite retained Row can share width with a growing
+TextView or other supported panes. Each uses the new allocation on the current
+frame. [Shared row sizing](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
 Call on the owner thread between steps. Pass `NULL` to restore the default
 text layout. Labels remain passive. The high-level language builders expose

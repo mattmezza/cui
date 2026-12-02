@@ -384,9 +384,10 @@ pass the current width through to TextView or Textarea. Direct pane widths
 come from their responsive parent. Use `cui_bridge_set_container_layout_v1`
 for per-edge padding and physical alignment, including at the root. Pane
 breakpoints use the width inside the padding. A definite ordinary Row
-splits remaining width equally among growing Rows, Columns, TextViews and
-Settings in the current frame. It measures plain Labels and fitting Rows or
-Columns of Labels under the current typography. Other content-sized controls
+splits remaining width equally among growing Rows, Columns, Labels, TextViews,
+Settings and Charts in the current frame. For a growing Label, set width to
+`-1` in `cui_bridge_label_configure_layout_v1`. The Row measures plain Labels
+and fitting Rows or Columns of Labels under the current typography. Other content-sized controls
 can use a fixed-width wrapper or an explicit responsive pane policy.
 See `docs/RESPONSIVE_LAYOUT.md`.
 For a retained C icon rail, see `docs/SIDEBAR.md`. Create separate expanded and

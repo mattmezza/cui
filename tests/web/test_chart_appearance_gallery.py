@@ -285,6 +285,53 @@ def verify_banded_axis_typography(browser, url):
         page.close()
 
 
+def verify_bar_value_typography(browser, url):
+    page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
+    try:
+        page.goto(url + '/#Chart')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
+        wait_for_chart_change(page, lambda: page.locator('#chart-kind').select_option('2'))
+        page.get_by_role('checkbox', name='Larger labels').check()
+        page.get_by_role('checkbox', name='Bar values').check()
+        page.wait_for_function('(' + COMMANDS + ')().some(c=>c.text==="53"&&c.size===14&&c.mono)')
+
+        for width in (1280, 390):
+            page.set_viewport_size({'width': width, 'height': 900})
+            if width == 390:
+                page.wait_for_function('(' + COMMANDS + ')().some(c=>c.type===5&&c.rect[2]<350)')
+            commands = page.evaluate(COMMANDS)
+            x, y, w, h = next(c['rect'] for c in commands if c['type'] == 5)
+            values = [c for c in commands if c['type'] == 2 and c['text'].isdecimal() and
+                      c['size'] == 14 and c['mono']]
+            assert {c['text'] for c in values} == {'28', '36', '31', '46', '39', '53'}, values
+            peak = next(c['rect'] for c in values if c['text'] == '53')
+            center = peak[0] + peak[2] / 2
+            assert x <= peak[0] and peak[0] + peak[2] <= x + w and y <= peak[1], peak
+            assert peak[1] + peak[3] <= y + 20.1, peak
+            assert page.evaluate("""center => {
+                const e = cuiGallery.exports;
+                const image = Array.from({length: e.gallery_count()}, (_, i) => i)
+                    .find(i => e.gallery_command(i, 0) === 5 && e.gallery_bitmap(i, 1) > 0);
+                const x = e.gallery_command(image, 1), w = e.gallery_command(image, 3);
+                const start = e.gallery_bitmap_pixels(image);
+                const stride = e.gallery_bitmap(image, 2);
+                const dx = Math.floor((center - x) * stride / (w * 4)) * 4;
+                const bytes = new Uint8Array(e.memory.buffer);
+                const pixel = row => bytes.subarray(start + row * stride + dx,
+                                                     start + row * stride + dx + 4).join(',');
+                return pixel(42) === pixel(1) && pixel(46) !== pixel(1);
+            }""", center)
+            canvas = page.locator('#preview').bounding_box()
+            page.mouse.move(canvas['x'] + center, canvas['y'] + y + 12)
+            page.wait_for_function('cuiGallery.exports.gallery_chart_stats(1)>6')
+            page.mouse.move(canvas['x'] + center, canvas['y'] + y + min(34, h / 2))
+            page.wait_for_function('cuiGallery.exports.gallery_chart_stats(1)===5')
+            page.mouse.move(2, 2)
+            page.wait_for_function('cuiGallery.exports.gallery_chart_stats(1)>6')
+    finally:
+        page.close()
+
+
 def verify_sankey_typography(browser, url):
     page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
     try:
@@ -480,6 +527,7 @@ def main():
             verify_value_axis_fit(browser, url)
             verify_axis_typography(browser, url)
             verify_banded_axis_typography(browser, url)
+            verify_bar_value_typography(browser, url)
             verify_sankey_typography(browser, url)
             verify_radar_typography(browser, url)
             verify_pie_typography(browser, url)
@@ -519,7 +567,7 @@ def main():
             assert audit.page.locator('#doc-opt-in-chart-tooltip-appearance').count()==1
             assert not audit.errors,audit.errors
             browser.close()
-        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels and typography with Bar and Candlestick category lanes, Pie and Radar captions, touch series legends, tooltip placement, rows and linked guide')
+        print('PASS gallery curve and dot pixels at desktop/mobile and 1×/2×, adaptive axis labels and typography with Bar and Candlestick category lanes, Bar value clearance, Pie and Radar captions, touch series legends, tooltip placement, rows and linked guide')
     finally:
         server.shutdown()
 

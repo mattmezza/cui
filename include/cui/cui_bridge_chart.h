@@ -17,6 +17,7 @@ enum {
     CUI_BRIDGE_CHART_AXES_EXPLICIT_CATEGORY_COUNT_V1 = 1u << 6,
     CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1 = 1u << 7,
     CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1 = 1u << 8,
+    CUI_BRIDGE_CHART_AXES_BAR_VALUES_V1 = 1u << 9,
     CUI_BRIDGE_CHART_AXES_TICK_LIMIT_V1 = 64
 };
 
@@ -36,8 +37,9 @@ typedef struct {
  *
  * Line, Area, Bar and Candlestick use category, grid and tick settings.
  * Line, Area and Bar offer value labels inside or outside the plot.
- * AUTO_VALUE fits shown value captions independently of tick count. The
- * category count, stride and automatic fitting are mutually exclusive.
+ * AUTO_VALUE fits shown value-axis captions independently of tick count.
+ * BAR_VALUES shows values beside Bar tips, independently of the axes.
+ * The category count, stride and automatic fitting are mutually exclusive.
  * Hiding the category or both axes releases the corresponding plot gutter. The setting changes
  * presentation only. It neither changes datum indices nor emits events. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_axes_v1(cui_bridge_app *, cui_bridge_node,

@@ -640,13 +640,13 @@ static void test_scoped_banded_chart_activation(uint32_t kind, double selected_v
     assert(cui_bridge_set_visual_size(app, chart, 320, 180) == CUI_BRIDGE_OK);
     step(app);
     const bridge_chart_owned *owned = bridge_node(app, chart)->chart;
-    assert(owned->activation_category_inset == 0);
+    assert(owned->activation_insets.category == 0);
     tap(app, chart, CUI_POINTER_TOUCH, 7, 160, 145);
     assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     expect_datum(app, chart, "Feb", selected_value, kind, 1, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1,
                  1);
-    assert(owned->activation_category_inset > 0 && has_text("Feb"));
+    assert(owned->activation_insets.category > 0 && has_text("Feb"));
     expect_no_datum(app);
 
     tap(app, chart, CUI_POINTER_TOUCH, 8, 160, 145);
@@ -660,6 +660,65 @@ static void test_scoped_banded_chart_activation(uint32_t kind, double selected_v
     expect_datum(app, chart, "Feb", selected_value, kind, 1, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1,
                  1);
     expect_no_datum(app);
+    cui_bridge_destroy(app);
+}
+
+static void test_scoped_bar_value_activation(void) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    const cui_bridge_node root = {app->root, app->nodes[app->root].generation};
+    const cui_bridge_chart_datum_v1 data[] = {{.label_utf8 = "Lost", .value = -9},
+                                              {.label_utf8 = "Gained", .value = 9}};
+    const cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                             .schema_version = 1,
+                                             .kind = CUI_BRIDGE_CHART_BAR_V1,
+                                             .datum_count = sizeof data / sizeof *data,
+                                             .data = data};
+    const cui_bridge_chart_axes_v1 axes = {.struct_size = sizeof axes,
+                                           .schema_version = 1,
+                                           .flags = CUI_BRIDGE_CHART_AXES_BAR_VALUES_V1};
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                              .font_size = 16,
+                                              .line_height = 32};
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, chart, 320, 180) == CUI_BRIDGE_OK);
+    step(app);
+    const bridge_chart_owned *owned = bridge_node(app, chart)->chart;
+    assert(owned->activation_insets.bar_far == 0 && owned->activation_insets.bar_near == 0);
+
+    tap(app, chart, CUI_POINTER_TOUCH, 7, 240, 20);
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Gained", 9, CUI_BRIDGE_CHART_BAR_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    expect_no_datum(app);
+    assert(owned->activation_insets.bar_far == 24 && owned->activation_insets.bar_near == 36);
+    assert(has_text("-9") && has_text("9") && has_text("Lost") && has_text("Gained"));
+
+    point(app, chart, CUI_EVENT_POINTER_MOVE, CUI_POINTER_MOUSE, 0, 240, 20);
+    step(app);
+    assert(owned->state.hovered == SIZE_MAX);
+    tap(app, chart, CUI_POINTER_TOUCH, 8, 240, 20);
+    tap(app, chart, CUI_POINTER_TOUCH, 9, 80, 120);
+    step(app);
+    expect_no_datum(app);
+
+    tap(app, chart, CUI_POINTER_TOUCH, 10, 240, 75);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "Gained", 9, CUI_BRIDGE_CHART_BAR_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    expect_no_datum(app);
+
+    point(app, chart, CUI_EVENT_POINTER_MOVE, CUI_POINTER_MOUSE, 0, -4, -4);
+    assert(cui_bridge_chart_set_axes_v1(app, chart, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!has_text("-9") && !has_text("9"));
+    assert(owned->activation_insets.bar_far == 0 && owned->activation_insets.bar_near == 0);
     cui_bridge_destroy(app);
 }
 
@@ -1631,6 +1690,7 @@ int main(void) {
     test_scoped_retained_axes();
     test_scoped_banded_chart_activation(CUI_BRIDGE_CHART_BAR_V1, 5);
     test_scoped_banded_chart_activation(CUI_BRIDGE_CHART_CANDLESTICK_V1, 6);
+    test_scoped_bar_value_activation();
     test_chart_fits_responsive_pane();
     test_chart_shares_definite_row();
     test_chart_datum_navigation();

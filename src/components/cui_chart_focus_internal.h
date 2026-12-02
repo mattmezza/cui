@@ -32,5 +32,5 @@ bool cui_chart_tooltip_emit_clamped_internal(cui_prepaint_writer *,
 bool cui_chart_with_focus_internal(cui_context *, cui_id, cui_chart_state *,
                                    const cui_chart_options *, cui_str, uint32_t axis_fit_flags,
                                    const cui_chart_focus_readout *, bool *tooltip_failed,
-                                   float *out_category_inset);
+                                   cui_chart_plot_insets *out_insets);
 #endif

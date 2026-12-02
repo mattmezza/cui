@@ -503,7 +503,11 @@ limited space and unchanged Radar raster data. The WASM Radar exposes the
 larger labels and uses the same style for its interactive legend. Pie uses
 the same measured placement for scoped captions and raster leader lines in
 C and the WASM gallery. Headless checks verify ellipsis, crowded rows,
-alignment at 1× and 2× and matching reveal. Bar value-end clearance remains open.
+alignment at 1× and 2× and matching reveal. Vertical Bars reserve scoped
+clearance for both signs without overlapping the category lane. Headless C
+covers top and bottom alignment, the short-plot fallback, touch activation
+against the last rendered frame, and the opt-in retained C flag. The WASM
+gallery checks the value lane at desktop and mobile widths.
 [Chart caption typography](docs/CHART.md#share-typography-with-chart-captions)
 Retained Chart follows the current pane width up to 512 pixels, with optional
 axis fitting and a reused raster allocation. Headless C covers first-frame

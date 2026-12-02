@@ -1933,7 +1933,7 @@ function render(){
  $('chart-dots-control').hidden=selected.name!=='Chart'||!chartHasDots;
  $('chart-value-axis-control').hidden=selected.name!=='Chart'||chartKind>2;
  $('chart-large-axis-control').hidden=selected.name!=='Chart'||(chartKind===3&&!$('chart-labels').checked);
- $('chart-label-mode').textContent=chartKind===0||chartKind===1?'Long category labels':'Labels';
+ $('chart-label-mode').textContent=chartKind===0||chartKind===1?'Long category labels':chartKind===2?'Bar values':'Labels';
  wasm.gallery_chart_options(chartKind,Number($('chart-curve').value),Number(chartHasDots&&$('chart-dots').checked),
   Number($('chart-labels').checked),Number($('chart-animate').checked),Number($('chart-value-axis').checked),
   Number(chartShowsLegend),Number($('chart-large-axis').checked));

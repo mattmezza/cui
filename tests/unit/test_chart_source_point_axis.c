@@ -738,11 +738,10 @@ static void scoped_pie_captions(cui_plot_interaction_mode interaction, unsigned 
                            .pie_label_color = {255, 40, 50, 255},
                            .pie_label_line_color_fn = pie_test_leader_color,
                            .background = {0, 0, 0, 255},
-                           .noninteractive = true,
                            .reveal_enabled = true,
                            .reveal_progress = 1};
     const cui_chart_hit nominal = cui_chart_hit_test(&o, 104, 35);
-    assert(nominal.hovered < o.count);
+    assert(nominal.valid && nominal.hovered < o.count);
     uint64_t previous_revision = 0;
     for (unsigned pass = 0; pass < 6; ++pass) {
         cui_text_defaults_v2 type = fitted_caption_type;
@@ -768,7 +767,8 @@ static void scoped_pie_captions(cui_plot_interaction_mode interaction, unsigned 
         assert(state.revision > previous_revision);
         previous_revision = state.revision;
         const cui_chart_hit same_sector = cui_chart_hit_test(&o, 104, 35 * o.logical_height / 80);
-        assert(same_sector.hovered == nominal.hovered && same_sector.value == nominal.value);
+        assert(same_sector.valid && same_sector.hovered == nominal.hovered &&
+               same_sector.value == nominal.value);
 
         pie_test_caption captions[12];
         size_t count = 0;
@@ -825,6 +825,98 @@ static void scoped_pie_captions(cui_plot_interaction_mode interaction, unsigned 
     cui_destroy(ui);
 }
 
+static void scoped_bar_value_captions(cui_chart_bar_alignment alignment) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128,
+                                              .max_commands = 1024,
+                                              .frame_bytes = 65536,
+                                              .measure_styled = measure});
+    assert(ui);
+    static unsigned char pixels[480 * 320 * 4];
+    cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels};
+    const cui_chart_datum data[] = {
+        {.label = {"Lost", 4}, .value = -9, .color = {210, 0, 0, 255}},
+        {.label = {"Gained", 6}, .value = 9, .color = {210, 0, 0, 255}}};
+    cui_chart_options o = {.kind = CUI_CHART_BAR,
+                           .bar_alignment = alignment,
+                           .data = data,
+                           .count = 2,
+                           .width = 480,
+                           .height = 320,
+                           .logical_width = 240,
+                           .logical_height = 160,
+                           .data_revision = 1,
+                           .show_bar_values = true,
+                           .bar_label_color = {255, 40, 50, 255},
+                           .foreground = {255, 255, 255, 255},
+                           .background = {0, 0, 0, 255},
+                           .noninteractive = true,
+                           .hide_grid = true,
+                           .disable_appear = true};
+    const bool top = alignment == CUI_CHART_BAR_TOP;
+    cui_plot_rect raw;
+    assert(cui_chart_bar_bounds(&o, 1, &raw) == CUI_PLOT_OK);
+    assert(top ? raw.y_max == 308 : raw.y_min == 12);
+    uint64_t previous_revision = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        if (pass == 1)
+            o.logical_height = 44;
+        if (pass == 2) {
+            o.logical_height = 160;
+            o.hide_x_axis = true;
+        }
+        assert(cui_begin_frame(ui, 260, 185, .016f));
+        cui_begin_box(ui, 50, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, fitted_caption_type));
+        assert(cui_chart_render_animated(ui, &state, &o) == CUI_PLOT_OK);
+        assert(cui_chart(ui, 51, &state, &o, cui_string("Signed totals")));
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && state.revision > previous_revision);
+        previous_revision = state.revision;
+        const float category = pass == 2 ? 0 : 32;
+        const float near = top ? category + 28 : o.logical_height - category - 28;
+        const float far = top ? o.logical_height - 28 : 28;
+        unsigned categories = 0, values = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height);
+            if (cmd->color.g == 40) {
+                const bool negative = caption_matches(cmd->text, "-9");
+                assert(negative || caption_matches(cmd->text, "9"));
+                assert(pass != 1);
+                const bool above = top == negative;
+                const float tip = negative ? near : far;
+                assert(above ? cmd->bounds.y + cmd->bounds.h <= tip - 1.99f
+                             : cmd->bounds.y >= tip + 1.99f);
+                ++values;
+            } else {
+                assert(pass == 0);
+                assert(top ? cmd->bounds.y + cmd->bounds.h <= category - 3.99f
+                           : cmd->bounds.y >= o.logical_height - category + 3.99f);
+                ++categories;
+            }
+        }
+        assert(categories == (pass == 0 ? 2u : 0u));
+        assert(values == (pass == 1 ? 0u : 2u));
+        if (pass != 1) {
+            for (size_t i = 0; i < 2; ++i) {
+                const float y = i ? far : near;
+                const bool above = top == (i == 0);
+                const unsigned outside = (unsigned)(y * 2 + (above ? -2 : 2));
+                const unsigned inside = (unsigned)(y * 2 + (above ? 2 : -2));
+                float center;
+                assert(cui_chart_bar_band_center(&o, i, &center) == CUI_PLOT_OK);
+                const unsigned column = (unsigned)center;
+                assert(!pixels[(outside * o.width + column) * 4]);
+                assert(pixels[(inside * o.width + column) * 4] == 210);
+            }
+        }
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
     geometry();
     line_markers();
@@ -838,5 +930,7 @@ int main(void) {
     scoped_passive_legend();
     scoped_pie_captions(CUI_PLOT_INTERACTION_LEGACY, 1);
     scoped_pie_captions(CUI_PLOT_INTERACTION_CURRENT_FRAME, 2);
+    scoped_bar_value_captions(CUI_CHART_BAR_BOTTOM);
+    scoped_bar_value_captions(CUI_CHART_BAR_TOP);
     return 0;
 }

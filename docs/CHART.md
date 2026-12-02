@@ -123,6 +123,12 @@ and Bar support both placements. Candlestick supports category labels,
 grids and grid tick counts. Pie, Radar and Sankey leave this configuration
 dormant. All counts are bounded by `CUI_BRIDGE_CHART_AXES_TICK_LIMIT_V1`.
 
+For a versioned Bar, add `CUI_BRIDGE_CHART_AXES_BAR_VALUES_V1` to the flags
+to show the number beside each bar tip. This works independently of value-axis
+ticks and remains active when the axes are hidden. Older C providers reject
+the new flag. The language builders currently expose the scalar Chart subset.
+
+
 The descriptor is copied and persists across model edits. Pass NULL to
 restore the default axes. The legacy scalar model uses its existing
 appearance. Pointer activation uses the last painted chart geometry, even
@@ -263,6 +269,17 @@ height for data, the chart retains its nominal plot and omits oversized
 captions. Standalone Base render and geometry functions use the unscoped
 dimensions in the caller's options. Try **Larger labels** with **Bar** or
 **Candlestick** in the gallery to see the category lane on a scaled bitmap.
+
+For vertical Bars with `show_bar_values` enabled, scoped typography also
+reserves room for the values at the positive and negative tips. The category
+captions keep their own space even on a signed chart. Value captions that
+would overlap are omitted. On a short chart, the plot keeps at least one
+quarter of its height before it allocates extra value space, and omits value
+captions that do not fit. The raster, guides, hover and retained activation
+use the same plot limits. The raw `cui_chart_bar_bounds` and
+`cui_chart_hit_test` functions use the nominal layout. In the gallery,
+select **Bar** and enable **Bar values** and **Larger labels**.
+
 
 Radar's built-in dimension labels also use the scoped style. They follow the
 spokes and use the space available inside the chart at its current size.

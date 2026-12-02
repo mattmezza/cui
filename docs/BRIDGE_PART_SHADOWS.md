@@ -10,7 +10,8 @@ The legacy six-root `box_shadows` API keeps its original scope. See the
 | Row, Column, Label, Button, Badge, Input | Existing root | ROOT | None |
 | Checkbox, individual Radio | Whole label row | INDICATOR | INDICATOR |
 | Switch | Whole label row | TRACK | TRACK, THUMB |
-| Slider | Framed label/control | TRACK | TRACK only; no thumb exists |
+| Slider | Framed label/control | TRACK | TRACK |
+| SliderModel (retained C) | Outer control | TRACK | TRACK, FILL, START_THUMB, END_THUMB (alias of THUMB) |
 | RadioGroup | Group container | Unsupported | None |
 | ITEM immediately owned by RadioGroup | Item label row | INDICATOR | INDICATOR |
 | Notification | Unsupported | CARD | CARD, conditional |
@@ -61,6 +62,25 @@ or scrolling omits the row. When the row is submitted, its shadow follows
 the list's clip. Group headings and separators have no retained shadow target.
 These roles also work when the palette is hosted inside a composed surface.
 [Command guide](COMMAND.md#style-the-frame-and-results)
+
+## SliderModel track, fill and thumb faces
+
+Retained C can style each part of a SliderModel with independent copied layers.
+MAIN and TRACK address the same track. END_THUMB and THUMB address the same
+painted face. A Single slider uses that face. A Range slider also offers
+START_THUMB. The thumb shadow caster matches the painted face inside the
+larger interaction box. Each thumb query reports CONDITIONAL_SUBMISSION.
+The thumb paints only when enabled and its face has positive size. Track
+and fill remain submitted when disabled, and the fill can have zero span.
+
+Use the shared shadow query and setter with these roles. THUMB is a
+compatibility probe for the end face because older shared providers already
+recognize the role. Providers that predate the new role constants may reject
+FILL, START_THUMB or END_THUMB. Use matching headers and runtime for those
+roles. A shadow update never invalidates a queued value receipt. The same
+shadow record works with legacy painting and Draw V2 gradient fills. The
+language builders omit these SliderModel targets.
+[Runnable C example](../bindings/bridge/examples/slider_model.c)
 
 ## Choice controls and their popup panels
 
@@ -285,8 +305,8 @@ The exact C authority is `include/cui/cui_bridge.h`: target/info records are16
 bytes with four uint32 fields; layers/styles remain24/224 bytes. Query reports
 SUPPORTED and NAMED_INDICATOR flags and a canonical role. Unsupported known roles
 return supported=false; malformed descriptors or stale handles are errors.
-Query neither allocates nor reports current paint presence. CARD and POPUP
-are conditional targets. Other supported targets leave the flag clear.
+Query neither allocates nor reports current paint presence. CARD, POPUP,
+Command action Items and the SliderModel thumb faces are conditional targets.
 
 Unvisited owners and measurement/layout-only work retain values without applying
 styles or reporting missing paint. Inert ancestry still paints. A mandatory part
@@ -301,8 +321,9 @@ invalid or out-of-memory replacement preserves old C/local state. Separate calls
 are separate transactions. Node/subtree removal frees storage; slot reuse begins
 with no part overrides. A nullable extension adds8 idle bytes/node on the measured
 Linux x86-64 ABI: total73,136 versus73,128 previously. Active payloads are232
-bytes for one indicator/track or456 for Switch's two parts, excluding allocator
-metadata. ROOT reuses the existing224-byte inline field; MAIN uses no extra slot.
+bytes for one indicator/track, 456 for Switch's two parts and 904 for
+SliderModel's four parts, excluding allocator metadata. ROOT reuses the
+existing 224-byte inline field. Aliases use no extra slot.
 
 The matching typed modules are `bindings/python/cui_bridge/shadows.py`,
 `bindings/node/shadows.cjs`, `bindings/go/cui/part_shadows.go` and

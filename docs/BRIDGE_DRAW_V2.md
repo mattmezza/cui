@@ -236,6 +236,9 @@ indicator fills.
 
 ## Style retained Sliders
 
+Use the [shared shadow targets](BRIDGE_PART_SHADOWS.md#slidermodel-track-fill-and-thumb-faces)
+for the track, fill and thumb faces in either draw-list version.
+
 Use `cui_bridge_slider_set_palette_v1` to copy a [base palette](SLIDER_PALETTE.md#use-a-palette-on-a-retained-slider)
 for the bar, thumb and ring. Use a phase brush to override one of its
 painted surfaces when Draw V2 backgrounds are enabled.

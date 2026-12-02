@@ -92,7 +92,8 @@ These observations describe composition and scheduling. Retained C can set a
 copied palette and override individual part fills in Draw V2 frames. These
 setters leave issued receipts and event ordering intact.
 [Palette guide](SLIDER_PALETTE.md#use-a-palette-on-a-retained-slider) ·
-[Part styling](BRIDGE_DRAW_V2.md#style-retained-sliders)
+[Part fills](BRIDGE_DRAW_V2.md#style-retained-sliders) ·
+[Part shadows](BRIDGE_PART_SHADOWS.md#slidermodel-track-fill-and-thumb-faces)
 
 ## Set the pointer cursor
 

@@ -588,7 +588,9 @@ record contract. The exact SDK revision must also provide the typed modules
 `bindings/rust/src/shadows.rs`; these are readable through this helper. Explicit
 empty lists suppress defaults; reset restores defaults. The separate
 `docs/BRIDGE_PART_SHADOWS.md` API covers bounded targets such as
-Checkbox/Radio indicators, Switch track/thumb, Slider track and popup panels.
+Checkbox/Radio indicators, Switch track/thumb, legacy Slider track and popup
+panels. Retained C SliderModel supports ROOT, TRACK, FILL and both painted
+thumb faces. MAIN aliases TRACK and THUMB aliases the Single or end face.
 Retained C choice controls support ROOT and POPUP in supported layouts,
 dialog bodies and Item panels. A Settings Select or keyed DataTable Select
 uses the same roles. Query before styling the trigger and menu independently. ROOT and MAIN are distinct concepts; this builder Slider target has no

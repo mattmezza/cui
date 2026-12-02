@@ -125,6 +125,9 @@ qualification and release delivery still apply to that branch.
   Retained C shares cursor overrides across Select, Combobox, Menu and
   DropdownButton triggers and individual Items. Slider and SliderModel use
   the same retained setting across their hit areas and captured drags.
+  SliderModel supports independent copied shadows for the root, track, fill
+  and each painted thumb face, including alongside Draw V2 gradient fills.
+  [Slider shadows](docs/BRIDGE_PART_SHADOWS.md#slidermodel-track-fill-and-thumb-faces)
   Rating and ButtonGroup accept the shared size and cursor setters.
   Rating sizes Clear with its marks. A grouped Button can override the
   group cursor. The WASM choice previews expose the Core cursor hook.

@@ -58,6 +58,26 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_set_text(app, slider, "Selected interval") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_control_cursor_v1(app, slider, CUI_BRIDGE_CURSOR_GRAB_V1) ==
           CUI_BRIDGE_OK);
+    const cui_bridge_shadow_target_v1 end_face = {sizeof end_face, 1, CUI_BRIDGE_SHADOW_THUMB, 0};
+    cui_bridge_shadow_target_info_v1 shadow_capability;
+    CHECK(cui_bridge_shadow_target_query_v1(app, slider, sizeof end_face, &end_face,
+                                            sizeof shadow_capability,
+                                            &shadow_capability) == CUI_BRIDGE_OK);
+    if (shadow_capability.flags & CUI_BRIDGE_SHADOW_SUPPORTED) {
+        const cui_bridge_box_shadows_v1 thumb_shadows = {
+            .struct_size = sizeof thumb_shadows,
+            .schema_version = 1,
+            .count = 1,
+            .top_left = 7,
+            .top_right = 7,
+            .bottom_left = 7,
+            .bottom_right = 7,
+            .layers = {{.offset_y = 2, .sigma = 3, .rgba = 0x00000060}},
+        };
+        CHECK(cui_bridge_set_target_box_shadows_v1(app, slider, sizeof end_face, &end_face,
+                                                   sizeof thumb_shadows,
+                                                   &thumb_shadows) == CUI_BRIDGE_OK);
+    }
     if (card)
         CHECK(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);

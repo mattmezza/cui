@@ -646,6 +646,25 @@ static void bridge_slider_begin(cui_bridge_app *app) {
             owned->emitted_error = false;
         }
 }
+static void bridge_slider_apply_shadows(cui_bridge_app *app, const cui_bridge_node_record *node) {
+    bridge_apply_target(app, node->id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+    if (!node->part_shadows || !cui_frame_paint_enabled(app->ui))
+        return;
+    bridge_apply_target(app, cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_TRACK),
+                        bridge_target_style(node, CUI_BRIDGE_SHADOW_TRACK));
+    bridge_apply_target(app, cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_FILL),
+                        bridge_target_style(node, CUI_BRIDGE_SHADOW_FILL));
+    for (uint32_t thumb = CUI_SLIDER_MODEL_START; thumb <= CUI_SLIDER_MODEL_END; ++thumb) {
+        uint32_t role = thumb == CUI_SLIDER_MODEL_START ? CUI_BRIDGE_SHADOW_START_THUMB
+                                                        : CUI_BRIDGE_SHADOW_THUMB;
+        const cui_bridge_box_shadows_v1 *style = bridge_target_style(node, role);
+        cui_id face =
+            cui_styled_slider_model_part_id_v1(node->id, thumb, CUI_STYLED_SLIDER_SURFACE);
+        if (style && cui_core_has_paint_box(app->ui, face))
+            bridge_apply_target(app, face, style);
+    }
+}
+
 static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     bridge_slider_owned *owned = app->slider ? app->slider->nodes[slot] : NULL;
     if (!owned) {
@@ -771,7 +790,9 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
         owned->observation = (cui_bridge_slider_presentation_v1){
             sizeof owned->observation, 1, render_status, 0, cui_frame_time(app->ui),
             result.next_wake_seconds};
-    if (result.render_status != CUI_STYLED_SLIDER_RENDER_OK)
+    if (result.render_status == CUI_STYLED_SLIDER_RENDER_OK)
+        bridge_slider_apply_shadows(app, node);
+    else
         app->frame_error = result.render_status == CUI_STYLED_SLIDER_UNSUPPORTED
                                ? CUI_BRIDGE_BACKEND_UNAVAILABLE
                                : CUI_BRIDGE_CORE_ERROR;

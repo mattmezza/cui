@@ -594,6 +594,17 @@ static void test_slider_backgrounds(void) {
                                                CUI_STATE_BACKGROUND_SELECTED,
                                                &thumb) == CUI_BRIDGE_INVALID_ARGUMENT);
 
+    const cui_bridge_shadow_target_v1 shadow_target = {sizeof shadow_target, 1,
+                                                       CUI_BRIDGE_SHADOW_END_THUMB, 0};
+    const cui_bridge_box_shadows_v1 shadows = {
+        .struct_size = sizeof shadows,
+        .schema_version = 1,
+        .count = 1,
+        .layers = {{.offset_y = 4, .sigma = 2, .rgba = 0x123456ff}},
+    };
+    assert(cui_bridge_set_target_box_shadows_v1(app, slider, sizeof shadow_target, &shadow_target,
+                                                sizeof shadows, &shadows) == CUI_BRIDGE_OK);
+
     cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
     cui_software_v2_info support = {.size = sizeof support};
     assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
@@ -603,7 +614,20 @@ static void test_slider_backgrounds(void) {
     cui_draw_list_v2 list;
     assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
     const cui_background_draw_v2 *source_thumb = linear_fill(&list, 180);
-    assert(linear_fill(&list, 90) && linear_fill(&list, 150) && source_thumb);
+    const cui_background_draw_v2 *end_thumb = linear_fill(&list, 150);
+    assert(linear_fill(&list, 90) && end_thumb && source_thumb);
+    unsigned end_shadows = 0;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command_v2 *command = &list.commands[i];
+        if (command->kind != CUI_DRAW_DROP_SHADOW)
+            continue;
+        const cui_draw_command *shadow = &command->payload.legacy;
+        if (shadow->shadow.layer.color.r != 0x12)
+            continue;
+        assert(!memcmp(&shadow->shadow.caster, &end_thumb->bounds, sizeof end_thumb->bounds));
+        ++end_shadows;
+    }
+    assert(end_shadows == 1);
     assert(source_thumb->brush.model == CUI_BACKGROUND_SOURCE_038 &&
            source_thumb->brush.space == CUI_BACKGROUND_SRGB);
     cui_rect thumb_rect = source_thumb->bounds;

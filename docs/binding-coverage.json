@@ -1475,6 +1475,14 @@
         "MAIN=TRACK",
         "TRACK"
       ],
+      "SliderModel (retained C)": [
+        "ROOT",
+        "MAIN=TRACK",
+        "TRACK",
+        "FILL",
+        "START_THUMB (conditional submission)",
+        "END_THUMB=THUMB (conditional submission)"
+      ],
       "RadioGroup": [
         "ROOT"
       ],
@@ -1498,13 +1506,13 @@
     "topology": "Row/Column ancestry. RadioGroup directly owns ITEM. Notification CARD paints in the shared overlay stack and also supports Root View ancestry. The original six-root API keeps its scope.",
     "ownership": "Copied <=8 layers per independent physical target; MAIN aliases one slot. Empty suppresses, reset restores defaults. Whole group names every peer when any ITEM indicator is authored, even empty; last reset/removal restores legacy anonymity.",
     "limits": [
-      "No Slider thumb/fill, Settings fields, other ITEM owners, panel callbacks or unlisted portal targets.",
+      "Legacy Slider supports the frame and track. Retained C supports copied SliderModel part shadows in V1 and Draw V2. Language builders omit SliderModel part shadows.",
       "Notification ROOT is unsupported. Use MAIN to discover CARD when loading an older shared provider with semantic part shadows.",
       "Retained C supports choice shadows in composed views and on keyed DataTable and Settings Select. High-level language-builder coverage is deferred.",
       "Capability query is not presence; actual paint missing a mandatory part remains an error.",
       "Headless C and facade checks for authored shadows. Go/Rust Notification tests include bundled source. A software check samples an authored DROP shadow. Canvas, native GPU and authored INSET pixels for CARD remain unverified."
     ],
-    "memory": "Measured Linux x86-64 idle pointer8 bytes/node, full node73136; active payload232/456 excluding allocator metadata.",
+    "memory": "Measured Linux x86-64 idle pointer8 bytes/node, full node73136; active payload 232/456/904 excluding allocator metadata.",
     "docs": [
       "docs/BRIDGE_PART_SHADOWS.md"
     ],
@@ -1555,7 +1563,7 @@
     "scope": "Copied full double Single/Range proposals in an independent FIFO; explicit receipt acceptance after step. Legacy scalar float builders and CHANGE timing unchanged. Python and Node/TypeScript own frozen records; Go owns value copies and private receipt authority and dispatches typed callbacks after legacy events; explicit whole-pair acceptance remains required. Rust owns copies and local receipt tokens, dispatching a restricted borrowed HRTB callback context after legacy callbacks; App close remains request-only and Drop owns destruction.",
     "limitations": [
       "Native C11 owner TLS; default/shared WASM versions0. Explicit unshared final modules require trusted build assertion plus actual final-memory verification.",
-      "No native numeric AT delivery, bridge typed SET injection, V2 gradient adapter or typed-part shadow authoring.",
+      "No native numeric AT delivery or bridge typed SET injection. The language builders omit Draw V2 brushes and retained C SliderModel part shadows.",
       "Vertical parent-fill in registered scroll or Notification slots remains unsupported.",
       "Handles/receipts remain within the matching loaded bridge image or WASM module instance; no cross-image epoch uniqueness/security claim.",
       "Python actual-old-library fallback test skips unless CUI_BRIDGE_OLD_LIBRARY supplies an independent binary; local proof used the preserved pre-typed runtime.",

@@ -54,7 +54,10 @@ enum {
     CUI_BRIDGE_SHADOW_TRACK = 3,
     CUI_BRIDGE_SHADOW_THUMB = 4,
     CUI_BRIDGE_SHADOW_CARD = 5,
-    CUI_BRIDGE_SHADOW_POPUP = 6
+    CUI_BRIDGE_SHADOW_POPUP = 6,
+    CUI_BRIDGE_SHADOW_FILL = 7,
+    CUI_BRIDGE_SHADOW_START_THUMB = 8,
+    CUI_BRIDGE_SHADOW_END_THUMB = 9
 };
 enum {
     CUI_BRIDGE_SHADOW_SUPPORTED = 1,
@@ -3042,8 +3045,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * ROOT and parts are independent; aliases share one slot. [] clears, reset unsets.
  * Omitted/nonpainting owners retain values without lookup. Missing mandatory
  * targets in actual paint remain frame errors; frame failure does not undo input.
- * Slider has TRACK only, no THUMB. Notification MAIN aliases CARD, which
- * replaces the default in-app card shadow and follows its transition opacity.
+ * Legacy Slider has TRACK only, no THUMB. SliderModel exposes ROOT, TRACK,
+ * FILL, START_THUMB and END_THUMB. MAIN aliases TRACK and END_THUMB aliases
+ * THUMB. Thumb targets style the painted faces and are conditional.
+ * Notification MAIN aliases CARD, which replaces the default in-app card
+ * shadow and follows its transition opacity.
  * Popover and composed Dialog/AlertDialog expose POPUP for the panel portal.
  * These owners have no ROOT target. Select, Combobox, Menu and DropdownButton
  * expose ROOT (also MAIN) and POPUP in supported layouts, surface bodies and

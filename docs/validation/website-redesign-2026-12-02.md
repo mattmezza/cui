@@ -48,6 +48,14 @@ usage. The test checks the complete wrapped text across line boundaries so
 different host fonts can split the punctuation differently.
 [Pages run](https://github.com/mattmezza/cui/actions/runs/46981407688)
 
+The follow-up at `ac10e55d23dcfbadbbe8bb33b60fa2119ac83f9e` passed all three
+Pages browser jobs and the post-deploy revision and download checks. A
+separate headless Chromium run against the public URL verified TextView's
+Geist Mono inline and fenced code, default fallback, same-frame wrapping,
+copied C usage and pointer, keyboard, secondary and accessibility link
+activation.
+[Pages run](https://github.com/mattmezza/cui/actions/runs/46993071739)
+
 The browser ran headless. These checks cover website presentation, discoverability
 and gallery routing. Full component, binding and platform acceptance remain separate.
 

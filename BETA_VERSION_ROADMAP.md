@@ -344,12 +344,13 @@ all 78 gallery routes, navigation, search, clipboard, themes and the starter
 download. The redesign is on `main`. The Pages checks led to a Rating fixture
 that waits for the selected artwork, a Carousel fix for the last fractional
 slide stop, and an Attachment fix that keeps stacked card actions in place
-between frames. The public site serves revision `f41e55df` with versioned
-assets, 78 working gallery routes, matching API headers and a
-checksum-verified native starter archive. All three Chromium shards passed,
-including the check for glyphs wrapping differently across host fonts.
+between frames. Public verification on revision `ac10e55d` checked versioned
+assets, 78 catalog entries, matching API headers and the native starter
+archive. All three Chromium shards passed. A public browser test also
+verified the independent code font and link activation in TextView.
 [Website verification](docs/validation/website-redesign-2026-12-02.md) ·
-[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46981407688)
+[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46993071739) ·
+[Live build metadata](https://matteo.merola.co/cui/build-info.json)
 
 Retained C can allocate a sidebar and content pane from their minimum widths
 and stack them without rebuilding the tree. The runnable workspace uses an

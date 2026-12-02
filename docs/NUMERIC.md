@@ -83,6 +83,12 @@ emits no Change by itself. Pass a positive retained width for an explicit
 size, or zero to restore the automatic width. Settings-managed NumberInput
 uses the Settings pane's own layout.
 
+Leave the width at zero to put an auto-width quantity beside a growing
+TextView or other growing sibling in a definite retained Row. The Row
+reserves the NumberInput's 200 logical pixels or the larger width required
+by its named size before laying out its siblings. A resize or a change to
+the named size reflows the siblings on that step and preserves the draft.
+
 The [Preferences example](../bindings/bridge/examples/form_sizes.c) includes
 the full form. Run `bridge_form_sizes_example` and
 `bridge_form_sizes_example --narrow` for the headless checks, or

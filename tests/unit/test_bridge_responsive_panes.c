@@ -856,6 +856,45 @@ static void reading_reflows_beside_form_controls(bool nested) {
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == toggle.slot &&
            event.checked);
     empty(app);
+
+    const cui_bridge_rect old_radio = bounds(app, radio);
+    const cui_bridge_radio_paint_v1 paint = {
+        .struct_size = sizeof paint,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_RADIO_ROOT_PADDING | CUI_BRIDGE_RADIO_ROOT_GAP |
+                  CUI_BRIDGE_RADIO_INDICATOR_EXTENT | CUI_BRIDGE_RADIO_LABEL_SIZE |
+                  CUI_BRIDGE_RADIO_LABEL_WEIGHT,
+        .root_padding = 7.75f,
+        .root_gap = 13.5f,
+        .indicator_extent = 31.5f,
+        .label_size = 19.75f,
+        .label_weight = CUI_BRIDGE_FONT_WEIGHT_BLACK,
+    };
+    assert(cui_bridge_radio_set_paint_v1(app, radio, CUI_BRIDGE_RADIO_PAINT_BASE, &paint) ==
+           CUI_BRIDGE_OK);
+    const float rx = old_radio.x + old_radio.width / 2, ry = old_radio.y + old_radio.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, rx, ry) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, rx, ry) == CUI_BRIDGE_OK);
+    const float styled_width = 756;
+    step_width(app, styled_width);
+    const cui_bridge_rect styled_doc = bounds(app, document), styled_radio = bounds(app, radio);
+    const float styled_occupied = nested ? bounds(app, settings).width
+                                         : bounds(app, checkbox).width + bounds(app, toggle).width +
+                                               styled_radio.width + bounds(app, email).width;
+    const float label_width =
+        cui_measure_text_ex(app->ui, cui_string("Ready to send"), paint.label_size,
+                            (cui_text_style){.weight = CUI_TEXT_WEIGHT_BLACK})
+            .width;
+    const float expected_radio = paint.indicator_extent + 2 * truncf(paint.root_padding) +
+                                 truncf(paint.root_gap) + label_width;
+    assert(fabsf(styled_radio.width - expected_radio) < .02f);
+    assert(fabsf(styled_doc.width + (nested ? 11 : 44) + styled_occupied - (styled_width - 32)) <
+           .02f);
+    assert(fabsf(state->viewport.w - styled_doc.width) < .02f);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == radio.slot && event.checked);
+    empty(app);
     cui_bridge_destroy(app);
 }
 
@@ -1929,9 +1968,62 @@ static void number_fits_shared_row(void) {
     cui_bridge_destroy(app);
 }
 
+static void automatic_number_reserves_its_current_row_width(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 820,
+                                        .height = 450};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Shipment summary");
+    const cui_bridge_node summary = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Summary");
+    const cui_bridge_node number = add(app, row, CUI_BRIDGE_NUMBER_INPUT, "Packages");
+    const cui_id number_id = bridge_node(app, number)->id;
+    const cui_id frame = cui_numeric_part_id(number_id, 0);
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, summary, -1, 240) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(
+               app, summary,
+               "Review the complete packing list and double-check the requested quantities "
+               "with your teammates before publishing the shipment summary to the workspace.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, number, 12) == CUI_BRIDGE_OK);
+
+    step_width(app, 820);
+    const cui_text_view_state *state = &bridge_node(app, summary)->text_view->state;
+    assert(cui_bounds(app->ui, frame).w == 200);
+    assert(state->viewport.w == 580);
+    const float height = state->height;
+    cui_focus(app->ui, number_id);
+    assert(cui_edit_select(bridge_node(app, number)->edit, 0, 2) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, "-") == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_set_design_size(app, number, CUI_BRIDGE_SIZE_5XL) == CUI_BRIDGE_OK);
+    step_width(app, 736);
+    const cui_bridge_rect text = bounds(app, summary);
+    const cui_rect input = cui_bounds(app->ui, frame);
+    assert(input.w == 466 && input.x == text.x + text.width + 8);
+    assert(text.width == 230 && state->viewport.w == text.width && state->height > height);
+    assert(cui_focused(app->ui) == number_id);
+    assert(!strcmp(cui_edit_get_text(bridge_node(app, number)->edit).data, "-"));
+    empty(app);
+
+    assert(cui_bridge_set_design_size(app, number, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    step_width(app, 820);
+    assert(cui_bounds(app->ui, frame).w == 200 && state->viewport.w == 580);
+    assert(cui_focused(app->ui) == number_id);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     editing_fields_share_a_responsive_row();
     number_fits_shared_row();
+    automatic_number_reserves_its_current_row_width();
     progress_fits_shared_row();
     responsive_project_details();
     workspace(true);

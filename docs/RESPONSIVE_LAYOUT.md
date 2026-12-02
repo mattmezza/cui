@@ -249,7 +249,9 @@ opt in, using its own layout setter when applicable.
 Fixed-width Rows, Columns, Labels, Commands, Input, Textarea, InputGroup,
 NumberInput and Progress contribute their declared widths. Command and
 Progress bars contribute their default width at zero. Input, Textarea and
-InputGroup contribute 280 logical pixels at zero.
+InputGroup contribute 280 logical pixels at zero. An auto-width NumberInput
+contributes 200 logical pixels or the larger width required by its named size.
+The Row accounts for a change to the NumberInput's size on the same frame.
 A fitting Label
 contributes its natural width at the current typography. With a configured
 paragraph or gradient, this is the width of its widest hard line before
@@ -260,8 +262,9 @@ Standalone Badge and Tag labels also contribute their current text and insets.
 Use them beside a growing document to keep the resize and text wrapping in
 the same frame, even when a status label changes.
 Checkbox, Switch, Toggle and standalone Radio contribute their label and
-control widths. Radio paint overrides that change label or control metrics
-use ordinary layout measurement.
+control widths. A standalone Radio also contributes its copied Base paint
+geometry, including inside a fitting Column. This accounts for style changes
+before the growing sibling wraps whenever the controls fit.
 Ordinary Select, Menu and DropdownButton contribute their trigger widths.
 Select measures its displayed choice or placeholder. Combobox contributes its
 explicit query width or the default 280 logical units.

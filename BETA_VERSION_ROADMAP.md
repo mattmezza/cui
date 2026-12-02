@@ -590,8 +590,11 @@ multiline text and font size change. A font-backed test checks natural width
 and clipped no-wrap for tracked text. Selection survives collapse and restore. The runnable workspace uses an intrinsic Quick tips
 column with a status Tag and a Checkbox that shows or hides review notes in the
 document pane. Headless C also verifies reflow beside labeled controls and one
-Toggle change during resize. Other intrinsic controls, Radio geometry overrides,
-and oversubscribed rows use the existing measurement fallback.
+Toggle change during resize. Standalone Radio accounts for copied Base paint
+dimensions and label metrics in the same step, including inside a fitting
+Column. Headless C covers a Radio activation during that resize. Other
+intrinsic controls and oversubscribed rows use the existing measurement
+fallback.
 Ordinary Select, Menu, DropdownButton and Combobox triggers now reserve their
 widths before a growing document wraps. The workspace uses a Select to update
 the project Table status. Headless C checks exact text layout widths
@@ -613,6 +616,10 @@ Textarea. Headless C checks a Textarea and TextView reflowing on the same
 frame when a later Input gets wider. It also checks following controls,
 focus, draft preservation and one Change for an edit during resize.
 [Editing row guide](docs/RESPONSIVE_LAYOUT.md#reflow-an-editing-row)
+Auto-width retained NumberInput also reserves its current width beside
+growing siblings. Headless C verifies a reading pane reflowing on the same
+step during resize and a named-size change, with the focused draft preserved.
+[Quantity layout](docs/NUMERIC.md#fit-numberinput-to-a-form-or-row)
 The workspace puts a Table beside wrapping project details. Headless C
 covers InputGroup resize and collapse with independent submission and addon
 activation.

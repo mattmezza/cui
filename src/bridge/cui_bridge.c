@@ -23896,15 +23896,15 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     if (node->kind == CUI_BRIDGE_BUTTON)
         return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text), size, type,
                                           width);
-    if (node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_RADIO) {
-        if (node->radio_paints && (node->radio_paints->layers[CUI_BRIDGE_RADIO_PAINT_BASE].fields &
-                                   (CUI_BRIDGE_RADIO_ROOT_PADDING | CUI_BRIDGE_RADIO_ROOT_GAP |
-                                    CUI_BRIDGE_RADIO_INDICATOR_EXTENT |
-                                    CUI_BRIDGE_RADIO_LABEL_SIZE | CUI_BRIDGE_RADIO_LABEL_WEIGHT)))
-            return false;
+    if (node->kind == CUI_BRIDGE_RADIO && node->radio_paints) {
+        const cui_radio_styles styles = {.instance = bridge_radio_option_paint,
+                                         .user = (void *)node};
+        return cui_radio_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
+                                               type, &styles, width);
+    }
+    if (node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_RADIO)
         return cui_check_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
                                                type, width);
-    }
     if (node->kind == CUI_BRIDGE_SWITCH)
         return cui_switch_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
                                                 type, width);
@@ -23951,9 +23951,14 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         *width = requested;
         return true;
     }
-    if (node->kind == CUI_BRIDGE_NUMBER_INPUT && node->visual_width > 0) {
-        *width = node->visual_width;
-        return true;
+    if (node->kind == CUI_BRIDGE_NUMBER_INPUT) {
+        if (node->visual_width > 0) {
+            *width = node->visual_width;
+            return true;
+        }
+        /* Notification cards assign NumberInput their available width. */
+        return node->visual_width == 0 && app->notification_slot_width <= 0 &&
+               cui_number_preferred_width(&app->theme, size, width);
     }
     if (node->kind == CUI_BRIDGE_PROGRESS && node->visual_width >= 0) {
         *width = bridge_progress_requested_width(node);

@@ -1353,10 +1353,16 @@ static inline cui_button_style_paint cui_button_default_paint(cui_box b, const c
 /* Width of a built-in label and its control geometry without submitting input. */
 bool cui_check_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                      cui_text_defaults_v2, float *);
+/* Only for retained, copied Radio paint. Geometry is invariant across states. */
+bool cui_radio_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                     cui_text_defaults_v2, const cui_radio_styles *, float *);
 bool cui_switch_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                       cui_text_defaults_v2, float *);
 bool cui_toggle_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                       cui_text_defaults_v2, float *);
+
+/* Automatic NumberInput width for a standard frame without prefix or suffix. */
+bool cui_number_preferred_width(const cui_theme *, cui_design_size, float *);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -3472,6 +3478,28 @@ bool cui_check_label_preferred_width(cui_context *ui, const cui_theme *t, cui_st
         return false;
     /* Core represents layout gaps as whole logical units. */
     *width = metrics.indicator + (label.length ? truncf(metrics.gap) + text_width : 0);
+    return isfinite(*width);
+}
+
+bool cui_radio_label_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
+                                     cui_design_size size, cui_text_defaults_v2 defaults,
+                                     const cui_radio_styles *styles, float *width) {
+    cui_design_metrics design;
+    if (!cui_components_design(theme, size, &design))
+        return false;
+    const cui_check_label_metrics metrics = cui_components_check_label(
+        ui, theme, (cui_checkbox_options){.design_size = size}, design, defaults);
+    const cui_radio_paint paint = cui_radio_resolve_paint(
+        ui, 0, theme, metrics.indicator, metrics.text, theme->font_size / 16, 0, false, false,
+        false, true, false, 0, styles);
+    const cui_control_label_type text = {.size = paint.label.font_size,
+                                         .line_height = paint.label.line_height,
+                                         .style = paint.label.style};
+    float text_width;
+    if (!cui_components_intrinsic_label(ui, label, text, &text_width))
+        return false;
+    *width = paint.indicator.width + 2 * truncf(paint.root.padding) +
+             (label.length ? truncf(paint.root.gap) + text_width : 0);
     return isfinite(*width);
 }
 

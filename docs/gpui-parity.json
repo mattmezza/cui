@@ -4142,6 +4142,16 @@
           ]
         },
         {
+          "name": "same-step reflow beside styled retained Radio",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c:reading_reflows_beside_form_controls",
+            "docs/CONTROLS.md",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "A definite retained Row accounts for a standalone Radio's copied Base geometry and label typography before laying out a growing sibling. Headless C verifies same-step reflow beside a direct or nested option and one selection during resize."
+        },
+        {
           "name": "group exclusivity and roving focus",
           "status": "tested",
           "evidence": [
@@ -7374,7 +7384,7 @@
             "bindings/bridge/examples/form_sizes.c",
             "docs/NUMERIC.md"
           ],
-          "scope": "Immediate C follows a definite Column, and retained C also follows an allocated Row share. Headless checks cover step and editor geometry, draft preservation, collapse during preedit, and ordinary Change notifications on restored controls."
+          "scope": "Immediate C follows a definite Column, and retained C also follows an allocated Row share. Auto-width retained fields reserve their current named size beside growing siblings. Headless checks cover same-step reflow, step and editor geometry, draft preservation, collapse during preedit, and ordinary Change notifications on restored controls."
         },
         {
           "name": "retained editing frame shadow",

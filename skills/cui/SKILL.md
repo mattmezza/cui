@@ -396,6 +396,8 @@ Use the editor's layout record for Input or Textarea and the visual-size
 setter for InputGroup. Textarea and TextView wrap at the current width even
 with a fixed Input submitted later. Rows reserve ordinary Slider widths, fixed
 horizontal SliderModel lengths, and vertical SliderModel cross-axis widths.
+Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
+contribute. Proportional Overflow uses the Table's actual grid width.
 Other content-sized controls can use a
 fixed-width wrapper or an explicit responsive pane policy.
 See `docs/RESPONSIVE_LAYOUT.md`.

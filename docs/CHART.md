@@ -66,7 +66,9 @@ definite Column, such as the report pane in a [responsive workspace](RESPONSIVE_
 passes its inner width to the Chart. A definite Row with known sibling
 widths can allocate space to the Chart directly. The raster, captions and
 hover use the new layout on the first frame. Queued pointer activation uses
-the most recently presented geometry.
+the most recently presented geometry. In a definite Row, a fixed Chart reserves
+the width of its raster and an empty Chart reserves the width of its placeholder.
+A growing document beside it reflows in the frame that the dataset arrives.
 
 ```c
 #include <cui/cui_bridge_chart.h>

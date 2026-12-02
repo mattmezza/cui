@@ -354,6 +354,9 @@ definite Row with other content. The Table takes its allocated width
 and recalculates the grid in the same frame that the pane resizes or stacks.
 Use a growing column track to absorb extra
 space. Proportional Fit shrinks column minima together when space runs low.
+Beside a growing sibling, a fixed Table reserves its resolved grid width.
+Proportional Overflow can make that width larger than the value passed to
+`cui_bridge_set_visual_size`.
 
 ```c
 const cui_bridge_table_column_style_v1 columns[] = {

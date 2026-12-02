@@ -984,6 +984,121 @@ static void reading_reflows_beside_sliders(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_view(cui_bridge_kind kind, bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 854,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Workspace");
+    const cui_bridge_node doc = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Guide");
+    const cui_bridge_node pane = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Panel") : root;
+    const cui_bridge_node view = add(app, pane, kind, "Summary");
+    const cui_bridge_container_layout_v1 pad = {.struct_size = sizeof pad,
+                                                .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                .padding_left = 6.5f,
+                                                .padding_right = 8.5f};
+    if (nested)
+        assert(cui_bridge_set_container_layout_v1(app, pane, &pad) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 13) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, doc, -1, 168) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, doc,
+                               "**Workspace** notes explain how to publish the revised guide. "
+                               "Confirm the project settings with the team, share the review "
+                               "summary, and record the next release in the project notes.") ==
+           CUI_BRIDGE_OK);
+
+    const cui_text_view_state *state = &bridge_node(app, doc)->text_view->state;
+    if (nested && (kind == CUI_BRIDGE_CHART || kind == CUI_BRIDGE_DATA_TABLE)) {
+        const cui_bridge_text_defaults_v2 type = {
+            .struct_size = sizeof type,
+            .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+            .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+            .font_size = 24.5f,
+            .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+        };
+        assert(cui_bridge_set_text_defaults_v2(app, pane, &type) == CUI_BRIDGE_OK);
+        step_width(app, options.width);
+        const cui_bridge_rect placeholder = bounds(app, pane), text = bounds(app, doc);
+        assert(placeholder.width > 14 && placeholder.width < 144);
+        assert(fabsf(text.width + placeholder.width + 32 + 13 - options.width) < .02f);
+        const cui_scroll_options scroll = cui_scroll_resolve(
+            &app->theme,
+            (cui_scroll_options){.width = text.width, .height = 168, .vertical = true});
+        assert(fabsf(state->width - cui_scroll_layout(scroll).viewport.width) < .02f);
+        empty(app);
+    }
+
+    float initial = 480, requested = 286.5f, resized = requested;
+    if (kind == CUI_BRIDGE_TABLE) {
+        const cui_bridge_node row = add(app, view, CUI_BRIDGE_ITEM, "Summary row");
+        (void)add(app, row, CUI_BRIDGE_ITEM, "Left");
+        (void)add(app, row, CUI_BRIDGE_ITEM, "Right");
+        const cui_bridge_table_column_style_v1 columns[] = {{.minimum = 131.5f, .grow = 1},
+                                                            {.minimum = 171, .grow = 1}};
+        assert(cui_bridge_table_configure_grid_v1(app, view, columns, 2, sizeof columns[0],
+                                                  CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_OVERFLOW_V1) ==
+               CUI_BRIDGE_OK);
+        resized = 302.5f;
+    } else if (kind == CUI_BRIDGE_DATA_TABLE) {
+        const char *headers[] = {"State"}, *cells[] = {"Ready"};
+        assert(cui_bridge_data_table_set(app, view, headers, 1, cells, 1) == CUI_BRIDGE_OK);
+    } else if (kind == CUI_BRIDGE_FORM) {
+        const cui_bridge_node field = add(app, view, CUI_BRIDGE_ITEM, "State");
+        (void)add(app, field, CUI_BRIDGE_INPUT, "Name");
+    } else if (kind == CUI_BRIDGE_TREE) {
+        const cui_bridge_node item = add(app, view, CUI_BRIDGE_ITEM, "Guide section");
+        assert(cui_bridge_set_text(app, item, "Guide section") == CUI_BRIDGE_OK);
+        initial = 240;
+    } else if (kind == CUI_BRIDGE_CHART) {
+        const cui_bridge_chart_datum data[] = {{"Draft", 3}, {"Review", 5}};
+        assert(cui_bridge_chart_set_data(app, view, data, 2) == CUI_BRIDGE_OK);
+        initial = 320;
+        resized = 286;
+    } else {
+        assert(kind == CUI_BRIDGE_DESCRIPTION_LIST);
+        const cui_bridge_node item = add(app, view, CUI_BRIDGE_ITEM, "Team");
+        assert(cui_bridge_set_text(app, item, "Team") == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_detail_text(app, item, "Workspace reviewers") == CUI_BRIDGE_OK);
+        initial = 354.25f;
+        assert(cui_bridge_set_visual_size(app, view, initial, 0) == CUI_BRIDGE_OK);
+    }
+    const float inset = nested ? 14 : 0;
+    step_width(app, options.width);
+    assert(fabsf(bounds(app, view).width - initial) < .02f);
+    assert(fabsf(state->viewport.w - (options.width - 32 - 13 - inset - initial)) < .02f);
+    const cui_scroll_options wide_scroll = cui_scroll_resolve(
+        &app->theme,
+        (cui_scroll_options){.width = state->viewport.w, .height = 168, .vertical = true});
+    assert(fabsf(state->width - cui_scroll_layout(wide_scroll).viewport.width) < .02f);
+    assert(cui_bridge_text_view_select(app, doc, 0, 9) == CUI_BRIDGE_OK);
+    const cui_id focused = bridge_node(app, doc)->id;
+    cui_focus(app->ui, focused);
+
+    assert(cui_bridge_set_visual_size(app, view, requested, 0) == CUI_BRIDGE_OK);
+    const float narrow = 670;
+    step_width(app, narrow);
+    const cui_bridge_rect text = bounds(app, doc), fixed = bounds(app, view);
+    assert(fabsf(fixed.width - resized) < .02f);
+    assert(fabsf(text.width + fixed.width + inset + 13 - (narrow - 32)) < .02f);
+    assert(fabsf(state->viewport.w - text.width) < .02f);
+    const cui_scroll_options narrow_scroll = cui_scroll_resolve(
+        &app->theme, (cui_scroll_options){.width = text.width, .height = 168, .vertical = true});
+    assert(fabsf(state->width - cui_scroll_layout(narrow_scroll).viewport.width) < .02f);
+    assert(fabsf(fixed.x - text.x - text.width - 13 - (nested ? 6 : 0)) < .02f);
+    assert(cui_focused(app->ui) == focused);
+    char copied[16];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, doc, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Workspace" && !strcmp(copied, "Workspace"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_popup_controls(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2135,6 +2250,14 @@ int main(void) {
     reading_reflows_beside_form_controls(true);
     reading_reflows_beside_sliders(false);
     reading_reflows_beside_sliders(true);
+    reading_reflows_beside_view(CUI_BRIDGE_CHART, false);
+    reading_reflows_beside_view(CUI_BRIDGE_CHART, true);
+    reading_reflows_beside_view(CUI_BRIDGE_TABLE, true);
+    reading_reflows_beside_view(CUI_BRIDGE_DATA_TABLE, false);
+    reading_reflows_beside_view(CUI_BRIDGE_DATA_TABLE, true);
+    reading_reflows_beside_view(CUI_BRIDGE_TREE, true);
+    reading_reflows_beside_view(CUI_BRIDGE_FORM, true);
+    reading_reflows_beside_view(CUI_BRIDGE_DESCRIPTION_LIST, false);
     reading_reflows_beside_popup_controls(false);
     reading_reflows_beside_popup_controls(true);
     input_group_fits_workspace(false);

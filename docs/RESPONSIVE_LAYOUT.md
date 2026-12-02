@@ -255,6 +255,11 @@ The Row accounts for a change to the NumberInput's size on the same frame.
 An ordinary Slider contributes 260 logical pixels when its width is zero.
 A horizontal SliderModel with fixed length contributes that length. A vertical
 SliderModel contributes its cross-axis size at the current design size or `rem`.
+Form, Tree, Chart, Table and DataTable contribute their default or fixed widths.
+A fixed DescriptionList contributes its declared width. A Chart or DataTable
+without a model contributes the width of its placeholder text until data arrives.
+A Table using Proportional Overflow contributes the resolved grid width, which
+can exceed its declared width.
 A fitting Label
 contributes its natural width at the current typography. With a configured
 paragraph or gradient, this is the width of its widest hard line before

@@ -6717,6 +6717,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained row reflow beside a fixed view",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane"
+          ],
+          "scope": "A default or fixed retained Form inside a fitting Column contributes its width before the neighboring document wraps."
+        },
+        {
           "name": "Validated field placement, spans, explicit grid lines and conditional visibility",
           "status": "tested",
           "evidence": [
@@ -8933,6 +8942,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained row reflow beside a fixed view",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane"
+          ],
+          "scope": "A retained DescriptionList with a declared width contributes it before the neighboring document wraps, including a resize with fractional control widths."
+        },
         {
           "name": "key/value composition",
           "status": "tested",
@@ -11819,6 +11837,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained row reflow beside a fixed view",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane"
+          ],
+          "scope": "A default or fixed retained Tree inside a fitting Column contributes its viewport width before the neighboring document wraps."
+        },
+        {
           "name": "retained Tree sharing a definite Row",
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_input_layout.c", "docs/TREE.md#fit-the-file-tree-to-its-pane"],
@@ -12345,6 +12372,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained row reflow beside a fixed view",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane"
+          ],
+          "scope": "Definite retained Rows use the fixed raster width or the natural placeholder width. A growing document wraps at the current width during resize and when data arrives."
+        },
         {
           "name": "immediate series-point picking for Line, Area and Radar",
           "status": "tested",
@@ -12961,6 +12997,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained row reflow beside a fixed view",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane"
+          ],
+          "scope": "Definite retained Rows reserve the default or fixed viewport, or the scoped placeholder before a model arrives. Headless C verifies same-frame document reflow during loading and resize."
+        },
         {
           "name": "shared retained C DataTable sizes",
           "status": "tested",
@@ -13946,6 +13991,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained row reflow beside a fixed view",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane"
+          ],
+          "scope": "Definite retained Rows reserve the resolved fixed grid, including Proportional Overflow and containing-column padding. Headless C verifies the neighboring document wraps at its current width."
+        },
         {
           "name": "semantic row/column/header/footer",
           "status": "tested",

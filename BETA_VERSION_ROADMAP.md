@@ -625,6 +625,11 @@ fixed horizontal SliderModel length, and the vertical SliderModel's width.
 Headless C covers direct and nested layouts and one keyboard Change during
 resize while a neighboring document wraps at its current width.
 [Slider layout](docs/BRIDGE_SLIDER_MODEL.md#values-authoring-and-lifetime)
+Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
+participate in definite Rows. Headless C checks the width used to wrap the
+document on the first frame and during resize, including Table grid overflow
+and Chart and DataTable placeholders when their data arrives.
+[Data view widths](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 The workspace puts a Table beside wrapping project details. Headless C
 covers InputGroup resize and collapse with independent submission and addon
 activation.

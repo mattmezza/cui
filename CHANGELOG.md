@@ -9,6 +9,9 @@
   Row sizing, including changes to label typography and indicator dimensions.
 - Retained Rows reserve ordinary Slider widths and fixed SliderModel geometry
   before growing siblings wrap, including when the controls are nested.
+- Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths now
+  contribute to same-frame Row layout, including Table grid overflow and
+  transitions from placeholder text to loaded data.
 
 ## 0.1.0-alpha.22
 

@@ -13589,7 +13589,8 @@
       "sample": null,
       "tests": [
         "tests/unit/test_text_view.c",
-        "tests/unit/test_bridge_dialog_composition.c"
+        "tests/unit/test_bridge_dialog_composition.c",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -13601,6 +13602,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained reading pane width and reflow",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "The private Linux checks verify copyable selection, retained focus and current-frame text geometry through wide, narrow and stacked panes with scoped type."
+        },
         {
           "name": "safe Markdown/HTML subset parser",
           "status": "tested",

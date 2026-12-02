@@ -7981,8 +7981,9 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         !bridge_dock_toolbar_choice(node) && !pinned_popup && !table_command &&
         !bridge_static_table_choice(app, node))
         return CUI_BRIDGE_INVALID_STATE;
-    bool fill_width = width == -1 && (node->kind == CUI_BRIDGE_COMMAND ||
-                                      node->kind == CUI_BRIDGE_SETTINGS || node->dock);
+    bool fill_width =
+        width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
+                        node->kind == CUI_BRIDGE_TEXT_VIEW || node->dock);
     bool fill_height = height == -1 && node->dock;
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -7996,11 +7997,11 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     if (node->kind == CUI_BRIDGE_ICON && bridge_icon_node(app, handle.slot))
         return CUI_BRIDGE_INVALID_STATE;
     if ((node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-         node->kind == CUI_BRIDGE_COMBOBOX || node->kind == CUI_BRIDGE_SIDEBAR || node->dock ||
-         node->plot_viewport || node->in_passive_item_content || node->in_dock_toolbar ||
-         pinned_popup || table_command || bridge_static_table_choice(app, node) ||
-         node->kind == CUI_BRIDGE_TABLE || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-         bridge_table_cell_picker(app, node) ||
+         node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_COMBOBOX ||
+         node->kind == CUI_BRIDGE_SIDEBAR || node->dock || node->plot_viewport ||
+         node->in_passive_item_content || node->in_dock_toolbar || pinned_popup || table_command ||
+         bridge_static_table_choice(app, node) || node->kind == CUI_BRIDGE_TABLE ||
+         node->kind == CUI_BRIDGE_INPUT_GROUP || bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node)) &&
         (node->visual_width != width || node->visual_height != height)) {
@@ -22634,7 +22635,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         size_t anchor = state->anchor, cursor = state->cursor;
         cui_text_view_options options = cui_text_view_default();
         options.scrollbar_style = node->scrollbar_style;
-        options.width = node->visual_width > 0 ? node->visual_width : 360;
+        options.width = node->visual_width != 0 ? node->visual_width : 360;
         options.height = node->visual_height > 0 ? node->visual_height : 200;
         options.scrollable = true;
         options.disabled = node->disabled;

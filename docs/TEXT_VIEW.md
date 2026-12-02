@@ -60,6 +60,18 @@ contains the TextView. The gallery's **Reading typography** control switches
 between a serif reading scope and the theme defaults.
 [Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
 
+### Fill a retained reading pane
+
+After creating the TextView in a column, call
+`cui_bridge_set_visual_size(app, document, -1, 160)`. The height is in logical
+units and the scrollable view wraps to the current width of a definite column,
+including a column allocated by the retained responsive pane API. Keep the
+document handle across a breakpoint to preserve its selection and focus.
+Width and height zero restore the respective 360 and 200 defaults. A positive
+width explicitly sizes the view. Unresolved intrinsic widths still use the
+TextView's existing measurement fallback.
+[Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
+
 ## Document format and interaction
 
 Markdown handles headings, emphasis, strikethrough, inline/fenced code, links,

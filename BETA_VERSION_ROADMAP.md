@@ -324,7 +324,10 @@ Other compound fields and broader language authoring remain open.
 
 Styled and retained C TextView use the reading pane's typography for both
 measurement and paint. The gallery demonstrates a serif reading pane with
-monospace code. A growing view wraps on the same frame in a definite column.
+monospace code. A growing view wraps on the same frame in a definite column. The retained
+workspace now demonstrates a fill-width TextView that preserves selection
+and focus across the stacking breakpoint.
+[Retained reading pane](docs/TEXT_VIEW.md#fill-a-retained-reading-pane)
 Unresolved intrinsic widths still use follow-up measurement. In Command,
 a width change can change which virtual rows call the application's synchronous
 measure and content callbacks. Same-frame layout for those rows needs a

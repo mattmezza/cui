@@ -172,7 +172,9 @@ At an inner width of 530 logical units or more, navigation stays 174 units
 wide and the page receives the remaining width after the gap. Below 530, both
 panes fill the available width and stack in child order. Use a growing width
 such as `width = -1` on the Textarea inside the page so it can wrap at the
-current allocation. Pane handles, control values and queued event contracts
+current allocation. Use `cui_bridge_set_visual_size(app, guide, -1, 160)`
+for a scrollable TextView that wraps to the page width. Pane handles, control
+values and queued event contracts
 stay the same across the breakpoint. A pane allocated zero width is omitted
 from that frame.
 

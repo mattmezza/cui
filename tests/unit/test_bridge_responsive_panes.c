@@ -189,9 +189,89 @@ static void capacity_and_empty_pane(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_workspace(void) {
+    cui_bridge_status status;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 652,
+                                        .height = 400,
+                                        .max_nodes = 32};
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Workspace");
+    cui_bridge_node nav = add(app, root, CUI_BRIDGE_COLUMN, "Navigation");
+    cui_bridge_node link = add(app, nav, CUI_BRIDGE_BUTTON, "Account");
+    assert(cui_bridge_set_text(app, link, "Account") == CUI_BRIDGE_OK);
+    cui_bridge_node page = add(app, root, CUI_BRIDGE_COLUMN, "Reading pane");
+    cui_bridge_node view = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Document");
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = nav, .minimum = 150},
+        {.pane = page, .minimum = 270, .grow = 1},
+    };
+    assert(cui_bridge_set_responsive_panes_v1(app, root, panes, 2) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 18,
+        .line_height = 26,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, view,
+                               "Workspace notes make it easy to continue a project. "
+                               "Keep the document beside the navigation when there is "
+                               "room and stack it underneath on smaller screens. "
+                               "The same document remains mounted during resize.") ==
+           CUI_BRIDGE_OK);
+
+    step_width(app, 652);
+    assert(bounds(app, view).width == 360);
+    assert(cui_bridge_set_visual_size(app, view, -1, 120) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, -2, 120) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, view, -1, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step_width(app, 652);
+    const cui_text_view_state *state = &app->nodes[view.slot].text_view->state;
+    const float wide_height = state->height;
+    assert(bounds(app, view).width == 458 && bounds(app, view).height == 120);
+    assert(bounds(app, page).width == 458 && state->viewport.w == 458);
+    assert(state->glyph_count > 0 && state->workspace.glyphs[0].line_height == 26);
+    assert(cui_bridge_text_view_select(app, view, 0, 9) == CUI_BRIDGE_OK);
+    cui_id document = app->nodes[view.slot].id;
+    cui_focus(app->ui, document);
+
+    step_width(app, 464);
+    assert(bounds(app, view).width == 270 && bounds(app, page).y == bounds(app, nav).y);
+    const float side_height = state->height;
+    assert(side_height > wide_height && state->viewport.w == 270);
+
+    step_width(app, 252);
+    assert(bounds(app, view).width == 220 && bounds(app, page).y > bounds(app, nav).y);
+    assert(state->height > side_height && state->viewport.w == 220);
+    assert(cui_focused(app->ui) == document);
+    char copied[16];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, view, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Workspace" && !strcmp(copied, "Workspace"));
+    empty(app);
+
+    step_width(app, 652);
+    assert(bounds(app, view).width == 458 && state->height == wide_height);
+    assert(cui_bridge_set_visual_size(app, view, 210, 120) == CUI_BRIDGE_OK);
+    step_width(app, 252);
+    assert(bounds(app, view).width == 210);
+    assert(cui_bridge_set_visual_size(app, view, 0, 0) == CUI_BRIDGE_OK);
+    step_width(app, 652);
+    assert(bounds(app, view).width == 360 && bounds(app, view).height == 200);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     workspace(true);
     workspace(false);
     capacity_and_empty_pane();
+    reading_workspace();
     return 0;
 }

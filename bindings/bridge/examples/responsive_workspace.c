@@ -89,6 +89,20 @@ int main(int argc, char **argv) {
                                                  .min_rows = 2,
                                                  .max_rows = 8};
     check(cui_bridge_textarea_configure_layout_v1(app, notes, &layout));
+    const cui_bridge_text_defaults_v2 page_type = {
+        .struct_size = sizeof page_type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 16,
+        .line_height = 24,
+    };
+    check(cui_bridge_set_text_defaults_v2(app, main, &page_type));
+    cui_bridge_node guide = create(
+        app, main, CUI_BRIDGE_TEXT_VIEW, "workspace-guide",
+        "**Workspace guide**\n\nKeep project notes in the field above. Use the navigation to "
+        "switch between Projects and Account. When the window narrows, the navigation moves "
+        "above this page and the guide wraps to fit the new width.");
+    check(cui_bridge_set_visual_size(app, guide, -1, 160));
 
     if (font) {
         status = cui_bridge_run(app, update, &work);
@@ -99,11 +113,13 @@ int main(int argc, char **argv) {
     }
 
     check(cui_bridge_step(app, .016f));
-    cui_bridge_rect nav_bounds, main_bounds, action;
+    cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
-    if (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x)
+    check(cui_bridge_node_bounds(app, guide, &guide_bounds));
+    if ((width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
+        guide_bounds.width != main_bounds.width)
         return EXIT_FAILURE;
     const float x = action.x + action.width / 2, y = action.y + action.height / 2;
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));

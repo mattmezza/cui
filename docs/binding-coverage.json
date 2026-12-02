@@ -1331,7 +1331,8 @@
       },
       "omissions": [
         "The immediate C TextView link observer and Fit reveal hook are unavailable in the retained bridge and all five language builders.",
-        "Retained C TextView uses the existing ancestor typography setter. The language builders have no TextView-specific typography setters."
+        "Retained C TextView uses the existing ancestor typography setter. The language builders have no TextView-specific typography setters.",
+        "Retained C verifies width -1 on a TextView in responsive panes. Same-frame pane composition is not verified in the language builders."
       ]
     }
   ],

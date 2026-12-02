@@ -1,7 +1,5 @@
 # Build your first native CUI app
 
-The versioned alpha.17 starter includes the minimal app, fonts and CUI sources. [GitHub release archive](https://github.com/mattmezza/cui/releases/download/v0.1.0-alpha.17/cui-0.1.0-alpha.17-native-starter.tar.gz)
-
 For the smallest standalone build, use the **native source bundle**.
 [Download the archive](https://matteo.merola.co/cui/downloads/cui-native.tar.gz)
 and its [SHA-256 checksum](https://matteo.merola.co/cui/downloads/cui-native.tar.gz.sha256). Given a C11
@@ -14,6 +12,10 @@ cd cui-native
 make
 ./build/native_starter
 ```
+
+For a tagged version, choose the native starter archive for that version on
+the [CUI releases page](https://github.com/mattmezza/cui/releases). It includes
+the minimal app, fonts and matching CUI sources.
 
 This path includes CUI's portable sources, native SDL3 adapter, text/bidi
 implementation, generated assets, and Inter 4.1 Regular/Bold fonts with licenses.

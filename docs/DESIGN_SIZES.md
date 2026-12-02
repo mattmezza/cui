@@ -64,7 +64,8 @@ Use it with Button, ButtonGroup, Avatar, Stepper, Pagination, Rating, Attachment
 Tabs, List, Menu, DropdownButton, Select, ComboBox, both Badge kinds, Checkbox,
 Switch, Toggle, Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput,
 InputGroup, ColorPicker, DatePicker, DateTimePicker, Form, Settings, Toolbar,
-Tag, DescriptionList, Progress, Table, Icon and Spinner. Size changes
+Tag, DescriptionList, Progress, Table, Icon, Spinner, Accordion and Collapsible.
+Size changes
 apply on the next frame and preserve values,
 selection, search queries and queued events. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
 For a configured Badge, the setter updates the indicator size in its copied
@@ -86,6 +87,11 @@ constraints. A Spinner size overrides its stored pixel or rem sizing
 until you select Inherit. The rotation keeps its current phase.
 [Icon sizing](ICON.md#size-a-retained-icon) ·
 [Spinner sizing](SPINNER.md#use-the-shared-size-scale)
+
+Set a size on the Accordion to change every trigger. Set it on a Collapsible
+to change its own trigger. Both the shared setter and the disclosure
+configuration write the same size. Authored heading styles can set their own
+typography or row geometry. [Disclosure sizing](BRIDGE_COMPONENTS.md#resize-retained-disclosures)
 
 For Table, the size applies to row height, cell padding and text. Set the
 width and row colors separately. [Retained Table example](TABLE.md#style-a-retained-table-in-c)

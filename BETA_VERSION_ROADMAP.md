@@ -136,6 +136,10 @@ qualification and release delivery still apply to that branch.
   The shared design size setter covers retained Icon and Spinner, including
   configured resources. A Spinner can change size while it continues
   rotating. [Shared size guide](docs/DESIGN_SIZES.md#retained-c-controls)
+  Accordion and Collapsible use the same retained size setter. Collapsible
+  and individual Accordion triggers accept the shared cursor setter.
+  Both updates preserve expansion and its typed events.
+  [Disclosure guide](docs/BRIDGE_COMPONENTS.md#resize-retained-disclosures)
   Retained C shares cursor overrides across Select, Combobox, Menu and
   DropdownButton triggers and individual Items. Slider and SliderModel use
   the same retained setting across their hit areas and captured drags.

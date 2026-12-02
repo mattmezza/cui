@@ -8989,7 +8989,7 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
         node->kind != CUI_BRIDGE_RADIO && node->kind != CUI_BRIDGE_RATING &&
         node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && node->kind != CUI_BRIDGE_SLIDER &&
         node->kind != CUI_BRIDGE_SLIDER_MODEL && !bridge_binary_control_kind(node->kind) &&
-        !bridge_bounded_popup_kind(node->kind) &&
+        !bridge_bounded_popup_kind(node->kind) && !bridge_disclosure_trigger_node(app, node) &&
         !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
           (app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP ||
            bridge_bounded_popup_kind(app->nodes[node->parent].kind))))
@@ -13114,6 +13114,8 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_TABLE:
     case CUI_BRIDGE_ICON:
     case CUI_BRIDGE_SPINNER:
+    case CUI_BRIDGE_ACCORDION:
+    case CUI_BRIDGE_COLLAPSIBLE:
         break;
     default:
         return CUI_BRIDGE_INVALID_STATE;
@@ -14531,10 +14533,8 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             (cui_disclosure_item){item->id, cui_string(item->text), item->disabled};
         scratch->opened[count] = item->checked;
         if (accordion) {
-            scratch->disclosure_styles[count] = item->disclosure_style
-                                                    ? *item->disclosure_style
-                                                    : (cui_disclosure_trigger_style){0};
-            disclosure_style |= item->disclosure_style != NULL;
+            scratch->disclosure_styles[count] = bridge_disclosure_trigger_style(item);
+            disclosure_style |= item->disclosure_style || item->control_cursor;
             if (item->disclosure_headings)
                 heading_count = count + 1;
             if (item->disclosure_titles)
@@ -14920,8 +14920,8 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         cui_disclosure_handler handler = {bridge_observe_disclosure, &observations};
         bool changed;
         bool styled_titles = node->disclosure_titles || title_count;
-        if (count && (config || disclosure_style || node->disclosure_headings || heading_count ||
-                      styled_titles)) {
+        if (count && (config || node->size || disclosure_style || node->disclosure_headings ||
+                      heading_count || styled_titles)) {
             cui_disclosure_trigger_appearance *headings = NULL;
             if (heading_count) {
                 headings = malloc(heading_count * sizeof *headings);
@@ -14961,7 +14961,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 .separator = node->disclosure_divider,
             };
             cui_box card;
-            cui_disclosure_presentation paint = bridge_disclosure_presentation(config, &card);
+            cui_disclosure_presentation paint = bridge_disclosure_presentation(node, &card);
             if (node->disclosure_headings || heading_count ||
                 (paint.joined && appearance.separator))
                 paint.appearance = &appearance;
@@ -23083,8 +23083,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         bridge_disclosure_observations observations = {cui_frame_sequence(app->ui), &evidence, 1};
         cui_disclosure_handler handler = {bridge_observe_disclosure, &observations};
         bool changed;
-        if (config || node->disclosure_style || node->disclosure_headings ||
-            node->disclosure_titles) {
+        if (config || node->size || node->disclosure_style || node->control_cursor ||
+            node->disclosure_headings || node->disclosure_titles) {
             cui_disclosure_title_interactions interactions = {
                 .trigger = bridge_disclosure_title_states(node->disclosure_titles),
             };
@@ -23092,11 +23092,12 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                 .trigger = bridge_disclosure_heading_appearance(node->disclosure_headings),
             };
             cui_box card;
-            cui_disclosure_presentation paint = bridge_disclosure_presentation(config, &card);
+            cui_disclosure_presentation paint = bridge_disclosure_presentation(node, &card);
             if (node->disclosure_headings)
                 paint.appearance = &appearance;
-            paint.trigger_styles = node->disclosure_style;
-            paint.trigger_style_count = node->disclosure_style ? 1 : 0;
+            const cui_disclosure_trigger_style style = bridge_disclosure_trigger_style(node);
+            paint.trigger_styles = &style;
+            paint.trigger_style_count = 1;
             cui_collapsible_options options = {
                 .disabled = node->disabled,
                 .borderless = config && (config->flags & CUI_BRIDGE_DISCLOSURE_BORDERLESS_V1),

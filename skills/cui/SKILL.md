@@ -104,6 +104,10 @@ For retained heading layers and joined dividers, probe
 `supports_disclosure_heading` and `supports_disclosure_divider` independently.
 Go uses `SupportsDisclosureHeading` and `SupportsDisclosureDivider`. Each
 language's workspace preferences example shows the typed setters.
+Retained C also supports `cui_bridge_set_design_size` on Accordion and
+Collapsible and `cui_bridge_set_control_cursor_v1` on a Collapsible or direct
+Accordion Item. Size and cursor updates preserve expansion and queue no change.
+See `docs/BRIDGE_COMPONENTS.md#resize-retained-disclosures` for precedence.
 For typed expansion in retained C, probe `CUI_BRIDGE_VALUE_DISCLOSURE_V1`
 and request it when polling the shared V1 queue. The record carries the
 historical owner, previous and final expanded values, and available

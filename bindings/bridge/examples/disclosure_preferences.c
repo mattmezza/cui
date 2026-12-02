@@ -108,7 +108,6 @@ int main(int argc, char **argv) {
         .flags = CUI_BRIDGE_DISCLOSURE_JOINED_V1 | CUI_BRIDGE_DISCLOSURE_BORDERED_V1 |
                  CUI_BRIDGE_DISCLOSURE_SINGLE_V1 | CUI_BRIDGE_DISCLOSURE_ALLOW_COLLAPSE_V1,
         .width = -1,
-        .design_size = CUI_BRIDGE_SIZE_LG,
         .collapsed_icon = "plus",
         .expanded_icon = "minus",
     };
@@ -117,16 +116,13 @@ int main(int argc, char **argv) {
         .schema_version = 1,
         .flags = CUI_BRIDGE_DISCLOSURE_BORDERLESS_V1,
         .width = -1,
-        .design_size = CUI_BRIDGE_SIZE_SM,
     };
     const cui_bridge_disclosure_trigger_style_v1 feedback = {
         .struct_size = sizeof feedback,
         .schema_version = 1,
-        .fields = CUI_BRIDGE_DISCLOSURE_HOVER_V1 | CUI_BRIDGE_DISCLOSURE_PRESSED_V1 |
-                  CUI_BRIDGE_DISCLOSURE_CURSOR_V1,
+        .fields = CUI_BRIDGE_DISCLOSURE_HOVER_V1 | CUI_BRIDGE_DISCLOSURE_PRESSED_V1,
         .hover_rgba = 0x4879e02bu,
         .pressed_rgba = 0x4879e047u,
-        .cursor = CUI_BRIDGE_DISCLOSURE_CURSOR_POINTER,
     };
     const cui_bridge_disclosure_heading_v1 heading = {
         .struct_size = sizeof heading,
@@ -159,6 +155,8 @@ int main(int argc, char **argv) {
     };
     CHECK(cui_bridge_disclosure_configure_v1(view.app, view.group, &card) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_disclosure_configure_v1(view.app, advanced, &nested) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_design_size(view.app, view.group, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_design_size(view.app, advanced, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_disclosure_set_heading_v1(view.app, view.group,
                                                CUI_BRIDGE_DISCLOSURE_HEADING_NORMAL,
                                                &heading) == CUI_BRIDGE_OK);
@@ -176,6 +174,12 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_disclosure_set_trigger_style_v1(view.app, view.notifications, &feedback) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_disclosure_set_trigger_style_v1(view.app, advanced, &feedback) ==
+          CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_control_cursor_v1(view.app, view.account, CUI_BRIDGE_CURSOR_POINTER_V1) ==
+          CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_control_cursor_v1(view.app, view.notifications,
+                                           CUI_BRIDGE_CURSOR_POINTER_V1) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_control_cursor_v1(view.app, advanced, CUI_BRIDGE_CURSOR_POINTER_V1) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_checked(view.app, view.account, 1) == CUI_BRIDGE_OK);
 

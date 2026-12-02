@@ -530,6 +530,89 @@ static void test_typed_disclosure_notifications(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_shared_disclosure_controls(void) {
+    cui_bridge_app *app = notification_app(8);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    cui_bridge_node group = create(app, root, CUI_BRIDGE_ACCORDION, "Preferences");
+    cui_bridge_node item = create(app, group, CUI_BRIDGE_ITEM, "Account");
+    cui_bridge_node other = create(app, group, CUI_BRIDGE_ITEM, "Alerts");
+    cui_bridge_node solo = create(app, root, CUI_BRIDGE_COLLAPSIBLE, "Advanced");
+    assert(cui_bridge_set_checked(app, item, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const float legacy_group = bounds(app, item).height;
+    const float legacy_solo = bounds(app, solo).height;
+
+    assert(cui_bridge_set_design_size(app, group, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, solo, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, item, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    assert(bounds(app, item).height > legacy_group && bounds(app, solo).height > legacy_solo);
+    assert(bounds(app, item).height == bounds(app, other).height);
+    expect_empty(app);
+
+    const cui_bridge_disclosure_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = 1,
+        .design_size = CUI_BRIDGE_SIZE_XS,
+        .flags = CUI_BRIDGE_DISCLOSURE_JOINED_V1 | CUI_BRIDGE_DISCLOSURE_SINGLE_V1,
+        .width = 240,
+    };
+    assert(cui_bridge_disclosure_configure_v1(app, group, &config) == CUI_BRIDGE_OK);
+    step(app);
+    float compact = bounds(app, item).height;
+    assert(compact < legacy_group && bounds(app, item).width == 240);
+    assert(cui_bridge_set_design_size(app, group, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, group, (cui_bridge_design_size)99) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_design_size(app, solo, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, item).height > compact && bounds(app, item).width == 240);
+    assert(bounds(app, solo).height == legacy_solo);
+    uint32_t expanded;
+    assert(cui_bridge_get_checked(app, item, &expanded) == CUI_BRIDGE_OK && expanded == 1);
+    expect_empty(app);
+    activate(app, other);
+    step(app);
+    expect_disclosure(app, group, item, 1, 0, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    expect_disclosure(app, group, other, 0, 1, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    expect_empty(app);
+
+    const cui_bridge_disclosure_trigger_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_DISCLOSURE_CURSOR_V1,
+        .cursor = CUI_BRIDGE_DISCLOSURE_CURSOR_POINTER,
+    };
+    assert(cui_bridge_set_control_cursor_v1(app, group, CUI_BRIDGE_CURSOR_CROSSHAIR_V1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    const cui_bridge_node targets[] = {item, solo};
+    for (size_t i = 0; i < sizeof targets / sizeof *targets; ++i) {
+        const cui_bridge_node trigger = targets[i];
+        assert(cui_bridge_set_control_cursor_v1(app, trigger, CUI_BRIDGE_CURSOR_CROSSHAIR_V1) ==
+               CUI_BRIDGE_OK);
+        pointer(app, trigger, CUI_BRIDGE_POINTER_MOVE);
+        step(app);
+        assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+        assert(cui_bridge_disclosure_set_trigger_style_v1(app, trigger, &style) == CUI_BRIDGE_OK);
+        step(app);
+        assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+        assert(cui_bridge_set_disabled(app, trigger, 1) == CUI_BRIDGE_OK);
+        step(app);
+        assert(cui_pointer_cursor(app->ui) != CUI_CURSOR_CROSSHAIR);
+        assert(cui_bridge_set_disabled(app, trigger, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_control_cursor_v1(app, trigger, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+               CUI_BRIDGE_OK);
+        step(app);
+        assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_POINTER);
+        expect_empty(app);
+    }
+    assert(cui_bridge_disclosure_configure_v1(app, group, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, item).height == legacy_group && bounds(app, item).width < 240);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_disclosure_queue_capacity(void) {
     cui_bridge_app *app = notification_app(1);
     cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
@@ -733,4 +816,5 @@ int main(void) {
     test_interaction_headings();
     test_typed_disclosure_notifications();
     test_disclosure_queue_capacity();
+    test_shared_disclosure_controls();
 }

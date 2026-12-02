@@ -29,6 +29,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "shared retained C sizing and trigger cursors",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_disclosure.c",
+            "bindings/bridge/examples/disclosure_preferences.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "The shared size setter uses the existing disclosure metrics. The shared trigger cursor overrides the stored disclosure cursor until reset. Size and cursor edits preserve state and emit no expansion event."
+        },
+        {
           "name": "retained C and five language builders support typed expansion notifications",
           "status": "tested",
           "evidence": [
@@ -1693,6 +1703,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "shared retained C sizing and trigger cursors",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_disclosure.c",
+            "bindings/bridge/examples/disclosure_preferences.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "The shared size setter uses the existing disclosure metrics. The shared trigger cursor overrides the stored disclosure cursor until reset. Size and cursor edits preserve state and emit no expansion event."
+        },
         {
           "name": "retained C and five language builders support typed expansion notifications",
           "status": "tested",

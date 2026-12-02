@@ -87,6 +87,7 @@ cui_bridge_disclosure_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
     if (!config) {
         free(node->disclosure_config);
         node->disclosure_config = NULL;
+        node->size = CUI_BRIDGE_SIZE_INHERIT;
     } else {
         if (!bridge_icon_header(config, sizeof *config))
             return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -100,6 +101,7 @@ cui_bridge_disclosure_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
                 return CUI_BRIDGE_OUT_OF_MEMORY;
         }
         *node->disclosure_config = next;
+        node->size = (cui_bridge_design_size)next.design_size;
     }
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
@@ -380,17 +382,27 @@ bridge_disclosure_title_states(const bridge_disclosure_titles *titles) {
     };
 }
 
+static cui_disclosure_trigger_style
+bridge_disclosure_trigger_style(const cui_bridge_node_record *node) {
+    cui_disclosure_trigger_style style =
+        node->disclosure_style ? *node->disclosure_style : (cui_disclosure_trigger_style){0};
+    if (node->control_cursor) {
+        style.custom_cursor = true;
+        style.cursor = (cui_cursor)(node->control_cursor - 1);
+    }
+    return style;
+}
+
 static cui_disclosure_presentation
-bridge_disclosure_presentation(const cui_bridge_disclosure_config_v1 *config, cui_box *card) {
+bridge_disclosure_presentation(const cui_bridge_node_record *node, cui_box *card) {
+    cui_disclosure_presentation result = {.design_size = (cui_design_size)node->size};
+    const cui_bridge_disclosure_config_v1 *config = node->disclosure_config;
     if (!config)
-        return (cui_disclosure_presentation){0};
-    cui_disclosure_presentation result = {
-        .design_size = (cui_design_size)config->design_size,
-        .width = config->width,
-        .collapsed_icon = cui_string(config->collapsed_icon),
-        .expanded_icon = cui_string(config->expanded_icon),
-        .joined = (config->flags & CUI_BRIDGE_DISCLOSURE_JOINED_V1) != 0,
-    };
+        return result;
+    result.width = config->width;
+    result.collapsed_icon = cui_string(config->collapsed_icon);
+    result.expanded_icon = cui_string(config->expanded_icon);
+    result.joined = (config->flags & CUI_BRIDGE_DISCLOSURE_JOINED_V1) != 0;
     if (config->flags & CUI_BRIDGE_DISCLOSURE_CUSTOM_CARD_V1) {
         *card = (cui_box){
             .background = bridge_icon_rgba(config->card_background_rgba),

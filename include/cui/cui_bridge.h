@@ -2825,13 +2825,14 @@ typedef enum {
 #define CUI_BRIDGE_CURSOR_INHERIT_V1 UINT32_MAX
 /* Set a cursor override for Button, ButtonGroup, Checkbox, Switch, Toggle,
  * standalone Radio, Slider, SliderModel, Rating, the MessageScroller jump
- * Button, or a Select, Combobox, Menu or DropdownButton trigger. Both
+ * Button, or a Collapsible, Select, Combobox, Menu or DropdownButton trigger. Both
  * DropdownButton halves share the override. SliderModel applies it to the
  * track target and each present thumb. Rating applies it to the marks and
  * optional Clear. ButtonGroup applies it to segments that inherit.
- * Set it separately on Items owned by a RadioGroup or one of these four popup
- * controls. Use cui_bridge_cursor_v1 values. DEFAULT explicitly requests
- * the arrow and INHERIT restores the ordinary cursor. The setting survives
+ * Set it separately on Items owned by Accordion, RadioGroup or one of
+ * the four popup controls. Use cui_bridge_cursor_v1 values. DEFAULT requests
+ * the arrow and INHERIT restores the ordinary cursor, including any cursor
+ * supplied by a disclosure trigger style. The setting survives
  * omission and applies while an enabled control is hit or captured. Focus,
  * activation, capture and events follow the existing control contract.
  * Call between steps on the owner thread. */
@@ -3253,7 +3254,9 @@ typedef struct {
 /* Copies the configuration on Accordion or Collapsible. NULL restores legacy
  * policy and clears display options. Trigger and heading styles remain.
  * A separately installed divider becomes dormant when JOINED is reset.
- * Exact size and schema 1. Design size uses CUI_BRIDGE_SIZE_*.
+ * Exact size and schema 1. Design size uses CUI_BRIDGE_SIZE_* and shares
+ * the same setting as cui_bridge_set_design_size; the last write wins.
+ * Clearing the configuration restores the inherited size.
  * Width is -1 to fill, 0 to fit, or a positive logical width up to 4096. Icon
  * arrays must contain a NUL and name an embedded catalog icon or path. Empty
  * names use chevrons. BORDERED adds the theme outline to Accordion. JOINED puts
@@ -4586,7 +4589,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
  * Rating, Attachment, both Badge kinds, Tabs, List, Menu, DropdownButton,
  * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Input, Textarea,
  * NumberInput, OtpInput, InputGroup, ColorPicker, DatePicker, DateTimePicker,
- * Form, Settings, Progress, Tag, DescriptionList, Toolbar, Table, Icon and Spinner.
+ * Form, Settings, Progress, Tag, DescriptionList, Toolbar, Table, Icon, Spinner,
+ * Accordion and Collapsible.
  * INHERIT restores legacy metrics or the child sizes in ButtonGroup.
  * Settings-owned fields take their owner's size. Explicit Avatar sizes win over
  * visual_size. Configured Badge and Rating update their V1 config size. Input
@@ -4594,8 +4598,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
  * silent. Configured Icon updates its copied design_size, with the usual
  * explicit-axis rules for artwork. Spinner uses the shared indicator extent
  * without changing its stored sizing fallback or motion. Toolbar sizes its
- * chrome and built-in labels. Ordinary children in
- * Item slots keep their own configured sizes. */
+ * chrome and built-in labels. Accordion sizes its triggers and Collapsible
+ * sizes its own trigger. Their configured width, icons and expansion policy
+ * stay intact. Ordinary children in Item slots keep their configured sizes. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *, cui_bridge_node,
                                                             cui_bridge_design_size);
 enum { CUI_BRIDGE_TOGGLE_GHOST_V1, CUI_BRIDGE_TOGGLE_OUTLINE_V1 };

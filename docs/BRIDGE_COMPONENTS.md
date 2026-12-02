@@ -864,6 +864,40 @@ value. Panel children follow expansion and share normal retained lifetimes.
 Retained C can also opt into copied owner, previous and final values, and
 available input evidence. [Retained expansion notifications](DISCLOSURE_EVENTS.md#retained-expansion-notifications)
 
+#### Resize retained disclosures
+
+Use `cui_bridge_set_design_size` on the Accordion or Collapsible. It changes
+the trigger's default height, spacing, title size and icon size. Accordion
+uses the same size for all its triggers. A heading style can still supply
+its own typography or box. Each panel child keeps its own settings.
+
+```c
+cui_bridge_status resize_preferences(cui_bridge_app *app, cui_bridge_node accordion,
+                                     cui_bridge_node account, cui_bridge_node advanced) {
+    cui_bridge_status status = cui_bridge_set_design_size(app, accordion, CUI_BRIDGE_SIZE_LG);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = cui_bridge_set_design_size(app, advanced, CUI_BRIDGE_SIZE_SM);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_set_control_cursor_v1(app, account, CUI_BRIDGE_CURSOR_POINTER_V1);
+}
+```
+
+The shared setter and `cui_bridge_disclosure_configure_v1` both write the size.
+The last successful write wins. Use `CUI_BRIDGE_SIZE_INHERIT` to restore theme
+metrics and keep the current card, icons and expansion policy. Clearing the
+whole configuration also resets the size. Both routes preserve expansion and
+leave the event queue untouched.
+
+Set the shared pointer cursor on a direct Accordion Item or on a Collapsible.
+Setting it to `INHERIT` restores the cursor from that trigger's disclosure style
+or the default cursor. Disabled triggers ignore the override. Build this
+[workspace preferences example](../bindings/bridge/examples/disclosure_preferences.c)
+with the `bridge_disclosure_preferences_example` target. The language builders
+continue to accept sizes and cursors through their disclosure configuration and
+trigger style records.
+
 #### Style retained headings and dividers
 
 Call `cui_bridge_disclosure_set_heading_v1` on an Accordion to set shared

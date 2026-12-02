@@ -30,7 +30,8 @@ TypeScript, Go and Rust.
 | Textarea | `cui_textarea` | Per-node multiline edit model, copied text changes, disabled, optional width, row sizing, wrapping, read-only and Tab policy in C and all five language builders | 4096 UTF-8 bytes, 512 layout lines. [C](TEXTAREA.md#configure-a-retained-textarea-in-c) · [Python and JS/TS](TEXTAREA.md#configure-a-retained-textarea-in-python-or-javascript) · [Go and Rust](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust). |
 | NumberInput | `cui_number_input` | per-node numeric editor, value, range, step, change, disabled | Finite values; 127-byte draft |
 | Collapsible | `cui_collapsible`, optional `cui_collapsible_present` | open state, change, disabled | Child subtree is panel. [Retained C presentation](#style-retained-accordion-and-collapsible-from-c). |
-| Alert | `cui_alert` | copied title/message | Static informational alert |
+| Alert | `cui_alert` | copied title/message, optional severity | [Theme severity](ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c) |
+| Bubble | `cui_bubble` | copied message, optional severity | [Theme severity](ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c) |
 | RadioGroup | `cui_radio_group_present_with_content` | selected Item, description, change, disabled, optional animated selection and decorative children | Up to 64 Items |
 | Tabs | `cui_tabs` | selected Item, change, disabled | Up to 64 Items. Item subtree is the panel. [Bounded retained strip](CHOICE.md#bounded-tabs-and-list-in-retained-c). |
 | Accordion | `cui_accordion`, optional `cui_accordion_present` | per-Item open state, change, disabled | Up to 64 Items. [Retained C presentation and opening policy](#style-retained-accordion-and-collapsible-from-c). |

@@ -221,6 +221,7 @@ int main(int argc, char **argv) {
     cui_bridge_node checks = child(app, details, CUI_BRIDGE_GROUP_BOX, "checks", "Checks");
     cui_bridge_node summary = child(app, checks, CUI_BRIDGE_ALERT, "summary", "Checks passed");
     check(cui_bridge_set_detail_text(app, summary, "Ready to publish."));
+    check(cui_bridge_set_severity_v1(app, summary, CUI_BRIDGE_SEVERITY_SUCCESS_V1));
     cui_bridge_node rating = child(app, checks, CUI_BRIDGE_RATING, "rating", "Rate this draft");
     check(cui_bridge_set_total(app, rating, 3));
     check(cui_bridge_set_design_size(app, rating, CUI_BRIDGE_SIZE_SM));

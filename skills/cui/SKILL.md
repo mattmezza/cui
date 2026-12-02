@@ -1677,6 +1677,12 @@ Ordinary child events and the original Click and Close views remain available.
 The five language builders keep those ordinary views. See
 `docs/NOTIFICATION_COMPOSITION.md#observe-activation-and-completed-close-in-retained-c`.
 
+Use `cui_bridge_set_severity_v1` for a retained C Alert or Bubble.
+Info, success, warning and error use theme colors. Neutral selects a
+quiet surface and Default restores the component's original paint.
+The setter emits no event. See
+`docs/ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c`.
+
 For retained Notification composition in C, probe
 `cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body
 and Actions columns for ordinary inline controls. Use the single Button or

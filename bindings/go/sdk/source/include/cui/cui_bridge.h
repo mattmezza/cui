@@ -3402,6 +3402,20 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_queue_text(cui_bridge_app *, const c
  * Checkbox and Switch. Settings uses it for search and plain description. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *, cui_bridge_node,
                                                             const char *text_utf8);
+enum {
+    CUI_BRIDGE_SEVERITY_DEFAULT_V1 = 0,
+    CUI_BRIDGE_SEVERITY_NEUTRAL_V1 = 1,
+    CUI_BRIDGE_SEVERITY_INFO_V1 = 2,
+    CUI_BRIDGE_SEVERITY_SUCCESS_V1 = 3,
+    CUI_BRIDGE_SEVERITY_WARNING_V1 = 4,
+    CUI_BRIDGE_SEVERITY_ERROR_V1 = 5
+};
+/* Select theme severity paint for an Alert or Bubble. DEFAULT preserves the
+ * original informational Alert or filled Bubble. NEUTRAL uses a neutral
+ * Alert or muted Bubble. The setter copies the scalar and queues no event.
+ * Unknown severities and other node kinds leave the node unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_severity_v1(cui_bridge_app *, cui_bridge_node,
+                                                            uint32_t severity);
 /* An admitted close of a retained surface also retires its open Dialog,
  * AlertDialog, Sheet and Popover descendants. An animated Sheet does this
  * when exit begins. The ancestor reports its ordinary Close and owns focus

@@ -541,6 +541,80 @@ static void notification_text_view(uint32_t role) {
     cui_bridge_destroy(app);
 }
 
+static void expect_status_text(const char *text, cui_color ink) {
+    const size_t length = strlen(text);
+    for (size_t i = 0; i < submitted.count; i++) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == length &&
+            !memcmp(cmd->text.data, text, length)) {
+            assert(!memcmp(&cmd->color, &ink, sizeof ink));
+            return;
+        }
+    }
+    fprintf(stderr, "Expected the status text %s in the draw list.\n", text);
+    assert(false);
+}
+
+static void status_severities(void) {
+    cui_bridge_app *app = create(12);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node card = add(app, root, CUI_BRIDGE_NOTIFICATION, "checks", "Release review");
+    cui_bridge_node body = add_slot(app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1, "body");
+    cui_bridge_node alert = add(app, body, CUI_BRIDGE_ALERT, "checks-alert", "Review");
+    assert(cui_bridge_set_detail_text(app, alert, "Read the check results.") == CUI_BRIDGE_OK);
+    cui_bridge_node bubble = add(app, root, CUI_BRIDGE_BUBBLE, "feedback", "Build");
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    expect_status_text("Review", app->theme.info);
+    expect_status_text("Build", app->theme.on_primary);
+    expect_empty(app);
+
+    for (unsigned dark = 0; dark < 2; ++dark) {
+        app->theme = dark ? cui_theme_dark() : cui_theme_light();
+        const cui_theme *theme = &app->theme;
+        const struct {
+            uint32_t severity;
+            cui_color alert, bubble;
+        } cases[] = {
+            {CUI_BRIDGE_SEVERITY_NEUTRAL_V1, theme->text, theme->text},
+            {CUI_BRIDGE_SEVERITY_INFO_V1, theme->info, theme->info},
+            {CUI_BRIDGE_SEVERITY_SUCCESS_V1, theme->success, theme->success},
+            {CUI_BRIDGE_SEVERITY_WARNING_V1, theme->warning, theme->warning},
+            {CUI_BRIDGE_SEVERITY_ERROR_V1, theme->danger, theme->danger},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+            assert(cui_bridge_set_severity_v1(app, alert, cases[i].severity) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_severity_v1(app, bubble, cases[i].severity) == CUI_BRIDGE_OK);
+            step(app);
+            expect_status_text("Review", cases[i].alert);
+            expect_status_text("Build", cases[i].bubble);
+            expect_empty(app);
+        }
+
+        assert(cui_bridge_set_severity_v1(app, alert, UINT32_MAX) == CUI_BRIDGE_INVALID_ARGUMENT);
+        assert(cui_bridge_set_severity_v1(app, bubble, UINT32_MAX) == CUI_BRIDGE_INVALID_ARGUMENT);
+        assert(cui_bridge_set_severity_v1(app, root, CUI_BRIDGE_SEVERITY_SUCCESS_V1) ==
+               CUI_BRIDGE_INVALID_STATE);
+        step(app);
+        expect_status_text("Review", theme->danger);
+        expect_status_text("Build", theme->danger);
+        expect_empty(app);
+        assert(cui_bridge_set_severity_v1(app, alert, CUI_BRIDGE_SEVERITY_DEFAULT_V1) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_severity_v1(app, bubble, CUI_BRIDGE_SEVERITY_DEFAULT_V1) ==
+               CUI_BRIDGE_OK);
+        step(app);
+        expect_status_text("Review", theme->info);
+        expect_status_text("Build", theme->on_primary);
+        expect_empty(app);
+    }
+    assert(cui_bridge_node_remove(app, bubble) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_severity_v1(app, bubble, CUI_BRIDGE_SEVERITY_INFO_V1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 static void expanded_slot_content(void) {
     const cui_bridge_kind eligible[] = {
         CUI_BRIDGE_COLUMN,    CUI_BRIDGE_BUTTON,      CUI_BRIDGE_BADGE_CONFIGURED, CUI_BRIDGE_ALERT,
@@ -2556,6 +2630,7 @@ int main(void) {
     slot_ownership();
     render_slots();
     expanded_slot_content();
+    status_severities();
     notification_text_view(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_text_view(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_slider(CUI_BRIDGE_NOTIFICATION_BODY_V1, true);

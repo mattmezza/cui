@@ -22,4 +22,37 @@ The convenience Bubble reserves up to 80% of its row for the surface (100% for g
 
 Alert publishes ALERT; Bubble defaults to a passive GROUP, with POLITE mapping to STATUS and ASSERTIVE to ALERT. These roles request semantics only. Actual announcements depend on host/native/browser accessibility adapters and are not proven by headless role tests. No reaction area itself becomes a tab stop; controls composed within it preserve their own button semantics.
 
+## Choose severity in retained C
+
+Use `cui_bridge_set_severity_v1` with an existing Alert or Bubble handle.
+The same `INFO`, `SUCCESS`, `WARNING` and `ERROR` severities select the
+active theme's accent and tinted surface. Alert adds its matching icon,
+severity label and border. Bubble keeps its plain message layout.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status show_build_result(cui_bridge_app *app, cui_bridge_node alert,
+                                    cui_bridge_node bubble) {
+    cui_bridge_status status =
+        cui_bridge_set_severity_v1(app, alert, CUI_BRIDGE_SEVERITY_SUCCESS_V1);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_set_severity_v1(app, bubble, CUI_BRIDGE_SEVERITY_INFO_V1);
+}
+```
+
+`CUI_BRIDGE_SEVERITY_NEUTRAL_V1` selects a neutral Alert or muted Bubble.
+`CUI_BRIDGE_SEVERITY_DEFAULT_V1` restores the original info Alert or filled
+Bubble. The change takes effect on the next frame and queues no event.
+Set message text that conveys the outcome in words. Bubble keeps its passive
+Group role. Alert uses its existing Alert role.
+
+Open **Review details** in the
+[Reports workspace](../bindings/bridge/examples/notification_composition.c)
+to see a success Alert inside a Notification. Check for the setter symbol
+when loading an older shared provider. This setter is available in retained C.
+
+## Validation
+
 Headless evidence: `tests/unit/test_alert_bubble_slots.c` exercises both themes, every Alert kind/Bubble variant, slot ordering, incoming/outgoing placement, top/bottom reactions, first-frame measurement and settled overlap without perpetual redraw, passive status semantics and disabled action controls. Existing content tests cover controlled dismissal. The gallery Bubble story demonstrates semantic kinds, alignment and measured reaction pills. `tests/web/test_alert_bubble_slots.py` checks actual WASM paint colors, placement and reaction ordering at desktop/mobile widths. Pointer/Enter activation is covered headlessly and real Chromium CDP touch toggles are covered in the browser. Native screen-reader announcement delivery remains unverified.

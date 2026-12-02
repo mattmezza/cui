@@ -51,7 +51,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C can choose theme severity with cui_bridge_set_severity_v1. Language builders omit this setter."
+      ]
     },
     {
       "name": "Attachment",
@@ -97,7 +100,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C can choose theme severity with cui_bridge_set_severity_v1. Language builders omit this setter."
+      ]
     },
     {
       "name": "Button",

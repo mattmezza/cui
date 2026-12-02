@@ -62,8 +62,9 @@ their own placement and focus scopes.
 
 Use GroupBox to label a group of related controls and Collapsible to
 show details on demand. Children of a closed Collapsible keep their state
-and reappear when it opens. Alert displays an informational message without
-a handler. Rating delivers the ordinary Change or its typed scalar projection
+and reappear when it opens. Alert displays feedback without a handler.
+Use the [retained severity setter](ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c)
+to style it for the outcome. Rating delivers the ordinary Change or its typed scalar projection
 on the existing queue. Accepted interactions with these controls leave
 the card open.
 

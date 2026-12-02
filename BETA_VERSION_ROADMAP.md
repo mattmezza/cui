@@ -127,6 +127,10 @@ qualification and release delivery still apply to that branch.
   [Retained Chart drill-down](docs/CHART.md#activate-a-retained-series-point)
 - **Styling and sizes.** Finish shared sizes, pointer and focus states, cursor
   options, icon overrides, rounding and shadows on applicable nested parts.
+  Retained Alert and Bubble now share one severity setter and use the same
+  theme colors as their immediate C equivalents. The Reports workspace
+  uses a success Alert for release checks.
+  [Severity guide](docs/ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c)
   Retained C shares cursor overrides across Select, Combobox, Menu and
   DropdownButton triggers and individual Items. Slider and SliderModel use
   the same retained setting across their hit areas and captured drags.

@@ -140,11 +140,11 @@ Additive C six-slot Base/Styled route: `cui/cui_dialog_composition.h` and
 
 **Interaction:** Returns dismissal; writes supplied visibility.
 
-**Usage:** Submit the current title/message and visibility; handle dismissal in the returned event branch.
+**Usage:** Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1.
 
 API: `cui_alert`. [Public header](../include/cui/cui_content.h); [guide](CONTENT.md).
 
-Direct C `cui_alert_events` and `cui_alert_dismiss_fn` observe the completed built-in dismissal after the legacy visibility write. See [dismissal timing and ownership](ALERT_EVENTS.md).
+Direct C `cui_alert_events` and `cui_alert_dismiss_fn` observe the completed built-in dismissal after the legacy visibility write. See [dismissal timing and ownership](ALERT_EVENTS.md). [Retained severity guide](ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c).
 
 ## Attachment
 
@@ -198,9 +198,9 @@ Use `cui_badge_label_sized` for a standalone sized pill. Set a [shared size](DES
 
 **Interaction:** Child controls handle their own events.
 
-**Usage:** Begin the surface, compose child controls, then end it in the same frame.
+**Usage:** Begin the surface, compose child controls, then end it in the same frame. Retained C selects theme severity with cui_bridge_set_severity_v1.
 
-API: `cui_begin_bubble`, `cui_end_bubble`. [Public header](../include/cui/cui_content.h); [guide](CONTENT.md).
+API: `cui_begin_bubble`, `cui_end_bubble`. [Public header](../include/cui/cui_content.h) · [Guide](CONTENT.md) · [Retained severity guide](ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c).
 
 ## Button
 

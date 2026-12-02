@@ -8009,6 +8009,23 @@ cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *app, cui_bridge_nod
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_set_severity_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                             uint32_t severity) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_ALERT && node->kind != CUI_BRIDGE_BUBBLE)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (severity > CUI_BRIDGE_SEVERITY_ERROR_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->status_severity != severity) {
+        node->status_severity = (uint8_t)severity;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_node handle,
                                              float width, float height) {
     cui_bridge_node_record *node;
@@ -23067,7 +23084,15 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         if (changed)
             bridge_disclosure_change(app, slot, slot, previous, evidence);
     } else if (node->kind == CUI_BRIDGE_ALERT) {
-        cui_alert_options options = {.kind = CUI_ALERT_INFO,
+        static const cui_alert_kind kinds[] = {
+            [CUI_BRIDGE_SEVERITY_DEFAULT_V1] = CUI_ALERT_INFO,
+            [CUI_BRIDGE_SEVERITY_NEUTRAL_V1] = CUI_ALERT_DEFAULT,
+            [CUI_BRIDGE_SEVERITY_INFO_V1] = CUI_ALERT_INFO,
+            [CUI_BRIDGE_SEVERITY_SUCCESS_V1] = CUI_ALERT_SUCCESS,
+            [CUI_BRIDGE_SEVERITY_WARNING_V1] = CUI_ALERT_WARNING,
+            [CUI_BRIDGE_SEVERITY_ERROR_V1] = CUI_ALERT_ERROR,
+        };
+        cui_alert_options options = {.kind = kinds[node->status_severity],
                                      .title = cui_string(node->text),
                                      .message = cui_string(node->detail)};
         (void)cui_alert(app->ui, node->id, &app->theme, options);
@@ -23087,8 +23112,17 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                                      .anonymous_icon = node->avatar_anonymous,
                                      .placeholder_name = cui_string(node->avatar_placeholder)});
     } else if (node->kind == CUI_BRIDGE_BUBBLE) {
+        static const cui_bubble_variant variants[] = {
+            [CUI_BRIDGE_SEVERITY_DEFAULT_V1] = CUI_BUBBLE_FILLED,
+            [CUI_BRIDGE_SEVERITY_NEUTRAL_V1] = CUI_BUBBLE_MUTED,
+            [CUI_BRIDGE_SEVERITY_INFO_V1] = CUI_BUBBLE_INFO,
+            [CUI_BRIDGE_SEVERITY_SUCCESS_V1] = CUI_BUBBLE_SUCCESS,
+            [CUI_BRIDGE_SEVERITY_WARNING_V1] = CUI_BUBBLE_WARNING,
+            [CUI_BRIDGE_SEVERITY_ERROR_V1] = CUI_BUBBLE_ERROR,
+        };
         cui_bubble(app->ui, node->id, &app->theme,
-                   (cui_bubble_options){.message = cui_string(node->text)});
+                   (cui_bubble_options){.variant = variants[node->status_severity],
+                                        .message = cui_string(node->text)});
     } else if (node->kind == CUI_BRIDGE_EMPTY_VIEW) {
         cui_empty(app->ui, node->id, &app->theme, cui_string(node->text), cui_string(node->detail),
                   node->visual_width);

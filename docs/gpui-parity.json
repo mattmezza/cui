@@ -472,6 +472,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained theme severity",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "docs/ALERT_BUBBLE_GUIDE.md"
+          ],
+          "scope": "Retained C tests all severities in light and dark themes, preserves default paint and keeps the event queue silent."
+        },
+        {
           "name": "severity variants",
           "status": "tested",
           "evidence": [
@@ -993,6 +1002,15 @@
             "tests/unit/test_alert_bubble_slots.c",
             "tests/web/test_alert_bubble_slots.py"
           ]
+        },
+        {
+          "name": "retained theme severity",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "docs/ALERT_BUBBLE_GUIDE.md"
+          ],
+          "scope": "Retained C tests all severities in light and dark themes, preserves default paint and keeps the event queue silent."
         },
         {
           "name": "theme variants",

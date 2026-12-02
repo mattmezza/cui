@@ -452,7 +452,14 @@ def command_scoped_text(audit, touch):
     page.wait_for_function(f'({stats})==={confirms + 1}')
     # Search by the suffix that will disappear from the rendered mobile row.
     long_name = 'Copy workspace path to clipboard'
-    page.keyboard.type('clipboard')
+    query = 'clipboard'
+    page.keyboard.type(query)
+    # The unfiltered list may already expose this option outside the viewport.
+    # Wait for the complete edit and its filtered frame before measuring paint.
+    page.wait_for_function('''length => {
+        const stats = cuiGallery.exports.gallery_command_palette_stats;
+        return stats(5) === length && stats(1) === 1;
+    }''', arg=len(query))
     option = page.locator('#accessible').get_by_role('option', name=long_name, exact=True)
     option.wait_for(state='attached')
     result = audit.target(long_name, 14)

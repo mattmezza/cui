@@ -39,6 +39,14 @@ metadata for all 78 component families.
 
 Pass `--screenshots build/redesign-review` to the browser check to capture the
 homepage at desktop and mobile widths, plus dark, docs and gallery previews.
+Pass `--url https://matteo.merola.co/cui/` to verify the public site with the
+same checks. Public builds `72cea9ad6` and `f41e55df` passed all 78 gallery
+routes, the homepage, fonts, media, navigation, starter download and theme
+checks. The latter also passed the live Canvas gradient and paragraph direction
+checks at DPR 1 and 2, including 128 px text in a 320 px viewport and copyable
+usage. The test checks the complete wrapped text across line boundaries so
+different host fonts can split the punctuation differently.
+[Pages run](https://github.com/mattmezza/cui/actions/runs/46981407688)
 
 The browser ran headless. These checks cover website presentation, discoverability
 and gallery routing. Full component, binding and platform acceptance remain separate.

@@ -27,11 +27,17 @@ class ProjectPages(SimpleHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--url', help='Optional published Pages base URL')
     parser.add_argument('--chromium')
     parser.add_argument('--screenshots', type=Path)
     args = parser.parse_args()
-    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(ProjectPages, directory=str(args.directory)))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    server = None
+    if args.url:
+        base = args.url.rstrip('/') + '/'
+    else:
+        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(ProjectPages, directory=str(args.directory)))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f'http://127.0.0.1:{server.server_port}/cui/'
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, **({'executable_path': args.chromium} if args.chromium else {}))
@@ -41,7 +47,6 @@ def main():
             page.on('pageerror', lambda error: errors.append(str(error)))
             shell_requests = []
             page.on('request', lambda request: shell_requests.append(urlsplit(request.url)))
-            base = f'http://127.0.0.1:{server.server_port}/cui/'
             page.goto(base)
             page.wait_for_function('window.cuiGallery && document.body.classList.contains("home-route")')
             page.evaluate('document.fonts.ready')
@@ -55,7 +60,10 @@ def main():
             assert page.locator('#home-page h1').inner_text() == 'Make something\nworth clicking.'
             assert page.locator('#sidebar').is_hidden()
             assert page.evaluate('document.fonts.check("16px Geist") && document.fonts.check("16px \\"Geist Mono\\"")')
-            assert page.locator('.hero-object img').evaluate('(img)=>img.complete && img.naturalWidth>0')
+            page.wait_for_function('''() => {
+                const img = document.querySelector('.hero-object img');
+                return img.complete && img.naturalWidth > 0;
+            }''')
             workspace = page.locator('.workspace-preview')
             workspace.scroll_into_view_if_needed()
             page.wait_for_function('document.querySelector(".media-light img").currentSrc.endsWith("cui-workspace-light.png")')
@@ -155,8 +163,9 @@ def main():
             browser.close()
             print('PASS: 78 live families, project-Pages reloads, fonts, media, clipboard, search, theme persistence, five viewport widths and reduced motion.')
     finally:
-        server.shutdown()
-        server.server_close()
+        if server:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == '__main__':

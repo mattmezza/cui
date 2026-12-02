@@ -43,7 +43,7 @@ static cui_bridge_status next_notice(cui_bridge_app *app, cui_bridge_notificatio
                           CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 |
                           CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
                           CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 |
-                          CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
+                          CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 | CUI_BRIDGE_VALUE_SCALAR_V1;
     cui_bridge_collection_notification_v1 record;
     uint32_t required_text, required_selection;
     cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
@@ -61,7 +61,7 @@ static bool same_node(cui_bridge_node a, cui_bridge_node b) {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node heading, card, review, archive;
-    cui_bridge_node format, reviewer, date, more, visibility, title, save_title;
+    cui_bridge_node format, reviewer, date, more, visibility, title, save_title, copies;
 } workspace;
 
 static void show_choice(workspace *view, const char *label, cui_bridge_node item) {
@@ -91,6 +91,11 @@ static cui_bridge_status update_workspace(void *user) {
         if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event.node, view->archive)) {
             check(cui_bridge_set_text(view->app, view->heading, "Draft archived"));
             check(cui_bridge_set_open(view->app, view->card, 0));
+        }
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && same_node(event.node, view->copies)) {
+            char summary[64];
+            snprintf(summary, sizeof summary, "Export copies: %g", event.payload.scalar_value);
+            check(cui_bridge_set_text(view->app, view->heading, summary));
         }
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
             same_node(event.node, view->format))
@@ -255,6 +260,12 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_total(app, rating, 3));
     check(cui_bridge_set_design_size(app, rating, CUI_BRIDGE_SIZE_SM));
     check(cui_bridge_set_control_cursor_v1(app, rating, CUI_BRIDGE_CURSOR_POINTER_V1));
+    (void)child(app, checks, CUI_BRIDGE_LABEL, "copies-label", "Export copies");
+    cui_bridge_node copies = child(app, checks, CUI_BRIDGE_NUMBER_INPUT, "copies", "Export copies");
+    check(cui_bridge_set_range(app, copies, 1, 10, 1));
+    check(cui_bridge_set_value(app, copies, 2));
+    check(cui_bridge_set_design_size(app, copies, CUI_BRIDGE_SIZE_SM));
+    check(cui_bridge_set_visual_size(app, copies, 168, 0));
     cui_bridge_node title = child(app, details, CUI_BRIDGE_INPUT_GROUP, "Report title", "Draft");
     check(cui_bridge_set_detail_text(app, title, "Report title"));
     check(cui_bridge_input_set_submit_notifications_v1(app, title, 1));
@@ -300,7 +311,8 @@ int main(int argc, char **argv) {
                       .more = more,
                       .visibility = visibility,
                       .title = title,
-                      .save_title = save_title};
+                      .save_title = save_title,
+                      .copies = copies};
     if (font) {
         status = cui_bridge_run(app, update_workspace, &view);
         cui_bridge_destroy(app);
@@ -397,6 +409,15 @@ int main(int argc, char **argv) {
         !open)
         exit(1);
     puts("Draft rated 2 of 3");
+    cui_bridge_rect increment;
+    check(cui_bridge_numeric_part_bounds(app, copies, 2, &increment));
+    press_rect(app, increment);
+    check(update_workspace(&view));
+    check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
+    check(cui_bridge_get_open(app, card, &open));
+    if (strcmp(heading_text, "Export copies: 3") || !open)
+        exit(1);
+    puts(heading_text);
     check(cui_bridge_set_text(app, title, "Quarterly report"));
     press(app, save_title);
     check(update_workspace(&view));

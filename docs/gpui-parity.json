@@ -3382,6 +3382,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained numeric editing in notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "A NumberInput fits either named slot in retained C, including inside a padded GroupBox. The normal step and typed scalar Change paths work. A collapse or dismissal discards stale activation and preedit, and reopening preserves the draft and value."
+        },
+        {
           "name": "live viewport width with notification stack motion",
           "status": "tested",
           "evidence": [
@@ -7316,7 +7326,8 @@
         "bindings/node/test/components.test.cjs",
         "bindings/typescript/components.typecheck.ts",
         "tests/unit/test_bridge_input_layout.c",
-        "tests/unit/test_bridge_responsive_panes.c"
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/unit/test_bridge_notification_action.c"
       ],
       "status": "tested",
       "platforms": {
@@ -7331,6 +7342,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained numeric editing in notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "A NumberInput fits either named slot in retained C, including inside a padded GroupBox. The normal step and typed scalar Change paths work. A collapse or dismissal discards stale activation and preedit, and reopening preserves the draft and value."
+        },
         {
           "name": "responsive numeric field width",
           "status": "tested",

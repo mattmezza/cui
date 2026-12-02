@@ -909,6 +909,152 @@ static void notification_edit_fields(uint32_t role) {
     cui_bridge_destroy(app);
 }
 
+static void expect_number_change(cui_bridge_app *app, cui_bridge_node number, double value) {
+    cui_bridge_notification_v1 event;
+    uint32_t required;
+    char payload[1];
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                &event, payload, sizeof payload, &required) ==
+           CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
+           event.node_kind == CUI_BRIDGE_NUMBER_INPUT && event.node.slot == number.slot &&
+           event.node.generation == number.generation && event.payload.scalar_value == value);
+    expect_empty(app);
+}
+
+static void notification_number_input(uint32_t role) {
+    cui_bridge_app *app = create(8);
+    app->width = 390;
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root", NULL);
+    const cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "Notice", "Export");
+    const cui_bridge_node slot = add_slot(app, note, role, "Options");
+    const cui_bridge_node group = add(app, slot, CUI_BRIDGE_GROUP_BOX, "Group", NULL);
+    const cui_bridge_node number = add(app, group, CUI_BRIDGE_NUMBER_INPUT, "Copies", "Copies");
+    const cui_id field_id = id(app, number);
+    const cui_id frame_id = cui_numeric_part_id(field_id, 0);
+    const cui_id plus_id = cui_numeric_part_id(field_id, 2);
+    assert(cui_bridge_set_range(app, number, 0, 20, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, number, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, 166, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    app->notifications->settings.reduced_motion = true;
+    step(app);
+    const cui_rect outline = cui_bounds(app->ui, id(app, group));
+    const cui_rect wide = cui_bounds(app->ui, frame_id);
+    assert(outline.w == 166 && wide.w == outline.w - 2 * app->theme.padding);
+    assert(wide.x == outline.x + app->theme.padding);
+
+    assert(cui_bridge_set_visual_size(app, number, 84, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, frame_id).w == 84);
+    cui_bridge_rect step_bounds;
+    assert(cui_bridge_numeric_part_bounds(app, number, 3, &step_bounds) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_numeric_part_bounds(app, number, 1, &step_bounds) == CUI_BRIDGE_OK);
+    assert(step_bounds.x == wide.x + 1 && step_bounds.width > 0);
+    assert(cui_bridge_numeric_part_bounds(app, number, 2, &step_bounds) == CUI_BRIDGE_OK);
+    assert(step_bounds.x + step_bounds.width == wide.x + 83);
+    tap(app, plus_id, CUI_POINTER_TOUCH);
+    step(app);
+    assert(open(app, note) && cui_focused(app->ui) == field_id);
+    expect_number_change(app, number, 13);
+
+    /* Allocation changes must never act like Enter or an ordinary blur. */
+    assert(cui_edit_select(app->nodes[number.slot].edit, 0, 2) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, "35") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, 0, 0) == CUI_BRIDGE_OK);
+    app->width = 157;
+    step(app);
+    const cui_rect narrow = cui_bounds(app->ui, frame_id);
+    const cui_rect plus = cui_bounds(app->ui, plus_id);
+    const cui_rect close = cui_bounds(app->ui, part(app, note, CUI_NOTIFICATION_PART_CLOSE));
+    assert(narrow.w > 20 && narrow.w < 84 && plus.w > 0 && plus.w < 32);
+    assert(narrow.x + narrow.w <= close.x && plus.x + plus.w <= narrow.x + narrow.w);
+    assert(cui_focused(app->ui) == field_id);
+    expect_number_change(app, number, 35);
+
+    /* A click queued against the old hit map must not step the hidden input. */
+    tap(app, plus_id, CUI_POINTER_MOUSE);
+    app->width = 60;
+    step(app);
+    assert(!cui_bounds(app->ui, frame_id).w && cui_focused(app->ui) != field_id);
+    assert(cui_bridge_numeric_part_bounds(app, number, 2, &step_bounds) ==
+           CUI_BRIDGE_INVALID_STATE);
+    expect_empty(app);
+
+    assert(cui_bridge_set_visual_size(app, number, 0, 0) == CUI_BRIDGE_OK);
+    app->width = 390;
+    step(app);
+    assert(cui_bounds(app->ui, frame_id).w > 84);
+    assert(!strcmp(cui_edit_get_text(app->nodes[number.slot].edit).data, "35"));
+    expect_empty(app);
+
+    /* Accessibility activation of the ordinary increment part keeps the
+     * card open and delivers exactly one typed value. */
+    assert(cui_bridge_set_value(app, number, 8) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_queue_accessibility_action(app->ui, plus_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    assert(open(app, note));
+    expect_number_change(app, number, 9);
+    tap(app, plus_id, CUI_POINTER_MOUSE);
+    assert(cui_bridge_set_disabled(app, slot, 1) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+
+    assert(cui_bridge_set_disabled(app, slot, 0) == CUI_BRIDGE_OK);
+    step(app);
+    tap(app, plus_id, CUI_POINTER_MOUSE);
+    app->notifications->settings.reduced_motion = false;
+    assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) != field_id);
+    expect_empty(app);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    double value;
+    assert(cui_bridge_get_value(app, number, &value) == CUI_BRIDGE_OK && value == 9);
+    assert(!strcmp(cui_edit_get_text(app->nodes[number.slot].edit).data, "9"));
+    expect_empty(app);
+
+    /* Reduced motion can skip the ending presentation altogether. Reopening
+     * an omitted field must not synthesize a blur or revive its IME session. */
+    cui_focus(app->ui, field_id);
+    assert(cui_edit_select(app->nodes[number.slot].edit, 0, 1) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, "35") == CUI_BRIDGE_OK);
+    step(app);
+    expect_number_change(app, number, 35);
+    cui_text_input_state ime;
+    assert(cui_get_text_input_config(app->ui, &ime) && ime.owner == field_id);
+    assert(cui_queue_text_input_event_v1(
+        app->ui, ime.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = field_id}));
+    step(app);
+    assert(app->nodes[number.slot].number_state.composition->active);
+    const cui_event commit = {.type = CUI_EVENT_COMPOSITION_COMMIT,
+                              .composition_target = field_id,
+                              .text_data = "7",
+                              .text_length = 1};
+    assert(cui_queue_text_input_event_v1(app->ui, ime.generation, commit));
+    app->notifications->settings.reduced_motion = true;
+    assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_bounds(app->ui, frame_id).w && cui_focused(app->ui) != field_id);
+    assert(!cui_queue_text_input_event_v1(app->ui, ime.generation, commit));
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_get_value(app, number, &value) == CUI_BRIDGE_OK && value == 35);
+    assert(!strcmp(cui_edit_get_text(app->nodes[number.slot].edit).data, "35"));
+    assert(!app->nodes[number.slot].number_state.composition->active);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void notification_scalar_slider(void) {
     cui_bridge_app *app = create(8);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
@@ -2928,6 +3074,8 @@ int main(void) {
     notification_slider(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, false);
     notification_input_group(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_input_group(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
+    notification_number_input(CUI_BRIDGE_NOTIFICATION_BODY_V1);
+    notification_number_input(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_edit_fields(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_edit_fields(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_scalar_slider();

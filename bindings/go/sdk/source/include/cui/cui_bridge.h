@@ -3943,7 +3943,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * positive width as its cap.
  * Ordinary NumberInput accepts width -1 in a definite Column or allocated
  * Row share, or a positive width in logical pixels. Pass zero for height.
- * Width zero restores automatic sizing. Settings manages its own fields.
+ * Width zero restores automatic sizing. Notification slots fit NumberInput
+ * to the current width and treat a positive width as its cap. Settings
+ * manages its own fields.
  * Linear Progress accepts positive width and height in logical pixels.
  * Width -1 fills a definite Column or allocated Row share. Unresolved width
  * falls back to 160. A definite zero allocation omits the bar for that
@@ -4779,7 +4781,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_node_bounds(cui_bridge_app *app, cui
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dropdown_part_bounds(cui_bridge_app *, cui_bridge_node,
                                                                  uint32_t menu_part,
                                                                  cui_bridge_rect *out_bounds);
-/* Carousel parts are Previous (1), Next (2), and the marker for zero-based
+/* NumberInput step buttons are Decrement (1) and Increment (2).
+ * Carousel parts are Previous (1), Next (2), and the marker for zero-based
  * slide index i (3+i). Bounds are available from the most recent layout.
  * Disabled controls still have bounds. Absent controls return INVALID_STATE. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_numeric_part_bounds(cui_bridge_app *, cui_bridge_node,

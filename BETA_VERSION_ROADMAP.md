@@ -68,6 +68,10 @@ qualification and release delivery still apply to that branch.
   reflows while editing and preserves its draft when the card closes or
   the edit surface is too narrow to submit.
   [Inline review comment](docs/NOTIFICATION_COMPOSITION.md#edit-a-comment-inside-the-card)
+  NumberInput fits both slots through padded containers and preserves the
+  draft and applied value across dismissal. The Reports example updates
+  its export quantity through one typed Change per step.
+  [Export quantity](docs/NOTIFICATION_COMPOSITION.md#set-an-export-quantity-in-retained-c)
   Both slots can also mount the controlled SliderModel. Horizontal
   tracks fit the card, and accepted Single or Range updates keep it open.
   [Trim preview](docs/NOTIFICATION_COMPOSITION.md#edit-an-interval-in-retained-c)

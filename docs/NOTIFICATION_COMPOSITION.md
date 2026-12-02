@@ -217,6 +217,40 @@ Both slot roles use the same rules. This composition is verified in retained
 C. [InputGroup](FORMS.md#inputgroup) ·
 [Runnable Reports workspace](../bindings/bridge/examples/notification_composition.c)
 
+## Set an export quantity in retained C
+
+Create a NumberInput under Body or Actions, directly or inside a group.
+The card fits both step buttons and the value field to the current content
+width. A positive width is a cap. Zero or `-1` fills the available slot.
+Padding on nested groups reduces the allocation.
+
+```c
+cui_bridge_node copies;
+check(cui_bridge_node_create(app, group, CUI_BRIDGE_NUMBER_INPUT, "copies", &copies));
+check(cui_bridge_set_text(app, copies, "Export copies"));
+check(cui_bridge_set_range(app, copies, 1, 10, 1));
+check(cui_bridge_set_value(app, copies, 2));
+check(cui_bridge_set_design_size(app, copies, CUI_BRIDGE_SIZE_SM));
+check(cui_bridge_set_visual_size(app, copies, 168, 0));
+```
+
+Here `group` is a GroupBox inside the card and `check` handles non-OK status
+codes in the Reports example. A callback after each step can poll
+`cui_bridge_poll_value_notification_v1` with `CUI_BRIDGE_VALUE_SCALAR_V1`.
+Filter by the child handle and read `event.payload.scalar_value` from its
+Change record. Step activation leaves the card open.
+
+Resizing keeps the draft and focus while the field is visible. An allocation
+too narrow for the field, or dismissal of the card, retires focus and pending
+preedit. The draft and last applied value survive. Disabling the slot or
+closing the card prevents input routed from its previous layout from changing
+the value.
+
+The runnable [Reports workspace](../bindings/bridge/examples/notification_composition.c)
+increments the value and displays it in the heading. Its headless path gets the
+Increment button's current bounds using `cui_bridge_numeric_part_bounds` with
+part `2`. Part `1` is Decrement. The query requires a completed layout.
+
 ## Edit an interval in retained C
 
 For a trim preview or another range, mount SliderModel in Body or Actions.

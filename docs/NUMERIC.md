@@ -88,6 +88,18 @@ the full form. Run `bridge_form_sizes_example` and
 `bridge_form_sizes_example --narrow` for the headless checks, or
 `bridge_form_sizes_example --native FONT_PATH` to open it on a desktop.
 
+### Inspect step buttons after layout
+
+After a retained C app completes a step, call
+`cui_bridge_numeric_part_bounds(app, number, part, &bounds)` to read the
+ordinary NumberInput's step button rectangle in logical pixels. Use part `1`
+for Decrement or `2` for Increment. A hidden part returns
+`CUI_BRIDGE_INVALID_STATE`. Disabled parts can still have bounds.
+
+Either named Notification slot fits NumberInput to the card and treats a
+positive width as a cap. For width, interaction and dismissal behavior,
+see the [Reports workspace example](NOTIFICATION_COMPOSITION.md#set-an-export-quantity-in-retained-c).
+
 ## Pagination
 
 Pages are one-based, with zero representing an empty result. Current page clamps to `[1,total]` or zero when no pages exist. Buttons support First, Previous, Next and Last, and visible numbered pages. A compact mode shows the current/total count. Boundaries and the current page disable redundant activation.

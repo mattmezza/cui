@@ -449,7 +449,8 @@
         "Retained C verifies InputGroup with Item addons in both slots. Language composition coverage is open.",
         "Retained C wraps a ButtonGroup with a configured shell in either named slot. Shell authoring remains open in the language builders.",
         "Retained C mounts SliderModel in either named Notification slot. Combining these APIs is unverified in the language builders.",
-        "Retained C mounts selectable, scrollable TextView in both Notification slots. Language builder authoring coverage is open."
+        "Retained C mounts selectable, scrollable TextView in both Notification slots. Language builder authoring coverage is open.",
+        "Fitted NumberInput with draft preservation and typed scalar Change in both slots is verified in retained C. Language authoring for this layout is unverified."
       ]
     },
     {

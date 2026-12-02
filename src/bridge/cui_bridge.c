@@ -23629,6 +23629,18 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                                       .maximum = node->maximum,
                                       .has_minimum = true,
                                       .has_maximum = true};
+        const bool in_card = app->notification_slot_width > 0;
+        if (in_card) {
+            (void)bridge_fit_notification_control(app, &options.width, &options.disabled);
+            options.disabled |= app->notification_slot_ending;
+            if (cui_frame_sequence(app->ui) && cui_bounds(app->ui, node->id).w == 0)
+                node->number_state.was_focused = false;
+            /* Keep the same width, including a tiny allocation, for the editor
+             * and both step controls. NumberInput handles omission before input. */
+            cui_begin_box(app->ui, 0,
+                          (cui_box){.width = options.width, .fixed_width = true});
+            options.width = -1;
+        }
         cui_number_result result =
             cui_number_input(app->ui, node->id, &app->theme, cui_string(node->text),
                              &node->number_state, &node->value, options);
@@ -23638,6 +23650,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
         bridge_apply_target(app, cui_numeric_part_id(node->id, 0),
                             bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+        if (in_card)
+            cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
         bridge_render_progress(app, node);
     } else if (bridge_binary_control_kind(node->kind)) {
@@ -24509,10 +24523,11 @@ cui_bridge_status cui_bridge_numeric_part_bounds(cui_bridge_app *app, cui_bridge
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_PAGINATION && node->kind != CUI_BRIDGE_RATING &&
+    const bool number = node->kind == CUI_BRIDGE_NUMBER_INPUT && !bridge_inside_settings(app, node);
+    if (!number && node->kind != CUI_BRIDGE_PAGINATION && node->kind != CUI_BRIDGE_RATING &&
         node->kind != CUI_BRIDGE_STEPPER && node->kind != CUI_BRIDGE_CAROUSEL)
         return CUI_BRIDGE_INVALID_STATE;
-    if (!part || part > 100 || !out_bounds)
+    if (!part || part > (number ? 2 : 100) || !out_bounds)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     cui_id id = node->kind == CUI_BRIDGE_CAROUSEL ? bridge_carousel_numeric_part(app, node, part)
                                                   : cui_numeric_part_id(node->id, part);

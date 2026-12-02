@@ -37,13 +37,16 @@ class ComponentUsageTests(unittest.TestCase):
         cls.data = json.loads((ROOT / 'docs/component-usage.json').read_text(encoding='utf-8'))
         cls.entries = cls.data['components']
         cls.headers = {repository_key(p): p.read_text(encoding='utf-8') for p in (ROOT / 'include/cui').glob('*.h')}
-        cls.all_headers = '\n'.join(cls.headers.values())
+        all_headers = '\n'.join(cls.headers.values())
+        cls.public_names = set(re.findall(r'\bcui_[a-z0-9_]+\b', all_headers))
+        # Public records may be typedef aliases of a shared type.
+        cls.state_types = set(re.findall(r'(?:}\s*|\bstruct\s+)(\w+)\b', all_headers))
+        cls.state_types.update(re.findall(r'\btypedef\s+\w+\s+(\w+)\s*;', all_headers))
 
-    def assert_public_regex(self, text, pattern):
-        # Keep failed include-authority checks useful without dumping whole headers.
-        self.assertIsNotNone(re.search(pattern, text),
-                             f'Missing public declaration matching {pattern!r}; '
-                             'inspect the documented public include closure.')
+    def assert_public_names(self, names, declarations, kind):
+        for name in names:
+            self.assertTrue(name in declarations,
+                            f'Missing public {kind} {name!r}; inspect the documented public includes.')
 
     def test_callback_visibility_follows_public_includes(self):
         headers = {'include/cui/top.h': '#include "nested.h"',
@@ -75,31 +78,20 @@ class ComponentUsageTests(unittest.TestCase):
                     self.assertIn(extra, self.headers)
                     header += '\n' + public_header_closure(self.headers, extra)
                 self.assertTrue(entry['api_symbols'])
-                for api in entry['api_symbols']:
-                    self.assert_public_regex(header, r'\b' + re.escape(api) + r'\s*\(')
-                for typename in entry['state_types']:
-                    # Public records may also be typedef aliases of a shared type.
-                    name = re.escape(typename)
-                    declaration = r'(?:}\s*|\bstruct\s+)' + name + r'\b'
-                    alias = r'\btypedef\s+\w+\s+' + name + r'\s*;'
-                    self.assert_public_regex(self.all_headers, declaration + '|' + alias)
-                callback_header = header
-                for handler in entry.get('handler_types', []):
-                    self.assert_public_regex(callback_header, r'}\s*' + re.escape(handler) + r'\b')
-                for extra in entry.get('additional_public_headers', []):
-                    self.assertIn(extra, self.headers)
-                    header += '\n' + public_header_closure(self.headers, extra)
-                for callback in entry['callback_symbols']:
-                    self.assert_public_regex(callback_header, r'\b' + re.escape(callback) + r'\b')
-                    if callback.startswith('cui_'):
-                        self.assert_public_regex(callback_header, r'\(\*' + re.escape(callback) + r'\)')
-                    else:
-                        self.assert_public_regex(callback_header, r'\(\*' + re.escape(callback) + r'\)')
+                api_symbols = set(re.findall(r'\b(\w+)\s*\(', header))
+                self.assert_public_names(entry['api_symbols'], api_symbols, 'API symbol')
+                self.assert_public_names(entry['state_types'], self.state_types, 'state type')
+                if entry.get('handler_types'):
+                    handler_types = set(re.findall(r'}\s*(\w+)\b', header))
+                    self.assert_public_names(entry['handler_types'], handler_types, 'handler type')
+                if entry['callback_symbols']:
+                    callback_symbols = set(re.findall(r'\(\*(\w+)\)', header))
+                    self.assert_public_names(entry['callback_symbols'], callback_symbols, 'callback')
                 for doc in entry['docs']:
                     self.assertTrue((ROOT / doc).is_file(), doc)
                 # Every C identifier cited in prose must exist in a public header.
-                for symbol in re.findall(r'\bcui_[a-z0-9_]+\b', ' '.join(entry[k] for k in ['state_ownership','interaction','usage'])):
-                    self.assert_public_regex(self.all_headers, r'\b' + re.escape(symbol) + r'\b')
+                prose = ' '.join(entry[k] for k in ['state_ownership', 'interaction', 'usage'])
+                self.assert_public_names(re.findall(r'\bcui_[a-z0-9_]+\b', prose), self.public_names, 'identifier')
                 for field in ['state_ownership', 'interaction', 'usage', 'scope']:
                     self.assertGreater(len(entry[field]), 20)
 

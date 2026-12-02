@@ -228,6 +228,20 @@ shows a fill-width title field and a Reset action. Enter and addon activation
 remain independent. See [Input Submit](INPUT_SUBMIT.md) to receive a copy of
 the current value on Enter.
 
+### Set cursors for the field and actions
+
+In retained C, set the cursor on the group to affect its editable field.
+Each addon Button is an Item and takes its own cursor. Call between steps.
+
+```c
+cui_bridge_set_control_cursor_v1(app, draft_title, CUI_BRIDGE_CURSOR_TEXT_V1);
+cui_bridge_set_control_cursor_v1(app, reset_title, CUI_BRIDGE_CURSOR_POINTER_V1);
+```
+
+With immediate Styled C, use `cui_set_cursor(ui, input_id, CUI_CURSOR_TEXT)`
+after drawing the group. Apply the same function to an addon's own ID.
+[Shared cursor contract](INTERACTION.md#customize-a-control-cursor-in-c)
+
 ### Share typography across the field and addons
 
 A Styled single-line group uses `cui_set_text_defaults_v2` on its containing

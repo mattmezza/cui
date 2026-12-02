@@ -179,6 +179,10 @@ qualification and release delivery still apply to that branch.
   the track and thumbs on both axes. Retained C can restore the model's
   custom size without replacing its values or configuration.
   [Slider sizing](docs/DESIGN_SIZES.md#size-an-ordinary-slider)
+  Retained Input and Textarea use the shared cursor setter. An InputGroup
+  sets the field and each Item action independently. Headless C verifies
+  built-in cursor restoration, capture, disabled groups and responsive omission.
+  [Editing cursors](docs/FORMS.md#set-cursors-for-the-field-and-actions)
   Rating and ButtonGroup accept the shared size and cursor setters.
   Rating sizes Clear with its marks. A grouped Button can override the
   group cursor. The WASM choice previews expose the Core cursor hook.

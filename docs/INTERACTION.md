@@ -171,6 +171,12 @@ SliderModel, which shares one cursor across the track and its visible thumbs.
 [Choice cursors](CHOICE.md#set-cursors-on-triggers-and-items) ·
 [Slider cursor](BRIDGE_SLIDER_MODEL.md#set-the-pointer-cursor)
 
+Use the same setter for Input, Textarea and the editable field of an
+InputGroup. Set the cursor of each InputGroup Item independently. The
+[runnable Projects workspace](../bindings/bridge/examples/responsive_workspace.c)
+uses an I-beam over the draft title and notes and a hand over Reset.
+[InputGroup example](FORMS.md#set-cursors-for-the-field-and-actions)
+
 ```c
 cui_bridge_status set_watch_cursor(cui_bridge_app *app, cui_bridge_node watch) {
     return cui_bridge_set_control_cursor_v1(app, watch, CUI_BRIDGE_CURSOR_POINTER_V1);

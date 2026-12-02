@@ -146,6 +146,8 @@ int main(int argc, char **argv) {
     work.reset_title = create(app, work.draft_title, CUI_BRIDGE_ITEM, "reset-title", "Reset");
     check(cui_bridge_set_step_status(app, work.reset_title, CUI_INPUT_GROUP_INLINE_END));
     check(cui_bridge_set_visual_size(app, work.draft_title, -1, 0));
+    check(cui_bridge_set_control_cursor_v1(app, work.draft_title, CUI_BRIDGE_CURSOR_TEXT_V1));
+    check(cui_bridge_set_control_cursor_v1(app, work.reset_title, CUI_BRIDGE_CURSOR_POINTER_V1));
     cui_bridge_node notes = create(app, main, CUI_BRIDGE_TEXTAREA, "notes",
                                   "Keep your notes here. Resize the window and continue editing "
                                   "in the same field as the navigation moves above the page.");
@@ -156,6 +158,7 @@ int main(int argc, char **argv) {
                                                  .min_rows = 2,
                                                  .max_rows = 8};
     check(cui_bridge_textarea_configure_layout_v1(app, notes, &layout));
+    check(cui_bridge_set_control_cursor_v1(app, notes, CUI_BRIDGE_CURSOR_TEXT_V1));
     cui_bridge_node reading = create(app, main, CUI_BRIDGE_COLUMN, "reading", NULL);
     check(cui_bridge_set_visual_size(app, reading, -1, 0));
     const cui_bridge_container_layout_v1 reading_inset = {

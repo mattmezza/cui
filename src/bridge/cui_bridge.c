@@ -9012,10 +9012,13 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
     if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_BUTTON_GROUP &&
         node->kind != CUI_BRIDGE_RADIO && node->kind != CUI_BRIDGE_RATING &&
         node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && node->kind != CUI_BRIDGE_SLIDER &&
-        node->kind != CUI_BRIDGE_SLIDER_MODEL && !bridge_binary_control_kind(node->kind) &&
-        !bridge_bounded_popup_kind(node->kind) && !bridge_disclosure_trigger_node(app, node) &&
+        node->kind != CUI_BRIDGE_SLIDER_MODEL && node->kind != CUI_BRIDGE_INPUT &&
+        node->kind != CUI_BRIDGE_TEXTAREA && node->kind != CUI_BRIDGE_INPUT_GROUP &&
+        !bridge_binary_control_kind(node->kind) && !bridge_bounded_popup_kind(node->kind) &&
+        !bridge_disclosure_trigger_node(app, node) &&
         !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
           (app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP ||
+           app->nodes[node->parent].kind == CUI_BRIDGE_INPUT_GROUP ||
            bridge_bounded_popup_kind(app->nodes[node->parent].kind))))
         return CUI_BRIDGE_INVALID_STATE;
     if (cursor != CUI_BRIDGE_CURSOR_INHERIT_V1 && cursor > CUI_BRIDGE_CURSOR_HELP_V1)
@@ -14420,6 +14423,7 @@ static void bridge_render_input(cui_bridge_app *app, cui_bridge_node_record *nod
                                options, (cui_component_text_handler){bridge_input_submit, node})
                   .control
             : cui_input_ex(app->ui, node->id, theme, name, node->edit, &node->input_state, options);
+    bridge_apply_control_cursor(app->ui, node);
     if (result.changed)
         bridge_change(app, node->own_slot);
     if (result.error != CUI_EDIT_OK)
@@ -14498,10 +14502,13 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     if (result.input.changed)
         bridge_change(app, slot);
-    if (result.activated_addon)
-        for (size_t i = 0; i < count; ++i)
-            if (addons[i].id == result.activated_addon)
-                bridge_click_simple(app, slots[i]);
+    if (node->control_cursor)
+        (void)cui_set_cursor(app->ui, field, (cui_cursor)(node->control_cursor - 1));
+    for (size_t i = 0; i < count; ++i) {
+        bridge_apply_control_cursor(app->ui, &app->nodes[slots[i]]);
+        if (addons[i].id == result.activated_addon)
+            bridge_click_simple(app, slots[i]);
+    }
 }
 _Static_assert(sizeof(cui_bridge_tabs_reorder_notice_v1) <=
                        sizeof(cui_bridge_table_notification_v1) &&
@@ -23505,6 +23512,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             else
                 result = cui_textarea(app->ui, node->id, &app->theme, label, node->edit,
                                       &node->textarea_state, options);
+            bridge_apply_control_cursor(app->ui, node);
             if (result.changed)
                 bridge_change(app, slot);
             if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)

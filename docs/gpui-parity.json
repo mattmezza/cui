@@ -6841,6 +6841,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained editing cursor override",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "docs/INTERACTION.md"
+          ],
+          "scope": "Retained C accepts the shared cursor setting for the field. Headless C checks a text cursor on the enabled editor."
+        },
+        {
           "name": "retained applied text callbacks in all five language builders",
           "status": "tested",
           "evidence": [
@@ -7155,6 +7164,15 @@
       "owner": "forms",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained editing cursor override",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "docs/INTERACTION.md"
+          ],
+          "scope": "The field and Item actions use independent retained C cursor settings. Headless C covers capture, restoring the built-in cursor, disabled state, and omission across resize. The Item sends its ordinary Click."
+        },
         {
           "name": "retained InputGroup with inline actions in Notification slots",
           "status": "tested",
@@ -8187,6 +8205,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained editing cursor override",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "docs/INTERACTION.md"
+          ],
+          "scope": "Retained C accepts the shared cursor setting for the editor. Headless C covers overriding and restoring the built-in text cursor."
+        },
         {
           "name": "same-frame Textarea reflow inside responsive retained panes",
           "status": "tested",

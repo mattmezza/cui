@@ -612,8 +612,10 @@ Retained C uses `cui_bridge_set_control_cursor_v1` for Buttons, Checkbox,
 Switch, Toggle, Radio, RadioGroup items and the MessageScroller jump Button.
 The same setter supports Select, Combobox, Menu and DropdownButton triggers
 and Items, ordinary Slider and typed SliderModel. SliderModel shares one cursor
-across the track and all present thumbs. DEFAULT chooses an arrow. INHERIT
-restores the component policy.
+across the track and all present thumbs. Input, Textarea and InputGroup
+use the same setter. Set it on the group for the text field and on each
+Item for its action. DEFAULT chooses an arrow. INHERIT restores the
+component policy.
 The foreign builders omit the setter. See
 `docs/INTERACTION.md#customize-a-control-cursor-in-c`.
 

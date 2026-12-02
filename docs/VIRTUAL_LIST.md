@@ -118,6 +118,23 @@ scroll offset, subject to clamping against the new viewport. Scroll values,
 change events and item handles keep their existing forms. Use the immediate C
 model for larger lists, cross-axis scrolling or a host measurement callback.
 
+#### Fit the viewport to a retained pane
+
+Call `cui_bridge_set_visual_size(app, inbox, -1, 160)` to fit the list to a
+definite Column or to its share of a definite Row. For example, give a
+VirtualList and a neighboring TextView width `-1` and set a gap on their Row.
+Both panes receive their current width in the same step as a window resize.
+The list's main axis still controls whether its item extents are heights or
+widths.
+
+A positive width fixes the list's width. Width zero or unresolved fill uses
+300 logical pixels, and height zero uses 160. At a definite zero allocation
+the list omits its viewport and ends any scrollbar drag. The previous scroll
+offset and anchor remain available when the list returns, subject to the new
+scroll range.
+
+#### Update rows and keep the anchor
+
 ```c
 #include <cui/cui_bridge.h>
 

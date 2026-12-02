@@ -6853,7 +6853,12 @@ cui_bridge_status cui_bridge_command_item_bounds(cui_bridge_app *app, cui_bridge
     }
     return CUI_BRIDGE_INVALID_ARGUMENT;
 }
-enum { BRIDGE_VIRTUAL_CAPACITY = 64, BRIDGE_VIRTUAL_DEFAULT_EXTENT = 32 };
+enum {
+    BRIDGE_VIRTUAL_CAPACITY = 64,
+    BRIDGE_VIRTUAL_DEFAULT_EXTENT = 32,
+    BRIDGE_VIRTUAL_DEFAULT_WIDTH = 300,
+    BRIDGE_VIRTUAL_DEFAULT_HEIGHT = 160
+};
 
 static float *bridge_virtual_offset(cui_bridge_node_record *node) {
     return node->virtual_horizontal ? &node->virtual_state.scroll.x : &node->virtual_state.scroll.y;
@@ -8100,6 +8105,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     const bool layout = handle.slot != app->root && bridge_responsive_container(node);
     const bool number = node->kind == CUI_BRIDGE_NUMBER_INPUT && !bridge_inside_settings(app, node);
     const bool pagination = node->kind == CUI_BRIDGE_PAGINATION;
+    const bool virtual_list = node->kind == CUI_BRIDGE_VIRTUAL_LIST;
     if (!number && node->kind != CUI_BRIDGE_AVATAR && node->kind != CUI_BRIDGE_EMPTY_VIEW &&
         node->kind != CUI_BRIDGE_GROUP_BOX && node->kind != CUI_BRIDGE_SCROLLABLE &&
         node->kind != CUI_BRIDGE_SKELETON && node->kind != CUI_BRIDGE_MESSAGE &&
@@ -8114,12 +8120,11 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_CHART &&
         node->kind != CUI_BRIDGE_TABLE && node->kind != CUI_BRIDGE_DATA_TABLE &&
         node->kind != CUI_BRIDGE_DESCRIPTION_LIST && node->kind != CUI_BRIDGE_PLOT &&
-        node->kind != CUI_BRIDGE_COMMAND && node->kind != CUI_BRIDGE_VIRTUAL_LIST &&
-        node->kind != CUI_BRIDGE_SIDEBAR && node->kind != CUI_BRIDGE_QUESTIONNAIRE &&
-        node->kind != CUI_BRIDGE_DOCK && node->kind != CUI_BRIDGE_SETTINGS &&
-        node->kind != CUI_BRIDGE_COMBOBOX && !bridge_dock_toolbar_choice(node) && !pinned_popup &&
-        !table_command && !description_command && !bridge_static_table_choice(app, node) &&
-        !layout && !pagination)
+        node->kind != CUI_BRIDGE_COMMAND && !virtual_list && node->kind != CUI_BRIDGE_SIDEBAR &&
+        node->kind != CUI_BRIDGE_QUESTIONNAIRE && node->kind != CUI_BRIDGE_DOCK &&
+        node->kind != CUI_BRIDGE_SETTINGS && node->kind != CUI_BRIDGE_COMBOBOX &&
+        !bridge_dock_toolbar_choice(node) && !pinned_popup && !table_command &&
+        !description_command && !bridge_static_table_choice(app, node) && !layout && !pagination)
         return CUI_BRIDGE_INVALID_STATE;
     bool fill_width = width == -1 &&
                       (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
@@ -8128,7 +8133,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
                        node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_TREE ||
                        node->kind == CUI_BRIDGE_CHART || node->kind == CUI_BRIDGE_SLIDER ||
                        node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
-                       number || pagination || node->dock || layout);
+                       virtual_list || number || pagination || node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -8150,10 +8155,10 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->in_passive_item_content || node->in_dock_toolbar || pinned_popup || table_command ||
          bridge_static_table_choice(app, node) || node->kind == CUI_BRIDGE_TABLE ||
          node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
-         node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-         node->kind == CUI_BRIDGE_SLIDER || node->kind == CUI_BRIDGE_PROGRESS ||
-         node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
-         bridge_table_cell_picker(app, node) ||
+         node->kind == CUI_BRIDGE_DESCRIPTION_LIST || virtual_list ||
+         node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_SLIDER ||
+         node->kind == CUI_BRIDGE_PROGRESS || node->kind == CUI_BRIDGE_TREE ||
+         node->kind == CUI_BRIDGE_CHART || bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node) || number || pagination || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
@@ -20823,6 +20828,16 @@ static void bridge_render_kbd(cui_bridge_app *app, const cui_bridge_node_record 
 
 static void bridge_render_virtual_list(cui_bridge_app *app, uint32_t slot,
                                        cui_bridge_node_record *node) {
+    const float width = bridge_fit_column_width(app, node, BRIDGE_VIRTUAL_DEFAULT_WIDTH);
+    cui_scroll_state *scroll = &node->virtual_state.scroll;
+    if ((scroll->dragging_x || scroll->dragging_y) &&
+        (width <= 0 || cui_bounds(app->ui, node->id).w <= 0)) {
+        /* A collapsed or previously omitted viewport no longer owns a drag. */
+        scroll->dragging_x = false;
+        scroll->dragging_y = false;
+    }
+    if (width <= 0)
+        return;
     if (!node->virtual_list) {
         node->virtual_list = cui_virtual_create(
             (cui_virtual_config){BRIDGE_VIRTUAL_CAPACITY, BRIDGE_VIRTUAL_DEFAULT_EXTENT});
@@ -20842,16 +20857,17 @@ static void bridge_render_virtual_list(cui_bridge_app *app, uint32_t slot,
             item->virtual_extent > 0 ? item->virtual_extent : BRIDGE_VIRTUAL_DEFAULT_EXTENT;
         binding.slots[index] = child;
     }
-    cui_virtual_widget_options options = {
-        .scroll = {.width = node->visual_width > 0 ? node->visual_width : 300,
-                   .height = node->visual_height > 0 ? node->visual_height : 160,
-                   .vertical = !node->virtual_horizontal,
-                   .axis_lock = node->virtual_horizontal,
-                   .disabled = node->disabled,
-                   .wheel_step = 32,
-                   .scrollbar_style = node->scrollbar_style},
-        .horizontal = node->virtual_horizontal,
-        .overscan = 1};
+    const float height =
+        node->visual_height > 0 ? node->visual_height : BRIDGE_VIRTUAL_DEFAULT_HEIGHT;
+    cui_virtual_widget_options options = {.scroll = {.width = width,
+                                                     .height = height,
+                                                     .vertical = !node->virtual_horizontal,
+                                                     .axis_lock = node->virtual_horizontal,
+                                                     .disabled = node->disabled,
+                                                     .wheel_step = 32,
+                                                     .scrollbar_style = node->scrollbar_style},
+                                          .horizontal = node->virtual_horizontal,
+                                          .overscan = 1};
     float *offset = bridge_virtual_offset(node);
     float viewport = options.horizontal ? options.scroll.width : options.scroll.height;
     float previous_viewport = options.horizontal ? node->virtual_state.last_viewport.width
@@ -23911,6 +23927,8 @@ static float bridge_row_requested_width(const cui_bridge_app *app,
     }
     if (child->kind == CUI_BRIDGE_COMBOBOX && child->visual_width == 0)
         return BRIDGE_EDIT_DEFAULT_WIDTH;
+    if (child->kind == CUI_BRIDGE_VIRTUAL_LIST && child->visual_width == 0)
+        return BRIDGE_VIRTUAL_DEFAULT_WIDTH;
     float width = child->visual_width;
     if (child->kind == CUI_BRIDGE_INPUT)
         width = child->input_presentation ? child->input_presentation->layout.width : 0;
@@ -23991,6 +24009,9 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
         return true;
     case CUI_BRIDGE_TREE:
         *width = bridge_authored_width(node, BRIDGE_TREE_DEFAULT_WIDTH);
+        return true;
+    case CUI_BRIDGE_VIRTUAL_LIST:
+        *width = bridge_authored_width(node, BRIDGE_VIRTUAL_DEFAULT_WIDTH);
         return true;
     case CUI_BRIDGE_DESCRIPTION_LIST:
         *width = node->visual_width;
@@ -24167,6 +24188,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_TABLE:
     case CUI_BRIDGE_TREE:
+    case CUI_BRIDGE_VIRTUAL_LIST:
         return true;
     default:
         return false;

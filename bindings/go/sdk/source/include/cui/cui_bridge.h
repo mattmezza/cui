@@ -3931,6 +3931,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * units or less omit the field and its addons for that frame.
  * Tree width -1 fits the current definite column or Row allocation, or uses
  * the 240-pixel default if unresolved. A definite zero width omits that frame.
+ * VirtualList width -1 fills a definite Column or allocated Row share. A
+ * definite zero allocation omits the viewport and keeps its scroll model.
+ * Zero or unresolved width uses 300 logical pixels. Height zero uses 160.
  * Chart width -1 fits the current definite allocation up to 512 logical
  * pixels, or uses 320 if unresolved. The raster rounds width up to a full pixel.
  * A definite zero width omits the chart for that frame. A narrow Sankey can

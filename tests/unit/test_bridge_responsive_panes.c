@@ -1652,6 +1652,128 @@ static void reading_shares_width_with_stepper(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_shares_width_with_virtual_list(bool horizontal) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node parent = {0};
+    if (!horizontal)
+        parent = add(app, parent, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node row = add(app, parent, CUI_BRIDGE_ROW, "Archive");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Details");
+    const cui_bridge_node list = add(app, row, CUI_BRIDGE_VIRTUAL_LIST, "Entries");
+    if (!horizontal)
+        assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 128) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "Details for the selected archive entry.") ==
+           CUI_BRIDGE_OK);
+    if (horizontal)
+        assert(cui_bridge_virtual_list_set_axis_v1(app, list, CUI_BRIDGE_VIRTUAL_LIST_HORIZONTAL) ==
+               CUI_BRIDGE_OK);
+    assert(cui_bridge_virtual_list_preserve_anchor_v1(app, list, 1) == CUI_BRIDGE_OK);
+    cui_bridge_virtual_list_row_v1 rows[8];
+    for (unsigned i = 1; i < 8; ++i) {
+        char key[16];
+        snprintf(key, sizeof key, "entry-%u", i);
+        rows[i] = (cui_bridge_virtual_list_row_v1){add(app, list, CUI_BRIDGE_ITEM, key), 80};
+    }
+    assert(cui_bridge_virtual_list_set_rows_v1(app, list, sizeof rows[0], rows + 1, 7) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, list, 171.5) == CUI_BRIDGE_OK);
+    cui_bridge_node_record *record = bridge_node(app, list);
+    const cui_id id = record->id;
+    const cui_id scrollbar = cui_scrollbar_id(id, !horizontal);
+    const cui_text_view_state *reading = &bridge_node(app, document)->text_view->state;
+
+    step_width(app, 640);
+    assert(bounds(app, list).width == 300 && bounds(app, list).height == 160);
+    assert(bounds(app, document).width == 296 && reading->viewport.w == 296);
+    empty(app);
+
+    assert(cui_bridge_set_visual_size(app, list, -1, 96) == CUI_BRIDGE_OK);
+    step_width(app, 640);
+    cui_bridge_rect outer = bounds(app, list), item;
+    const cui_bridge_rect wide = bounds(app, document);
+    assert(outer.width == 298 && wide.width == 298 && reading->viewport.w == wide.width);
+    assert(outer.x == wide.x + wide.width + 12);
+    assert(cui_bridge_virtual_list_item_bounds(app, list, rows[3].item, &item) == CUI_BRIDGE_OK);
+    assert(horizontal ? item.x - outer.x == -11.5f : item.y - outer.y == -11.5f);
+
+    rows[0] = (cui_bridge_virtual_list_row_v1){add(app, list, CUI_BRIDGE_ITEM, "new"), 48};
+    rows[1].extent = 110;
+    assert(cui_bridge_virtual_list_set_rows_v1(app, list, sizeof rows[0], rows, 8) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 440);
+    outer = bounds(app, list);
+    const cui_bridge_rect narrow = bounds(app, document);
+    assert(outer.width == 198 && narrow.width == 198 && reading->viewport.w == narrow.width);
+    assert(outer.x == narrow.x + narrow.width + 12 && outer.height == 96);
+    assert(cui_bridge_virtual_list_item_bounds(app, list, rows[3].item, &item) == CUI_BRIDGE_OK);
+    assert(horizontal ? item.x - outer.x == -11.5f : item.y - outer.y == -11.5f);
+    const cui_size viewport = record->virtual_state.last_viewport;
+    assert(horizontal ? viewport.width == outer.width : item.width == viewport.width);
+    double offset;
+    assert(cui_bridge_get_value(app, list, &offset) == CUI_BRIDGE_OK && offset == 249.5);
+    empty(app);
+
+    cui_focus(app->ui, id);
+    const uint32_t forward = horizontal ? CUI_BRIDGE_KEY_RIGHT : CUI_BRIDGE_KEY_DOWN_ARROW;
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, forward, 0, 0) == CUI_BRIDGE_OK);
+    step_width(app, 400);
+    assert(bounds(app, list).width == 178 && reading->viewport.w == 178);
+    assert(cui_bridge_get_value(app, list, &offset) == CUI_BRIDGE_OK && offset == 281.5);
+    cui_bridge_event_ex event;
+    char payload[16];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == list.slot &&
+           event.value == offset);
+    empty(app);
+
+    const cui_size scroll_area = record->virtual_state.last_viewport;
+    const float content = 7 * 80 + 48 + 30;
+    const cui_rect thumb =
+        cui_scrollbar_thumb_ex(cui_bounds(app->ui, scrollbar), (float)offset,
+                               horizontal ? scroll_area.width : scroll_area.height, content,
+                               !horizontal, app->theme.scrollbar.min_thumb);
+    const float x = thumb.x + thumb.w / 2, y = thumb.y + thumb.h / 2;
+    assert(thumb.w > 0 && thumb.h > 0);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 400);
+    assert(horizontal ? record->virtual_state.scroll.dragging_x
+                      : record->virtual_state.scroll.dragging_y);
+    const float moved_x = x + (horizontal ? 30 : 0), moved_y = y + (horizontal ? 0 : 30);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, moved_x, moved_y) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 44);
+    assert(cui_bridge_node_bounds(app, list, &outer) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, scrollbar).w == 0);
+    assert(!record->virtual_state.scroll.dragging_x && !record->virtual_state.scroll.dragging_y);
+    assert(cui_bridge_get_value(app, list, &offset) == CUI_BRIDGE_OK && offset == 281.5);
+    empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, moved_x, moved_y) == CUI_BRIDGE_OK);
+    step_width(app, 400);
+    assert(bounds(app, list).width == 178);
+    assert(cui_bridge_get_value(app, list, &offset) == CUI_BRIDGE_OK && offset == 281.5);
+    empty(app);
+
+    if (!horizontal) {
+        const cui_bridge_node activity = add(app, parent, CUI_BRIDGE_VIRTUAL_LIST, "Activity");
+        assert(cui_bridge_set_visual_size(app, activity, -1, 0) == CUI_BRIDGE_OK);
+        step_width(app, 400);
+        assert(bounds(app, activity).width == 368 && bounds(app, activity).height == 160);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_time(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2758,6 +2880,8 @@ int main(void) {
     reading_reflows_beside_otp(true);
     reading_reflows_beside_rating();
     reading_shares_width_with_stepper();
+    reading_shares_width_with_virtual_list(false);
+    reading_shares_width_with_virtual_list(true);
     reading_reflows_beside_time();
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);

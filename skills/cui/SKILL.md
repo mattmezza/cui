@@ -135,6 +135,9 @@ feedback forms in `docs/BRIDGE_COMPONENTS.md`.
 For retained C VirtualList, use `cui_bridge_virtual_list_set_rows_v1` for copied
 item order and extents and opt into anchor preservation. Select a horizontal
 layout with `cui_bridge_virtual_list_set_axis_v1` to interpret extents as widths.
+Use `cui_bridge_set_visual_size(app, list, -1, height)` to fill a definite
+Column or share a definite Row. Zero or unresolved width uses 300 logical
+pixels.
 Send scroll input through the existing host path. See `docs/VIRTUAL_LIST.md`.
 
 For RadioGroup descriptions, decorative content, tooltips, signed tab order

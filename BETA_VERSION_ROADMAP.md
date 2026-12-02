@@ -644,6 +644,10 @@ Stepper Fill can share the rest of a definite Row or reserve a fixed width.
 Headless C verifies centered lane and document wrapping, one typed selection
 during resize and silent omission at zero width.
 [Stepper layout](docs/STEPPER_NAVIGATION.md#share-a-retained-row-with-a-stepper)
+VirtualList can share a definite Row in either orientation. Headless C covers
+same-step document reflow, anchor preservation during simultaneous resize and
+row edits, keyboard scrolling and scrollbar drag retirement on collapse.
+[VirtualList layout](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 Rows also reserve the default and explicit widths of ordinary Slider, the
 fixed horizontal SliderModel length, and the vertical SliderModel's width.
 Headless C covers direct and nested layouts and one keyboard Change during

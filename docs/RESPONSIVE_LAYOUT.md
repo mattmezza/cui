@@ -243,8 +243,8 @@ the retained root's size, and components control their own slot roots.
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
 widths before submitting its children. Growing Rows, Columns, Labels,
 TextViews, Settings, Charts, Commands, Forms, Input, Textarea, InputGroup,
-Slider, NumberInput, Progress, Trees, DescriptionLists, Tables and DataTables
-share the remaining width equally. Give each growing component width `-1` to
+Slider, NumberInput, Progress, Trees, DescriptionLists, Tables, DataTables
+and VirtualLists share the remaining width equally. Give each growing component width `-1` to
 opt in, using its own layout setter when applicable. A horizontal SliderModel
 joins the same split with `CUI_BRIDGE_SLIDER_PARENT` in its configuration.
 [SliderModel layout](BRIDGE_SLIDER_MODEL.md#share-width-with-another-pane)
@@ -267,6 +267,8 @@ An ordinary Slider contributes 260 logical pixels when its width is zero.
 A horizontal SliderModel with fixed length contributes that length. A vertical
 SliderModel contributes its cross-axis size at the current design size or `rem`.
 Form, Tree, Chart, Table and DataTable contribute their default or fixed widths.
+VirtualList contributes its fixed width or 300 logical pixels at zero.
+[VirtualList layout](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 A fixed DescriptionList contributes its declared width. A Chart or DataTable
 without a model contributes the width of its placeholder text until data arrives.
 A Table using Proportional Overflow contributes the resolved grid width, which

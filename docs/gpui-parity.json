@@ -12301,7 +12301,8 @@
         "tests/unit/test_base.c",
         "tests/unit/test_virtual_styled.c",
         "tests/web/test_touch_components.py",
-        "bindings/bridge/tests/test_bridge_components.c"
+        "bindings/bridge/tests/test_bridge_components.c",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -12385,6 +12386,16 @@
             "docs/VIRTUAL_LIST.md"
           ],
           "scope": "Headless width and offset checks, stable first visible item through live edits, wheel and keyboard scrolling in C, and vertical fallback on the released alpha.14 provider."
+        },
+        {
+          "name": "Retained C VirtualList shares a definite Row and fits a definite Column",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "include/cui/cui_bridge.h",
+            "docs/VIRTUAL_LIST.md"
+          ],
+          "scope": "Headless C covers vertical and horizontal lists sharing width with TextView, same-step resize and row edits with silent anchor restoration, keyboard scrolling and scrollbar drag retirement at zero width."
         },
         {
           "name": "1K/10K/100K benchmark",

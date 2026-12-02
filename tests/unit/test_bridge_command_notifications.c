@@ -1113,16 +1113,19 @@ static void expect_action(const palette *p, cui_bridge_node item, uint64_t id, u
 
 static void action_snapshots_and_legacy_views(void) {
     const uint64_t old_id = UINT64_C(0xf123456789abcde0), new_id = UINT64_C(0xe123456789abcde0);
+    /* Exact UTF-8 bytes for é, Ctrl+É and ⌘O across compiler source encodings. */
+    char letter[] = "\xc3\xa9";
+    const char ctrl_shortcut[] = "Ctrl+\xc3\x89";
+    const char mac_shortcut[] = "\xe2\x8c\x98O";
     palette p = create(8);
     assert(cui_bridge_collection_notification_payloads_v2() &
            CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2);
     assert(cui_core_dispatch_capacity() <= (size_t)UINT16_MAX + 1);
-    char letter[] = u8"é";
     assert(cui_bridge_command_item_set_action_v1(p.app, p.first, old_id, CUI_BRIDGE_MOD_CTRL, 0,
                                                  letter, sizeof letter - 1) == CUI_BRIDGE_OK);
     memset(letter, 0, sizeof letter);
     focus_query(&p);
-    assert(painted_text(u8"Ctrl+É"));
+    assert(painted_text(ctrl_shortcut));
     assert(cui_bridge_command_item_set_action_v1(p.app, p.first, new_id, CUI_BRIDGE_MOD_CTRL, 0,
                                                  "\xff", 1) == CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_command_item_set_action_v1(p.app, p.first, 0, 0, 0, "F", 1) ==
@@ -1131,7 +1134,7 @@ static void action_snapshots_and_legacy_views(void) {
                                                  "F", 1) == CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_command_item_set_action_v1(p.app, p.command, old_id, 0, 0, NULL, 0) ==
            CUI_BRIDGE_INVALID_STATE);
-    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK && painted_text(u8"Ctrl+É"));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK && painted_text(ctrl_shortcut));
     empty(&p);
 
     key(&p, CUI_BRIDGE_KEY_ENTER);
@@ -1152,7 +1155,7 @@ static void action_snapshots_and_legacy_views(void) {
     empty(&p);
     key(&p, CUI_BRIDGE_KEY_ENTER);
     assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
-    assert(painted_text(u8"⌘O") && !painted_text(u8"Ctrl+É"));
+    assert(painted_text(mac_shortcut) && !painted_text(ctrl_shortcut));
     expect_action(&p, p.first, new_id, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
     key(&p, CUI_BRIDGE_KEY_ENTER);
     assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
@@ -1171,7 +1174,7 @@ static void action_snapshots_and_legacy_views(void) {
            CUI_BRIDGE_OK);
     expect_action(&p, p.first, new_id, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
     key(&p, CUI_BRIDGE_KEY_ENTER);
-    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK && !painted_text(u8"⌘O"));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK && !painted_text(mac_shortcut));
     payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.first,
             p.command, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
     empty(&p);

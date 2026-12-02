@@ -347,6 +347,32 @@ spans the full width and contains a Badge, a Label and a live Review files
 DropdownButton.
 [C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
 
+### Fit a retained Table to a responsive pane
+
+Give the Table a width of `-1` to follow a definite-width Column, including
+a responsive pane or a growing Column inside one. The Table takes the
+available width after padding and recalculates its grid in the same frame
+that the pane resizes or stacks. Use a growing column to absorb extra
+space. Proportional Fit shrinks column minima together when space runs low.
+
+```c
+const cui_bridge_table_column_style_v1 columns[] = {
+    {.minimum = 140, .grow = 1}, {.minimum = 96},
+};
+cui_bridge_status status = cui_bridge_set_visual_size(app, table, -1, 0);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_table_configure_grid_v1(
+        app, table, columns, 2, sizeof columns[0],
+        CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1);
+```
+
+A definite inner width of zero omits the Table for that frame. If the
+parent's sizing still depends on its children, the Table uses its default
+480 logical pixels. Positive widths fix the requested size. Proportional
+Overflow can extend past the resolved pane width to preserve column minima.
+The [retained workspace example](RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
+uses a fitted Table below a reading pane.
+
 ### Compose a heading or body cell
 
 Call `cui_bridge_table_cell_content_create_v1` on a retained cell Item.

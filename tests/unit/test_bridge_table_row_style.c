@@ -1193,8 +1193,95 @@ static void check_table_typography(void) {
     cui_bridge_destroy(app);
 }
 
+static void check_table_fill_width(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 720,
+                                        .height = 360};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node nav = create(app, root, CUI_BRIDGE_COLUMN, "nav", NULL);
+    (void)create(app, nav, CUI_BRIDGE_LABEL, "workspace", "Workspace");
+    const cui_bridge_node pane = create(app, root, CUI_BRIDGE_COLUMN, "pane", NULL);
+    cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 24,
+        .padding_right = 16,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, root, &padding) == CUI_BRIDGE_OK);
+    padding.padding_left = 9;
+    padding.padding_right = 7;
+    assert(cui_bridge_set_container_layout_v1(app, pane, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 10) == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v1 panes[] = {{.pane = nav, .minimum = 150},
+                                                   {.pane = pane, .minimum = 260, .grow = 1}};
+    assert(cui_bridge_set_responsive_panes_v1(app, root, panes, 2) == CUI_BRIDGE_OK);
+
+    const cui_bridge_node table = create(app, pane, CUI_BRIDGE_TABLE, "grid", NULL);
+    const cui_bridge_node head = create(app, table, CUI_BRIDGE_ITEM, "head", NULL);
+    const cui_bridge_node team = create(app, head, CUI_BRIDGE_ITEM, "team", "Team");
+    const cui_bridge_node status_cell = create(app, head, CUI_BRIDGE_ITEM, "status", "Status");
+    const cui_bridge_node row = create(app, table, CUI_BRIDGE_ITEM, "row", NULL);
+    const cui_bridge_node merged = create(app, row, CUI_BRIDGE_ITEM, "merged", "Release scheduled");
+    cui_bridge_node caption;
+    assert(cui_bridge_table_caption_create_v1(app, table, "caption", &caption) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, caption, "One project") == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_span_v1(app, merged, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, -1, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
+
+    const cui_bridge_table_column_style_v1 columns[] = {{.minimum = 80},
+                                                        {.minimum = 160, .grow = 1}};
+    assert(cui_bridge_table_configure_grid_v1(app, table, columns, 2, sizeof columns[0],
+                                              CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1) ==
+           CUI_BRIDGE_OK);
+    const int viewports[] = {720, 420, 230};
+    const float expected[] = {504, 364, 174};
+    for (size_t i = 0; i < sizeof viewports / sizeof viewports[0]; ++i) {
+        app->width = viewports[i];
+        step(app);
+        const cui_bridge_rect grid = bounds(app, table), first = bounds(app, team);
+        const cui_bridge_rect second = bounds(app, status_cell), span = bounds(app, merged);
+        const cui_bridge_rect margin = bounds(app, pane);
+        assert(grid.x == margin.x + 9 && grid.width == expected[i]);
+        assert(grid.width == margin.width - 16 && first.width == (i == 2 ? 58 : 80));
+        assert(second.x == first.x + first.width && second.width == grid.width - first.width);
+        assert(span.x == grid.x && span.width == grid.width);
+        assert(bounds(app, caption).x == grid.x && bounds(app, caption).width <= grid.width);
+        assert(semantic(app, merged)->id == app->nodes[merged.slot].id);
+        assert(semantic_span(app, merged) == 2);
+        assert(i ? margin.y > bounds(app, nav).y : margin.x > bounds(app, nav).x);
+    }
+    assert(cui_bridge_table_configure_grid_v1(app, table, columns, 2, sizeof columns[0],
+                                              CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_OVERFLOW_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, table).width == 240 && bounds(app, merged).width == 240);
+
+    /* All allocated space is padding. The grid must not fall back to 480. */
+    app->width = 56;
+    step(app);
+    assert(!semantic(app, table) && !semantic(app, merged));
+    app->width = 720;
+    step(app);
+    assert(bounds(app, table).width == 504 && semantic_span(app, merged) == 2);
+
+    /* An intrinsic parent cannot provide a definite width during submission. */
+    assert(cui_bridge_set_responsive_panes_v1(app, root, NULL, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, table).width == 480);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     check_table_typography();
+    check_table_fill_width();
     check_composed_capacity();
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,

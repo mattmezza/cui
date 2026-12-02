@@ -149,6 +149,21 @@ int main(int argc, char **argv) {
         "switch between Projects and Account. When the window narrows, the navigation moves "
         "above this page and the guide wraps to fit the new width.");
     check(cui_bridge_set_visual_size(app, guide, -1, 160));
+    check(cui_bridge_set_gap(app, reading, 8));
+    cui_bridge_node table = create(app, reading, CUI_BRIDGE_TABLE, "project-status", NULL);
+    check(cui_bridge_set_visual_size(app, table, -1, 0));
+    const cui_bridge_table_column_style_v1 columns[] = {
+        {.minimum = 140, .grow = 1},
+        {.minimum = 96},
+    };
+    check(cui_bridge_table_configure_grid_v1(app, table, columns, 2, sizeof columns[0],
+                                             CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1));
+    cui_bridge_node header = create(app, table, CUI_BRIDGE_ITEM, "project-header", NULL);
+    (void)create(app, header, CUI_BRIDGE_ITEM, "project", "Project");
+    (void)create(app, header, CUI_BRIDGE_ITEM, "status", "Status");
+    cui_bridge_node row = create(app, table, CUI_BRIDGE_ITEM, "workspace-row", NULL);
+    (void)create(app, row, CUI_BRIDGE_ITEM, "workspace-name", "Workspace refresh");
+    (void)create(app, row, CUI_BRIDGE_ITEM, "workspace-status", "In review");
 
     if (font) {
         status = cui_bridge_run(app, update, &work);
@@ -159,18 +174,20 @@ int main(int argc, char **argv) {
     }
 
     check(cui_bridge_step(app, .016f));
-    cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds;
+    cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds, table_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
     check(cui_bridge_node_bounds(app, guide, &guide_bounds));
     check(cui_bridge_node_bounds(app, work.heading, &heading_bounds));
+    check(cui_bridge_node_bounds(app, table, &table_bounds));
     if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
         guide_bounds.width !=
-            main_bounds.width - reading_inset.padding_left - reading_inset.padding_right)
+            main_bounds.width - reading_inset.padding_left - reading_inset.padding_right ||
+        table_bounds.x != guide_bounds.x || table_bounds.width != guide_bounds.width)
         return EXIT_FAILURE;
     const float x = action.x + action.width / 2, y = action.y + action.height / 2;
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));

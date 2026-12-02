@@ -1481,6 +1481,13 @@ static cui_size bridge_root_inner_extent(const cui_bridge_app *app) {
     return (cui_size){app->width - pad.left - pad.right, app->height - pad.top - pad.bottom};
 }
 
+static float bridge_layout_parent_width(cui_bridge_app *app, const cui_bridge_node_record *node) {
+    if (node->parent == app->root && app->nodes[app->root].kind == CUI_BRIDGE_COLUMN)
+        return fmaxf(0, bridge_root_inner_extent(app).width);
+    float enclosing;
+    return cui_core_query_column_inner_width(app->ui, &enclosing) ? enclosing : -1;
+}
+
 static bool bridge_live_table_content_kind(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_BUTTON:
@@ -8019,7 +8026,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         return CUI_BRIDGE_INVALID_STATE;
     bool fill_width =
         width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-                        node->kind == CUI_BRIDGE_TEXT_VIEW || node->dock || layout);
+                        node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
+                        node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -17321,8 +17329,15 @@ static void bridge_render_table_rows(cui_bridge_app *app, const cui_bridge_node_
 }
 
 static void bridge_render_table(cui_bridge_app *app, const cui_bridge_node_record *node) {
+    float width = node->visual_width;
+    if (width == -1) {
+        const float available = bridge_layout_parent_width(app, node);
+        if (available == 0)
+            return;
+        width = fminf(available, CUI_TABLE_GRID_MAX_WIDTH_V1);
+    }
     bridge_table_layout layout = {
-        .width = node->visual_width > 0 ? node->visual_width : 480,
+        .width = width > 0 ? width : 480,
         .metrics = {.control_height = 32, .padding_y = 4, .font_size = app->theme.font_size}};
     unsigned rows = 0;
     bool sectioned = false;
@@ -23276,13 +23291,6 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
     for (uint32_t i = 0; i < count; ++i)
         widths[i] = available;
     return false;
-}
-
-static float bridge_layout_parent_width(cui_bridge_app *app, const cui_bridge_node_record *node) {
-    if (node->parent == app->root && app->nodes[app->root].kind == CUI_BRIDGE_COLUMN)
-        return fmaxf(0, bridge_root_inner_extent(app).width);
-    const float enclosing = cui_core_definite_column_inner_width(app->ui);
-    return enclosing > 0 ? enclosing : -1;
 }
 
 static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assigned_width) {

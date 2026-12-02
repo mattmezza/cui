@@ -717,6 +717,11 @@ static Table's built-in cells and caption inherit the enclosing face and
 line height. Rows fit one line plus the default insets. Named Table sizes
 retain the cell font size. See `docs/TABLE.md#use-a-condensed-face-in-a-retained-table`
 and `bindings/bridge/examples/typography.c`.
+Set width `-1` with `cui_bridge_set_visual_size` for a retained C Table to
+follow a definite Column's inner width. Pair it with a growing track and
+`CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1` to fit narrow panes.
+An unresolved allocation uses the 480-pixel default. See
+`docs/TABLE.md#fit-a-retained-table-to-a-responsive-pane`.
 
 For an aligned, wrapping retained C Label use
 `cui_bridge_label_configure_layout_v1`. Width `-1` fills its allocation,

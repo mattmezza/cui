@@ -338,6 +338,10 @@ C verifies row growth, scoped faces and reset without changing column
 widths or accessible row and column identity. Native apps can use a
 condensed face registered under a separate family ID.
 [Table typography](docs/TABLE.md#use-a-condensed-face-in-a-retained-table)
+Static Tables can fit a definite-width retained Column on the first resize
+frame, including a padded pane when the navigation stacks. Headless tests
+cover shared tracks, spanning cell identity, overflow policy, and collapse.
+[Responsive Table](docs/TABLE.md#fit-a-retained-table-to-a-responsive-pane)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

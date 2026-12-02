@@ -3849,9 +3849,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * assigns its direct panes' widths. A growing layout inside a definite
  * column passes its width to its children during submission. Component-owned
  * slot roots use their component's sizing policy.
- * Command, Settings and TextView accept width -1. TextView reflows during
+ * Command, Settings, TextView and Table accept width -1. TextView reflows during
  * the current frame inside a definite-width column, such as a responsive pane.
  * Zero retains component defaults. TextView defaults to 360 by 200.
+ * Table width -1 uses the definite column's current inner width, up to
+ * CUI_TABLE_GRID_MAX_WIDTH_V1. An unresolved allocation uses its 480-pixel
+ * default. A definite zero inner width omits the Table from that frame.
+ * The selected grid policy can still expand the Table to fit column minima.
  * Dock accepts -1 on either axis. A root Row or Column can resolve the
  * allocation immediately when its other in-flow children have known sizes.
  * A measured container can require a follow-up frame. Positive Dock sizes

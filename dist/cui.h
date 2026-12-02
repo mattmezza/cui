@@ -1538,6 +1538,8 @@ static inline bool cui_background_value_valid_internal(const cui_background *bg)
 /* Inner width of the open, unclipped column when its width can be resolved
  * before all children are submitted. Zero when the allocation is unknown. */
 float cui_core_definite_column_inner_width(cui_context *);
+/* Returns true and writes the width for a definite allocation, including zero. */
+bool cui_core_query_column_inner_width(cui_context *, float *width);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
@@ -11538,19 +11540,27 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
         return inner;
     return 0;
 }
-float cui_core_definite_column_inner_width(cui_context *ui) {
+bool cui_core_query_column_inner_width(cui_context *ui, float *width) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
         !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded)
-        return 0;
+        return false;
     cui_core_select_context(ui);
     const Clay_LayoutElement *parent = Clay__GetOpenLayoutElement();
     const Clay_LayoutConfig *layout = &parent->config.layout;
     if (layout->layoutDirection != CLAY_TOP_TO_BOTTOM || parent->config.clip.horizontal)
-        return 0;
+        return false;
     /* The open stack is bounded by the CUI box-depth limit and Clay's root. */
     float outer =
         cui_core_open_element_width(ui->clay, parent, ui->clay->openLayoutElementStack.length - 1);
-    return fmaxf(0, outer - cui_core_layout_padding_x(layout));
+    const Clay_SizingAxis sizing = layout->sizing.width;
+    if (outer <= 0 && !(sizing.type == CLAY__SIZING_TYPE_PERCENT && sizing.size.percent == 0))
+        return false;
+    *width = fmaxf(0, outer - cui_core_layout_padding_x(layout));
+    return true;
+}
+float cui_core_definite_column_inner_width(cui_context *ui) {
+    float width;
+    return cui_core_query_column_inner_width(ui, &width) ? width : 0;
 }
 float cui_core_fixed_row_inner_height(cui_context *ui) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||

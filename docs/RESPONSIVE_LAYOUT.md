@@ -241,8 +241,10 @@ fallbacks still apply. The viewport controls the retained root's size,
 and components control their own slot roots.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
-shows Projects and Account navigation beside an editable page with a
-[gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient).
+shows Projects and Account navigation beside an editable workspace. A
+[gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
+in the main pane, and a [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
+shares the reading column's padded width when the navigation stacks.
 Build and run either layout from the repository root.
 
 ```sh

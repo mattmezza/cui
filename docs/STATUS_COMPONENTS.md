@@ -130,6 +130,9 @@ transition. Body text wraps at the allocated width and titles default to semibol
 The action moves below the body when its inline position would leave less than
 six em for the text. Keep a custom action within its available slot and use auto
 height for notices that can reflow. Fixed-height cards can clip long content.
+Both presentations apply the supplied viewport width on the current frame.
+During stack expansion or collapse the card widths scale with the available
+space while the current transition continues.
 
 ```c
 cui_notification_advance next;

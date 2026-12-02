@@ -1766,7 +1766,8 @@ The setter emits no event. See
 For retained Notification composition in C, probe
 `cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body
 and Actions columns for ordinary inline controls. Use the single Button or
-the Actions column for the action position. Child events retain their own
+the Actions column for the action position. Card widths follow the current
+viewport on resize while stack motion continues. Child events retain their own
 targets. In retained C, probe `cui_bridge_notification_slot_supports_kind_v1`
 before adding Alert, GroupBox, Collapsible, Rating, Menu, DropdownButton,
 Select, Combobox, Radio or RadioGroup with a shared provider. Popup Items

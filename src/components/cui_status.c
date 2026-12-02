@@ -1049,15 +1049,17 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
             cui_invalidate(ui);
             result.next_wake_seconds = now + 1.0 / 60;
         }
-        float stack_height = s->stack_height[anchor],
-              width = fminf(s->settings.width, fmaxf(1, viewport.w - s->settings.margin_left -
-                                                            s->settings.margin_right));
+        float stack_height = s->stack_height[anchor];
+        const float inner_width = viewport.w - s->settings.margin_left - s->settings.margin_right;
+        const float width = fminf(s->settings.width, fminf(viewport.w, fmaxf(1, inner_width)));
+        const float previous_width = s->stack_bounds[anchor].w;
         float x = viewport.x + s->settings.margin_left, y = viewport.y + s->settings.margin_top;
         if (anchor == CUI_NOTIFICATION_TOP_CENTER || anchor == CUI_NOTIFICATION_BOTTOM_CENTER)
             x = viewport.x + (viewport.w - width) / 2;
         else if (anchor == CUI_NOTIFICATION_TOP_RIGHT || anchor == CUI_NOTIFICATION_BOTTOM_RIGHT ||
                  anchor == CUI_NOTIFICATION_RIGHT_CENTER)
             x = viewport.x + viewport.w - s->settings.margin_right - width;
+        x = fmaxf(viewport.x, fminf(x, viewport.x + viewport.w - width));
         if (bottom)
             y = viewport.y + viewport.h - s->settings.margin_bottom - stack_height;
         else if (anchor == CUI_NOTIFICATION_LEFT_CENTER || anchor == CUI_NOTIFICATION_RIGHT_CENTER)
@@ -1087,6 +1089,16 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                 e->motion_initialized = true;
             } else {
                 cui_status_notification_spring(&e->motion_y, &e->velocity_y, target_y, dt, .1f);
+                /* The spring animates stack depth. Rebase its width in the
+                 * current viewport so resizing itself has no spring lag. */
+                if (previous_width > 0 && previous_width != width) {
+                    double scale = (double)width / previous_width;
+                    e->motion_width = (float)(e->motion_width * scale);
+                    e->velocity_width = (float)(e->velocity_width * scale);
+                } else if (previous_width <= 0) {
+                    e->motion_width = target_width;
+                    e->velocity_width = 0;
+                }
                 cui_status_notification_spring(&e->motion_width, &e->velocity_width, target_width,
                                                dt, .1f);
             }
@@ -1120,7 +1132,7 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
             alpha *= e->visibility;
             cui_theme theme = cui_status_notification_theme(t, alpha);
             cui_id card = cui_status_notification_element(id, n.id);
-            float card_width = e->motion_width;
+            float card_width = fminf(e->motion_width, width);
             float card_x = x + (width - card_width) / 2;
             float card_y = y + e->motion_y + slide;
             bool ending = e->phase == CUI_NOTIFICATION_ENDING;

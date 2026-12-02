@@ -1094,6 +1094,80 @@ static cui_draw_list notification_presentation_frame(cui_context *ui, cui_notifi
     return draw;
 }
 
+static void notification_resize_frame(cui_context *ui, cui_notification_state *state,
+                                       cui_rect viewport, double now, bool responsive) {
+    cui_theme theme = cui_theme_light();
+    cui_notification_advance next;
+    assert(cui_begin_frame(ui, viewport.x + viewport.w, viewport.h, .016f));
+    bool rendered = responsive
+                        ? cui_notifications_responsive(ui, 900, &theme, state, viewport, now, &next)
+                        : cui_notifications_checked(ui, 900, &theme, state, viewport, now, &next);
+    assert(rendered);
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static void notification_viewport_reflow(cui_notification_anchor placement, bool responsive) {
+    cui_context *ui = cui_create((cui_config){.width = 624, .height = 400});
+    cui_notification_settings settings = cui_notification_settings_default();
+    settings.placement = placement;
+    cui_notification_state state;
+    cui_notification_entry entries[3];
+    assert(ui && cui_notification_init(&state, entries, 3, settings, (cui_notification_host){0}));
+    cui_notification note = cui_notification_default();
+    note.title = cui_string("Review");
+    note.message = cui_string("The bookmarked workspace report is ready for you to review.");
+    note.autohide = false;
+    for (uint64_t key = 1; key <= 3; ++key) {
+        note.id = (cui_notification_id){1, key};
+        assert(cui_notification_push(&state, note, 0));
+    }
+
+    const cui_id front_id = cui_notification_part_id(900, note.id, CUI_NOTIFICATION_PART_CARD);
+    const cui_id close_id = cui_notification_part_id(900, note.id, CUI_NOTIFICATION_PART_CLOSE);
+    const float widths[] = {600, 214, 348, 650, 18};
+    double now = .5;
+    float initial_height = 0;
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        cui_rect viewport = {24, 0, widths[i], 400};
+        notification_resize_frame(ui, &state, viewport, now, responsive);
+        float width = fminf(settings.width,
+                            fmaxf(1, viewport.w - settings.margin_left - settings.margin_right));
+        cui_rect front = cui_bounds(ui, front_id);
+        assert(fabsf(front.w - width) < .01f);
+        assert(front.x >= viewport.x && front.x + front.w <= viewport.x + viewport.w + .01f);
+        assert(fabsf(entries[0].motion_width - .9f * width) < .01f);
+        if (responsive) {
+            cui_rect close = cui_bounds(ui, close_id);
+            assert(close.w > 0 && close.x >= front.x &&
+                   close.x + close.w <= front.x + front.w + .01f);
+            if (i == 0)
+                initial_height = front.h;
+            if (i == 1)
+                assert(front.h > initial_height);
+        }
+        now += .016;
+    }
+
+    cui_rect viewport = {24, 0, 600, 400};
+    notification_resize_frame(ui, &state, viewport, now, responsive);
+    cui_rect front = cui_bounds(ui, front_id);
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = front.x + 10, .y = front.y + 10}));
+    now += .04;
+    notification_resize_frame(ui, &state, viewport, now, responsive);
+    float expanding = entries[0].motion_width / settings.width;
+    assert(expanding > .9f && expanding < 1 && entries[0].velocity_width > 0);
+    float old_velocity = entries[0].velocity_width / settings.width;
+    viewport.w = 270;
+    notification_resize_frame(ui, &state, viewport, now, responsive);
+    const float narrow = viewport.w - settings.margin_left - settings.margin_right;
+    assert(fabsf(entries[0].motion_width / narrow - expanding) < .0001f);
+    assert(fabsf(entries[0].velocity_width / narrow - old_velocity) < .0001f);
+    assert(state.count == 3 && entries[2].phase == CUI_NOTIFICATION_PRESENT);
+    cui_destroy(ui);
+}
+
 static void notification_text_defaults(void) {
     cui_context *ui = cui_create((cui_config){.width = 560, .height = 400});
     assert(ui);
@@ -1313,6 +1387,9 @@ int main(void) {
     notification_close_frame_observation();
     notification_activation_observation(false);
     notification_activation_observation(true);
+    notification_viewport_reflow(CUI_NOTIFICATION_TOP_RIGHT, true);
+    notification_viewport_reflow(CUI_NOTIFICATION_TOP_CENTER, false);
+    notification_viewport_reflow(CUI_NOTIFICATION_TOP_LEFT, true);
     notification_interactions();
     notification_autoheight();
     notification_theme_tokens();

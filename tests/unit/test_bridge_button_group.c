@@ -881,7 +881,6 @@ static void test_notification_wrap(uint32_t role) {
     const uint32_t mode = CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1;
     assert(cui_bridge_button_group_set_selection_v1(app, group, mode, &pdf, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
-    app->notifications->settings.reduced_motion = true;
     assert(cui_bridge_step(app, .4f) == CUI_BRIDGE_OK);
     step(app);
     const cui_bridge_rect wide = bounds(app, group);

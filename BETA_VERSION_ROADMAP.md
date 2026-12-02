@@ -539,8 +539,10 @@ serif style with the existing action footer.
 Notification titles and messages inherit the current box typography in
 immediate C. Retained cards restore the scope from their logical ancestors
 and accept per-card overrides. Responsive cards wrap at the current
-width. The Reports example uses the same setter while stack placement
-continues to follow the existing measurement and motion policy.
+width. The Reports example uses the same setter. Window resize updates
+the card and slot width on the current frame, preserving any expansion
+or collapse already in progress. Native and WASM regressions exercise
+resizing with motion enabled.
 [Notification typography](docs/NOTIFICATION_COMPOSITION.md#set-the-cards-typography-in-retained-c)
 
 Composed Dialog and AlertDialog use scoped typography for fallback Title

@@ -347,6 +347,8 @@ cui_notification_advance cui_notifications(cui_context *, cui_id, const cui_them
                                            cui_notification_state *, cui_rect viewport,
                                            double now_seconds);
 /* Call during an active UI frame, with independent caller-owned output storage.
+ * The stack takes the viewport width on this frame. Stack expansion motion
+ * continues at the new width.
  * Reject invalid inputs before reductions/callbacks/UI and leave output untouched.
  * Later UI capacity errors cannot undo already accepted owner/host callbacks;
  * end_frame and renderer preflight retain their existing failure contracts. */

@@ -3371,6 +3371,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "live viewport width with notification stack motion",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_status.c",
+            "tests/unit/test_bridge_button_group.c",
+            "tests/web/test_root_notifications.py"
+          ],
+          "scope": "Immediate C, retained C and the WASM gallery apply the new viewport width on the resize frame. The immediate tests cover multiple anchors, responsive text height and preserved stack-motion progress. Retained C verifies focus, selection and typed events through joined action reflow."
+        },
+        {
           "name": "bounded TextView in retained Notification slots",
           "status": "tested",
           "evidence": [

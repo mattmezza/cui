@@ -42,6 +42,10 @@ A Row is useful when its controls fit together. A row that exceeds the
 available width is clipped. The stacked layout is the default for actions
 that need to fit narrow cards.
 
+On viewport resize the card's horizontal allocation updates on the current
+step, including when stack motion is enabled. Its slots receive that width
+during composition. The card keeps its existing lifecycle, focus and values.
+
 A ButtonGroup with a positive shell `segment_width` wraps its joined segments to
 fit the allocated card content, including padding on nested containers. Its
 existing Click and typed selection Change drive the UI. See the

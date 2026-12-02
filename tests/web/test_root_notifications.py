@@ -66,6 +66,34 @@ def assert_scoped_notification(audit):
     page.wait_for_function(f'{stats}(0)===0')
 
 
+def assert_notification_resize(audit):
+    page = audit.page
+    page.emulate_media(reduced_motion='no-preference')
+    page.wait_for_function('!cuiGallery.renderedReducedMotion')
+    audit.tap(audit.target('Add notification', 1))
+    page.wait_for_function('cuiGallery.exports.gallery_notification_stats(0)===1')
+    page.wait_for_function('cuiGallery.exports.gallery_next_wake()===0')
+    for width in (245, 330, 260):
+        x, card_width, canvas_width = page.evaluate('''(width) => {
+            const canvas = document.querySelector('canvas'), e = cuiGallery.exports;
+            canvas.style.width = `${width}px`;
+            cuiGallery.render();
+            return [e.gallery_notification_entry(0, 2),
+                    e.gallery_notification_entry(0, 4), canvas.clientWidth];
+        }''', width)
+        assert canvas_width == width, (width, canvas_width)
+        assert abs(card_width - (width - 32)) < 1, (width, card_width)
+        assert 0 <= x and x + card_width <= width + 1, (width, x, card_width)
+        assert_notice_geometry(audit)
+    page.evaluate('''() => {
+        document.querySelector('canvas').style.removeProperty('width');
+        cuiGallery.render();
+    }''')
+    close, _ = assert_notice_geometry(audit)
+    audit.tap(close)
+    page.wait_for_function('cuiGallery.exports.gallery_notification_stats(0)===0')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -163,6 +191,8 @@ def main():
                 assert 'Workspace update reviewed' in audit.texts()
                 assert 'cui_root_render_with_options' in page.locator('#snippet').text_content()
                 assert_scoped_notification(audit)
+                if width == 1280:
+                    assert_notification_resize(audit)
                 assert not audit.errors, audit.errors
                 page.close()
                 print(f'PASS: Root surfaces and scoped Notification touch at {width}px', flush=True)

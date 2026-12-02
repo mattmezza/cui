@@ -113,8 +113,10 @@ The example uses `media_content` for file artwork when there is no decoded
 preview. The `media_overlay` callback paints an inspection check over the
 preview. A `CUI_ATTACHMENT_CUSTOM` child paints a status below the typed
 filename. The `actions` callback mounts an ordinary Button with its own ID,
-keyboard focus and result. It updates application state and invalidates the
-frame so the overlay and status can reflect the change. The custom renderers
+keyboard focus and result. On stacked cards, the fitted-metadata API places the
+action relative to the card's current bounds on the first frame and on resize.
+The button updates application state and invalidates the frame so the overlay
+and status can reflect the change. The custom renderers
 receive the dimensions available to them. Use the matching user fields to pass
 state to each renderer. A host loader can supply a real RGBA preview when the
 file has one.

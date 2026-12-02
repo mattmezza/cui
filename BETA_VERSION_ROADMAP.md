@@ -338,11 +338,12 @@ The homepage shows the Northstar C/WASM app with theme-aware desktop and mobile
 captures and links to the live app and build guide. Headless Chromium verifies
 all 78 gallery routes, navigation, search, clipboard, themes and the starter
 download. The redesign is on `main`. The Pages checks led to a Rating fixture
-that waits for the selected artwork and a Carousel fix for the last fractional
-slide stop. All 28 touch-navigation cases pass locally. Pages is building the
-updated revision.
+that waits for the selected artwork, a Carousel fix for the last fractional
+slide stop, and an Attachment fix that keeps stacked card actions in place
+between frames. All 28 touch-navigation cases and the Attachment regression
+pass locally. The updated revision is running through Pages verification.
 [Website verification](docs/validation/website-redesign-2026-12-02.md) ·
-[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46912877779)
+[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46918657711)
 
 Retained C can allocate a sidebar and content pane from their minimum widths
 and stack them without rebuilding the tree. The runnable workspace uses an

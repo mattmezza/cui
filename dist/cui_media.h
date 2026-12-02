@@ -1395,7 +1395,9 @@ cui_attachment_common(cui_context *ui, cui_id id, const cui_theme *t, cui_attach
     }
     if (o.actions) {
         cui_id action_id = cui_media_id(id, 5);
-        bool local_actions = o.model.vertical && retained_slots;
+        /* Fit-metadata cards anchor actions to this frame's card on first paint
+         * and resize, so a press cannot lose its target as the portal settles. */
+        bool local_actions = o.model.vertical && (retained_slots || metadata);
         if (local_actions)
             cui_begin_absolute_box(ui, cui_media_id(id, 16), (cui_box){0},
                                    (cui_rect){p.width - o.actions_width - action_inset,
@@ -1415,7 +1417,8 @@ cui_attachment_common(cui_context *ui, cui_id id, const cui_theme *t, cui_attach
         } else {
             cui_begin_box(ui, action_id,
                           (cui_box){.row = true, .gap = 4, .width = o.actions_width});
-            o.actions(ui, cui_media_id(id, 6), o.actions_user, o.actions_width, p.height);
+            float action_height = local_actions && !retained_slots ? 24 : p.height;
+            o.actions(ui, cui_media_id(id, 6), o.actions_user, o.actions_width, action_height);
             cui_end_box(ui);
         }
         if (local_actions)

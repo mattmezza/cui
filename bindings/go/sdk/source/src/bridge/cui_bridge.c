@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_color_hsla_entry_internal.h"
 #include "../base/cui_command_events_private.h"
+#include "../base/cui_dialog_composition_private.h"
 #include "../base/cui_dialog_internal.h"
 #include "../base/cui_dock_restore_internal.h"
 #include "../base/cui_kbd_internal.h"
@@ -9484,11 +9485,17 @@ cui_bridge_status cui_bridge_dialog_set_action_v1(cui_bridge_app *app, cui_bridg
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_BUTTON || !node->parent ||
-        app->nodes[node->parent].dialog_slot_role != CUI_BRIDGE_DIALOG_FOOTER_V1)
+    if (node->kind != CUI_BRIDGE_BUTTON || !node->parent)
+        return CUI_BRIDGE_INVALID_STATE;
+    const cui_bridge_node_record *parent = &app->nodes[node->parent];
+    const bool grouped = parent->kind == CUI_BRIDGE_BUTTON_GROUP;
+    const cui_bridge_node_record *footer = grouped ? &app->nodes[parent->parent] : parent;
+    if (footer->dialog_slot_role != CUI_BRIDGE_DIALOG_FOOTER_V1)
         return CUI_BRIDGE_INVALID_STATE;
     if (action > CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (action && grouped && parent->button_group_mode != CUI_BRIDGE_BUTTON_GROUP_ACTION_V1)
+        return CUI_BRIDGE_INVALID_STATE;
     node->dialog_action = (uint8_t)action;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
@@ -13028,6 +13035,10 @@ cui_bridge_status cui_bridge_button_group_set_selection_v1(cui_bridge_app *app,
         (mode == CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 && count) ||
         (mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 && count > 1))
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (mode != CUI_BRIDGE_BUTTON_GROUP_ACTION_V1)
+        for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling)
+            if (app->nodes[slot].dialog_action)
+                return CUI_BRIDGE_INVALID_STATE;
     for (uint32_t i = 0; i < count; ++i) {
         const cui_bridge_node_record *node = bridge_node(app, selected[i]);
         if (!node)
@@ -21703,6 +21714,7 @@ static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_
 }
 typedef struct {
     cui_bridge_node_record *group;
+    const cui_dialog_frame *dialog;
     uint32_t slots[CUI_BUTTON_GROUP_MAX_ITEMS];
     bool selected[CUI_BUTTON_GROUP_MAX_ITEMS];
     size_t count;
@@ -21719,6 +21731,33 @@ static void bridge_button_group_click(void *user, const cui_button_click_event *
     cui_bridge_app *app = group->owner;
     size_t index = binding->index;
     uint32_t slot = frame->slots[index], mode = group->button_group_mode;
+    if (frame->dialog) {
+        const cui_bridge_node_record *owner = &app->nodes[app->nodes[group->parent].parent];
+        if (!owner->surface_state.overlay.open)
+            return;
+        const uint32_t role = app->nodes[slot].dialog_action;
+        if (role) {
+            bridge_click_binding click = {.app = app,
+                                          .slot = slot,
+                                          .dialog_action = role,
+                                          .dialog = {owner->own_slot, owner->generation}};
+            bridge_click(&click, event);
+            const cui_dialog_close_evidence evidence = {
+                .cause = role == CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1 ? CUI_DIALOG_CLOSE_CAUSE_CONFIRM
+                         : role == CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1 ? CUI_DIALOG_CLOSE_CAUSE_CANCEL
+                                                                     : CUI_DIALOG_CLOSE_CAUSE_FOOTER,
+                .has_event = event->has_evidence,
+                .event_type = event->evidence.event_type,
+                .event_index = event->evidence.event_index,
+            };
+            const bool guarded =
+                (owner->dialog->config.flags & CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1) != 0;
+            (void)cui_dialog_action_reduce(app->ui, frame->dialog,
+                                            (cui_dialog_action_kind)(role - 1),
+                                            guarded ? &evidence : NULL);
+            return;
+        }
+    }
     app->nodes[slot].button_activation_frame = event->frame_sequence;
     cui_bridge_event_payload click = {.payload_kind = CUI_BRIDGE_PAYLOAD_NONE};
     if (mode == CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 ||
@@ -21784,13 +21823,14 @@ static void bridge_button_group_paint_layer(void *user, const cui_button_style_i
         bridge_button_paint_patch(&paint->local->layers[info->phase], out);
 }
 
-static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_record *group) {
+static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_record *group,
+                                       const cui_dialog_frame *dialog) {
     cui_button_group_surface_workspace *workspace = app->button_group_workspace;
     const cui_bridge_button_group_shell_v1 *shell = group->button_group_shell;
     bool wrap = shell && shell->segment_width > 0;
     bridge_button_group_draw_v2 *draw_v2 = app->button_group_draw_v2;
     bool backgrounds_enabled = draw_v2 && cui_frame_backgrounds_enabled(app->ui);
-    bridge_button_group_frame frame = {.group = group};
+    bridge_button_group_frame frame = {.group = group, .dialog = dialog};
     bridge_button_group_click_binding bindings[CUI_BUTTON_GROUP_MAX_ITEMS];
     bridge_button_group_paint paints[CUI_BUTTON_GROUP_MAX_ITEMS];
     uint32_t flags = group->button_group_style_flags;
@@ -21826,7 +21866,7 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
         }
     }
     cui_button_group_style_options options = {
-        .behavior = {.disabled = group->disabled,
+        .behavior = {.disabled = group->disabled || app->render_disabled,
                      .vertical = group->button_group_vertical,
                      .accessibility_label = cui_string(group->text)},
         .compact = (flags & CUI_BRIDGE_BUTTON_GROUP_COMPACT_V1) != 0,
@@ -22021,6 +22061,9 @@ static void bridge_render_dialog_slot(cui_context *ui, const cui_dialog_frame *f
             if (button->dialog_action) {
                 bridge_render_button(app, child, button, (cui_size){0},
                                      app->render_disabled || button->disabled, frame);
+                bridge_apply_shadows(app, button);
+            } else if (button->kind == CUI_BRIDGE_BUTTON_GROUP) {
+                bridge_render_button_group(app, button, frame);
                 bridge_apply_shadows(app, button);
             } else {
                 bridge_render_node(app, child);
@@ -23492,7 +23535,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         }
         bridge_apply_control_cursor(app->ui, node);
     } else if (node->kind == CUI_BRIDGE_BUTTON_GROUP) {
-        bridge_render_button_group(app, node);
+        bridge_render_button_group(app, node, NULL);
     } else {
         bridge_render_button(app, slot, node, (cui_size){0}, node->disabled, NULL);
     }

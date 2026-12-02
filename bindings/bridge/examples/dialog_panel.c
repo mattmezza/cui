@@ -189,8 +189,9 @@ int main(int argc, char **argv) {
     cui_bridge_node footer;
     require(cui_bridge_dialog_slot_create_v1(app, s.dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer",
                                              &footer));
-    cui_bridge_node cancel = add(app, footer, CUI_BRIDGE_BUTTON, "cancel", "Discard");
-    cui_bridge_node save = add(app, footer, CUI_BRIDGE_BUTTON, "save", "Save changes");
+    cui_bridge_node actions = add(app, footer, CUI_BRIDGE_BUTTON_GROUP, "actions", "Draft actions");
+    cui_bridge_node cancel = add(app, actions, CUI_BRIDGE_BUTTON, "cancel", "Discard");
+    cui_bridge_node save = add(app, actions, CUI_BRIDGE_BUTTON, "save", "Save changes");
     require(cui_bridge_dialog_set_action_v1(app, cancel, CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1));
     require(cui_bridge_dialog_set_action_v1(app, save, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1));
     if (font) {

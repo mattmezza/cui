@@ -428,7 +428,7 @@ Body slot. Give the owner a text label and description for accessibility even
 when supplying visual Title and Description children.
 
 A custom Footer replaces AlertDialog's default Confirm and Cancel buttons.
-Mark direct Footer Buttons with `CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1`,
+Mark direct Footer Buttons or children of its Action-mode ButtonGroup with `CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1`,
 `CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1` or `CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1`.
 Drain the ordinary Button click and the owner's typed `CUI_BRIDGE_NOTIFY_LIFECYCLE`
 from the same queue. Use the owner's `payload.surface_result` for the outcome
@@ -742,6 +742,35 @@ roles, capacity, the fixed Footer while Body scrolls, nested Escape and focus
 restoration, removal and the legacy helpers.
 The retained functions are versioned symbols in `cui_bridge.h`.
 Probe capability when loading an older bridge.
+
+### Join named Footer actions in a ButtonGroup
+
+Put a ButtonGroup directly under the Footer of a retained Dialog or
+AlertDialog. In its default Action mode, segments can receive the same roles
+as standalone Footer Buttons.
+
+```c
+cui_bridge_node actions, discard, save;
+check(cui_bridge_node_create(app, footer, CUI_BRIDGE_BUTTON_GROUP, "Draft actions", &actions));
+check(cui_bridge_node_create(app, actions, CUI_BRIDGE_BUTTON, "Discard draft", &discard));
+check(cui_bridge_set_text(app, discard, "Discard"));
+check(cui_bridge_node_create(app, actions, CUI_BRIDGE_BUTTON, "Save draft", &save));
+check(cui_bridge_set_text(app, save, "Save changes"));
+check(cui_bridge_dialog_set_action_v1(app, discard, CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1));
+check(cui_bridge_dialog_set_action_v1(app, save, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1));
+```
+
+The segment still owns its ordinary Click and its typed Dialog action view.
+In a guarded dialog, each admitted action queues its Click and dismissal
+request in input order. Without a guard, a completed dismissal queues one
+owner Close and retires later activations in the group for that step. An
+unmarked segment can handle a separate action such as Help. A group with a
+named action stays in Action mode. Clear its named roles with
+`CUI_BRIDGE_DIALOG_ACTION_NONE_V1` before using Single or Multiple selection.
+
+The runnable workspace uses a grouped Save and Discard pair with its existing
+draft confirmation. [Workspace source](../bindings/bridge/examples/dialog_panel.c) ·
+[ButtonGroup styles](BUTTON_GROUP.md#share-segment-styles-in-retained-c)
 
 ## Compose a dialog in a language builder
 

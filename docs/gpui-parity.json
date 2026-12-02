@@ -357,6 +357,16 @@
           "scope": "Opt-in copied config, retained child handles, fixed Footer, queued close reasons and matching Python, JS/TS, Go and Rust builder surfaces. Native host modal services remain open."
         },
         {
+          "name": "joined named Footer actions in retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/dialog_panel.c",
+            "docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup"
+          ],
+          "scope": "An Action-mode ButtonGroup directly in a Dialog or AlertDialog Footer can mark segments as named actions. Headless checks cover ordered Click and guarded Request, successful close, focus return, disabled state, legacy events and full queue behavior. The runnable workspace groups Save and Discard."
+        },
+        {
           "name": "retained named Footer activation notification",
           "status": "tested",
           "evidence": [
@@ -8907,6 +8917,16 @@
             "docs/DIALOG_COMPOSITION.md"
           ],
           "scope": "Opt-in copied config, retained child handles, fixed Footer, queued close reasons and matching Python, JS/TS, Go and Rust builder surfaces. Native host modal services remain open."
+        },
+        {
+          "name": "joined named Footer actions in retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/dialog_panel.c",
+            "docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup"
+          ],
+          "scope": "An Action-mode ButtonGroup directly in a Dialog or AlertDialog Footer can mark segments as named actions. Headless checks cover ordered Click and guarded Request, successful close, focus return, disabled state, legacy events and full queue behavior. The runnable workspace groups Save and Discard."
         },
         {
           "name": "retained named Footer activation notification",

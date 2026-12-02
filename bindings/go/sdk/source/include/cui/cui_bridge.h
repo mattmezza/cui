@@ -3538,10 +3538,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_slot_create_v1(cui_bridge_app
                                                                   uint32_t role,
                                                                   const char *key_utf8,
                                                                   cui_bridge_node *out);
-/* Mark a Button directly under Footer as a typed close action. Activation
+/* Mark a Button directly under Footer or a Footer's direct Action-mode
+ * ButtonGroup as a typed close action. Activation
  * queues its ordinary Click (with the optional DIALOG_ACTION view), reduces
- * the owner once, then queues the CLOSE result after submission. NONE
- * restores ordinary Button behavior. To gate
+ * the owner once, then queues the CLOSE result after submission. A group
+ * dispatches in input order until the owner closes. NONE restores ordinary
+ * Button behavior. Clear every named group role before changing to
+ * selection mode. To gate
  * dismissal on application validation, use an ordinary Button and set_open
  * after accepting its event. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_action_v1(cui_bridge_app *, cui_bridge_node,

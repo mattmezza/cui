@@ -51,6 +51,9 @@ qualification and release delivery still apply to that branch.
   Nested Popover controls can extend outside their parent's rectangle in
   immediate and retained C. Pressing one leaves the parent open, and Escape
   returns focus to the child opener. [Popover guide](docs/POPOVER_ANCHORS.md#dismiss-a-nested-popover-before-its-parent)
+  Retained Dialog and AlertDialog Footers can join named Save and Discard
+  actions in a ButtonGroup. Typed actions keep the segment identity and the
+  owner's dismissal policy. [Grouped Footer actions](docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup)
   Retained Notification supports date, date/time and color pickers,
   standalone Radio and named RadioGroup in Body and Actions. RadioGroup
   options can contain passive decorations and send the same typed selection

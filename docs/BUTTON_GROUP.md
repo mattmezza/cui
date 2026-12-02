@@ -392,6 +392,9 @@ Activating a selected child in Multiple mode toggles it off. Each accepted
 activation queues the ordinary Button Click. When the value changes, the group
 queues a Change immediately after that Click. Action mode is the default. It
 still queues only child clicks. Activating the group background has no effect.
+An Action-mode group directly in a retained Dialog or AlertDialog Footer can
+mark individual Buttons as named dialog actions. These use the owning
+dialog's dismissal policy. [Joined Footer actions](DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup)
 
 Pass complete live child handles when setting the value. The setter is silent
 and replaces the selection after validating every handle. Removing a child also

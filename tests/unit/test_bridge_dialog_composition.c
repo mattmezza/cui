@@ -1034,14 +1034,16 @@ static void test_modal_style(cui_bridge_kind kind) {
     cui_bridge_destroy(app);
 }
 
-static void test_action_capacity(void) {
+static void test_action_capacity(bool grouped) {
     cui_bridge_app *app = create_app(1);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
     cui_bridge_node dialog = make_node(app, root, CUI_BRIDGE_DIALOG, "Commit?");
     const cui_bridge_dialog_config_v1 config = {0};
     assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
     cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer");
-    cui_bridge_node action = make_node(app, footer, CUI_BRIDGE_BUTTON, "Commit");
+    cui_bridge_node parent = grouped ? make_node(app, footer, CUI_BRIDGE_BUTTON_GROUP, "Actions")
+                                     : footer;
+    cui_bridge_node action = make_node(app, parent, CUI_BRIDGE_BUTTON, "Commit");
     assert(cui_bridge_dialog_set_action_v1(app, action, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1) ==
            CUI_BRIDGE_OK);
     set_open(app, dialog, true);
@@ -1102,6 +1104,92 @@ static cui_bridge_notification_v1 dismiss_notice(cui_bridge_app *app, cui_bridge
            (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
     assert(request->event_index == event_index && is_open(app, dialog));
     return event;
+}
+
+static void test_grouped_dialog_actions(bool guarded) {
+    cui_bridge_app *app = create_app(0);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    cui_bridge_node opener = make_node(app, root, CUI_BRIDGE_BUTTON, "Edit team");
+    const cui_bridge_kind kind = guarded ? CUI_BRIDGE_ALERT_DIALOG : CUI_BRIDGE_DIALOG;
+    cui_bridge_node dialog = make_node(app, root, kind, "Team settings");
+    const cui_bridge_dialog_config_v1 config = {
+        .width = 400, .flags = guarded ? CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1 : 0};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "Footer");
+    cui_bridge_node group = make_node(app, footer, CUI_BRIDGE_BUTTON_GROUP, "Team actions");
+    cui_bridge_node cancel = make_node(app, group, CUI_BRIDGE_BUTTON, "Cancel");
+    cui_bridge_node save = make_node(app, group, CUI_BRIDGE_BUTTON, "Save");
+    cui_bridge_node help = make_node(app, group, CUI_BRIDGE_BUTTON, "Help");
+    const uint32_t confirm = CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1;
+    const uint32_t discard = CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1;
+    assert(cui_bridge_button_group_set_selection_v1(
+               app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1, &cancel, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_set_action_v1(app, save, confirm) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_button_group_set_selection_v1(
+               app, group, CUI_BRIDGE_BUTTON_GROUP_ACTION_V1, NULL, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_set_action_v1(app, save, confirm) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_set_action_v1(app, cancel, discard) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(
+               app, group, CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1, &cancel, 1) ==
+           CUI_BRIDGE_INVALID_STATE);
+
+    step(app);
+    click(app, opener);
+    next_event(app, opener, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, dialog, true);
+    assert(cui_bridge_set_disabled(app, group, 1) == CUI_BRIDGE_OK);
+    click(app, save);
+    assert(is_open(app, dialog));
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, group, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    const cui_id save_id = app->nodes[save.slot].id, cancel_id = app->nodes[cancel.slot].id;
+    assert(cui_queue_accessibility_action(app->ui, app->nodes[help.slot].id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, save_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, cancel_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    next_event(app, help, CUI_BRIDGE_EVENT_CLICK);
+    const uint32_t assistive = CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1;
+    cui_bridge_notification_v1 saved = action_notice(app, save, dialog, confirm, assistive);
+    if (guarded) {
+        const cui_bridge_notification_v1 request = dismiss_notice(
+            app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED, CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1,
+            assistive, saved.payload.dialog_action.event_index);
+        assert(saved.frame_sequence == request.frame_sequence);
+        cui_bridge_notification_v1 cancelled = action_notice(app, cancel, dialog, discard, assistive);
+        assert(cancelled.frame_sequence == saved.frame_sequence &&
+               cancelled.payload.dialog_action.event_index > saved.payload.dialog_action.event_index);
+        dismiss_notice(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1,
+                       assistive, cancelled.payload.dialog_action.event_index);
+        expect_empty(app);
+        assert(cui_bridge_dialog_close_v1(app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED) ==
+               CUI_BRIDGE_OK);
+        step(app);
+    }
+    expect_close(app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED);
+    assert(!is_open(app, dialog) && cui_focused(app->ui) == app->nodes[opener.slot].id);
+    expect_empty(app);
+
+    assert(cui_bridge_dialog_set_action_v1(app, save, CUI_BRIDGE_DIALOG_ACTION_NONE_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_set_action_v1(app, cancel, CUI_BRIDGE_DIALOG_ACTION_NONE_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(
+               app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1, &cancel, 1) == CUI_BRIDGE_OK);
+    set_open(app, dialog, true);
+    click(app, save);
+    next_event(app, save, CUI_BRIDGE_EVENT_CLICK);
+    next_event(app, group, CUI_BRIDGE_EVENT_CHANGE);
+    uint32_t mode, count;
+    cui_bridge_node selected;
+    assert(cui_bridge_button_group_get_selection_v1(app, group, &mode, &selected, 1, &count) ==
+           CUI_BRIDGE_OK);
+    assert(mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 && count == 1 && same_node(selected, save));
+    assert(is_open(app, dialog));
+    expect_empty(app);
+    cui_bridge_destroy(app);
 }
 
 static void test_guarded_dialog(void) {
@@ -2401,7 +2489,10 @@ int main(void) {
                  CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
     expect_empty(app);
     cui_bridge_destroy(app);
-    test_action_capacity();
+    test_action_capacity(false);
+    test_action_capacity(true);
+    test_grouped_dialog_actions(false);
+    test_grouped_dialog_actions(true);
     test_guarded_dialog();
     test_guarded_alert_capacity();
     test_modal_style(CUI_BRIDGE_DIALOG);

@@ -20,7 +20,8 @@ The legacy six-root `box_shadows` API keeps its original scope. See the
 | Keyed DataTable Select | Fitted or composed trigger | ROOT | POPUP, conditional |
 | Keyed DataTable Combobox | Composed query field | ROOT | POPUP, conditional |
 | Settings Select | Field trigger | ROOT | Checked menu POPUP, conditional |
-| Command and its action Items | Palette frame or submitted result row | ROOT | None |
+| Command | Palette frame | ROOT | SEARCH, conditional |
+| Command action Item | Submitted result row, conditional | ROOT | None |
 | Popover | Unsupported | Unsupported | POPUP, conditional |
 | Composed Dialog and AlertDialog | Unsupported | Unsupported | POPUP, conditional |
 
@@ -59,8 +60,11 @@ is introduced.
 Set ROOT or MAIN on the Command frame or an individual action Item. The two
 handles control separate shadows. An Item retains its shadow while filtering
 or scrolling omits the row. When the row is submitted, its shadow follows
-the list's clip. Group headings and separators have no retained shadow target.
-These roles also work when the palette is hosted inside a composed surface.
+the list's clip. Set SEARCH on the Command handle for the painted search
+bar. The capability is conditional and authored layers survive quick-action
+mode with a hidden bar. Reset SEARCH independently of the frame or any Item.
+Group headings and separators have no retained shadow target. These roles also
+work in composed surfaces.
 [Command guide](COMMAND.md#style-the-frame-and-results)
 
 ## SliderModel track, fill and thumb faces
@@ -306,7 +310,7 @@ bytes with four uint32 fields; layers/styles remain24/224 bytes. Query reports
 SUPPORTED and NAMED_INDICATOR flags and a canonical role. Unsupported known roles
 return supported=false; malformed descriptors or stale handles are errors.
 Query neither allocates nor reports current paint presence. CARD, POPUP,
-Command action Items and the SliderModel thumb faces are conditional targets.
+SEARCH, Command action Items and SliderModel thumb faces are conditional.
 
 Unvisited owners and measurement/layout-only work retain values without applying
 styles or reporting missing paint. Inert ancestry still paints. A mandatory part

@@ -1508,7 +1508,7 @@
     "limits": [
       "Legacy Slider supports the frame and track. Retained C supports copied SliderModel part shadows in V1 and Draw V2. Language builders omit SliderModel part shadows.",
       "Notification ROOT is unsupported. Use MAIN to discover CARD when loading an older shared provider with semantic part shadows.",
-      "Retained C supports choice shadows in composed views and on keyed DataTable and Settings Select. High-level language-builder coverage is deferred.",
+      "Retained C supports choice shadows in composed views and on keyed DataTable and Settings Select. Retained C supports conditional SEARCH styling on Command. High-level language-builder coverage is deferred.",
       "Capability query is not presence; actual paint missing a mandatory part remains an error.",
       "Headless C and facade checks for authored shadows. Go/Rust Notification tests include bundled source. A software check samples an authored DROP shadow. Canvas, native GPU and authored INSET pixels for CARD remain unverified."
     ],

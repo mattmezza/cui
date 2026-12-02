@@ -591,6 +591,8 @@ empty lists suppress defaults; reset restores defaults. The separate
 Checkbox/Radio indicators, Switch track/thumb, legacy Slider track and popup
 panels. Retained C SliderModel supports ROOT, TRACK, FILL and both painted
 thumb faces. MAIN aliases TRACK and THUMB aliases the Single or end face.
+For retained Command, SEARCH addresses the conditional search bar. ROOT
+addresses the frame or an action Item row on its own handle.
 Retained C choice controls support ROOT and POPUP in supported layouts,
 dialog bodies and Item panels. A Settings Select or keyed DataTable Select
 uses the same roles. Query before styling the trigger and menu independently. ROOT and MAIN are distinct concepts; this builder Slider target has no

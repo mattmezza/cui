@@ -57,7 +57,8 @@ enum {
     CUI_BRIDGE_SHADOW_POPUP = 6,
     CUI_BRIDGE_SHADOW_FILL = 7,
     CUI_BRIDGE_SHADOW_START_THUMB = 8,
-    CUI_BRIDGE_SHADOW_END_THUMB = 9
+    CUI_BRIDGE_SHADOW_END_THUMB = 9,
+    CUI_BRIDGE_SHADOW_SEARCH = 10
 };
 enum {
     CUI_BRIDGE_SHADOW_SUPPORTED = 1,
@@ -3050,6 +3051,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * THUMB. Thumb targets style the painted faces and are conditional.
  * Notification MAIN aliases CARD, which replaces the default in-app card
  * shadow and follows its transition opacity.
+ * Command SEARCH addresses the search bar's painted box. The bar is conditional
+ * and its shadow survives hiding and showing it.
  * Popover and composed Dialog/AlertDialog expose POPUP for the panel portal.
  * These owners have no ROOT target. Select, Combobox, Menu and DropdownButton
  * expose ROOT (also MAIN) and POPUP in supported layouts, surface bodies and

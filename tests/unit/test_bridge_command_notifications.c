@@ -1804,9 +1804,20 @@ static void check_command_surfaces(cui_draw_list_v2 list, unsigned fills, unsign
             actual_fills |= 1u << (unsigned)(4 * brush->solid.r);
         } else if (cmd->kind == CUI_DRAW_DROP_SHADOW) {
             const cui_drop_shadow_paint *shadow = &cmd->payload.legacy.shadow;
-            assert(shadow->layer.color.r == 26 || shadow->layer.color.r == 53);
+            assert(shadow->layer.color.r == 26 || shadow->layer.color.r == 53 ||
+                   shadow->layer.color.r == 75);
             assert(shadow->caster.w > 250 && shadow->caster.h > 0);
-            actual_shadows |= shadow->layer.color.r == 26 ? 1u : 2u;
+            switch (shadow->layer.color.r) {
+            case 26:
+                actual_shadows |= 1u;
+                break;
+            case 53:
+                actual_shadows |= 2u;
+                break;
+            case 75:
+                actual_shadows |= 4u;
+                break;
+            }
         }
     }
     assert(actual_fills == fills && actual_shadows == shadows);
@@ -1857,6 +1868,25 @@ static void check_retained_command_parts(palette *p, cui_bridge_node item, cui_b
     assert(cui_bridge_command_set_search_background_v1(
                app, p->command, CUI_STATE_BACKGROUND_FOCUSED, &brush) == CUI_BRIDGE_OK);
     brush.solid.r = 0;
+    const cui_bridge_shadow_target_v1 search_target = {sizeof search_target, 1,
+                                                       CUI_BRIDGE_SHADOW_SEARCH, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(app, p->command, sizeof search_target, &search_target,
+                                             sizeof info, &info) == CUI_BRIDGE_OK);
+    assert(info.canonical_role == CUI_BRIDGE_SHADOW_SEARCH &&
+           info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+    assert(cui_bridge_shadow_target_query_v1(app, item, sizeof search_target, &search_target,
+                                             sizeof info, &info) == CUI_BRIDGE_OK &&
+           !info.flags);
+    cui_bridge_box_shadows_v1 shadow = {
+        .struct_size = sizeof shadow,
+        .schema_version = 1,
+        .count = 1,
+        .layers = {{.offset_y = 2, .sigma = 1, .rgba = 0x4b0000f0}}};
+    assert(cui_bridge_set_target_box_shadows_v1(app, p->command, sizeof search_target,
+                                                &search_target, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
+    shadow.layers[0].rgba = 0xff;
     focus_query(p);
     cui_draw_list_v2 list;
     assert(cui_bridge_step_draw_v2(app, .016f, frame, &list) == CUI_BRIDGE_OK);
@@ -1864,7 +1894,19 @@ static void check_retained_command_parts(palette *p, cui_bridge_node item, cui_b
         retained_command_border(list, cui_bounds(app->ui, item_id), 49);
     assert(result && result->border_edges.bottom == 2 && result->corner_radii.bottom_right == 7);
     assert(retained_command_border(list, cui_bounds(app->ui, search), 49));
-    check_command_surfaces(list, (1u << 1) | (1u << 4), 0);
+    check_command_surfaces(list, (1u << 1) | (1u << 4), 4);
+    const cui_rect search_bounds = cui_bounds(app->ui, search);
+    unsigned search_shadows = 0;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command_v2 *cmd = &list.commands[i];
+        if (cmd->kind != CUI_DRAW_DROP_SHADOW)
+            continue;
+        const cui_rect caster = cmd->payload.legacy.shadow.caster;
+        assert(caster.x == search_bounds.x && caster.y == search_bounds.y &&
+               caster.w == search_bounds.w && caster.h == search_bounds.h);
+        ++search_shadows;
+    }
+    assert(search_shadows == 1);
     empty(p);
 
     assert(cui_bridge_command_set_presentation_v1(
@@ -1880,9 +1922,13 @@ static void check_retained_command_parts(palette *p, cui_bridge_node item, cui_b
                app, p->command, CUI_STATE_BACKGROUND_FOCUSED, NULL) == CUI_BRIDGE_OK);
     assert(cui_bridge_command_set_presentation_v1(app, p->command, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_step_draw_v2(app, .016f, frame, &list) == CUI_BRIDGE_OK);
-    check_command_surfaces(list, 1u << 1, 0);
+    check_command_surfaces(list, 1u << 1, 4);
     assert(!retained_command_border(list, cui_bounds(app->ui, item_id), 49));
     assert(retained_command_border(list, cui_bounds(app->ui, search), 49));
+    assert(cui_bridge_reset_target_box_shadows_v1(app, p->command, sizeof search_target,
+                                                  &search_target) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .016f, frame, &list) == CUI_BRIDGE_OK);
+    check_command_surfaces(list, 1u << 1, 0);
     empty(p);
 }
 

@@ -398,8 +398,11 @@ onto the Command frame or an individual action Item. For example, call
 `cui_bridge_command_set_background_v1(app, item, CUI_STATE_BACKGROUND_SELECTED, &selected)`
 before the next step. Pass NULL to restore that phase's theme fill. A style
 set on a grouped Item stays with that Item when the query hides it. The
-existing ROOT and MAIN [shadow roles](BRIDGE_PART_SHADOWS.md) target the Command
-frame and each action Item's submitted row.
+ROOT and MAIN [shadow roles](BRIDGE_PART_SHADOWS.md) target the Command
+frame and each action Item's submitted row. Use `CUI_BRIDGE_SHADOW_SEARCH`
+on the Command handle to set a separate shadow on the search bar. Query
+the role and use matching C headers and runtime. Its copied shadow survives
+hiding the bar and can be reset independently.
 
 Use `cui_bridge_command_set_part_style_v1` for copied scalar styles on the
 frame, Search bar, or every action row. An individual Item can override the

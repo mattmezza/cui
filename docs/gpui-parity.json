@@ -12187,6 +12187,12 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained Command search surface shadow",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "docs/COMMAND.md"],
+          "scope": "Private Linux checks cover copied layers on the same bounds as the Search brush and border, absence when hidden, restoration on show and independent reset."
+        },
+        {
           "name": "grouped filtering and retained original selection paths",
           "status": "tested",
           "evidence": [

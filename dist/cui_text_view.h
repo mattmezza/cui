@@ -5696,6 +5696,7 @@ typedef struct {
     cui_text_view_style style;
     cui_text_style face;
     uint32_t code_family;
+    char *link_label_buffer;
 } cui_text_view_presentation;
 
 typedef struct {
@@ -6619,6 +6620,29 @@ static void cui_text_view_paint_list_prefix(cui_context *ui, cui_id part,
         cui_end_box(ui);
     }
 }
+static cui_str cui_text_view_link_label(const cui_text_view_state *s, size_t begin, size_t end,
+                                        bool has_image, char *buffer) {
+    const cui_text_view_glyph *glyphs = s->workspace.glyphs;
+    cui_str rendered = cui_text_view_rendered_text(s);
+    if (!has_image)
+        return cui_text_view_slice(
+            rendered, (cui_text_view_range){glyphs[begin].text.begin, glyphs[end - 1].text.end});
+    cui_str source = cui_text_view_source(s);
+    size_t used = 0;
+    for (size_t i = begin; i < end; ++i) {
+        const cui_text_view_span *span = &s->workspace.spans[glyphs[i].span];
+        cui_str part = span->flags & CUI_TEXT_VIEW_INLINE_IMAGE
+                           ? cui_text_view_slice(source, span->alt)
+                           : cui_text_view_slice(rendered, glyphs[i].text);
+        if (part.length > CUI_TEXT_VIEW_BYTE_LIMIT - used)
+            break;
+        if (part.length) {
+            memcpy(buffer + used, part.data, part.length);
+            used += part.length;
+        }
+    }
+    return (cui_str){buffer, used}; /* Core copies the name during submission. */
+}
 static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_theme *theme,
                                       cui_text_view_state *s, cui_text_view_presentation p,
                                       cui_text_view_options o, float viewport, size_t begin,
@@ -6694,26 +6718,30 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             ++i;
             continue;
         }
-        if (span->link.begin == span->link.end ||
-            !cui_text_view_visible(s, first->bounds, scroll, viewport)) {
+        if (span->link.begin == span->link.end) {
             ++i;
             continue;
         }
         size_t end = i + 1;
         cui_rect r = first->bounds;
-        float right = r.x + r.w;
+        bool has_image = (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE) != 0;
         while (end < s->glyph_count) {
-            cui_text_view_glyph *g = &s->workspace.glyphs[end];
-            cui_text_view_span *next = &s->workspace.spans[g->span];
-            if (g->bounds.y != first->bounds.y || next->link.begin != span->link.begin ||
-                next->link.end != span->link.end)
+            const cui_text_view_glyph *g = &s->workspace.glyphs[end];
+            const cui_text_view_span *next = &s->workspace.spans[g->span];
+            if (g->block != first->block || g->line_top != first->line_top ||
+                next->link.begin != span->link.begin || next->link.end != span->link.end)
                 break;
-            r.x = fminf(r.x, g->bounds.x);
-            right = fmaxf(right, g->bounds.x + g->bounds.w);
+            r = cui_text_view_include_cell(r, g->bounds);
+            const float bottom = fmaxf(r.y + r.h, g->bounds.y + g->bounds.h);
+            r.y = fminf(r.y, g->bounds.y);
+            r.h = bottom - r.y;
+            has_image |= (next->flags & CUI_TEXT_VIEW_INLINE_IMAGE) != 0;
             ++end;
         }
-        cui_text_view_glyph *last = &s->workspace.glyphs[end - 1];
-        r.w = right - r.x;
+        if (!cui_text_view_visible(s, r, scroll, viewport)) {
+            i = end;
+            continue;
+        }
         cui_id link_id = id ^ UINT64_C(0x951f5d7100000000) ^ (uint64_t)span->link.begin ^
                          ((uint64_t)first->text.begin << 24);
         cui_text_view_block *block = &s->workspace.blocks[first->block];
@@ -6729,11 +6757,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             r.x -= cell_bounds.x;
             r.y -= cell_bounds.y;
         }
-        cui_str label =
-            cui_text_view_slice(cui_text_view_rendered_text(s),
-                                (cui_text_view_range){first->text.begin, last->text.end});
-        if (end == i + 1 && (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE))
-            label = cui_text_view_slice(cui_text_view_source(s), span->alt);
+        cui_str label = cui_text_view_link_label(s, i, end, has_image, p.link_label_buffer);
         cui_interaction interaction =
             cui_interact(ui, link_id, CUI_ROLE_LINK, label, o.disabled, false, 0);
         cui_set_semantic_details(ui, link_id, (cui_semantic_details){.cursor = CUI_CURSOR_POINTER});
@@ -7014,7 +7038,8 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
         style.line_height =
             cui_text_default_line_height(ui, defaults, style.font_size, face, style.line_height);
     }
-    const cui_text_view_presentation presentation = {style, face, code_family};
+    char resource[CUI_TEXT_VIEW_BYTE_LIMIT];
+    const cui_text_view_presentation presentation = {style, face, code_family, resource};
     cui_text_view_measurement measurement = {.ui = ui,
                                              .face = face,
                                              .code_family = code_family,
@@ -7032,7 +7057,6 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
     float content_width = o.scrollable ? cui_scroll_layout(body_scroll).viewport.width : width;
     s->stream_fade = o.stream_fade;
     s->reduced_motion = o.reduced_motion;
-    char resource[CUI_TEXT_VIEW_BYTE_LIMIT];
     for (size_t i = 0; i < s->block_count; ++i)
         if (s->workspace.blocks[i].kind == CUI_TEXT_VIEW_IMAGE) {
             cui_text_view_block *b = &s->workspace.blocks[i];

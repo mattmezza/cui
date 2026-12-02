@@ -2104,6 +2104,100 @@ static void test_linked_image_paint(void) {
            length == 0);
     cui_destroy(ui);
 }
+static void test_mixed_image_link(cui_text_view_format format) {
+    static fixture f;
+    setup(&f, format);
+    const char *source =
+        format == CUI_TEXT_VIEW_MARKDOWN
+            ? "[Read <img src='asset' alt='diagram' width='36' height='44'> "
+              "*guide*](https://x.test)"
+            : "<p><a href='https://x.test'>Read <img src='asset' alt='diagram' width='36' "
+              "height='44'> <em>guide</em></a></p>";
+    assert(cui_text_view_set_text(&f.state, text(source)) == CUI_TEXT_VIEW_OK);
+    cui_font_metrics metrics = {8, 2, 10};
+    cui_context *ui = cui_create(
+        (cui_config){.max_elements = 512, .font_metrics = image_metrics, .measure_user = &metrics});
+    assert(ui);
+    link_observations links = {.ui = ui};
+    cui_text_view_options o = cui_text_view_default();
+    o.width = 260;
+    o.image = image_loaded;
+    link_frame(&f, o, &links, (cui_box){0});
+
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    cui_id anchor = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (nodes[i].role != CUI_ROLE_LINK)
+            continue;
+        assert(!anchor);
+        anchor = nodes[i].id;
+        assert(nodes[i].name.length == strlen("Read diagram guide") &&
+               !memcmp(nodes[i].name.data, "Read diagram guide", nodes[i].name.length));
+    }
+    assert(anchor);
+    cui_rect image = {0};
+    for (size_t i = 0; i < f.state.span_count; ++i)
+        if (f.spans[i].flags & CUI_TEXT_VIEW_INLINE_IMAGE)
+            image = f.spans[i].image_bounds;
+    const cui_rect caption = f.glyphs[0].bounds, region = cui_bounds(ui, anchor);
+    assert(image.w == 36 && image.h == 44 && caption.y > image.y);
+    assert(region.y == image.y + f.state.viewport.y && region.h >= image.h);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_TAB}));
+    link_frame(&f, o, &links, (cui_box){0});
+    assert(cui_focused(ui) == anchor);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ENTER}));
+    assert(cui_queue_accessibility_action(ui, anchor, CUI_ACCESSIBILITY_ACTIVATE));
+    const cui_rect positions[] = {caption, image};
+    for (size_t i = 0; i < sizeof positions / sizeof *positions; ++i) {
+        cui_rect hit = positions[i];
+        hit.x += f.state.viewport.x;
+        hit.y += f.state.viewport.y;
+        link_pointer(ui, hit, CUI_EVENT_POINTER_DOWN, CUI_POINTER_PRIMARY);
+        link_pointer(ui, hit, CUI_EVENT_POINTER_UP, CUI_POINTER_PRIMARY);
+    }
+    link_frame(&f, o, &links, (cui_box){0});
+    assert(links.count == 4);
+    assert(links.events[0].metadata.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    assert(links.events[1].metadata.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    for (size_t i = 0; i < links.count; ++i) {
+        assert(links.events[i].link == anchor && !strcmp(links.uris[i], "https://x.test"));
+        if (i >= 2)
+            assert(links.events[i].metadata.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    }
+
+    o.width = 58;
+    link_frame(&f, o, &links, (cui_box){0});
+    nodes = cui_semantics(ui, &count);
+    size_t regions = 0;
+    float last_y = -1;
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].role == CUI_ROLE_LINK) {
+            const float y = cui_bounds(ui, nodes[i].id).y;
+            assert(y > last_y);
+            last_y = y;
+            ++regions;
+        }
+    assert(regions >= 2 && links.count == 4 && cui_focused(ui) == anchor);
+
+    /* The viewport ends above the text while the top of the image is visible. */
+    const cui_scrollbar_style scrollbar = {.visibility = CUI_SCROLLBAR_HIDDEN};
+    o.width = 260;
+    o.height = 10;
+    o.scrollable = true;
+    o.scrollbar_style = &scrollbar;
+    link_frame(&f, o, &links, (cui_box){0});
+    assert(f.glyphs[0].bounds.y >= o.height && cui_focused(ui) == anchor);
+    nodes = cui_semantics(ui, &count);
+    regions = 0;
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].role == CUI_ROLE_LINK) {
+            assert(nodes[i].id == anchor && nodes[i].name.length == strlen("Read diagram guide"));
+            ++regions;
+        }
+    assert(regions == 1);
+    cui_destroy(ui);
+}
 static void test_markdown_html_image_paint(void) {
     fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -4266,6 +4360,8 @@ int main(void) {
     test_image_plain_clipboard();
     test_standalone_markdown_object();
     test_linked_image_paint();
+    test_mixed_image_link(CUI_TEXT_VIEW_MARKDOWN);
+    test_mixed_image_link(CUI_TEXT_VIEW_HTML);
     test_markdown_html_image_paint();
     test_html_sized_image_paint();
     test_html_inline_image_paint();

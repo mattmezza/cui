@@ -409,9 +409,11 @@ height. Text-only lines retain their requested logical height.
 
 Bounded balanced brackets and parentheses recognize linked Markdown images and
 parenthesized destinations. Quoted titles and angle-delimited destinations no
-longer become part of the host image URI. A linked image uses its alt source as
-its link label, activates the host link callback through ordinary capture, and
-Source copy preserves its enclosing link. The frozen renderer itself ignores the image title (`image_element` takes `_title`),
+longer become part of the host image URI. A Markdown or HTML link containing
+text and images exposes one focusable region per visible line. Its accessible
+name includes the rendered link text and each image's authored alt text. Both
+the text and image activate the same region. Source copy of a linked Markdown
+image preserves its enclosing link. The frozen renderer ignores the image title (`image_element` takes `_title`),
 so no image-title tooltip is required. This delimiter parser is not a complete
 CommonMark grammar.
 

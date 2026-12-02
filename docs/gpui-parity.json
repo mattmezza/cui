@@ -14358,6 +14358,16 @@
           ]
         },
         {
+          "name": "mixed text and image link regions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/web/test_site_extensions.py",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Markdown and HTML group differently aligned text and inline images into one focusable region per visible line. Headless C verifies wrapped geometry, alt text, focus and synchronous pointer, keyboard and accessibility activation. The WASM gallery includes a linked image and verifies its accessible name and Canvas pointer activation."
+        },
+        {
           "name": "selection-aware Escape routing in composed surfaces",
           "status": "tested",
           "evidence": [

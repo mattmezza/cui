@@ -1565,6 +1565,8 @@ the borrowed URI with `cui_component_event_copy_utf8` before returning. The
 observer runs after any legacy hook and its consumption. Selection and Fit
 reveal keep their own APIs. See `docs/TEXT_VIEW.md`. The bridge and language
 builders omit this observer. Use box text defaults for a TextView reading pane.
+Mixed text and image links use one focus stop per visible line and include
+the image alt text in the accessible name.
 For a live source preview, use `cui_text_view_set_format` in C or
 `cui_bridge_set_text_view_format` in retained C. Mappable Markdown/plain
 selections follow the source range. HTML and projected selections clear.

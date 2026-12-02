@@ -20,7 +20,7 @@ use the checklists below to track acceptance and delivery.
 | --- | --- |
 | Public release | **v0.1.0-alpha.22**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.22) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.22. Production revision `f41e55df` passed the live site, typography and matching native starter checks. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
+| Public website | Interactive WASM gallery and docs at alpha.22. Production revision `ac10e55d` passed the live site, TextView typography and matching native starter checks. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
 | Unreleased control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.22 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
@@ -698,6 +698,10 @@ span. Words with inline face changes move together when wrapped. Headless C
 covers Markdown and HTML at several widths, including grapheme breaks for
 overlong words. Headless C also covers combining marks, flags, joined emoji and round-trip
 double-click and Shift+Arrow selection.
+Links containing text and inline images use one accessible focus stop per
+visual line. Headless C covers wrapping and activation in Markdown and
+HTML. Chromium covers the accessible name and activation from the gallery
+image.
 Headless C also checks word selection and its highlight on the first reflowed frame.
 A standalone drag keeps its starting glyph across pane movement and reflow when
 the starting row moves outside a vertical scroll viewport. Native TextView

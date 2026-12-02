@@ -143,6 +143,23 @@ def text_view_link_events(page):
                                arg=before + 1)
         page.locator(f'#accessible [role="status"][aria-label="{name}"]').wait_for(state='attached')
 
+    mixed = page.locator('#accessible [role="link"][aria-label="Preview the lake reference"]')
+    assert mixed.count() == 1
+    image_point = page.evaluate('''() => {
+        const e = cuiGallery.exports;
+        for (let i = 0; i < e.gallery_count(); ++i)
+            if (e.gallery_command(i, 0) === 5 && e.gallery_command(i, 3) === 56 &&
+                e.gallery_command(i, 4) === 32)
+                return [e.gallery_command(i, 1) + 28, e.gallery_command(i, 2) + 16];
+        throw Error('Linked image missing from the draw list');
+    }''')
+    before = page.evaluate('cuiGallery.exports.gallery_text_view_stats(4)')
+    page.mouse.click(rect['x'] + image_point[0], rect['y'] + image_point[1])
+    page.wait_for_function('(count) => cuiGallery.exports.gallery_text_view_stats(4) === count',
+                           arg=before + 1)
+    page.locator('#accessible [role="status"][aria-label="Link activated by pointer"]').wait_for(
+        state='attached')
+
 
 def dialog_typography(page):
     measure = '''({title, footer, width}) => {

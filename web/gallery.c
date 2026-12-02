@@ -4303,6 +4303,15 @@ int gallery_text_view_stats(int field) {
            : field == 6 ? (int)text_view_state.scroll.y
                         : (int)text_view_state.highlight_count;
 }
+static bool gallery_text_view_image(cui_str uri, cui_bitmap *out, void *user) {
+    (void)user;
+    static const char asset[] = "lake";
+    if (uri.length != sizeof asset - 1 || memcmp(uri.data, asset, sizeof asset - 1))
+        return false;
+    *out = (cui_bitmap){
+        .pixels = gallery_lake_pixels, .width = 256, .height = 144, .stride = 1024, .revision = 1};
+    return true;
+}
 static bool gallery_text_view_load(void) {
     static const char *documents[] = {
         "# Project notes\n\n```c\n"
@@ -4310,12 +4319,16 @@ static bool gallery_text_view_load(void) {
         "Review the re**structure**d plan.\n\n"
         "A **bold** idea with *emphasis* and `inline code`. "
         "Read the [CUI guide](https://example.com/cui).\n\n"
+        "[Preview the <img src='lake' alt='lake' width='56' height='32'> reference]"
+        "(https://example.com/reference).\n\n"
         "- First task\n- Second task\n\n"
         "> A portable interface starts with clear content.\n\n"
         "| Stage | Owner |\n| --- | --- |\n| Design | Ada |\n| Test | Lin |\n",
         "<h1>Project notes</h1><p>A <strong>bold</strong> idea with <em>emphasis</em> "
         "and <code>inline code</code>. Read the <a href=\"https://example.com/cui\">CUI "
         "guide</a>.</p>"
+        "<p><a href='https://example.com/reference'>Preview the "
+        "<img src='lake' alt='lake' width='56' height='32'> reference</a>.</p>"
         "<ul><li>First task</li><li>Second task</li></ul>",
         "Project notes\nA bold idea with emphasis and inline code.\nFirst task\nSecond task"};
     if (!cui_text_view_init(
@@ -6026,6 +6039,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.disabled = disabled != 0;
         options.code_actions_height = 0;
         options.table_actions_height = 0;
+        options.image = gallery_text_view_image;
         (void)cui_text_view_with_code_family_v1(
             ui, cui_id_from(ui, "text-view-preview"), &t, &text_view_state, options,
             text_view_code_family,

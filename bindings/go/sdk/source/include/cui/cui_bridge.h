@@ -2923,8 +2923,10 @@ typedef struct {
 } cui_bridge_button_group_shell_v1;
 /* Copy a group shell on the owner thread between steps. Use schema_version 1
  * and finite logical dimensions in [0,4096]. Zero max_width leaves width to
- * the container. A positive segment_width wraps horizontal joins; row_gap
- * must be zero otherwise. Set max_width to bound wrapping in an unresolved parent.
+ * the container. A positive segment_width wraps horizontal joins. Use a zero
+ * row_gap when wrapping is disabled. A direct Dialog or AlertDialog Footer
+ * uses the current padded width and accounts for fitting sibling content.
+ * Set max_width to cap the group or supply a width in an unresolved parent.
  * NULL restores the default shell. Invalid writes preserve it. Root box
  * shadows are authored independently with cui_bridge_set_box_shadows_v1. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_set_shell_v1(

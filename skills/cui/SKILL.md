@@ -1650,7 +1650,10 @@ For retained C, use `cui_bridge_dialog_configure_v1`,
 `cui_bridge_dialog_slot_create_v1` and `cui_bridge_dialog_set_action_v1` between
 steps. A typed Footer Button queues a click and, by default, an owner CLOSE.
 Put a ButtonGroup directly in the Footer and leave it in Action mode to
-mark its joined Buttons with the same roles. See
+mark its joined Buttons with the same roles. Set a positive `segment_width`
+with `cui_bridge_button_group_set_shell_v1` to wrap its segments in the
+current Footer width. Use `CUI_BRIDGE_SIZE_INHERIT` on a Button to apply the
+Footer's scoped font size. See
 `docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup`.
 Retained Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker
 and palette ColorPicker keep their own events in a surface. Closing the

@@ -828,6 +828,18 @@ static void test_wrapped_shell(void) {
            last.y == first.y + first.height + 6 && !joined_border(last, false));
     assert(semantic(app, group)->role == CUI_ROLE_TOOLBAR);
     expect_empty(app);
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 56,
+        .padding_right = 40,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, root, &padding) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect padded = bounds(app, group);
+    assert(padded.x == 56 && padded.x + padded.width <= app->width - 40);
+    assert(bounds(app, week).y > bounds(app, day).y && bounds(app, month).y > bounds(app, week).y);
+    expect_empty(app);
     click(app, month);
     step(app);
     expect_click(app, month);

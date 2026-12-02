@@ -356,9 +356,11 @@ Check for `CUI_BRIDGE_BUTTON_GROUP_SHELL_V1` before calling
 copies the configuration on the app thread between steps. Pass NULL to reset
 it. The shell owns its solid fill, border, corners and padding. A positive
 `segment_width` enables horizontal wrapping and `row_gap` specifies spacing
-between rows. A root group or a group directly inside a root Column follows
-the current viewport width. Set `max_width` to limit it or to supply a budget
-inside an unresolved parent.
+between rows. A root group follows the current viewport width. A group
+directly inside a root Column follows its padded inner width. Direct groups
+in a Dialog or AlertDialog Footer also follow the current space for actions.
+Set `max_width` to cap the group or to supply a width inside an unresolved
+parent. [Responsive Footer example](DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup)
 
 ```c
 #include <cui/cui_bridge.h>

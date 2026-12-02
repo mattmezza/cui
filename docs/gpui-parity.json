@@ -367,6 +367,16 @@
           "scope": "An Action-mode ButtonGroup directly in a Dialog or AlertDialog Footer can mark segments as named actions. Headless checks cover ordered Click and guarded Request, successful close, focus return, disabled state, legacy events and full queue behavior. The runnable workspace groups Save and Discard."
         },
         {
+          "name": "responsive retained Footer ButtonGroups",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/dialog_panel.c",
+            "docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup"
+          ],
+          "scope": "A wrapping ButtonGroup in a retained Footer uses current padded space beside fitting content and stacks when necessary. Headless C checks same-frame placement, font size inheritance, focus and typed action delivery after resize."
+        },
+        {
           "name": "retained named Footer activation notification",
           "status": "tested",
           "evidence": [

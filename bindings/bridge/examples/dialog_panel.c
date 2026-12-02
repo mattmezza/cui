@@ -45,7 +45,7 @@ static cui_bridge_status after_step(void *user) {
                 &selected_count, NULL)) == CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 *event = &record.notification;
         if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event->node, s->trigger)) {
-            require(cui_bridge_set_text(s->app, s->draft_notice, "Changes apply when you save."));
+            require(cui_bridge_set_text(s->app, s->draft_notice, "Draft"));
             require(cui_bridge_set_open(s->app, s->dialog, 1));
         }
         if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
@@ -66,8 +66,7 @@ static cui_bridge_status after_step(void *user) {
             if (dirty && request.cause == CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1)
                 require(cui_bridge_set_open(s->app, s->discard_dialog, 1));
             else if (dirty && !explicit_action)
-                require(cui_bridge_set_text(s->app, s->draft_notice,
-                                            "Unsaved changes. Choose Save or Discard."));
+                require(cui_bridge_set_text(s->app, s->draft_notice, "Unsaved changes"));
             else
                 require(cui_bridge_dialog_close_v1(s->app, s->dialog, request.result));
         }
@@ -169,7 +168,6 @@ int main(int argc, char **argv) {
     require(
         cui_bridge_dialog_slot_create_v1(app, s.dialog, CUI_BRIDGE_DIALOG_BODY_V1, "body", &body));
     s.summaries = add(app, body, CUI_BRIDGE_CHECKBOX, "summaries", "Email activity summaries");
-    s.draft_notice = add(app, body, CUI_BRIDGE_LABEL, "draft", "Changes apply when you save.");
     s.discard_dialog = add(app, body, CUI_BRIDGE_DIALOG, "confirm-discard", "Discard changes?");
     require(cui_bridge_set_detail_text(app, s.discard_dialog,
                                        "The workspace keeps its previously saved preferences."));
@@ -189,7 +187,13 @@ int main(int argc, char **argv) {
     cui_bridge_node footer;
     require(cui_bridge_dialog_slot_create_v1(app, s.dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer",
                                              &footer));
+    s.draft_notice = add(app, footer, CUI_BRIDGE_LABEL, "draft", "Draft");
     cui_bridge_node actions = add(app, footer, CUI_BRIDGE_BUTTON_GROUP, "actions", "Draft actions");
+    const cui_bridge_button_group_shell_v1 shell = {.struct_size = sizeof shell,
+                                                    .schema_version = 1,
+                                                    .segment_width = 116,
+                                                    .row_gap = 6};
+    require(cui_bridge_button_group_set_shell_v1(app, actions, &shell));
     cui_bridge_node cancel = add(app, actions, CUI_BRIDGE_BUTTON, "cancel", "Discard");
     cui_bridge_node save = add(app, actions, CUI_BRIDGE_BUTTON, "save", "Save changes");
     require(cui_bridge_dialog_set_action_v1(app, cancel, CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1));

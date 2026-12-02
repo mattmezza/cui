@@ -524,6 +524,10 @@ Close button. Headless C and the WASM gallery exercise wrapped text, current
 panel height and Footer position during resize. Authored slots control their
 own placements.
 [Composed dialog typography](docs/DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog)
+Retained Footer ButtonGroups can wrap beside fitting labels on the resize
+frame and stack below them as space runs out. Headless C verifies the current
+width, inherited font size, focus and typed action delivery across reflow.
+[Responsive Footer example](docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup)
 
 Immediate and retained C Form use scoped typography for built-in labels, help
 and validation. Immediate and retained C can switch between horizontal and

@@ -1192,6 +1192,109 @@ static void test_grouped_dialog_actions(bool guarded) {
     cui_bridge_destroy(app);
 }
 
+static void test_wrapped_footer_actions(void) {
+    cui_bridge_app *app = create_app(0);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    cui_bridge_node dialog = make_node(app, root, CUI_BRIDGE_DIALOG, "Edit status");
+    const cui_bridge_dialog_config_v1 config = {.width = 460};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "Footer");
+    const cui_bridge_dialog_style_v1 style = {
+        .slots = {[CUI_BRIDGE_DIALOG_FOOTER_V1 - 1] = {
+                      .fields = CUI_BRIDGE_DIALOG_SLOT_PADDING_V1 | CUI_BRIDGE_DIALOG_SLOT_GAP_V1,
+                      .padding = 12,
+                      .gap = 9}}};
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, sizeof style, &style) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE,
+                                              .font_size = 19};
+    assert(cui_bridge_set_text_defaults_v2(app, footer, &type) == CUI_BRIDGE_OK);
+    cui_bridge_node status = make_node(app, footer, CUI_BRIDGE_LABEL, "Unsaved");
+    cui_bridge_node group = make_node(app, footer, CUI_BRIDGE_BUTTON_GROUP, "Draft actions");
+    cui_bridge_node cancel = make_node(app, group, CUI_BRIDGE_BUTTON, "Cancel");
+    cui_bridge_node help = make_node(app, group, CUI_BRIDGE_BUTTON, "Help");
+    cui_bridge_node save = make_node(app, group, CUI_BRIDGE_BUTTON, "Save");
+    assert(cui_bridge_set_design_size(app, save, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_set_action_v1(app, save, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_button_group_shell_v1 shell = {.struct_size = sizeof shell,
+                                              .schema_version = 1,
+                                              .padding = 8,
+                                              .segment_width = 88,
+                                              .row_gap = 6};
+    assert(cui_bridge_button_group_set_shell_v1(app, group, &shell) == CUI_BRIDGE_OK);
+
+    step(app);
+    set_open(app, dialog, true);
+    assert(bounds(app, cancel).y == bounds(app, help).y &&
+           bounds(app, cancel).y == bounds(app, save).y);
+    const cui_id save_id = app->nodes[save.slot].id;
+    assert(cui_queue_accessibility_action(app->ui, save_id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    assert(cui_focused(app->ui) == save_id);
+    expect_empty(app);
+
+    const float wide = app->width;
+    app->width = 328;
+    step(app);
+    const cui_bridge_rect note = bounds(app, status);
+    const cui_bridge_rect actions = bounds(app, group);
+    const cui_bridge_rect panel = bounds(app, dialog);
+    assert(bounds(app, save).y > bounds(app, cancel).y);
+    assert(actions.x >= note.x + note.width + 9 && actions.x + actions.width <=
+               panel.x + panel.width - 12);
+    assert(cui_focused(app->ui) == save_id);
+    cui_design_metrics base;
+    assert(cui_design_measure(CUI_DESIGN_BASE, app->theme.font_size / 16, &base));
+    size_t labels = 0, sized_labels = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT &&
+            ((cmd->text.length == 4 && !memcmp(cmd->text.data, "Save", 4)) ||
+             (cmd->text.length == 7 && !memcmp(cmd->text.data, "Unsaved", 7)))) {
+            assert(cmd->font_size == 19);
+            labels++;
+        }
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == 4 &&
+            !memcmp(cmd->text.data, "Help", 4)) {
+            assert(cmd->font_size == base.font_size);
+            sized_labels++;
+        }
+    }
+    assert(labels == 2 && sized_labels == 1);
+    expect_empty(app);
+
+    app->width = 196;
+    step(app);
+    const cui_bridge_rect narrow_note = bounds(app, status);
+    const cui_bridge_rect narrow_actions = bounds(app, group);
+    assert(narrow_actions.x == narrow_note.x &&
+           narrow_actions.y >= narrow_note.y + narrow_note.height + 9);
+    assert(bounds(app, save).y > bounds(app, help).y && cui_focused(app->ui) == save_id);
+    expect_empty(app);
+
+    app->width = wide;
+    step(app);
+    assert(bounds(app, cancel).y == bounds(app, save).y && cui_focused(app->ui) == save_id);
+    shell.max_width = 180;
+    assert(cui_bridge_button_group_set_shell_v1(app, group, &shell) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, save).y > bounds(app, cancel).y && bounds(app, group).width <= 180);
+    const cui_bridge_node more = make_node(app, footer, CUI_BRIDGE_BUTTON, "Learn more");
+    step(app);
+    const cui_bridge_rect stacked_group = bounds(app, group);
+    assert(stacked_group.y > bounds(app, status).y &&
+           bounds(app, more).y >= stacked_group.y + stacked_group.height + 9);
+    expect_empty(app);
+    click(app, save);
+    action_notice(app, save, dialog, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1,
+                  CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    expect_close(app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_guarded_dialog(void) {
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
@@ -2493,6 +2596,7 @@ int main(void) {
     test_action_capacity(true);
     test_grouped_dialog_actions(false);
     test_grouped_dialog_actions(true);
+    test_wrapped_footer_actions();
     test_guarded_dialog();
     test_guarded_alert_capacity();
     test_modal_style(CUI_BRIDGE_DIALOG);

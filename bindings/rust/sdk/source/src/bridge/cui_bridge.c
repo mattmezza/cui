@@ -14132,6 +14132,8 @@ static void bridge_notification_close(void *user, const cui_notification_close_e
 }
 static void bridge_render_node(cui_bridge_app *app, uint32_t slot);
 static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assigned_width);
+static bool bridge_measure_pane_width(cui_bridge_app *, const cui_bridge_node_record *,
+                                      cui_text_defaults_v2, float *);
 static float bridge_row_requested_width(const cui_bridge_node_record *child);
 typedef struct {
     cui_bridge_app *app;
@@ -21824,7 +21826,7 @@ static void bridge_button_group_paint_layer(void *user, const cui_button_style_i
 }
 
 static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_record *group,
-                                       const cui_dialog_frame *dialog) {
+                                       const cui_dialog_frame *dialog, float available_width) {
     cui_button_group_surface_workspace *workspace = app->button_group_workspace;
     const cui_bridge_button_group_shell_v1 *shell = group->button_group_shell;
     bool wrap = shell && shell->segment_width > 0;
@@ -21885,9 +21887,15 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
         bool at_root = group->own_slot == app->root;
         bool below_root_column =
             group->parent == app->root && app->nodes[app->root].kind == CUI_BRIDGE_COLUMN;
-        if (wrap && (at_root || below_root_column)) {
-            float width = fmaxf(1, app->width - (below_root_column ? 32 : 0));
-            options.box.max_width = shell->max_width > 0 ? fminf(width, shell->max_width) : width;
+        if (wrap) {
+            if (at_root)
+                available_width = app->width;
+            else if (below_root_column)
+                available_width = fmaxf(1, bridge_root_inner_extent(app).width);
+            if (available_width > 0)
+                options.box.max_width = shell->max_width > 0
+                                            ? fminf(available_width, shell->max_width)
+                                            : available_width;
         }
     }
     const cui_button_surface_styles *styles = styled ? workspace->styles : NULL;
@@ -22029,6 +22037,48 @@ typedef struct {
     cui_dialog_slot_kind role;
 } bridge_dialog_slot;
 
+static float bridge_dialog_footer_group_width(cui_bridge_app *app,
+                                               const cui_bridge_node_record *footer, float gap,
+                                               bool *stacked) {
+    uint32_t children = 0, wrapped = 0;
+    float min_group_width = 0;
+    for (uint32_t slot = footer->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_button_group_shell_v1 *shell = app->nodes[slot].button_group_shell;
+        children++;
+        if (!shell || shell->segment_width <= 0)
+            continue;
+        wrapped++;
+        const float minimum = shell->segment_width + 2 * truncf(shell->padding);
+        min_group_width = fmaxf(min_group_width,
+                                shell->max_width > 0 ? fminf(minimum, shell->max_width) : minimum);
+    }
+    if (!wrapped)
+        return 0;
+
+    /* The composed Footer's fixed-width box is already open. Its padding
+     * includes the panel inset and the Footer's own style. */
+    const float inner = cui_core_inherited_width_limit(app->ui);
+    if (children == 1 || inner <= 0)
+        return inner;
+    float remaining = inner - (children - 1) * truncf(gap);
+    const cui_text_defaults_v2 type =
+        cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), footer->text_defaults);
+    for (uint32_t slot = footer->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *child = &app->nodes[slot];
+        if (child->button_group_shell && child->button_group_shell->segment_width > 0)
+            continue;
+        float width;
+        if (!bridge_measure_pane_width(app, child, type, &width)) {
+            *stacked = true;
+            return inner;
+        }
+        remaining -= width;
+    }
+    const float share = remaining / wrapped;
+    *stacked = share < min_group_width;
+    return *stacked ? inner : share;
+}
+
 static void bridge_render_dialog_slot(cui_context *ui, const cui_dialog_frame *frame, void *user) {
     const bridge_dialog_slot *slot = user;
     cui_bridge_node_record *owner = slot->owner;
@@ -22053,8 +22103,11 @@ static void bridge_render_dialog_slot(cui_context *ui, const cui_dialog_frame *f
         float gap = footer->gap;
         if (!gap && cui_dialog_slot_style_v1_get(frame, CUI_DIALOG_FOOTER, &style))
             gap = style.gap;
+        bool stacked = false;
+        const float group_width = bridge_dialog_footer_group_width(app, footer, gap, &stacked);
         cui_begin_box(ui, footer->id,
-                      (cui_box){.row = true, .gap = gap, .align_y = CUI_ALIGN_CENTER});
+                      (cui_box){.row = !stacked, .gap = gap, .align_y = CUI_ALIGN_CENTER});
+        bridge_apply_text_defaults(ui, footer);
         for (uint32_t child = footer->first_child; child; child = app->nodes[child].next_sibling) {
             cui_bridge_node_record *button = &app->nodes[child];
             app->render_disabled = disabled || !owner->surface_state.overlay.open;
@@ -22063,7 +22116,7 @@ static void bridge_render_dialog_slot(cui_context *ui, const cui_dialog_frame *f
                                      app->render_disabled || button->disabled, frame);
                 bridge_apply_shadows(app, button);
             } else if (button->kind == CUI_BRIDGE_BUTTON_GROUP) {
-                bridge_render_button_group(app, button, frame);
+                bridge_render_button_group(app, button, frame, group_width);
                 bridge_apply_shadows(app, button);
             } else {
                 bridge_render_node(app, child);
@@ -23535,7 +23588,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         }
         bridge_apply_control_cursor(app->ui, node);
     } else if (node->kind == CUI_BRIDGE_BUTTON_GROUP) {
-        bridge_render_button_group(app, node, NULL);
+        bridge_render_button_group(app, node, NULL, 0);
     } else {
         bridge_render_button(app, slot, node, (cui_size){0}, node->disabled, NULL);
     }

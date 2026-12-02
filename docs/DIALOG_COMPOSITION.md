@@ -768,8 +768,27 @@ unmarked segment can handle a separate action such as Help. A group with a
 named action stays in Action mode. Clear its named roles with
 `CUI_BRIDGE_DIALOG_ACTION_NONE_V1` before using Single or Multiple selection.
 
-The runnable workspace uses a grouped Save and Discard pair with its existing
-draft confirmation. [Workspace source](../bindings/bridge/examples/dialog_panel.c) ·
+To let the actions wrap, set a positive `segment_width` on their shell.
+
+```c
+const cui_bridge_button_group_shell_v1 shell = {
+    .struct_size = sizeof shell, .schema_version = 1,
+    .segment_width = 116, .row_gap = 6,
+};
+check(cui_bridge_button_group_set_shell_v1(app, actions, &shell));
+```
+
+The Footer reserves space for fitting siblings such as a status Label and
+gives the remaining width to the wrapping groups on the same frame. If the
+siblings cannot be measured before submission, or there is too little space
+for one segment per group, the Footer stacks its children in order. An
+explicit shell `max_width` still caps the group. Keyboard focus stays with
+the same Button when it moves between rows. Text defaults set on the Footer
+apply to its content. Set a Button's design size to `CUI_BRIDGE_SIZE_INHERIT`
+to use the scoped font size.
+
+The runnable workspace shows a draft status beside Save and Discard and
+keeps its existing discard confirmation. [Workspace source](../bindings/bridge/examples/dialog_panel.c) ·
 [ButtonGroup styles](BUTTON_GROUP.md#share-segment-styles-in-retained-c)
 
 ## Compose a dialog in a language builder

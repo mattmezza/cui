@@ -99,6 +99,8 @@ typedef struct {
 } cui_tree_state;
 typedef struct {
     bool disabled, manual_selection;
+    /* Styled Tree width -1 fits a definite enclosing Column's inner width.
+     * A definite zero width omits the Tree. An unresolved width defaults to 320. */
     float width, height, row_height, dt; /* Row height is also the non-precise wheel step. */
     size_t overscan;
     const cui_scrollbar_style *scrollbar_style;

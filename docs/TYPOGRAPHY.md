@@ -76,6 +76,7 @@ The retained release queue uses this pattern with its own size and line height.
 [DataTable typography](TABLE.md#share-typography-with-a-datatable)
 [DescriptionList typography](DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
 [Settings typography](SETTINGS.md#set-typography-for-the-preferences-pane)
+[Tree typography](TREE.md#fit-the-file-tree-to-its-pane)
 [Native face fallback](TEXT.md)
 
 ## Share size and color with a box

@@ -946,6 +946,10 @@ Use `cui_bridge_tree_item_content_create_v1` to attach a passive Row to a
 retained C Tree Item. Use the Item title for the accessible name, filter
 and typeahead. Events still report the Item. See
 `docs/TREE.md#compose-a-retained-c-tree-row`.
+Set Tree width to `-1` in Styled C or use `cui_bridge_set_visual_size` to fit
+a definite Column. Default labels clip on one line and use box typography.
+Use explicit row heights for larger type or custom multiline content. See
+`docs/TREE.md#fit-the-file-tree-to-its-pane`.
 Use `cui_bridge_tree_item_move_v1` between steps to move a complete subtree
 within the same Tree. Handles, selection and queued events survive the move.
 Use Reveal separately to open a collapsed destination.

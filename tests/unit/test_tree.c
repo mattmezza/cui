@@ -724,6 +724,60 @@ static void tree_toolbar_artwork(void) {
     cui_destroy(ui);
     cui_tree_destroy(model);
 }
+static void tree_fits_definite_column(void) {
+    const char filename[] = "Long file names stay on a single clipped line.txt";
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 200});
+    cui_tree_model *model = cui_tree_create(2);
+    cui_tree_node nodes[] = {{1, cui_string(filename), 0, false}, {2, CUI_STR("Next"), 0, false}};
+    bool expanded[2] = {0};
+    cui_id selected = 1;
+    cui_tree_state state = {0};
+    cui_theme theme = cui_theme_light();
+    assert(ui && model && cui_tree_rebuild(model, nodes, expanded, 2) == CUI_TREE_OK);
+    const float widths[] = {340, 160, 20, 340};
+    for (size_t pass = 0; pass < sizeof widths / sizeof *widths; pass++) {
+        assert(cui_begin_frame(ui, 400, 200, .016f));
+        cui_begin_box(ui, 1, (cui_box){.width = widths[pass], .padding = 10});
+        assert(cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){
+                    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                    .font_size = 22,
+                    .line_height = 28,
+                    .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}}));
+        cui_tree_result result =
+            cui_tree(ui, 10, &theme, model, &state, &selected,
+                     (cui_tree_options){.width = -1, .height = 100, .row_height = 40});
+        cui_end_box(ui);
+        cui_draw_list list = cui_end_frame(ui);
+        assert(result.error == CUI_TREE_OK && !result.activated && selected == 1);
+        cui_rect tree = cui_bounds(ui, 10);
+        cui_rect row = cui_bounds(ui, cui_tree_row_id(10, 1));
+        assert(tree.w == widths[pass] - 20);
+        assert(row.w == tree.w);
+        size_t count = 0;
+        cui_rect clip = {0};
+        for (size_t i = 0; i < list.count; i++) {
+            const cui_draw_command *draw = &list.commands[i];
+            if (draw->type == CUI_DRAW_CLIP_PUSH)
+                clip = draw->bounds;
+            if (draw->type != CUI_DRAW_TEXT || draw->text.length != sizeof filename - 1 ||
+                memcmp(draw->text.data, filename, sizeof filename - 1))
+                continue;
+            assert(draw->font_size == 22 && draw->text_style.family == 7 &&
+                   draw->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+            assert(draw->bounds.h == 28 && row.h == 40);
+            assert(fabsf(draw->bounds.y + 14 - row.y - 20) < .5f);
+            assert(clip.w > 0 && clip.x + clip.w <= row.x + row.w);
+            if (pass == 1)
+                assert(draw->bounds.w > clip.w);
+            count++;
+        }
+        assert(count == (pass == 2 ? 0 : 1) && cui_last_error(ui) == CUI_OK);
+    }
+    cui_destroy(ui);
+    cui_tree_destroy(model);
+}
 #endif
 #ifndef CUI_TREE_BASE_ONLY
 static void tree_scrollbar_skin(void) {
@@ -764,6 +818,7 @@ int main(void) {
 #ifndef CUI_TREE_BASE_ONLY
     tree_scrollbar_skin();
     tree_toolbar_artwork();
+    tree_fits_definite_column();
 #endif
     models();
     variable_row_geometry();

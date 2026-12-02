@@ -1158,6 +1158,61 @@ static const cui_draw_command *tree_painted_text(const char *text) {
     return NULL;
 }
 
+static void tree_fills_pane_with_scoped_type(void) {
+    const char name[] = "Configuration and deployment settings.json";
+    tree_fixture f = create(8);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+        .font_size = 20,
+        .line_height = 26,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+    };
+    assert(cui_bridge_set_text(f.app, f.alpha, name) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(f.app, f.root, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_set_row_height_v1(f.app, f.alpha, 38) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, f.tree, -2, 120) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(f.app, f.tree, -1, 120) == CUI_BRIDGE_OK);
+    const float widths[] = {400, 184, 32, 400};
+    for (size_t pass = 0; pass < sizeof widths / sizeof *widths; pass++) {
+        if (pass == 2)
+            click(f, f.beta, false); /* A click aimed at the old viewport has no effect. */
+        f.app->width = widths[pass];
+        step(f);
+        cui_id row_id = part(f, f.alpha, false);
+        cui_rect row = cui_bounds(f.app->ui, row_id);
+        assert(row.w == widths[pass] - 32);
+        const cui_draw_command *draw = tree_painted_text(name);
+        if (pass == 2) {
+            assert(!draw);
+        } else {
+            assert(draw && draw->font_size == 20 && draw->bounds.h == 26 && row.h == 38);
+            assert(draw->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+            size_t count;
+            const cui_semantic *nodes = cui_semantics(f.app->ui, &count);
+            bool found = false;
+            for (size_t i = 0; i < count; i++)
+                if (nodes[i].id == row_id) {
+                    assert(nodes[i].name.length == sizeof name - 1 &&
+                           !memcmp(nodes[i].name.data, name, sizeof name - 1));
+                    found = true;
+                }
+            assert(found);
+        }
+        cui_bridge_node selected;
+        assert(cui_bridge_get_selected(f.app, f.tree, &selected) == CUI_BRIDGE_OK &&
+               same(selected, f.alpha));
+        empty(f);
+    }
+    click(f, f.child, false);
+    step(f);
+    assert(same(next(f, true).legacy.selected, f.child));
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 static cui_bridge_rect decoration_bounds(tree_fixture f, cui_bridge_node node) {
     cui_bridge_rect bounds;
     assert(cui_bridge_node_bounds(f.app, node, &bounds) == CUI_BRIDGE_OK);
@@ -2111,4 +2166,5 @@ int main(void) {
     retained_cross_tree_capacity_and_omission();
     retained_cross_tree_edge_scroll();
     retained_variable_height_rows();
+    tree_fills_pane_with_scoped_type();
 }

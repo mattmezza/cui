@@ -3867,6 +3867,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * at a definite width. A definite zero width omits the list for the frame.
  * Form width -1 uses the current definite column's inner width, or its
  * 480-pixel default if unresolved. A definite zero width omits that frame.
+ * Tree width -1 fits the current definite column's inner width, or uses
+ * the 240-pixel default if unresolved. A definite zero width omits that frame.
  * Dock accepts -1 on either axis. A root Row or Column can resolve the
  * allocation immediately when its other in-flow children have known sizes.
  * A measured container can require a follow-up frame. Positive Dock sizes

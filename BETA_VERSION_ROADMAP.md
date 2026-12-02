@@ -361,6 +361,10 @@ preferences pane's typography. Virtualized groups take their current layout
 height and remeasure when the scope or font metrics change. Headless checks
 cover the scroll anchor, named sizes and retained selection through resize.
 [Settings typography](docs/SETTINGS.md#set-typography-for-the-preferences-pane)
+Tree can fit a definite column on the current frame. Built-in file names
+use scoped typography and clip within their row while preserving the full
+accessible name. Headless C covers shrink, collapse, restored selection
+and explicit row heights. [Responsive file tree](docs/TREE.md#fit-the-file-tree-to-its-pane)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

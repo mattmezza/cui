@@ -8042,7 +8042,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
                         node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
                         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
-                        node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->dock || layout);
+                        node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
+                        node->kind == CUI_BRIDGE_TREE || node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -8063,7 +8064,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          bridge_static_table_choice(app, node) || node->kind == CUI_BRIDGE_TABLE ||
          node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
          node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-         bridge_table_cell_picker(app, node) ||
+         node->kind == CUI_BRIDGE_TREE || bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node) || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
@@ -15598,6 +15599,12 @@ static void bridge_tree_render_row_content(cui_context *ui, const cui_theme *the
 }
 
 static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
+    float width = bridge_fit_column_width(app, node, 240);
+    if (width == 0) {
+        if (node->tree_drag)
+            node->tree_drag->state = (cui_tree_drop_state){0};
+        return;
+    }
     if (!node->tree_model) {
         cui_tree_model *model = cui_tree_create(BRIDGE_TREE_ITEM_LIMIT);
         cui_tree_node *nodes = calloc(BRIDGE_TREE_ITEM_LIMIT, sizeof *nodes);
@@ -15662,7 +15669,7 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         selected = app->nodes[selected_slot].id;
         previous = (cui_bridge_node){selected_slot, app->nodes[selected_slot].generation};
     }
-    cui_tree_options options = {.width = node->visual_width > 0 ? node->visual_width : 240,
+    cui_tree_options options = {.width = width,
                                 .height = node->visual_height > 0 ? node->visual_height : 200,
                                 .row_height = 28,
                                 .dt = .016f,

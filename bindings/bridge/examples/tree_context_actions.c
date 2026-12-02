@@ -164,7 +164,20 @@ int main(int argc, char **argv) {
     files.filter = add(app, root, CUI_BRIDGE_INPUT, "Filter files", NULL);
     require(cui_bridge_input_set_placeholder_v1(app, files.filter, "Filter files"));
     files.reveal = add(app, root, CUI_BRIDGE_BUTTON, "reveal", "Reveal README.md");
-    files.tree = add(app, root, CUI_BRIDGE_TREE, "files", NULL);
+    cui_bridge_node pane = add(app, root, CUI_BRIDGE_COLUMN, "file-pane", NULL);
+    const cui_bridge_text_defaults_v2 file_type = {
+        .struct_size = sizeof file_type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+        .font_size = 16,
+        .line_height = 20,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_MEDIUM,
+    };
+    require(cui_bridge_set_visual_size(app, pane, -1, 0));
+    require(cui_bridge_set_text_defaults_v2(app, pane, &file_type));
+    files.tree = add(app, pane, CUI_BRIDGE_TREE, "files", NULL);
+    require(cui_bridge_set_visual_size(app, files.tree, -1, 200));
     files.workspace = add(app, files.tree, CUI_BRIDGE_ITEM, "workspace", "Workspace");
     require(cui_bridge_tree_item_append_child_v1(app, files.workspace, "readme", &files.readme));
     require(cui_bridge_set_text(app, files.readme, "README.md"));
@@ -200,6 +213,9 @@ int main(int argc, char **argv) {
     else {
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect bounds;
+        require(cui_bridge_node_bounds(app, files.tree, &bounds));
+        if (bounds.width != options.width - 48)
+            require(CUI_BRIDGE_INVALID_STATE);
         if (cui_bridge_node_bounds(app, files.readme, &bounds) != CUI_BRIDGE_INVALID_STATE)
             require(CUI_BRIDGE_INVALID_STATE);
         click(&files, files.reveal, CUI_BRIDGE_POINTER_PRIMARY);

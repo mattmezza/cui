@@ -50,6 +50,39 @@ remain logical keyed relations even when their row is unmounted by virtualizatio
 a DOM adapter cannot resolve an unmounted parent element directly. Sibling metadata
 is computed during rebuild, without rescanning the hierarchy during rendering.
 
+## Fit the file tree to its pane
+
+Set `cui_tree_options.width = -1` when submitting the Styled Tree inside a
+column with a definite inner width. A retained C Tree accepts width `-1` with
+`cui_bridge_set_visual_size`. The current width includes the effect of column
+padding. An unresolved width uses the default viewport. A definite zero width
+omits the Tree for that frame and keeps the selection.
+
+Built-in labels and loading text use the pane's font size, face, spacing and
+line height with their theme role colors. Long labels occupy one clipped line
+and keep the complete name for filtering, typeahead and accessibility. Row
+heights stay stable through resize and type changes. Leave room for the line
+height plus eight logical pixels of vertical padding when setting a height.
+For multiline rows, use passive row content and supply a suitable height.
+
+The file explorer example puts these defaults on a growing Column that owns
+the Tree. [Example source](../bindings/bridge/examples/tree_context_actions.c)
+
+```c
+const cui_bridge_text_defaults_v2 file_type = {
+    .struct_size = sizeof file_type,
+    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+    .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+              CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+    .font_size = 16,
+    .line_height = 20,
+    .weight = CUI_BRIDGE_FONT_WEIGHT_MEDIUM,
+};
+require(cui_bridge_set_visual_size(app, pane, -1, 0));
+require(cui_bridge_set_text_defaults_v2(app, pane, &file_type));
+require(cui_bridge_set_visual_size(app, files.tree, -1, 200));
+```
+
 ## Give individual rows more room
 
 Use the Tree-wide `row_height` option for the usual row. Pass an immutable

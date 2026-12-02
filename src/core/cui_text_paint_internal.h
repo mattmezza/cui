@@ -4,6 +4,14 @@
 #include "cui/cui.h"
 #include <math.h>
 
+/* Apply the explicit fields of a validated typography scope. */
+cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
+                                                  cui_text_defaults_v2 local);
+/* Natural width used by ordinary untracked text during layout. Does not
+ * submit boxes, text or input. */
+bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
+                                   cui_text_style, float *width);
+
 /* use_parent_width constrains the paragraph to its width-bearing box. */
 bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
                                      bool wrap, cui_text_align, cui_text_paint,

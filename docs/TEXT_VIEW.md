@@ -74,7 +74,9 @@ A padded reading column gives the document its inner width.
 [Retained padding guide](RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
 Place the view or its reading column directly in a definite Row to wrap in
 the current frame. Other growing panes share the remaining width equally
-after fixed-width Row or Column siblings, padding and gaps are accounted for.
+after the known widths of their siblings, padding and gaps are accounted for.
+Plain Labels and fitting containers built from them use their current text
+and typography.
 [Shared row guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 Width and height zero restore the respective 360 and 200 defaults. A positive
 width explicitly sizes the view. Unresolved intrinsic widths still use the

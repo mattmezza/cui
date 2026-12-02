@@ -22,7 +22,7 @@ static cui_bridge_node create(cui_bridge_app *app, cui_bridge_node parent, cui_b
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node projects, account, heading;
+    cui_bridge_node projects, account, heading, tip;
 } workspace;
 
 static cui_bridge_status update(void *user) {
@@ -32,10 +32,13 @@ static cui_bridge_status update(void *user) {
     while ((status = cui_bridge_poll_event(work->app, &event)) == CUI_BRIDGE_OK) {
         if (event.type != CUI_BRIDGE_EVENT_CLICK)
             continue;
-        if (event.node.slot == work->projects.slot)
+        if (event.node.slot == work->projects.slot) {
             check(cui_bridge_set_text(work->app, work->heading, "Projects"));
-        else if (event.node.slot == work->account.slot)
+            check(cui_bridge_set_text(work->app, work->tip, "Drafts stay here."));
+        } else if (event.node.slot == work->account.slot) {
             check(cui_bridge_set_text(work->app, work->heading, "Account"));
+            check(cui_bridge_set_text(work->app, work->tip, "Manage your account."));
+        }
     }
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
 }
@@ -143,7 +146,7 @@ int main(int argc, char **argv) {
         .line_height = 24,
     };
     check(cui_bridge_set_text_defaults_v2(app, reading, &reading_type));
-    const float guide_gap = 12, tips_width = 112;
+    const float guide_gap = 12;
     cui_bridge_node guide_row = create(app, reading, CUI_BRIDGE_ROW, "guide-row", NULL);
     check(cui_bridge_set_visual_size(app, guide_row, -1, 0));
     check(cui_bridge_set_gap(app, guide_row, guide_gap));
@@ -154,9 +157,8 @@ int main(int argc, char **argv) {
         "above this page and the guide wraps to fit the new width.");
     check(cui_bridge_set_visual_size(app, guide, -1, 160));
     cui_bridge_node tips = create(app, guide_row, CUI_BRIDGE_COLUMN, "quick-tips", NULL);
-    check(cui_bridge_set_visual_size(app, tips, tips_width, 0));
     (void)create(app, tips, CUI_BRIDGE_LABEL, "tips", "Quick tips");
-    (void)create(app, tips, CUI_BRIDGE_LABEL, "drafts", "Drafts stay on this page.");
+    work.tip = create(app, tips, CUI_BRIDGE_LABEL, "context-tip", "Drafts stay here.");
     check(cui_bridge_set_gap(app, reading, 8));
     cui_bridge_node table = create(app, reading, CUI_BRIDGE_TABLE, "project-status", NULL);
     check(cui_bridge_set_visual_size(app, table, -1, 0));
@@ -204,10 +206,10 @@ int main(int argc, char **argv) {
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
         tips_bounds.x != guide_bounds.x + guide_bounds.width + guide_gap ||
-        tips_bounds.width != tips_width || table_bounds.x != guide_bounds.x ||
+        table_bounds.x != guide_bounds.x ||
         table_bounds.width !=
             main_bounds.width - reading_inset.padding_left - reading_inset.padding_right ||
-        guide_bounds.width != table_bounds.width - guide_gap - tips_width ||
+        guide_bounds.width != table_bounds.width - guide_gap - tips_bounds.width ||
         details_bounds.x != table_bounds.x || details_bounds.width != table_bounds.width)
         return EXIT_FAILURE;
     const float x = action.x + action.width / 2, y = action.y + action.height / 2;
@@ -215,6 +217,14 @@ int main(int argc, char **argv) {
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
     check(cui_bridge_step(app, .016f));
     check(update(&work));
+    check(cui_bridge_step(app, .016f));
+    cui_bridge_rect updated_guide, updated_tips;
+    check(cui_bridge_node_bounds(app, guide, &updated_guide));
+    check(cui_bridge_node_bounds(app, tips, &updated_tips));
+    if (updated_tips.width <= tips_bounds.width ||
+        updated_guide.width != table_bounds.width - guide_gap - updated_tips.width)
+        return EXIT_FAILURE;
+
     char heading[32];
     uint32_t needed;
     check(cui_bridge_get_text(app, work.heading, heading, sizeof heading, &needed));

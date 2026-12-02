@@ -451,6 +451,96 @@ static void reading_reflows_in_shared_row(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_intrinsic_labels(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 610,
+                                        .height = 440,
+                                        .max_nodes = 24};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Reader");
+    const cui_bridge_node document = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node sidebar =
+        nested ? add(app, root, CUI_BRIDGE_COLUMN, "Document details") : root;
+    const cui_bridge_node status_label = add(app, sidebar, CUI_BRIDGE_LABEL, "Index state");
+    const cui_bridge_node sibling = nested ? sidebar : status_label;
+    cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+                                        .font_size = 17.5f,
+                                        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD};
+    assert(cui_bridge_set_text_defaults_v2(app, sidebar, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    if (nested) {
+        const cui_bridge_container_layout_v1 insets = {.struct_size = sizeof insets,
+                                                       .schema_version =
+                                                           CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                       .padding_left = 8,
+                                                       .padding_right = 12};
+        assert(cui_bridge_set_container_layout_v1(app, sidebar, &insets) == CUI_BRIDGE_OK);
+        const cui_bridge_node revision = add(app, sidebar, CUI_BRIDGE_ROW, "Revision");
+        assert(cui_bridge_set_gap(app, revision, 6.25f) == CUI_BRIDGE_OK);
+        const cui_bridge_node version = add(app, revision, CUI_BRIDGE_LABEL, "Version");
+        const cui_bridge_node number = add(app, revision, CUI_BRIDGE_LABEL, "Number");
+        assert(cui_bridge_set_text(app, version, "Version") == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, number, "2") == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_visual_size(app, document, -1, 170) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, status_label, "Ready") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Workspace** notes describe the publish checklist. Check that "
+                               "the organization name and new settings appear correctly in the "
+                               "export, then share the revised guide with the whole team and "
+                               "record the release number.") == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const float initial_width = options.width - 32 - 12 - bounds(app, sibling).width;
+    assert(fabsf(state->viewport.w - initial_width) < .02f);
+    const float initial_height = state->height;
+    assert(cui_bridge_text_view_select(app, document, 0, 9) == CUI_BRIDGE_OK);
+    const cui_id document_id = bridge_node(app, document)->id;
+    cui_focus(app->ui, document_id);
+
+    type.font_size = 23.5f;
+    assert(cui_bridge_set_text_defaults_v2(app, sidebar, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, status_label, "Updating search index") == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect current = bounds(app, document), adjacent = bounds(app, sibling);
+    const float current_width = options.width - 32 - 12 - adjacent.width;
+    assert(current_width < initial_width && fabsf(current.width - current_width) < .02f);
+    assert(fabsf(adjacent.x - current.x - current.width - 12) < .02f);
+    assert(fabsf(state->viewport.w - current_width) < .02f);
+    assert(state->height > initial_height && cui_focused(app->ui) == document_id);
+    empty(app);
+
+    const float before_resize = state->height;
+    step_width(app, 470);
+    assert(fabsf(bounds(app, document).width - (current_width - 140)) < .02f);
+    assert(state->height > before_resize && cui_focused(app->ui) == document_id);
+    empty(app);
+
+    const cui_bridge_label_layout_v1 fixed = {
+        .struct_size = sizeof fixed, .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1, .width = 122};
+    assert(cui_bridge_label_configure_layout_v1(app, status_label, &fixed) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, status_label).width == fixed.width);
+    assert(fabsf(bounds(app, document).width -
+                 (options.width - 32 - 12 - bounds(app, sibling).width)) < .02f);
+    assert(state->height < before_resize && cui_focused(app->ui) == document_id);
+    empty(app);
+
+    char copied[16];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, document, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Workspace" && !strcmp(copied, "Workspace"));
+    cui_bridge_destroy(app);
+}
+
 static void fixed_group_and_growing_height(void) {
     cui_bridge_status status;
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -964,6 +1054,8 @@ int main(void) {
     reading_reflows_beside_fixed_pane(false, true);
     reading_reflows_beside_fixed_pane(true, true);
     reading_reflows_in_shared_row();
+    reading_reflows_beside_intrinsic_labels(false);
+    reading_reflows_beside_intrinsic_labels(true);
     fixed_group_and_growing_height();
     padded_workspace();
     responsive_inbox();

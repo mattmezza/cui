@@ -3273,21 +3273,8 @@ cui_text_defaults cui_get_text_defaults(const cui_context *ui) {
                                .color = defaults.color,
                                .custom_color = (defaults.fields & CUI_TEXT_DEFAULT_COLOR) != 0};
 }
-bool cui_set_text_defaults_v2(cui_context *ui, cui_text_defaults_v2 o) {
-    const uint32_t known = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR |
-                           CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
-                           CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_MONOSPACE |
-                           CUI_TEXT_DEFAULT_LETTER_SPACING | CUI_TEXT_DEFAULT_LINE_HEIGHT;
-    if (!cui_core_mutation(ui) || !cui_core_text_defaults_available(ui) || (o.fields & ~known) ||
-        ((o.fields & CUI_TEXT_DEFAULT_FONT_SIZE) && !(o.font_size >= 0 && o.font_size <= 4096)) ||
-        ((o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) &&
-         !(o.line_height >= 0 && o.line_height <= 65535)) ||
-        ((o.fields & CUI_TEXT_DEFAULT_WEIGHT) &&
-         (o.style.weight < CUI_TEXT_WEIGHT_NORMAL || o.style.weight >= CUI_TEXT_WEIGHT_COUNT)) ||
-        ((o.fields & CUI_TEXT_DEFAULT_LETTER_SPACING) &&
-         (!isfinite(o.style.letter_spacing) || !cui_core_tracking_supported(ui, o.style))))
-        return false;
-    cui_text_defaults_v2 resolved = cui_core_parent_text_defaults(ui);
+cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 resolved,
+                                                  cui_text_defaults_v2 o) {
     resolved.fields |= o.fields;
     if (o.fields & CUI_TEXT_DEFAULT_FONT_SIZE)
         resolved.font_size = o.font_size;
@@ -3305,7 +3292,24 @@ bool cui_set_text_defaults_v2(cui_context *ui, cui_text_defaults_v2 o) {
         resolved.style.letter_spacing = o.style.letter_spacing;
     if (o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT)
         resolved.line_height = o.line_height;
-    ui->text_defaults[ui->depth - 1] = resolved;
+    return resolved;
+}
+bool cui_set_text_defaults_v2(cui_context *ui, cui_text_defaults_v2 o) {
+    const uint32_t known = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR |
+                           CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                           CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_MONOSPACE |
+                           CUI_TEXT_DEFAULT_LETTER_SPACING | CUI_TEXT_DEFAULT_LINE_HEIGHT;
+    if (!cui_core_mutation(ui) || !cui_core_text_defaults_available(ui) || (o.fields & ~known) ||
+        ((o.fields & CUI_TEXT_DEFAULT_FONT_SIZE) && !(o.font_size >= 0 && o.font_size <= 4096)) ||
+        ((o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) &&
+         !(o.line_height >= 0 && o.line_height <= 65535)) ||
+        ((o.fields & CUI_TEXT_DEFAULT_WEIGHT) &&
+         (o.style.weight < CUI_TEXT_WEIGHT_NORMAL || o.style.weight >= CUI_TEXT_WEIGHT_COUNT)) ||
+        ((o.fields & CUI_TEXT_DEFAULT_LETTER_SPACING) &&
+         (!isfinite(o.style.letter_spacing) || !cui_core_tracking_supported(ui, o.style))))
+        return false;
+    ui->text_defaults[ui->depth - 1] =
+        cui_core_merge_text_defaults(cui_core_parent_text_defaults(ui), o);
     return true;
 }
 cui_text_defaults_v2 cui_get_text_defaults_v2(const cui_context *ui) {
@@ -3344,6 +3348,39 @@ static uint16_t cui_core_text_style_id(cui_context *ui, float size, float line_h
     ui->text_styles[ui->text_style_count++] = (cui_core_text_style){size, line_height, style};
     return (uint16_t)ui->text_style_count;
 }
+static bool cui_core_layout_text_style(cui_context *ui, float size, float line_height,
+                                       cui_text_style type, Clay_TextElementConfig *config) {
+    const bool styled = size != floorf(size) || line_height != floorf(line_height) || type.weight ||
+                        type.italic || type.monospace || type.family || type.letter_spacing;
+    const uint16_t style = styled ? cui_core_text_style_id(ui, size, line_height, type) : 0;
+    if (styled && !style)
+        return false;
+    config->fontSize = cui_core_scalar(size);
+    config->fontId = style;
+    config->lineHeight = style ? 0 : cui_core_scalar(line_height);
+    return true;
+}
+
+bool cui_core_preferred_text_width(cui_context *ui, cui_str text, float size, float line_height,
+                                   cui_text_style style, float *width) {
+    /* Paragraph tracking builds a different text source before entering layout. */
+    if (!cui_frame_is_submitting(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
+        !isfinite(size) || size <= 0 || !isfinite(line_height) || line_height < 0 ||
+        !cui_core_text_style_valid(style) || style.letter_spacing != 0)
+        return false;
+    Clay_TextElementConfig config = {.wrapMode = CLAY_TEXT_WRAP_WORDS};
+    if (!cui_core_layout_text_style(ui, fminf(size, 65535), fminf(line_height, 65535), style,
+                                    &config))
+        return false;
+    cui_core_select_context(ui);
+    Clay_String source = {false, (int32_t)text.length, text.data ? text.data : ""};
+    const float measured = Clay__MeasureTextCached(&source, &config)->unwrappedDimensions.width;
+    if (ui->error != CUI_OK || !isfinite(measured) || measured < 0)
+        return false;
+    *width = measured;
+    return true;
+}
+
 /* Exact gpui-pre 0.3.8 LineWrapper::is_word_char classifier. Policy adapted
  * from Copyright 2022-2025 Zed Industries, Inc., Apache-2.0; attribution and
  * full license in docs/UNICODE_WRAP.md. This is a source policy, not Unicode
@@ -3637,9 +3674,6 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
     }
     size = isfinite(size) ? fminf(65535, fmaxf(0, size)) : 0;
     line_height = isfinite(line_height) ? fminf(65535, fmaxf(0, line_height)) : 0;
-    bool special = size != floorf(size) || line_height != floorf(line_height) ||
-                   text_style.weight || text_style.italic || text_style.monospace ||
-                   text_style.family || text_style.letter_spacing;
     cui_str original = source ? source->paragraph : t;
     cui_str retained_paragraph = {0};
     if (source)
@@ -3670,8 +3704,13 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
                           ui->config.frame_bytes);
         return;
     }
-    uint16_t style = special ? cui_core_text_style_id(ui, size, line_height, text_style) : 0;
-    if (special && !style)
+    Clay_TextElementConfig config = {
+        .userData = cui_core_layout_only(ui) ? (void *)ui
+                    : ui->depth              ? &ui->nodes[ui->node_stack[ui->depth - 1]]
+                                             : NULL,
+        .wrapMode = nowrap ? CLAY_TEXT_WRAP_NONE : CLAY_TEXT_WRAP_WORDS,
+        .textColor = {c.r, c.g, c.b, c.a}};
+    if (!cui_core_layout_text_style(ui, size, line_height, text_style, &config))
         return;
     ui->element_count++;
     original = retained_paragraph.data ? retained_paragraph : cui_core_copy_string(ui, original);
@@ -3706,16 +3745,7 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
                                .wrap_cluster_count = wrap_count,
                                .style = text_style,
                                .size = size};
-    Clay__OpenTextElement(
-        (Clay_String){false, (int32_t)t.length, t.data},
-        (Clay_TextElementConfig){.userData = cui_core_layout_only(ui) ? (void *)ui
-                                             : ui->depth ? &ui->nodes[ui->node_stack[ui->depth - 1]]
-                                                         : NULL,
-                                 .fontSize = cui_core_scalar(size),
-                                 .wrapMode = nowrap ? CLAY_TEXT_WRAP_NONE : CLAY_TEXT_WRAP_WORDS,
-                                 .fontId = style,
-                                 .lineHeight = style ? 0 : cui_core_scalar(line_height),
-                                 .textColor = {c.r, c.g, c.b, c.a}});
+    Clay__OpenTextElement((Clay_String){false, (int32_t)t.length, t.data}, config);
 }
 bool cui_text_context_line(cui_context *ui, cui_text_line_source source, float size,
                            cui_color color, float line_height, cui_text_style style) {

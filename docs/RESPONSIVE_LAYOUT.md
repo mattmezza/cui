@@ -240,11 +240,13 @@ the retained root's size, and components control their own slot roots.
 
 ### Fill the remaining width beside a fixed pane
 
-An ordinary definite Row subtracts its horizontal padding, gaps and fixed-pane
+An ordinary definite Row subtracts its horizontal padding, gaps and sibling
 widths before submitting its children. Growing Rows, Columns, TextViews and
-Settings share the remaining width equally. Any other children must be
-fixed-width Rows or Columns. Declare the widths before stepping so that
-documents and settings lay out at the new width in the current frame.
+Settings share the remaining width equally. Fixed-width Rows, Columns and
+Labels contribute their declared widths. A plain Label without letter spacing
+contributes its natural width at the current typography. A fitting Row or
+Column can combine these children, including nested boxes with their own
+padding and typography.
 
 ```c
 /* guide (TextView) and tips (Column) are direct children of guide_row. */
@@ -268,12 +270,14 @@ cui_bridge_set_visual_size(app, published, -1, 180);
 The Row can get a definite width from the viewport, a fixed size or a
 definite parent column. A growing pane with zero allocated width is omitted
 for the frame and keeps its state. Use the responsive pane policy above for
-uneven weights, per-pane minima or stacking. Rows with intrinsic siblings
-use ordinary layout and each component's measurement fallback.
+uneven weights, per-pane minima or stacking. Other content-sized components,
+Labels with custom flow or letter spacing, and rows that run out of room for
+intrinsic widths use ordinary layout and each component's measurement fallback.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
-shows Projects and Account navigation beside an editable workspace. A fixed
-Quick tips column sits beside the growing document. A
+shows Projects and Account navigation beside an editable workspace. The
+Quick tips column fits its labels. Switching to Account changes its text
+and the next frame wraps the document at its new width. A
 [gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
 in the main pane. The [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
 and [DescriptionList](DESCRIPTION_LIST.md#fit-project-details-to-a-pane)

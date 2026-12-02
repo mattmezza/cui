@@ -409,11 +409,12 @@ TextView nested in a growing typography column. It wraps in the same
 frame at a definite width and keeps selection and focus across the
 stacking breakpoint.
 An ordinary definite Row distributes its remaining width equally among growing
-panes, TextViews and Settings beside fixed layout siblings. Headless C verifies
-first-frame wrapping in two documents as the window shrinks and Settings reflow
-as a fixed sibling changes width. Selection survives collapse and restore. The
-runnable workspace mounts its document directly beside a fixed Quick tips
-column. Intrinsic siblings still use each component's measurement fallback.
+panes, TextViews and Settings beside fixed layout siblings and fitting label
+groups. Headless C verifies first-frame wrapping during resize and after
+text or typography changes in the fitting sibling. Selection survives
+collapse and restore. The runnable workspace uses an intrinsic Quick tips
+column that changes with account navigation. Other intrinsic controls and
+oversubscribed rows use the existing measurement fallback.
 [Shared row sizing](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 [Retained reading pane](docs/TEXT_VIEW.md#fill-a-retained-reading-pane)
 A sized retained Settings pane with a live Select now fits in a composed

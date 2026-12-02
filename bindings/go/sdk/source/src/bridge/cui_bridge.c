@@ -23485,12 +23485,50 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
     return false;
 }
 
-/* Resolve declared pane widths before submission so wrapping content can
- * measure with this frame's allocation. Intrinsic siblings use normal layout. */
-static bool bridge_row_share_width(const cui_bridge_app *app, const cui_bridge_node_record *row,
+/* Read fixed widths or the natural size of ordinary containers whose
+ * contents are measurable without executing their presenters. */
+static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                      cui_text_defaults_v2 type, float *width) {
+    if (node->kind == CUI_BRIDGE_LABEL) {
+        if (node->label_layout && node->label_layout->width > 0) {
+            *width = node->label_layout->width;
+            return true;
+        }
+        if (node->label_layout || node->label_gradient)
+            return false;
+        const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
+        return cui_core_preferred_text_width(app->ui, cui_string(node->text), size,
+                                             type.line_height, type.style, width);
+    }
+    if (!bridge_responsive_container(node) || node->visual_width < 0)
+        return false;
+    if (node->visual_width > 0) {
+        *width = node->visual_width;
+        return true;
+    }
+    if (node->responsive_panes)
+        return false;
+    type = cui_core_merge_text_defaults(type, node->text_defaults);
+    const bool row = node->kind == CUI_BRIDGE_ROW;
+    const cui_border_edges pad = bridge_layout_padding(node, false);
+    float content = 0;
+    uint32_t count = 0;
+    for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        float child_width;
+        if (!bridge_measure_pane_width(app, &app->nodes[slot], type, &child_width))
+            return false;
+        content = row ? content + child_width : fmaxf(content, child_width);
+        count++;
+    }
+    if (row && count > 1)
+        content += (count - 1) * truncf(node->gap);
+    *width = content + pad.left + pad.right;
+    return isfinite(*width);
+}
+
+static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_record *row,
                                    float inner_width, float *width) {
     uint32_t growers = 0, children = 0;
-    float fixed_width = 0;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
         if (pane->visual_width == -1) {
@@ -23498,16 +23536,30 @@ static bool bridge_row_share_width(const cui_bridge_app *app, const cui_bridge_n
                 pane->kind != CUI_BRIDGE_SETTINGS)
                 return false;
             growers++;
-        } else {
-            if (pane->visual_width <= 0 || !bridge_responsive_container(pane))
-                return false;
-            fixed_width += pane->visual_width;
         }
         children++;
     }
     if (!growers)
         return false;
-    *width = fmaxf(0, inner_width - fixed_width - (children - 1) * truncf(row->gap)) / growers;
+    const cui_text_defaults_v2 type =
+        cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), row->text_defaults);
+    float remaining = inner_width - (children - 1) * truncf(row->gap);
+    bool has_content_sized_sibling = false;
+    for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
+        const cui_bridge_node_record *pane = &app->nodes[child];
+        if (pane->visual_width == -1)
+            continue;
+        float taken;
+        if (!bridge_measure_pane_width(app, pane, type, &taken))
+            return false;
+        remaining -= taken;
+        has_content_sized_sibling |= pane->visual_width == 0;
+    }
+    /* Leave Clay free to shrink content-sized children when even their
+     * preferred widths do not fit. */
+    if (remaining <= 0 && has_content_sized_sibling)
+        return false;
+    *width = fmaxf(0, remaining) / growers;
     return true;
 }
 

@@ -59,8 +59,9 @@ cui_end_box(ui);
 A retained C Settings node opts into fill width with
 `cui_bridge_set_visual_size(app, settings, -1, 480)`. In a definite retained Row
 with declared pane widths, it lays out its navigation and fields at its share
-of the remaining width in the current frame. Any fixed siblings must be Rows
-or Columns. An unresolved allocation uses the measured width on a follow-up
+of the remaining width in the current frame. Fixed Rows, Columns and Labels
+and fitting containers of ordinary Labels can supply sibling widths.
+An unresolved allocation uses the measured width on a follow-up
 frame. Keep the node and field handles during resize to preserve selection,
 values and reset defaults.
 [Shared row guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)

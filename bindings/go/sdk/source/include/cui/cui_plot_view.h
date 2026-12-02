@@ -32,9 +32,9 @@ cui_plot_result cui_plot_labels(cui_context *, cui_id, cui_size extent, const cu
 cui_plot_result cui_plot_truncate_text(cui_context *, cui_str, float font_size, float max_width,
                                        char *output, size_t capacity, size_t *required);
 #define CUI_PLOT_AXIS_LIMIT 256u
-/* Borrowed labels; font size zero selects 10px. START/CENTER/END alignment is
- * applied about tick (source left/center/right). Alpha zero uses theme muted
- * unless axis options select explicit_colors. */
+/* Borrowed labels. A zero font size uses the scoped size or 10px.
+ * START/CENTER/END align about the tick. Alpha zero uses scoped color or theme
+ * muted unless axis options select explicit_colors. */
 typedef struct {
     cui_str text;
     float tick, font_size;
@@ -58,14 +58,15 @@ typedef struct {
 } cui_plot_axis_label_geometry;
 /* Default x line shown, y line hidden; axes absent until has_x/has_y is set. */
 cui_plot_axis_options cui_plot_axis_defaults(float width, float height);
-/* Frozen base paint contract: fixed10px-derived offsets at every font size,
- * explicit colors (including alpha zero) rather than theme fallback. */
+/* Frozen base paint contract: fixed 10px-derived offsets, an unscoped normal
+ * face, and explicit colors including alpha zero. */
 cui_plot_axis_options cui_plot_axis_source_defaults(float width, float height);
 float cui_plot_axis_gutter(float font_size);
-/* At default 10px, source offsets match; larger fonts scale the upper gap
- * and vertical centering: x end +6/start -(font+4), y end +2/start -2, vertically
- * centered by font/2. source_offsets instead uses fixed x start=-14/y center=-5
- * at every font size. Geometry uses Core measurement and is transactional. */
+/* Styled axes measure the scoped face. Outside a scope the offsets use
+ * font size: x end +6/start -(font+4), y end +2/start -2 and tick - font/2.
+ * A scoped line height reserves a taller line box when needed.
+ * source_offsets uses fixed x start=-14/y center=-5 and unscoped typography.
+ * Geometry uses Core measurement and is transactional. */
 cui_plot_result cui_plot_axis_layout(cui_context *, const cui_plot_axis_options *,
                                      cui_plot_axis_label_geometry *, size_t capacity,
                                      size_t *required);

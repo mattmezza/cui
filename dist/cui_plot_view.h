@@ -33,9 +33,9 @@ cui_plot_result cui_plot_labels(cui_context *, cui_id, cui_size extent, const cu
 cui_plot_result cui_plot_truncate_text(cui_context *, cui_str, float font_size, float max_width,
                                        char *output, size_t capacity, size_t *required);
 #define CUI_PLOT_AXIS_LIMIT 256u
-/* Borrowed labels; font size zero selects 10px. START/CENTER/END alignment is
- * applied about tick (source left/center/right). Alpha zero uses theme muted
- * unless axis options select explicit_colors. */
+/* Borrowed labels. A zero font size uses the scoped size or 10px.
+ * START/CENTER/END align about the tick. Alpha zero uses scoped color or theme
+ * muted unless axis options select explicit_colors. */
 typedef struct {
     cui_str text;
     float tick, font_size;
@@ -59,14 +59,15 @@ typedef struct {
 } cui_plot_axis_label_geometry;
 /* Default x line shown, y line hidden; axes absent until has_x/has_y is set. */
 cui_plot_axis_options cui_plot_axis_defaults(float width, float height);
-/* Frozen base paint contract: fixed10px-derived offsets at every font size,
- * explicit colors (including alpha zero) rather than theme fallback. */
+/* Frozen base paint contract: fixed 10px-derived offsets, an unscoped normal
+ * face, and explicit colors including alpha zero. */
 cui_plot_axis_options cui_plot_axis_source_defaults(float width, float height);
 float cui_plot_axis_gutter(float font_size);
-/* At default 10px, source offsets match; larger fonts scale the upper gap
- * and vertical centering: x end +6/start -(font+4), y end +2/start -2, vertically
- * centered by font/2. source_offsets instead uses fixed x start=-14/y center=-5
- * at every font size. Geometry uses Core measurement and is transactional. */
+/* Styled axes measure the scoped face. Outside a scope the offsets use
+ * font size: x end +6/start -(font+4), y end +2/start -2 and tick - font/2.
+ * A scoped line height reserves a taller line box when needed.
+ * source_offsets uses fixed x start=-14/y center=-5 and unscoped typography.
+ * Geometry uses Core measurement and is transactional. */
 cui_plot_result cui_plot_axis_layout(cui_context *, const cui_plot_axis_options *,
                                      cui_plot_axis_label_geometry *, size_t capacity,
                                      size_t *required);
@@ -443,6 +444,88 @@ cui_plot_result cui_plot_element(cui_context *, cui_id, const cui_theme *,
 /* src/components/cui_plot.c */
 /* SPDX-License-Identifier: MIT */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
+}
+
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_control_label_type;
+
+static inline float cui_control_label_line_extent(cui_context *ui, cui_control_label_type type) {
+    if (type.line_height > 0)
+        return type.line_height;
+    cui_font_metrics metrics;
+    return cui_measure_font_metrics(ui, type.size, type.style, &metrics)
+               ? metrics.line_height
+               : cui_measure_text_ex(ui, cui_string("Mg"), type.size, type.style).height;
+}
+
+static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
+                                                                  cui_text_defaults_v2 defaults,
+                                                                  float size, float line_height,
+                                                                  bool inherit_size) {
+    if (inherit_size && defaults.font_size > 0) {
+        if (size > 0)
+            line_height *= defaults.font_size / size;
+        size = defaults.font_size;
+    }
+    return (cui_control_label_type){.size = size,
+                                    .line_height = cui_text_default_line_height(
+                                        ui, defaults, size, defaults.style, line_height),
+                                    .style = defaults.style};
+}
+
+static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
+                                                                        float size) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, size, 0, true);
+}
+
+static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, float size,
+                                                cui_color tint, cui_control_label_type type) {
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, tint, type.line_height, type.style);
+    else
+        cui_text(ui, text, size, tint);
+}
+#endif
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -598,11 +681,18 @@ static bool axis_valid(const cui_plot_axis_options *o) {
     }
     return fabsf(o->x) <= 16384 && fabsf(o->y) <= 16384;
 }
+static cui_control_label_type plot_axis_typography(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                   const cui_plot_axis_text *label) {
+    return cui_control_label_typography(ui, defaults, label->font_size ? label->font_size : 10, 0,
+                                        label->font_size == 0);
+}
 cui_plot_result cui_plot_axis_layout(cui_context *ui, const cui_plot_axis_options *o,
                                      cui_plot_axis_label_geometry *out, size_t capacity,
                                      size_t *required) {
     if (!ui || !required || (!out && capacity) || !axis_valid(o))
         return CUI_PLOT_INVALID;
+    const cui_text_defaults_v2 defaults =
+        o->source_offsets ? (cui_text_defaults_v2){0} : cui_get_text_defaults_v2(ui);
     cui_plot_axis_label_geometry geometry[CUI_PLOT_AXIS_LIMIT * 2];
     size_t used = 0;
     for (size_t k = 0; k < 2; ++k) {
@@ -611,15 +701,18 @@ cui_plot_result cui_plot_axis_layout(cui_context *ui, const cui_plot_axis_option
         const cui_plot_axis_text *labels = k ? o->y_labels : o->x_labels;
         size_t count = k ? o->y_count : o->x_count;
         for (size_t i = 0; i < count; ++i) {
-            float size = labels[i].font_size ? labels[i].font_size : 10;
-            cui_size measured = cui_measure_text(ui, labels[i].text, size);
+            const cui_control_label_type type = plot_axis_typography(ui, defaults, &labels[i]);
+            cui_size measured = cui_measure_text_ex(ui, labels[i].text, type.size, type.style);
+            if (type.line_height > 0)
+                measured.height = fmaxf(measured.height, type.line_height);
+            const float extent = type.line_height > 0 ? measured.height : type.size;
             if (!isfinite(measured.width) || !isfinite(measured.height) || measured.width < 0 ||
                 measured.height < 0 || measured.width > 16384 || measured.height > 16384)
                 return CUI_PLOT_INVALID;
             float x = k ? o->y + (o->y_side == CUI_PLOT_AXIS_START ? -2 : 2) : labels[i].tick;
-            float y = k ? labels[i].tick - (o->source_offsets ? 5 : size / 2)
+            float y = k ? labels[i].tick - (o->source_offsets ? 5 : extent / 2)
                         : o->x + (o->x_side == CUI_PLOT_AXIS_START
-                                      ? (o->source_offsets ? -14 : -(size + 4))
+                                      ? (o->source_offsets ? -14 : -(extent + 4))
                                       : 6);
             if (labels[i].align == CUI_ALIGN_CENTER)
                 x -= measured.width / 2;
@@ -653,17 +746,24 @@ static void axis_paint(cui_context *ui, cui_id id, const cui_theme *theme,
                                (cui_rect){o->y - .5f, 0, 1, o->height});
         cui_end_box(ui);
     }
+    const cui_text_defaults_v2 defaults =
+        o->source_offsets ? (cui_text_defaults_v2){0} : cui_get_text_defaults_v2(ui);
+    const cui_color fallback =
+        (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : theme->muted;
     for (size_t i = 0; i < count; ++i) {
         const cui_plot_axis_text *label = geometry[i].horizontal ? o->x_labels + geometry[i].index
                                                                  : o->y_labels + geometry[i].index;
-        cui_begin_absolute_box(ui, id ^ UINT64_C(0x789ae632a981c000) ^ (i + 1), (cui_box){0},
+        const cui_control_label_type type = plot_axis_typography(ui, defaults, label);
+        /* A larger line box adds spacing around the natural line. */
+        const cui_box box = {.align_y = type.line_height > 0 ? CUI_ALIGN_CENTER : CUI_ALIGN_START};
+        cui_begin_absolute_box(ui, id ^ UINT64_C(0x789ae632a981c000) ^ (i + 1), box,
                                geometry[i].bounds);
-        cui_color color = o->explicit_colors ? label->color : resolved(label->color, theme->muted);
+        const cui_color color =
+            o->explicit_colors ? label->color : resolved(label->color, fallback);
         if (o->source_offsets)
-            cui_text_line(ui, label->text, label->font_size ? label->font_size : 10, color,
-                          geometry[i].bounds.h, (cui_text_style){0});
+            cui_text_line(ui, label->text, type.size, color, geometry[i].bounds.h, type.style);
         else
-            cui_text(ui, label->text, label->font_size ? label->font_size : 10, color);
+            cui_text_ex(ui, label->text, type.size, color, 0, type.style);
         cui_end_box(ui);
     }
 }

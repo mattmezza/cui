@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_plot_view.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -155,11 +156,18 @@ static bool axis_valid(const cui_plot_axis_options *o) {
     }
     return fabsf(o->x) <= 16384 && fabsf(o->y) <= 16384;
 }
+static cui_control_label_type plot_axis_typography(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                   const cui_plot_axis_text *label) {
+    return cui_control_label_typography(ui, defaults, label->font_size ? label->font_size : 10, 0,
+                                        label->font_size == 0);
+}
 cui_plot_result cui_plot_axis_layout(cui_context *ui, const cui_plot_axis_options *o,
                                      cui_plot_axis_label_geometry *out, size_t capacity,
                                      size_t *required) {
     if (!ui || !required || (!out && capacity) || !axis_valid(o))
         return CUI_PLOT_INVALID;
+    const cui_text_defaults_v2 defaults =
+        o->source_offsets ? (cui_text_defaults_v2){0} : cui_get_text_defaults_v2(ui);
     cui_plot_axis_label_geometry geometry[CUI_PLOT_AXIS_LIMIT * 2];
     size_t used = 0;
     for (size_t k = 0; k < 2; ++k) {
@@ -168,15 +176,18 @@ cui_plot_result cui_plot_axis_layout(cui_context *ui, const cui_plot_axis_option
         const cui_plot_axis_text *labels = k ? o->y_labels : o->x_labels;
         size_t count = k ? o->y_count : o->x_count;
         for (size_t i = 0; i < count; ++i) {
-            float size = labels[i].font_size ? labels[i].font_size : 10;
-            cui_size measured = cui_measure_text(ui, labels[i].text, size);
+            const cui_control_label_type type = plot_axis_typography(ui, defaults, &labels[i]);
+            cui_size measured = cui_measure_text_ex(ui, labels[i].text, type.size, type.style);
+            if (type.line_height > 0)
+                measured.height = fmaxf(measured.height, type.line_height);
+            const float extent = type.line_height > 0 ? measured.height : type.size;
             if (!isfinite(measured.width) || !isfinite(measured.height) || measured.width < 0 ||
                 measured.height < 0 || measured.width > 16384 || measured.height > 16384)
                 return CUI_PLOT_INVALID;
             float x = k ? o->y + (o->y_side == CUI_PLOT_AXIS_START ? -2 : 2) : labels[i].tick;
-            float y = k ? labels[i].tick - (o->source_offsets ? 5 : size / 2)
+            float y = k ? labels[i].tick - (o->source_offsets ? 5 : extent / 2)
                         : o->x + (o->x_side == CUI_PLOT_AXIS_START
-                                      ? (o->source_offsets ? -14 : -(size + 4))
+                                      ? (o->source_offsets ? -14 : -(extent + 4))
                                       : 6);
             if (labels[i].align == CUI_ALIGN_CENTER)
                 x -= measured.width / 2;
@@ -210,17 +221,24 @@ static void axis_paint(cui_context *ui, cui_id id, const cui_theme *theme,
                                (cui_rect){o->y - .5f, 0, 1, o->height});
         cui_end_box(ui);
     }
+    const cui_text_defaults_v2 defaults =
+        o->source_offsets ? (cui_text_defaults_v2){0} : cui_get_text_defaults_v2(ui);
+    const cui_color fallback =
+        (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : theme->muted;
     for (size_t i = 0; i < count; ++i) {
         const cui_plot_axis_text *label = geometry[i].horizontal ? o->x_labels + geometry[i].index
                                                                  : o->y_labels + geometry[i].index;
-        cui_begin_absolute_box(ui, id ^ UINT64_C(0x789ae632a981c000) ^ (i + 1), (cui_box){0},
+        const cui_control_label_type type = plot_axis_typography(ui, defaults, label);
+        /* A larger line box adds spacing around the natural line. */
+        const cui_box box = {.align_y = type.line_height > 0 ? CUI_ALIGN_CENTER : CUI_ALIGN_START};
+        cui_begin_absolute_box(ui, id ^ UINT64_C(0x789ae632a981c000) ^ (i + 1), box,
                                geometry[i].bounds);
-        cui_color color = o->explicit_colors ? label->color : resolved(label->color, theme->muted);
+        const cui_color color =
+            o->explicit_colors ? label->color : resolved(label->color, fallback);
         if (o->source_offsets)
-            cui_text_line(ui, label->text, label->font_size ? label->font_size : 10, color,
-                          geometry[i].bounds.h, (cui_text_style){0});
+            cui_text_line(ui, label->text, type.size, color, geometry[i].bounds.h, type.style);
         else
-            cui_text(ui, label->text, label->font_size ? label->font_size : 10, color);
+            cui_text_ex(ui, label->text, type.size, color, 0, type.style);
         cui_end_box(ui);
     }
 }

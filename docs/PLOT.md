@@ -28,11 +28,11 @@ to the top/left. An absent axis suppresses its line and labels. `x_line` and
 `y_line` hide only the line, preserving labels, matching GPUI PlotAxis.
 
 Supply `cui_plot_axis_text` arrays with borrowed `cui_str` text, pixel tick,
-font size and alignment. Zero font size selects the source default 10px.
+font size and alignment. Zero font size uses the surrounding box's size or 10px.
 START/CENTER/END alignment means left/center/right anchored about the label's
-X coordinate. Alpha-zero label colors use theme `muted`; alpha-zero axis stroke
-uses theme `border`. There is no way to request a transparent fallback color:
-hide the line or omit the label explicitly.
+X coordinate. Alpha-zero label colors use the box's foreground or theme
+`muted`. Alpha-zero axis stroke uses theme `border`. Set `explicit_colors`
+to preserve transparent label and stroke colors.
 
 At default 10px the source positions are preserved: X END labels start 6px
 below the axis; X START labels start 14px above. Y END/START label anchors are
@@ -53,6 +53,46 @@ stable and disjoint during the call. `cui_plot_axis` submits the same rectangles
 and centered 1px axis lines inside a fixed-size surface. Labels can extend outside that
 surface; ancestor clipping still applies. This allows explicit gutters rather
 than silently truncating labels at the axis edge.
+
+### Set typography for axis labels
+
+Apply `cui_set_text_defaults_v2` to the box containing a styled axis or bitmap
+Plot. Measurement and painting use the same family, weight, italic, monospace
+and supported tracking. A positive size on an individual label takes
+precedence over the scope's size. A scoped line height can reserve more room
+around the text. The label box always fits at least the natural line height.
+
+```c
+#include "cui/cui_plot_view.h"
+
+cui_plot_result activity_axis(cui_context *ui, cui_id scope, cui_id axis_id,
+                              const cui_theme *theme, float width) {
+    const cui_plot_axis_text label = {
+        .text = cui_string("09:00"), .tick = 34, .align = CUI_ALIGN_CENTER,
+    };
+    cui_plot_axis_options axis = cui_plot_axis_defaults(width, 140);
+    axis.has_x = true;
+    axis.x = 106;
+    axis.x_labels = &label;
+    axis.x_count = 1;
+
+    cui_begin_box(ui, scope, (cui_box){0});
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_MONOSPACE | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.monospace = true}, .font_size = 14, .line_height = 18,
+    });
+    const cui_plot_result result = cui_plot_axis(ui, axis_id, theme, &axis);
+    cui_end_box(ui);
+    return result;
+}
+```
+
+Call `cui_plot_axis_layout` inside the same scope to get matching label boxes.
+Choose gutters with room for those boxes. The gallery's **Larger axis
+labels** checkbox shows the same typography on its bitmap Plot and reserves
+a wider left gutter. The frozen source-offset path keeps unscoped metrics.
+[Retained Plot guide](PLOT_INTERACTIONS.md#style-retained-axis-labels)
 
 `cui_plot_axis_ticks` combines linear/log scale ticks and mapping with caller
 `cui_plot_numeric_tick` storage. It returns `%.17g` numeric text, values and

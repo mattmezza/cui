@@ -34,7 +34,8 @@ typedef struct {
     uint32_t struct_size, schema_version;
     uint32_t x_flags, y_flags;
     uint32_t x_ticks, y_ticks;            /* 0 selects automatic density, or 2..16 */
-    float x_gutter, y_gutter, label_size; /* 0 selects 24px, 48px and 12px */
+    float x_gutter, y_gutter;             /* 0 selects 24px and 48px */
+    float label_size;                     /* 0 uses scoped size or 12px */
     bool x_at_top, y_at_right, custom_colors;
     cui_color line, label, grid;
 } cui_bridge_plot_axes_v1;
@@ -63,8 +64,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_configure_viewport_v1(
 /* Requires a configured viewport. Copies the version-1 descriptor.
  * NULL clears axes. Only labels reserve a gutter (at most half of the full
  * cross extent). Use x_flags/y_flags to opt into line, labels and grid.
- * Colors fall back to the theme unless custom_colors is true. The visual
- * size and ordinary node bounds include the gutters. Invalid settings leave
+ * Labels inherit box typography. custom_colors overrides scoped or theme
+ * label color and theme line/grid colors. The visual size and ordinary node
+ * bounds include the gutters. Invalid settings leave
  * the active axes intact. Produces no queue records. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_configure_axes_v1(cui_bridge_app *,
                                                                    cui_bridge_node,

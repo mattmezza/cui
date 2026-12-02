@@ -2731,10 +2731,11 @@ static cui_plot_scale plot_cached_scale, plot_cached_y;
 static cui_color plot_cached_primary, plot_cached_surface;
 static unsigned plot_cached_width;
 static int plot_mode, plot_cached_mode = -1;
-static bool plot_horizontal_pan;
-void gallery_plot_mode(int mode, int horizontal_pan) {
+static bool plot_horizontal_pan, plot_large_axis;
+void gallery_plot_mode(int mode, int horizontal_pan, int large_axis) {
     plot_mode = mode >= 0 && mode <= 8 ? mode : 0;
     plot_horizontal_pan = horizontal_pan != 0;
+    plot_large_axis = large_axis != 0;
 }
 static cui_overlay trap;
 static int clipboard_request;
@@ -8192,13 +8193,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             plot_weekly_deployments(ui, cui_id_from(ui, "plot-week"), &t, plot_width, stacked);
             break;
         }
+        const bool scoped_axis = plot_large_axis && plot_mode != 3;
+        const float plot_left = scoped_axis ? 48 : 28;
         if (!plot_viewport.initialized)
             cui_plot_viewport_init(
                 &plot_viewport,
-                (cui_plot_scale){CUI_PLOT_LINEAR, 0, 100, 28, plot_width - 12, false},
+                (cui_plot_scale){CUI_PLOT_LINEAR, 0, 100, plot_left, plot_width - 12, false},
                 (cui_plot_scale){CUI_PLOT_LINEAR, -1.2, 1.2, 142, 12, false});
-        plot_viewport.x.range_start = 28;
-        plot_viewport.x.range_end = plot_width - 12;
         cui_id plot_id = cui_id_from(ui, "plot-wave");
         cui_plot_viewport_options navigation = cui_plot_viewport_defaults();
         navigation.disabled = disabled != 0;
@@ -8211,6 +8212,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             .bounded = true, .minimum = -5, .maximum = 5, .min_span = .1, .max_span = 10};
         cui_plot_viewport_reduce_with_touch_policy(ui, plot_id, &plot_viewport, navigation,
                                                    CUI_PLOT_TOUCH_YIELD_VERTICAL);
+        plot_viewport.x.range_start = plot_left;
+        plot_viewport.x.range_end = plot_width - 12;
         float plot_anchor = (float)(plot_viewport.x.range_start + plot_viewport.x.range_end) / 2;
         cui_text(ui,
                  cui_string("Shift-drag to pan; Ctrl-wheel or pinch to zoom; touch-drag to pan"),
@@ -8243,7 +8246,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         if (pixels_changed) {
             cui_plot_sample samples[33];
             for (size_t i = 0; i < 33; i++) {
-                double x = 28 + (plot_width - 40) * i / 32, value;
+                double x = plot_left + (plot_width - plot_left - 12) * i / 32, value;
                 cui_plot_inverse(&plot_viewport.x, x, &value);
                 double y, baseline;
                 cui_plot_map(&plot_viewport.y, sin(value / 12), &y);
@@ -8340,7 +8343,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_plot_axis_options axis = cui_plot_axis_defaults(plot_width, 180);
         axis.has_x = axis.has_y = plot_mode != 3;
         axis.x = 142;
-        axis.y = 28;
+        axis.y = plot_left;
         axis.y_side = CUI_PLOT_AXIS_START;
         axis.x_labels = plot_x_labels;
         axis.x_count = nx;
@@ -8350,7 +8353,19 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                       .axis = &axis,
                                       .name = cui_string("Projected sine wave"),
                                       .disabled = disabled != 0};
+        if (scoped_axis) {
+            cui_begin_box(ui, 0, (cui_box){0});
+            (void)cui_set_text_defaults_v2(
+                ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_MONOSPACE |
+                                                     CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                     CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                           .style = {.monospace = true},
+                                           .font_size = 14,
+                                           .line_height = 18});
+        }
         cui_plot_view(ui, plot_id, &t, &view);
+        if (scoped_axis)
+            cui_end_box(ui);
         cui_plot_viewport_bind(ui, plot_id, &plot_viewport, navigation);
         double ticks[32];
         size_t count = 0;

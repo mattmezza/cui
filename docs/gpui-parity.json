@@ -13270,6 +13270,17 @@
           "scope": "Caller-localized C labels follow actual band widths and ordered point slots. The example shares the Band scale between bars and axis labels, supplies an accessible data summary and reflows without capturing page gestures."
         },
         {
+          "name": "scoped typography for styled and retained axis labels",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_plot_styled.c",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "tests/web/test_plot_interactions.py",
+            "docs/PLOT.md"
+          ],
+          "scope": "Immediate styled axes and bitmap overlays use the box face, size, line height and fallback foreground. Retained numeric and named ticks fit configured gutters using the same metrics for collision and paint. Headless tests cover explicit sizes and colors, resize, and preserved source-offset geometry. Chromium checks the larger axis labels through viewport resize."
+        },
+        {
           "name": "Standalone Bar value-end labels with ordered fill and label callbacks",
           "status": "tested",
           "evidence": [

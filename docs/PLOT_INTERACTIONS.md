@@ -197,6 +197,44 @@ axes paints the new layout without creating an interaction record. The
 [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c)
 uses the same axes, Buttons and typed point events.
 
+### Style retained axis labels
+
+Set `cui_bridge_set_text_defaults_v2` on the Plot's containing Row or Column.
+The configured face applies to generated numbers, authored ticks and
+categories. A positive axes `label_size` overrides the shared font size.
+With `custom_colors`, the axes descriptor supplies the label color. Otherwise
+the box's foreground or theme muted color is used.
+
+```c
+#include "cui/cui_bridge_plot.h"
+
+cui_bridge_status style_activity_axes(cui_bridge_app *app, cui_bridge_node pane,
+                                       cui_bridge_node plot) {
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_MONOSPACE | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .monospace = true, .font_size = 16, .line_height = 22,
+    };
+    cui_bridge_status status = cui_bridge_set_text_defaults_v2(app, pane, &type);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+
+    const cui_bridge_plot_axes_v1 axes = {
+        .struct_size = sizeof axes, .schema_version = 1,
+        .x_flags = CUI_BRIDGE_PLOT_AXIS_LINE_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1,
+        .y_flags = CUI_BRIDGE_PLOT_AXIS_LINE_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1,
+        .x_gutter = 32, .y_gutter = 64,
+    };
+    return cui_bridge_plot_configure_axes_v1(app, plot, &axes);
+}
+```
+
+Call this after configuring the viewport. Reserve gutters for the chosen
+face and line height. The same measured boxes drive both collision checks
+and label painting, so fewer labels may fit when the Plot narrows.
+
 ### Label retained Plot axes
 
 Use data-space tick positions when you already have labels for dates, units

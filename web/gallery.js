@@ -1926,7 +1926,7 @@ function render(){
  wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),Number($('text-weight').value),Number($('text-italic').checked),Number(textPaintControl.value));
  typographyUsage();
  wasm.gallery_effects_options(Number($('effect-angle').value),Number($('effect-opacity').value),Number($('effect-blur').value));
- wasm.gallery_plot_mode(Number($('plot-mode').value),Number($('plot-pan-axes').value));
+ wasm.gallery_plot_mode(Number($('plot-mode').value),Number($('plot-pan-axes').value),Number($('plot-large-axis').checked));
  wasm.gallery_virtual_mode(Number($('virtual-axis').value));
  if(selected.name==='Icon')$('design-size').hidden=iconLayoutControl.value==='4';
  wasm.gallery_design_options(($('design-size').hidden?0:Number($('design-size').value)),Number($('design-radius').value),Number($('design-spacing').value));
@@ -2553,6 +2553,7 @@ function selectComponent(){
  $('control-size').disabled=false;
  $('plot-mode').hidden=selected.name!=='Plot';$('plot-mode').value='0';
  $('plot-pan-axes').hidden=selected.name!=='Plot';$('plot-pan-axes').value='0';
+ $('plot-large-axis-control').hidden=selected.name!=='Plot';$('plot-large-axis').checked=false;
  $('virtual-axis').hidden=selected.name!=='VirtualList';$('virtual-axis').value='0';
  $('pagination-custom-control').hidden=selected.name!=='Pagination';$('pagination-custom').checked=false;
  $('pagination-height-control').hidden=true;$('pagination-height').value='52';$('pagination-height').disabled=true;
@@ -3028,12 +3029,14 @@ for(const id of ['effect-angle','effect-blur','effect-opacity','text-family','te
 $('plot-mode').addEventListener('change',()=>{
  const viewport=plotViewportActive();
  $('plot-pan-axes').hidden=!viewport;
+ $('plot-large-axis-control').hidden=!viewport||$('plot-mode').value==='3';
  $('disabled').parentElement.hidden=!viewport;
  $('density').hidden=!viewport;
  $('snippet').textContent=viewport?snippets.Plot:plotWeeklyExample;
  requestFrame();
 });
 $('plot-pan-axes').addEventListener('change',requestFrame);
+$('plot-large-axis').addEventListener('change',requestFrame);
 $('virtual-axis').addEventListener('change',requestFrame);
 
 for(const id of ['scrollbar-policy','scrollbar-width','scrollbar-radius','scrollbar-track'])$(id).addEventListener('change',requestFrame);

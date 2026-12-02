@@ -185,6 +185,83 @@ static void stacked_category_recipe(cui_context *ui) {
         assert(closef(production[i].h, production_counts[i] * 134 / 20));
     }
 }
+static cui_size measure_axis_style(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    return (cui_size){(float)text.length * size * (style.family == 7 ? .75f : .5f), size};
+}
+
+static void scoped_axes(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_axis_style});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_plot_axis_text horizontal = {
+        .text = {"Apps", 4}, .tick = 72, .align = CUI_ALIGN_CENTER};
+    const cui_plot_axis_text vertical = {
+        .text = {"Jobs", 4}, .tick = 50, .font_size = 14, .align = CUI_ALIGN_END, .color = blue};
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+        .font_size = 22,
+        .line_height = 30,
+        .color = {36, 84, 132, 255}};
+    static const unsigned char pixels[220 * 140 * 4] = {0};
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        const bool source = mode == 2;
+        cui_plot_axis_options axis =
+            source ? cui_plot_axis_source_defaults(220, 140) : cui_plot_axis_defaults(220, 140);
+        axis.has_x = axis.has_y = true;
+        axis.x = 116;
+        axis.y = 60;
+        axis.x_side = axis.y_side = CUI_PLOT_AXIS_START;
+        axis.x_labels = &horizontal;
+        axis.y_labels = &vertical;
+        axis.x_count = axis.y_count = 1;
+        assert(cui_begin_frame(ui, 260, 180, .016f));
+        cui_begin_box(ui, 33, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, type));
+        size_t required;
+        cui_plot_axis_label_geometry geometry[2];
+        assert(cui_plot_axis_layout(ui, &axis, geometry, 2, &required) == CUI_PLOT_OK &&
+               required == 2);
+        const cui_rect x = geometry[0].bounds, y = geometry[1].bounds;
+        assert(x.x == (source ? 62 : 39) && x.y == (source ? 102 : 82));
+        assert(x.w == (source ? 20 : 66) && x.h == (source ? 10 : 30));
+        assert(y.x == (source ? 30 : 16) && y.y == (source ? 45 : 35));
+        assert(y.w == (source ? 28 : 42) && y.h == (source ? 14 : 30));
+        if (mode == 1) {
+            const cui_plot_view_options view = {.bitmap = {pixels, 220, 140, 880, 1},
+                                                .axis = &axis,
+                                                .name = {"Applications and jobs", 21}};
+            assert(cui_plot_view(ui, 34, &theme, &view) == CUI_PLOT_OK);
+        } else
+            assert(cui_plot_axis(ui, 34, &theme, &axis) == CUI_PLOT_OK);
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        unsigned seen = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            const bool category = cmd->text.length == 4 && !memcmp(cmd->text.data, "Apps", 4);
+            const cui_rect bounds = category ? x : y;
+            const cui_color color = category ? source ? (cui_color){0} : type.color : blue;
+            assert(cmd->text.length == 4 && (category || !memcmp(cmd->text.data, "Jobs", 4)));
+            assert(cmd->bounds.x == bounds.x && cmd->bounds.w == bounds.w);
+            assert(cmd->bounds.y == bounds.y + (bounds.h - cmd->bounds.h) / 2);
+            assert(cmd->font_size == (category ? source ? 10 : 22 : 14));
+            assert(cmd->text_style.family == (source ? 0u : 7u));
+            assert(cmd->text_style.weight ==
+                   (source ? CUI_TEXT_WEIGHT_NORMAL : CUI_TEXT_WEIGHT_BOLD));
+            assert(!memcmp(&cmd->color, &color, sizeof color));
+            seen |= category ? 1u : 2u;
+        }
+        assert(seen == 3);
+    }
+    cui_destroy(ui);
+}
+
 static void axes(cui_context *ui) {
     cui_plot_axis_text x[] = {
         {.text = {"ten", 3}, .tick = 20, .align = CUI_ALIGN_CENTER},
@@ -1716,6 +1793,7 @@ int main(void) {
     cui_context *ui = cui_create((cui_config){.width = 100, .height = 100, .measure = measure});
     assert(ui);
     category_axes();
+    scoped_axes();
     category_recipe(ui);
     stacked_category_recipe(ui);
     general_labels(ui);

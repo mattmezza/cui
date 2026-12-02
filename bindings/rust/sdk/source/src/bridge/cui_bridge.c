@@ -19469,7 +19469,7 @@ static void bridge_plot_grid(cui_context *ui, cui_id id, cui_size size, bool fro
 }
 
 static void bridge_plot_labels(cui_context *ui, cui_id id, cui_size total, cui_rect area,
-                               bool horizontal, bool opposite, float font,
+                               bool horizontal, bool opposite, cui_control_label_type type,
                                const bridge_plot_ticks *ticks, cui_color color) {
     bool reverse =
         ticks->count > 1 && ticks->values[0].position > ticks->values[ticks->count - 1].position;
@@ -19488,7 +19488,9 @@ static void bridge_plot_labels(cui_context *ui, cui_id id, cui_size total, cui_r
         if (!content[0])
             continue;
         cui_str label = cui_string(content);
-        cui_size text = cui_measure_text(ui, label, font);
+        cui_size text = cui_measure_text_ex(ui, label, type.size, type.style);
+        if (type.line_height > 0)
+            text.height = fmaxf(text.height, type.line_height);
         if (!(text.width > 0 && text.height > 0 && text.width <= total.width &&
               text.height <= total.height))
             continue;
@@ -19507,9 +19509,11 @@ static void bridge_plot_labels(cui_context *ui, cui_id id, cui_size total, cui_r
             y + text.height > total.height)
             continue;
         cursor = start + (horizontal ? text.width : text.height) + 4;
-        cui_begin_absolute_box(ui, id ^ (index + 1), (cui_box){0},
+        const cui_box box = {.align_y = type.line_height > 0 ? CUI_ALIGN_CENTER : CUI_ALIGN_START};
+        cui_begin_absolute_box(ui, id ^ (index + 1), box,
                                (cui_rect){x, y, text.width, text.height});
-        cui_text_line(ui, label, font, color, text.height, (cui_text_style){0});
+        cui_text_line(ui, label, type.size, color, type.line_height > 0 ? 0 : text.height,
+                      type.style);
         cui_end_box(ui);
     }
 }
@@ -19518,8 +19522,12 @@ static void bridge_plot_axes_paint(cui_bridge_app *app, cui_id id, cui_size tota
                                    const cui_bridge_plot_axes_v1 *axes, const bridge_plot_ticks *x,
                                    const bridge_plot_ticks *y) {
     cui_color line = axes->custom_colors ? axes->line : app->theme.border;
-    cui_color label = axes->custom_colors ? axes->label : app->theme.muted;
-    float font = axes->label_size ? axes->label_size : 12;
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(app->ui);
+    const cui_color fallback =
+        (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : app->theme.muted;
+    const cui_color label = axes->custom_colors ? axes->label : fallback;
+    const cui_control_label_type type = cui_control_label_typography(
+        app->ui, defaults, axes->label_size ? axes->label_size : 12, 0, axes->label_size == 0);
     if (axes->x_flags & CUI_BRIDGE_PLOT_AXIS_LINE_V1) {
         float baseline = axes->x_at_top ? area.y : area.y + area.h;
         bridge_plot_stroke(app->ui, id ^ UINT64_C(0x49bcf20ab4bc0100),
@@ -19532,10 +19540,10 @@ static void bridge_plot_axes_paint(cui_bridge_app *app, cui_id id, cui_size tota
     }
     if (axes->x_flags & CUI_BRIDGE_PLOT_AXIS_LABELS_V1)
         bridge_plot_labels(app->ui, id ^ UINT64_C(0x167d231bfa1b0100), total, area, true,
-                           axes->x_at_top, font, x, label);
+                           axes->x_at_top, type, x, label);
     if (axes->y_flags & CUI_BRIDGE_PLOT_AXIS_LABELS_V1)
         bridge_plot_labels(app->ui, id ^ UINT64_C(0xc03826f67cb70100), total, area, false,
-                           axes->y_at_right, font, y, label);
+                           axes->y_at_right, type, y, label);
 }
 
 static const char *bridge_plot_value_label(const bridge_plot_owned_categories *categories,

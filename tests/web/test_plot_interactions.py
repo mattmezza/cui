@@ -386,6 +386,41 @@ def run(a):
     a.case('Plot', 'stacked bars, totals and legend colors agree at desktop and mobile widths',
            stacked_deployments)
 
+    def scoped_axis_typography():
+        setup(a)
+        larger = a.page.get_by_role('checkbox', name='Larger axis labels')
+        matches = """([size, mono, maxWidth]) => {
+            const e = cuiGallery.exports, decoder = new TextDecoder();
+            const canvas = document.querySelector('canvas');
+            if (maxWidth && canvas.clientWidth >= maxWidth) return false;
+            let labels = 0;
+            for (let i = 0; i < e.gallery_count(); ++i) {
+                const f = n => e.gallery_command(i, n);
+                if (f(0) !== 2 || !e.gallery_command_length(i)) continue;
+                const text = decoder.decode(new Uint8Array(e.memory.buffer,
+                    e.gallery_command_text(i), e.gallery_command_length(i)));
+                if (!text.trim() || !Number.isFinite(Number(text))) continue;
+                if (f(11) !== size || f(24) !== mono ||
+                    (maxWidth && f(1) + f(3) > canvas.clientWidth)) return false;
+                ++labels;
+            }
+            return labels > 2;
+        }"""
+        a.page.wait_for_function(matches, arg=[10, 0, 0])
+        before = domains(a)
+        larger.check()
+        a.page.wait_for_function(matches, arg=[14, 1, 0])
+        assert domains(a) == before
+        a.page.set_viewport_size({'width': 390, 'height': 900})
+        try:
+            a.page.wait_for_function(matches, arg=[14, 1, 380])
+            assert domains(a) == before
+        finally:
+            a.page.set_viewport_size({'width': 1280, 'height': 900})
+        larger.uncheck()
+        a.page.wait_for_function(matches, arg=[10, 0, 0])
+    a.case('Plot', 'axis labels use scoped typography through resize', scoped_axis_typography)
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

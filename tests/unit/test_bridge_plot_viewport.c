@@ -1239,6 +1239,58 @@ static void test_full_tooltip_budget(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_scoped_axis_typography(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    const cui_bridge_node plot = create_plot(app, root);
+    const cui_bridge_plot_viewport_v1 config = configuration();
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_axis_tick_v1 ticks[] = {{25, "North"}, {50, "Center"}};
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, CUI_BRIDGE_PLOT_X_AXIS_V1, ticks, 2) ==
+           CUI_BRIDGE_OK);
+    const cui_color scoped_color = {35, 75, 125, 255}, explicit_color = {40, 60, 90, 255};
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+        .family = 7,
+        .font_size = 22,
+        .line_height = 28,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .color_rgba = 0x234b7dff};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    cui_bridge_plot_axes_v1 axes = {.struct_size = sizeof axes,
+                                    .schema_version = 1,
+                                    .x_flags = CUI_BRIDGE_PLOT_AXIS_LABELS_V1,
+                                    .x_gutter = 38};
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    const float widths[] = {360, 140, 360, 360};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        assert(cui_bridge_set_visual_size(app, plot, widths[i], 150) == CUI_BRIDGE_OK);
+        if (i == 2) {
+            axes.label_size = 13;
+            axes.custom_colors = true;
+            axes.label = explicit_color;
+            assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+        }
+        if (i == 3)
+            assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+        step(app);
+        const cui_bridge_rect outer = bounds(app, plot), area = data_bounds(app, plot);
+        assert(outer.width == widths[i] && area.width == outer.width && area.height == 112);
+        const cui_color color = i < 2 ? scoped_color : explicit_color;
+        assert(check_axis_label("North", color, outer, area, true, false) == 1);
+        assert(check_axis_label("Center", color, outer, area, true, false) == (i != 1));
+        const cui_draw_command *label = plot_tooltip_text("North");
+        assert(label && label->font_size == (i < 2 ? 22 : 13));
+        assert(label->text_style.family == (i < 3 ? 7u : 0u));
+        assert(label->text_style.weight == (i < 3 ? CUI_TEXT_WEIGHT_BOLD : CUI_TEXT_WEIGHT_NORMAL));
+    }
+    cui_bridge_destroy(app);
+}
+
 static void test_authored_axis_ticks(void) {
     cui_bridge_node root;
     cui_bridge_app *app = create(&root, 0);
@@ -2465,6 +2517,7 @@ int main(void) {
     test_pick_order_and_ownership();
     test_pick_geometry_and_capacity();
     test_numeric_axes_share_the_viewport();
+    test_scoped_axis_typography();
     test_point_navigation();
     test_point_navigation_queue_capacity();
     test_authored_axis_ticks();

@@ -406,6 +406,11 @@ Headless C checks named sizes, nested groups, centered controls and
 activation during a typography change. The WASM preview verifies serif
 command labels and functional Find inside the taller bar.
 [Toolbar typography](docs/TOOLBAR.md#share-typography-with-an-editing-toolbar)
+Styled and retained Plot axes use box typography for tick labels. Explicit
+sizes and colors still take precedence. Headless C verifies measured
+alignment, retained collision handling and stable data bounds across resize.
+The WASM Plot offers larger monospace labels for its interactive shapes.
+[Plot axis typography](docs/PLOT.md#set-typography-for-axis-labels)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

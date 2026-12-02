@@ -797,6 +797,9 @@ Both preserve the scalar value and its existing Change path. See
 The shared retained design size setter scales SliderModel track and thumbs as
 well. INHERIT restores the custom `rem` in its versioned config. See
 `docs/BRIDGE_SLIDER_MODEL.md#values-authoring-and-lifetime`.
+A horizontal SliderModel configured with `CUI_BRIDGE_SLIDER_PARENT` shares
+the remaining width in a definite retained Row. Zero allocation omits it and
+expires drag receipts. See `docs/BRIDGE_SLIDER_MODEL.md#share-width-with-another-pane`.
 Choose from nine named C weights, including Thin, Extra Light, Light, Extra
 Bold and Black. Use `cui_text_weight_number` for numeric ordering. Register
 the corresponding native face for each family, weight and style you use.

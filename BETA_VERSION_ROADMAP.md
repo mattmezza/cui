@@ -624,7 +624,9 @@ Rows also reserve the default and explicit widths of ordinary Slider, the
 fixed horizontal SliderModel length, and the vertical SliderModel's width.
 Headless C covers direct and nested layouts and one keyboard Change during
 resize while a neighboring document wraps at its current width.
-[Slider layout](docs/BRIDGE_SLIDER_MODEL.md#values-authoring-and-lifetime)
+A horizontal parent-fill SliderModel can also share the remaining width with
+a growing document. Headless C checks same-frame wrapping and expiry of a
+drag receipt when the slider collapses. [Slider layout](docs/BRIDGE_SLIDER_MODEL.md#share-width-with-another-pane)
 Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
 participate in definite Rows. Headless C checks the width used to wrap the
 document on the first frame and during resize, including Table grid overflow

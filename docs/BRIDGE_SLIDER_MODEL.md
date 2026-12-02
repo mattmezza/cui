@@ -36,11 +36,6 @@ receipt authority. Configure retains the reducer so an active gesture can CANCEL
 against its captured old kind/domain. Never automatically accept CANCEL values
 under a changed domain.
 
-In a [definite retained Row](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane),
-a fixed horizontal SliderModel reserves its configured length. A vertical
-SliderModel reserves its cross-axis width at the current size. Growing siblings
-use the remaining width in the same frame.
-
 Set a shared size with the same retained C setter used by other controls.
 
 ```c
@@ -62,6 +57,30 @@ The copied queue is separate from all legacy polling. Capacity is1..4096, defaul
 free records; CAPACITY leaves that node's reducer, input and callbacks untouched.
 Drain backlog before retrying. Already emitted records/application effects are
 not rolled back when another node or a later Core operation fails.
+
+## Share width with another pane
+
+In a [definite retained Row](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane),
+a fixed horizontal SliderModel reserves its configured length. A vertical
+SliderModel reserves its cross-axis width at the current size. A horizontal
+SliderModel with `CUI_BRIDGE_SLIDER_PARENT` shares the remaining width equally
+with growing siblings. For example, put a range slider and a TextView in the
+same Row, then configure them to grow together.
+
+```c
+/* app, slider, and notes are live. config and value are the current owner copies. */
+config.orientation = CUI_BRIDGE_SLIDER_HORIZONTAL;
+config.layout = CUI_BRIDGE_SLIDER_PARENT;
+cui_bridge_slider_model_configure_v1(app, slider, sizeof config, &config,
+                                     sizeof value, &value);
+cui_bridge_set_visual_size(app, notes, -1, 160);
+```
+
+The TextView wraps and the slider track resizes on the same frame. A zero
+allocation omits the slider and expires its receipts. With requests enabled,
+an interrupted drag emits `CUI_BRIDGE_SLIDER_CANCEL` with
+`CUI_BRIDGE_SLIDER_REASON_OMITTED` on the next visible submission. The owner
+value stays intact.
 
 ## Poll, decide and accept
 

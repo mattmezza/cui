@@ -984,6 +984,104 @@ static void reading_reflows_beside_sliders(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_shares_width_with_slider_model(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 780.5f,
+                                        .height = 380};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Audio review");
+    const cui_bridge_node notes = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Review notes");
+    const cui_bridge_slider_queue_options_v1 queue = {sizeof queue, 1, 64, 0};
+    assert(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
+    const cui_bridge_slider_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = CUI_BRIDGE_SLIDER_MODEL_V1,
+        .flags = CUI_BRIDGE_SLIDER_REQUESTS | CUI_BRIDGE_SLIDER_REDUCED_MOTION,
+        .source_generation = 1,
+        .domain = {0, 100, 5, CUI_BRIDGE_SLIDER_LINEAR, 0},
+        .layout = CUI_BRIDGE_SLIDER_PARENT,
+        .rem = 16,
+    };
+    const cui_bridge_slider_value_v1 selected = {CUI_BRIDGE_SLIDER_RANGE, 0, 20, 70};
+    cui_bridge_node range;
+    assert(cui_bridge_slider_model_create_v1(app, row, "Review interval", sizeof config, &config,
+                                             sizeof selected, &selected, &range) == CUI_BRIDGE_OK);
+    const cui_bridge_node status_label = add(app, row, CUI_BRIDGE_LABEL, "Status");
+    const cui_bridge_label_layout_v1 label_layout = {
+        .struct_size = sizeof label_layout,
+        .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+        .width = 120,
+    };
+    assert(cui_bridge_label_configure_layout_v1(app, status_label, &label_layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, status_label, "Ready for review") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 11) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, notes, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, notes,
+                               "Compare the opening and closing mixes before cutting the preview. "
+                               "Note any changes in volume and confirm the interval for export.") ==
+           CUI_BRIDGE_OK);
+    const cui_text_view_state *state = &bridge_node(app, notes)->text_view->state;
+    step_width(app, options.width);
+    assert(fabsf(bounds(app, range).width - 303.25f) < .02f);
+    assert(fabsf(bounds(app, notes).width - 303.25f) < .02f);
+    const float initial_height = state->height;
+
+    step_width(app, 474.5f);
+    const cui_bridge_rect track = bounds(app, range);
+    const cui_bridge_rect text = bounds(app, notes);
+    assert(fabsf(track.width - 150.25f) < .02f && fabsf(text.width - track.width) < .02f);
+    assert(fabsf(track.x - (text.x + text.width + 11)) < .02f);
+    assert(fabsf(bounds(app, status_label).x - (track.x + track.width + 11)) < .02f);
+    const cui_scroll_options scroll = cui_scroll_resolve(
+        &app->theme, (cui_scroll_options){.width = text.width, .height = 160, .vertical = true});
+    assert(fabsf(state->width - cui_scroll_layout(scroll).viewport.width) < .02f);
+    assert(state->height > initial_height);
+    cui_bridge_slider_request_v1 request;
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_EMPTY);
+
+    cui_bridge_rect thumb;
+    assert(cui_bridge_slider_model_part_bounds_v1(app, range, CUI_BRIDGE_SLIDER_END_THUMB,
+                                                  &thumb) == CUI_BRIDGE_OK);
+    const float x = thumb.x + thumb.width / 2, y = thumb.y + thumb.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 474.5f);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK);
+    assert(request.phase == CUI_BRIDGE_SLIDER_BEGIN && request.receipt.node.slot == range.slot);
+    const cui_bridge_slider_receipt_v1 receipt = request.receipt;
+    const cui_id end =
+        cui_base_slider_model_part_id_v1(bridge_node(app, range)->id, CUI_SLIDER_MODEL_END_THUMB);
+    assert(cui_focused(app->ui) == end);
+    while (cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK)
+        assert(request.phase == CUI_BRIDGE_SLIDER_UPDATE);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 174);
+    assert(cui_bridge_slider_model_part_bounds_v1(app, range, CUI_BRIDGE_SLIDER_END_THUMB,
+                                                  &thumb) == CUI_BRIDGE_EMPTY);
+    assert(cui_focused(app->ui) != end);
+    assert(cui_bridge_accept_slider_request_v1(app, sizeof receipt, &receipt, sizeof selected,
+                                               &selected) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_EMPTY);
+
+    step_width(app, options.width);
+    assert(fabsf(bounds(app, range).width - 303.25f) < .02f);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK);
+    assert(request.phase == CUI_BRIDGE_SLIDER_CANCEL &&
+           request.reason == CUI_BRIDGE_SLIDER_REASON_OMITTED &&
+           request.receipt.node.slot == range.slot);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_EMPTY);
+    cui_bridge_slider_value_v1 current;
+    assert(cui_bridge_slider_model_get_value_v1(app, range, sizeof current, &current) ==
+           CUI_BRIDGE_OK);
+    assert(current.start == selected.start && current.end == selected.end);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_view(cui_bridge_kind kind, bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2250,6 +2348,7 @@ int main(void) {
     reading_reflows_beside_form_controls(true);
     reading_reflows_beside_sliders(false);
     reading_reflows_beside_sliders(true);
+    reading_shares_width_with_slider_model();
     reading_reflows_beside_view(CUI_BRIDGE_CHART, false);
     reading_reflows_beside_view(CUI_BRIDGE_CHART, true);
     reading_reflows_beside_view(CUI_BRIDGE_TABLE, true);

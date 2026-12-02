@@ -673,6 +673,13 @@ static float bridge_slider_rem(const cui_bridge_app *app, const cui_bridge_node_
     return owned->config.rem;
 }
 
+static bool bridge_slider_fills_row(const cui_bridge_app *app, const cui_bridge_node_record *node) {
+    const bridge_slider_owned *owned = app->slider ? app->slider->nodes[node - app->nodes] : NULL;
+    return owned && !owned->notification &&
+           owned->config.orientation == CUI_BRIDGE_SLIDER_HORIZONTAL &&
+           owned->config.layout == CUI_BRIDGE_SLIDER_PARENT;
+}
+
 static bool bridge_slider_preferred_width(const cui_bridge_app *app,
                                           const cui_bridge_node_record *node, float *width) {
     const bridge_slider_owned *owned = app->slider ? app->slider->nodes[node - app->nodes] : NULL;

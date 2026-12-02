@@ -9,6 +9,9 @@
   Row sizing, including changes to label typography and indicator dimensions.
 - Retained Rows reserve ordinary Slider widths and fixed SliderModel geometry
   before growing siblings wrap, including when the controls are nested.
+- Horizontal parent-fill SliderModel shares width with growing siblings in
+  definite retained Rows. Zero-width allocation follows the ordinary gesture
+  omission and receipt expiry rules.
 - Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths now
   contribute to same-frame Row layout, including Table grid overflow and
   transitions from placeholder text to loaded data.

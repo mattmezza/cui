@@ -14206,7 +14206,8 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot);
 static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assigned_width);
 static bool bridge_measure_pane_width(cui_bridge_app *, const cui_bridge_node_record *,
                                       cui_text_defaults_v2, float *);
-static float bridge_row_requested_width(const cui_bridge_node_record *child);
+static float bridge_row_requested_width(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *child);
 typedef struct {
     cui_bridge_app *app;
     uint32_t slot;
@@ -20556,7 +20557,7 @@ static void bridge_render_command_content(cui_context *ui, float width, void *us
     /* Keep a fitting slot's natural width, including centered Empty content. */
     if (width >= 0) {
         for (uint32_t child = slot->first_child; child; child = app->nodes[child].next_sibling) {
-            if (bridge_row_requested_width(&app->nodes[child]) == -1) {
+            if (bridge_row_requested_width(app, &app->nodes[child]) == -1) {
                 assigned_width = width;
                 break;
             }
@@ -23882,7 +23883,8 @@ static bool bridge_row_edit_kind(cui_bridge_kind kind) {
            kind == CUI_BRIDGE_INPUT_GROUP;
 }
 
-static float bridge_row_requested_width(const cui_bridge_node_record *child) {
+static float bridge_row_requested_width(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *child) {
     if (child->kind == CUI_BRIDGE_LABEL)
         return child->label_layout ? child->label_layout->width : 0;
     if (child->kind == CUI_BRIDGE_COMMAND)
@@ -23891,6 +23893,8 @@ static float bridge_row_requested_width(const cui_bridge_node_record *child) {
         return bridge_progress_requested_width(child);
     if (child->kind == CUI_BRIDGE_SLIDER && child->visual_width == 0)
         return CUI_SCALAR_SLIDER_DEFAULT_WIDTH;
+    if (child->kind == CUI_BRIDGE_SLIDER_MODEL && bridge_slider_fills_row(app, child))
+        return -1;
     if (child->kind == CUI_BRIDGE_COMBOBOX && child->visual_width == 0)
         return BRIDGE_EDIT_DEFAULT_WIDTH;
     float width = child->visual_width;
@@ -23910,7 +23914,7 @@ static bool bridge_measure_popup_trigger(const cui_bridge_app *app,
         bridge_description_popup(node))
         return false;
     if (node->kind == CUI_BRIDGE_COMBOBOX) {
-        *width = bridge_row_requested_width(node);
+        *width = bridge_row_requested_width(app, node);
         return *width > 0;
     }
     const cui_design_size size = (cui_design_size)node->size;
@@ -24037,7 +24041,7 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         return true;
     }
     if (bridge_row_edit_kind(node->kind)) {
-        const float requested = bridge_row_requested_width(node);
+        const float requested = bridge_row_requested_width(app, node);
         if (requested < 0)
             return false;
         *width = requested;
@@ -24058,7 +24062,7 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     }
     if (node->kind == CUI_BRIDGE_SLIDER && node->visual_width >= 0 &&
         app->notification_slot_width <= 0) {
-        *width = bridge_row_requested_width(node);
+        *width = bridge_row_requested_width(app, node);
         return true;
     }
     if (node->kind == CUI_BRIDGE_SLIDER_MODEL)
@@ -24116,11 +24120,12 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     uint32_t growers = 0, children = 0;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
-        if (bridge_row_requested_width(pane) == -1) {
+        if (bridge_row_requested_width(app, pane) == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
                 pane->kind != CUI_BRIDGE_SETTINGS &&
                 !bridge_uses_definite_column_width(pane->kind) && pane->kind != CUI_BRIDGE_LABEL &&
-                pane->kind != CUI_BRIDGE_COMMAND && !bridge_row_edit_kind(pane->kind))
+                pane->kind != CUI_BRIDGE_COMMAND && pane->kind != CUI_BRIDGE_SLIDER_MODEL &&
+                !bridge_row_edit_kind(pane->kind))
                 return false;
             growers++;
         }
@@ -24134,13 +24139,14 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     bool has_content_sized_sibling = false;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
-        if (bridge_row_requested_width(pane) == -1)
+        const float requested = bridge_row_requested_width(app, pane);
+        if (requested == -1)
             continue;
         float taken;
         if (!bridge_measure_pane_width(app, pane, type, &taken))
             return false;
         remaining -= taken;
-        has_content_sized_sibling |= bridge_row_requested_width(pane) == 0;
+        has_content_sized_sibling |= requested == 0;
     }
     /* Leave Clay free to shrink content-sized children when even their
      * preferred widths do not fit. */
@@ -24236,7 +24242,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         if (allocated) {
             if (widths[pane] > 0)
                 bridge_render_layout(app, child, widths[pane]);
-        } else if (!shared || bridge_row_requested_width(item) != -1) {
+        } else if (!shared || bridge_row_requested_width(app, item) != -1) {
             bridge_render_node(app, child);
         } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind)) {
             if (bridge_layout_kind(item->kind)) {

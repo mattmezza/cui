@@ -1,13 +1,13 @@
 # CUI website redesign validation
 
-This work changes the static website presentation and sharing metadata. It does
-not change public C APIs, the 78-entry component manifest or component behavior.
+The redesign updates the homepage, documentation and gallery shell, and sharing
+metadata for all 78 component families.
 
 ## Checks
 
 - `python scripts/build_web.py --output build/web --zig <cached Zig 0.16.0>`:
   passes, compiling actual C/WASM with `-Wall -Wextra -Wpedantic -Werror`.
-  Produces 802 shareable pages with the existing Pages base path and downloads.
+  Produces 803 shareable pages with the existing Pages base path and downloads.
   The system Zig is 0.17.0; the build correctly rejects it, so the pinned cached
   0.16.0 toolchain was used.
 - `python tests/test_sharing.py`: 6 tests pass, covering the complete route and
@@ -20,8 +20,9 @@ not change public C APIs, the 78-entry component manifest or component behavior.
   visits and reloads, installed fonts and artwork, both copy buttons, the visible
   search control and `/` shortcut, system/explicit theme changes and persistence,
   page/header bounds at 1440, 960, 700, 390 and 320 px, icon bounds and reduced motion.
-- `python tests/test_agent_skill.py`: 20 tests pass. No generated skill resources
-  or public source contracts changed.
+- `python tests/test_agent_skill.py`: 20 tests pass. The integrated branch includes
+  a regenerated resource index and a starter guide that leads with the current
+  native source bundle.
 - `node --check web/gallery.js`, Python compilation checks and `git diff --check`:
   pass.
 
@@ -29,10 +30,8 @@ Preview screenshots are local build artifacts: `build/redesign-review/` contains
 `home-1440.png`, `home-390.png`, `home-dark.png`, `docs-desktop.png` and
 `gallery-desktop.png`.
 
-The integrator explicitly approved website-specific verification in this isolated
-worktree instead of duplicating the native build. Native CTest and GPU hardware
-acceptance are not claimed here. No native windows were opened; this work does
-not establish complete behavior, binding or platform parity.
+The browser ran headless. These checks cover website presentation, discoverability
+and gallery routing. Full component, binding and platform acceptance remain separate.
 
 ## Media and positioning
 
@@ -43,6 +42,3 @@ The hero's workspace exhibit and the separate screenshot in the share card are
 real CUI renders. Decorative component cards are HTML/CSS illustrations, not
 claims of additional implemented behavior. No compiler-speed comparison,
 customer quote or adoption metric was introduced.
-
-The versioned-release link in `docs/NATIVE_APP_STARTER.md` is outside this branch;
-the integrator is updating that source and its generated skill references.

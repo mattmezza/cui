@@ -241,8 +241,12 @@ def check_toggle_gradients(a, compile_usage):
     page.wait_for_function('document.querySelector("#accessible button[aria-label=Italic]")'
                            '.getAttribute("aria-pressed")==="true"')
     assert pressed('Bold').get_attribute('aria-pressed') == 'false'
-    changed = page.evaluate(probe)
-    assert len(changed) == 1 and changed[0]['x'] > initial[0]['x']
+    # Controlled groups publish final semantics during the activation frame.
+    # A sibling painted earlier in that frame drops its fill on the queued redraw.
+    page.wait_for_function(f'''initialX=>{{
+        const changed=({probe})();
+        return changed.length===1 && changed[0].x>initialX;
+    }}''', arg=initial[0]['x'])
 
     a.configure('toggle-selection', 1)
     page.keyboard.press('Tab')

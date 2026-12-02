@@ -3849,13 +3849,15 @@ static size_t cui_core_paragraph_line_count(cui_str text) {
     return count;
 }
 
-/* Iterate only after counting and validating every UTF-8 scalar. */
-static cui_core_paragraph_line cui_core_next_paragraph_line(cui_core_paragraph_iterator *it) {
+/* Iterate after counting lines, propagating scalar decoding failures. */
+static bool cui_core_next_paragraph_line(cui_core_paragraph_iterator *it,
+                                         cui_core_paragraph_line *line) {
     if (it->new_paragraph) {
         it->paragraph_start = it->paragraph_end = it->next_line = it->next_paragraph;
         while (it->next_paragraph < it->text.length) {
             uint32_t cp;
-            (void)cui_core_text_scalar(it->text, &it->next_paragraph, &cp);
+            if (!cui_core_text_scalar(it->text, &it->next_paragraph, &cp))
+                return false;
             if (cui_core_hard_separator(cp)) {
                 if (cp == 13 && it->next_paragraph < it->text.length &&
                     it->text.data[it->next_paragraph] == '\n')
@@ -3866,21 +3868,22 @@ static cui_core_paragraph_line cui_core_next_paragraph_line(cui_core_paragraph_i
         }
         it->new_paragraph = false;
     }
-    cui_core_paragraph_line line = {.paragraph_start = it->paragraph_start,
-                                    .paragraph_end = it->paragraph_end,
-                                    .line_start = it->next_line,
-                                    .line_end = it->paragraph_end};
+    *line = (cui_core_paragraph_line){.paragraph_start = it->paragraph_start,
+                                      .paragraph_end = it->paragraph_end,
+                                      .line_start = it->next_line,
+                                      .line_end = it->paragraph_end};
     while (it->next_line < it->paragraph_end) {
         const size_t start = it->next_line;
         uint32_t cp;
-        (void)cui_core_text_scalar(it->text, &it->next_line, &cp);
+        if (!cui_core_text_scalar(it->text, &it->next_line, &cp))
+            return false;
         if (cp == 0x2028) {
-            line.line_end = start;
-            return line;
+            line->line_end = start;
+            return true;
         }
     }
     it->new_paragraph = true;
-    return line;
+    return true;
 }
 
 static cui_text_line_source cui_core_paragraph_source(cui_str text, cui_core_paragraph_line line) {
@@ -3903,7 +3906,9 @@ bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float siz
     float preferred = 0;
     cui_core_paragraph_iterator iterator = {.text = text, .new_paragraph = true};
     for (size_t i = 0; i < count; ++i) {
-        const cui_core_paragraph_line line = cui_core_next_paragraph_line(&iterator);
+        cui_core_paragraph_line line;
+        if (!cui_core_next_paragraph_line(&iterator, &line))
+            return false;
         if (line.line_start == line.line_end)
             continue;
         float line_width = 0;
@@ -3977,8 +3982,13 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
         return false;
     }
     cui_core_paragraph_iterator iterator = {.text = text, .new_paragraph = true};
-    for (size_t i = 0; i < line_count; ++i)
-        lines[i] = cui_core_next_paragraph_line(&iterator);
+    for (size_t i = 0; i < line_count; ++i) {
+        if (!cui_core_next_paragraph_line(&iterator, &lines[i])) {
+            free(lines);
+            free(selected);
+            return false;
+        }
+    }
     /* Conservative reservation validates bounded frame storage before any layout
      * submission. Each paragraph is shared across its U+2028 visual lines. */
     size_t required = 0;

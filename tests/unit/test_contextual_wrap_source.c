@@ -145,6 +145,10 @@ static void failures(void) {
     assert(cui_begin_frame(ui, 200, 100, 0));
     assert(!cui_text_paragraph_colored(ui, cui_string("\xf0\x80\x80\x80"), 16, (cui_color){0}, 20,
                                        (cui_text_style){0}, true, NULL, 0));
+    const cui_str truncated = cui_string("first\r\nnext\xe2\x80\xa8"
+                                         "last\xc2");
+    assert(!cui_text_paragraph_colored(ui, truncated, 16, (cui_color){0}, 20, (cui_text_style){0},
+                                       true, NULL, 0));
     cui_text_color_span broken = {1, 2, {0}};
     assert(!cui_text_paragraph_colored(ui, cui_string("é"), 16, (cui_color){0}, 20,
                                        (cui_text_style){0}, true, &broken, 1));

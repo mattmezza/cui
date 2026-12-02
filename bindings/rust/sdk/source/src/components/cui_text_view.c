@@ -83,22 +83,6 @@ static cui_str cui_text_view_slice(cui_str s, cui_text_view_range r) {
     return r.begin <= r.end && r.end <= s.length ? (cui_str){s.data + r.begin, r.end - r.begin}
                                                  : (cui_str){0};
 }
-static size_t cui_text_view_previous(cui_str text, size_t at) {
-    if (at) {
-        --at;
-        while (at && ((unsigned char)text.data[at] & 0xc0) == 0x80)
-            --at;
-    }
-    return at;
-}
-static size_t cui_text_view_next(cui_str text, size_t at) {
-    if (at < text.length) {
-        ++at;
-        while (at < text.length && ((unsigned char)text.data[at] & 0xc0) == 0x80)
-            ++at;
-    }
-    return at;
-}
 static float cui_text_view_table_offset(const cui_text_view_state *s, float y,
                                         cui_text_view_table_mode mode) {
     if (mode != CUI_TEXT_VIEW_TABLE_WRAP)
@@ -146,9 +130,7 @@ static bool cui_text_view_selection_target(const cui_text_view_state *s, cui_id 
 }
 static bool cui_text_view_multi_click(cui_text_view_state *s, cui_text_view_table_mode mode,
                                       const cui_event *event) {
-    size_t at = cui_text_view_pointer_hit(s, event->x - s->viewport.x,
-                                          event->y - s->viewport.y + s->scroll.y, mode);
-    if (at == SIZE_MAX || event->click_count < 2)
+    if (event->click_count < 2)
         return false;
     size_t hit = SIZE_MAX;
     float x = event->x - s->viewport.x, y = event->y - s->viewport.y + s->scroll.y;
@@ -195,7 +177,7 @@ static bool cui_text_view_multi_click(cui_text_view_state *s, cui_text_view_tabl
     } else {
         if (event->click_count == 3)
             range = block->text;
-        else if (!cui_text_view_selection_range_at(s, at, event->click_count, &range))
+        else if (!cui_text_view_selection_range_at(s, g->text.begin, event->click_count, &range))
             return false;
         (void)cui_text_view_select(s, range.begin, range.end);
         s->selection_override = event->click_count <= 3;
@@ -465,10 +447,11 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
             } else if (!(e->modifiers & (CUI_MOD_CTRL | CUI_MOD_META | CUI_MOD_ALT)) &&
                        (e->key == CUI_KEY_LEFT || e->key == CUI_KEY_RIGHT ||
                         e->key == CUI_KEY_HOME || e->key == CUI_KEY_END)) {
-                size_t at = e->key == CUI_KEY_HOME   ? 0
-                            : e->key == CUI_KEY_END  ? text.length
-                            : e->key == CUI_KEY_LEFT ? cui_text_view_previous(text, s->cursor)
-                                                     : cui_text_view_next(text, s->cursor);
+                size_t at =
+                    e->key == CUI_KEY_HOME  ? 0
+                    : e->key == CUI_KEY_END ? text.length
+                                            : cui_text_view_step_grapheme(text, s->cursor,
+                                                                          e->key == CUI_KEY_LEFT);
                 (void)cui_text_view_select(s, e->modifiers & CUI_MOD_SHIFT ? s->anchor : at, at);
                 handled = true;
             } else if (e->key == CUI_KEY_ESCAPE && cui_event_target(ui, i) == id &&

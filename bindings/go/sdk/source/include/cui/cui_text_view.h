@@ -154,8 +154,8 @@ cui_text_view_error cui_text_view_decode_resource(const cui_text_view_state *,
                                                   cui_text_view_range source, char *output,
                                                   size_t capacity, size_t *length);
 bool cui_text_view_select(cui_text_view_state *, size_t anchor, size_t cursor);
-/* Frozen multi-click granularity: 2 selects a bounded word, >=3 a logical line.
- * Offsets clip left to UTF-8 boundaries, and image-separated text runs are isolated.
+/* Two clicks select a bounded word or one grapheme. Three or more select a logical line.
+ * Ranges use rendered UTF-8 byte offsets. Image-separated text runs are isolated.
  * Counts below 2, image offsets and empty ranges return false without writing out. */
 bool cui_text_view_selection_range_at(const cui_text_view_state *, size_t offset,
                                       unsigned click_count, cui_text_view_range *out);
@@ -242,6 +242,8 @@ typedef struct {
 } cui_text_view_layout_options;
 cui_text_view_error cui_text_view_layout(cui_text_view_state *, cui_text_view_layout_options,
                                          cui_text_view_measure_fn, void *);
+/* Return the nearest grapheme edge as a rendered UTF-8 byte offset. Inline
+ * objects use their slot edges. Coordinates are relative to the document. */
 size_t cui_text_view_hit(const cui_text_view_state *, float x, float y);
 typedef struct {
     cui_color foreground, muted, link, selection, code_background, border, mark, table_background;

@@ -96,6 +96,13 @@ source range conversion excludes syntax. HTML source mapping/highlights return
 unsupported, matching the frozen source restriction. Selection endpoints must be
 UTF-8 boundaries. `cui_text_view_select` reports whether selection changed.
 
+Wrapping and pointer hit testing keep Unicode 17 extended grapheme clusters
+intact within a formatting span. Combining accents, flags and joined emoji fit
+on one row, even when one cluster is wider than the pane. A double-click selects
+the word under the pointer or the whole grapheme for a standalone symbol.
+Left and Right step by grapheme, including with Shift. Explicit range APIs
+continue to use rendered UTF-8 byte offsets.
+
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard
 interface. When width, typography or table wrapping changes in the same frame
@@ -142,7 +149,8 @@ face remains the renderer fallback. No Content rich-text parser existed to reuse
 Remaining frozen-source gaps are tracked explicitly: complete CommonMark/HTML5
 and complete nested-list/quote structure, MDX/plugins/YAML front matter, image
 error UI, complete shared-window selection identity, touch selection menus
-and handles, grapheme/BiDi shaping, inherited parent foreground palettes, fully configurable table/action refinements,
+and handles, font-shaped ligature geometry and bidirectional selection, inherited
+parent foreground palettes, fully configurable table/action refinements,
 automatic enclosing-list reveal, background
 syntax styles, cached/asynchronous parsing and layout. Default wrap tables use
 capped text-length column proportions (5 to 150 characters) and 64px minimum

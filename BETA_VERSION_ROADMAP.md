@@ -464,7 +464,10 @@ oversubscribed rows use the existing measurement fallback.
 TextView resolves pointer selection using the previously painted document when
 width, typography or a table's horizontal viewport changes. Selection and
 background highlights preserve the painted text runs and their kerning.
-Headless C checks word selection and its highlight on the first reflowed frame.
+Wrapping and hit testing keep visible graphemes intact within a formatting
+span. Headless C covers combining marks, flags, joined emoji and round-trip
+double-click and Shift+Arrow selection.
+Headless C also checks word selection and its highlight on the first reflowed frame.
 A standalone drag keeps its starting glyph across pane movement and reflow when
 the starting row moves outside a vertical scroll viewport. Shared selection
 across reflow and shaped document letter spacing remain open.

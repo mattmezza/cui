@@ -68,6 +68,45 @@ static void test_multi_click_ranges(void) {
     assert(!cui_text_view_selection_range_at(&f.state, 4, 2, &r));
     assert(cui_text_view_selection_range_at(&f.state, 6, 2, &r) && r.begin == 5 && r.end == 10);
 }
+static void test_grapheme_wrap_and_hit(void) {
+    static fixture f;
+    const cui_text_view_layout_options o = {.width = 10, .font_size = 10, .line_height = 14};
+    const char *clusters[] = {"e\xcc\x81", "\xf0\x9f\x87\xaa\xf0\x9f\x87\xba",
+                              "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb"};
+    for (size_t i = 0; i < sizeof clusters / sizeof *clusters; ++i) {
+        setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+        const size_t bytes = strlen(clusters[i]);
+        char input[32];
+        memcpy(input, "**", 2);
+        memcpy(input + 2, clusters[i], bytes);
+        memcpy(input + 2 + bytes, "x**", sizeof "x**");
+        assert(cui_text_view_set_text(&f.state, text(input)) == CUI_TEXT_VIEW_OK);
+        assert(cui_text_view_layout(&f.state, o, measure, NULL) == CUI_TEXT_VIEW_OK);
+        assert(f.state.glyph_count == 2);
+        const cui_text_view_glyph *cluster = &f.glyphs[0], *tail = &f.glyphs[1];
+        assert(cluster->text.begin == 0 && cluster->text.end == bytes);
+        assert(tail->text.begin == bytes && tail->bounds.y == o.line_height);
+        const float w = cluster->bounds.w;
+        assert(cui_text_view_hit(&f.state, w * .2f, 2) == 0);
+        assert(cui_text_view_hit(&f.state, w * .8f, 2) == bytes);
+
+        cui_text_view_range selected;
+        assert(cui_text_view_selection_range_at(&f.state, bytes - 1, 2, &selected));
+        /* Accented letters stay in their word. Emoji are selected individually. */
+        assert(selected.begin == 0 && selected.end == bytes + (i == 0));
+    }
+
+    setup(&f, CUI_TEXT_VIEW_PLAIN);
+    assert(cui_text_view_set_text(&f.state, text("a\r\nb\rc")) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_layout(&f.state, o, measure, NULL) == CUI_TEXT_VIEW_OK);
+    assert(f.state.glyph_count == 3);
+    assert(f.glyphs[1].text.begin == 3 && f.glyphs[1].bounds.y == o.line_height);
+    assert(f.glyphs[2].text.begin == 5 && f.glyphs[2].bounds.y == 2 * o.line_height);
+    cui_text_view_range selection;
+    assert(cui_text_view_selection_range_at(&f.state, 3, 3, &selection));
+    assert(selection.begin == 3 && selection.end == 4);
+}
+
 static void test_inline_image_objects(void) {
     fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -3412,9 +3451,9 @@ static void test_horizontal_table_gesture(void) {
     cui_destroy(ui);
 }
 static void multi_click_glyph(cui_context *ui, fixture *f, cui_text_view_options o, size_t glyph,
-                              unsigned count) {
+                              unsigned count, float fraction) {
     cui_rect r = f->glyphs[glyph].bounds;
-    float x = f->state.viewport.x + r.x + r.w * .2f;
+    float x = f->state.viewport.x + r.x + r.w * fraction;
     float y = f->state.viewport.y + r.y + r.h * .5f;
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
                                            .pointer_button = CUI_POINTER_PRIMARY,
@@ -3442,7 +3481,7 @@ static void test_styled_multi_click(void) {
     cui_text_view_options o = cui_text_view_default();
     o.width = 300;
     frame(ui, &f, o);
-    multi_click_glyph(ui, &f, o, 1, 2);
+    multi_click_glyph(ui, &f, o, 1, 2, .2f);
     char copy[128];
     size_t length;
     assert(cui_text_view_copy_selection(&f.state, CUI_TEXT_VIEW_COPY_PLAIN, copy, sizeof copy,
@@ -3451,18 +3490,18 @@ static void test_styled_multi_click(void) {
     assert(cui_text_view_copy_selection(&f.state, CUI_TEXT_VIEW_COPY_SOURCE, copy, sizeof copy,
                                         &length) == CUI_TEXT_VIEW_OK);
     assert(!strcmp(copy, "**bold**"));
-    multi_click_glyph(ui, &f, o, 1, 3);
+    multi_click_glyph(ui, &f, o, 1, 3, .2f);
     assert(cui_text_view_copy_selection(&f.state, CUI_TEXT_VIEW_COPY_PLAIN, copy, sizeof copy,
                                         &length) == CUI_TEXT_VIEW_OK);
     assert(!strcmp(copy, "bold tail"));
     assert(cui_text_view_set_text(&f.state, text("left![alt](asset)right tail")) ==
            CUI_TEXT_VIEW_OK);
     frame(ui, &f, o);
-    multi_click_glyph(ui, &f, o, 6, 2);
+    multi_click_glyph(ui, &f, o, 6, 2, .2f);
     assert(cui_text_view_copy_selection(&f.state, CUI_TEXT_VIEW_COPY_PLAIN, copy, sizeof copy,
                                         &length) == CUI_TEXT_VIEW_OK);
     assert(!strcmp(copy, "right"));
-    multi_click_glyph(ui, &f, o, 6, 3);
+    multi_click_glyph(ui, &f, o, 6, 3, .2f);
     assert(cui_text_view_copy_selection(&f.state, CUI_TEXT_VIEW_COPY_PLAIN, copy, sizeof copy,
                                         &length) == CUI_TEXT_VIEW_OK);
     assert(!strcmp(copy, "leftright tail"));
@@ -3471,6 +3510,40 @@ static void test_styled_multi_click(void) {
            !f.state.selection_projected);
     cui_destroy(ui);
 }
+static void test_styled_grapheme_selection(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    const char *emoji = "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb";
+    const char *content = "**\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbbx**";
+    assert(cui_text_view_set_text(&f.state, text(content)) == CUI_TEXT_VIEW_OK);
+    cui_context *ui = cui_create((cui_config){0});
+    assert(ui);
+    cui_text_view_options options = cui_text_view_default();
+    options.width = 260;
+    frame(ui, &f, options);
+    const size_t bytes = strlen(emoji);
+    assert(f.glyphs[0].text.end == bytes);
+    multi_click_glyph(ui, &f, options, 0, 2, .8f);
+    assert(cui_focused(ui) == 77);
+    char copy[32];
+    size_t copied;
+    assert(cui_text_view_copy_selection(&f.state, CUI_TEXT_VIEW_COPY_PLAIN, copy, sizeof copy,
+                                        &copied) == CUI_TEXT_VIEW_OK);
+    assert(copied == bytes && !strcmp(copy, emoji));
+
+    assert(cui_text_view_select(&f.state, 0, 0));
+    const cui_event key = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT,
+                           .modifiers = CUI_MOD_SHIFT};
+    assert(cui_queue_event(ui, key));
+    frame(ui, &f, options);
+    assert(f.state.anchor == 0 && f.state.cursor == bytes);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_LEFT,
+                                           .modifiers = CUI_MOD_SHIFT}));
+    frame(ui, &f, options);
+    assert(f.state.anchor == 0 && f.state.cursor == 0);
+    cui_destroy(ui);
+}
+
 static cui_size kerned_view_measure(void *user, cui_str span, float font) {
     cui_size size = measure(user, span, font, 0);
     for (size_t i = 1; i < span.length; ++i)
@@ -3901,6 +3974,7 @@ static void test_scoped_typography_and_definite_width(void) {
 #endif
 int main(void) {
     test_multi_click_ranges();
+    test_grapheme_wrap_and_hit();
     test_document_plain_copy();
     test_shared_disjoint_cells();
     test_shared_selection_model();
@@ -3950,6 +4024,7 @@ int main(void) {
     test_active_drag_during_reflow(true);
     test_pointer_selection_during_table_mode_change();
     test_styled_multi_click();
+    test_styled_grapheme_selection();
     test_document_plain_clipboard();
     test_shared_disjoint_cells_paint();
     test_shared_selection_events();

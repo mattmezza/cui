@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui_text_view_layout_internal.h"
+#include "../core/cui_unicode_grapheme.h"
 #include <math.h>
 #include <string.h>
 static bool cui_text_view_boundary(cui_str t, size_t p) {
@@ -1671,6 +1672,54 @@ static unsigned cui_text_view_character_kind(unsigned c) {
         return 2;
     return 4;
 }
+size_t cui_text_view_step_grapheme(cui_str text, size_t offset, bool backwards) {
+    size_t previous, next;
+    bool boundary;
+    if (!cui_core_grapheme_scan(text, offset, &previous, &next, &boundary, 0, true))
+        return offset;
+    return backwards ? previous : next;
+}
+
+/* Keep the legacy word classes and 128-unit window, counting visible
+ * graphemes so punctuation and emoji never return a partial cluster. */
+static bool cui_text_view_word_range(cui_str segment, size_t offset, cui_text_view_range *out) {
+    size_t a = 0, b = 0;
+    unsigned kind = 0, preceding = 0;
+    for (size_t i = 0; i < segment.length;) {
+        b = cui_core_grapheme_next_valid(segment, i);
+        if (b == SIZE_MAX)
+            return false;
+        const unsigned next_kind =
+            cui_text_view_character_kind(cui_text_view_codepoint(segment, i));
+        if (next_kind != kind) {
+            kind = next_kind;
+            a = i;
+            preceding = 0;
+        }
+        if (offset < b) {
+            if (kind != 1 && kind != 2)
+                a = i;
+            break;
+        }
+        if (preceding == 128)
+            a = cui_core_grapheme_next_valid(segment, a);
+        else
+            ++preceding;
+        i = b;
+    }
+    if (kind == 1 || kind == 2) {
+        for (unsigned count = 0; count < 128 && b < segment.length; ++count) {
+            if (cui_text_view_character_kind(cui_text_view_codepoint(segment, b)) != kind)
+                break;
+            b = cui_core_grapheme_next_valid(segment, b);
+            if (b == SIZE_MAX)
+                return false;
+        }
+    }
+    *out = (cui_text_view_range){a, b};
+    return a < b;
+}
+
 bool cui_text_view_selection_range_at(const cui_text_view_state *s, size_t offset, unsigned clicks,
                                       cui_text_view_range *out) {
     if (!s || clicks < 2)
@@ -1702,29 +1751,16 @@ bool cui_text_view_selection_range_at(const cui_text_view_state *s, size_t offse
         }
     size_t a = offset, b = offset;
     if (clicks == 2) {
-        size_t n = cui_text_view_scalar(text, offset);
-        unsigned kind = cui_text_view_character_kind(cui_text_view_codepoint(text, offset));
-        b += n;
-        if (kind == 1 || kind == 2) {
-            for (unsigned count = 0; count < 128 && a > begin; ++count) {
-                size_t previous = a - 1;
-                while (!cui_text_view_boundary(text, previous))
-                    --previous;
-                if (cui_text_view_character_kind(cui_text_view_codepoint(text, previous)) != kind)
-                    break;
-                a = previous;
-            }
-            for (unsigned count = 0; count < 128 && b < end; ++count) {
-                if (cui_text_view_character_kind(cui_text_view_codepoint(text, b)) != kind)
-                    break;
-                b += cui_text_view_scalar(text, b);
-            }
-        }
+        cui_text_view_range word;
+        if (!cui_text_view_word_range((cui_str){text.data + begin, end - begin}, offset - begin,
+                                      &word))
+            return false;
+        a = begin + word.begin;
+        b = begin + word.end;
     } else {
-        while (a > begin && text.data[a - 1] != '\n')
+        while (a > begin && text.data[a - 1] != '\n' && text.data[a - 1] != '\r')
             --a;
-        while (b < end && text.data[b] != '\n')
-            ++b;
+        b = cui_text_view_line_end((cui_str){text.data, end}, b);
     }
     if (a == b)
         return false;
@@ -2092,13 +2128,16 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
             cursor_x += w;
             continue;
         }
+        const cui_str span_text = {
+            s->workspace.rendered + r->text.begin, r->text.end - r->text.begin};
         size_t segment = r->text.begin;
         float measured = 0;
         for (size_t i = r->text.begin; i < r->text.end;) {
-            size_t n = cui_text_view_scalar(cui_text_view_rendered_text(s), i);
-            if (!n)
+            const size_t next = cui_core_grapheme_next_valid(span_text, i - r->text.begin);
+            if (next == SIZE_MAX)
                 return false;
-            if (s->workspace.rendered[i] == '\n') {
+            const size_t cluster_end = r->text.begin + next;
+            if (s->workspace.rendered[i] == '\n' || s->workspace.rendered[i] == '\r') {
                 cursor_x = 0;
                 float height = cui_text_view_finish_inline_line(s, line_first,
                                                                 y + padding + cursor_y, line, o);
@@ -2106,7 +2145,7 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                     return false;
                 cursor_y += height;
                 line_first = s->glyph_count;
-                i += n;
+                i = cluster_end;
                 segment = i;
                 measured = 0;
                 continue;
@@ -2119,7 +2158,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                   o.table_mode == CUI_TEXT_VIEW_TABLE_NOWRAP)) {
                 size_t end = i;
                 while (end < r->text.end && s->workspace.rendered[end] != ' ' &&
-                       s->workspace.rendered[end] != '\t' && s->workspace.rendered[end] != '\n')
+                       s->workspace.rendered[end] != '\t' && s->workspace.rendered[end] != '\n' &&
+                       s->workspace.rendered[end] != '\r')
                     end += cui_text_view_scalar(cui_text_view_rendered_text(s), end);
                 cui_size word_size =
                     measure(user, (cui_str){s->workspace.rendered + i, end - i}, size, flags);
@@ -2137,8 +2177,9 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                     measured = 0;
                 }
             }
-            cui_size m = measure(user, (cui_str){s->workspace.rendered + segment, i + n - segment},
-                                 size, flags);
+            cui_size m =
+                measure(user, (cui_str){s->workspace.rendered + segment, cluster_end - segment},
+                        size, flags);
             if (!isfinite(m.width) || m.width < 0 || m.width > 10000000)
                 return false;
             float advance = fmaxf(0, m.width - measured);
@@ -2154,7 +2195,7 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 line_first = s->glyph_count;
                 segment = i;
                 measured = 0;
-                m = measure(user, (cui_str){s->workspace.rendered + i, n}, size, flags);
+                m = measure(user, (cui_str){s->workspace.rendered + i, cluster_end - i}, size, flags);
                 advance = m.width;
                 if (!isfinite(advance) || advance < 0 || advance > 10000000)
                     return false;
@@ -2162,7 +2203,7 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
             if (s->glyph_count >= s->workspace.glyph_capacity)
                 return false;
             s->workspace.glyphs[s->glyph_count++] = (cui_text_view_glyph){
-                .text = {i, i + n},
+                .text = {i, cluster_end},
                 .span = span,
                 .block = index,
                 .bounds = {x + left + cursor_x, y + padding + cursor_y, advance, line},
@@ -2172,7 +2213,7 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 .line_top = y + padding + cursor_y};
             cursor_x += advance;
             measured = m.width;
-            i += n;
+            i = cluster_end;
         }
     }
     if (b->kind == CUI_TEXT_VIEW_TABLE_CELL && b->alignment != CUI_TEXT_VIEW_ALIGN_LEFT) {

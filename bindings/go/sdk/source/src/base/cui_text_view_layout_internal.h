@@ -11,6 +11,7 @@ cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *,
 cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *,
                                                    cui_text_view_layout_options,
                                                    cui_text_view_measure_fn, void *);
+size_t cui_text_view_step_grapheme(cui_str, size_t offset, bool backwards);
 size_t cui_text_view_nearest_glyph(const cui_text_view_state *, float x, float y);
 void cui_text_view_project_document_drag(cui_text_view_state *, cui_text_view_table_mode,
                                          bool scrollable, float anchor_x, float anchor_y,

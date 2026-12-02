@@ -75,7 +75,8 @@ cluster metadata also contains only those display scalars.
 - `src/core/cui_unicode_grapheme.h` copies the exact Unicode 17 generated grapheme
   ranges and UAX #29 scan from `src/base/cui_edit.c` at `74bdb58b`, with private names
   and a bounded forward helper. It adds no Core dependency on Base and downloads
-  no new Unicode data. Official input URLs/hashes remain in
+  no new Unicode data. TextView shares this scanner for wrapping, pointer hit
+  testing and keyboard selection. Official input URLs/hashes remain in
   `third_party/unicode/17.0.0/manifest.json`; the shared Unicode V3 notice is below.
 - The Core private include `cui_unicode_grapheme.h` must be expanded by distribution
   generation. The patched Clay header and pin are described in its adjacent PIN.md;

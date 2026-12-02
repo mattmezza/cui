@@ -180,8 +180,10 @@ Each addon has a distinct stable ID, position (`INLINE_START`, `INLINE_END`,
 `BLOCK_START`, `BLOCK_END`), optional width, and text/button/custom kind. Addons on
 the same side keep array order. Custom render callbacks receive the inherited
 disabled/read-only policy. Buttons default to ghost presentation, with primary,
-secondary, outline, and danger variants. Disabled or loading actions cannot
-activate. `activated_addon` returns the last activated built-in action in the
+secondary, outline, and danger variants. Styled addon Buttons use the theme's
+Button fills for hover and press, including while Space is held. Disabled and
+loading actions keep their resting fill and cannot activate. Text affixes
+stay passive. `activated_addon` returns the last activated built-in action in the
 frame; the application performs its action. Custom interactive content owns its
 callbacks and must respect the supplied disabled policy.
 

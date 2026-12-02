@@ -41,7 +41,7 @@ def generate(name,sources):
             lines += [extra]
     if name in {"cui_content", "cui_choice", "cui_surface", "cui_form", "cui_status", "cui_message", "cui_text_view", "cui_questionnaire", "cui_virtual_scroll", "cui_editor"}:
         lines += ['#include "cui_components.h"']
-    if name in {"cui_components", "cui_status", "cui_media"}:
+    if name in {"cui_components", "cui_form", "cui_status", "cui_media"}:
         lines += ['#include "cui_button_styles.h"']
     if name == "cui_components":
         lines += ['#include "cui_draw_v2.h"']

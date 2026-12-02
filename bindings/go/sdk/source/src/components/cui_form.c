@@ -2,6 +2,7 @@
 #include "../base/cui_form_private.h"
 #include "cui/cui_form_events.h"
 #include "cui/cui_icon.h"
+#include "cui_button_paint_internal.h"
 #include "cui_input_group_internal.h"
 #include "cui_input_private.h"
 #include "cui_text_defaults_internal.h"
@@ -187,9 +188,24 @@ static void cui_form_private_addon(cui_context *ui, const cui_theme *t,
             box.border = t->border;
             box.border_width = 1;
         }
-        if (cui_focused(ui) == a->id && !disabled) {
-            box.border = t->focus;
-            box.border_width = 2;
+        if (!disabled) {
+            const cui_interaction state = {.pressed = cui_pressed(ui, a->id),
+                                           .hovered = cui_hovered(ui, a->id)};
+            if (state.pressed || state.hovered) {
+                static const cui_button_variant variants[] = {
+                    [CUI_INPUT_GROUP_GHOST] = CUI_BUTTON_GHOST,
+                    [CUI_INPUT_GROUP_PRIMARY] = CUI_BUTTON_PRIMARY,
+                    [CUI_INPUT_GROUP_SECONDARY] = CUI_BUTTON_SECONDARY,
+                    [CUI_INPUT_GROUP_OUTLINE] = CUI_BUTTON_OUTLINE,
+                    [CUI_INPUT_GROUP_DANGER] = CUI_BUTTON_DANGER};
+                const cui_button_style_paint paint = cui_button_default_paint(
+                    box, t, (cui_button_options){.variant = variants[a->variant]}, state, NULL);
+                box.background = paint.root.background;
+            }
+            if (cui_focused(ui) == a->id) {
+                box.border = t->focus;
+                box.border_width = 2;
+            }
         }
     }
     cui_begin_box(ui, a->id, box);

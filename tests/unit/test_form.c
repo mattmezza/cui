@@ -386,6 +386,84 @@ static void input_groups(void) {
     cui_edit_destroy(edit);
 }
 #ifndef CUI_FORM_BASE_ONLY
+static cui_id addon_paint_frame(cui_context *ui, cui_edit *edit, cui_input_group_state *state,
+                                const cui_theme *theme, const cui_input_group_addon *addon,
+                                const cui_color expected) {
+    assert(cui_begin_frame(ui, 400, 180, .016f));
+    const cui_input_group_result result = cui_input_group(
+        ui, 100, 101, theme, edit, state, addon, 1, (cui_input_group_options){.width = 280});
+    assert(result.error == CUI_FORM_OK && result.input.error == CUI_EDIT_OK);
+    const cui_draw_list list = cui_end_frame(ui);
+    const cui_rect bounds = cui_bounds(ui, addon->id);
+    assert(bounds.w == addon->width && bounds.h == 32);
+    cui_color actual = {0};
+    for (size_t i = 0; i < list.count; i++) {
+        const cui_draw_command *cmd = &list.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && cmd->bounds.x == bounds.x && cmd->bounds.y == bounds.y &&
+            cmd->bounds.w == bounds.w && cmd->bounds.h == bounds.h)
+            actual = cmd->color;
+    }
+    assert(actual.r == expected.r && actual.g == expected.g && actual.b == expected.b &&
+           actual.a == expected.a);
+    return result.activated_addon;
+}
+
+static void addon_interaction_paint(cui_theme theme) {
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 180});
+    char text[64] = "draft";
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = text, .capacity = sizeof text});
+    cui_input_group_state state = {0};
+    cui_input_group_addon addon = {.id = 111,
+                                    .alignment = CUI_INPUT_GROUP_INLINE_END,
+                                    .kind = CUI_INPUT_GROUP_BUTTON,
+                                    .variant = CUI_INPUT_GROUP_PRIMARY,
+                                    .label = {"Apply", 5},
+                                    .width = 66};
+    assert(ui && edit);
+    const cui_theme_button_colors palette = theme.buttons[CUI_THEME_BUTTON_PRIMARY];
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, theme.primary));
+    const cui_rect bounds = cui_bounds(ui, addon.id);
+    const float x = bounds.x + bounds.w / 2, y = bounds.y + bounds.h / 2;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = x, .y = y}));
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, palette.hover));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = x, .y = y}));
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, palette.active));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = x, .y = y}));
+    assert(addon_paint_frame(ui, edit, &state, &theme, &addon, palette.hover) == addon.id);
+    assert(cui_focused(ui) == addon.id);
+
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 390, .y = 160}));
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, theme.primary));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_SPACE}));
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, palette.active));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_UP, .key = CUI_KEY_SPACE}));
+    assert(addon_paint_frame(ui, edit, &state, &theme, &addon, theme.primary) == addon.id);
+
+    addon.disabled = true;
+    click(ui, addon.id);
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, theme.primary));
+    addon.disabled = false;
+    addon.loading = true;
+    click(ui, addon.id);
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, theme.primary));
+
+    addon.loading = false;
+    addon.variant = CUI_INPUT_GROUP_GHOST;
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 390, .y = 160}));
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, (cui_color){0}));
+    cui_color accent = theme.accent;
+    if (theme.dark)
+        accent.a /= 2;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = x, .y = y}));
+    assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, accent));
+    assert(cui_last_error(ui) == CUI_OK && !strcmp(text, "draft"));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void loading_addon_artwork(void) {
     char buffer[32] = "";
     cui_edit *edit =
@@ -821,6 +899,8 @@ int main(void) {
     design_input_groups();
     scoped_input_group();
     responsive_form_type();
+    addon_interaction_paint(cui_theme_light());
+    addon_interaction_paint(cui_theme_dark());
     loading_addon_artwork();
     inline_group_geometry();
     search_with_leading_icon();

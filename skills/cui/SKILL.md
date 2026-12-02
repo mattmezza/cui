@@ -614,8 +614,9 @@ The same setter supports Select, Combobox, Menu and DropdownButton triggers
 and Items, ordinary Slider and typed SliderModel. SliderModel shares one cursor
 across the track and all present thumbs. Input, Textarea and InputGroup
 use the same setter. Set it on the group for the text field and on each
-Item for its action. DEFAULT chooses an arrow. INHERIT restores the
-component policy.
+Item for its action. Styled InputGroup Buttons use the theme's hover and
+press fills and keep the normal paint while disabled or loading. DEFAULT
+chooses an arrow. INHERIT restores the component policy.
 The foreign builders omit the setter. See
 `docs/INTERACTION.md#customize-a-control-cursor-in-c`.
 

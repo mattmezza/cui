@@ -197,10 +197,32 @@ def check_input_group_typography(page):
     assert samples[1]['field'][2] < samples[0]['field'][2], samples
     ax, ay, aw, ah = observed['action']
     box = canvas.bounding_box()
+    def action_fill():
+        return canvas.evaluate("""(canvas, [x, y]) => {
+            const rect = canvas.getBoundingClientRect();
+            const pixel = canvas.getContext('2d').getImageData(
+                Math.floor(x * canvas.width / rect.width),
+                Math.floor(y * canvas.height / rect.height), 1, 1);
+            return Array.from(pixel.data);
+        }""", [ax + aw / 2, ay + 5])
+
+    def paint_after(pointer_event):
+        frame = page.evaluate('cuiGallery.frame')
+        pointer_event()
+        page.wait_for_function('frame => cuiGallery.frame > frame', arg=frame)
+        return action_fill()
+
     before = page.evaluate('cuiGallery.exports.gallery_group_actions()')
-    page.mouse.click(box['x'] + ax + aw / 2, box['y'] + ay + ah / 2)
+    idle = paint_after(lambda: page.mouse.move(box['x'] + 4, box['y'] + 4))
+    hovered = paint_after(lambda: page.mouse.move(box['x'] + ax + aw / 2,
+                                                  box['y'] + ay + ah / 2))
+    pressed = paint_after(page.mouse.down)
+    assert len({tuple(idle), tuple(hovered), tuple(pressed)}) == 3, (idle, hovered, pressed)
+    assert page.evaluate('cuiGallery.exports.gallery_group_actions()') == before
+    page.mouse.up()
     page.wait_for_function('before => cuiGallery.exports.gallery_group_actions() === before + 1',
                            arg=before)
+    assert action_fill() == hovered
 
 
 def check_textarea_word_movement(page, session):
@@ -567,7 +589,7 @@ def main():
     print('Native browser IME preedit/commit/cancel/undo passed for Input, Textarea, Editor and Questionnaire.')
     print('Idle Input repainted at each blink edge and reset promptly after editing.')
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')
-    print('Input Group shared scoped typography across the field, affixes and action while resizing.')
+    print('Input Group shared scoped typography and rendered distinct hover and press fills.')
     print('Textarea soft-wrap caret placement and Alt+Arrow word selection passed.')
     print('Growing Textarea updated wrapped rows, auto-grow height and IME caret on each resize frame.')
     print('Textarea used the displayed rows for a drag queued before the resize frame.')

@@ -182,6 +182,10 @@ qualification and release delivery still apply to that branch.
   Retained Input and Textarea use the shared cursor setter. An InputGroup
   sets the field and each Item action independently. Headless C verifies
   built-in cursor restoration, capture, disabled groups and responsive omission.
+  Styled InputGroup addon Buttons share the theme's hover and press fills.
+  Headless C exercises pointer and Space presses, disabled and loading
+  actions, and unchanged activation on release. The WASM gallery check
+  samples all three fills from the rendered canvas.
   [Editing cursors](docs/FORMS.md#set-cursors-for-the-field-and-actions)
   Rating and ButtonGroup accept the shared size and cursor setters.
   Rating sizes Clear with its marks. A grouped Button can override the

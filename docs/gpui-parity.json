@@ -7165,6 +7165,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "Styled InputGroup action hover and pressed fills",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_form.c",
+            "tests/web/test_ime.py",
+            "docs/FORMS.md"
+          ],
+          "scope": "Enabled addon Buttons use standard theme fills on pointer hover and capture or Space capture. Headless C covers light and dark themes, unchanged activation, and disabled and loading states. Headless Chromium samples the actual canvas pixels before, during and after a press on the Open action."
+        },
+        {
           "name": "retained editing cursor override",
           "status": "tested",
           "evidence": [

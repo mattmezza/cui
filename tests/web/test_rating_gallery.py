@@ -97,13 +97,20 @@ def desktop(page):
     expect(slider).to_have_attribute('aria-valuenow', '4')
 
     stars = {mark['revision'] for mark in probe(page)['paints']}
-    wait_after(page, lambda: page.locator('#rating-shape').select_option('1'))
+    page.locator('#rating-shape').select_option('1')
+    # An unrelated frame can complete while the browser is changing a control.
+    # Wait for the new masks before comparing their revisions and sampled pixels.
+    page.wait_for_function(
+        f'stars => ({RATING})().paints.some(mark => !stars.includes(mark.revision))',
+        arg=sorted(stars))
     hearts = probe(page)['paints']
     assert not stars & {mark['revision'] for mark in hearts}
     assert any(mark['pixel'] == [190, 49, 85, 255] for mark in hearts), hearts
     expect(page.locator('#snippet')).to_contain_text('prepare_heart_rating')
-    wait_after(page, lambda: page.locator('#design-size').select_option('5'))
-    assert max(mark['height'] for mark in probe(page)['paints']) > max(mark['height'] for mark in hearts)
+    previous_height = max(mark['height'] for mark in hearts)
+    page.locator('#design-size').select_option('5')
+    page.wait_for_function(f'height => ({RATING})().paints.some(mark => mark.height > height)',
+                           arg=previous_height)
 
 
 def touch(page):

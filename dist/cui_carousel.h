@@ -329,7 +329,15 @@ float cui_carousel_snap(const cui_carousel_state *s, size_t index) {
     if (!s || !s->geometry_ready || index >= s->count)
         return 0;
     float target = s->items[0].start - s->items[index].start;
-    return s->runtime_looping ? target : cui_carousel_clamp(target, -s->maximum, 0);
+    if (s->runtime_looping)
+        return target;
+    /* A float-rounded track end minus its viewport can differ by one rounding
+     * unit from a mathematically identical slide start. Share the terminal snap
+     * for target positions within that precision of the viewport and track. */
+    float end_rounding = 2 * FLT_EPSILON * fmaxf(s->viewport, s->maximum);
+    if (s->maximum + target <= end_rounding)
+        return -s->maximum;
+    return cui_carousel_clamp(target, -s->maximum, 0);
 }
 bool cui_carousel_set_geometry(cui_carousel_state *s, const cui_carousel_geometry *items,
                                size_t count, float viewport) {

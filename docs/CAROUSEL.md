@@ -22,6 +22,8 @@ item bounds along the primary axis. It validates the entire input before writing
 state or storage. Viewport extent is positive. Nonlooping snaps align item starts
 and clamp to the scrollable extent. Navigation skips items that share the same
 clamped snap, while explicit controlled/user selection can still select them.
+Positions within floating-point rounding of the trailing edge share the same
+snap. Fractional slide sizes can therefore disable Next at the last visible stop.
 Nearest-snap ties choose the earlier logical item. The cycle includes a trailing
 gap matching the first inter-item gap. Runtime looping requires more than one
 item and a cycle at least as large as the viewport; a short cycle falls back to

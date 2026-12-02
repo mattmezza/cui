@@ -420,7 +420,8 @@ beside sibling panes. Use pixel extents in retained C. Composed Dialog and
 AlertDialog reveal newly focused Body controls without moving the Footer. See
 `docs/SIDEBAR.md#put-a-sidebar-inside-a-composed-dialog`.
 For multiple visible Carousel slides, use `cui_carousel_with_basis` and pass
-one fraction per slide. In the retained C bridge, set the fraction on each
+one fraction per slide. Terminal snaps within rounding precision share one stop.
+In the retained C bridge, set the fraction on each
 Carousel Item with `cui_bridge_set_carousel_slide_basis_v1`. In the language
 builders, check `supports_carousel_basis` (`SupportsCarouselBasis` in Go) and
 use `carousel_basis` (`CarouselBasis` in Go) on a direct Item. For vertical

@@ -311,7 +311,7 @@ Read these with `read PATH --source CUI_SOURCE`:
 | Retained Plot series | `cui_bridge_plot_set_series_v1` copies keyed mixed marks and `cui_bridge_plot_set_series_visible_v1` drives legend controls. Poll `CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2` for copied series and point keys. See `docs/PLOT_INTERACTIONS.md#combine-series-in-one-retained-plot`. |
 | Retained Plot bar layouts | `cui_bridge_plot_set_bar_layout_v1` groups or stacks keyed Bar series in C. See `docs/PLOT_INTERACTIONS.md#group-or-stack-retained-bars`. |
 | Retained Plot line or area | `cui_bridge_plot_set_connected_v1` copies Linear, Natural or Step After style. For Area use monotonic X and a numeric Y baseline. Hover and activation keep the same points with hidden dots. See `docs/PLOT_INTERACTIONS.md#connect-retained-plot-samples`. |
-| Gradient heading | Use `cui_text_ellipsis_painted` from `cui/cui_text_overflow.h` for copied linear stops and current-frame truncation with the full accessible name. In custom prepaint, submit an already resolved axis to `cui_prepaint_emit`. The writer copies stops and applies inherited opacity. Software, SDL_Renderer and Canvas support this paint. See `docs/TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label`. |
+| Gradient heading | Use `cui_text_ellipsis_painted` from `cui/cui_text_overflow.h` for copied linear stops and current-frame truncation with the full accessible name. In custom prepaint, submit an already resolved axis to `cui_prepaint_emit`. The writer copies stops and applies inherited opacity. Software, SDL_Renderer, Sokol GLCORE and Canvas support this paint. Sokol requires uniform density up to 16×. See `docs/TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label`. |
 | Chart caption typography | Set box text defaults around Cartesian Chart in immediate or retained C. Axis fitting and automatic gutters use the same font as captions. Line and Area reserve a scoped category lane. Measure and render under the same scope. Standalone Base hit helpers use nominal geometry. Styled hover and retained activation account for the scoped lane. See `docs/CHART.md#share-typography-with-chart-captions`. |
 | Responsive retained Chart | Pass `-1` width to `cui_bridge_set_visual_size` to follow a definite Column or Row share in C. Width caps at 512; unresolved width uses 320. Pair this with automatic axis fitting for Cartesian captions. See the two-chart dashboard in `bindings/bridge/examples/chart_workspace.c` and `docs/CHART.md#fit-a-retained-chart-to-its-pane`. |
 | Sankey label typography | Set box typography around built-in Sankey labels. Automatic margins convert logical label metrics to raster pixels with default or scoped typography and custom measurements. Explicit margins are raster pixels. Apply matching measured margins for raw rendering and hit testing. See `docs/CHART.md#size-sankey-labels-and-their-margins-together`. |
@@ -812,7 +812,7 @@ widths can use `CUI_BRIDGE_LABEL_CLIP_V1`. The nearest typography scope still
 applies. Pass `NULL` to reset. See `docs/LABEL.md` and
 `bindings/bridge/examples/responsive_workspace.c`.
 Use `cui_bridge_label_set_text_gradient_v1` for a retained C Label's linear
-glyph paint on supporting renderers such as SDL. Supply two to eight copied
+glyph paint on a renderer that supports linear text paint. Supply two to eight copied
 RGBA stops on a normalized axis. Choose a text-block or per-line anchor.
 Pass `NULL` to restore the solid foreground.
 

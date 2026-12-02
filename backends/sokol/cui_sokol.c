@@ -22,6 +22,9 @@
 #include <stdlib.h>
 #include <string.h>
 #define CUI_SOKOL_GLYPHS 256
+#ifdef CUI_HAS_TEXT
+#define CUI_SOKOL_PAINTED_GLYPH_ATLAS 1024
+#endif
 #define CUI_SOKOL_GLYPH_BYTES (4u * 1024u * 1024u)
 typedef struct {
     float position[2], uv[2], color[4], shape[4], kind, radii[4], edges[4];
@@ -68,6 +71,13 @@ struct cui_sokol {
     bool owns_runtime, ok, rendered, listening;
     cui_rect clip;
     cui_color ink;
+#ifdef CUI_HAS_TEXT
+    unsigned char *painted_pixels;
+    sg_image painted_image;
+    sg_view painted_view;
+    sg_sampler painted_sampler;
+    int painted_x, painted_y, painted_row;
+#endif
     char error[256];
 };
 static bool fail(cui_sokol *r, const char *message) {
@@ -291,6 +301,11 @@ void cui_sokol_destroy(cui_sokol *r) {
             sg_destroy_view(r->bitmaps[i].view);
             sg_destroy_image(r->bitmaps[i].image);
         }
+#ifdef CUI_HAS_TEXT
+        sg_destroy_view(r->painted_view);
+        sg_destroy_image(r->painted_image);
+        sg_destroy_sampler(r->painted_sampler);
+#endif
         sg_destroy_view(r->white_view);
         sg_destroy_image(r->white);
         sg_destroy_sampler(r->sampler);
@@ -303,6 +318,9 @@ void cui_sokol_destroy(cui_sokol *r) {
     } else
         for (size_t i = 0; i < CUI_SOKOL_GLYPHS; i++)
             free(r->glyphs[i].coverage);
+#ifdef CUI_HAS_TEXT
+    free(r->painted_pixels);
+#endif
     free(r->vertices);
     free(r->draws);
     free(r);
@@ -477,7 +495,105 @@ static void color_glyph(void *user, int x, int y, int w, int h, int pitch,
     r->ink = color;
     glyph(user, x, y, w, h, pitch, data);
 }
-static bool text_draw(cui_sokol *r, const cui_draw_command *c) {
+static bool make_painted_atlas(cui_sokol *r) {
+    if (r->painted_pixels)
+        return true;
+    const int extent = CUI_SOKOL_PAINTED_GLYPH_ATLAS;
+    unsigned char *pixels = calloc((size_t)extent * extent, 4);
+    if (!pixels)
+        return fail(r, "CUI Sokol painted glyph allocation failed");
+    sg_image image = sg_make_image(&(sg_image_desc){.width = extent,
+                                                    .height = extent,
+                                                    .pixel_format = SG_PIXELFORMAT_RGBA8,
+                                                    .usage.write_transient = true,
+                                                    .label = "CUI painted glyph atlas"});
+    sg_view view = {0};
+    sg_sampler sampler = {0};
+    if (sg_query_image_state(image) == SG_RESOURCESTATE_VALID) {
+        view = sg_make_view(&(sg_view_desc){.texture.image = image});
+        if (sg_query_view_state(view) == SG_RESOURCESTATE_VALID)
+            sampler = sg_make_sampler(&(sg_sampler_desc){.min_filter = SG_FILTER_NEAREST,
+                                                         .mag_filter = SG_FILTER_NEAREST,
+                                                         .wrap_u = SG_WRAP_CLAMP_TO_EDGE,
+                                                         .wrap_v = SG_WRAP_CLAMP_TO_EDGE});
+    }
+    if (!r->ok || sg_query_sampler_state(sampler) != SG_RESOURCESTATE_VALID) {
+        sg_destroy_sampler(sampler);
+        sg_destroy_view(view);
+        sg_destroy_image(image);
+        free(pixels);
+        return fail(r, "CUI Sokol painted glyph atlas creation failed");
+    }
+    r->painted_pixels = pixels;
+    r->painted_image = image;
+    r->painted_view = view;
+    r->painted_sampler = sampler;
+    return true;
+}
+typedef struct {
+    cui_sokol *renderer;
+    cui_text_paint paint;
+    float density;
+} painted_text;
+
+static void painted_glyph(void *user, int x, int y, int w, int h, int pitch,
+                          const unsigned char *coverage) {
+    const painted_text *text = user;
+    cui_sokol *r = text->renderer;
+    if (!r->ok || w == 0 || h == 0)
+        return;
+    if (w < 0 || h < 0 || pitch < w || !coverage) {
+        fail(r, "CUI Sokol received invalid glyph coverage");
+        return;
+    }
+    const float density = text->density;
+    const cui_rect bounds = {x / density, y / density, w / density, h / density};
+    const cui_rect visible = intersection(bounds, r->clip);
+    if (visible.w <= 0 || visible.h <= 0)
+        return;
+
+    const int extent = CUI_SOKOL_PAINTED_GLYPH_ATLAS;
+    if (w > extent - r->painted_x) {
+        r->painted_x = 0;
+        r->painted_y += r->painted_row;
+        r->painted_row = 0;
+    }
+    if (w > extent || h > extent - r->painted_y) {
+        fail(r, "CUI Sokol painted glyph atlas capacity exceeded");
+        return;
+    }
+    if (!make_painted_atlas(r) ||
+        !quad(r, bounds, (cui_color){255, 255, 255, 255}, 0, 0, 3, r->painted_view))
+        return;
+
+    const int left = r->painted_x, top = r->painted_y;
+    for (int j = 0; j < h; ++j) {
+        unsigned char *row = r->painted_pixels + ((size_t)(top + j) * extent + left) * 4;
+        for (int i = 0; i < w; ++i) {
+            const cui_color color =
+                cui_text_paint_sample(text->paint, (x + i + .5) / density, (y + j + .5) / density);
+            row[i * 4] = color.r;
+            row[i * 4 + 1] = color.g;
+            row[i * 4 + 2] = color.b;
+            row[i * 4 + 3] = (uint8_t)((unsigned)color.a * coverage[(size_t)j * pitch + i] / 255);
+        }
+    }
+    vertex *vertices = r->vertices + (r->quads - 1) * 6;
+    for (size_t i = 0; i < 6; ++i) {
+        vertices[i].uv[0] = (left + vertices[i].uv[0] * w) / extent;
+        vertices[i].uv[1] = (top + vertices[i].uv[1] * h) / extent;
+    }
+    r->painted_x += w;
+    if (h > r->painted_row)
+        r->painted_row = h;
+}
+static bool text_draw(cui_sokol *r, const cui_draw_command *c, float density) {
+    if (c->text_paint.kind == CUI_TEXT_PAINT_LINEAR) {
+        painted_text text = {.renderer = r, .paint = c->text_paint, .density = density};
+        return cui_font_draw_context_line_scaled(r->config.font, c->text, c->text_source,
+                                                 c->font_size, c->text_style, c->bounds.x,
+                                                 c->bounds.y, density, painted_glyph, &text);
+    }
     if (c->text_color_count)
         return cui_font_draw_context_line_colored(
             r->config.font, c->text_source, c->font_size, c->text_style, c->bounds.x, c->bounds.y,
@@ -574,11 +690,19 @@ bool cui_sokol_render(cui_sokol *r, const cui_draw_list *list, cui_color clear) 
         return fail(r, "CUI Sokol render cannot run inside an active host pass");
     if (r->rendered)
         return fail(r, "Host must commit before rendering this CUI adapter again");
-    if (!cui_text_tracking_supported(list, false) || !cui_text_paints_supported(list, false))
-        return false;
+    const float sx = r->config.target.width / list->width;
+    const float sy = r->config.target.height / list->height;
+    bool linear_paint = false;
+#ifdef CUI_HAS_TEXT
+    linear_paint = r->config.font && cui_shadow_uniform(sx, sy) && sx <= 16;
+    r->painted_x = r->painted_y = r->painted_row = 0;
+#endif
+    if (!cui_text_tracking_supported(list, false))
+        return fail(r, "Unsupported CUI Sokol text tracking");
+    if (!cui_text_paints_supported(list, linear_paint))
+        return fail(r, "Invalid or unsupported CUI Sokol text paint");
     cui_draw_list prepared;
-    if (!cui_shadow_prepare(&r->shadows, list, r->config.target.width / list->width,
-                            r->config.target.height / list->height, 0, 0, &prepared))
+    if (!cui_shadow_prepare(&r->shadows, list, sx, sy, 0, 0, &prepared))
         return fail(r, "Invalid or over-budget CUI shadow transform");
     list = &prepared;
     cui_rect stack[64];
@@ -629,7 +753,7 @@ bool cui_sokol_render(cui_sokol *r, const cui_draw_list *list, cui_color clear) 
         case CUI_DRAW_TEXT:
 #ifdef CUI_HAS_TEXT
             r->ink = c->color;
-            if (!r->config.font || !text_draw(r, c))
+            if (!r->config.font || !text_draw(r, c, sx))
                 return fail(r, "CUI Sokol font shaping failed");
 #else
             return fail(r, "CUI Sokol text support is disabled");
@@ -652,6 +776,22 @@ bool cui_sokol_render(cui_sokol *r, const cui_draw_list *list, cui_color clear) 
     if (!r->ok)
         return false;
     sg_reset_state_cache();
+#ifdef CUI_HAS_TEXT
+    const int painted_rows = r->painted_y + r->painted_row;
+    if (painted_rows) {
+        const int extent = CUI_SOKOL_PAINTED_GLYPH_ATLAS;
+        const int painted_bytes = extent * painted_rows * 4;
+        sg_write_image_transient(
+            &(sg_write_image_desc){.src = {.data = {r->painted_pixels, (size_t)painted_bytes},
+                                           .bytes_per_slice = painted_bytes},
+                                   .dst.image = r->painted_image,
+                                   .size = {.width = extent, .height = painted_rows}});
+        if (!r->ok)
+            return false;
+        if (glGetError() != GL_NO_ERROR)
+            return fail(r, "CUI Sokol painted glyph atlas upload failed");
+    }
+#endif
     if (r->quads)
         sg_write_buffer_transient(&(sg_write_buffer_desc){
             .src.data = {r->vertices, r->quads * 6 * sizeof(vertex)}, .dst.buffer = r->buffer});
@@ -669,7 +809,6 @@ bool cui_sokol_render(cui_sokol *r, const cui_draw_list *list, cui_color clear) 
                                  .gl.framebuffer = t.framebuffer}});
     if (r->quads) {
         float canvas[2] = {list->width, list->height};
-        float sx = t.width / list->width, sy = t.height / list->height;
         for (size_t i = 0; i < r->quads; i++) {
             cui_rect c = r->draws[i].clip;
             int x = (int)floorf(fmaxf(0, c.x) * sx), y = (int)floorf(fmaxf(0, c.y) * sy),
@@ -680,9 +819,14 @@ bool cui_sokol_render(cui_sokol *r, const cui_draw_list *list, cui_color clear) 
             sg_apply_pipeline(r->draws[i].mesh ? r->mesh_pipeline : r->pipeline);
             sg_apply_uniforms(0, &(sg_range){canvas, sizeof(canvas)});
             sg_apply_scissor_rect(x, y, right - x, bottom - y, true);
+            sg_sampler sampler = r->sampler;
+#ifdef CUI_HAS_TEXT
+            if (r->draws[i].texture.id == r->painted_view.id)
+                sampler = r->painted_sampler;
+#endif
             sg_apply_bindings(&(sg_bindings){.vertex_buffers[0] = r->buffer,
                                              .views[0] = r->draws[i].texture,
-                                             .samplers[0] = r->sampler});
+                                             .samplers[0] = sampler});
             sg_draw((int)i * 6, (int)r->draws[i].count, 1);
         }
     }
@@ -721,7 +865,7 @@ cui_renderer cui_sokol_interface(cui_sokol *r) {
                             CUI_RENDER_INSET_SHADOW;
 #ifdef CUI_HAS_TEXT
     if (r && r->config.font)
-        capabilities |= CUI_RENDER_TEXT;
+        capabilities |= CUI_RENDER_TEXT | CUI_RENDER_TEXT_LINEAR_GRADIENT;
 #endif
     return (cui_renderer){r, "Sokol GLCORE", capabilities, render, destroy};
 }

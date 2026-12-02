@@ -56,6 +56,14 @@ destroying a texture still needed by that frame. Warm-cache glyphs allocate no
 new textures and tint/alpha changes reuse coverage. Without a usable font, text
 commands fail and the text capability is absent.
 
+Linear text gradients use the same font for physical glyph coverage and sample
+the paint in logical coordinates. A uniform physical density up to 16× is
+required. The first painted glyph lazily allocates a 1024 × 1024 RGBA8 transient
+atlas and 4 MiB of CPU staging. Each frame uploads the occupied rows before
+drawing. Out-of-budget frames fail before clearing the target. The regular
+coverage cache continues to serve solid text.
+[Gradient text contract](../../docs/TEXT_GRADIENT.md#renderer-support)
+
 CPU frame staging and the GPU vertex buffer are bounded by `max_quads` (default
 8192, maximum 100000). Malformed draw commands, unbalanced clipping, excessive
 geometry or glyph capacity are rejected before a render pass starts. Shader and
@@ -81,7 +89,9 @@ reuse/eviction, bounded frame failure and borrowed-runtime ownership. The same
 geometric adapter compiles and runs without FreeType/HarfBuzz. Other operating
 systems, Wayland, GLES, Metal, Vulkan, D3D11 and WebGPU are unverified or not
 implemented by this adapter. Software OpenGL drivers may run the same GLCORE
-API; the API name alone does not prove hardware execution.
+API. Gradient glyph readback has been verified on Linux software OpenGL at
+1×, 1.5× and 2× density, including clipping, alpha and recovery after an
+over-budget frame. Gradient hardware verification remains open.
 
 Native mesh commands upload borrowed XY/ST triangles to the bounded vertex stream.
 A separate premultiplied pipeline computes the pinned quadratic source coverage

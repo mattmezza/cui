@@ -144,8 +144,136 @@ static void mesh_pixels(cui_sokol *r) {
     cui_sokol_destroy(small);
     assert(vertices[1].x == 24 && vertices[1].s == 0);
 }
-static cui_font *find_font(void) {
 #ifdef CUI_HAS_TEXT
+static void text_gradient_pixels(cui_sokol *r) {
+    cui_text_gradient_stop stops[] = {{0, {255, 0, 0, 255}}, {1, {0, 0, 255, 255}}};
+    cui_draw_command c = {
+        .type = CUI_DRAW_TEXT,
+        .bounds = {4, 2, 28, 32},
+        .text = {"M", 1},
+        .font_size = 26,
+        .color = {10, 200, 15, 255},
+        .text_paint = {
+            .kind = CUI_TEXT_PAINT_LINEAR, .x0 = 8, .x1 = 21, .stops = stops, .stop_count = 2}};
+    unsigned char full[sizeof(pixels)];
+    assert(cui_sokol_interface(r).capabilities & CUI_RENDER_TEXT_LINEAR_GRADIENT);
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        const float density = 1 + .5f * pass;
+        cui_draw_list list = {&c, 1, 64 / density, 64 / density};
+        if (!cui_sokol_render(r, &list, (cui_color){0})) {
+            fprintf(stderr, "Gradient at %.1f×: %s\n", density, cui_sokol_error(r));
+            abort();
+        }
+        readback();
+        memcpy(full, pixels, sizeof(full));
+        unsigned red = 0, blue = 0, edge = 0;
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 64; ++x) {
+                const unsigned char *p = pixel(x, y);
+                red += p[0] > p[2] + 25;
+                blue += p[2] > p[0] + 25;
+                edge += p[3] > 0 && p[3] < 255;
+                assert(!p[1] && abs(p[0] + p[2] - p[3]) <= 2);
+            }
+        assert(red > 15 && blue > 15 && edge > 15);
+
+        cui_draw_command clipped[] = {{.type = CUI_DRAW_CLIP_PUSH, .bounds = {5.25f, 4, 26, 22}},
+                                      {.type = CUI_DRAW_CLIP_PUSH, .bounds = {0, 8.25f, 15.5f, 24}},
+                                      c,
+                                      {.type = CUI_DRAW_CLIP_POP},
+                                      {.type = CUI_DRAW_CLIP_POP}};
+        list.commands = clipped;
+        list.count = sizeof(clipped) / sizeof(clipped[0]);
+        assert(cui_sokol_render(r, &list, (cui_color){0}));
+        readback();
+        unsigned inside = 0, removed = 0;
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 64; ++x) {
+                const unsigned char *p = pixel(x, y);
+                const unsigned char *prior = full + (p - pixels);
+                if (x >= floorf(5.25f * density) && x < ceilf(15.5f * density) &&
+                    y >= floorf(8.25f * density) && y < ceilf(26 * density)) {
+                    assert(!memcmp(p, prior, 4));
+                    inside += p[3] != 0;
+                } else {
+                    assert(!p[0] && !p[1] && !p[2] && !p[3]);
+                    removed += prior[3] != 0;
+                }
+            }
+        assert(inside && removed);
+    }
+
+    stops[0].color = stops[1].color = (cui_color){0, 255, 0, 128};
+    cui_draw_list list = {&c, 1, 32, 32};
+    assert(cui_sokol_render(r, &list, (cui_color){64, 0, 0, 255}));
+    readback();
+    unsigned blended = 0;
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x) {
+            const unsigned char *p = pixel(x, y);
+            blended += abs(p[0] - 32) <= 1 && abs(p[1] - 128) <= 1;
+            assert(!p[2] && p[3] == 255);
+        }
+    assert(blended > 15);
+    memcpy(full, pixels, sizeof(full));
+    list.height = 64;
+    assert(!cui_sokol_render(r, &list, (cui_color){0}));
+    readback();
+    assert(!memcmp(pixels, full, sizeof(full)));
+
+    const size_t count = 768;
+    cui_draw_command *many = malloc(count * sizeof(*many));
+    assert(many);
+    c.font_size = 38;
+    for (size_t i = 0; i < count; ++i)
+        many[i] = c;
+    list = (cui_draw_list){many, count, 32, 32};
+    assert(!cui_sokol_render(r, &list, (cui_color){0}));
+    assert(strstr(cui_sokol_error(r), "painted glyph atlas capacity"));
+    free(many);
+    readback();
+    assert(!memcmp(pixels, full, sizeof(full)));
+
+    c.font_size = 26;
+    list = (cui_draw_list){&c, 1, 32, 32};
+    assert(cui_sokol_render(r, &list, (cui_color){64, 0, 0, 255}));
+    readback();
+    assert(!memcmp(pixels, full, sizeof(full)));
+
+    /* Different staging slots and the solid cache can all feed one pass. */
+    stops[0].color = stops[1].color = (cui_color){255, 0, 0, 255};
+    cui_text_gradient_stop blue[] = {{0, {0, 0, 255, 255}}, {1, {0, 0, 255, 255}}};
+    c.font_size = 20;
+    c.bounds.x = 1;
+    cui_draw_command mixed[] = {c, c, c};
+    mixed[1].bounds.x += 21;
+    mixed[1].text_paint.stops = blue;
+    mixed[2].bounds.x += 42;
+    mixed[2].text_paint = (cui_text_paint){0};
+    list = (cui_draw_list){mixed, sizeof(mixed) / sizeof(mixed[0]), 64, 64};
+    assert(cui_sokol_render(r, &list, (cui_color){0}));
+    readback();
+    unsigned matched = 0;
+    for (int y = 0; y < 64; ++y)
+        for (int x = 1; x < 22; ++x) {
+            const unsigned char *first = pixel(x, y);
+            const unsigned char *second = pixel(x + 21, y);
+            const unsigned char *solid = pixel(x + 42, y);
+            assert(first[0] == first[3] && !first[1] && !first[2]);
+            assert(second[2] == first[3] && second[3] == first[3] && !second[0] && !second[1]);
+            matched += first[3] == 255 && solid[1] == 200;
+        }
+    assert(matched > 15);
+}
+#endif
+
+static cui_font *find_font(const char *explicit_path) {
+#ifdef CUI_HAS_TEXT
+    if (explicit_path) {
+        cui_font *font = cui_font_open(explicit_path);
+        assert(font);
+        return font;
+    }
     const char *paths[] = {getenv("CUI_TEST_FONT"), "/usr/share/fonts/noto/NotoSans-Regular.ttf",
                            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                            "/usr/share/fonts/TTF/DejaVuSans.ttf"};
@@ -155,10 +283,13 @@ static cui_font *find_font(void) {
             if (f)
                 return f;
         }
+#else
+    (void)explicit_path;
 #endif
     return NULL;
 }
-int main(void) {
+int main(int argc, char **argv) {
+    assert(argc == 1 || (argc == 3 && !strcmp(argv[1], "--text-gradient")));
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "SKIP SDL video: %s\n", SDL_GetError());
         return 77;
@@ -186,10 +317,15 @@ int main(void) {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
-    cui_font *font = find_font();
+    cui_font *font = find_font(argc == 3 ? argv[2] : NULL);
     cui_sokol *r = cui_sokol_create(
         (cui_sokol_config){.font = font, .max_quads = 1024, .target = {fbo, 64, 64}});
     assert(r);
+    if (argc == 3) {
+#ifdef CUI_HAS_TEXT
+        text_gradient_pixels(r);
+#endif
+    }
     mesh_pixels(r);
     cui_draw_command commands[] = {
         {.type = CUI_DRAW_RECT, .bounds = {0, 0, 64, 64}, .color = {255, 0, 0, 128}},

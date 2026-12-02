@@ -1767,6 +1767,12 @@ if(TARGET test_sokol AND CUI_GPU_TESTS)
  add_test(NAME sokol_rendering COMMAND test_sokol)
  set_tests_properties(sokol_rendering PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+if(TARGET test_sokol AND TARGET cui_text AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ add_test(NAME sokol_text_gradient COMMAND test_sokol --text-gradient
+   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/inter/Inter-Bold.otf)
+ set_tests_properties(sokol_text_gradient PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 20
+   ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;LP_NUM_THREADS=1")
+endif()
 if(TARGET cui_sokol)
  install(TARGETS cui_sokol ARCHIVE DESTINATION lib)
  install(FILES third_party/sokol/LICENSE DESTINATION share/cui/licenses RENAME SOKOL-LICENSE)

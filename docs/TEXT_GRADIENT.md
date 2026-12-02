@@ -111,6 +111,14 @@ text cache behavior. Its temporary colored glyph surface is bounded to 4 MiB;
 allocation or renderer errors return failure. Painted glyph results are not
 cached by paint identity.
 
+Sokol GLCORE advertises the same capability with a native font. Gradient text
+requires uniform physical density up to 16×. Sokol samples physical glyphs at
+pixel centers in logical coordinates and draws them in command order through
+the original clips. It allocates a 1024 × 1024 RGBA8 transient atlas and 4 MiB of
+CPU staging on first use, then uploads only occupied rows each frame. GPU atlas
+storage follows the Sokol runtime's in-flight image count. A density or capacity
+failure returns before clearing the target. Solid glyphs retain their own cache.
+
 The Canvas module `web/modules/cui_text_paint.js` paints one complete shaped
 visual row into a coverage mask, then samples the same field per physical pixel.
 It preserves contextual shaping and italic ink overhang. Existing clipping,
@@ -118,11 +126,10 @@ alpha and compositing apply when the mask is drawn. Its temporary mask is bounde
 to 4 MiB per row. Positive axis-aligned scale and translation are supported;
 rotation, shear, invalid paint and oversized masks throw explicit errors.
 
-Sokol and SDL_GPU reject gradient draw lists before clearing or submitting any
-commands. They do not advertise the capability. GPU implementation and hardware
-acceptance remain future work. Custom renderers must inspect the capability and
-paint kind, and implement the documented sampling or reject the list. Ignoring
-paint and drawing a solid substitute is unsupported.
+SDL_GPU rejects gradient draw lists before clearing or submitting commands.
+Custom renderers must inspect the capability and paint kind, and implement the
+documented sampling or reject the list. Ignoring paint and drawing a solid
+substitute is unsupported.
 
 Gradient text and byte color spans are separate paint modes. Linear paint
 uses one axis, and selection highlighting is a separate draw operation.
@@ -134,11 +141,13 @@ builders expose ordinary Label text.
 `tests/integration/test_text_gradient.c` checks copied stops, opacity, block and
 line anchors, wrapping and identical bounds/caret/selection queries, hard edges,
 transparent interpolation and two colors inside one actual native glyph.
-`test_text_gradient_sdl.c` checks real captured glyph pixels and clips at densities
-1, 1.5 and 2 under private Xvfb. `tests/web/test_text_gradient.py` runs headless
+`test_text_gradient_sdl.c` checks captured glyph pixels and clips at densities
+1, 1.5 and 2 under private Xvfb. The `sokol_text_gradient` test reads an RGBA8
+framebuffer at the same densities on Linux software OpenGL, including nested
+clips, alpha blending, atlas exhaustion and recovery. Hardware acceptance for
+gradient text remains open. `tests/web/test_text_gradient.py` runs headless
 Chromium pixel checks at the same densities and compares contextual italic mask
-coverage with a direct full-line Canvas fill. These checks do not constitute
-macOS hardware or GPU renderer acceptance.
+coverage with a direct full-line Canvas fill.
 
 For integration, register the native tests with an explicit font fixture, copy
 the new browser module with the gallery, and inline the private paint helper when

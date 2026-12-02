@@ -242,8 +242,8 @@ the retained root's size, and components control their own slot roots.
 
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
 widths before submitting its children. Growing Rows, Columns, Labels,
-TextViews, Settings, Charts, Commands, Forms, Trees, DescriptionLists,
-Tables and DataTables share the remaining width equally. Give each growing
+TextViews, Settings, Charts, Commands, Forms, InputGroups, Trees,
+DescriptionLists, Tables and DataTables share the remaining width equally. Give each growing
 component width `-1` to opt in.
 Fixed-width Rows, Columns, Labels and Commands contribute their declared
 widths. A Command with width `0` contributes its default width. A fitting Label
@@ -255,7 +255,8 @@ and its horizontal padding. A named Button size controls those metrics.
 A fitting Row or Column can combine these children, including nested boxes
 with their own padding and typography. A growing Command passes
 its current content width to the direct growing children of its named slots.
-[Command slot layout](COMMAND.md#fit-a-document-inside-a-slot)
+[Command slot layout](COMMAND.md#fit-a-document-inside-a-slot) ·
+[InputGroup sizing](FORMS.md#fit-a-retained-inputgroup-to-a-pane)
 
 ```c
 /* guide (TextView) and tips (Column) are direct children of guide_row. */

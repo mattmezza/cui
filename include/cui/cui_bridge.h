@@ -3888,8 +3888,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * assigns its direct panes' widths. A growing layout inside a definite
  * column passes its width to its children during submission. A definite Row
  * can divide its remaining width after padding and gaps equally among growing
- * Rows, Columns, Labels, TextViews, Settings, Charts, Commands, Forms, Trees,
- * DescriptionLists, Tables and DataTables. Fixed layout siblings, Labels,
+ * Rows, Columns, Labels, TextViews, Settings, Charts, Commands, Forms,
+ * InputGroups, Trees, DescriptionLists, Tables and DataTables. Fixed layout siblings, Labels,
  * standard Buttons and fitting containers of these controls supply known widths.
  * When content-sized siblings fit, their current widths are measured before
  * submission. Growing panes with zero allocated width are omitted.
@@ -3909,6 +3909,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * at a definite width. A definite zero width omits the list for the frame.
  * Form width -1 uses the current definite column or Row allocation, or its
  * 480-pixel default if unresolved. A definite zero width omits that frame.
+ * InputGroup width -1 fits the current definite column or Row allocation.
+ * Its default width is 280 if unresolved. Available widths of two logical
+ * units or less omit the field and its addons for that frame.
  * Tree width -1 fits the current definite column or Row allocation, or uses
  * the 240-pixel default if unresolved. A definite zero width omits that frame.
  * Chart width -1 fits the current definite allocation up to 512 logical

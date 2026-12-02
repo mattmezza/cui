@@ -648,6 +648,116 @@ static void reading_reflows_beside_button(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void input_group_fits_workspace(bool in_row) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 560,
+                                        .height = 300};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node nav = add(app, root, CUI_BRIDGE_COLUMN, "Nav");
+    const cui_bridge_node page = add(app, root, CUI_BRIDGE_COLUMN, "Page");
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = nav, .minimum = 104},
+        {.pane = page, .minimum = 200, .grow = 1},
+    };
+    assert(cui_bridge_set_responsive_panes_v1(app, root, panes, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    const cui_bridge_node parent = in_row ? add(app, page, CUI_BRIDGE_ROW, "Toolbar") : page;
+    const cui_bridge_node group = add(app, parent, CUI_BRIDGE_INPUT_GROUP, "Project name");
+    const cui_bridge_node action = add(app, group, CUI_BRIDGE_ITEM, "Apply");
+    const cui_id field_id = bridge_input_group_field_id(bridge_node(app, group)->id);
+    const cui_id action_id = bridge_node(app, action)->id;
+    const float aside_width = in_row ? 90 : 0;
+    if (in_row) {
+        const cui_bridge_node aside = add(app, parent, CUI_BRIDGE_COLUMN, "Options");
+        assert(cui_bridge_set_visual_size(app, aside, aside_width, 32) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, parent, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, parent, 10) == CUI_BRIDGE_OK);
+    } else {
+        const cui_bridge_container_layout_v1 inset = {
+            .struct_size = sizeof inset,
+            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+            .padding_left = 4,
+            .padding_right = 6,
+        };
+        assert(cui_bridge_set_container_layout_v1(app, page, &inset) == CUI_BRIDGE_OK);
+    }
+    const float reserved = aside_width + 10;
+    assert(cui_bridge_set_text(app, action, "Apply to workspace") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_step_status(app, action, CUI_INPUT_GROUP_INLINE_END) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, group, "Draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_set_submit_notifications_v1(app, group, 1) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, group).width == 280);
+    assert(cui_bridge_set_visual_size(app, group, 210, 0) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, group).width == 210);
+
+    assert(cui_bridge_set_visual_size(app, group, -1, 0) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, group).width == bounds(app, page).width - reserved);
+    cui_focus(app->ui, field_id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, " A") == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    /* At this width the navigation stacks and the action label is clipped. */
+    step_width(app, in_row ? 192 : 102);
+    const cui_bridge_rect narrow = bounds(app, group), current_page = bounds(app, page);
+    const cui_rect field = cui_bounds(app->ui, field_id);
+    const cui_rect button = cui_bounds(app->ui, action_id);
+    assert(narrow.width == 60 && narrow.width == current_page.width - reserved);
+    assert(field.w > 8 && button.w > 8 && button.x >= field.x + field.w - .02f);
+    assert(button.x + button.w <= narrow.x + narrow.width + .02f);
+    assert(button.y < field.y + field.h && field.y < button.y + button.h);
+    assert(cui_focused(app->ui) == field_id);
+
+    const uint32_t mask = CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 | CUI_BRIDGE_VALUE_TEXT_V1;
+    cui_bridge_notification_v1 event;
+    char copied[32];
+    uint32_t needed;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, copied,
+                                                sizeof copied, &needed) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_SUBMIT && event.node.slot == group.slot &&
+           event.payload.input_submit.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 &&
+           !strcmp(copied, "Draft A"));
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, copied,
+                                                sizeof copied, &needed) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.node.slot == group.slot &&
+           !strcmp(copied, "Draft A"));
+    empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, button.x + button.w / 2,
+                                    button.y + button.h / 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, button.x + button.w / 2,
+                                    button.y + button.h / 2) == CUI_BRIDGE_OK);
+    step_width(app, in_row ? 192 : 102);
+    cui_bridge_event click;
+    assert(cui_bridge_poll_event(app, &click) == CUI_BRIDGE_OK &&
+           click.type == CUI_BRIDGE_EVENT_CLICK && click.node.slot == action.slot);
+    empty(app);
+
+    cui_focus(app->ui, field_id);
+    assert(cui_bridge_queue_text(app, " hidden") == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, action_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step_width(app, 32 + reserved);
+    assert(cui_bounds(app->ui, field_id).w == 0 && cui_bounds(app->ui, action_id).w == 0);
+    assert(cui_focused(app->ui) != field_id);
+    empty(app);
+
+    step_width(app, options.width);
+    assert(bounds(app, group).width == bounds(app, page).width - reserved);
+    assert(cui_bridge_get_text(app, group, copied, sizeof copied, &needed) == CUI_BRIDGE_OK);
+    assert(!strcmp(copied, "Draft A"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_growing_label(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -1247,6 +1357,8 @@ int main(void) {
     reading_reflows_beside_intrinsic_labels(true, GRADIENT_LABEL);
     reading_reflows_beside_button(false);
     reading_reflows_beside_button(true);
+    input_group_fits_workspace(false);
+    input_group_fits_workspace(true);
     fixed_group_and_growing_height();
     padded_workspace();
     responsive_inbox();

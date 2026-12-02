@@ -204,6 +204,30 @@ A retained C InputGroup can also mount in a Notification Body or Actions
 slot. The card sets the available width. The editor and its Item actions keep
 their ordinary event targets. [Edit a title in a Notification](NOTIFICATION_COMPOSITION.md#edit-a-title-in-retained-c)
 
+### Fit a retained InputGroup to a pane
+
+Set width to `-1` with `cui_bridge_set_visual_size` to use the current
+inner width of a definite Column, such as a responsive pane. In a definite
+Row, a growing group shares the width left by its siblings.
+
+```c
+/* draft_title is an InputGroup inside a definite-width Column. */
+cui_bridge_set_visual_size(app, draft_title, -1, 0);
+cui_bridge_set_step_status(app, reset_title, CUI_INPUT_GROUP_INLINE_END);
+```
+
+The field and inline actions stay in one row. Inferred action widths can
+shrink when space is tight. The group uses 280 logical units if the
+allocation is unresolved. A width of two logical units or less omits the
+field and actions for that frame. The draft stays in the retained editor.
+Width `0` restores the ordinary 280-unit default. A positive width keeps
+the existing fixed-width behavior.
+
+The [Projects workspace](../bindings/bridge/examples/responsive_workspace.c)
+shows a fill-width title field and a Reset action. Enter and addon activation
+remain independent. See [Input Submit](INPUT_SUBMIT.md) to receive a copy of
+the current value on Enter.
+
 ### Share typography across the field and addons
 
 A Styled single-line group uses `cui_set_text_defaults_v2` on its containing

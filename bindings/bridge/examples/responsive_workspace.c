@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
+#include "cui/cui_form.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +25,10 @@ static cui_bridge_node create(cui_bridge_app *app, cui_bridge_node parent, cui_b
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node projects, account, heading, tip, checklist, guide;
+    cui_bridge_node draft_title, reset_title;
 } workspace;
+
+static const char default_draft_title[] = "Workspace refresh";
 
 static cui_bridge_status update(void *user) {
     const workspace *work = user;
@@ -39,6 +43,8 @@ static cui_bridge_status update(void *user) {
         } else if (event.node.slot == work->account.slot) {
             check(cui_bridge_set_text(work->app, work->heading, "Account"));
             check(cui_bridge_set_text(work->app, work->tip, "Manage your account."));
+        } else if (event.node.slot == work->reset_title.slot) {
+            check(cui_bridge_set_text(work->app, work->draft_title, default_draft_title));
         } else if (event.node.slot == work->checklist.slot) {
             check(cui_bridge_set_text(
                 work->app, work->guide,
@@ -66,7 +72,7 @@ int main(int argc, char **argv) {
                                         .backend = font ? CUI_BRIDGE_BACKEND_SDL
                                                         : CUI_BRIDGE_BACKEND_NONE,
                                         .width = width,
-                                        .height = 500,
+                                        .height = 560,
                                         .title_utf8 = "Projects workspace",
                                         .font_path_utf8 = font};
     cui_bridge_status status;
@@ -135,6 +141,11 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_value(app, progress, 40));
     check(cui_bridge_set_design_size(app, progress, CUI_BRIDGE_SIZE_SM));
     check(cui_bridge_set_visual_size(app, progress, -1, 0));
+    work.draft_title = create(app, main, CUI_BRIDGE_INPUT_GROUP, "Draft title",
+                              default_draft_title);
+    work.reset_title = create(app, work.draft_title, CUI_BRIDGE_ITEM, "reset-title", "Reset");
+    check(cui_bridge_set_step_status(app, work.reset_title, CUI_INPUT_GROUP_INLINE_END));
+    check(cui_bridge_set_visual_size(app, work.draft_title, -1, 0));
     cui_bridge_node notes = create(app, main, CUI_BRIDGE_TEXTAREA, "notes",
                                   "Keep your notes here. Resize the window and continue editing "
                                   "in the same field as the navigation moves above the page.");
@@ -216,7 +227,7 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_step(app, .016f));
     cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds, table_bounds;
-    cui_bridge_rect details_bounds, tips_bounds, phase_bounds, progress_bounds;
+    cui_bridge_rect details_bounds, tips_bounds, phase_bounds, progress_bounds, draft_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
@@ -227,12 +238,14 @@ int main(int argc, char **argv) {
     check(cui_bridge_node_bounds(app, details, &details_bounds));
     check(cui_bridge_node_bounds(app, phase, &phase_bounds));
     check(cui_bridge_node_bounds(app, progress, &progress_bounds));
+    check(cui_bridge_node_bounds(app, work.draft_title, &draft_bounds));
     const float reading_width =
         main_bounds.width - reading_inset.padding_left - reading_inset.padding_right;
     const float report_width = (reading_width - report_gap) / 2;
     if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
+        draft_bounds.x != main_bounds.x || draft_bounds.width != main_bounds.width ||
         progress_bounds.x != phase_bounds.x + phase_bounds.width + 12 ||
         progress_bounds.width != main_bounds.width - phase_bounds.width - 12 ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
@@ -271,6 +284,24 @@ int main(int argc, char **argv) {
     const char checklist_heading[] = "**Review checklist**";
     const bool opened_checklist =
         strncmp(guide_copy, checklist_heading, sizeof checklist_heading - 1) == 0;
+    check(cui_bridge_set_text(app, work.draft_title, "Edited title"));
+    cui_bridge_rect reset;
+    check(cui_bridge_node_bounds(app, work.reset_title, &reset));
+    const float reset_x = reset.x + reset.width / 2, reset_y = reset.y + reset.height / 2;
+    check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, reset_x, reset_y));
+    check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, reset_x, reset_y));
+    check(cui_bridge_step(app, .016f));
+    check(update(&work));
+    char draft_title[32];
+    check(cui_bridge_get_text(app, work.draft_title, draft_title, sizeof draft_title, &needed));
     cui_bridge_destroy(app);
-    return !strcmp(heading, "Account") && opened_checklist ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (strcmp(heading, "Account") || !opened_checklist ||
+        strcmp(draft_title, default_draft_title)) {
+        fprintf(stderr, "Workspace actions: Account %s, Checklist %s, Reset %s\n",
+                !strcmp(heading, "Account") ? "passed" : "failed",
+                opened_checklist ? "passed" : "failed",
+                !strcmp(draft_title, default_draft_title) ? "passed" : "failed");
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
 }

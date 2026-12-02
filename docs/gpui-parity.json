@@ -7224,6 +7224,16 @@
           "scope": "Styled immediate C and retained C share font metrics between the value and built-in addon labels. Inferred addon widths shrink to protect the text lane. Immediate C also supports passive affixes."
         },
         {
+          "name": "same-frame retained InputGroup sizing in a responsive workspace",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "docs/FORMS.md"
+          ],
+          "scope": "In definite Columns and Rows, a growing retained InputGroup uses its current allocation and keeps inline addons beside the field. Headless C exercises same-frame Enter on resize, separate Item activation, and omission at zero width with draft restoration."
+        },
+        {
           "name": "retained C password Change and Submit redaction",
           "status": "tested",
           "evidence": [

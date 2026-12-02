@@ -856,7 +856,7 @@
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
         "Retained C Input and InputGroup support opt-in masking with redacted Change and Submit. Settings fields and Python, JavaScript, TypeScript, Go and Rust builders use the plain-text contract.",
         "Immediate and retained C can set full single-line Input Group typography in a box scope. The language builders expose size and foreground.",
-        "Only retained C is verified for composition inside both Notification slots. The ordinary language authoring subset stays documented separately."
+        "Only retained C is verified for composition inside both Notification slots and width -1 in definite Columns or Rows. The ordinary language authoring subset stays documented separately."
       ]
     },
     {

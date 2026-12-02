@@ -8080,7 +8080,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
                         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
                         node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
                         node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
-                        node->kind == CUI_BRIDGE_SLIDER ||
+                        node->kind == CUI_BRIDGE_SLIDER || node->kind == CUI_BRIDGE_INPUT_GROUP ||
                         node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
@@ -14443,12 +14443,15 @@ static bool bridge_fit_notification_control(cui_bridge_app *app, float *width, b
 
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
-    const bool bounded = app->notification_slot_width > 0;
-    const float requested = node->visual_width;
-    const float width = bounded ? bridge_notification_content_width(app, requested)
-                                : requested > 0 ? requested : 280;
-    if (bounded && width <= 2)
+    const bool in_card = app->notification_slot_width > 0;
+    const bool fit = in_card || node->visual_width == -1;
+    const float width = in_card ? bridge_notification_content_width(app, node->visual_width)
+                                : bridge_fit_column_width(app, node, 280);
+    if (fit && width <= 2) {
+        node->input_group_state.behavior.dragging = false;
+        node->input_group_state.behavior.pointer_word_active = false;
         return;
+    }
     cui_input_group_addon addons[64];
     uint32_t slots[64];
     size_t count = 0;
@@ -14467,14 +14470,14 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
         .width = width,
         .name = cui_string(node->key),
         .placeholder = cui_string(node->detail),
-        .input = {.disabled = node->disabled || (bounded && app->notification_slot_ending),
+        .input = {.disabled = node->disabled || (in_card && app->notification_slot_ending),
                   .masked = node->input_password_purpose != 0,
                   .content_type = node->input_password_purpose},
         .design_size = (cui_design_size)node->size};
     node->input_used = true;
     cui_id field = bridge_input_group_field_id(node->id);
     cui_input_group_result result;
-    if (bounded) {
+    if (fit) {
         cui_component_text_handler handler = {
             .callback = node->input_submit_notifications ? bridge_input_submit : NULL,
             .user = node};
@@ -23801,6 +23804,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_DATA_TABLE:
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_FORM:
+    case CUI_BRIDGE_INPUT_GROUP:
     case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_TABLE:
     case CUI_BRIDGE_TREE:

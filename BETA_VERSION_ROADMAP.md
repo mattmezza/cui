@@ -485,8 +485,8 @@ TextView nested in a growing typography column. It wraps in the same
 frame at a definite width and keeps selection and focus across the
 stacking breakpoint.
 An ordinary definite Row distributes its remaining width equally among growing
-panes, Labels, TextViews, Settings, Charts, Commands, Forms, Trees,
-DescriptionLists, Tables and DataTables beside fixed layout siblings and
+panes, Labels, TextViews, Settings, Charts, Commands, Forms, InputGroups,
+Trees, DescriptionLists, Tables and DataTables beside fixed layout siblings and
 fitting Labels and standard Buttons. The Button's current text and size
 determine its width without dispatching input. Headless C verifies that a
 wrapping summary beside a document reflows on the resize frame and moves
@@ -497,7 +497,11 @@ and clipped no-wrap for tracked text. Selection survives collapse and restore. T
 column with a Checklist button that opens review notes in the document pane.
 Other intrinsic controls and
 oversubscribed rows use the existing measurement fallback.
-The workspace puts a Table beside wrapping project details. Headless C
+The workspace includes a fill-width draft title with an inline Reset action
+and puts a Table beside wrapping project details. Headless C covers InputGroup
+resize and collapse with independent submission and addon activation.
+[InputGroup sizing](docs/FORMS.md#fit-a-retained-inputgroup-to-a-pane)
+Headless C
 also verifies Form label stacking with focus retained and DataTable pins,
 horizontal scroll and keyed selection through resize. A zero-width
 DataTable ends an active column drag.

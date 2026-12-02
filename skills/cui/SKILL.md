@@ -1322,10 +1322,12 @@ the existing Button convention; optional toggled presence/pressed-button adapter
 mapping and language-builder facades remain gaps. Use matching rebuilt source,
 standalone distribution headers or packaged SDKs; do not mix revisions.
 
-Growing single-line Input now contains long populated values within its resolved
-frame, including InputGroup composition. During resize, caret/selection scroll
-and IME geometry may lag by one frame; read `docs/INPUT.md`. Do not describe this
-containment fix as complete responsive text-input behavior.
+Growing Input and InputGroup fit long values into the known viewport on the
+resize frame. For retained C InputGroup, set
+`cui_bridge_set_visual_size(app, group, -1, 0)` to fill a definite Column or
+share a definite Row. Inline action widths contract with the field. Omission
+at a width of two logical units or less keeps the draft for later.
+See `docs/FORMS.md#fit-a-retained-inputgroup-to-a-pane` and `docs/INPUT.md`.
 
 For bounded Tabs, retain scroll state and set `bar_extent`. The gallery and
 SDL3 support Shift-wheel for horizontal scrolling. See

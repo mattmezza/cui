@@ -226,6 +226,20 @@ spent 165.88 seconds on `agent_skill_contract` and 98.43 seconds on
 these timings are a baseline, not measured savings from the scheduling change.
 Hosted duration, memory use and any contention regressions still need comparison.
 
+Alpha.22 portable Release spent 131.48 seconds on `agent_skill_contract`
+on Windows and 67.96 seconds on macOS. It was the last test to finish on
+both, about 89 and 44 seconds after the last other test respectively.
+[Windows job](https://github.com/mattmezza/cui/actions/runs/46940171179/job/143672277118)
+· [macOS job](https://github.com/mattmezza/cui/actions/runs/46940171179/job/143672277395)
+
+Portable Debug runs the offline skill suite on every platform. The dedicated
+skill jobs cover Python 3.9 and 3.12. Portable Release skips only the duplicate
+`agent_skill_contract` run, which exercises Python scripts and repository archives
+without loading the compiled library. Release checks still cover generated
+skill freshness and package consumers. Local CTest includes the full suite.
+The historical test times show where the delay occurred. Hosted savings will
+depend on how the runner schedules the remaining tests.
+
 The installed-bindings job validates the embedded and source-only Go artifacts
 in independent clean consumers. The same Rust crate is built and exercised once
 alongside the embedded Go artifact. The runner still checks that the installed

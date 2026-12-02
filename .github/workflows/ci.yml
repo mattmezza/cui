@@ -31,7 +31,13 @@ jobs:
           python-version: '3.12'
       - run: cmake -S . -B build -DCUI_BUILD_NATIVE=OFF -DCUI_BUILD_BRIDGE=ON -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
       - run: cmake --build build --config ${{ matrix.build_type }} --parallel ${{ matrix.build_jobs || 2 }}
-      - run: ctest --test-dir build -C ${{ matrix.build_type }} --output-on-failure --parallel 2
+      - name: Test portable Debug and the offline skill
+        if: matrix.build_type == 'Debug'
+        run: ctest --test-dir build -C Debug --output-on-failure --parallel 2
+      # The offline skill runs directly from source and uses no CMake artifacts.
+      - name: Test portable Release
+        if: matrix.build_type == 'Release'
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 2 -E '^agent_skill_contract$'
   linux-native:
     runs-on: ubuntu-latest
     strategy:

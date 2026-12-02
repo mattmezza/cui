@@ -12,6 +12,7 @@
 #include "cui/cui_scroll.h"
 #include "cui/cui_tabs_events.h"
 #include "cui_choice_internal.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 /* Private Base reducer forwarding; not an application-facing List facade. */
 bool cui_choice_private_list_events(cui_context *, const cui_choice_item *, size_t, cui_id *,
@@ -23,10 +24,17 @@ bool cui_choice_private_list_commands(cui_context *, const cui_choice_item *, si
 static void cui_choice_menu_level(cui_context *, const cui_theme *, const cui_menu_entry *, size_t,
                                   cui_menu_tree_state *, size_t, cui_rect, cui_menu_tree_options,
                                   cui_str);
-static void cui_choice_ellipsized_text(cui_context *ui, cui_str label, float font_size,
+static void cui_choice_label_text(cui_context *ui, cui_str label, cui_control_label_type type,
+                                  cui_color color) {
+    if (type.style.letter_spacing != 0)
+        cui_text_line(ui, label, type.size, color, type.line_height, type.style);
+    else
+        cui_text_ex(ui, label, type.size, color, type.line_height, type.style);
+}
+static void cui_choice_ellipsized_text(cui_context *ui, cui_str label, cui_control_label_type type,
                                        cui_color color, float width) {
     cui_str ellipsis = cui_string("\xe2\x80\xa6");
-    float marker_width = cui_measure_text(ui, ellipsis, font_size).width;
+    float marker_width = cui_measure_text_ex(ui, ellipsis, type.size, type.style).width;
     if (marker_width > width)
         return;
     size_t bytes = 0, upper = label.length;
@@ -40,8 +48,9 @@ static void cui_choice_ellipsized_text(cui_context *ui, cui_str label, float fon
             while (middle < label.length && ((unsigned char)label.data[middle] & 0xc0) == 0x80)
                 middle++;
         }
-        if (cui_measure_text(ui, (cui_str){label.data, middle}, font_size).width + marker_width <=
-            width)
+        float prefix_width =
+            cui_measure_text_ex(ui, (cui_str){label.data, middle}, type.size, type.style).width;
+        if (prefix_width + marker_width <= width)
             bytes = middle;
         else {
             upper = middle - 1;
@@ -51,8 +60,8 @@ static void cui_choice_ellipsized_text(cui_context *ui, cui_str label, float fon
     }
     cui_begin_box(ui, 0, (cui_box){.row = true, .gap = 0});
     if (bytes)
-        cui_text(ui, (cui_str){label.data, bytes}, font_size, color);
-    cui_text(ui, ellipsis, font_size, color);
+        cui_choice_label_text(ui, (cui_str){label.data, bytes}, type, color);
+    cui_choice_label_text(ui, ellipsis, type, color);
     cui_end_box(ui);
 }
 static cui_color cui_tab_palette(cui_box *box, const cui_theme *theme, cui_tab_variant variant,
@@ -196,7 +205,10 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
                                cui_choice_render_fn render, size_t index, void *render_user,
                                float max_width, const cui_tab_parts *parts,
                                const cui_tab_metrics *metrics, const cui_tab_animation *animation,
-                               cui_tab_shadow_policy shadow_policy, float source_inner_radius) {
+                               cui_tab_shadow_policy shadow_policy, float source_inner_radius,
+                               const cui_control_label_type *label_type) {
+    const cui_control_label_type type =
+        label_type ? *label_type : (cui_control_label_type){.size = theme->font_size};
     bool indicator_ready = animation && animation->ready;
     float inner_radius =
         metrics && variant == CUI_TAB_SEGMENTED
@@ -222,7 +234,7 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
                        ? fmaxf(0, parts->suffix_width)
                        : 0;
     float gaps = structured ? part_gap * ((parts->prefix != NULL) + (parts->suffix != NULL)) : 0;
-    float text_width = cui_measure_text(ui, item->label, theme->font_size).width;
+    float text_width = cui_measure_text_ex(ui, item->label, type.size, type.style).width;
     float body_limit = fmaxf(0, max_width - 2 * padding - prefix - suffix - gaps);
     cui_box box = {.height = theme->control_height,
                    .padding = metrics ? 0 : theme->padding,
@@ -340,6 +352,7 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
                           : render ? -1
                                    : fminf(text_width, max_width > 0 ? body_limit : text_width),
                       .fixed_width = !render && !icon,
+                      .max_height = metrics && label_type && !icon ? metrics->inner_height : 0,
                       .clip = true});
     }
     if (icon)
@@ -358,10 +371,10 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
                 color = cui_tab_foreground_fade(theme->text, color, animation->foreground_elapsed);
         }
         if (ellipsized)
-            cui_choice_ellipsized_text(ui, item->label, theme->font_size, color,
+            cui_choice_ellipsized_text(ui, item->label, type, color,
                                        structured ? body_limit : fmaxf(0, max_width - 2 * padding));
         else
-            cui_text(ui, item->label, theme->font_size, color);
+            cui_choice_label_text(ui, item->label, type, color);
     }
     if (composed) {
         cui_end_box(ui);
@@ -402,11 +415,11 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
 static void cui_choice_draw(cui_context *ui, const cui_choice_item *item, const cui_theme *theme,
                             bool selected, bool disabled, cui_tab_variant variant) {
     cui_choice_draw_ex(ui, item, theme, selected, disabled, variant, NULL, 0, NULL, 0, NULL, NULL,
-                       NULL, CUI_TAB_SHADOW_LEGACY, 0);
+                       NULL, CUI_TAB_SHADOW_LEGACY, 0, NULL);
 }
 static float cui_tab_extent(cui_context *ui, const cui_theme *theme, const cui_choice_item *item,
-                            size_t index, cui_tabs_options options,
-                            const cui_tab_metrics *metrics) {
+                            size_t index, cui_tabs_options options, const cui_tab_metrics *metrics,
+                            cui_control_label_type type) {
     if (options.vertical)
         return theme->control_height;
     const cui_tab_parts *parts =
@@ -414,11 +427,11 @@ static float cui_tab_extent(cui_context *ui, const cui_theme *theme, const cui_c
     bool natural_parts =
         parts && ((parts->prefix && (!isfinite(parts->prefix_width) || parts->prefix_width <= 0)) ||
                   (parts->suffix && (!isfinite(parts->suffix_width) || parts->suffix_width <= 0)));
-    float extent =
-        options.render || natural_parts ? cui_bounds(ui, item->id).w
-        : parts && parts->icon
-            ? metrics->inner_height * 1.25f + 2 * metrics->padding_x
-            : cui_measure_text(ui, item->label, theme->font_size).width + 2 * theme->padding;
+    float extent = options.render || natural_parts ? cui_bounds(ui, item->id).w
+                   : parts && parts->icon
+                       ? metrics->inner_height * 1.25f + 2 * metrics->padding_x
+                       : cui_measure_text_ex(ui, item->label, type.size, type.style).width +
+                             2 * theme->padding;
     if (parts && !options.render && !natural_parts) {
         if (parts->prefix)
             extent += fmaxf(0, parts->prefix_width) + metrics->part_gap;
@@ -519,9 +532,21 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
                                     .gap = d.gap,
                                     .part_gap = d.gap};
     }
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const bool scoped = !options.render && (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR);
+    const cui_control_label_type type =
+        scoped ? cui_control_label_typography(ui, defaults, metrics.font_size, 0,
+                                              options.design_size == CUI_DESIGN_INHERIT &&
+                                                  options.size == CUI_TAB_MEDIUM)
+               : (cui_control_label_type){.size = metrics.font_size};
     if (isfinite(options.height) && options.height > 0) {
         metrics.inner_height *= options.height / metrics.height;
         metrics.height = options.height;
+    } else if (scoped) {
+        const float extra =
+            fmaxf(0, cui_control_label_line_extent(ui, type) - metrics.inner_height);
+        metrics.inner_height += extra;
+        metrics.height += extra;
     }
     float source_inner_radius =
         options.design_size
@@ -557,7 +582,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
         options.scroll->viewport = cui_bounds(ui, viewport_id);
         float content = count > 1 ? (float)(count - 1) * theme->gap : 0;
         for (size_t i = 0; i < count; i++) {
-            float extent = cui_tab_extent(ui, theme, &items[i], i, options, &metrics);
+            float extent = cui_tab_extent(ui, theme, &items[i], i, options, &metrics, type);
             if (isfinite(extent) && extent > 0)
                 content += extent;
         }
@@ -603,7 +628,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
             float start = 0;
             bool found = false;
             for (size_t i = 0; i < count; i++) {
-                float extent = cui_tab_extent(ui, theme, &items[i], i, options, &metrics);
+                float extent = cui_tab_extent(ui, theme, &items[i], i, options, &metrics, type);
                 if (items[i].id == scroll->reveal_id) {
                     found = true;
                     if (extent > 0 && isfinite(extent)) {
@@ -766,11 +791,11 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
     }
     size_t active = count;
     for (size_t i = 0; i < count; ++i) {
-        cui_choice_draw_ex(ui, &items[i], theme, items[i].id == *selected,
-                           options.disabled || items[i].disabled, options.variant, options.render,
-                           i, options.render_user, options.max_width,
-                           options.parts && i < options.parts_count ? &options.parts[i] : NULL,
-                           &metrics, animation, options.shadow_policy, source_inner_radius);
+        cui_choice_draw_ex(
+            ui, &items[i], theme, items[i].id == *selected, options.disabled || items[i].disabled,
+            options.variant, options.render, i, options.render_user, options.max_width,
+            options.parts && i < options.parts_count ? &options.parts[i] : NULL, &metrics,
+            animation, options.shadow_policy, source_inner_radius, scoped ? &type : NULL);
         cui_set_semantic_details(
             ui, items[i].id,
             (cui_semantic_details){.selected = items[i].id == *selected,
@@ -1335,7 +1360,8 @@ static void cui_choice_sized_trigger(cui_context *ui, cui_id id, const cui_theme
                             .radius = theme->radius});
     cui_begin_box(ui, 0, (cui_box){.width = text_width, .clip = true});
     if (cui_measure_text(ui, label, theme->font_size).width > text_width)
-        cui_choice_ellipsized_text(ui, label, theme->font_size, foreground, text_width);
+        cui_choice_ellipsized_text(ui, label, (cui_control_label_type){.size = theme->font_size},
+                                   foreground, text_width);
     else
         cui_text(ui, label, theme->font_size, foreground);
     cui_end_box(ui);

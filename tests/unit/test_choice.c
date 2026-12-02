@@ -2406,6 +2406,88 @@ static void test_long_tab_label_measurement(void) {
     assert(marker);
     cui_destroy(ui);
 }
+static cui_size tab_family_measure(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    size_t characters = text.length == 3 && !memcmp(text.data, "…", 3) ? 1 : text.length;
+    return (cui_size){characters * size * (style.family == 7 ? .65f : .5f), size};
+}
+static void test_tab_typography(void) {
+    const cui_theme theme = cui_theme_light();
+    const cui_choice_item tabs[] = {{10, cui_string("Queue"), false},
+                                    {20, cui_string("Deployment history for workspace"), false}};
+    const cui_text_defaults_v2 style = {.fields =
+                                            CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+                                            CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                        .font_size = 20,
+                                        .line_height = 38,
+                                        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD}};
+    cui_context *ui = choice_create((cui_config){.measure_styled = tab_family_measure});
+    assert(ui);
+    cui_id selection = 10;
+    cui_tab_scroll_state scroll = {0};
+    const cui_tab_metrics metrics = cui_tab_size_metrics(CUI_TAB_DEFAULT, CUI_TAB_MEDIUM, 1);
+    for (int frame = 0; frame < 3; ++frame) {
+        assert(cui_begin_frame(ui, 640, 480, .016f));
+        cui_begin_box(ui, 4, (cui_box){0});
+        if (frame != 2)
+            assert(cui_set_text_defaults_v2(ui, style));
+        bool changed = cui_tabs(
+            ui, 1, &theme, tabs, 2, &selection,
+            (cui_tabs_options){.max_width = 120, .bar_extent = 160, .scroll = &scroll}, NULL, NULL);
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && changed == (frame == 1));
+        cui_rect first = cui_bounds(ui, 10), last = cui_bounds(ui, 20);
+        assert(selection == (frame ? 20 : 10));
+        if (frame == 2) {
+            assert(first.w == 5 * metrics.font_size * .5f + metrics.padding_x * 2);
+            assert(first.h == metrics.height);
+            break;
+        }
+        assert(first.w == 65 + 2 * metrics.padding_x && first.h >= style.line_height);
+        assert(last.w == 120 && scroll.maximum == first.w + metrics.gap + last.w - 160);
+        bool queue = false, ellipsis = false;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *d = &draw.commands[i];
+            if (d->type != CUI_DRAW_TEXT)
+                continue;
+            assert(d->text_style.family == 7 && d->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+            assert(d->font_size == style.font_size && d->bounds.h == style.line_height);
+            /* Draw bounds start at the natural line's origin within the slot. */
+            assert(fabsf(d->bounds.y + d->font_size / 2 - (first.y + first.h / 2)) <= 1);
+            queue |= d->text.length == 5 && !memcmp(d->text.data, "Queue", 5);
+            ellipsis |= d->text.length == 3 && !memcmp(d->text.data, "…", 3);
+        }
+        assert(queue && ellipsis);
+        if (frame == 0)
+            click(ui, 20);
+    }
+    scroll = (cui_tab_scroll_state){0};
+    assert(cui_begin_frame(ui, 640, 480, .016f));
+    cui_begin_box(ui, 4, (cui_box){0});
+    assert(cui_set_text_defaults_v2(ui, style));
+    assert(!cui_tabs(ui, 1, &theme, tabs, 2, &selection,
+                     (cui_tabs_options){.vertical = true,
+                                        .size = CUI_TAB_SMALL,
+                                        .height = 26,
+                                        .bar_extent = 40,
+                                        .scroll = &scroll},
+                     NULL, NULL));
+    cui_end_box(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    const cui_tab_metrics small = cui_tab_size_metrics(CUI_TAB_DEFAULT, CUI_TAB_SMALL, 1);
+    assert(cui_last_error(ui) == CUI_OK && cui_bounds(ui, 10).h == 26);
+    assert(scroll.maximum == 2 * 26 + small.gap - 40);
+    size_t painted = 0;
+    for (size_t i = 0; i < draw.count; ++i)
+        if (draw.commands[i].type == CUI_DRAW_TEXT) {
+            assert(draw.commands[i].font_size == small.font_size);
+            assert(draw.commands[i].text_style.family == 7);
+            ++painted;
+        }
+    assert(painted > 0);
+    cui_destroy(ui);
+}
 static void test_dropdown_colored_outline(void) {
     cui_theme themes[] = {cui_theme_light(), cui_theme_dark(), cui_theme_high_contrast(),
                           cui_theme_terminal()};
@@ -5073,6 +5155,7 @@ int main(void) {
     test_tab_overflow_menu();
     test_tab_drag_reorder();
     test_long_tab_label_measurement();
+    test_tab_typography();
     test_dropdown_colored_outline();
     test_dropdown_inner_button_presentation();
     test_tab_reveal_requests();

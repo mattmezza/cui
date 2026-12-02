@@ -727,6 +727,9 @@ Choose from nine named C weights, including Thin, Extra Light, Light, Extra
 Bold and Black. Use `cui_text_weight_number` for numeric ordering. Register
 the corresponding native face for each family, weight and style you use.
 See `docs/TYPOGRAPHY.md#choose-a-font-weight`.
+Built-in Tabs labels use box typography for drawing, truncation and scroll
+range. Named sizes keep their label size. See
+`docs/CHOICE.md#share-typography-with-a-tab-strip`.
 Register an actual condensed font under a separate family ID. A retained
 static Table's built-in cells and caption inherit the enclosing face and
 line height. Rows fit one line plus the default insets. Named Table sizes

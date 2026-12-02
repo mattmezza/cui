@@ -4,6 +4,7 @@
 #include <math.h>
 #include <string.h>
 #ifdef CUI_TEST_WRAP_RENDERER
+#include "cui/cui_choice.h"
 #include "cui/cui_software.h"
 #include "cui/cui_text.h"
 #include <stdlib.h>
@@ -186,6 +187,62 @@ static void failures(void) {
 static cui_size font_measure(void *user, cui_str text, float size, cui_text_style style) {
     return cui_font_measure_styled(user, text, size, style);
 }
+static void tracked_tabs(cui_font *font, cui_software *renderer) {
+    const uint32_t capabilities = cui_font_text_capabilities();
+    if (!(capabilities & CUI_TEXT_CAP_LETTER_SPACING))
+        return;
+    cui_context *ui = cui_create((cui_config){.measure_styled = font_measure,
+                                              .measure_user = font,
+                                              .text_geometry_line = cui_font_text_geometry_line,
+                                              .text_capabilities = capabilities,
+                                              .max_elements = 128});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_choice_item tabs[] = {{10, cui_string("Draft"), false},
+                                    {20, cui_string("More deployment options"), false}};
+    const cui_tab_metrics metrics = cui_tab_size_metrics(CUI_TAB_DEFAULT, CUI_TAB_MEDIUM, 1);
+    const float spacing[] = {0, 3, -1, 0};
+    float natural = 0;
+    cui_id selection = 10;
+    cui_tab_scroll_state scroll = {0};
+    for (size_t frame = 0; frame < sizeof spacing / sizeof spacing[0]; ++frame) {
+        const cui_text_style type = {.letter_spacing = spacing[frame]};
+        assert(cui_begin_frame(ui, 200, 100, 0));
+        cui_begin_box(ui, 4, (cui_box){0});
+        assert(cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_LETTER_SPACING, .style = type}));
+        assert(!cui_tabs(ui, 1, &theme, tabs, 2, &selection,
+                         (cui_tabs_options){.max_width = 108, .bar_extent = 138, .scroll = &scroll},
+                         NULL, NULL));
+        cui_end_box(ui);
+        cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const float measured = font_measure(font, tabs[0].label, metrics.font_size, type).width;
+        const cui_rect first = cui_bounds(ui, 10), last = cui_bounds(ui, 20);
+        assert(fabsf(first.w - measured - 2 * metrics.padding_x) < .05f && last.w == 108);
+        assert(fabsf(scroll.maximum - (first.w + last.w - 138)) < .05f);
+        if (!frame)
+            natural = first.w;
+        else
+            assert(frame == 1   ? first.w > natural
+                   : frame == 2 ? first.w < natural
+                                : first.w == natural);
+        bool title = false, ellipsis = false;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command *draw = &list.commands[i];
+            if (draw->type != CUI_DRAW_TEXT)
+                continue;
+            assert(draw->text_style.letter_spacing == spacing[frame]);
+            if (spacing[frame] != 0)
+                valid_draw(draw);
+            title |= draw->text.length == 5 && !memcmp(draw->text.data, "Draft", 5);
+            ellipsis |= draw->text.length == 3 && !memcmp(draw->text.data, "…", 3);
+        }
+        assert(title && ellipsis);
+        assert(cui_software_render(renderer, &list, (cui_color){0, 0, 0, 255}));
+    }
+    cui_destroy(ui);
+}
 static void renderer_snapshot(const char *path) {
     cui_font *font = cui_font_open(path);
     assert(font);
@@ -251,6 +308,7 @@ static void renderer_snapshot(const char *path) {
     assert(!memcmp(snapshot, cui_software_pixels(renderer, NULL, NULL), (size_t)w * h * 4));
     free(snapshot);
     cui_destroy(ui);
+    tracked_tabs(font, renderer);
     cui_software_destroy(renderer);
     cui_font_close(font);
 }

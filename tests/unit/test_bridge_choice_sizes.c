@@ -105,6 +105,20 @@ static void check_choice(cui_bridge_kind kind) {
         assert(bounds(app, choice).width == 280 && bounds(app, choice).height == legacy);
         assert(bounds(app, first).width <= 280);
     }
+    if (kind == CUI_BRIDGE_TABS) {
+        const cui_bridge_rect before = bounds(app, first);
+        const cui_bridge_text_defaults_v2 type = {
+            .struct_size = sizeof type,
+            .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+            .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+            .font_size = 24,
+            .line_height = 42,
+        };
+        assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+        step(app);
+        const cui_bridge_rect after = bounds(app, first);
+        assert(after.width > before.width && after.height > before.height);
+    }
     char copy[64];
     uint32_t required;
     cui_bridge_event_ex event;
@@ -113,6 +127,16 @@ static void check_choice(cui_bridge_kind kind) {
     assert(cui_bridge_poll_event_ex(app, &event, copy, sizeof copy, &required) == CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == choice.slot &&
            event.selected.slot == second.slot);
+    if (kind == CUI_BRIDGE_TABS) {
+        assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+        step(app);
+        check_height(bounds(app, second), legacy_row, kind, CUI_BRIDGE_SIZE_INHERIT);
+        cui_bridge_node selected;
+        assert(cui_bridge_get_selected(app, choice, &selected) == CUI_BRIDGE_OK);
+        assert(selected.slot == second.slot && selected.generation == second.generation);
+        assert(cui_bridge_poll_event_ex(app, &event, copy, sizeof copy, &required) ==
+               CUI_BRIDGE_EMPTY);
+    }
     assert(cui_bridge_node_remove(app, choice) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, choice, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_STALE_HANDLE);
     cui_bridge_destroy(app);

@@ -2182,6 +2182,7 @@ static int dropdown_names, dropdown_order, dropdown_skip, dropdown_toggle;
 static bool dropdown_outline, dropdown_selected;
 static cui_id selected_tab;
 static int tabs_mode, tabs_size, tabs_variant = CUI_TAB_UNDERLINE;
+static bool tabs_typography;
 static bool tabs_manual, tabs_reorder;
 static size_t tabs_order[12];
 static cui_tab_drag_state tabs_drag;
@@ -7841,6 +7842,15 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                     .overflow = tabs_mode ? &tabs_overflow : NULL,
                                     .reveal_selected = true,
                                     .scrollbar = true};
+        if (tabs_typography) {
+            cui_begin_box(ui, 0, (cui_box){.width = -1});
+            (void)cui_set_text_defaults_v2(
+                ui,
+                (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                                       .line_height = 34});
+        }
         if (tabs_reorder) {
             options.drag = &tabs_drag;
             tabs_move = cui_tabs_reorder_events_v1(ui, id, &t, tabs_items, count, &selected_tab,
@@ -7848,6 +7858,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                             .reorder;
         } else
             cui_tabs(ui, id, &t, tabs_items, count, &selected_tab, options, tabs_panel, NULL);
+        if (tabs_typography)
+            cui_end_box(ui);
         break;
     }
     case 23:
@@ -10847,7 +10859,8 @@ float gallery_shimmer_phase(void) {
     return shimmer_state.last_phase;
 }
 
-void gallery_tabs_options(int mode, int size, int variant, int manual, int reorder) {
+void gallery_tabs_options(int mode, int size, int variant, int manual, int reorder,
+                          int typography) {
     if (mode != tabs_mode || size != tabs_size || variant != tabs_variant ||
         (reorder != 0) != tabs_reorder)
         tabs_drag = (cui_tab_drag_state){0};
@@ -10861,6 +10874,7 @@ void gallery_tabs_options(int mode, int size, int variant, int manual, int reord
     tabs_variant = variant;
     tabs_manual = manual != 0;
     tabs_reorder = reorder != 0;
+    tabs_typography = typography != 0;
 }
 float gallery_tabs_scroll(unsigned field) {
     switch (field) {

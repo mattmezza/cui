@@ -562,6 +562,37 @@ def tabs_accessibility(audit):
     assert target['f'][2] + target['f'][4] <= viewport['f'][2] + viewport['f'][4] + .5
 
 
+def tabs_typography(audit):
+    audit.route('Tabs')
+    page = audit.page
+    audit.configure('tabs-mode', 0)
+    audit.configure('tabs-mode', 2)
+    audit.configure('tabs-size', 0)
+    audit.configure('tabs-variant', 1)
+    initial = audit.target('Overview', 8)
+    maximum = page.evaluate('cuiGallery.exports.gallery_tabs_scroll(1)')
+    audit.configure('tabs-typography', True)
+    styled = audit.target('Overview', 8)
+    assert styled['id'] == initial['id'] and styled['f'][4] > initial['f'][4]
+    assert page.evaluate('cuiGallery.exports.gallery_tabs_scroll(1)') > maximum
+    assert styled['f'][11] == initial['f'][11]
+    page.wait_for_function('''()=>{
+        const e=cuiGallery.exports,d=new TextDecoder();
+        return Array.from({length:e.gallery_count()},(_,i)=>i).some(i=>
+            e.gallery_command(i,0)===2 &&
+            d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                   e.gallery_command_length(i)))==='Overview' &&
+            e.gallery_command(i,4)===34 && e.gallery_command_family(i)===2 &&
+            e.gallery_command(i,22)===2);
+    }''')
+    snippet = page.locator('#snippet')
+    expect(snippet).to_contain_text('cui_set_text_defaults_v2')
+    compile_usage(snippet.inner_text())
+    audit.configure('tabs-typography', False)
+    assert audit.target('Overview', 8)['f'][4] == initial['f'][4]
+    assert page.evaluate('cuiGallery.exports.gallery_tabs_scroll(1)') == maximum
+
+
 def tabs_reordering(audit):
     page = audit.page
     reorder = page.get_by_role('checkbox', name='Enable reordering')
@@ -1125,6 +1156,10 @@ def main():
                         assert not audit.errors, audit.errors
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                         print('PASS bounded Tabs reorder to an offscreen destination on both axes', flush=True)
+                        tabs_typography(audit)
+                        assert not audit.errors, audit.errors
+                        assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                        print('PASS Tabs scoped typography and current scroll geometry', flush=True)
                     if args.tabs_only:
                         audit.page.context.close()
                         continue

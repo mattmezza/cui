@@ -631,6 +631,51 @@ are not truncated, so nested close buttons retain their composition contract.
 Drag reordering uses application-owned requests described below. UTF-8
 truncation preserves codepoints but does not promise grapheme-cluster boundaries.
 
+## Share typography with a tab strip
+
+Set text defaults on a box that contains the strip. Built-in tab labels use the
+scope for measurement, drawing, width caps and bounded scrolling. Letter spacing
+requires a provider with `CUI_TEXT_CAP_LETTER_SPACING`. The gallery's **Shared
+typography** option demonstrates a semibold serif face and a taller line.
+
+<!-- tabs-typography-example-begin -->
+```c
+#include "cui/cui_choice.h"
+
+bool workspace_tabs(cui_context *ui, cui_id region, cui_id strip, const cui_theme *theme,
+                    const cui_choice_item *items, size_t count, cui_id *selection,
+                    cui_tab_scroll_state *scroll, uint32_t family, float available_width,
+                    cui_tab_panel_fn panel, void *user) {
+    cui_begin_box(ui, region, (cui_box){.width = available_width});
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+        .font_size = 18, .line_height = 34,
+    });
+    bool changed = cui_tabs(ui, strip, theme, items, count, selection,
+                            (cui_tabs_options){.variant = CUI_TAB_UNDERLINE,
+                                               .max_width = 160, .scroll = scroll,
+                                               .bar_extent = available_width,
+                                               .reveal_selected = true},
+                            panel, user);
+    cui_end_box(ui);
+    return changed;
+}
+```
+<!-- tabs-typography-example-end -->
+
+Keep the selected ID and scroll state in application storage across frames.
+With the default Medium size, the strip can use the scope's font size. Named
+design sizes and the legacy Small, Large and Extra Small sizes keep their own
+label sizes. The strip grows to fit the line height unless the app sets
+`cui_tabs_options.height`. The active, hovered and disabled labels keep their
+theme colors. Custom tab bodies retain their own layout.
+
+In retained C, set the scope with `cui_bridge_set_text_defaults_v2` on the Row
+or Column containing Tabs. Keep the same node handles when changing the scope.
+[Retained typography guide](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
+
 ## Bounded tab scrolling
 
 Provide an application-owned `cui_tab_scroll_state` and positive `bar_extent`

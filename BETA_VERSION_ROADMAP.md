@@ -369,6 +369,11 @@ Retained rows grow with the scoped line height and cell padding. Headless
 tests cover preserved visible rows through type changes and keyed refresh,
 along with caller-owned immediate geometry.
 [DataTable typography](docs/TABLE.md#share-typography-with-a-datatable)
+Built-in Tabs use scoped fonts and line height for measurement, truncation,
+paint and scroll extents. Headless C checks named sizes, capped geometry and
+positive and negative tracking with a real font. The WASM demo exposes this
+scope and the copyable C example alongside its bounded strip.
+[Tab strip typography](docs/CHOICE.md#share-typography-with-a-tab-strip)
 DescriptionList wraps built-in labels and values with the pane's typography.
 A definite width caps the default label lane so values keep their room.
 Headless immediate and retained C verify resize, stable label identity and

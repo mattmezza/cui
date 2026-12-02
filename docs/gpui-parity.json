@@ -10935,6 +10935,18 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scoped typography for built-in tab labels",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/unit/test_bridge_choice_sizes.c",
+            "tests/unit/test_contextual_wrap_source.c",
+            "tests/web/test_choice_panel_width.py",
+            "docs/CHOICE.md#share-typography-with-a-tab-strip"
+          ],
+          "scope": "Immediate and retained C use scoped face metrics for built-in labels, ellipses, and bounded scroll extents. Headless C verifies explicit sizes, retained selection notifications and real-font tracking. The WASM gallery demonstrates shared family, weight and line height and exposes copyable C."
+        },
+        {
           "name": "bounded retained C tab strip with overflow menu",
           "status": "tested",
           "evidence": [

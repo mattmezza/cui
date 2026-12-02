@@ -2929,6 +2929,8 @@ typedef struct {
  * the container. A positive segment_width wraps horizontal joins. Use a zero
  * row_gap when wrapping is disabled. A direct Dialog or AlertDialog Footer
  * uses the current padded width and accounts for fitting sibling content.
+ * In a named Notification slot, wrapping uses the current content width
+ * minus ancestor padding.
  * Set max_width to cap the group or supply a width in an unresolved parent.
  * NULL restores the default shell. Invalid writes preserve it. Root box
  * shadows are authored independently with cui_bridge_set_box_shadows_v1. */

@@ -155,6 +155,8 @@ add_executable(bridge_button_group_style_example
 target_link_libraries(bridge_button_group_style_example PRIVATE cui_bridge)
 cui_warnings(bridge_button_group_style_example)
 add_test(NAME bridge_button_group_style_example COMMAND bridge_button_group_style_example)
+add_test(NAME bridge_button_group_notification_example
+    COMMAND bridge_button_group_style_example --notification)
 add_executable(bridge_typography_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/typography.c)
 target_link_libraries(bridge_typography_example PRIVATE cui_bridge)

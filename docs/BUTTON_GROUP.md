@@ -362,6 +362,13 @@ in a Dialog or AlertDialog Footer also follow the current space for actions.
 Set `max_width` to cap the group or to supply a width inside an unresolved
 parent. [Responsive Footer example](DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup)
 
+In a named Notification Body or Actions slot, the group accounts for the
+card width and padding of containers such as GroupBox. The existing segment
+handles retain focus and selection when the rows reflow. Run
+`./build/bridge_button_group_style_example --notification` for the
+windowless schedule example. Add `--native /path/to/font.ttf` after
+`--notification` to launch it with an SDL-enabled build.
+
 ```c
 #include <cui/cui_bridge.h>
 

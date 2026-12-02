@@ -854,6 +854,70 @@ static void test_wrapped_shell(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_notification_wrap(uint32_t role) {
+    cui_bridge_app *app = create(12);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node card = add(app, root, CUI_BRIDGE_NOTIFICATION, "report");
+    assert(cui_bridge_set_text(app, card, "Report ready") == CUI_BRIDGE_OK);
+    cui_bridge_node slot;
+    assert(cui_bridge_notification_slot_create_v1(app, card, role, "review", &slot) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node box = add(app, slot, CUI_BRIDGE_GROUP_BOX, "export");
+    assert(cui_bridge_set_text(app, box, "Export format") == CUI_BRIDGE_OK);
+    cui_bridge_node group = add(app, box, CUI_BRIDGE_BUTTON_GROUP, "formats");
+    cui_bridge_node pdf = add(app, group, CUI_BRIDGE_BUTTON, "pdf");
+    cui_bridge_node doc = add(app, group, CUI_BRIDGE_BUTTON, "doc");
+    cui_bridge_node csv = add(app, group, CUI_BRIDGE_BUTTON, "csv");
+    assert(cui_bridge_set_text(app, pdf, "PDF") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, doc, "Word") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, csv, "CSV") == CUI_BRIDGE_OK);
+    const cui_bridge_button_group_shell_v1 shell = {.struct_size = sizeof shell,
+                                                    .schema_version = 1,
+                                                    .max_width = 180,
+                                                    .padding = 8,
+                                                    .segment_width = 80,
+                                                    .row_gap = 4};
+    assert(cui_bridge_button_group_set_shell_v1(app, group, &shell) == CUI_BRIDGE_OK);
+    const uint32_t mode = CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1;
+    assert(cui_bridge_button_group_set_selection_v1(app, group, mode, &pdf, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    app->notifications->settings.reduced_motion = true;
+    assert(cui_bridge_step(app, .4f) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect wide = bounds(app, group);
+    assert(wide.width <= shell.max_width && bounds(app, pdf).y == bounds(app, doc).y);
+    assert(bounds(app, csv).y > bounds(app, doc).y);
+    click(app, doc);
+    step(app);
+    expect_click(app, doc);
+    expect_change(app, group, doc, mode, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &doc, 1);
+    assert(semantic(app, doc)->focused);
+    expect_empty(app);
+
+    app->width = 180;
+    step(app);
+    const cui_bridge_rect narrow = bounds(app, group);
+    const cui_bridge_rect available = bounds(app, slot);
+    assert(narrow.width < wide.width && narrow.x + narrow.width <= available.x + available.width);
+    assert(bounds(app, doc).y > bounds(app, pdf).y && bounds(app, csv).y > bounds(app, doc).y);
+    assert(semantic(app, doc)->checked && semantic(app, doc)->focused);
+    expect_empty(app);
+    click(app, csv);
+    step(app);
+    expect_click(app, csv);
+    expect_change(app, group, csv, mode, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &csv, 1);
+    expect_empty(app);
+    uint32_t open;
+    assert(cui_bridge_get_open(app, card, &open) == CUI_BRIDGE_OK && open);
+
+    app->width = 480;
+    step(app);
+    assert(bounds(app, group).width == wide.width && bounds(app, pdf).y == bounds(app, doc).y);
+    assert(semantic(app, csv)->checked && semantic(app, csv)->focused);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void hover_segment(cui_bridge_app *app, cui_bridge_node node, cui_cursor cursor) {
     cui_bridge_rect rect = bounds(app, node);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, rect.x + rect.width / 2,
@@ -952,5 +1016,7 @@ int main(void) {
     test_selection_capacity();
     test_mixed_owned_payloads();
     test_wrapped_shell();
+    test_notification_wrap(CUI_BRIDGE_NOTIFICATION_BODY_V1);
+    test_notification_wrap(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     return 0;
 }

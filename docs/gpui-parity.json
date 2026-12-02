@@ -1191,6 +1191,16 @@
           "scope": "Immediate and retained C wrap horizontal groups with independent joins and stable IDs. Retained C configures width, padding, fill, border, corners and root shadows. The WASM gallery reflows on resize and includes copyable C. Foreign shell and wrap authoring remain open."
         },
         {
+          "name": "responsive ButtonGroup in retained Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_button_group.c",
+            "bindings/bridge/examples/button_group_style.c",
+            "docs/BUTTON_GROUP.md#style-the-retained-group-shell"
+          ],
+          "scope": "A wrapped group fits either slot under a padded GroupBox and keeps focus, selection and typed events as rows reflow."
+        },
+        {
           "name": "keyboard activation and focus",
           "status": "tested",
           "evidence": [

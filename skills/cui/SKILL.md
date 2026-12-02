@@ -639,8 +639,12 @@ Read matching typed modules `bindings/go/cui/part_shadows.go` and
 outside these bounded mappings. Python deferred CSS/preset requests
 normalize through the owning App's selected library at mount/update.
 
-Use `docs/BUTTON_GROUP.md` for retained Action, Single and Multiple groups. In
-Python, check `app.supports_button_group_selection()`, then set direct Buttons
+Use `docs/BUTTON_GROUP.md` for retained Action, Single and Multiple groups.
+The C shell's positive `segment_width` also wraps groups in named Notification
+slots, including under a GroupBox. Run the schedule example with
+`--notification`.
+
+In Python, check `app.supports_button_group_selection()`, then set direct Buttons
 with `button_group(key).children(*buttons)` before setting `selection`. Read
 the committed snapshot through `on_change` with `app.dispatch()` or consume
 `app.poll_events()` yourself. JavaScript and TypeScript use `app.step()` for

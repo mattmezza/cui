@@ -26,11 +26,21 @@ static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_brid
     return node;
 }
 
-static void build(schedule_view *view) {
+static void build(schedule_view *view, bool notification) {
     cui_bridge_app *app = view->app;
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
     (void)add(app, root, CUI_BRIDGE_LABEL, "heading", "Team schedule");
-    view->group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "range", "Schedule range");
+    cui_bridge_node content = root;
+    cui_bridge_node group_parent = root;
+    if (notification) {
+        cui_bridge_node card =
+            add(app, root, CUI_BRIDGE_NOTIFICATION, "notice", "Schedule updated");
+        require(cui_bridge_notification_slot_create_v1(
+            app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1, "schedule", &content));
+        group_parent = add(app, content, CUI_BRIDGE_GROUP_BOX, "range-box", "Schedule range");
+        require(cui_bridge_set_open(app, card, 1));
+    }
+    view->group = add(app, group_parent, CUI_BRIDGE_BUTTON_GROUP, "range", "Schedule range");
     const cui_bridge_button_group_style_v1 style = {
         .struct_size = sizeof style,
         .schema_version = 1,
@@ -79,7 +89,7 @@ static void build(schedule_view *view) {
                                            &week_accent));
     require(cui_bridge_button_group_set_selection_v1(
         app, view->group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1, &view->day, 1));
-    view->summary = add(app, root, CUI_BRIDGE_LABEL, "summary", "Today: Design review at 10:00");
+    view->summary = add(app, content, CUI_BRIDGE_LABEL, "summary", "Today: Design review at 10:00");
 }
 
 static cui_bridge_status after_frame(void *user) {
@@ -108,9 +118,13 @@ static cui_bridge_status after_frame(void *user) {
 }
 
 int main(int argc, char **argv) {
-    const char *font = argc == 3 && !strcmp(argv[1], "--native") ? argv[2] : NULL;
-    if (argc != 1 && !font) {
-        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+    bool notification = argc > 1 && !strcmp(argv[1], "--notification");
+    const int backend_arg = notification ? 2 : 1;
+    const char *font = argc == backend_arg + 2 && !strcmp(argv[backend_arg], "--native")
+                           ? argv[backend_arg + 1]
+                           : NULL;
+    if (argc != backend_arg && !font) {
+        fprintf(stderr, "Usage: %s [--notification] [--native FONT_PATH]\n", argv[0]);
         return EXIT_FAILURE;
     }
     uint32_t required_versions =
@@ -129,10 +143,12 @@ int main(int argc, char **argv) {
     cui_bridge_status status;
     schedule_view view = {.app = cui_bridge_create(&options, &status)};
     require(status);
-    build(&view);
+    build(&view, notification);
     if (font) {
         status = cui_bridge_run(view.app, after_frame, &view);
     } else {
+        if (notification)
+            require(cui_bridge_step(view.app, .4f));
         require(cui_bridge_step(view.app, .016f));
         cui_bridge_rect day, hit;
         require(cui_bridge_node_bounds(view.app, view.day, &day));

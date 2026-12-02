@@ -54,6 +54,9 @@ qualification and release delivery still apply to that branch.
   Retained Dialog and AlertDialog Footers can join named Save and Discard
   actions in a ButtonGroup. Typed actions keep the segment identity and the
   owner's dismissal policy. [Grouped Footer actions](docs/DIALOG_COMPOSITION.md#join-named-footer-actions-in-a-buttongroup)
+  Wrapped ButtonGroups in Notification Body and Actions adapt to the card's
+  width through padded containers and keep the focused and selected segment.
+  [Schedule example](docs/BUTTON_GROUP.md#style-the-retained-group-shell)
   Retained Notification supports date, date/time and color pickers,
   standalone Radio and named RadioGroup in Body and Actions. RadioGroup
   options can contain passive decorations and send the same typed selection

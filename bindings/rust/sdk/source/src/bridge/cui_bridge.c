@@ -21897,13 +21897,15 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
                                 .background = bridge_rgba_color(shell->background_rgba),
                                 .border = bridge_rgba_color(shell->border_rgba),
                                 .border_width = shell->border_width};
-        /* These two hosts have known viewport-sized content even though their
-         * Core boxes use GROW and do not clip intrinsic children. */
+        /* The viewport and Notification slots have a known width even
+         * when an intervening Core box is intrinsically sized. */
         bool at_root = group->own_slot == app->root;
         bool below_root_column =
             group->parent == app->root && app->nodes[app->root].kind == CUI_BRIDGE_COLUMN;
         if (wrap) {
-            if (at_root)
+            if (app->notification_slot_width > 0)
+                available_width = bridge_notification_content_width(app, 0);
+            else if (at_root)
                 available_width = app->width;
             else if (below_root_column)
                 available_width = fmaxf(1, bridge_root_inner_extent(app).width);

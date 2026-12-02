@@ -42,6 +42,11 @@ A Row is useful when its controls fit together. A row that exceeds the
 available width is clipped. The stacked layout is the default for actions
 that need to fit narrow cards.
 
+A ButtonGroup with a positive shell `segment_width` wraps its joined segments to
+fit the allocated card content, including padding on nested containers. Its
+existing Click and typed selection Change drive the UI. See the
+[retained schedule example](BUTTON_GROUP.md#style-the-retained-group-shell).
+
 Supported descendants include Row, Column, Label, Badge (including configured
 Badge), Avatar, Kbd, Tag, Icon, Image, Button, ButtonGroup, Checkbox, Switch,
 Toggle, ordinary Slider, Progress, Input, Textarea, NumberInput, Spinner and

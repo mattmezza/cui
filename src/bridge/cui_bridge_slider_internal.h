@@ -36,7 +36,7 @@ typedef struct {
     cui_bridge_slider_presentation_v1 observation;
     cui_slider_palette palette;
     uint64_t revision, valid_frame, first, last, accepted, seen_frame;
-    uint32_t generation, slot;
+    uint32_t generation, slot, notification;
     bool window, observed, layout_seen, emitted_error, has_palette;
     cui_bridge_app *app;
 } bridge_slider_owned;
@@ -237,12 +237,21 @@ cui_bridge_status cui_bridge_slider_model_create_v1(cui_bridge_app *app, cui_bri
     cui_bridge_node_record *p = bridge_node(app, parent);
     if (!p)
         return CUI_BRIDGE_STALE_HANDLE;
-    for (uint32_t ancestor = parent.slot; ancestor; ancestor = app->nodes[ancestor].parent)
-        if (app->nodes[ancestor].kind != CUI_BRIDGE_ROW &&
-            app->nodes[ancestor].kind != CUI_BRIDGE_COLUMN)
+    uint32_t notification = 0;
+    for (uint32_t ancestor = parent.slot; ancestor; ancestor = app->nodes[ancestor].parent) {
+        const cui_bridge_node_record *container = &app->nodes[ancestor];
+        if (!bridge_layout_kind(container->kind))
             return CUI_BRIDGE_INVALID_STATE;
+        if (container->notification_slot_role) {
+            notification = container->parent;
+            break;
+        }
+    }
     if (!out || !bridge_slider_validate(cs, config, vs, value))
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (notification && config->orientation == CUI_BRIDGE_SLIDER_VERTICAL &&
+        config->layout == CUI_BRIDGE_SLIDER_PARENT)
+        return CUI_BRIDGE_INVALID_STATE;
     cui_bridge_slider_config_v1 c = *config;
     cui_bridge_slider_value_v1 v = bridge_slider_copy_value(bridge_slider_value(*value));
     if (c.layout == CUI_BRIDGE_SLIDER_PARENT)
@@ -263,6 +272,7 @@ cui_bridge_status cui_bridge_slider_model_create_v1(cui_bridge_app *app, cui_bri
     owned->app = app;
     owned->slot = handle.slot;
     owned->generation = handle.generation;
+    owned->notification = notification;
     cui_slider_model_state_init_v1(sizeof owned->model, &owned->model);
     cui_styled_slider_model_state_init_v1(sizeof owned->presentation, &owned->presentation);
     app->slider->nodes[handle.slot] = owned;
@@ -281,6 +291,9 @@ cui_bridge_status cui_bridge_slider_model_configure_v1(cui_bridge_app *app, cui_
         return status;
     if (!bridge_slider_validate(cs, config, vs, value))
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (owned->notification && config->orientation == CUI_BRIDGE_SLIDER_VERTICAL &&
+        config->layout == CUI_BRIDGE_SLIDER_PARENT)
+        return CUI_BRIDGE_INVALID_STATE;
     cui_bridge_slider_config_v1 c = *config;
     cui_bridge_slider_value_v1 v = bridge_slider_copy_value(bridge_slider_value(*value));
     if (c.layout == CUI_BRIDGE_SLIDER_PARENT)
@@ -640,6 +653,12 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
         return;
     }
     cui_bridge_node_record *node = &app->nodes[slot];
+    const bool vertical = owned->config.orientation == CUI_BRIDGE_SLIDER_VERTICAL;
+    const float slot_width = owned->notification ? bridge_notification_content_width(app, 0) : 0;
+    /* The card has no room for the control at this width. Omission expires
+     * receipts at finish and keeps Base's ordinary omitted-gesture behavior. */
+    if (owned->notification && slot_width < owned->config.rem * (vertical ? 1.5f : 1))
+        return;
     uint64_t frame = cui_frame_sequence(app->ui);
     if (!frame)
         owned->layout_seen = true;
@@ -660,9 +679,7 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     cui_styled_slider_model_options_v1 paint;
     if (!cui_styled_slider_model_options_from_theme_v1(
             &app->theme, owned->config.rem,
-            (owned->config.orientation == CUI_BRIDGE_SLIDER_HORIZONTAL ? CUI_SLIDER_MODEL_HORIZONTAL
-                                                                       : CUI_SLIDER_MODEL_VERTICAL),
-            &paint)) {
+            vertical ? CUI_SLIDER_MODEL_VERTICAL : CUI_SLIDER_MODEL_HORIZONTAL, &paint)) {
         owned->window = false;
         app->frame_error = CUI_BRIDGE_INVALID_ARGUMENT;
         return;
@@ -670,6 +687,14 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     paint.style.layout = owned->config.layout == CUI_BRIDGE_SLIDER_FIXED ? CUI_SLIDER_STYLE_FIXED
                                                                          : CUI_SLIDER_STYLE_PARENT;
     paint.style.length = owned->config.length;
+    if (owned->notification && !vertical) {
+        /* A slot's inner width is known even through intrinsically sized
+         * Columns. Give the slider a definite width on the first frame. */
+        paint.style.layout = CUI_SLIDER_STYLE_FIXED;
+        paint.style.length = owned->config.layout == CUI_BRIDGE_SLIDER_FIXED
+                                 ? fminf(owned->config.length, slot_width)
+                                 : slot_width;
+    }
     const bool backgrounds_enabled = cui_frame_backgrounds_enabled(app->ui);
     if (owned->has_palette) {
         paint.style.palette = owned->palette;
@@ -700,9 +725,7 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
                  ((owned->config.flags & CUI_BRIDGE_SLIDER_REVERSE_FILL)
                       ? CUI_SLIDER_MODEL_REVERSE_FILL_BIT
                       : 0),
-        .orientation = owned->config.orientation == CUI_BRIDGE_SLIDER_HORIZONTAL
-                           ? CUI_SLIDER_MODEL_HORIZONTAL
-                           : CUI_SLIDER_MODEL_VERTICAL,
+        .orientation = vertical ? CUI_SLIDER_MODEL_VERTICAL : CUI_SLIDER_MODEL_HORIZONTAL,
         .source_generation = owned->config.source_generation,
         .domain = bridge_slider_domain(owned->config.domain),
         .name = cui_string(name),
@@ -811,6 +834,21 @@ cui_bridge_status cui_bridge_poll_slider_request_v1(cui_bridge_app *app, uint32_
     }
     return CUI_BRIDGE_EMPTY;
 }
+static bool bridge_slider_notification_accepts(cui_bridge_app *app,
+                                               const bridge_slider_owned *owned) {
+    if (!owned->notification)
+        return true;
+    const cui_notification_entry *entry =
+        bridge_notification_entry(app, app->nodes[owned->notification].id);
+    if (!entry || entry->phase == CUI_NOTIFICATION_ENDING)
+        return false;
+    for (uint32_t ancestor = app->nodes[owned->slot].parent; ancestor;
+         ancestor = app->nodes[ancestor].parent)
+        if (app->nodes[ancestor].disabled)
+            return false;
+    return true;
+}
+
 cui_bridge_status cui_bridge_accept_slider_request_v1(cui_bridge_app *app, uint32_t rs,
                                                       const cui_bridge_slider_receipt_v1 *receipt,
                                                       uint32_t vs,
@@ -834,7 +872,8 @@ cui_bridge_status cui_bridge_accept_slider_request_v1(cui_bridge_app *app, uint3
         !r.request_sequence || r.request_sequence < owned->first ||
         r.request_sequence > owned->last || r.request_sequence <= owned->accepted ||
         app->nodes[r.node.slot].disabled || !(owned->config.flags & CUI_BRIDGE_SLIDER_REQUESTS) ||
-        (owned->config.flags & CUI_BRIDGE_SLIDER_READONLY))
+        (owned->config.flags & CUI_BRIDGE_SLIDER_READONLY) ||
+        !bridge_slider_notification_accepts(app, owned))
         return CUI_BRIDGE_INVALID_STATE;
     if (value->kind != owned->value.kind ||
         !cui_slider_model_value_valid_v1(bridge_slider_domain(owned->config.domain),

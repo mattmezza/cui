@@ -3271,6 +3271,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "controlled SliderModel in retained Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/slider_model.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ]
+        },
+        {
           "name": "retained InputGroup with inline actions in Notification slots",
           "status": "tested",
           "evidence": [
@@ -7649,7 +7658,8 @@
         "tests/unit/test_components.c",
         "tests/unit/test_styled_slider_model.c",
         "tests/integration/test_bridge_draw_v2.c",
-        "tests/web/test_control_surface_shadow_gallery.py"
+        "tests/web/test_control_surface_shadow_gallery.py",
+        "tests/unit/test_bridge_notification_action.c"
       ],
       "status": "tested",
       "platforms": {
@@ -7663,6 +7673,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "controlled SliderModel in retained Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/slider_model.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ]
+        },
         {
           "name": "shared cursor override for retained Slider and SliderModel",
           "status": "tested",

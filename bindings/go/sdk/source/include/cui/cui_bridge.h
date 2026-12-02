@@ -519,6 +519,9 @@ CUI_BRIDGE_API uint32_t cui_bridge_slider_presentation_v1_size(void);
  * advertises V1. Unsupported new operations return BACKEND_UNAVAILABLE. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_queue_enable_v1(
     cui_bridge_app *, uint32_t, const cui_bridge_slider_queue_options_v1 *);
+/* Place under Rows and Columns, including named Notification Body and Actions
+ * when the slot-kind probe accepts SLIDER_MODEL. A Notification admits
+ * horizontal parent-fill and fixed lengths on either axis. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_model_create_v1(
     cui_bridge_app *, cui_bridge_node parent, const char *key_utf8, uint32_t config_size,
     const cui_bridge_slider_config_v1 *, uint32_t value_size, const cui_bridge_slider_value_v1 *,

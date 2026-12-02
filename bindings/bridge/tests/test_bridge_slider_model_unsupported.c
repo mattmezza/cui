@@ -7,6 +7,7 @@
 int main(void) {
     _Static_assert(BRIDGE_SLIDER_SUPPORTED == 0, "unsupported policy fixture");
     assert(cui_bridge_slider_model_versions() == 0);
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_SLIDER_MODEL) == 0);
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
                                   .width = 320,

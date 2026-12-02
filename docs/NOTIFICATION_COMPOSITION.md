@@ -51,7 +51,7 @@ Use `cui_bridge_notification_slot_supports_kind_v1(kind)` to check eligibility
 for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
-still apply. The controlled Slider model requires Row/Column ancestry.
+still apply. Retained C can also mount SliderModel in either named slot.
 The current C provider also admits Menu, DropdownButton, Select, Combobox,
 DatePicker, DateTimePicker, ColorPicker, Radio, RadioGroup and InputGroup.
 Items under Menu, DropdownButton, Select, Combobox and InputGroup are leaves.
@@ -150,6 +150,42 @@ the committed edit buffer, including text the app has yet to save.
 Both slot roles use the same rules. This composition is verified in retained
 C. [InputGroup](FORMS.md#inputgroup) ·
 [Runnable Reports workspace](../bindings/bridge/examples/notification_composition.c)
+
+## Edit an interval in retained C
+
+For a trim preview or another range, mount SliderModel in Body or Actions.
+On shared providers, use
+`cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_SLIDER_MODEL)`
+before mounting. Enable the app's SliderModel queue once. Pass the named
+slot or a descendant reached through Rows and Columns to
+`cui_bridge_slider_model_create_v1`.
+Give the control an accessible name with `cui_bridge_set_text`.
+
+Horizontal parent-fill uses the slot's available width, including when
+mounted inside a nested Column. A fixed horizontal length caps that width.
+Use a stacked column for a full-width slider. The slot stays clear of the
+Close lane. A vertical control needs a fixed length because the card grows
+to fit its contents. If the content width is smaller than the control's
+cross-axis needs, the slider is omitted until it can fit.
+
+Poll the same SliderModel request queue after stepping and explicitly
+accept the complete value you want to apply. Updating the interval leaves
+the card open. An exiting or disabled card rejects acceptance. An active
+drag that loses its card can report `CANCEL` with reason `OMITTED` when it
+is submitted again. Reopening keeps the confirmed interval and leaves
+earlier receipts expired.
+
+Run the [trim preview example](../bindings/bridge/examples/slider_model.c)
+on the headless test display:
+
+```sh
+cmake --build build --target bridge_slider_model_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_slider_model_example_notification$'
+```
+
+The composition is verified in retained C. Language builder coverage for
+SliderModel inside notification slots remains open.
+[Controlled SliderModel guide](BRIDGE_SLIDER_MODEL.md)
 
 ## Choose a format or reviewer
 

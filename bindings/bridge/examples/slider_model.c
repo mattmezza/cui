@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* Windowless real UI composition; choose --reject to leave the owner unchanged. */
+/* Windowless UI. Use --reject to keep values or --notification to use a card. */
 #include "cui/cui_bridge_draw_v2.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,10 +12,11 @@
         }                                                                                          \
     } while (0)
 int main(int argc, char **argv) {
-    int reject = argc > 1 && strcmp(argv[1], "--reject") == 0;
+    bool reject = argc > 1 && strcmp(argv[1], "--reject") == 0;
+    bool card = argc > 1 && strcmp(argv[1], "--notification") == 0;
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
-                                  .width = 640,
+                                  .width = card ? 260 : 640,
                                   .height = 480};
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
@@ -23,10 +24,19 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_slider_model_versions() & 1);
     cui_bridge_slider_queue_options_v1 queue = {sizeof queue, 1, 64, 0};
     CHECK(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
-    cui_bridge_node root, label, slider;
+    cui_bridge_node root, note = {0}, label, slider;
     CHECK(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
           CUI_BRIDGE_OK);
-    CHECK(cui_bridge_node_create(app, root, CUI_BRIDGE_LABEL, "label", &label) == CUI_BRIDGE_OK);
+    cui_bridge_node content = root;
+    if (card) {
+        CHECK(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_SLIDER_MODEL));
+        CHECK(cui_bridge_node_create(app, root, CUI_BRIDGE_NOTIFICATION, "trim", &note) ==
+              CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_text(app, note, "Trim preview") == CUI_BRIDGE_OK);
+        CHECK(cui_bridge_notification_slot_create_v1(app, note, CUI_BRIDGE_NOTIFICATION_BODY_V1,
+                                                     "controls", &content) == CUI_BRIDGE_OK);
+    }
+    CHECK(cui_bridge_node_create(app, content, CUI_BRIDGE_LABEL, "label", &label) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(app, label, "Selected interval") == CUI_BRIDGE_OK);
     cui_bridge_slider_config_v1 config = {.struct_size = sizeof config,
                                           .schema_version = 1,
@@ -37,7 +47,7 @@ int main(int argc, char **argv) {
                                           .rem = 16,
                                           .length = 240};
     cui_bridge_slider_value_v1 owner = {CUI_BRIDGE_SLIDER_RANGE, 0, 20, 60};
-    CHECK(cui_bridge_slider_model_create_v1(app, root, "interval", sizeof config, &config,
+    CHECK(cui_bridge_slider_model_create_v1(app, content, "interval", sizeof config, &config,
                                             sizeof owner, &owner, &slider) == CUI_BRIDGE_OK);
     const cui_slider_palette palette = {
         .bar = {.r = .02f, .g = .3f, .b = .46f, .a = 1},
@@ -48,8 +58,10 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_set_text(app, slider, "Selected interval") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_control_cursor_v1(app, slider, CUI_BRIDGE_CURSOR_GRAB_V1) ==
           CUI_BRIDGE_OK);
+    if (card)
+        CHECK(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_step(app, card ? .4f : .016f) == CUI_BRIDGE_OK);
     cui_bridge_rect end;
     CHECK(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB, &end) ==
           CUI_BRIDGE_OK);
@@ -83,6 +95,10 @@ int main(int argc, char **argv) {
           CUI_BRIDGE_OK);
     CHECK(confirmed.start == owner.start && confirmed.end == owner.end);
     CHECK(reject ? owner.end == 60 : owner.end > 60);
+    if (card) {
+        uint32_t open;
+        CHECK(cui_bridge_get_open(app, note, &open) == CUI_BRIDGE_OK && open);
+    }
     cui_bridge_destroy(app);
     return 0;
 }

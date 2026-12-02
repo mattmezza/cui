@@ -1629,6 +1629,11 @@ Probe the same capability for `CUI_BRIDGE_INPUT_GROUP`. In a card it fills
 the slot, with a positive visual width as a cap. Item clicks target the addon.
 Enter can deliver the group's usual copied Submit text. The edit survives
 card closure. See `docs/NOTIFICATION_COMPOSITION.md#edit-a-title-in-retained-c`.
+Retained C also admits `CUI_BRIDGE_SLIDER_MODEL` in either slot. Probe the
+kind, enable the typed request queue and use its factory. Use horizontal
+parent-fill or a fixed length. Poll proposals after step and accept a complete
+pair while the card is active. See
+`docs/NOTIFICATION_COMPOSITION.md#edit-an-interval-in-retained-c`.
 The nonmodal lists fit their controls. A DropdownButton fills the slot with two
 independent halves. Its primary half emits Click. Poll
 `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after step for Menu and DropdownButton commands.

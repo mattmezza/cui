@@ -644,6 +644,165 @@ static void notification_input_group(uint32_t role) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_slider_request_v1 slider_request_at(cui_bridge_app *app, cui_bridge_node slider,
+                                                      uint32_t phase, int line) {
+    cui_bridge_slider_request_v1 request;
+    cui_bridge_status status = cui_bridge_poll_slider_request_v1(app, sizeof request, &request);
+    if (status != CUI_BRIDGE_OK)
+        fprintf(stderr, "line %d: expected Slider phase %u, status %d\n", line, phase, status);
+    assert(status == CUI_BRIDGE_OK);
+    assert(request.phase == phase && request.receipt.node.slot == slider.slot &&
+           request.receipt.node.generation == slider.generation);
+    return request;
+}
+
+#define slider_request(app, slider, phase) slider_request_at(app, slider, phase, __LINE__)
+
+static cui_bridge_status accept_slider(cui_bridge_app *app,
+                                       const cui_bridge_slider_request_v1 *request) {
+    return cui_bridge_accept_slider_request_v1(app, sizeof request->receipt, &request->receipt,
+                                               sizeof request->requested, &request->requested);
+}
+
+static void notification_slider(uint32_t role, bool range) {
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_SLIDER_MODEL));
+    cui_bridge_app *app = create(8);
+    const cui_bridge_slider_queue_options_v1 queue = {sizeof queue, 1, 64, 0};
+    assert(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "clip", "Review clip");
+    cui_bridge_node slot = add_slot(app, note, role, "settings");
+    cui_bridge_node column = add(app, slot, CUI_BRIDGE_COLUMN, "selection", NULL);
+    cui_bridge_slider_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_SLIDER_REQUESTS | CUI_BRIDGE_SLIDER_REDUCED_MOTION,
+        .source_generation = 3,
+        .domain = {0, 100, 1, CUI_BRIDGE_SLIDER_LINEAR, 0},
+        .layout = range ? CUI_BRIDGE_SLIDER_FIXED : CUI_BRIDGE_SLIDER_PARENT,
+        .rem = 16,
+        .length = 300};
+    cui_bridge_slider_value_v1 value = {range ? CUI_BRIDGE_SLIDER_RANGE : CUI_BRIDGE_SLIDER_SINGLE,
+                                        0, range ? 20 : 0, 60};
+    cui_bridge_node slider = {99, 100};
+    assert(cui_bridge_slider_model_create_v1(app, note, "interval", sizeof config, &config,
+                                             sizeof value, &value,
+                                             &slider) == CUI_BRIDGE_INVALID_STATE &&
+           slider.slot == 99 && slider.generation == 100);
+    assert(cui_bridge_node_create(app, slot, CUI_BRIDGE_SLIDER_MODEL, "generic", &slider) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_slider_model_create_v1(app, column, "interval", sizeof config, &config,
+                                             sizeof value, &value, &slider) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, slider, "Playback interval") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    const cui_id owner = id(app, slider);
+    const cui_id thumb = cui_base_slider_model_part_id_v1(owner, CUI_SLIDER_MODEL_END_THUMB);
+    const float wide = cui_bounds(app->ui, owner).w;
+    assert(wide > 120);
+    app->width = 150;
+    step(app);
+    const cui_rect control = cui_bounds(app->ui, owner);
+    const cui_rect slot_box = cui_bounds(app->ui, id(app, slot));
+    const cui_rect close = cui_bounds(app->ui, part(app, note, CUI_NOTIFICATION_PART_CLOSE));
+    assert(control.w > 32 && control.w < wide && control.x >= slot_box.x &&
+           control.x + control.w <= slot_box.x + slot_box.w + .01f &&
+           control.x + control.w <= close.x);
+    app->width = 56;
+    step(app);
+    assert(cui_bounds(app->ui, owner).w == 0);
+    app->width = 150;
+    step(app);
+    step(app);
+    const float restored = cui_bounds(app->ui, owner).w;
+    assert(restored > 32 && restored <= cui_bounds(app->ui, id(app, slot)).w + .01f);
+
+    cui_focus(app->ui, thumb);
+    choice_key(app, CUI_BRIDGE_KEY_RIGHT);
+    step(app);
+    (void)slider_request(app, slider, CUI_BRIDGE_SLIDER_BEGIN);
+    cui_bridge_slider_request_v1 update = slider_request(app, slider, CUI_BRIDGE_SLIDER_UPDATE);
+    (void)slider_request(app, slider, CUI_BRIDGE_SLIDER_COMMIT);
+    assert(update.event_source == CUI_BRIDGE_SLIDER_SOURCE_KEYBOARD && update.current.end == 60 &&
+           update.requested.start == value.start && update.requested.end == 61);
+    assert(cui_bridge_slider_model_get_value_v1(app, slider, sizeof value, &value) ==
+               CUI_BRIDGE_OK &&
+           value.end == 60);
+    assert(accept_slider(app, &update) == CUI_BRIDGE_OK && open(app, note));
+    expect_empty(app);
+
+    assert(cui_queue_accessibility_action(app->ui, thumb, CUI_ACCESSIBILITY_INCREMENT));
+    step(app);
+    (void)slider_request(app, slider, CUI_BRIDGE_SLIDER_BEGIN);
+    update = slider_request(app, slider, CUI_BRIDGE_SLIDER_UPDATE);
+    (void)slider_request(app, slider, CUI_BRIDGE_SLIDER_COMMIT);
+    assert(update.event_source == CUI_BRIDGE_SLIDER_SOURCE_ACCESSIBILITY &&
+           update.requested.end == 62);
+    assert(cui_bridge_set_disabled(app, slot, 1) == CUI_BRIDGE_OK);
+    assert(accept_slider(app, &update) == CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    assert(cui_focused(app->ui) != thumb);
+    assert(cui_bridge_set_disabled(app, slot, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    cui_rect end = cui_bounds(app->ui, thumb);
+    cui_event touch = {.type = CUI_EVENT_POINTER_DOWN,
+                       .pointer_type = CUI_POINTER_TOUCH,
+                       .pointer_id = 1,
+                       .x = end.x + end.w / 2,
+                       .y = end.y + end.h / 2};
+    assert(cui_queue_event(app->ui, touch));
+    step(app);
+    cui_bridge_slider_request_v1 request = slider_request(app, slider, CUI_BRIDGE_SLIDER_BEGIN);
+    assert(request.input.pointer_type == CUI_BRIDGE_SLIDER_TOUCH &&
+           request.event_source == CUI_BRIDGE_SLIDER_SOURCE_POINTER);
+    cui_bridge_slider_request_v1 extra;
+    while (cui_bridge_poll_slider_request_v1(app, sizeof extra, &extra) == CUI_BRIDGE_OK)
+        assert(extra.phase == CUI_BRIDGE_SLIDER_UPDATE);
+    assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
+    assert(accept_slider(app, &request) == CUI_BRIDGE_INVALID_STATE);
+    touch.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(app->ui, touch));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof extra, &extra) == CUI_BRIDGE_EMPTY);
+    expect_empty(app);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    assert(!cui_bounds(app->ui, owner).w && cui_focused(app->ui) != thumb);
+
+    assert(cui_bridge_slider_model_get_value_v1(app, slider, sizeof value, &value) ==
+               CUI_BRIDGE_OK &&
+           value.end == 61);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    extra = slider_request(app, slider, CUI_BRIDGE_SLIDER_CANCEL);
+    assert(extra.reason == CUI_BRIDGE_SLIDER_REASON_OMITTED &&
+           accept_slider(app, &request) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof extra, &extra) == CUI_BRIDGE_EMPTY);
+
+    config.orientation = CUI_BRIDGE_SLIDER_VERTICAL;
+    config.layout = CUI_BRIDGE_SLIDER_PARENT;
+    assert(cui_bridge_slider_model_configure_v1(app, slider, sizeof config, &config, sizeof value,
+                                                &value) == CUI_BRIDGE_INVALID_STATE);
+    config.layout = CUI_BRIDGE_SLIDER_FIXED;
+    config.length = 84;
+    assert(cui_bridge_slider_model_configure_v1(app, slider, sizeof config, &config, sizeof value,
+                                                &value) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, owner).h == 84);
+    assert(cui_queue_accessibility_action(app->ui, thumb, CUI_ACCESSIBILITY_INCREMENT));
+    step(app);
+    (void)slider_request(app, slider, CUI_BRIDGE_SLIDER_BEGIN);
+    assert(cui_bridge_node_remove(app, note) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof extra, &extra) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_slider_model_get_value_v1(app, slider, sizeof value, &value) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void expect_choice_notice(cui_bridge_app *app, cui_bridge_node node, uint32_t payload,
                                  uint32_t reason, cui_bridge_node selected, const char *text) {
     cui_bridge_notification_v1 event;
@@ -2277,6 +2436,8 @@ int main(void) {
     slot_ownership();
     render_slots();
     expanded_slot_content();
+    notification_slider(CUI_BRIDGE_NOTIFICATION_BODY_V1, true);
+    notification_slider(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, false);
     notification_input_group(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_input_group(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_radios(CUI_BRIDGE_NOTIFICATION_BODY_V1);

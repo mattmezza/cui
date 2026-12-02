@@ -9,8 +9,10 @@ Linux dynamic and matching bundled-static checks passed on1.99.1, with MSRV1.85.
 float precision, autoacceptance and CHANGE timing.
 
 Enable the owned request queue once, then create kind81 with
-`cui_bridge_slider_model_create_v1(app, parent, key, ...)`. Parent and all ancestors
-must be Row/Column; there is no implicit root. Generic `node_create` rejects81.
+`cui_bridge_slider_model_create_v1(app, parent, key, ...)`. Use a Row or Column parent. A tree of ordinary Rows and Columns and
+named Notification Body and Actions slots can host the model in C.
+There is no implicit root. Use the versioned factory for all SliderModels.
+[Notification example](NOTIFICATION_COMPOSITION.md#edit-an-interval-in-retained-c)
 The normal bridge owns the UI tree, copied key/name, reducer and presentation
 state. No model pointer or callback crosses this ABI.
 
@@ -25,7 +27,8 @@ numerical limits are in [the value guide](SLIDER_MODEL_VALUES.md).
 
 `rem` must be finite/positive; fixed `length` must be finite/positive. Parent-fill
 ignores and canonicalizes length to0. Both orientations use ordinary source flow;
-vertical parent-fill inside registered scroll remains unsupported. Reverse
+vertical parent-fill inside registered scroll and named Notification slots
+remains unsupported. Reverse
 changes fill, not numeric direction. Disabled uses `cui_bridge_set_disabled`;
 readonly, request emission, reduced motion and focus-ring visibility are config
 flags. Config/direct owner replacement/copied name/changed disabled policy revise

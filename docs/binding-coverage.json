@@ -434,7 +434,8 @@
         "Retained C adds Select and Combobox with Item options under either named slot. Python is verified headlessly through its existing builders and typed callbacks. Node, TypeScript, Go and Rust can probe the same provider capability. Their slot choice flows are unverified. Older providers continue to report their own set of eligible kinds.",
         "Retained C supports standalone Radio and RadioGroup in either Notification slot. The five language builders have no validation for this composition.",
         "Immediate C observes built-in activations, host responses and completed-close causes. Retained C queues typed views of card and Close-control activation and completed close causes. The language builders keep ordinary Click and Close and omit the new typed views.",
-        "Retained C verifies InputGroup with Item addons in both slots. Language composition coverage is open."
+        "Retained C verifies InputGroup with Item addons in both slots. Language composition coverage is open.",
+        "Retained C mounts SliderModel in either named Notification slot. Combining these APIs is unverified in the language builders."
       ]
     },
     {
@@ -923,7 +924,8 @@
       "omissions": [
         "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
         "Typed Slider Draw V2 track, fill and thumb state fills are available in immediate and retained C. The language builders omit these setters.",
-        "Retained C exposes shared cursor overrides for Slider and SliderModel. The language builders omit the cursor setter."
+        "Retained C exposes shared cursor overrides for Slider and SliderModel. The language builders omit the cursor setter.",
+        "Retained C mounts SliderModel in either named Notification slot. Combining these APIs is unverified in the language builders."
       ]
     },
     {
@@ -1554,7 +1556,7 @@
     "limitations": [
       "Native C11 owner TLS; default/shared WASM versions0. Explicit unshared final modules require trusted build assertion plus actual final-memory verification.",
       "No native numeric AT delivery, bridge typed SET injection, V2 gradient adapter or typed-part shadow authoring.",
-      "Vertical parent-fill in registered scroll remains unsupported.",
+      "Vertical parent-fill in registered scroll or Notification slots remains unsupported.",
       "Handles/receipts remain within the matching loaded bridge image or WASM module instance; no cross-image epoch uniqueness/security claim.",
       "Python actual-old-library fallback test skips unless CUI_BRIDGE_OLD_LIBRARY supplies an independent binary; local proof used the preserved pre-typed runtime.",
       "Node historical optional-group tests require CUI_NODE_SLIDER_OLD_LIBRARY; TypeScript requires an existing compiler. Direct C Styled style/motion objects remain unbound.",

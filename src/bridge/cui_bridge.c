@@ -1480,6 +1480,8 @@ static bool bridge_radio_group_item(const cui_bridge_app *app, const cui_bridge_
 
 uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     switch (kind) {
+    case CUI_BRIDGE_SLIDER_MODEL:
+        return cui_bridge_slider_model_versions() & 1u;
     case CUI_BRIDGE_BUTTON:
     case CUI_BRIDGE_BUTTON_GROUP:
     case CUI_BRIDGE_CHECKBOX:
@@ -2034,6 +2036,8 @@ static void bridge_apply_shadows(cui_bridge_app *app, cui_bridge_node_record *no
 
 static cui_state_backgrounds bridge_state_backgrounds(const cui_state_background_snapshot *shared,
                                                       const cui_state_background_snapshot *local);
+
+static float bridge_notification_content_width(cui_bridge_app *, float requested);
 
 // clang-format off: same-TU owner helper is defined by Slider first.
 #include "cui_bridge_slider_internal.h"

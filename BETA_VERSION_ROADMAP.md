@@ -350,6 +350,12 @@ clear of the title, and keeps the fixed footer pinned in the WASM gallery.
 Retained C verifies the inherited text and queued Close.
 [Sheet heading guide](docs/SURFACES.md#reflow-a-sheet-heading-with-scoped-typography)
 
+Built-in Checkbox, Switch, Toggle and Radio labels now use the containing
+box's typography in immediate and retained C. RadioGroup descriptions
+follow the same scope. Named sizes still set label size and indicators keep
+their dimensions. A text-only Toggle grows to fit a wrapped label.
+[Choice typography](docs/CONTROLS.md#share-typography-across-choice-controls)
+
 C and retained C support nine named weights from Thin to Black. Native face
 selection uses the exact style for layout and raster, and the WASM Theme
 gallery measures and paints with the matching CSS weight. Arbitrary weights,
@@ -864,6 +870,7 @@ Historical source evidence and remaining acceptance:
 | Retained Notification title editor | The warnings-as-errors build and 12 focused private-Xvfb checks pass. The Reports example applies a title with an inline Save action. The fixture checks both slot roles, width caps, narrow layout, copied Submit, targeted addon activation and draft retention across reopen. [Guide](docs/NOTIFICATION_COMPOSITION.md#edit-a-title-in-retained-c) | Language builder acceptance and release delivery remain open. |
 | Retained responsive panes | The warnings-as-errors build and 25 focused private-Xvfb checks pass, including the source package and both widths of the runnable C workspace. The fixture verifies exact-fit stacking, nested widths, first-frame Textarea wrapping, preserved focus and one typed edit. The generated docs and API index include the new setter. [Guide](docs/RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit) | Physical live-resize acceptance and language builder authoring remain open. |
 | Button typography | All 22 focused private-Xvfb checks pass with warnings treated as errors. Native Inter verifies tracked ellipsis and glyph rasterization. Retained ButtonGroup preserves joined bounds and ordered Click and Change during a typography update. Headless Chromium verifies the larger dialog action face and centered placement through resize. [Guide](docs/BUTTON.md#share-typography-with-the-surrounding-ui) | The language builders keep their existing typography options. |
+| Choice label typography | Focused private-Xvfb checks cover inherited family, weight and line height, named size precedence, wrapped Toggle labels, indicator geometry and input during resize. Headless Chromium verifies the scaled WASM Dialog Checkbox at both widths. [C fixture](tests/unit/test_control_label_typography.c) · [Retained C fixture](tests/unit/test_bridge_input_layout.c) | The language builders keep their existing text defaults options. |
 | Rating and ButtonGroup styling | The warnings-as-errors build and 17 focused private-Xvfb checks pass, including both runnable C examples and the package source test. The rebuilt WASM Rating passes desktop and 390px touch checks in headless Chromium. [Shared sizes](docs/DESIGN_SIZES.md#retained-c-controls) | New usage is documented for C. Release delivery remains open. |
 | Retained Dock toolbar palette | The strict build and 17 focused private-Xvfb checks pass. The Reports workspace updates its accent from the ordinary RGBA event. The retained fixture covers touch, Escape, accessibility, outside focus, and stale edit retirement after a tab switch, move, clip or disable. [Guide](docs/DOCK.md#pick-a-color-from-a-retained-panel-toolbar) | The language builders keep their existing Dock subset. |
 | Retained Chart point activation | The strict build and 16 focused private-Xvfb checks pass. Mouse, pen, touch, keyboard and targeted accessibility actions report the original visible series slot in Line, Area and Radar. Tests cover queue order, model replacement, visibility, disabled state, failed presentation and the runnable C dashboard. [Guide](docs/CHART.md#activate-a-retained-series-point) | The five language builders keep the scalar subset. Hosted and physical checks remain open. |

@@ -100,6 +100,11 @@ static cui_radio_group_result cui_radio_group_render(
     group.layout_only = false;
     group.inert = false;
     cui_begin_box(ui, id, group);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type type = cui_control_label_typography(
+        ui, defaults, font, 0, o.size == CUI_CONTROL_MEDIUM && o.design_size == CUI_DESIGN_INHERIT);
+    const float detail_line_height =
+        content ? cui_text_default_line_height(ui, defaults, type.size * .875f, type.style, 0) : 0;
     for (size_t i = 0; i < count; i++) {
         bool disabled = o.disabled || items[i].disabled, checked = *selected == items[i].id;
         float opacity = motion ? fminf(1, fmaxf(0, motion->items[i].progress)) : checked ? 1 : 0;
@@ -107,8 +112,8 @@ static cui_radio_group_result cui_radio_group_render(
             cui_state_background_for_control(ui, items[i].id, backgrounds ? &backgrounds[i] : NULL,
                                              checked, disabled, o.hide_focus_ring);
         cui_radio_paint paint = cui_radio_resolve_paint(
-            ui, items[i].id, t, size, font, density, checked, disabled, o.invalid,
-            o.hide_focus_ring, motion != NULL, opacity, styles ? &styles->items : NULL);
+            ui, items[i].id, t, size, type, density, detail_line_height, checked, disabled,
+            o.invalid, o.hide_focus_ring, motion != NULL, opacity, styles ? &styles->items : NULL);
         const cui_radio_group_content *extra = content ? &content[i] : NULL;
         bool rich = extra && (extra->description.length || extra->content || extra->max_width > 0);
         cui_radio_begin_option(ui, items[i].id,

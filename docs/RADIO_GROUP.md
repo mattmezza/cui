@@ -70,6 +70,12 @@ boxes with the same IDs. Do not register another interactive radio with the same
 ID after calling the base API. Standalone Radio accepts decorative composition
 through `cui_radio_options.content`.
 
+Radio and RadioGroup use the containing box's typography for built-in text.
+A description uses seven eighths of the label size, the same face and the
+same line-height policy. The description keeps the theme's muted color.
+The style callbacks receive these resolved defaults and can refine them.
+[Choice typography example](CONTROLS.md#share-typography-across-choice-controls)
+
 ## Style the group and its options
 
 Use `cui_radio_group_present_styled` to customize the container and rows.

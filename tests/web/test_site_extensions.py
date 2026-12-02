@@ -91,7 +91,8 @@ def dialog_typography(page):
             return null;
         }
         const titleBox = bounds(title, 7), close = bounds('Close', 1);
-        const action = bounds(footer, 1), lines = [];
+        const action = bounds(footer, 1), choice = bounds('Product updates', 2);
+        const lines = [], choiceLines = [];
         let actionText = null;
         for (let i = 0; i < e.gallery_count(); ++i) {
             if (e.gallery_command(i, 0) !== 2) continue;
@@ -102,10 +103,14 @@ def dialog_typography(page):
                 actionText = {family, size, x, y, w: e.gallery_command(i, 3),
                               h: e.gallery_command(i, 4)};
             }
+            if (choice && y >= choice[1] - .5 && y < choice[1] + choice[3] &&
+                x >= choice[0] && x < choice[0] + choice[2]) {
+                choiceLines.push({text, family, size, height: e.gallery_command(i, 4)});
+            }
             if (!titleBox || y < titleBox[1] - .5 || y >= titleBox[1] + titleBox[3]) continue;
             lines.push({text, family, size, right: x + e.gallery_command(i, 3)});
         }
-        return {titleBox, close, action, actionText, lines};
+        return {titleBox, close, action, actionText, lines, choiceLines};
     }'''
     canvas = page.locator('canvas')
     for story, trigger, title, footer in [
@@ -140,6 +145,11 @@ def dialog_typography(page):
             if story == 'Dialog':
                 assert wide['close'] and resized['close'], resized
                 assert len(resized['lines']) > len(wide['lines']), resized
+                for sample in (wide, resized):
+                    lines = sample['choiceLines']
+                    assert ' '.join(line['text'] for line in lines) == 'Product updates', sample
+                    assert all(line['family'] == 2 and line['size'] == 21 and line['height'] == 29
+                               for line in lines), sample
             else:
                 assert wide['close'] is None and resized['close'] is None, resized
             name = 'Close' if story == 'Dialog' else footer

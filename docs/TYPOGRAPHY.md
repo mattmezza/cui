@@ -170,6 +170,12 @@ ellipsizing and painting. ButtonGroup segments and dialog action Buttons use
 the same typography, with their own variant colors.
 [Button scope example](BUTTON.md#share-typography-with-the-surrounding-ui)
 
+Checkbox, Switch, Toggle and Radio use the box's typography for their
+built-in labels. RadioGroup descriptions also inherit the face and line
+height. Named control sizes set label size, while state colors come from
+the control. A styled Toggle can grow to fit a wrapped label.
+[Choice scope example](CONTROLS.md#share-typography-across-choice-controls)
+
 TextView inherits the font face and lets its theme-based style inherit size,
 line height and ordinary foreground. Markdown and HTML still apply markup
 styles, and code uses the default monospace face. TextView retains natural
@@ -205,8 +211,8 @@ The text-family choices there are mapped by the Canvas host.
 Set defaults on a retained **Row** or **Column**. The app copies the
 settings and applies them on the next step. Nested containers inherit fields
 they leave unspecified. Label, plain typed Kbd hints, Input, Textarea,
-single-line Input Group, Button, Form, Sheet and Command use the typography they support in a
-submission box. Icon reads size and tint. Both Spinner presentations follow
+single-line Input Group, Button, Checkbox, Switch, Toggle, Radio, RadioGroup,
+Form, Sheet and Command use their supported typography in a submission box. Icon reads size and tint. Both Spinner presentations follow
 the tint and keep their own size. Per-Icon size and tint options and rotating
 Spinner's explicit tint still take priority. A Badge indicator keeps its
 semantic paint while its contents can inherit. A Row or Column created as an Attachment

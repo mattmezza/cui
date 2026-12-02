@@ -172,7 +172,8 @@
         "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
         "The portable retained control cursor override is available in C. The language builders omit the setter.",
-        "Immediate and retained C can set indicator state backgrounds in Draw V2. The language builders omit the fills."
+        "Immediate and retained C can set indicator state backgrounds in Draw V2. The language builders omit the fills.",
+        "The retained C bridge applies box font family, style and line height to built-in labels. The language builders keep their existing size and foreground options for box defaults."
       ]
     },
     {
@@ -478,7 +479,8 @@
         "Standalone Radio and RadioGroup animation is available in immediate C, the retained C bridge, Python, JavaScript, TypeScript, Go and Rust. All shared-provider bindings probe for the optional motion symbol. RadioGroup Item detail text appears as an accessible description. Immediate C supports decorative callbacks. The retained C bridge, Python, JavaScript, TypeScript, Go and Rust expose an optional passive child subtree. Radio and RadioGroup option tooltips are available in immediate C, the C bridge, Python, JavaScript, TypeScript, Go and Rust. The bindings discover the optional tooltip setter with shared providers. Signed Radio and RadioGroup tab ordering is available in immediate C, the retained C bridge, Python, JavaScript, TypeScript, Go and Rust. Rust configures the index after creating its builder node, so probe the provider before creation for an optional index. Native system reduced-motion observation depends on the host. Radio and RadioGroup custom paint callbacks are available in immediate C. The retained C bridge, Python, JavaScript, TypeScript, Go and Rust expose copied paint layers and probe for the optional setter with shared providers. Custom synchronous paint callbacks remain immediate C only. Standalone typed select-only boolean requests are immediate C only. Retained adapters preserve their existing queued notifications.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
         "The portable retained control cursor override is available in C. The language builders omit the setter.",
-        "Immediate C and the retained C bridge support Draw V2 indicator state fills, including per-option overrides. The language builders omit the fills."
+        "Immediate C and the retained C bridge support Draw V2 indicator state fills, including per-option overrides. The language builders omit the fills.",
+        "The retained C bridge applies box font family, style and line height to built-in labels. The language builders keep their existing size and foreground options for box defaults."
       ]
     },
     {
@@ -639,7 +641,8 @@
         "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
         "The portable retained control cursor override is available in C. The language builders omit the setter.",
-        "Immediate and retained C can set track and thumb state backgrounds in Draw V2. Language wrappers omit these fills."
+        "Immediate and retained C can set track and thumb state backgrounds in Draw V2. Language wrappers omit these fills.",
+        "The retained C bridge applies box font family, style and line height to built-in labels. The language builders keep their existing size and foreground options for box defaults."
       ]
     },
     {
@@ -667,7 +670,8 @@
       "omissions": [
         "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
-        "The retained appearance and Draw V2 brush setters are available in C, along with the portable cursor override. The language builders omit these setters."
+        "The retained appearance and Draw V2 brush setters are available in C, along with the portable cursor override. The language builders omit these setters.",
+        "The retained C bridge applies box font family, style and line height to built-in labels. The language builders keep their existing size and foreground options for box defaults."
       ]
     },
     {

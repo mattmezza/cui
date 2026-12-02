@@ -1244,12 +1244,14 @@ cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, con
 #define CUI_RADIO_PAINT_INTERNAL_H
 
 
+
 #include <math.h>
 
 static cui_radio_paint cui_radio_resolve_paint(cui_context *ui, cui_id id, const cui_theme *theme,
-                                               float size, float font, float density, bool checked,
-                                               bool disabled, bool invalid, bool hide_focus,
-                                               bool animated, float opacity,
+                                               float size, cui_control_label_type type,
+                                               float density, float detail_line_height,
+                                               bool checked, bool disabled, bool invalid,
+                                               bool hide_focus, bool animated, float opacity,
                                                const cui_radio_styles *styles) {
     cui_color border = invalid ? theme->danger : checked ? theme->primary : theme->input;
     cui_color fill = theme->primary, mark = theme->on_primary;
@@ -1272,8 +1274,14 @@ static cui_radio_paint cui_radio_resolve_paint(cui_context *ui, cui_id id, const
                       .align_x = CUI_ALIGN_CENTER,
                       .align_y = CUI_ALIGN_CENTER},
         .mark = mark,
-        .label = {.color = disabled ? theme->muted : theme->text, .font_size = font},
-        .description = {.color = theme->muted, .font_size = font * .875f},
+        .label = {.color = disabled ? theme->muted : theme->text,
+                  .font_size = type.size,
+                  .style = type.style,
+                  .line_height = type.line_height},
+        .description = {.color = theme->muted,
+                        .font_size = type.size * .875f,
+                        .style = type.style,
+                        .line_height = detail_line_height},
     };
     if (!hide_focus && cui_focused(ui) == id) {
         paint.root.border = theme->focus;
@@ -1555,6 +1563,26 @@ static inline float cui_text_default_line_height(cui_context *ui, cui_text_defau
                         : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
     return natural > 0 && natural <= 65535 ? natural : preset;
 }
+
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_control_label_type;
+
+static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
+                                                                  cui_text_defaults_v2 defaults,
+                                                                  float size, float line_height,
+                                                                  bool inherit_size) {
+    if (inherit_size && defaults.font_size > 0) {
+        if (size > 0)
+            line_height *= defaults.font_size / size;
+        size = defaults.font_size;
+    }
+    return (cui_control_label_type){.size = size,
+                                    .line_height = cui_text_default_line_height(
+                                        ui, defaults, size, defaults.style, line_height),
+                                    .style = defaults.style};
+}
 #endif
 
 #include <math.h>
@@ -1588,12 +1616,8 @@ static void cui_components_focus(cui_context *ui, cui_id id, const cui_theme *t,
 static bool cui_button_dimension(float value) {
     return isfinite(value) && value > 0 && value <= 4096;
 }
-typedef struct {
-    float size, line_height;
-    cui_text_style style;
-} cui_button_typography;
 static cui_str cui_button_label(cui_context *ui, cui_button_state *state, cui_str name,
-                                cui_button_typography type, float width) {
+                                cui_control_label_type type, float width) {
     if (!state || !cui_button_dimension(width) || !name.length || !name.data ||
         cui_measure_text_ex(ui, name, type.size, type.style).width <= width)
         return name;
@@ -1619,7 +1643,7 @@ static cui_str cui_button_label(cui_context *ui, cui_button_state *state, cui_st
 }
 typedef struct {
     size_t bytes;
-    cui_button_typography type;
+    cui_control_label_type type;
     cui_color color;
     cui_button_state *state;
     bool underline;
@@ -1634,7 +1658,7 @@ static bool cui_button_label_prepaint(const cui_prepaint_info *info, const void 
         return true;
     }
     float width = info->bounds.w;
-    cui_button_typography type = p->type;
+    cui_control_label_type type = p->type;
     cui_size natural = cui_prepaint_measure(writer, name, type.size, type.style);
     if (!isfinite(natural.width) || !isfinite(natural.height) || natural.width < 0 ||
         natural.height < 0)
@@ -2161,11 +2185,8 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
         font = defaults.font_size;
     if (cui_button_dimension(o.font_size))
         font = o.font_size;
-    const cui_button_typography type = {
-        .size = font,
-        .style = defaults.style,
-        .line_height = cui_text_default_line_height(ui, defaults, font, defaults.style,
-                                                    font * 1.25f)};
+    const cui_control_label_type type =
+        cui_control_label_typography(ui, defaults, font, font * 1.25f, false);
     if (cui_button_dimension(o.icon_size))
         icon = o.icon_size;
     /* Raster icons occupy integral pixels; reserve the complete painted extent. */
@@ -3186,6 +3207,9 @@ static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui
         size = design.indicator_size;
         font = design.font_size;
     }
+    const cui_control_label_type type = cui_control_label_typography(
+        ui, cui_get_text_defaults_v2(ui), font, options.source_behavior ? font * 1.25f : 0,
+        options.size == CUI_CONTROL_MEDIUM && options.design_size == CUI_DESIGN_INHERIT);
     float checked = *value == CUI_CHECK_CHECKED ? 1 : 0;
     float mixed = *value == CUI_CHECK_MIXED ? 1 : 0;
     if (options.state) {
@@ -3256,8 +3280,9 @@ static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui
                                               .align_y = CUI_ALIGN_CENTER},
                                 .foreground = foreground,
                                 .label = options.disabled ? t->muted : t->text,
-                                .label_font_size = font,
-                                .label_line_height = options.source_behavior ? font * 1.25f : 0};
+                                .label_font_size = type.size,
+                                .label_line_height = type.line_height,
+                                .label_style = type.style};
     cui_checkbox_style_fn layers[] = {options.styles.instance,
                                       *value == CUI_CHECK_CHECKED ? options.styles.checked
                                       : *value == CUI_CHECK_MIXED ? options.styles.mixed
@@ -3448,21 +3473,13 @@ static void cui_components_spring_step(cui_switch_state *s, double target,
     s->initialized = sample.initialized;
 }
 static void cui_components_switch_label(cui_context *ui, const cui_theme *t, cui_str label,
-                                        cui_switch_options o, float font) {
+                                        cui_switch_options o, cui_control_label_type type) {
     cui_begin_box(ui, 0, (cui_box){.width = o.width ? -1 : 0});
     if (o.content)
         o.content(ui, o.content_user);
-    else if (label.length) {
-        float line_height = o.size == CUI_CONTROL_SMALL || o.size == CUI_CONTROL_XSMALL ? 16
-                            : o.size == CUI_CONTROL_LARGE                               ? 24
-                                                                                        : 20;
-        if (o.design_size != CUI_DESIGN_INHERIT) {
-            cui_design_metrics design;
-            if (cui_components_design(t, o.design_size, &design))
-                line_height = design.line_height;
-        }
-        cui_text_with_line_height(ui, label, font, o.disabled ? t->muted : t->text, line_height);
-    }
+    else if (label.length)
+        cui_text_ex(ui, label, type.size, o.disabled ? t->muted : t->text, type.line_height,
+                    type.style);
     cui_end_box(ui);
 }
 
@@ -3510,6 +3527,10 @@ static void cui_components_switch_paint(cui_context *ui, cui_id id, const cui_th
         width = height * 1.8f;
         font = design.font_size;
     }
+    float line_height = o.design_size != CUI_DESIGN_INHERIT ? design.line_height : height;
+    const cui_control_label_type type = cui_control_label_typography(
+        ui, cui_get_text_defaults_v2(ui), font, line_height,
+        o.size == CUI_CONTROL_MEDIUM && o.design_size == CUI_DESIGN_INHERIT);
     float thumb = height - 4, target = *value ? width - thumb - 4 : 0;
     float radius = t->radius >= 4 ? height : t->radius;
     if (state)
@@ -3523,7 +3544,7 @@ static void cui_components_switch_paint(cui_context *ui, cui_id id, const cui_th
                             .align_y = o.design_size == CUI_DESIGN_INHERIT ? CUI_ALIGN_START
                                                                            : CUI_ALIGN_CENTER});
     if (o.label_left && label_present)
-        cui_components_switch_label(ui, t, label, o, font);
+        cui_components_switch_label(ui, t, label, o, type);
     cui_color background = *value ? (o.custom_color ? o.color : t->primary) : t->switch_background;
     if (o.disabled)
         background.a /= 2;
@@ -3560,7 +3581,7 @@ static void cui_components_switch_paint(cui_context *ui, cui_id id, const cui_th
     cui_end_box(ui);
     cui_end_box(ui);
     if (!o.label_left && label_present)
-        cui_components_switch_label(ui, t, label, o, font);
+        cui_components_switch_label(ui, t, label, o, type);
     cui_end_box(ui);
     if (focused) {
         cui_rect bounds = cui_bounds(ui, track);
@@ -3671,8 +3692,13 @@ static void cui_components_toggle_paint(cui_context *ui, cui_id id, const cui_th
         padding = design.padding_x;
         font = design.font_size;
     }
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type type = cui_control_label_typography(
+        ui, defaults, font, o.design_size == CUI_DESIGN_INHERIT ? font * 1.25f : design.line_height,
+        o.size == CUI_CONTROL_MEDIUM && o.design_size == CUI_DESIGN_INHERIT);
+    bool fit_label = !o.content && label.length && (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR);
     cui_box box = {.width = o.width,
-                   .height = side,
+                   .height = fit_label ? 0 : side,
                    .radius = t->radius,
                    .background = accent                            ? t->accent
                                  : o.variant == CUI_TOGGLE_OUTLINE ? t->background
@@ -3697,15 +3723,16 @@ static void cui_components_toggle_paint(cui_context *ui, cui_id id, const cui_th
         cui_begin_box(ui, 0, (cui_box){.width = side, .height = 0, .fixed_height = true});
         cui_end_box(ui);
     }
-    cui_begin_box(ui, 0, (cui_box){.row = true, .height = -1, .align_y = CUI_ALIGN_CENTER});
-    cui_begin_box(ui, 0, (cui_box){.width = padding, .height = 0, .fixed_height = true});
+    cui_begin_box(
+        ui, 0, (cui_box){.row = true, .height = fit_label ? 0 : -1, .align_y = CUI_ALIGN_CENTER});
+    cui_begin_box(
+        ui, 0, (cui_box){.width = padding, .height = fit_label ? side : 0, .fixed_height = true});
     cui_end_box(ui);
     if (o.content)
         o.content(ui, o.content_user);
     else if (label.length)
-        cui_text_with_line_height(ui, label, font, accent ? t->accent_foreground : t->text,
-                                  o.design_size == CUI_DESIGN_INHERIT ? font * 1.25f
-                                                                      : design.line_height);
+        cui_text_ex(ui, label, type.size, accent ? t->accent_foreground : t->text, type.line_height,
+                    type.style);
     cui_begin_box(ui, 0, (cui_box){.width = padding, .height = 0, .fixed_height = true});
     cui_end_box(ui);
     cui_end_box(ui);
@@ -3931,8 +3958,11 @@ static void cui_components_radio_paint(cui_context *ui, cui_id id, const cui_the
     }
     const cui_background *fill = cui_state_background_for_control(
         ui, id, backgrounds, selected, options.disabled, options.hide_focus_ring);
+    const cui_control_label_type type = cui_control_label_typography(
+        ui, cui_get_text_defaults_v2(ui), font, 0,
+        options.size == CUI_CONTROL_MEDIUM && options.design_size == CUI_DESIGN_INHERIT);
     cui_radio_paint paint = cui_radio_resolve_paint(
-        ui, id, t, size, font, density, selected, options.disabled, options.invalid,
+        ui, id, t, size, type, density, 0, selected, options.disabled, options.invalid,
         options.hide_focus_ring, motion != NULL, opacity, styles);
     cui_radio_begin_option(ui, id, presentation.parts.indicator, &paint,
                            name.length || options.content, opacity, density, fill);

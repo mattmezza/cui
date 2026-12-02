@@ -3,12 +3,14 @@
 #define CUI_RADIO_PAINT_INTERNAL_H
 #include "cui/cui_components.h"
 #include "cui/cui_draw_v2.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 
 static cui_radio_paint cui_radio_resolve_paint(cui_context *ui, cui_id id, const cui_theme *theme,
-                                               float size, float font, float density, bool checked,
-                                               bool disabled, bool invalid, bool hide_focus,
-                                               bool animated, float opacity,
+                                               float size, cui_control_label_type type,
+                                               float density, float detail_line_height,
+                                               bool checked, bool disabled, bool invalid,
+                                               bool hide_focus, bool animated, float opacity,
                                                const cui_radio_styles *styles) {
     cui_color border = invalid ? theme->danger : checked ? theme->primary : theme->input;
     cui_color fill = theme->primary, mark = theme->on_primary;
@@ -31,8 +33,14 @@ static cui_radio_paint cui_radio_resolve_paint(cui_context *ui, cui_id id, const
                       .align_x = CUI_ALIGN_CENTER,
                       .align_y = CUI_ALIGN_CENTER},
         .mark = mark,
-        .label = {.color = disabled ? theme->muted : theme->text, .font_size = font},
-        .description = {.color = theme->muted, .font_size = font * .875f},
+        .label = {.color = disabled ? theme->muted : theme->text,
+                  .font_size = type.size,
+                  .style = type.style,
+                  .line_height = type.line_height},
+        .description = {.color = theme->muted,
+                        .font_size = type.size * .875f,
+                        .style = type.style,
+                        .line_height = detail_line_height},
     };
     if (!hide_focus && cui_focused(ui) == id) {
         paint.root.border = theme->focus;

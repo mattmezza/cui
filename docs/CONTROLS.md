@@ -1,5 +1,50 @@
 # Foundational controls
 
+## Share typography across choice controls
+
+Set typography on a containing box to share a face, weight, tracking and
+line height across the built-in labels of Checkbox, Switch, Toggle and Radio.
+RadioGroup uses the same defaults for its labels and descriptions.
+
+```c
+#include <cui/cui_components.h>
+
+void notification_choices(cui_context *ui, const cui_theme *theme,
+                          cui_id panel, uint32_t family,
+                          bool *updates, bool *muted, bool *calendar) {
+    cui_begin_box(ui, panel, (cui_box){.width = -1, .gap = 8});
+    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = family, .weight = CUI_TEXT_WEIGHT_MEDIUM},
+        .font_size = 20,
+        .line_height = 28,
+    });
+    cui_checkbox(ui, cui_id_from(ui, "updates"), theme,
+                 cui_string("Product updates"), updates, false);
+    cui_switch_ex(ui, cui_id_from(ui, "mute"), theme, cui_string("Mute reminders"),
+                  muted, NULL, (cui_switch_options){.width = -1});
+    cui_toggle_ex(ui, cui_id_from(ui, "calendar"), theme,
+                  cui_string("Show team calendar"), calendar, NULL,
+                  (cui_toggle_options){.width = -1});
+    cui_end_box(ui);
+}
+```
+
+Use a registered family ID or zero for the host's default face. Default
+Medium labels inherit the scope's size. A named design size or a legacy
+Small, Extra Small or Large size supplies its own font size. The face and
+line height can still inherit. Checkbox and Radio paint callbacks can
+refine the resolved label. Built-in state colors continue to come from
+each control's theme and presentation.
+
+The indicators keep the dimensions of the control's size setting. With
+typography defaults, a text-only Toggle treats its usual height as a
+minimum so that a long label can wrap within a constrained width. Use
+application layout for a custom content callback. In retained C, set
+`cui_bridge_set_text_defaults_v2` on the parent Row or Column.
+[Box typography guide](TYPOGRAPHY.md#share-defaults-in-a-retained-ui)
+
 ## Checkbox indicator fills
 
 Use `cui_checkbox_ex_v2` in a Draw V2 frame with backgrounds enabled. The
@@ -56,11 +101,9 @@ The convenience function (and an extended call with null state) paints without a
 The state also owns the optional tooltip reducer; its options need the normal viewport
 and elapsed-time inputs described in the surface documentation.
 
-Switch labels use explicit 16/20/24-pixel line heights, including wrapping. Tooltip hit ownership
-covers the complete control, rather than only the source track. Font weight and native
-SVG details remain dependent on the host text renderer. These are tracked gaps, not a
-claim of complete source parity. `label_left` is a C convenience extension (the frozen
-source has the field but exposes no public setter).
+Legacy Switch labels start with 16/20/24-pixel line heights and can inherit box
+typography. Tooltip hit ownership covers the whole control. The host text renderer
+supplies the requested font weight. `label_left` can place the label before the track.
 
 ### Style the track and thumb by state
 

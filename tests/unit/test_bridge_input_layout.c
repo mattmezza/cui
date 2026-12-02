@@ -294,6 +294,24 @@ static void test_sized_selection_controls(void) {
         const cui_draw_command *label = drawn_text(app, "Choice");
         assert(label);
         const float legacy_font = label->font_size;
+        const cui_bridge_text_defaults_v2 type = {
+            .struct_size = sizeof type,
+            .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+            .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                      CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+            .family = 2,
+            .font_size = 23,
+            .weight = CUI_BRIDGE_FONT_WEIGHT_BLACK,
+            .line_height = 38};
+        assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+        label = drawn_text(app, "Choice");
+        assert(label && label->font_size == 23 && label->text_style.family == 2 &&
+               label->text_style.weight == CUI_TEXT_WEIGHT_BLACK && label->bounds.h == 38);
+        assert(cui_bridge_set_design_size(app, owner, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+        label = drawn_text(app, "Choice");
+        assert(label && label->font_size == 12 && label->text_style.family == 2 &&
+               label->bounds.h == 38);
+        assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
         for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL;
              size++) {
             cui_design_metrics design;
@@ -305,7 +323,7 @@ static void test_sized_selection_controls(void) {
         }
         assert(cui_bridge_set_design_size(app, owner, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
         label = drawn_text(app, "Choice");
-        assert(label && label->font_size == legacy_font);
+        assert(label && label->font_size == legacy_font && label->text_style.family == 0);
         assert(cui_bridge_set_design_size(app, owner, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
         assert(cui_bridge_set_disabled(app, owner, 1) == CUI_BRIDGE_OK);
         assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);

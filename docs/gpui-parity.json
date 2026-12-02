@@ -1434,7 +1434,9 @@
         "tests/unit/test_components.c",
         "tests/unit/test_checkbox_motion.c",
         "tests/web/test_checkbox_motion.py",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/unit/test_control_label_typography.c",
+        "tests/web/test_site_extensions.py"
       ],
       "status": "tested",
       "platforms": {
@@ -3925,7 +3927,8 @@
         "tests/unit/test_bridge_input_layout.c",
         "tests/unit/test_radio_backgrounds.c",
         "tests/integration/test_bridge_draw_v2.c",
-        "tests/web/test_control_surface_shadow_gallery.py"
+        "tests/web/test_control_surface_shadow_gallery.py",
+        "tests/unit/test_control_label_typography.c"
       ],
       "status": "tested",
       "platforms": {
@@ -4870,7 +4873,8 @@
       "sample": "gallery/main.c",
       "tests": [
         "tests/unit/test_components.c",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/unit/test_control_label_typography.c"
       ],
       "status": "tested",
       "platforms": {
@@ -5116,7 +5120,8 @@
         "tests/unit/test_choice.c",
         "tests/unit/test_bridge_input_layout.c",
         "tests/integration/test_bridge_draw_v2.c",
-        "tests/web/test_control_surface_shadow_gallery.py"
+        "tests/web/test_control_surface_shadow_gallery.py",
+        "tests/unit/test_control_label_typography.c"
       ],
       "status": "tested",
       "platforms": {

@@ -2255,6 +2255,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->responsive_panes = NULL;
     free(node->container_layout);
     node->container_layout = NULL;
+    free(node->label_layout);
+    node->label_layout = NULL;
     bridge_slider_remove(node->owner, node->own_slot);
     bridge_time_remove(node->owner, node->own_slot);
     bridge_skeleton_remove(node->owner, node->own_slot);
@@ -12146,6 +12148,47 @@ cui_bridge_status cui_bridge_set_responsive_panes_v1(
         owner->responsive_panes = copy;
         cui_invalidate(app->ui);
     }
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_label_layout_v1) == 24 &&
+                   offsetof(cui_bridge_label_layout_v1, width) == 16,
+               "retained Label layout V1 ABI");
+_Static_assert((int)CUI_BRIDGE_LABEL_ALIGN_LEFT_V1 == (int)CUI_TEXT_ALIGN_LEFT &&
+                   (int)CUI_BRIDGE_LABEL_ALIGN_CENTER_V1 == (int)CUI_TEXT_ALIGN_CENTER &&
+                   (int)CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 == (int)CUI_TEXT_ALIGN_RIGHT,
+               "retained Label alignment wire values");
+
+cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       const cui_bridge_label_layout_v1 *layout) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_LABEL)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!layout) {
+        if (node->label_layout) {
+            free(node->label_layout);
+            node->label_layout = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    if (layout->struct_size != sizeof *layout ||
+        layout->schema_version != CUI_BRIDGE_LABEL_LAYOUT_V1 || layout->reserved ||
+        layout->alignment > CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 ||
+        (layout->flags & ~(CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_CLIP_V1)) ||
+        ((layout->flags & CUI_BRIDGE_LABEL_CLIP_V1) && layout->width == 0) ||
+        !(layout->width == -1 || (layout->width >= 0 && layout->width <= 4096)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->label_layout) {
+        node->label_layout = malloc(sizeof *layout);
+        if (!node->label_layout)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->label_layout = *layout;
+    cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 
@@ -22758,8 +22801,31 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_ITEM) {
         /* Items are rendered by their owning composite. */
     } else if (node->kind == CUI_BRIDGE_LABEL) {
-        cui_begin_box(app->ui, node->id, (cui_box){0});
-        cui_label(app->ui, &app->theme, cui_string(node->text));
+        const cui_bridge_label_layout_v1 *layout = node->label_layout;
+        const cui_str text = cui_string(node->text);
+        cui_begin_box(app->ui, node->id,
+                      (cui_box){.width = layout ? layout->width : 0,
+                                .clip = layout && (layout->flags & CUI_BRIDGE_LABEL_CLIP_V1)});
+        if (layout) {
+            const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
+            const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
+            const cui_color color =
+                (type.fields & CUI_TEXT_DEFAULT_COLOR) ? type.color : app->theme.text;
+            const bool wrap = !(layout->flags & CUI_BRIDGE_LABEL_NO_WRAP_V1);
+            const cui_text_align align = (cui_text_align)layout->alignment;
+            const bool exact_width =
+                layout->width > 0 || (layout->flags & CUI_BRIDGE_LABEL_CLIP_V1);
+            const bool ok = exact_width
+                                ? cui_core_text_paragraph_at_parent_width(app->ui, text, size,
+                                                                          color, type.line_height,
+                                                                          type.style, wrap, align)
+                                : cui_text_paragraph_colored_aligned(app->ui, text, size, color,
+                                                                     type.line_height, type.style,
+                                                                     wrap, NULL, 0, align);
+            if (!ok)
+                app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        } else
+            cui_label(app->ui, &app->theme, text);
         cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_COLLAPSIBLE) {
         bridge_panel_binding binding = {app, slot};

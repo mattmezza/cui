@@ -3,6 +3,11 @@
 #define CUI_TEXT_PAINT_INTERNAL_H
 #include "cui/cui.h"
 #include <math.h>
+
+/* Constrain a paragraph to the extent of its enclosing width-bearing box. */
+bool cui_core_text_paragraph_at_parent_width(cui_context *, cui_str, float, cui_color, float,
+                                             cui_text_style, bool wrap, cui_text_align);
+
 static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
     if (p.kind == CUI_TEXT_PAINT_SOLID)
         return p.stop_count == 0;

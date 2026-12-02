@@ -467,6 +467,141 @@ static cui_draw_list_v2 bridge_draw_step(cui_bridge_app *app) {
     return list;
 }
 
+static size_t label_rows(cui_draw_list_v2 list, cui_bridge_rect label, float alignment,
+                         bool clipped) {
+    size_t rows = 0;
+    bool saw_clip = false;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command_v2 *command = &list.commands[i];
+        if (command->kind != CUI_DRAW_TEXT && command->kind != CUI_DRAW_CLIP_PUSH)
+            continue;
+        const cui_rect box = command->payload.legacy.bounds;
+        if (command->kind == CUI_DRAW_CLIP_PUSH && box.x == label.x && box.y == label.y &&
+            box.w == label.width && box.h == label.height)
+            saw_clip = true;
+        if (command->kind != CUI_DRAW_TEXT)
+            continue;
+        const cui_draw_command *text = &command->payload.legacy;
+        const cui_str paragraph = text->text_source.paragraph;
+        if (!(paragraph.length == 18 && !memcmp(paragraph.data, "Workspace settings", 18)) &&
+            !(paragraph.length == 7 && !memcmp(paragraph.data, "General", 7)))
+            continue;
+        const float expected = label.x + (label.width - box.w) * alignment;
+        if (fabsf(box.x - expected) >= .01f)
+            fprintf(stderr,
+                    "Label width %.2f at %.2f, row %.*s width %.2f at %.2f (expected %.2f)\n",
+                    label.width, label.x, (int)text->text.length, text->text.data, box.w, box.x,
+                    expected);
+        assert(fabsf(box.x - expected) < .01f);
+        assert(box.h == 24 && text->font_size == 18 && text->text_style.family == 2 &&
+               text->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD && text->color.r == 0x19);
+        assert(!clipped || saw_clip);
+        ++rows;
+    }
+    assert(saw_clip == clipped && label.height == (rows + 1) * 24);
+    return rows;
+}
+
+static void test_label_layout(void) {
+    cui_bridge_app *app = new_app();
+    app->width = 500;
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "heading");
+    cui_bridge_node label = add(app, row, CUI_BRIDGE_LABEL, "title");
+    cui_bridge_node actions = add(app, row, CUI_BRIDGE_COLUMN, "actions");
+    add(app, actions, CUI_BRIDGE_BUTTON, "edit");
+    cui_bridge_node next = add(app, root, CUI_BRIDGE_BUTTON, "next");
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 24,
+        .padding_right = 24,
+    };
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+        .font_size = 18,
+        .line_height = 24,
+        .family = 2,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD,
+        .color_rgba = 0x194878ff,
+    };
+    cui_bridge_label_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+        .alignment = CUI_BRIDGE_LABEL_ALIGN_CENTER_V1,
+        .width = -1,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, root, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(app, row, &typography) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, actions, 172, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, label, "Workspace settings\n\nGeneral") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_bridge_rect original = bounds(app, label);
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_label_configure_layout_v1(app, row, &layout) == CUI_BRIDGE_INVALID_STATE);
+    layout.reserved = 1;
+    layout.alignment = CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1;
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    layout.reserved = 0;
+
+    cui_draw_list_v2 list = bridge_draw_step(app);
+    const cui_bridge_rect wide = bounds(app, label);
+    const float next_y = bounds(app, next).y;
+    assert(wide.x == 24 && wide.width == 268 && label_rows(list, wide, .5f, false) == 2);
+
+    app->width = 342;
+    list = bridge_draw_step(app);
+    const cui_bridge_rect narrow = bounds(app, label);
+    assert(narrow.width == 110 && label_rows(list, narrow, .5f, false) > 2);
+    assert(bounds(app, next).y == next_y + narrow.height - wide.height);
+
+    app->width = 500;
+    list = bridge_draw_step(app);
+    assert(label_rows(list, bounds(app, label), .5f, false) == 2 && bounds(app, next).y == next_y);
+
+    layout.alignment = CUI_BRIDGE_LABEL_ALIGN_LEFT_V1;
+    layout.flags = CUI_BRIDGE_LABEL_CLIP_V1;
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+    app->width = 342;
+    list = bridge_draw_step(app);
+    assert(bounds(app, label).width == 110 && label_rows(list, bounds(app, label), 0, true) > 2);
+
+    app->width = 500;
+    layout.width = 48;
+    layout.alignment = CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1;
+    layout.flags = CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_CLIP_V1;
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    const cui_bridge_rect fixed = bounds(app, label);
+    assert(fixed.width == 48 && label_rows(list, fixed, 1, true) == 2);
+
+    layout.width = 0;
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    layout.flags = CUI_BRIDGE_LABEL_NO_WRAP_V1;
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+    list = bridge_draw_step(app);
+    const cui_bridge_rect fit = bounds(app, label);
+    assert(fit.width > fixed.width && fit.width < wide.width &&
+           label_rows(list, fit, 1, false) == 2);
+
+    assert(cui_bridge_label_configure_layout_v1(app, label, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_bridge_rect reset = bounds(app, label);
+    assert(reset.x == original.x && reset.y == original.y && reset.width == original.width &&
+           reset.height == original.height);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 static void test_textarea_sibling_reflow(void) {
     cui_bridge_app *app = new_app();
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "row");
@@ -695,6 +830,7 @@ static void test_textarea_projected_scrollbar(void) {
 }
 
 int main(void) {
+    test_label_layout();
     test_textarea_sibling_reflow();
     test_textarea_projected_scrollbar();
     test_input();

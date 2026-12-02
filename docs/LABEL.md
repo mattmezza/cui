@@ -106,6 +106,33 @@ secondary and highlight colors. Set a nested box's fields explicitly to
 restore regular weight or the natural line height.
 [Scoped typography](TYPOGRAPHY.md#share-typography-with-a-box)
 
+## Align a retained Label at its allocated width
+
+Use `cui_bridge_label_configure_layout_v1` to wrap a retained C Label and align
+each visual line. This example centers a heading in the width left by its
+siblings. The bridge copies the configuration.
+
+```c
+const cui_bridge_label_layout_v1 layout = {
+    .struct_size = sizeof layout,
+    .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+    .alignment = CUI_BRIDGE_LABEL_ALIGN_CENTER_V1,
+    .width = -1,
+};
+cui_bridge_status status = cui_bridge_label_configure_layout_v1(app, heading, &layout);
+```
+
+Set `width` to `-1` to grow, `0` to fit, or a positive logical width up to
+4096. Alignment is physical left, center or right. A blank line takes the
+scoped line height. Use `CUI_BRIDGE_LABEL_NO_WRAP_V1` to keep hard breaks
+while skipping automatic wrapping. With a growing or fixed width, set
+`CUI_BRIDGE_LABEL_CLIP_V1` to clip paint to the Label's bounds. You can
+combine the two flags for a fixed-width title that keeps its original lines.
+
+Call on the owner thread between steps. Pass `NULL` to restore the default
+text layout. Labels remain passive. The high-level language builders expose
+the ordinary Label. [Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
+
 ## Pinned Unicode provenance
 
 Generated tables in `src/components/cui_label.c` derive from official Unicode 17:

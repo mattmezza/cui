@@ -4366,6 +4366,27 @@ typedef struct {
  * Invalid calls preserve the previous layout. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_container_layout_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_container_layout_v1 *);
+enum {
+    CUI_BRIDGE_LABEL_LAYOUT_V1 = 1,
+    CUI_BRIDGE_LABEL_ALIGN_LEFT_V1 = 0,
+    CUI_BRIDGE_LABEL_ALIGN_CENTER_V1 = 1,
+    CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 = 2
+};
+enum { CUI_BRIDGE_LABEL_NO_WRAP_V1 = 1u << 0, CUI_BRIDGE_LABEL_CLIP_V1 = 1u << 1 };
+typedef struct {
+    uint32_t struct_size, schema_version, alignment, flags;
+    float width;
+    uint32_t reserved;
+} cui_bridge_label_layout_v1;
+/* Opt a retained Label into paragraph layout with physical row alignment.
+ * Width is -1 to grow, zero to fit, or a positive logical size up to 4096.
+ * Use NO_WRAP to retain hard breaks without automatic wrapping. CLIP limits
+ * paint to the Label bounds and requires a growing or fixed width. Text still
+ * inherits scoped typography.
+ * The bridge copies the record. NULL restores the original Label layout.
+ * Call between steps on the owner thread. Errors preserve the old layout. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_label_configure_layout_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_label_layout_v1 *);
 #define CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1 32u
 typedef struct {
     cui_bridge_node pane;

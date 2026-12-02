@@ -22,6 +22,10 @@ and right also expand the optional semantic wrapper to available width, so addin
 a semantic ID does not change the text's alignment. Masked labels continue to
 submit only bullet bytes, without highlight spans or original semantic names.
 
+Retained C can opt a Label into the same per-row alignment, including reflow
+when siblings take more or less space. A fixed or growing Label can clip its
+text to its allocated bounds. [Retained Label layout](LABEL.md#align-a-retained-label-at-its-allocated-width)
+
 The old paragraph API, ordinary `cui_text`, contextual line APIs and legacy Label
 wrapper keep their existing behavior. Applications can still align whole boxes
 through `cui_box`; text alignment is distinct because rows may have unequal widths.

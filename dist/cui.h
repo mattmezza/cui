@@ -1812,6 +1812,11 @@ static inline float cui_core_scroll_x_alignment(float width, float content, cui_
 #define CUI_TEXT_PAINT_INTERNAL_H
 
 #include <math.h>
+
+/* Constrain a paragraph to the extent of its enclosing width-bearing box. */
+bool cui_core_text_paragraph_at_parent_width(cui_context *, cui_str, float, cui_color, float,
+                                             cui_text_style, bool wrap, cui_text_align);
+
 static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
     if (p.kind == CUI_TEXT_PAINT_SOLID)
         return p.stop_count == 0;
@@ -12804,7 +12809,8 @@ static void cui_core_paragraph_lines_free(cui_core_paragraph_line *lines, size_t
 static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size, cui_color color,
                                        float line_height, cui_text_style style, bool wrap,
                                        const cui_text_color_span *colors, size_t count,
-                                       cui_text_align alignment, bool align_width) {
+                                       cui_text_align alignment, bool align_width,
+                                       bool use_parent_width) {
     if (alignment < CUI_TEXT_ALIGN_LEFT || alignment > CUI_TEXT_ALIGN_RIGHT || !ui ||
         !cui_frame_active(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
         !isfinite(size) || size <= 0 || !isfinite(line_height) || line_height < 0 ||
@@ -12942,7 +12948,13 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
     float empty_height = line_height > 0
                              ? line_height
                              : cui_measure_text_ex(ui, (cui_str){"", 0}, size, style).height;
-    cui_begin_box(ui, 0, (cui_box){.width = align_width ? -1 : 0});
+    /* A growing child can exceed its parent when clipped or when its
+     * minimum width exceeds the allocation. A percentage follows the extent. */
+    cui_begin_box(ui, 0,
+                  (cui_box){.width = use_parent_width ? 1
+                                     : align_width    ? -1
+                                                      : 0,
+                            .width_percent = use_parent_width});
     uint32_t alignment_box = ui->depth ? ui->nodes[ui->node_stack[ui->depth - 1]].clay_id : 0;
     bool ok = true;
     for (size_t i = 0; i < n; ++i) {
@@ -13002,14 +13014,21 @@ bool cui_text_paragraph_colored(cui_context *ui, cui_str text, float size, cui_c
                                 float line_height, cui_text_style style, bool wrap,
                                 const cui_text_color_span *colors, size_t count) {
     return cui_core_paragraph_colored(ui, text, size, color, line_height, style, wrap, colors,
-                                      count, CUI_TEXT_ALIGN_LEFT, false);
+                                      count, CUI_TEXT_ALIGN_LEFT, false, false);
 }
 bool cui_text_paragraph_colored_aligned(cui_context *ui, cui_str text, float size, cui_color color,
                                         float line_height, cui_text_style style, bool wrap,
                                         const cui_text_color_span *colors, size_t count,
                                         cui_text_align alignment) {
     return cui_core_paragraph_colored(ui, text, size, color, line_height, style, wrap, colors,
-                                      count, alignment, true);
+                                      count, alignment, true, false);
+}
+bool cui_core_text_paragraph_at_parent_width(cui_context *ui, cui_str text, float size,
+                                             cui_color color, float line_height,
+                                             cui_text_style style, bool wrap,
+                                             cui_text_align alignment) {
+    return cui_core_paragraph_colored(ui, text, size, color, line_height, style, wrap, NULL, 0,
+                                      alignment, true, true);
 }
 bool cui_text_paragraph_painted(cui_context *ui, cui_str text, float size, float line_height,
                                 cui_text_style style, bool wrap, cui_text_align alignment,

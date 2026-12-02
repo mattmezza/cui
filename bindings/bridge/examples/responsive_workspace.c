@@ -88,6 +88,13 @@ int main(int argc, char **argv) {
     work.projects = create(app, nav, CUI_BRIDGE_BUTTON, "projects", "Projects");
     work.account = create(app, nav, CUI_BRIDGE_BUTTON, "account", "Account");
     work.heading = create(app, main, CUI_BRIDGE_LABEL, "heading", "Projects");
+    const cui_bridge_label_layout_v1 heading_layout = {
+        .struct_size = sizeof heading_layout,
+        .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+        .alignment = CUI_BRIDGE_LABEL_ALIGN_CENTER_V1,
+        .width = -1,
+    };
+    check(cui_bridge_label_configure_layout_v1(app, work.heading, &heading_layout));
     cui_bridge_node notes = create(app, main, CUI_BRIDGE_TEXTAREA, "notes",
                                   "Keep your notes here. Resize the window and continue editing "
                                   "in the same field as the navigation moves above the page.");
@@ -131,13 +138,15 @@ int main(int argc, char **argv) {
     }
 
     check(cui_bridge_step(app, .016f));
-    cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds;
+    cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
     check(cui_bridge_node_bounds(app, guide, &guide_bounds));
+    check(cui_bridge_node_bounds(app, work.heading, &heading_bounds));
     if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
+        heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
         guide_bounds.width !=
             main_bounds.width - reading_inset.padding_left - reading_inset.padding_right)

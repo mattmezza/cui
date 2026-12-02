@@ -2826,10 +2826,12 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_text_alignment_source.c",
+            "tests/unit/test_bridge_input_layout.c",
+            "bindings/bridge/examples/responsive_workspace.c",
             "docs/TEXT_ALIGNMENT.md"
           ],
           "limitations": [
-            "Alignment uses final current-frame content width; exhaustive inherited rich font styling remains outside this feature."
+            "Immediate styled Label and opt-in retained C alignment use this frame's final width. The retained test covers sibling-dependent width, wrapping and clipping. The high-level language builders retain ordinary Label layout."
           ]
         }
       ],

@@ -713,6 +713,14 @@ Bold and Black. Use `cui_text_weight_number` for numeric ordering. Register
 the corresponding native face for each family, weight and style you use.
 See `docs/TYPOGRAPHY.md#choose-a-font-weight`.
 
+For an aligned, wrapping retained C Label use
+`cui_bridge_label_configure_layout_v1`. Width `-1` fills its allocation,
+`0` fits, and a positive width fixes the size. Set
+`CUI_BRIDGE_LABEL_NO_WRAP_V1` to keep only hard breaks. Fixed and growing
+widths can use `CUI_BRIDGE_LABEL_CLIP_V1`. The nearest typography scope still
+applies. Pass `NULL` to reset. See `docs/LABEL.md` and
+`bindings/bridge/examples/responsive_workspace.c`.
+
 Input, Textarea and Editor default to Ctrl/Command+A, Ctrl/Alt+Left/Right word
 movement, Home/End and Shift selection. Immediate C can consume a targeted key
 before submitting the field. Retained C uses

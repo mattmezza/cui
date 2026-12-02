@@ -323,6 +323,10 @@ named sizes and one retained Change per increment.
 Retained C Rows and Columns can set these defaults field by field. SDL apps can register and replace owned font faces.
 Private Xvfb verifies a face replacement and fresh measurements. Headless C
 checks nested defaults and activation-driven reflow in the workspace example.
+Retained C Labels can opt into per-line alignment, current-width wrapping and
+clipping. Headless tests verify wrapping and sibling height changes in the
+first frame after a resize, plus fixed-width clipping of unwrapped text.
+[Retained Label layout](docs/LABEL.md#align-a-retained-label-at-its-allocated-width)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

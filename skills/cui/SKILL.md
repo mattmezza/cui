@@ -1226,7 +1226,8 @@ are independent. See `docs/MESSAGE_EVENTS.md` for the payload and legacy view.
 For grapheme-safe one-line Attachment labels, use `cui_attachment_with_metadata`
 or `cui_attachment_events_with_metadata` in immediate C. Zero typography options
 give medium titles and regular descriptions. The semantic tree keeps the full
-labels. Retained C can use `cui_bridge_attachment_configure_v1` and
+labels. Stacked cards place custom actions at the current card bounds starting
+on the first paint. Retained C can use `cui_bridge_attachment_configure_v1` and
 `cui_bridge_attachment_set_preview_rgba_v1` for fitted labels, axis, status
 refinements and copied decoded pixels. Probe the capabilities separately.
 The bridge allocates presentation state only for live Attachment nodes.

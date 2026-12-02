@@ -690,6 +690,54 @@ static void attachment_size_containment(void) {
                 }
     cui_destroy(ui);
 }
+
+static void attachment_metadata_action_tracks_current_card(void) {
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 400});
+    assert(ui);
+    cui_theme theme = cui_theme_light();
+    cui_attachment_state state = {0};
+    commands command = {0};
+    cui_attachment_child title = {.kind = CUI_ATTACHMENT_TITLE, .text = CUI_STR("Report.pdf")};
+    cui_attachment_options options = cui_attachment_options_default();
+    options.model.vertical = true;
+    options.model.media = true;
+    options.children = &title;
+    options.child_count = 1;
+    options.actions = actions;
+    options.actions_user = &command;
+    options.actions_width = 64;
+    cui_event touch = {.type = CUI_EVENT_POINTER_DOWN,
+                       .pointer_type = CUI_POINTER_TOUCH,
+                       .pointer_id = 1};
+
+    /* A touch can begin on the first paint. Its target must stay put when the
+     * next frame lays out the card, and track a new width as soon as it paints. */
+    for (unsigned frame = 0; frame < 4; ++frame) {
+        options.model.width = frame < 2 ? 200 : 260;
+        assert(cui_begin_frame(ui, 400, 400, .016f));
+        assert(cui_attachment_with_metadata(ui, 20, &theme, &state, options,
+                                            (cui_attachment_metadata_style){0})
+                   .valid);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        cui_rect action = cui_bounds(ui, command.action_id);
+        assert(action.w > 0 && action.h > 0);
+        float right_anchor = state.card.x + state.card.w - options.actions_width - 12;
+        assert(fabsf(action.x - right_anchor) < .01f);
+        assert(fabsf(action.y - (state.card.y + 12)) < .01f);
+        if (frame == 0) {
+            touch.x = action.x + action.w / 2;
+            touch.y = action.y + action.h / 2;
+            assert(cui_queue_event(ui, touch));
+        } else if (frame == 1) {
+            touch.type = CUI_EVENT_POINTER_UP;
+            assert(cui_queue_event(ui, touch));
+        }
+    }
+    assert(command.action == 1);
+    cui_destroy(ui);
+}
+
 typedef struct {
     cui_theme theme;
     cui_attachment_options options;
@@ -761,6 +809,7 @@ int main(void) {
 #ifndef CUI_MEDIA_BASE_ONLY
     attachment_metadata_overflow();
     attachment_size_containment();
+    attachment_metadata_action_tracks_current_card();
     attachment_group_size_fit();
 #endif
 #ifndef CUI_MEDIA_BASE_ONLY

@@ -11549,7 +11549,8 @@
         "tests/web/test_inset_shadow_canvas.py",
         "tests/web/test_inset_shadow_gallery.py",
         "tests/unit/test_shadow_presets.c",
-        "tests/web/test_shadow_presets.py"
+        "tests/web/test_shadow_presets.py",
+        "tests/web/test_gradient_gallery.py"
       ],
       "status": "tested",
       "platforms": {
@@ -11594,6 +11595,15 @@
             "docs/TEXT_GRADIENT.md"
           ],
           "scope": "CUI extension. Immediate C fits the heading beside a sibling in the current frame and maintains the accessible name. The visible prefix and ellipsis share copied paint stops and one axis. Headless Chromium verifies actual gradient pixels, truncation and restoration in Theme at desktop and mobile widths. GPU text gradients stay unsupported."
+        },
+        {
+          "name": "Canvas paragraph direction in solid and gradient text",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_gradient_gallery.py",
+            "docs/TYPOGRAPHY.md"
+          ],
+          "scope": "Headless Chromium compares glyph pixels with RTL and LTR references across soft wrapping, U+2028, hard breaks and a leading isolate. Canvas retains Core's physical alignment and shapes each visible line independently. Full contextual line shaping, cluster tracking and contextual editor geometry remain open."
         },
         {
           "name": "per-component overrides/density",

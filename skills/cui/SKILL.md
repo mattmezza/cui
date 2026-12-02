@@ -770,6 +770,9 @@ Use `cui_text_paragraph` to choose word wrapping, explicit breaks only or
 `CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1` via `cui_bridge_label_configure_layout_v1`.
 See `docs/TEXT.md#choose-how-a-paragraph-wraps` for the C example and
 cluster, overflow and paint rules.
+The Canvas gallery uses the enclosing paragraph's base direction when painting
+wrapped lines. Cluster tracking and contextual caret geometry still require a
+native shaping provider. See the Theme example in docs/TYPOGRAPHY.md.
 
 Use `cui_set_text_defaults_v2` on an open box so ordinary and rich Labels
 and plain typed Kbd hints inherit field-specific typography. Set each

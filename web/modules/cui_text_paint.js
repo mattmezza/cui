@@ -1,4 +1,31 @@
 /* SPDX-License-Identifier: MIT */
+const directionProbe=document.createElement('bdi');
+directionProbe.dir='auto';
+const directionSelectorSupported=CSS.supports('selector(:dir(rtl))');
+
+export function canvasParagraphDirection(text){
+ if(!directionSelectorSupported||!/[^\x00-\x7f]/.test(text))return 'ltr';
+ if(/[\u2066-\u2069]/u.test(text)){
+  // Unicode paragraph direction skips isolate contents. HTML dir=auto on a
+  // raw text node can see those contents, so give it only the outer text.
+  let outside='',depth=0,start=0;
+  for(let i=0;i<text.length;i++){
+   const code=text.charCodeAt(i);
+   if(code>=0x2066&&code<=0x2068){
+    if(depth===0)outside+=text.slice(start,i);
+    depth++;
+   }else if(code===0x2069&&depth>0){
+    if(--depth===0)start=i+1;
+   }
+  }
+  text=depth===0?outside+text.slice(start):outside;
+ }
+ directionProbe.textContent=text;
+ const direction=directionProbe.matches(':dir(rtl)')?'rtl':'ltr';
+ directionProbe.textContent='';
+ return direction;
+}
+
 // Continuous glyph-mask paint. Stops/axis are already resolved by Core.
 export function sampleTextPaint(p,x,y){
  const dx=p.x1-p.x0,dy=p.y1-p.y0,length=dx*dx+dy*dy;

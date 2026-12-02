@@ -245,9 +245,13 @@ static float typography_size = 24;
 static int typography_weight;
 static bool typography_italic;
 static int typography_paint_mode;
+static const char typography_mixed_text[] =
+    u8"\u0645\u0631\u0627\u062C\u0639\u0629 CUI release notes and workspace settings"
+    u8"\u2028(123) ??\n\u2067\u0645\u0631\u0627\u062C\u0639\u0629\u2069 Release"
+    u8"\u2028(456) ??";
 void gallery_typography_options(uint32_t family, float size, int weight, int italic,
                                 int paint_mode) {
-    typography_paint_mode = paint_mode >= 0 && paint_mode <= 2 ? paint_mode : 0;
+    typography_paint_mode = paint_mode >= 0 && paint_mode <= 4 ? paint_mode : 0;
     typography_family = family;
     typography_size = isfinite(size) && size >= 8 && size <= 128 ? size : 24;
     typography_weight =
@@ -5136,6 +5140,10 @@ float gallery_field_width(int story, int theme, int compact, int size, int group
 int gallery_frame(int story, int theme, int disabled, float width, float height) {
     if (!ui || width < 1 || height < 1)
         return 0;
+    /* Keep every possible sample line in the layout viewport, even at 128px
+     * on a phone. The host sizes the actual canvas to the final box bounds. */
+    if (story == 11 && typography_paint_mode >= 3)
+        height += sizeof(typography_mixed_text) * typography_size * 1.25f;
     cui_theme t = gallery_selected_theme(theme, compact_density);
     if (design_radius >= CUI_RADIUS_NONE && design_radius <= CUI_RADIUS_FULL)
         t.radius = t.radius_lg = cui_radius((cui_radius_size)design_radius, 1);
@@ -7556,26 +7564,36 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         gallery_effect_preview(&t, width);
         cui_label(ui, &t, cui_string("Typography: host-mapped family, size, weight and italic"));
+        const bool mixed_direction = typography_paint_mode >= 3;
         cui_begin_box(ui, cui_id_from(ui, "typography-sample"),
                       (cui_box){.width = width - 48,
-                                .height = typography_size * 1.5f,
+                                .height = mixed_direction ? 0 : typography_size * 1.5f,
                                 .row = typography_paint_mode == 2,
                                 .gap = 10,
                                 .clip = true});
         const cui_text_style typography_style = {.family = typography_family,
                                                  .weight = (cui_text_weight)typography_weight,
                                                  .italic = typography_italic};
-        if (typography_paint_mode != 0) {
-            const cui_text_gradient_stop stops[] = {{0, {244, 40, 90, 255}},
-                                                    {1, {30, 90, 250, 255}}};
-            const cui_text_paint paint = {
-                .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2};
+        const cui_text_gradient_stop stops[] = {{0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}}};
+        const cui_text_paint gradient = {
+            .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2};
+        if (mixed_direction) {
+            const cui_text_paint paint =
+                typography_paint_mode == 4 ? gradient : (cui_text_paint){.color = t.text};
+            cui_text_paragraph(ui, cui_string(typography_mixed_text),
+                               (cui_text_paragraph_options){.font_size = typography_size,
+                                                            .line_height = typography_size * 1.25f,
+                                                            .style = typography_style,
+                                                            .wrap = CUI_TEXT_WRAP_WORDS,
+                                                            .alignment = CUI_TEXT_ALIGN_LEFT,
+                                                            .paint = paint});
+        } else if (typography_paint_mode != 0) {
             const cui_str title = cui_string("WiiW: Build with CUI");
             if (typography_paint_mode == 2) {
                 const cui_text_ellipsis_options label = {
                     .width = -1, .font_size = typography_size, .text_style = typography_style};
                 cui_text_ellipsis_painted(ui, cui_id_from(ui, "gradient-heading"), title, label,
-                                          paint);
+                                          gradient);
                 cui_begin_box(ui, cui_id_from(ui, "heading-status"),
                               (cui_box){.width = 64,
                                         .height = typography_size * 1.25f,
@@ -7586,7 +7604,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 cui_end_box(ui);
             } else {
                 cui_text_paragraph_painted(ui, title, typography_size, typography_size * 1.25f,
-                                           typography_style, true, CUI_TEXT_ALIGN_LEFT, paint);
+                                           typography_style, true, CUI_TEXT_ALIGN_LEFT, gradient);
             }
         } else {
             cui_set_text_defaults_v2(
@@ -10447,6 +10465,18 @@ uint32_t gallery_command_family(unsigned i) {
 unsigned gallery_command_length(unsigned i) {
     const cui_draw_command *c = gallery_legacy_command(i);
     return c && c->type == CUI_DRAW_TEXT ? (unsigned)c->text.length : 0;
+}
+const char *gallery_command_paragraph(unsigned i) {
+    const cui_draw_command *c = gallery_legacy_command(i);
+    return c && c->type == CUI_DRAW_TEXT ? c->text_source.paragraph.data : NULL;
+}
+unsigned gallery_command_paragraph_length(unsigned i) {
+    const cui_draw_command *c = gallery_legacy_command(i);
+    return c && c->type == CUI_DRAW_TEXT ? (unsigned)c->text_source.paragraph.length : 0;
+}
+float gallery_typography_bottom(void) {
+    cui_rect bounds = cui_bounds(ui, cui_id_from(ui, "typography-sample"));
+    return bounds.y + bounds.h;
 }
 unsigned gallery_bitmap_pixels(unsigned i) {
     const cui_draw_command *c = gallery_legacy_command(i);

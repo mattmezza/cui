@@ -292,6 +292,21 @@ Labels fit their day cells and heading lanes while preserving the date targets.
 
 The Theme gallery's regular typography sample uses this scope on a Label.
 The text-family choices there are mapped by the Canvas host.
+Select **Mixed Arabic and English** or its gradient variant to see a
+left-aligned paragraph with Arabic, English, and punctuation across lines.
+Canvas paints each line with its paragraph's first strong direction.
+Soft wrapping and U+2028 preserve that direction. A hard paragraph break
+starts a new direction calculation, and an isolated run cannot set the
+surrounding paragraph direction. The draw command's physical alignment
+still sets the horizontal anchor. The preview grows to fit the wrapped text
+at large sizes. Browsers without the CSS direction selector use a
+left-to-right base direction.
+
+Canvas shapes each visible line in isolation. Full paragraph shaping across
+line boundaries, contextual caret and selection geometry, and cluster letter
+spacing remain open for the browser renderer.
+[Unicode paragraph direction](https://www.unicode.org/reports/tr9/#P2) ·
+[Canvas text preparation](https://html.spec.whatwg.org/multipage/canvas.html#text-preparation-algorithm)
 
 ### Share defaults in a retained UI
 

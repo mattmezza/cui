@@ -3,7 +3,7 @@ import {createSecureInputBridge} from "./secure_input.js";
 import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_shadow.js";
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
-import {paintGradientText} from "./modules/cui_text_paint.js";
+import {canvasParagraphDirection,paintGradientText} from "./modules/cui_text_paint.js";
 import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,toggleGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,summaryDataTableUsage,liveDataTableUsage,pagedDataTableUsage,windowDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,disclosureScopedUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {badgeLabelUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
@@ -746,7 +746,8 @@ for(const [id,label,choices] of [
 const textPaintControl=document.createElement('select');
 textPaintControl.id='text-paint';textPaintControl.setAttribute('aria-label','Typography paint');
 textPaintControl.hidden=true;
-for(const [value,label] of [['0','Solid text'],['1','Linear gradient paragraph'],['2','Linear gradient heading']]){
+for(const [value,label] of [['0','Solid text'],['1','Linear gradient paragraph'],['2','Linear gradient heading'],
+                           ['3','Mixed Arabic and English'],['4','Mixed Arabic and English gradient']]){
  const option=document.createElement('option');option.value=value;option.textContent=label;textPaintControl.append(option);
 }
 $('text-weight').after(textPaintControl);
@@ -774,10 +775,29 @@ function typographyUsage(){
  if(selected?.name!=='Theme')return;
  const weight='CUI_TEXT_WEIGHT_'+(textWeights[Number($('text-weight').value)]?.[1]??'NORMAL');
  const paint=textPaintControl.value;
- const usage=paint!=='0'
+ const usage=paint==='3'||paint==='4'
+  ?mixedDirectionSnippet(paint==='4',weight)
+  :paint!=='0'
   ?(paint==='2'?gradientHeadingSnippet:gradientSnippet).replace('(cui_text_style){0}',`(cui_text_style){.weight = ${weight}}`)
   :snippets.Theme.replace('CUI_TEXT_WEIGHT_SEMIBOLD',weight);
  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
+}
+function mixedDirectionSnippet(gradient,weight){
+ const size=Number($('text-size').value);
+ const style=['.family = '+Number($('text-family').value),'.weight = '+weight];
+ if($('text-italic').checked)style.push('.italic = true');
+ return [
+  gradient?gradientPaintSnippet:'cui_text_paint paint = {.color = theme.text};',
+  '',
+  '/* Inside an active frame and a width-constrained column. */',
+  'bool ok = cui_text_paragraph(ui,',
+  '    cui_string(u8"\\u0645\\u0631\\u0627\\u062C\\u0639\\u0629 CUI release notes and workspace settings"',
+  '               u8"\\u2028(123) ??\\n\\u2067\\u0645\\u0631\\u0627\\u062C\\u0639\\u0629\\u2069 Release"',
+  '               u8"\\u2028(456) ??"),',
+  '    (cui_text_paragraph_options){.font_size = '+size+', .line_height = '+size*1.25+',',
+  '        .style = {'+style.join(', ')+'}, .wrap = CUI_TEXT_WRAP_WORDS,',
+  '        .alignment = CUI_TEXT_ALIGN_LEFT, .paint = paint});',
+ ].join('\n');
 }
 
 const decoder = new TextDecoder(), encoder = new TextEncoder();
@@ -1919,7 +1939,8 @@ function render(){
   wasm.gallery_rating_options($('rating-shape').value==='1',$('rating-half').checked,$('rating-preview').checked);
  }
  if(designScale>=7&&['DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech'].includes(selected.name))height=Math.max(height,designHeights[designScale]*(selected.name==='Questionnaire'?8:4)+140);
- canvas.style.height=`${height}px`;
+ const mixedTypography=selected.name==='Theme'&&Number(textPaintControl.value)>=3;
+ if(!mixedTypography)canvas.style.height=`${height}px`;
  ctx.setTransform(dpr,0,0,dpr,0,0);
  wasm.gallery_scrollbar_options(Number($('scrollbar-policy').value),Number($('scrollbar-width').value),Number($('scrollbar-radius').value),Number($('scrollbar-track').checked));
  const indexedTable=selected.name==='DataTable'&&$('table-mode').value==='7';
@@ -2063,7 +2084,8 @@ function render(){
    checkboxGradient||switchGradient||toggleGradient||radioGradient||sliderGradient||progressGradient||
    (story===stories.Command&&$('command-surface-style').checked);
  const scale=backgroundFrame?Math.fround(dpr):dpr;
- const physicalWidth=Math.round(width*scale),physicalHeight=Math.round(height*scale);
+ const physicalWidth=Math.round(width*scale);
+ let physicalHeight=Math.round(height*scale);
  if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
     physicalWidth*physicalHeight>8*1024*1024))throw Error('CUI background target capacity');
  if(!wasm.gallery_backgrounds_negotiate(backgroundFrame?CUI_DRAW_V2:0,backgroundFrame?CUI_BACKGROUND_CENTER_RGBA8:0))
@@ -2071,6 +2093,11 @@ function render(){
  ctx.setTransform(scale,0,0,scale,0,0);
  if(!wasm.gallery_frame(story,theme,Number($('disabled').checked),width,height))throw Error(`CUI layout failed (error ${wasm.gallery_error()})`);
  if(wasm.gallery_draw_version()!==(backgroundFrame?CUI_DRAW_V2:1))throw Error('Unexpected CUI draw version');
+ if(mixedTypography){
+  height=Math.max(height,Math.ceil(wasm.gallery_typography_bottom()+24));
+  canvas.style.height=`${height}px`;
+  physicalHeight=Math.round(height*scale);
+ }
  sheetInput.disabled=selected.name==='Sheet'&&Boolean(wasm.gallery_surface_open(2));
  applyTouchPageFallback();
  const commandCount=wasm.gallery_count();let meshVertices=0;
@@ -2104,7 +2131,10 @@ function render(){
  }
  paint.setTransform(scale,0,0,scale,0,0);
  if(!backgroundFrame)paint.clearRect(0,0,width,height);
+ paint.save();
+ paint.textAlign='left';
  const clips=[];
+ const paragraphDirections=new Map();
  for(let i=0;i<commandCount;i++){
   const f=n=>wasm.gallery_command(i,n);const type=f(0),x=f(1),y=f(2),w=f(3),h=f(4);
   if(type===3){paint.save();paint.beginPath();paint.rect(x,y,w,h);paint.clip();clips.push([x,y,w,h]);continue;}
@@ -2118,7 +2148,24 @@ function render(){
    continue;
   }
   paint.fillStyle=paint.strokeStyle=`rgba(${f(5)},${f(6)},${f(7)},${f(8)/255})`;
-  if(type===2){const size=f(11),weight=f(22),italic=!!f(23),monospace=!!f(24),familyId=wasm.gallery_command_family(i)>>>0;paint.font=canvasFont(size,weight,italic,monospace,familyId);const baseline=textBaselineOffset(size,weight,italic,monospace,familyId);paint.textBaseline=baseline===null?'top':'alphabetic';const text=stringAt(wasm.gallery_command_text(i),wasm.gallery_command_length(i));if(f(25)===1){const gradient={x0:f(26),y0:f(27),x1:f(28),y1:f(29),stops:Array.from({length:f(30)},(_,s)=>Array.from({length:5},(_,v)=>f(31+s*5+v)))};paintGradientText(paint,text,x,y+(baseline??0),gradient);}else if(f(25)===0)paint.fillText(text,x,y+(baseline??0));else throw Error('Unsupported CUI text paint');}
+  if(type===2){
+   const size=f(11),weight=f(22),italic=!!f(23),monospace=!!f(24),familyId=wasm.gallery_command_family(i)>>>0;
+   paint.font=canvasFont(size,weight,italic,monospace,familyId);
+   const baseline=textBaselineOffset(size,weight,italic,monospace,familyId);
+   paint.textBaseline=baseline===null?'top':'alphabetic';
+   const start=wasm.gallery_command_text(i),length=wasm.gallery_command_length(i),text=stringAt(start,length);
+   const paragraph=wasm.gallery_command_paragraph(i),extent=paragraph&&wasm.gallery_command_paragraph_length(i);
+   if(extent&&(paragraph!==start||extent!==length)){
+    const key=paragraph+':'+extent;
+    if(!paragraphDirections.has(key))paragraphDirections.set(key,canvasParagraphDirection(stringAt(paragraph,extent)));
+    paint.direction=paragraphDirections.get(key);
+   }else paint.direction=canvasParagraphDirection(text);
+   if(f(25)===1){
+    const gradient={x0:f(26),y0:f(27),x1:f(28),y1:f(29),stops:Array.from({length:f(30)},(_,s)=>Array.from({length:5},(_,v)=>f(31+s*5+v)))};
+    paintGradientText(paint,text,x,y+(baseline??0),gradient);
+   }else if(f(25)===0)paint.fillText(text,x,y+(baseline??0));
+   else throw Error('Unsupported CUI text paint');
+  }
   else if(w>0&&h>0){
    const radii=(f(12)?[f(13),f(14),f(16),f(15)]:[f(9),f(9),f(9),f(9)]).map(r=>Math.min(Math.max(0,r),Math.min(w,h)/2));
    if(type===5){paintBitmap(i,x,y,w,h,radii,paint);continue;}
@@ -2135,6 +2182,7 @@ function render(){
   }
  }
  while(clips.length){paint.restore();clips.pop();}
+ paint.restore();
  if(backgroundFrame){
   if(canvas.width!==physicalWidth)canvas.width=physicalWidth;
   if(canvas.height!==physicalHeight)canvas.height=physicalHeight;

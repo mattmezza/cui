@@ -9,12 +9,101 @@ from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
 
-PAINTS = '''()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.from(
+PAINTS = '''()=>{const e=cuiGallery.exports,d=new TextDecoder();
+const read=(ptr,len)=>d.decode(new Uint8Array(e.memory.buffer,ptr,len));return Array.from(
  {length:e.gallery_count()},(_,i)=>({i,type:e.gallery_command(i,0),
  rect:[1,2,3,4].map(f=>e.gallery_command(i,f)),kind:e.gallery_command(i,25),
+ color:[5,6,7].map(f=>e.gallery_command(i,f)),
  axis:[26,27,28,29].map(f=>e.gallery_command(i,f)),
  stops:Array.from({length:e.gallery_command(i,30)},(_,s)=>Array.from({length:5},(_,v)=>e.gallery_command(i,31+s*5+v))),
- text:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i)))}));}'''
+ paragraph:read(e.gallery_command_paragraph(i),e.gallery_command_paragraph_length(i)),
+ text:read(e.gallery_command_text(i),e.gallery_command_length(i))}));}'''
+
+OBSERVE_GLYPHS = '''() => {
+    window.paintedLines = [];
+    for (const proto of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype]) {
+        const fillText = proto.fillText;
+        proto.fillText = function(text, x, y, ...rest) {
+            if (text.includes('??') || text.includes('workspace') || text.includes('settings'))
+                window.paintedLines.push({text, x, y, direction: this.direction, align: this.textAlign,
+                    font: this.font, baseline: this.textBaseline});
+            return fillText.call(this, text, x, y, ...rest);
+        };
+    }
+}'''
+
+
+def check_mixed_direction(page, width, dpr):
+    page.evaluate(OBSERVE_GLYPHS)
+    page.locator('#text-size').select_option('24')
+    for mode, kind in [('3', 0), ('4', 1)]:
+        page.evaluate('window.paintedLines.length = 0')
+        page.locator('#text-paint').select_option(mode)
+        page.wait_for_function('kind => (' + PAINTS + ')().some(c=>c.kind===kind && c.text==="(456) ??")', arg=kind)
+        commands = page.evaluate(PAINTS)
+        rtl = next(c for c in commands if c['text'] == '(123) ??')
+        ltr = next(c for c in commands if c['text'] == '(456) ??')
+        assert rtl['paragraph'].startswith('مراجعة') and '\u2028' in rtl['paragraph'], rtl
+        assert ltr['paragraph'].startswith('\u2067مراجعة\u2069 Release\u2028'), ltr
+        assert rtl['rect'][0] == ltr['rect'][0]
+        if width == 390:
+            # The leading RTL paragraph wraps to a line beginning in English.
+            wrapped = next(c for c in commands if c['paragraph'] == rtl['paragraph']
+                           and c['text'].endswith('settings'))
+            assert wrapped['text'].isascii(), wrapped
+            assert page.evaluate('text => paintedLines.findLast(line=>line.text===text).direction',
+                                 wrapped['text']) == 'rtl'
+        for command, direction in [(rtl, 'rtl'), (ltr, 'ltr')]:
+            result = page.evaluate('''({command, direction}) => {
+                const canvas = document.querySelector('#preview');
+                const ctx = canvas.getContext('2d');
+                const {x, y, font, baseline, direction: painted, align} =
+                    paintedLines.findLast(line => line.text === command.text);
+                const scale = ctx.getTransform().a;
+                const [cx, cy, cw, ch] = command.rect;
+                const left = Math.floor((cx - 2) * scale), top = Math.floor(cy * scale);
+                const w = Math.ceil((cw + 4) * scale), h = Math.ceil(ch * scale);
+                const actual = ctx.getImageData(left, top, w, h).data;
+                function reference(dir) {
+                    const ref = new OffscreenCanvas(w, h).getContext('2d');
+                    ref.setTransform(scale, 0, 0, scale, -left, -top);
+                    ref.font = font; ref.textAlign = 'left'; ref.textBaseline = baseline; ref.direction = dir;
+                    ref.fillText(command.text, cx, y);
+                    return ref.getImageData(0, 0, w, h).data;
+                }
+                const expected = reference(direction), opposite = reference(direction === 'rtl' ? 'ltr' : 'rtl');
+                let expectedMatches = 0, oppositeMatches = 0;
+                for (let i = 0; i < actual.length; i += 4) {
+                    const f = ((left + (i / 4) % w + .5) / scale - command.axis[0]) /
+                              (command.axis[2] - command.axis[0]);
+                    const t = Math.max(0, Math.min(1, f));
+                    const color = command.kind === 1 ? [244 - 214*t, 40 + 50*t, 90 + 160*t] : command.color;
+                    if (actual[i+3] < 250 || !color.every((value, k) => Math.abs(actual[i+k]-value) <= 2))
+                        continue;
+                    if (expected[i+3] >= 250 && opposite[i+3] === 0) expectedMatches++;
+                    if (opposite[i+3] >= 250 && expected[i+3] === 0) oppositeMatches++;
+                }
+                return {painted, align, leftAligned: x === cx, expectedMatches, oppositeMatches};
+            }''', {'command': command, 'direction': direction})
+            assert result['painted'] == direction and result['align'] == 'left', result
+            assert result['leftAligned'] and result['expectedMatches'] > 10, (width, dpr, mode, result)
+            assert result['oppositeMatches'] == 0, (width, dpr, mode, result)
+        assert 'cui_text_paragraph' in page.locator('#snippet').inner_text()
+
+def check_large_mixed_text(page):
+    page.set_viewport_size({'width': 320, 'height': 900})
+    page.locator('#text-size').select_option('128')
+    page.wait_for_function('''() => {
+        const e = cuiGallery.exports, canvas = document.querySelector('#preview');
+        return e.gallery_typography_bottom() > 1800 && canvas.clientHeight >= e.gallery_typography_bottom();
+    }''')
+    commands = [c for c in page.evaluate(PAINTS) if c['kind'] == 1]
+    assert commands[-1]['text'].endswith('??'), commands[-1]
+    height = page.locator('#preview').evaluate('(e)=>e.clientHeight')
+    assert all(c['rect'][1] + c['rect'][3] <= height for c in commands)
+    page.locator('#text-size').select_option('24')
+    page.wait_for_function("document.querySelector('#preview').clientHeight < 1400")
+
 
 def check_glyph_pixels(page, paint, width, dpr):
     # Read glyph interiors whose colors match the spatial field.
@@ -102,6 +191,9 @@ def main():
                                 ')().some(c=>c.kind===1&&c.text==="…")===expected',
                                 arg=target == 390)
                             check_heading(page, target, dpr)
+                    check_mixed_direction(page, width, dpr)
+                    if width == 390 and dpr == 1:
+                        check_large_mixed_text(page)
                     page.locator('#text-paint').select_option('0')
                     page.wait_for_function('!('+PAINTS+')().some(c=>c.kind===1)')
                     assert page.evaluate('cuiGallery.exports.gallery_error()')==0
@@ -110,6 +202,6 @@ def main():
                     assert not errors,errors
                     context.close()
             browser.close()
-        print('PASS real WASM gradient showcase, glyph pixels, copied API and guide: desktop/390, DPR 1/2')
+        print('PASS WASM gradient and paragraph-direction pixels at DPR 1/2, 128px type at 320px width, copied API and guide')
     finally:server.shutdown();server.server_close()
 if __name__=='__main__':main()

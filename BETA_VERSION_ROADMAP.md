@@ -407,6 +407,12 @@ headless checks exercise a tracked heading through wide, narrow and wide
 layouts. The same token carries font family, weight and line height.
 [Typography tokens](docs/TYPOGRAPHY_TOKENS.md#add-tracking-to-a-typography-role)
 
+The Canvas gallery uses the enclosing paragraph's base direction for solid
+and gradient text across soft wraps and U+2028. The Theme preview and
+headless framebuffer checks cover Arabic, English and neutral punctuation.
+Full contextual shaping and cluster tracking remain open in the browser.
+[Theme typography](docs/TYPOGRAPHY.md#share-typography-with-a-box)
+
 Box-scoped C typography now lets child boxes override individual style
 fields. Ordinary and rich Labels and plain typed Kbd hints inherit family,
 weight and line height. Native tests exercise nested resets, explicit text,

@@ -444,6 +444,12 @@ Mouse multi-click selection now uses the pinned source character classes and 128
 The website's Markdown example starts with a visible fenced C code block, then shows emphasis, a link, lists, a quote and a table. Select **Scrollable** to constrain the document viewport, or switch **TextView format** to HTML or plain text. Fenced code is parsed and rendered in monospace with the theme's code background; it is separate from the website's copyable C usage excerpt.
 
 
+## Show a document in a retained Notification
+
+Mount TextView in the Body or Actions slot. Its viewport fits the available
+card width and keeps its selection and scroll offset when the card is dismissed.
+See [the Markdown checklist](NOTIFICATION_COMPOSITION.md#show-a-markdown-checklist-in-retained-c).
+
 ## Escape inside a surface
 
 If the presented TextView has a selection and the document itself has focus,

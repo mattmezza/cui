@@ -13,8 +13,8 @@ an inline title editor, an export format Select, a searchable reviewer Combobox
 and a localized
 DatePicker. The Actions column includes a Menu for additional report actions.
 The headless example chooses the audience, reviews and rates the draft, assigns
-a reviewer, applies a title, chooses a review date, selects an action and verifies that the card
-closes. On an SDL-enabled build, run
+a reviewer, applies a title, selects text from the Markdown checklist,
+chooses a review date, selects an action and verifies that the card closes. On an SDL-enabled build, run
 `build/bridge_notification_composition_example --native FONT_PATH` for the
 interactive window.
 
@@ -53,7 +53,7 @@ before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. Retained C can also mount SliderModel in either named slot.
 The current C provider also admits Menu, DropdownButton, Select, Combobox,
-DatePicker, DateTimePicker, ColorPicker, Radio, RadioGroup and InputGroup.
+DatePicker, DateTimePicker, ColorPicker, Radio, RadioGroup, TextView and InputGroup.
 Items under Menu, DropdownButton, Select, Combobox and InputGroup are leaves.
 RadioGroup Items can
 hold passive decorative content.
@@ -74,6 +74,38 @@ An independent owner Close arrives after the existing exit phase. A disabled
 slot makes its children inert. A pointer click over an inert slot can still
 activate the card body. A child can also be disabled through its usual control
 API. In a timed card, focusing a slot control pauses the timer.
+
+## Show a Markdown checklist in retained C
+
+Use TextView for bounded, selectable notes in either named slot. Check
+`cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_TEXT_VIEW)` when
+loading a shared provider. The Reports workspace puts the document in a
+Collapsible so the review actions stay visible while the checklist is closed.
+
+```c
+cui_bridge_node checklist;
+cui_bridge_status status =
+    cui_bridge_node_create(app, body, CUI_BRIDGE_TEXT_VIEW, "checklist", &checklist);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, checklist,
+                                 "**Before publishing**\n\n- Confirm the export format.");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_visual_size(app, checklist, -1, 84);
+```
+
+TextView wraps at the current available width, including the padding of a
+containing column. A positive width caps it. Its independent viewport scrolls,
+and input in the document leaves the card open. Focus the document with a
+pointer and use Ctrl+A or Command+A to select the text. The ordinary Change
+event carries a copied selection, or call `cui_bridge_text_view_copy_selection`
+after stepping. Programmatic selection stays silent. Dismissal preserves the
+document, selection and scroll offset and ends an in-progress selection drag.
+A touch pan that starts on the text can clear the active selection.
+
+This composition is verified in retained C. See the [TextView guide](TEXT_VIEW.md)
+for its editing and link contracts and the
+[Reports workspace](../bindings/bridge/examples/notification_composition.c) for
+the complete example.
 
 ## Choose report visibility in retained C
 

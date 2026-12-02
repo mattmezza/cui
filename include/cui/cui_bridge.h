@@ -2759,6 +2759,8 @@ enum { CUI_BRIDGE_NOTIFICATION_BODY_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1 =
  * InputGroup fits the slot and keeps its ordinary text and addon events.
  * A positive visual width caps its width. A slot too narrow for the group
  * omits it. The edit and its Items survive closing the card.
+ * TextView fits the slot with an optional positive visual width cap. Its
+ * document, selection and scroll offset survive closing the card.
  * See NOTIFICATION_COMPOSITION.md for descendant and layout rules. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t role, const char *key_utf8,

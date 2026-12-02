@@ -211,6 +211,12 @@ int main(int argc, char **argv) {
     cui_bridge_node private_report = child(app, visibility, CUI_BRIDGE_ITEM, "private", "Private");
     cui_bridge_node team_report = child(app, visibility, CUI_BRIDGE_ITEM, "team", "Workspace");
     check(cui_bridge_set_selected(app, visibility, private_report));
+    cui_bridge_node notes = child(app, body, CUI_BRIDGE_COLLAPSIBLE, "notes", "Review checklist");
+    cui_bridge_node checklist = child(app, notes, CUI_BRIDGE_TEXT_VIEW, "checklist",
+                                      "**Before publishing**\n\n- Confirm the export format.\n"
+                                      "- Check the review date and assigned reviewer.\n"
+                                      "- Share the report with the workspace.");
+    check(cui_bridge_set_visual_size(app, checklist, -1, 84));
     cui_bridge_node details = child(app, body, CUI_BRIDGE_COLLAPSIBLE, "details", "Review details");
     cui_bridge_node checks = child(app, details, CUI_BRIDGE_GROUP_BOX, "checks", "Checks");
     cui_bridge_node summary = child(app, checks, CUI_BRIDGE_ALERT, "summary", "Checks passed");
@@ -279,6 +285,19 @@ int main(int argc, char **argv) {
     check(update_workspace(&view));
     char heading_text[64];
     uint32_t required;
+    press(app, notes);
+    check(update_workspace(&view));
+    press(app, checklist);
+    check(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL, 0));
+    check(cui_bridge_step(app, .016f));
+    char selected[256];
+    check(
+        cui_bridge_text_view_copy_selection(app, checklist, selected, sizeof selected, &required));
+    if (strstr(selected, "Before publishing") != selected || !strstr(selected, "assigned reviewer"))
+        exit(1);
+    puts("Selected the Markdown review checklist");
+    press(app, notes);
+    check(update_workspace(&view));
     check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));
     if (strcmp(heading_text, "Visibility: Workspace"))
         exit(1);

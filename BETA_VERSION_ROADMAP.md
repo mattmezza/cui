@@ -56,6 +56,11 @@ qualification and release delivery still apply to that branch.
   Both slots can also mount the controlled SliderModel. Horizontal
   tracks fit the card, and accepted Single or Range updates keep it open.
   [Trim preview](docs/NOTIFICATION_COMPOSITION.md#edit-an-interval-in-retained-c)
+  Both slots can also mount a selectable Markdown TextView. It fits the
+  card and preserves selection and scroll on dismissal. The runnable
+  Reports workspace opens a review checklist inside the card.
+  Touch pans that start on the text still clear the current selection.
+  [Checklist](docs/NOTIFICATION_COMPOSITION.md#show-a-markdown-checklist-in-retained-c)
   Broader child-slot coverage and cross-family focus cases remain open.
   [Root guide](docs/ROOT.md#replace-a-mounted-sheet) ·
   [Notification guide](docs/NOTIFICATION_COMPOSITION.md#choose-report-visibility-in-retained-c)

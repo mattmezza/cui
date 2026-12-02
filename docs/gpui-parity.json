@@ -3273,6 +3273,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "bounded TextView in retained Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Headless retained C checks a capped Markdown viewport, pointer focus, keyboard selection, wheel and touch scrolling, disabled input, event targets and selection and scroll preservation across dismissal in both slots."
+        },
+        {
           "name": "controlled SliderModel in retained Notification slots",
           "status": "tested",
           "evidence": [

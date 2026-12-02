@@ -1534,6 +1534,7 @@ uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     case CUI_BRIDGE_PROGRESS:
     case CUI_BRIDGE_INPUT:
     case CUI_BRIDGE_TEXTAREA:
+    case CUI_BRIDGE_TEXT_VIEW:
     case CUI_BRIDGE_NUMBER_INPUT:
     case CUI_BRIDGE_INPUT_GROUP:
     case CUI_BRIDGE_SPINNER:
@@ -22929,10 +22930,23 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         options.height = node->visual_height > 0 ? node->visual_height : 200;
         options.scrollable = true;
         options.disabled = node->disabled;
-        if (!cui_text_view(app->ui, node->id, &app->theme, state, options))
-            app->frame_error = CUI_BRIDGE_CORE_ERROR;
-        else if (state->anchor != anchor || state->cursor != cursor)
-            bridge_change(app, slot);
+        const bool in_card = app->notification_slot_width > 0;
+        if (in_card) {
+            options.width = bridge_notification_content_width(app, node->visual_width);
+            options.disabled |= app->notification_slot_ending || !cui_frame_sequence(app->ui);
+            if (options.disabled || options.width <= 2 ||
+                ((state->selecting || state->multi_click_release) &&
+                 !cui_core_previous_pointer_region(app->ui, node->id))) {
+                state->selecting = false;
+                state->multi_click_release = false;
+            }
+        }
+        if (!in_card || options.width > 2) {
+            if (!cui_text_view(app->ui, node->id, &app->theme, state, options))
+                app->frame_error = CUI_BRIDGE_CORE_ERROR;
+            else if (state->anchor != anchor || state->cursor != cursor)
+                bridge_change(app, slot);
+        }
     } else if (node->kind == CUI_BRIDGE_TREE) {
         bridge_render_tree(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_TIME_FIELD) {

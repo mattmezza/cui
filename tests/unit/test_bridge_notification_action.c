@@ -421,6 +421,126 @@ static void render_slots(void) {
     cui_bridge_destroy(app);
 }
 
+static void notification_text_view(uint32_t role) {
+    const char document[] =
+        "**Release notes**\n\n- Resolve the export name before publishing the "
+        "workspace report.\n- Send the PDF to the review team when the report is approved.";
+    cui_bridge_app *app = create(12);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node card = add(app, root, CUI_BRIDGE_NOTIFICATION, "release", "Report ready");
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_TEXT_VIEW));
+    cui_bridge_node slot = add_slot(app, card, role, "notes");
+    cui_bridge_node column = add(app, slot, CUI_BRIDGE_COLUMN, "document-column", NULL);
+    assert(cui_bridge_set_visual_size(app, column, 120, 0) == CUI_BRIDGE_OK);
+    cui_bridge_container_layout_v1 inset = {.struct_size = sizeof inset,
+                                            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                            .padding_left = 8,
+                                            .padding_right = 9};
+    assert(cui_bridge_set_container_layout_v1(app, column, &inset) == CUI_BRIDGE_OK);
+    const cui_bridge_node view = add(app, column, CUI_BRIDGE_TEXT_VIEW, "checklist", document);
+    assert(cui_bridge_set_visual_size(app, view, 600, 68) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    expect_empty(app);
+
+    const cui_id view_id = id(app, view);
+    cui_text_view_state *state = &app->nodes[view.slot].text_view->state;
+    cui_rect viewport = cui_bounds(app->ui, view_id);
+    cui_rect column_bounds = cui_bounds(app->ui, id(app, column));
+    assert(viewport.x == column_bounds.x + 8);
+    assert(viewport.w == 103 && viewport.h == 68 && state->height > 68);
+    assert(state->workspace.glyphs[0].flags & CUI_TEXT_VIEW_BOLD);
+    cui_rect close = cui_bounds(app->ui, part(app, card, CUI_NOTIFICATION_PART_CLOSE));
+    assert(close.w > 0 && viewport.x + viewport.w <= close.x);
+    size_t semantic_count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &semantic_count);
+    bool readable = false;
+    for (size_t i = 0; i < semantic_count; ++i)
+        if (semantics[i].id == view_id)
+            readable = semantics[i].role == CUI_ROLE_GROUP && semantics[i].details.readonly &&
+                       semantics[i].details.focusable && !semantics[i].disabled;
+    assert(readable);
+
+    /* Give the document pointer focus without moving its collapsed selection. */
+    float x = viewport.x + 1, y = viewport.y + 5;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_focused(app->ui) == view_id && open(app, card));
+    expect_empty(app);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_event_ex change;
+    char copied[256];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &change, copied, sizeof copied, &needed) == CUI_BRIDGE_OK);
+    assert(change.type == CUI_BRIDGE_EVENT_CHANGE && change.node.slot == view.slot &&
+           change.node.generation == view.generation);
+    assert(strstr(copied, "Release notes") == copied && strstr(copied, "review team"));
+    expect_empty(app);
+
+    assert(cui_bridge_queue_scroll(app, x + 12, y, 0, -1) == CUI_BRIDGE_OK);
+    step(app);
+    const float wheel_offset = state->scroll.y;
+    assert(wheel_offset > 0 && open(app, card));
+    expect_empty(app);
+    const cui_event_type pan[] = {CUI_EVENT_POINTER_DOWN, CUI_EVENT_POINTER_MOVE,
+                                  CUI_EVENT_POINTER_UP};
+    for (size_t i = 0; i < sizeof pan / sizeof *pan; ++i)
+        assert(cui_queue_event(app->ui, (cui_event){.type = pan[i],
+                                                    .x = x + 12,
+                                                    .y = viewport.y + (i ? 12 : 40),
+                                                    .pointer_type = CUI_POINTER_TOUCH,
+                                                    .pointer_id = 18}));
+    step(app);
+    const float offset = state->scroll.y;
+    assert(offset > wheel_offset && open(app, card));
+    /* TextView's touch down collapses the selection before the scroll takes over. */
+    assert(state->anchor == state->cursor);
+    expect_event(app, view, CUI_BRIDGE_EVENT_CHANGE);
+    expect_empty(app);
+    assert(cui_bridge_text_view_select(app, view, 0, 13) == CUI_BRIDGE_OK);
+
+    /* An inert slot must reject selection changes without clearing the document. */
+    assert(cui_bridge_set_disabled(app, slot, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_focused(app->ui) != view_id && state->anchor != state->cursor);
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, slot, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    /* A selection gesture started in the card cannot continue across closure. */
+    viewport = cui_bounds(app->ui, view_id);
+    x = viewport.x + 12;
+    y = viewport.y + 24;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step(app);
+    assert(state->selecting);
+    assert(cui_bridge_poll_event_ex(app, &change, copied, sizeof copied, &needed) == CUI_BRIDGE_OK);
+    assert(change.type == CUI_BRIDGE_EVENT_CHANGE && change.node.slot == view.slot);
+    assert(cui_bridge_text_view_select(app, view, 0, 13) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, card, 0) == CUI_BRIDGE_OK);
+    step(app);
+    expect_event(app, card, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_focused(app->ui) != view_id);
+    assert(cui_bridge_set_open(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(!state->selecting && open(app, card) && state->scroll.y == offset);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x + 25, y + 10) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+    assert(cui_bridge_text_view_copy_selection(app, view, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(!strcmp(copied, "Release notes"));
+    cui_bridge_destroy(app);
+}
+
 static void expanded_slot_content(void) {
     const cui_bridge_kind eligible[] = {
         CUI_BRIDGE_COLUMN,    CUI_BRIDGE_BUTTON,      CUI_BRIDGE_BADGE_CONFIGURED, CUI_BRIDGE_ALERT,
@@ -2436,6 +2556,8 @@ int main(void) {
     slot_ownership();
     render_slots();
     expanded_slot_content();
+    notification_text_view(CUI_BRIDGE_NOTIFICATION_BODY_V1);
+    notification_text_view(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_slider(CUI_BRIDGE_NOTIFICATION_BODY_V1, true);
     notification_slider(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, false);
     notification_input_group(CUI_BRIDGE_NOTIFICATION_BODY_V1);

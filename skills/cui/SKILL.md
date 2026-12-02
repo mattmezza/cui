@@ -1693,6 +1693,10 @@ Probe the same capability for `CUI_BRIDGE_INPUT_GROUP`. In a card it fills
 the slot, with a positive visual width as a cap. Item clicks target the addon.
 Enter can deliver the group's usual copied Submit text. The edit survives
 card closure. See `docs/NOTIFICATION_COMPOSITION.md#edit-a-title-in-retained-c`.
+The slot-kind query also admits TextView in retained C. Give it a viewport
+height and width -1 to fit the card. Poll its ordinary Change event for
+selection. Dismissal preserves the document, selection and scroll. See
+`docs/NOTIFICATION_COMPOSITION.md#show-a-markdown-checklist-in-retained-c`.
 Retained C also admits `CUI_BRIDGE_SLIDER_MODEL` in either slot. Probe the
 kind, enable the typed request queue and use its factory. Use horizontal
 parent-fill or a fixed length. Poll proposals after step and accept a complete

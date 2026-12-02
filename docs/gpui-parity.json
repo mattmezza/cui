@@ -13885,7 +13885,7 @@
             "tests/unit/test_bridge_responsive_panes.c",
             "tests/web/test_site_extensions.py"
           ],
-          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow for two reading panes or a document next to a growing Label or fitting label group. Tests cover live edits to plain, aligned and gradient intrinsic siblings and selection preservation through collapse and restore. Selection and background highlights preserve shaped text runs. Document letter spacing and unresolved intrinsic widths remain open."
+          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow for two reading panes or a document next to a growing Label or fitting label group. Tests cover live edits to plain, aligned and gradient intrinsic siblings and selection preservation through collapse and restore. Selection and background highlights preserve shaped text runs. Unresolved intrinsic widths remain open."
         },
         {
           "name": "grapheme-aware wrapping, hit testing and selection",
@@ -13894,7 +13894,16 @@
             "tests/unit/test_text_view.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Base and Styled C keep Unicode 17 graphemes intact within one formatting span. Headless tests cover combining accents, regional-indicator flags and joined emoji at narrow widths, double-click selection and copying a whole emoji, and Shift+Arrow in both directions. Font-shaped ligature geometry, full bidirectional selection and styled letter spacing remain open."
+          "scope": "Base and Styled C keep Unicode 17 graphemes intact within one formatting span. Headless tests cover combining accents, regional-indicator flags and joined emoji at narrow widths, double-click selection and copying a whole emoji, and Shift+Arrow in both directions. Full ligature and bidirectional selection geometry remain open."
+        },
+        {
+          "name": "native scoped letter spacing with shaped grapheme geometry",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_contextual_wrap_source.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. The software renderer test verifies positive and negative spacing, reflow, shaped positions of ordered grapheme clusters, selection paint and hit testing with a real font. The current browser provider does not expose letter spacing. Shaping across foreground paint splits and complete ligature and bidirectional hit geometry remain open."
         },
         {
           "name": "pointer selection against the displayed layout during reflow",

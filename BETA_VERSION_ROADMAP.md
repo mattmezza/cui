@@ -470,8 +470,13 @@ span. Headless C covers combining marks, flags, joined emoji and round-trip
 double-click and Shift+Arrow selection.
 Headless C also checks word selection and its highlight on the first reflowed frame.
 A standalone drag keeps its starting glyph across pane movement and reflow when
-the starting row moves outside a vertical scroll viewport. Shared selection
-across reflow and shaped document letter spacing remain open.
+the starting row moves outside a vertical scroll viewport. Native TextView
+uses scoped letter spacing for wrapping, layout and paint. When shaped
+clusters match the logical graphemes, hit testing and selection use their
+shaped positions. Headless C with a real font covers reflow, emphasis,
+monospace code and negative tracking. Browser tracking, full ligature and
+bidirectional hit geometry, foreground paint splits and shared selection
+across reflow remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 A sized retained Settings pane with a live Select now fits in a composed
 Dialog Body. Headless C verifies popup dismissal and focus restoration.

@@ -2008,7 +2008,8 @@ static float cui_text_view_finish_inline_line(cui_text_view_state *s, size_t fir
 }
 static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, float x, float y,
                                        float width, cui_text_view_layout_options o,
-                                       cui_text_view_measure_fn measure, void *user) {
+                                       cui_text_view_measure_fn measure, void *user,
+                                       cui_text_view_project_glyphs_fn project) {
     cui_text_view_block *b = &s->workspace.blocks[index];
     float scale = b->kind == CUI_TEXT_VIEW_HEADING ? (b->level == 1   ? 2
                                                       : b->level == 2 ? 1.5f
@@ -2216,6 +2217,9 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
             i = cluster_end;
         }
     }
+    if (project && first_glyph < s->glyph_count)
+        project(user, cui_text_view_rendered_text(s), s->workspace.glyphs + first_glyph,
+                s->glyph_count - first_glyph);
     if (b->kind == CUI_TEXT_VIEW_TABLE_CELL && b->alignment != CUI_TEXT_VIEW_ALIGN_LEFT) {
         for (size_t first = first_glyph; first < s->glyph_count;) {
             size_t last = first + 1;
@@ -2374,11 +2378,14 @@ cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *s,
 cui_text_view_error cui_text_view_layout(cui_text_view_state *s, cui_text_view_layout_options o,
                                          cui_text_view_measure_fn measure, void *user) {
     const cui_text_view_error error = cui_text_view_validate_layout(s, o, measure);
-    return error == CUI_TEXT_VIEW_OK ? cui_text_view_layout_validated(s, o, measure, user) : error;
+    return error == CUI_TEXT_VIEW_OK
+               ? cui_text_view_layout_validated(s, o, measure, user, NULL)
+               : error;
 }
 cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *s,
                                                    cui_text_view_layout_options o,
-                                                   cui_text_view_measure_fn measure, void *user) {
+                                                   cui_text_view_measure_fn measure, void *user,
+                                                   cui_text_view_project_glyphs_fn project) {
     s->glyph_count = 0;
     float y = 0;
     size_t table_first = 0;
@@ -2419,7 +2426,7 @@ cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *s,
                 float x = s->workspace.blocks[b].bounds.x, w = s->workspace.blocks[b].bounds.w;
                 if (o.table_mode != CUI_TEXT_VIEW_TABLE_WRAP)
                     x += 1;
-                if (!cui_text_view_layout_block(s, b, x, y, w, o, measure, user))
+                if (!cui_text_view_layout_block(s, b, x, y, w, o, measure, user, project))
                     return CUI_TEXT_VIEW_INVALID;
                 if (s->workspace.blocks[b].bounds.h > height)
                     height = s->workspace.blocks[b].bounds.h;
@@ -2458,7 +2465,7 @@ cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *s,
                           (block->list_continuation && !block->list_repeat_marker ? 16 : 0)
                     : 0;
             if (!cui_text_view_layout_block(s, b, indent, y, fmaxf(1, o.width - indent), o, measure,
-                                            user))
+                                            user, project))
                 return CUI_TEXT_VIEW_INVALID;
             float height = block->kind == CUI_TEXT_VIEW_IMAGE && block->image_ready
                                ? block->image_line.h

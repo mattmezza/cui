@@ -1448,6 +1448,10 @@ the borrowed URI with `cui_component_event_copy_utf8` before returning. The
 observer runs after any legacy hook and its consumption. Selection and Fit
 reveal keep their own APIs. See `docs/TEXT_VIEW.md`. The bridge and language
 builders omit this observer. Use box text defaults for a TextView reading pane.
+Styled and retained C support letter spacing with a tracking-capable native
+provider. TextView projects shaped positions when clusters match the logical
+graphemes in order. The browser provider and full bidirectional or ligature
+selection need further work. See `docs/TEXT_VIEW.md`.
 A definite containing column gives same-frame wrapping during resize. For
 retained C, pass width -1 and a viewport height to `cui_bridge_set_visual_size`.
 Code keeps the default monospace face and the document uses natural glyph

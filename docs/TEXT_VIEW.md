@@ -61,6 +61,31 @@ contains the TextView. The gallery's **Reading typography** control switches
 between a serif reading scope and the theme defaults.
 [Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
 
+### Set letter spacing in a native reading pane
+
+With a provider that advertises `CUI_TEXT_CAP_LETTER_SPACING`, set the
+letter spacing of the box containing a TextView before presenting it.
+
+```c
+if (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING) {
+    cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_LETTER_SPACING,
+        .style = {.letter_spacing = 0.6f},
+    });
+}
+```
+
+The value is in logical pixels between eligible shaped clusters. Zero restores
+natural spacing. The current width and spacing determine the visual lines
+together. TextView uses the provider's hit and selection positions when the
+rendered clusters match the document's graphemes in order. Ligatures that
+combine several graphemes and bidirectional runs keep the logical grapheme
+geometry for now. Foreground effects that split a paint run can still affect
+shaping at the split. Native SDL with a tracking-capable font provider
+supports this scope. The WASM gallery currently supports size, line height and
+face. In retained C, use `CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING` with
+`cui_bridge_set_text_defaults_v2` on the containing Row or Column.
+
 ### Fill a retained reading pane
 
 After creating the TextView, call
@@ -76,8 +101,8 @@ A padded reading column gives the document its inner width.
 Place the view or its reading column directly in a definite Row to wrap in
 the current frame. Other growing panes share the remaining width equally
 after the known widths of their siblings, padding and gaps are accounted for.
-Plain Labels and fitting containers built from them use their current text
-and typography.
+Fitting Labels and containers built from them use their current text
+and typography, including alignment and gradient layouts.
 [Shared row guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 Width and height zero restore the respective 360 and 200 defaults. A positive
 width explicitly sizes the view. Unresolved intrinsic widths still use the

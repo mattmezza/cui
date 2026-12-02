@@ -8,6 +8,7 @@
 #include "cui/cui_choice.h"
 #include "cui/cui_software.h"
 #include "cui/cui_text.h"
+#include "cui/cui_text_view.h"
 #include <stdlib.h>
 #endif
 static cui_size measure(void *user, cui_str text, float size, cui_text_style style) {
@@ -232,6 +233,91 @@ static void tracked_paragraph_width(cui_font *font) {
     }
     cui_destroy(ui);
 }
+static void tracked_text_view(cui_font *font, cui_software *renderer) {
+    const uint32_t capabilities = cui_font_text_capabilities();
+    if (!(capabilities & CUI_TEXT_CAP_LETTER_SPACING))
+        return;
+    cui_context *ui = cui_create((cui_config){.measure_styled = font_measure,
+                                              .measure_user = font,
+                                              .text_geometry_line = cui_font_text_geometry_line,
+                                              .text_capabilities = capabilities,
+                                              .max_elements = 128});
+    assert(ui);
+    char source[128], rendered[128];
+    cui_text_view_mapping mapping[128];
+    cui_text_view_span spans[16];
+    cui_text_view_block blocks[16];
+    cui_text_view_glyph glyphs[128];
+    cui_text_view_state view;
+    assert(cui_text_view_init(&view,
+                              (cui_text_view_workspace){
+                                  .source = source, .source_capacity = sizeof source,
+                                  .rendered = rendered, .rendered_capacity = sizeof rendered,
+                                  .mapping = mapping, .mapping_capacity = 128,
+                                  .spans = spans, .span_capacity = 16,
+                                  .blocks = blocks, .block_capacity = 16,
+                                  .glyphs = glyphs, .glyph_capacity = 128},
+                              CUI_TEXT_VIEW_MARKDOWN));
+    assert(cui_text_view_set_text(&view, cui_string("**AVA e\xcc\x81** `tag`")) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_select(&view, 1, 2));
+    const cui_theme theme = cui_theme_light();
+    const float widths[] = {168, 71, 168};
+    const float gaps[] = {4, 4, -1};
+    for (size_t frame = 0; frame < 3; ++frame) {
+        cui_text_view_options options = cui_text_view_default();
+        options.width = widths[frame];
+        assert(cui_begin_frame(ui, 200, 100, 0));
+        cui_begin_box(ui, 1, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui,
+                                       (cui_text_defaults_v2){
+                                           .fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                     CUI_TEXT_DEFAULT_LETTER_SPACING,
+                                           .font_size = 24,
+                                           .style.letter_spacing = gaps[frame]}));
+        assert(cui_text_view(ui, 2, &theme, &view, options));
+        cui_end_box(ui);
+        cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(view.anchor == 1 && view.cursor == 2);
+        assert(view.glyph_count == 9 && glyphs[4].text.end - glyphs[4].text.begin == 3);
+        assert((glyphs[0].bounds.y < glyphs[4].bounds.y) == (frame == 1));
+        size_t text_commands = 0, selection = 0, glyph = 0;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command *draw = &list.commands[i];
+            if (draw->type == CUI_DRAW_RECT &&
+                !memcmp(&draw->color, &theme.selection, sizeof(theme.selection))) {
+                assert(fabsf(draw->bounds.x - view.viewport.x - glyphs[1].bounds.x) < .05f);
+                assert(fabsf(draw->bounds.w - glyphs[1].bounds.w) < .05f);
+                ++selection;
+            }
+            if (draw->type != CUI_DRAW_TEXT)
+                continue;
+            assert(draw->text_style.letter_spacing == gaps[frame]);
+            cui_text_geometry geometry = {0};
+            assert(cui_get_text_geometry_line(ui, draw->text_source, draw->font_size,
+                                              draw->text_style, &geometry) == CUI_TEXT_LAYOUT_OK);
+            cui_text_selection_rect rects[16];
+            size_t count = 0;
+            assert(geometry.ops->selection(geometry.session, draw->text_source.byte_start,
+                                           draw->text_source.byte_end, rects, 16, &count) ==
+                   CUI_TEXT_LAYOUT_OK);
+            for (size_t j = 0; j < count; ++j, ++glyph) {
+                assert(glyph < view.glyph_count);
+                const cui_text_view_glyph *g = &glyphs[glyph];
+                assert(fabsf(view.viewport.x + g->bounds.x - draw->bounds.x - rects[j].bounds.x) <
+                       .05f);
+                assert(fabsf(g->bounds.w - rects[j].bounds.w) < .05f);
+                assert(cui_text_view_hit(&view, g->bounds.x + g->bounds.w * .25f,
+                                         g->bounds.y + 2) == g->text.begin);
+            }
+            cui_release_text_geometry(&geometry);
+            ++text_commands;
+        }
+        assert(text_commands >= 3 && selection == 1 && glyph == view.glyph_count);
+        assert(cui_software_render(renderer, &list, (cui_color){0, 0, 0, 255}));
+    }
+    cui_destroy(ui);
+}
 static void tracked_tabs(cui_font *font, cui_software *renderer) {
     const uint32_t capabilities = cui_font_text_capabilities();
     if (!(capabilities & CUI_TEXT_CAP_LETTER_SPACING))
@@ -355,6 +441,7 @@ static void renderer_snapshot(const char *path) {
     cui_destroy(ui);
     tracked_paragraph_width(font);
     tracked_tabs(font, renderer);
+    tracked_text_view(font, renderer);
     cui_software_destroy(renderer);
     cui_font_close(font);
 }

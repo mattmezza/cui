@@ -1632,7 +1632,7 @@
       ],
       "state_ownership": "Caller retains cui_edit query/buffer, popup state, items, selection and filtered scratch array with capacity at least the item count.",
       "interaction": "cui_combobox_result distinguishes query and selection behavior. Plain Up/Down and open-popup Home/End navigate suggestions, while modified Home/End and Command+Up/Down edit the query selection or caret. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue. All five language bindings can handle both reasons after step with optional typed callbacks.",
-      "usage": "Retain the query editor and popup. Built-in filtering matches Unicode lowercase label substrings. Process returned selection changes independently of the query. Inside a modal, the Styled suggestion list closes on Escape before the parent and preserves the query. A retained Combobox supports explicit query dimensions and can share a keyed DataTable cell with other controls. Retained C styles the control box and popup independently in standard layouts, supported surface bodies and Item panels. Set a cursor on the trigger or its individual Items with cui_bridge_set_control_cursor_v1.",
+      "usage": "Retain the query editor and popup. Built-in filtering matches Unicode lowercase label substrings. Process returned selection changes independently of the query. Inside a modal, the Styled suggestion list closes on Escape before the parent and preserves the query. A retained Combobox supports explicit query dimensions and can share a keyed DataTable cell with other controls. Retained C styles the control box and popup independently in standard layouts, supported surface bodies and Item panels. Set a cursor on the trigger or its individual Items with cui_bridge_set_control_cursor_v1. Box typography applies to built-in result rows. The popup row count follows the current viewport and the editable query keeps its input metrics.",
       "docs": [
         "docs/BRIDGE_PART_SHADOWS.md",
         "docs/CHOICE.md",
@@ -2096,7 +2096,7 @@
       ],
       "state_ownership": "Caller retains cui_choice_popup, selected cui_id and item array.",
       "interaction": "Returns selection change; choice content/render callbacks customize presentation. UTF-8 typeahead moves option focus without changing selection.",
-      "usage": "Initialize popup once; submit trigger and selected value each frame. Dismissing a nonmodal Styled popup with Escape from its focused trigger leaves selection unchanged. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame. Retained C styles the control box and popup independently in standard layouts, supported surface bodies and Item panels. Keyed DataTable and Settings Select share these targets. Set a cursor on the trigger or its individual Items with cui_bridge_set_control_cursor_v1.",
+      "usage": "Initialize popup once; submit trigger and selected value each frame. Dismissing a nonmodal Styled popup with Escape from its focused trigger leaves selection unchanged. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame. Retained C styles the control box and popup independently in standard layouts, supported surface bodies and Item panels. Keyed DataTable and Settings Select share these targets. Set a cursor on the trigger or its individual Items with cui_bridge_set_control_cursor_v1. Built-in popup option rows inherit box typography and recalculate how many rows fit in the current viewport.",
       "docs": [
         "docs/BRIDGE_PART_SHADOWS.md",
         "docs/SETTINGS.md",
@@ -2558,7 +2558,7 @@
       ],
       "state_ownership": "Caller retains cui_list_state, selected cui_id and item array.",
       "interaction": "Returns changes; cui_choice_activation_fn / cui_choice_confirm_fn / cui_choice_cancel_fn handle list interaction. UTF-8 typeahead moves the option cursor without changing selection.",
-      "usage": "Keep item keys stable. In immediate C, submit items and selection and handle activation callbacks synchronously. In retained C, use cui_bridge_list_set_visible_rows_v1 to bound the number of visible rows. The optional per-node scrollbar style leaves selection unchanged. In retained apps, observe the selected Item after step.",
+      "usage": "Keep item keys stable. In immediate C, submit items and selection and handle activation callbacks synchronously. In retained C, use cui_bridge_list_set_visible_rows_v1 to bound the number of visible rows. The optional per-node scrollbar style leaves selection unchanged. In retained apps, observe the selected Item after step. Built-in option and multiselect rows inherit box typography. Fixed heights and custom rows keep explicit geometry.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
@@ -2600,7 +2600,7 @@
       ],
       "state_ownership": "Caller retains menu entries and popup/menu-tree state.",
       "interaction": "Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. UTF-8 typeahead moves focus within the current menu level. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. All five language builders can dispatch these records through optional typed handlers, with a legacy Change fallback.",
-      "usage": "Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key. Escape closes one submenu level at a time. Root dismissal honors the overlay setting. A nonmodal flat Menu owns Escape from its focused trigger. Retained C styles the control box and popup independently in standard layouts, supported surface bodies and Item panels. Set a cursor on the trigger or its individual Items with cui_bridge_set_control_cursor_v1.",
+      "usage": "Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key. Escape closes one submenu level at a time. Root dismissal honors the overlay setting. A nonmodal flat Menu owns Escape from its focused trigger. Retained C styles the control box and popup independently in standard layouts, supported surface bodies and Item panels. Set a cursor on the trigger or its individual Items with cui_bridge_set_control_cursor_v1. Built-in flat Menu rows inherit box typography. The hierarchical menu has its own row presentation.",
       "docs": [
         "docs/BRIDGE_PART_SHADOWS.md",
         "docs/CHOICE.md",

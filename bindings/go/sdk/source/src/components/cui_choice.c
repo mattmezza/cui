@@ -1133,30 +1133,67 @@ static void cui_choice_design_rows(cui_list_metrics *metrics, cui_design_size si
         metrics->check_size = metrics->check_width = m.indicator_size;
     }
 }
-static cui_list_metrics cui_choice_list_metrics(const cui_theme *theme, cui_list_options options) {
+static cui_control_label_type cui_choice_row_typography(cui_context *ui, cui_list_metrics *metrics,
+                                                        bool inherit_size, bool fixed_height) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    cui_control_label_type label = cui_control_label_typography(ui, defaults, metrics->font_size,
+                                                                metrics->line_height, inherit_size);
+    if (fixed_height)
+        label.line_height = fminf(label.line_height, metrics->height);
+    else
+        metrics->height = fmaxf(metrics->height, label.line_height + 2 * metrics->padding_y);
+    return label;
+}
+static cui_list_metrics cui_choice_list_metrics(cui_context *ui, const cui_theme *theme,
+                                                cui_list_options options,
+                                                cui_control_label_type *label) {
     cui_list_metrics metrics = cui_list_default_metrics(
         isfinite(options.density) && options.density > 0 ? options.density : theme->font_size / 16);
     cui_choice_design_rows(&metrics, options.design_size);
-    if (isfinite(options.height) && options.height > 0)
+    const bool fixed_height = isfinite(options.height) && options.height > 0;
+    if (fixed_height)
         metrics.height = options.height;
+    *label = options.render ? (cui_control_label_type){0}
+                            : cui_choice_row_typography(ui, &metrics,
+                                                        options.design_size == CUI_DESIGN_INHERIT,
+                                                        fixed_height);
     return metrics;
 }
-static cui_list_metrics cui_choice_search_metrics(const cui_theme *theme,
-                                                  cui_choice_popup_options options) {
+static cui_list_metrics cui_choice_search_metrics(cui_context *ui, const cui_theme *theme,
+                                                  cui_choice_popup_options options,
+                                                  cui_control_label_type *label) {
     cui_list_metrics metrics = cui_searchable_list_size_metrics(
         options.size, options.custom_size,
         isfinite(options.density) && options.density > 0 ? options.density : theme->font_size / 16);
     cui_choice_design_rows(&metrics, options.design_size);
-    if (isfinite(options.row_height) && options.row_height > 0)
+    const bool fixed_height = isfinite(options.row_height) && options.row_height > 0;
+    if (fixed_height)
         metrics.height = options.row_height;
+    *label = options.render ? (cui_control_label_type){0}
+                            : cui_choice_row_typography(ui, &metrics,
+                                                        options.design_size == CUI_DESIGN_INHERIT &&
+                                                            options.size == CUI_LIST_MEDIUM,
+                                                        fixed_height);
     return metrics;
+}
+static size_t cui_choice_popup_rows(cui_choice_popup_options options,
+                                    const cui_list_metrics *metrics, size_t count) {
+    float max_height = isfinite(options.max_height) && options.max_height > 0
+                           ? options.max_height
+                           : 320 * metrics->density;
+    float available = fminf(options.viewport.h - 8, max_height) - 8 * metrics->density;
+    size_t rows = count < 4096 ? count : 4096;
+    if (available / metrics->height < (float)rows)
+        rows = available > metrics->height ? (size_t)(available / metrics->height) : 1;
+    return rows;
 }
 static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_theme *theme,
                                   const cui_choice_item *items, size_t count, cui_id *selected,
                                   cui_list_state *state, cui_list_options options,
                                   const bool *multiple_selected, bool searchable,
-                                  const cui_list_metrics *metrics) {
-
+                                  const cui_list_metrics *metrics, cui_control_label_type label) {
     cui_interact(ui, container, options.menu ? CUI_ROLE_MENU : CUI_ROLE_LISTBOX, cui_string(""),
                  options.disabled, false, 0);
     cui_set_semantic_details(
@@ -1259,15 +1296,18 @@ static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_t
                       (cui_box){.width = -1, .clip = true});
         if (options.render)
             options.render(ui, &items[i], i, options.render_user);
-        else
-            cui_text_with_line_height(ui, items[i].label, metrics->font_size,
-                                      disabled                 ? theme->muted
-                                      : searchable             ? theme->text
-                                      : active && options.menu ? theme->accent_foreground
-                                      : options.menu && cui_hovered(ui, items[i].id)
-                                          ? theme->accent_foreground
-                                          : theme->text,
-                                      metrics->line_height);
+        else {
+            bool highlighted = options.menu && (active || cui_hovered(ui, items[i].id));
+            cui_color color = disabled                     ? theme->muted
+                              : highlighted && !searchable ? theme->accent_foreground
+                                                           : theme->text;
+            if (label.size > 0)
+                cui_text_line(ui, items[i].label, label.size, color, label.line_height,
+                              label.style);
+            else
+                cui_text_with_line_height(ui, items[i].label, metrics->font_size, color,
+                                          metrics->line_height);
+        }
         cui_end_box(ui);
         if (searchable || multiple_selected) {
             cui_begin_box(ui, 0, (cui_box){.width = metrics->gap});
@@ -1307,7 +1347,8 @@ static bool cui_list_common(cui_context *ui, cui_id container, const cui_theme *
     cui_theme validation_theme;
     if (!cui_choice_design_theme(theme, options.design_size, &validation_theme))
         return false;
-    cui_list_metrics metrics = cui_choice_list_metrics(theme, options);
+    cui_control_label_type label;
+    cui_list_metrics metrics = cui_choice_list_metrics(ui, theme, options, &label);
     options.scroll_bounds = cui_bounds(ui, container);
     options.scroll_target = container;
     bool activated;
@@ -1318,7 +1359,7 @@ static bool cui_list_common(cui_context *ui, cui_id container, const cui_theme *
     } else
         activated = cui_base_list(ui, items, count, selected, state, options);
     cui_choice_paint_list(ui, container, theme, items, count, selected, state, options, NULL, false,
-                          &metrics);
+                          &metrics, label);
     return activated;
 }
 bool cui_list(cui_context *ui, cui_id container, const cui_theme *theme,
@@ -1424,7 +1465,8 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
     }
     if (!state->overlay.open)
         return false;
-    cui_list_metrics metrics = cui_choice_search_metrics(theme, options);
+    cui_control_label_type label;
+    cui_list_metrics metrics = cui_choice_search_metrics(ui, theme, options, &label);
     cui_theme row_theme = *theme;
     row_theme.control_height = metrics.height;
     row_theme.padding = 4 * metrics.density;
@@ -1432,16 +1474,7 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
     float width = options.width > 0 && isfinite(options.width) ? options.width : 240;
     if (width > options.viewport.w)
         width = options.viewport.w;
-    float max_height = isfinite(options.max_height) && options.max_height > 0
-                           ? options.max_height
-                           : 320 * metrics.density;
-    float available = fminf(options.viewport.h - 8, max_height) - 2 * theme->padding;
-    size_t rows = count;
-    if (available / theme->control_height < (float)rows) {
-        rows = available > theme->control_height ? (size_t)(available / theme->control_height) : 1;
-    }
-    if (rows > 4096)
-        rows = 4096;
+    size_t rows = cui_choice_popup_rows(options, &metrics, count);
     float height = 2 * theme->padding + (rows ? rows : 1) * theme->control_height;
     cui_popup_result placement = cui_popup_place(cui_bounds(ui, trigger), (cui_size){width, height},
                                                  options.viewport, options.side, 4);
@@ -1502,7 +1535,8 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
                                    count > rows ? (count - rows) * theme->control_height : 0});
     if (count)
         cui_choice_paint_list(ui, state->overlay.id ^ UINT64_C(0xd1bc905ee4216f11), theme, items,
-                              count, selected, &state->list, list_options, NULL, !menu, &metrics);
+                              count, selected, &state->list, list_options, NULL, !menu, &metrics,
+                              label);
     else
         cui_text(ui, cui_string("No options"), theme->font_size, theme->muted);
     cui_end_box(ui);
@@ -1623,7 +1657,8 @@ static cui_combobox_result cui_combobox_render(
     cui_str text = cui_edit_get_text(query);
     if (!state->overlay.open)
         return result;
-    cui_list_metrics metrics = cui_choice_search_metrics(theme, options);
+    cui_control_label_type label;
+    cui_list_metrics metrics = cui_choice_search_metrics(ui, theme, options, &label);
     cui_theme row_theme = *theme;
     row_theme.control_height = metrics.height;
     row_theme.padding = 4 * metrics.density;
@@ -1633,15 +1668,7 @@ static cui_combobox_result cui_combobox_render(
         options.width > 0 && isfinite(options.width) ? options.width : fmaxf(280, query_size.width);
     if (width > options.viewport.w)
         width = options.viewport.w;
-    float max_height = isfinite(options.max_height) && options.max_height > 0
-                           ? options.max_height
-                           : 320 * metrics.density;
-    float available = fminf(options.viewport.h - 8, max_height) - 2 * theme->padding;
-    size_t rows = matched;
-    if (available / theme->control_height < (float)rows)
-        rows = available > theme->control_height ? (size_t)(available / theme->control_height) : 1;
-    if (rows > 4096)
-        rows = 4096;
+    size_t rows = cui_choice_popup_rows(options, &metrics, matched);
     state->visible_rows = rows;
     cui_popup_result placement = cui_popup_place(
         cui_bounds(ui, input),
@@ -1694,7 +1721,8 @@ static cui_combobox_result cui_combobox_render(
                                    matched > rows ? (matched - rows) * theme->control_height : 0});
     if (matched)
         cui_choice_paint_list(ui, state->overlay.id ^ UINT64_C(0xd1bc905ee4216f11), theme, filtered,
-                              matched, selected, &state->list, list_options, NULL, true, &metrics);
+                              matched, selected, &state->list, list_options, NULL, true, &metrics,
+                              label);
     else
         cui_text(ui, cui_string("No matches"), theme->font_size, theme->muted);
     cui_end_box(ui);
@@ -1754,7 +1782,8 @@ static bool cui_list_multi_common(cui_context *ui, cui_id container, const cui_t
     cui_theme validation_theme;
     if (!cui_choice_design_theme(theme, options.design_size, &validation_theme))
         return false;
-    cui_list_metrics metrics = cui_choice_list_metrics(theme, options);
+    cui_control_label_type label;
+    cui_list_metrics metrics = cui_choice_list_metrics(ui, theme, options, &label);
     options.scroll_bounds = cui_bounds(ui, container);
     options.scroll_target = container;
     bool activated;
@@ -1766,7 +1795,7 @@ static bool cui_list_multi_common(cui_context *ui, cui_id container, const cui_t
         activated = cui_base_list_multi(ui, items, count, selected, state, options);
     cui_id action = 0;
     cui_choice_paint_list(ui, container, theme, items, count, &action, state, options, selected,
-                          false, &metrics);
+                          false, &metrics, label);
     return activated;
 }
 bool cui_list_multi(cui_context *ui, cui_id container, const cui_theme *theme,
@@ -1840,7 +1869,8 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
     cui_end_box(ui);
     if (!state->overlay.open)
         return changed;
-    cui_list_metrics metrics = cui_choice_search_metrics(theme, options);
+    cui_control_label_type label;
+    cui_list_metrics metrics = cui_choice_search_metrics(ui, theme, options, &label);
     cui_theme row_theme = *theme;
     row_theme.control_height = metrics.height;
     row_theme.padding = 4 * metrics.density;
@@ -1848,15 +1878,7 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
     float width = options.width > 0 && isfinite(options.width) ? options.width : 240;
     if (width > options.viewport.w)
         width = options.viewport.w;
-    float max_height = isfinite(options.max_height) && options.max_height > 0
-                           ? options.max_height
-                           : 320 * metrics.density;
-    float available = fminf(options.viewport.h - 8, max_height) - 2 * theme->padding;
-    size_t rows = count;
-    if (available / theme->control_height < (float)rows)
-        rows = available > theme->control_height ? (size_t)(available / theme->control_height) : 1;
-    if (rows > 4096)
-        rows = 4096;
+    size_t rows = cui_choice_popup_rows(options, &metrics, count);
     cui_popup_result placement = cui_popup_place(
         cui_bounds(ui, trigger),
         (cui_size){width, 2 * theme->padding + (rows ? rows : 1) * theme->control_height},
@@ -1900,7 +1922,8 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
     cui_id action = 0;
     if (count)
         cui_choice_paint_list(ui, state->overlay.id ^ UINT64_C(0xd1bc905ee4216f11), theme, items,
-                              count, &action, &state->list, list_options, selected, true, &metrics);
+                              count, &action, &state->list, list_options, selected, true, &metrics,
+                              label);
     else
         cui_text(ui, cui_string("No options"), theme->font_size, theme->muted);
     cui_end_box(ui);
@@ -1940,7 +1963,8 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
     result.changed |= cui_choice_chips(ui, input, theme, items, count, selected, options.disabled);
     if (!state->overlay.open)
         return result;
-    cui_list_metrics metrics = cui_choice_search_metrics(theme, options);
+    cui_control_label_type label;
+    cui_list_metrics metrics = cui_choice_search_metrics(ui, theme, options, &label);
     cui_theme row_theme = *theme;
     row_theme.control_height = metrics.height;
     row_theme.padding = 4 * metrics.density;
@@ -1949,15 +1973,7 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
     float width = options.width > 0 && isfinite(options.width) ? options.width : 280;
     if (width > options.viewport.w)
         width = options.viewport.w;
-    float max_height = isfinite(options.max_height) && options.max_height > 0
-                           ? options.max_height
-                           : 320 * metrics.density;
-    float available = fminf(options.viewport.h - 8, max_height) - 2 * theme->padding;
-    size_t rows = matched;
-    if (available / theme->control_height < (float)rows)
-        rows = available > theme->control_height ? (size_t)(available / theme->control_height) : 1;
-    if (rows > 4096)
-        rows = 4096;
+    size_t rows = cui_choice_popup_rows(options, &metrics, matched);
     state->visible_rows = rows;
     cui_popup_result placement = cui_popup_place(
         cui_bounds(ui, input),
@@ -2009,7 +2025,7 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
     if (matched)
         cui_choice_paint_list(ui, state->overlay.id ^ UINT64_C(0xd1bc905ee4216f11), theme, filtered,
                               matched, &action, &state->list, list_options, filtered_selected, true,
-                              &metrics);
+                              &metrics, label);
     else
         cui_text(ui, cui_string("No matches"), theme->font_size, theme->muted);
     cui_end_box(ui);

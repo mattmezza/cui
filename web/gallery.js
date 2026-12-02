@@ -365,7 +365,19 @@ ${indent}for (size_t row = 0; row < ${count}; ++row)
 ${indent}    (void)cui_set_cursor(ui, ${items}[row].id, CUI_CURSOR_${cursor});`:'';
 }
 
-function choiceDialogUsage(select,multiple,cursor=''){
+function choiceTypographyUsage(submit){
+ return `cui_begin_box(ui, 0, (cui_box){.width = -1});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    .font_size = 24, .line_height = 40,
+});
+${submit}
+cui_end_box(ui);`;
+}
+
+function choiceDialogUsage(select,multiple,cursor='',typography=false){
  const selection=multiple?'bool *selected':'cui_id *selected';
  const present=select?`popup->overlay.modal = false;
     ${multiple?'cui_select_multi':'cui_select'}(ui, field, theme, cui_string("Delivery"),
@@ -407,7 +419,7 @@ void ${select?'service_chooser':'fruit_chooser'}(cui_context *ui, const cui_them
 ${select?'':'    cui_choice_item filtered[3];\n'}    cui_choice_popup_options options = {.viewport = viewport, .width = 260};
     if (options.width > dialog_width - 2 * theme->padding)
         options.width = dialog_width - 2 * theme->padding;
-    ${present}${choiceCursorUsage(cursor,'field','items','3','    ')}
+    ${typography?choiceTypographyUsage(present.replaceAll('\n    ','\n')).replaceAll('\n','\n    '):present}${choiceCursorUsage(cursor,'field','items','3','    ')}
     cui_surface_end(ui);
 }`;
 }
@@ -1998,6 +2010,8 @@ function render(){
  wasm.gallery_date_display_pattern(Number($('date-display-pattern').value),Number($('date-appearance').value));
  const today=new Date();wasm.gallery_calendar_today(today.getFullYear(),today.getMonth()+1,today.getDate());
  wasm.gallery_density(density);
+ const choiceTypography=$('choice-typography').checked;
+ wasm.gallery_choice_typography(Number(choiceTypography));
  wasm.gallery_selection_mode(Number($('selection-mode').value));
  wasm.gallery_combobox_dialog(Number(choiceDialog&&selected.name==='Combobox'));
  wasm.gallery_select_dialog(Number(choiceDialog&&selected.name==='Select'));
@@ -2187,8 +2201,18 @@ function render(){
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)),cursor);
  if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)));
  if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(designSizeToken());
- if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1',cursor);
- else if(selected.name==='Select'||selected.name==='Combobox')$('snippet').textContent=snippets[selected.name]+choiceCursorUsage(cursor,'id','items',selected.name==='Select'?'3':'4');
+ if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1',cursor,choiceTypography);
+ else if(['Select','Combobox','List'].includes(selected.name)){
+  const name=selected.name,multiple=$('selection-mode').value==='1';
+  let body=snippets[name];
+  if(multiple){
+   body=body.replace(`cui_${name.toLowerCase()}(`,`cui_${name.toLowerCase()}_multi(`)
+            .replace('&selection','selected');
+   if(name==='Combobox')body='bool filtered_selected[4];\n'+body.replace('scratch, 4','scratch, filtered_selected, 4');
+  }
+  $('snippet').textContent=(choiceTypography?choiceTypographyUsage(body):body)+
+      choiceCursorUsage(cursor,'id','items',name==='Combobox'?'4':'3');
+ }
  else if(selected.name==='Menu')$('snippet').textContent=snippets.Menu+choiceCursorUsage(cursor,'id','entries','count');
  if(selected.name==='Questionnaire')$('snippet').textContent=questionnairePresentationUsage(Number(questionnairePresentationControl.value))||questionnaireProgressUsage(Number($('questionnaire-progress').value))||snippets.Questionnaire;
  if(selected.name==='Popover'){
@@ -2671,6 +2695,8 @@ function selectComponent(){
  controlShadowLabel.hidden=!['Button','Checkbox','Radio','Switch','Slider'].includes(selected.name);controlShadowInput.checked=false;
  $('input-mode').hidden=selected.name!=='Input';$('input-mode').value='0';
  $('menu-kind').hidden=selected.name!=='Menu';$('menu-kind').value='0';
+ $('choice-typography-control').hidden=!['List','Select','Combobox'].includes(selected.name);
+ $('choice-typography').checked=false;
  $('combobox-dialog-control').hidden=!['Select','Combobox'].includes(selected.name);$('combobox-dialog').checked=false;
  $('selection-mode').hidden=!['List','Select','Combobox','DataTable'].includes(selected.name);$('selection-mode').value='0';
  $('disabled').checked=false;document.body.classList.remove('menu-open');navigation();requestFrame();
@@ -3002,6 +3028,7 @@ async function copyCode(button,code){
  setTimeout(()=>button.textContent=original,1800);
 }
 $('copy-install').addEventListener('click',()=>copyCode($('copy-install'),$('install-code').textContent));
+$('choice-typography').addEventListener('change',requestFrame);
 $('copy-quickstart').addEventListener('click',()=>copyCode($('copy-quickstart'),$('quickstart-code').textContent));
 textPaintControl.addEventListener('change',requestFrame);
 $('copy-snippet').addEventListener('click',()=>copyCode($('copy-snippet'),$('snippet').textContent));

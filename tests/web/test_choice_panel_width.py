@@ -155,6 +155,48 @@ def combobox(audit, touch):
         modal(audit, False)
 
 
+def choice_scoped_rows(audit, touch):
+    page = audit.page
+    examples = [('List', None, 'Standard', 'Priority'),
+                ('Select', 'Delivery', 'Standard', 'Priority'),
+                ('Combobox', 'Find a fruit', 'Apple', 'Apricot')]
+    for component, trigger, first, second in examples:
+        audit.route(component)
+        trigger_role = 6 if component == 'Combobox' else 1
+        if trigger:
+            press(audit, audit.target(trigger, trigger_role), touch, rx=.2)
+            modal(audit, True)
+        before = audit.target(first, 14)['f']
+        audit.configure('choice-typography', True)
+        row = audit.target(first, 14)['f']
+        assert row[3] == before[3] and row[4] > before[4] * 1.35, (component, before, row)
+        assert 'cui_set_text_defaults_v2' in page.locator('#snippet').inner_text()
+        typography = page.evaluate('''label=>{
+            const e=cuiGallery.exports, decoder=new TextDecoder();
+            for(let i=0;i<e.gallery_count();i++){
+                if(e.gallery_command(i,0)!==2)continue;
+                const text=decoder.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                                         e.gallery_command_length(i)));
+                if(text===label)return [e.gallery_command_family(i),e.gallery_command(i,11),
+                                        e.gallery_command(i,4),e.gallery_command(i,22)];
+            }
+        }''', first)
+        # The gallery starts with the named base token, which keeps its font size.
+        assert typography == [2, 16, 40, 2], (component, typography)
+        press(audit, audit.target(second, 14), touch)
+        if trigger:
+            modal(audit, False)
+            press(audit, audit.target(trigger, trigger_role), touch, rx=.2)
+            modal(audit, True)
+        option = page.locator('#accessible').get_by_role('option', name=second, exact=True)
+        expect(option).to_have_attribute('aria-selected', 'true')
+        audit.configure('choice-typography', False)
+        assert audit.target(first, 14)['f'][4] == before[4]
+        if trigger:
+            page.keyboard.press('Escape')
+            modal(audit, False)
+
+
 def combobox_in_dialog(audit, touch):
     audit.route('Combobox')
     audit.configure('combobox-dialog', True)
@@ -1147,6 +1189,7 @@ def main():
     parser.add_argument('--chromium')
     focus = parser.add_mutually_exclusive_group()
     focus.add_argument('--tabs-only', action='store_true')
+    focus.add_argument('--choices-only', action='store_true')
     focus.add_argument('--command-only', action='store_true')
     args = parser.parse_args()
     handler = partial(Handler, directory=str(args.directory.resolve()))
@@ -1168,11 +1211,17 @@ def main():
                         audit.page.context.close()
                         continue
                     if not args.tabs_only:
-                        for check in (select, combobox, combobox_in_dialog, command):
+                        checks = (select, combobox, combobox_in_dialog, choice_scoped_rows)
+                        if not args.choices_only:
+                            checks += (command,)
+                        for check in checks:
                             check(audit, touch)
                             assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                             assert not audit.errors, audit.errors
                             print(f'PASS {check.__name__} interaction touch={touch}', flush=True)
+                    if args.choices_only:
+                        audit.page.context.close()
+                        continue
                     tabs_accessibility(audit)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0

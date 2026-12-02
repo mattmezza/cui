@@ -4570,32 +4570,149 @@ static void test_menu_check_glyphs(void) {
     assert(selection_images(draw) == 2); /* right checks coexist with left icons */
     cui_destroy(ui);
 }
-static cui_draw_list choice_indicator_scene(cui_context *ui, unsigned mode, cui_choice_popup *popup,
-                                            cui_edit *query, cui_id *selected, bool *chosen) {
+static cui_draw_list choice_rows_scene(cui_context *ui, unsigned mode, cui_choice_popup *popup,
+                                       cui_edit *query, cui_id *selected, bool *chosen,
+                                       cui_choice_popup_options options,
+                                       const cui_text_defaults_v2 *scope) {
     const cui_choice_item entries[] = {
         {10, {"One", 3}, false}, {20, {"Two", 3}, false}, {30, {"Three", 5}, false}};
     cui_theme theme = cui_theme_light();
     cui_choice_item scratch[3];
     bool scratch_selected[3];
-    cui_choice_popup_options options = {.viewport = {0, 0, 640, 480}, .width = 220};
-    assert(cui_begin_frame(ui, 640, 480, .016f));
-    if (mode == 0)
-        cui_list_multi(ui, 90, &theme, entries, 3, chosen, &popup->list, (cui_list_options){0});
-    else if (mode == 1)
+    const cui_list_options list_options = {.design_size = options.design_size,
+                                           .height = options.row_height,
+                                           .render = options.render,
+                                           .render_user = options.render_user};
+    assert(cui_begin_frame(ui, options.viewport.w, options.viewport.h, .016f));
+    cui_begin_box(ui, 91, (cui_box){.width = 230});
+    if (scope)
+        assert(cui_set_text_defaults_v2(ui, *scope));
+    switch (mode) {
+    case 0:
+        cui_list_multi(ui, 90, &theme, entries, 3, chosen, &popup->list, list_options);
+        break;
+    case 1:
         cui_select(ui, 2, &theme, cui_string("Picker"), cui_string("Choose"), entries, 3, selected,
                    popup, options);
-    else if (mode == 2)
+        break;
+    case 2:
         cui_select_multi(ui, 2, &theme, cui_string("Picker"), cui_string("Choose"), entries, 3,
                          chosen, popup, options);
-    else if (mode == 3)
+        break;
+    case 3:
         cui_combobox(ui, 2, &theme, cui_string("Picker"), query, entries, 3, scratch, 3, selected,
                      popup, options);
-    else
+        break;
+    case 4:
         cui_combobox_multi(ui, 2, &theme, cui_string("Picker"), query, entries, 3, scratch,
                            scratch_selected, 3, chosen, popup, options);
+        break;
+    case 5:
+        cui_menu(ui, 2, &theme, cui_string("Picker"), entries, 3, selected, popup, options);
+        break;
+    case 6:
+        cui_list(ui, 90, &theme, entries, 3, selected, &popup->list, list_options);
+        break;
+    }
+    cui_end_box(ui);
     cui_draw_list draw = cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
     return draw;
+}
+static cui_draw_list choice_indicator_scene(cui_context *ui, unsigned mode, cui_choice_popup *popup,
+                                            cui_edit *query, cui_id *selected, bool *chosen) {
+    return choice_rows_scene(ui, mode, popup, query, selected, chosen,
+                             (cui_choice_popup_options){.viewport = {0, 0, 640, 480}, .width = 220},
+                             NULL);
+}
+static cui_draw_command choice_row_label(cui_draw_list draw) {
+    for (size_t i = 0; i < draw.count; ++i) {
+        cui_draw_command command = draw.commands[i];
+        if (command.type == CUI_DRAW_TEXT && command.text.length == 3 &&
+            !memcmp(command.text.data, "One", 3))
+            return command;
+    }
+    assert(false);
+    return (cui_draw_command){0};
+}
+static void custom_choice_label(cui_context *ui, const cui_choice_item *item, size_t index,
+                                void *user) {
+    (void)index;
+    (void)user;
+    cui_text(ui, item->label, 11, (cui_color){1, 2, 3, 255});
+}
+static void test_choice_row_typography(void) {
+    const cui_text_defaults_v2 scope = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .font_size = 24,
+        .line_height = 42,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+        .color = {255, 0, 255, 255}};
+    for (unsigned mode = 0; mode <= 6; ++mode) {
+        cui_context *ui = choice_create((cui_config){.measure_styled = tab_family_measure});
+        cui_choice_popup popup;
+        cui_choice_popup_init(&popup, 98);
+        char buffer[32] = "";
+        cui_edit *query =
+            cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+        cui_id selected = 0;
+        bool chosen[3] = {0};
+        cui_choice_popup_options options = {
+            .viewport = {0, 0, 640, 480}, .width = 220, .max_height = 165};
+        const bool uses_popup = mode > 0 && mode < 6;
+        assert(ui && query);
+        choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, NULL);
+        if (uses_popup)
+            click(ui, 2);
+        cui_draw_list draw =
+            choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, NULL);
+        const float baseline = cui_bounds(ui, 10).h;
+        assert(baseline > 0 && baseline < 50 && cui_bounds(ui, 30).h == baseline);
+        assert(choice_row_label(draw).text_style.family == 0);
+        draw = choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, &scope);
+        const cui_rect row = cui_bounds(ui, 10);
+        cui_draw_command label = choice_row_label(draw);
+        assert(row.h == 50 && label.font_size == 24 && label.bounds.h == 42);
+        assert(label.text_style.family == 7 && label.text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+        assert(!same_color(label.color, scope.color));
+        assert(fabsf(label.bounds.y + label.font_size / 2 - (row.y + row.h / 2)) <= 1);
+        if (uses_popup) {
+            options.viewport.h = 108;
+            choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, &scope);
+            assert(cui_bounds(ui, 10).h == 50 && cui_bounds(ui, 20).h == 0);
+            size_t count;
+            const cui_semantic *semantics = cui_semantics(ui, &count);
+            bool scroll_found = false;
+            for (size_t i = 0; i < count; ++i)
+                if (semantics[i].id == popup.overlay.id) {
+                    assert(semantics[i].details.scrollable &&
+                           semantics[i].details.scroll_max_y == 100);
+                    scroll_found = true;
+                }
+            assert(scroll_found);
+        }
+        options.design_size = CUI_DESIGN_SM;
+        options.row_height = 26;
+        draw = choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, &scope);
+        label = choice_row_label(draw);
+        assert(cui_bounds(ui, 10).h == 26 && cui_bounds(ui, 30).h == 26);
+        assert(label.font_size < 24 && label.bounds.h == 26 && label.text_style.family == 7);
+        options = (cui_choice_popup_options){
+            .viewport = {0, 0, 640, 480}, .width = 220, .render = custom_choice_label};
+        draw = choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, &scope);
+        label = choice_row_label(draw);
+        assert(cui_bounds(ui, 30).h == baseline && label.font_size == 11);
+        assert(label.text_style.family == 0 && same_color(label.color, (cui_color){1, 2, 3, 255}));
+        click(ui, 30);
+        choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, &scope);
+        if (mode == 0 || mode == 2 || mode == 4)
+            assert(chosen[2]);
+        else
+            assert(selected == 30);
+        cui_edit_destroy(query);
+        cui_destroy(ui);
+    }
 }
 static void test_combobox_arrow_open(void) {
     cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
@@ -5102,6 +5219,7 @@ int main(void) {
     test_toggle_group_shared_renderer();
     test_tab_current_frame_baseline();
     test_choice_trailing_checks();
+    test_choice_row_typography();
     test_combobox_arrow_open();
     test_combobox_editing_shortcuts();
     test_menu_check_glyphs();

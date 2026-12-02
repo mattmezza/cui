@@ -281,6 +281,48 @@ Select, Unicode normalization/case folding and OS accessibility adapters. Tab cu
 advancing to the next background control. These are tracked parity gaps; rendering
 and keyboard selection of the implemented subset are real.
 
+### Share typography with built-in option labels
+
+Use `cui_set_text_defaults_v2` on a surrounding box to give built-in List,
+Select, Combobox and flat Menu rows a common family, weight, tracking and line
+height. Single and multiple selection use the same row rules. This example
+assumes `family` is a font family ID registered with the renderer.
+
+```c
+#include <cui/cui_choice.h>
+#include <cui/cui_components.h>
+
+void draw_delivery_options(cui_context *ui, cui_id trigger, const cui_theme *theme,
+    const cui_choice_item *items, size_t count, cui_id *selected,
+    cui_choice_popup *popup, cui_rect viewport, uint32_t family) {
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+        .font_size = 24,
+        .line_height = 40,
+    });
+    cui_select(ui, trigger, theme, cui_string("Delivery"), cui_string("Select a service"),
+        items, count, selected, popup,
+        (cui_choice_popup_options){.viewport = viewport, .width = 280, .max_height = 240});
+    cui_end_box(ui);
+}
+```
+
+A named design size or nondefault popup size supplies the font size. Other
+scoped text metrics still apply. Automatic heights reserve space for the line
+and vertical padding. Positive `cui_list_options.height` or
+`cui_choice_popup_options.row_height` values keep the specified row height.
+Scoped labels use one clipped line, with the full label exposed to accessibility.
+The theme supplies the row's foreground for its current state.
+
+The available viewport and measured row height determine the number of submitted
+popup rows each frame. Pass the current viewport during resize. The trigger or
+editable query, chips, hierarchical Menu rows and callback-rendered option bodies
+have their own presentation. A row callback can explicitly apply the scope to
+its content and choose its row height via the options.
+
 ## Combobox
 
 `cui_combobox` combines a single-line `cui_edit`, an input with textbox semantics,

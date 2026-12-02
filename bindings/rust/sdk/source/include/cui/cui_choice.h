@@ -183,7 +183,7 @@ typedef struct {
     unsigned secondary_modifiers;     /* zero uses CTRL|META; caller selects host policy */
     bool track_secondary;             /* highlight secondary presses without confirming */
     float density; /* zero derives theme.font_size/16; ordinary List has no size variant */
-    float height;  /* positive fixed row override; zero uses source natural text plus padding */
+    float height;  /* Positive fixed row height; zero fits built-in text plus padding. */
     cui_design_size design_size; /* INHERIT preserves legacy metrics. */
     const cui_scrollbar_style *scrollbar_style;
 } cui_list_options;
@@ -206,7 +206,7 @@ typedef struct {
     cui_list_size size;
     float custom_size;           /* CUI_LIST_CUSTOM logical font basis; font = size*0.875 */
     float density;               /* zero derives theme.font_size/16 */
-    float row_height;            /* positive fixed row override; zero uses source natural height */
+    float row_height;            /* Positive fixed row height; zero fits built-in text. */
     float max_height;            /* positive popup cap; default source 20rem = 320*density */
     cui_design_size design_size; /* Trigger, query and popup rows share this scale. */
     const cui_scrollbar_style *scrollbar_style;

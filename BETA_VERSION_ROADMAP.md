@@ -353,6 +353,11 @@ font family, weight, tracking and line height to measure and center their
 labels. Explicit Button sizes keep precedence. Text changes preserve the
 existing Click and Change sequence. [Button guide](docs/BUTTON.md#share-typography-with-the-surrounding-ui)
 
+Styled List, Select, Combobox and flat Menu use scoped typography for built-in
+rows. The viewport and row height determine the popup row budget each frame.
+Custom row bodies and explicit row heights keep their geometry.
+[Choice typography guide](docs/CHOICE.md#share-typography-with-built-in-option-labels)
+
 Layout and typography have started with the
 [sibling-dependent Textarea reflow checkpoint](docs/design/TEXTAREA_SIBLING_REFLOW.md).
 Styled C has an opt-in Textarea path for same-frame wrapping and height

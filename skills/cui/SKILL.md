@@ -942,6 +942,11 @@ For nonmodal Select or flat Menu inside a dialog, set `popup.overlay.modal = fal
 Escape can dismiss the popup while the trigger keeps focus. MenuTree and
 DropdownButton dismiss one menu level per plain Escape. See
 `docs/CHOICE.md#use-select-inside-a-dialog` and `docs/MENU_EVENTS.md`.
+Built-in List, Select, Combobox and flat Menu option rows can inherit
+`cui_set_text_defaults_v2` from a surrounding box. Positive row heights stay
+fixed. Named sizes keep their font size. Use the current viewport for responsive
+popup row counts. See `docs/CHOICE.md#share-typography-with-built-in-option-labels`
+for the C code and the scope of the built-in presenter.
 List, Select and Menu typeahead matches UTF-8 label prefixes. SDL3 provides
 printable keys from the keyboard layout when no text-input session is active.
 Enter confirms the choice or invokes the command. See `docs/CHOICE.md` for the

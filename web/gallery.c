@@ -2728,7 +2728,7 @@ static bool gallery_begin_ordered_time(float width, float height, bool disabled)
 }
 
 enum { GALLERY_COMBOBOX_ITEM_COUNT = 5 };
-static bool multiple_mode, combo_in_dialog, select_in_dialog;
+static bool multiple_mode, combo_in_dialog, select_in_dialog, choice_typography;
 static bool multi_selected[GALLERY_COMBOBOX_ITEM_COUNT];
 static cui_color chosen_color = {35, 102, 80, 255};
 static cui_color_state color_state;
@@ -3518,6 +3518,16 @@ static int popover_appearance;
 static int popover_dismissal;
 static bool popover_open;
 static cui_rect popover_anchor_used;
+static void gallery_choice_type_begin(void) {
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    (void)cui_set_text_defaults_v2(
+        ui,
+        (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                         CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                               .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                               .font_size = 24,
+                               .line_height = 40});
+}
 static bool gallery_choice_dialog_begin(cui_context *ui, const cui_theme *theme, cui_rect viewport,
                                         float width, bool select, bool disabled) {
     const cui_id trigger =
@@ -9322,6 +9332,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                             .dt = host_dt};
         if (nested)
             options.width = fminf(options.width, dialog_width - 2 * t.padding);
+        if (choice_typography)
+            gallery_choice_type_begin();
         if (story == 30 && multiple_mode)
             cui_list_multi(ui, cui_id_from(ui, "list"), &t, items, 3, multi_selected, &list_state,
                            (cui_list_options){
@@ -9341,6 +9353,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         else if (cui_menu(ui, cui_id_from(ui, "menu"), &t, cui_string("Actions"), items, 3,
                           &menu_action, &menu_popup, options))
             menu_invocations++;
+        if (choice_typography)
+            cui_end_box(ui);
         if (story == 31) {
             gallery_apply_control_cursor(cui_id_from(ui, "select"));
             for (size_t i = 0; i < sizeof items / sizeof *items; ++i)
@@ -9508,6 +9522,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                             .dt = host_dt};
         if (combo_in_dialog)
             options.width = fminf(options.width, dialog_width - 2 * t.padding);
+        if (choice_typography)
+            gallery_choice_type_begin();
         if (multiple_mode) {
             bool filtered_selected[GALLERY_COMBOBOX_ITEM_COUNT];
             result = cui_combobox_multi(
@@ -9519,6 +9535,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 cui_combobox(ui, cui_id_from(ui, "combobox"), &t, cui_string("Find a fruit"), query,
                              items, GALLERY_COMBOBOX_ITEM_COUNT, filtered,
                              GALLERY_COMBOBOX_ITEM_COUNT, &combo_selection, &combo_popup, options);
+        if (choice_typography)
+            cui_end_box(ui);
         gallery_apply_control_cursor(cui_id_from(ui, "combobox"));
         for (size_t i = 0; i < GALLERY_COMBOBOX_ITEM_COUNT; ++i)
             gallery_apply_control_cursor(items[i].id);
@@ -10913,6 +10931,10 @@ void gallery_clipboard_result(int okay, const char *text, size_t length) {
 
 void gallery_density(int compact) {
     compact_density = compact != 0;
+}
+
+void gallery_choice_typography(int enabled) {
+    choice_typography = enabled != 0;
 }
 
 void gallery_combobox_dialog(int enabled) {

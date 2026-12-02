@@ -47,6 +47,7 @@ fn paint_geometry_validation_and_queued_selection() {
     let geometry = RadioPaint {
         root_padding: Some(12.),
         indicator_extent: Some(32.),
+        label_weight: Some(4), // Thin, appended after the four original weights.
         ..RadioPaint::default()
     };
     app.radio_paint(two, RadioPaintLayer::Base, Some(&geometry))
@@ -74,7 +75,7 @@ fn paint_geometry_validation_and_queued_selection() {
             ..RadioPaint::default()
         },
         RadioPaint {
-            label_weight: Some(4),
+            label_weight: Some(u32::MAX),
             ..RadioPaint::default()
         },
         RadioPaint {

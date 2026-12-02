@@ -15,7 +15,9 @@ pub enum RadioPaintLayer {
 /// Geometry and typography belong to Base only. Groups accept root fields on
 /// Base/Disabled only; description fields belong to direct group Items only.
 /// Widths: 0..=64; radii/padding/gap: 0..=256; extent: 4..=128;
-/// text sizes: 1..=128; weights: normal=0, medium=1, semibold=2, bold=3.
+/// Text sizes: 1..=128. Weights 0..=3 are normal, medium, semibold, and bold.
+/// With a matching alpha.22 or later bridge, 4..=8 are thin, extra light,
+/// light, extra bold, and black.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RadioPaint {
     pub root_background_rgba: Option<u32>,

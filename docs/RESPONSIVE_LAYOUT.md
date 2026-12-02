@@ -254,6 +254,9 @@ Progress bars contribute their default width at zero. Input, Textarea and
 InputGroup contribute 280 logical pixels at zero. An auto-width NumberInput
 contributes 200 logical pixels or the larger width required by its named size.
 The Row accounts for a change to the NumberInput's size on the same frame.
+OtpInput contributes its current cells and group gaps. Its width follows
+the code length and named size on the same frame, including inside a
+fitting Column. [OtpInput layout](OTP.md#place-a-verification-code-beside-a-document)
 An ordinary Slider contributes 260 logical pixels when its width is zero.
 A horizontal SliderModel with fixed length contributes that length. A vertical
 SliderModel contributes its cross-axis size at the current design size or `rem`.

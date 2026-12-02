@@ -18,4 +18,7 @@ bool cui_toggle_label_preferred_width(cui_context *, const cui_theme *, cui_str,
 
 /* Automatic NumberInput width for a standard frame without prefix or suffix. */
 bool cui_number_preferred_width(const cui_theme *, cui_design_size, float *);
+/* Preferred width of stock OtpInput cells, including their clamped group spacing. */
+bool cui_otp_preferred_width(const cui_theme *, size_t length, size_t groups, cui_design_size,
+                             float *);
 #endif

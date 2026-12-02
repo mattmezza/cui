@@ -1421,6 +1421,71 @@ static void reading_reflows_beside_calendar(cui_bridge_kind kind, bool nested, b
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_otp(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 880,
+                                        .height = 430};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.font_size = 15;
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Account setup");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Instructions");
+    const cui_bridge_node pane = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Code entry") : row;
+    const cui_bridge_node code = add(app, pane, CUI_BRIDGE_OTP_INPUT, "Verification code");
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 128) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Open your authenticator and enter the latest verification code. "
+                               "Keep this window open until your account has been verified.") ==
+           CUI_BRIDGE_OK);
+    if (nested) {
+        const cui_bridge_container_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version =
+                                                           CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                       .padding_left = 9.5f,
+                                                       .padding_right = 6.5f};
+        assert(cui_bridge_set_container_layout_v1(app, pane, &layout) == CUI_BRIDGE_OK);
+    }
+    const cui_id code_id = bridge_node(app, code)->id;
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const float widths[] = {880, 620, 675};
+    const float control_widths[] = {228, 392, 328.5f};
+    float initial_height = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        if (pass == 1) {
+            cui_focus(app->ui, code_id);
+            assert(cui_bridge_set_design_size(app, code, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_text(app, "7") == CUI_BRIDGE_OK);
+        }
+        if (pass == 2)
+            assert(cui_bridge_set_total(app, code, 5) == CUI_BRIDGE_OK);
+        step_width(app, widths[pass]);
+        const cui_bridge_rect text = bounds(app, document), control = bounds(app, code);
+        assert(control.width == control_widths[pass]);
+        assert(text.width == widths[pass] - 32 - 12 - (nested ? 15 : 0) - control.width);
+        assert(control.x == text.x + text.width + 12 + (nested ? 9 : 0));
+        assert(state->viewport.w == text.width);
+        if (!pass)
+            initial_height = state->height;
+        if (pass == 1) {
+            assert(state->height > initial_height && cui_focused(app->ui) == code_id);
+            cui_bridge_event_ex event;
+            char copied[24];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, copied, sizeof copied, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == code.slot);
+            assert(needed == sizeof "7" && !strcmp(copied, "7"));
+        }
+        empty(app);
+    }
+    assert(!strcmp(cui_otp_value(&bridge_node(app, code)->otp_state).data, "7"));
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_time(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2523,6 +2588,8 @@ int main(void) {
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_PICKER, false, false);
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_PICKER, true, true);
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_TIME_PICKER, true, false);
+    reading_reflows_beside_otp(false);
+    reading_reflows_beside_otp(true);
     reading_reflows_beside_time();
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);

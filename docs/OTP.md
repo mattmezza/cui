@@ -39,6 +39,20 @@ Set `design_size` to use the shared named sizes. Explicit cell dimensions and
 gaps remain authoritative. In the gallery, you can swipe horizontally to reach
 all six cells when they exceed the available preview width.
 
+## Place a verification code beside a document
+
+In retained C, a definite Row reserves the code field's width before wrapping
+a growing TextView. The width comes from the current cell count, named size,
+and group gaps. Changes to the viewport or field size affect the document in
+the same step. A fitting Column can hold the field and contribute its own
+padding to the Row.
+
+Use `cui_bridge_set_total` to set the target cell count and
+`cui_bridge_set_design_size` to set the size. The cells keep their square
+geometry. At widths too small for the field itself, use stacked panes or let
+the surrounding viewport scroll horizontally.
+[Retained pane guide](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit)
+
 Pass host monotonic `now_seconds` for cursor blink. The interval defaults to half
 a second. Focus and accepted editing start a fresh visible phase. Reduced motion
 and active IME preedit keep the caret steady. An unfocused, disabled or filled

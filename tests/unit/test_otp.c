@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_otp.h"
+#ifndef CUI_OTP_BASE_ONLY
+#include "../../src/components/cui_control_width_internal.h"
+#endif
 #include <assert.h>
 #include <math.h>
 #include <string.h>
@@ -186,6 +189,10 @@ static void design_sizes(void) {
             cui_rect a = cui_bounds(ui, cui_otp_cell_id(10, 0)),
                      b = cui_bounds(ui, cui_otp_cell_id(10, 1)),
                      c = cui_bounds(ui, cui_otp_cell_id(10, 2));
+            float preferred;
+            assert(cui_otp_preferred_width(&themes[theme], state.length, o.groups, o.design_size,
+                                           &preferred));
+            assert(fabsf(preferred - cui_bounds(ui, 10).w) < .01f);
             assert(fabsf(a.w - d.control_height) < .01f && a.w == a.h);
             assert(fabsf(b.x - a.x - a.w - floorf(d.gap)) < .01f &&
                    fabsf(c.x - b.x - b.w - floorf(d.gap * 3)) < .01f);

@@ -7583,7 +7583,8 @@
       "tests": [
         "tests/web/test_design_sizes.py",
         "tests/unit/test_otp.c",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -7635,6 +7636,17 @@
             "tests/web/test_design_sizes.py",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "stock grouped field reserves width beside a growing retained C pane",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/unit/test_otp.c",
+            "tests/web/test_design_sizes.py",
+            "docs/OTP.md"
+          ],
+          "scope": "A definite retained Row accounts for cell count, named size and whole-unit group gaps on the current frame. Headless coverage includes a padded Column, text wrapping and exactly one Change during a resize. The gallery uses the same width at compact density."
         }
       ],
       "upstream_doc": {

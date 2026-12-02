@@ -632,6 +632,11 @@ Auto-width retained NumberInput also reserves its current width beside
 growing siblings. Headless C verifies a reading pane reflowing on the same
 step during resize and a named-size change, with the focused draft preserved.
 [Quantity layout](docs/NUMERIC.md#fit-numberinput-to-a-form-or-row)
+OtpInput also reserves its cell and group widths before a neighboring
+document wraps. Headless C checks size and code length changes and one
+edit during resize. The gallery uses the same measurement to fit grouped
+fields with compact spacing.
+[Verification code layout](docs/OTP.md#place-a-verification-code-beside-a-document)
 Rows also reserve the default and explicit widths of ordinary Slider, the
 fixed horizontal SliderModel length, and the vertical SliderModel's width.
 Headless C covers direct and nested layouts and one keyboard Change during

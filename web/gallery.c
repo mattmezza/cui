@@ -5,6 +5,7 @@
 #include "../examples/settings_recipes/alert_description.h"
 #include "../examples/settings_recipes/workspace_pages.h"
 #include "../examples/skeleton_recipes/scene.h"
+#include "../src/components/cui_control_width_internal.h"
 #include "../src/core/cui_background_prepare_internal.h"
 #include "../src/core/cui_focus_entry_internal.h"
 #include "../src/core/cui_ordered_input_internal.h"
@@ -5125,16 +5126,12 @@ float gallery_field_width(int story, int theme, int compact, int size, int group
     cui_theme t = gallery_selected_theme(theme, compact != 0);
     if (story == 33)
         return gallery_number_width((cui_design_size)size, t.font_size);
-    cui_design_metrics metrics;
-    if (story != 55 || !cui_design_measure((cui_design_size)size, t.font_size / 16, &metrics))
-        return 0;
-    /* The gallery offers one, two or three equal groups for its six cells. */
-    size_t length = otp_state.length;
-    if (!length)
-        return 0;
-    size_t count = cui_otp_groups(length, groups >= 1 && groups <= 3 ? (size_t)groups : 2);
-    return length * metrics.control_height + (length - count) * metrics.gap +
-           (count - 1) * metrics.gap * 3;
+    float width = 0;
+    size_t count = groups >= 1 && groups <= 3 ? (size_t)groups : 2;
+    return story == 55 && cui_otp_preferred_width(&t, otp_state.length, count,
+                                                  (cui_design_size)size, &width)
+               ? width
+               : 0;
 }
 
 int gallery_frame(int story, int theme, int disabled, float width, float height) {

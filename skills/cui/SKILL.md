@@ -912,6 +912,8 @@ Step buttons shrink as the editor's width changes. Leave retained width at
 zero for automatic width, which the Row reserves before growing its siblings.
 Settings manages its own fields. See `docs/NUMERIC.md#fit-numberinput-to-a-form-or-row`.
 Large OtpInput fields can need a wider container or horizontal scrolling.
+In a definite retained Row the code length and named size reserve space
+before growing siblings wrap.
 See `docs/DESIGN_SIZES.md` and `docs/OTP.md`.
 For retained C Input, `cui_bridge_input_configure_layout_v1` sets width,
 height, design size, read-only and alignment. Use

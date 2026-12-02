@@ -244,6 +244,13 @@ def main():
                 page.goto(f'http://127.0.0.1:{server.server_port}/#{name}')
                 page.wait_for_function('(s)=>window.cuiGallery?.renderedComponent===s', arg=name)
                 assert canvas_locator.evaluate('(el) => getComputedStyle(el).touchAction') == 'none'
+                if name == 'OtpInput':
+                    choose('#density', '1')
+                    # Compact base cells are 28px. The layout floors 5.25px
+                    # intra-group gaps and the 15.75px group gap independently.
+                    assert semantic_rect('Verification code')['w'] == 6 * 28 + 4 * 5 + 15
+                    assert canvas_locator.evaluate('(el) => parseFloat(el.style.minWidth)') == 251
+                    choose('#density', '0')
                 choose('#design-size', '14')
                 assert canvas_locator.evaluate('(el) => getComputedStyle(el).touchAction') == 'pan-x'
                 assert page.evaluate('document.documentElement.scrollWidth === innerWidth')

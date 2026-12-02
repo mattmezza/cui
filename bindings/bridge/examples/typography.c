@@ -206,8 +206,44 @@ static void check_native(workspace *view, const char *regular, const char *alter
            "Native tracking did not expand the heading.");
 }
 
+static void check_variable(workspace *view, const char *path, const char *fallback) {
+    const char *fallbacks[] = {fallback};
+    require(cui_bridge_set_font_fallbacks(view->app, fallbacks, 1));
+    require(cui_bridge_set_text(view->app, view->title, "WW WW"));
+    const cui_bridge_label_layout_v1 layout = {.struct_size = sizeof layout,
+                                                .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+                                                .width = 68};
+    require(cui_bridge_label_configure_layout_v1(view->app, view->title, &layout));
+    const cui_bridge_font_axis_v1 narrow = {0x77647468u, 60}; /* wdth */
+    const cui_bridge_font_axis_v1 wide = {narrow.tag, 140};
+    require(cui_bridge_register_font_face_with_axes_v1(
+        view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, &narrow, 1));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).height == 32, "Condensed instance did not fit.");
+    verify(cui_bridge_register_font_face_with_axes_v1(
+               view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, NULL, 1) ==
+               CUI_BRIDGE_INVALID_ARGUMENT,
+           "A missing axis list was accepted.");
+    const cui_bridge_font_axis_v1 invalid = {narrow.tag, 160};
+    verify(cui_bridge_register_font_face_with_axes_v1(
+               view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, &invalid, 1) ==
+               CUI_BRIDGE_CORE_ERROR,
+           "An out-of-range axis was accepted.");
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).height == 32, "An invalid axis changed the active face.");
+    require(cui_bridge_register_font_face_with_axes_v1(
+        view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, &wide, 1));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).height == 64, "Wide instance did not reflow the heading.");
+    require(cui_bridge_register_font_face_with_axes_v1(
+        view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, &narrow, 1));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).height == 32, "Restoring the compact face did not reflow.");
+}
+
 int main(int argc, char **argv) {
-    const bool hidden = argc == 4 && !strcmp(argv[1], "--check-native");
+    const bool variable = argc == 4 && !strcmp(argv[1], "--check-axes");
+    const bool hidden = variable || (argc == 4 && !strcmp(argv[1], "--check-native"));
     const bool native = hidden || (argc == 4 && !strcmp(argv[1], "--native"));
     if (argc != 1 && !native) {
         fprintf(stderr, "Usage: %s [--native BODY_FONT HEADLINE_FONT]\n", argv[0]);
@@ -227,7 +263,9 @@ int main(int argc, char **argv) {
     workspace view = {.app = cui_bridge_create_with_window_options(&options, &window, &status)};
     require(status);
     build(&view);
-    if (hidden)
+    if (variable)
+        check_variable(&view, argv[3], argv[2]);
+    else if (hidden)
         check_native(&view, argv[2], argv[3]);
     else if (native) {
         require(cui_bridge_register_font_face_v1(view.app, HEADLINE_FACE,

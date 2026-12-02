@@ -113,9 +113,12 @@ family files to exercise the intended body/heading/code configuration.
 
 ## Extending typography later
 
-Tokens accept the nine named weights in `cui_text_style`.
-Arbitrary numeric weight, stretch and variable axes require provider,
-geometry and cache contracts before token fields can be added. A future
+Tokens accept the nine named weights in `cui_text_style`. A token can select
+an instance with custom weight, width or other axes through its registered
+native style key. Limits depend on the font file.
+[Variable-font registration](TYPOGRAPHY.md#register-a-variable-font-once-per-style)
+
+Per-draw numeric axes require provider, geometry and cache contracts. A future
 extended layout/paint descriptor can have a new token type and helpers while
 keeping these functions as wrappers for zero tracking and solid/span paint.
 Current source callers need no migration to use this convenience header; font

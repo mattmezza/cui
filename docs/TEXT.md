@@ -199,6 +199,15 @@ license. Embedding assets is independent of static linking: link CUI and its
 native dependencies statically as well if your distribution requires that.
 This API concerns native fonts; browser font loading continues to use the web host.
 
+## Native variable fonts
+
+Load a fixed instance of an OpenType variable font with
+`cui_font_open_with_axes` or `cui_font_open_memory_with_axes`. Owned style
+registration also accepts axes. This path uses the native adapter's FreeType
+2.9 or later and its existing HarfBuzz dependency. The versioned retained
+C entry point is available on SDL.
+[Native and retained examples](TYPOGRAPHY.md#register-a-variable-font-once-per-style)
+
 ## Native letter spacing
 
 See [Letter spacing](LETTER_SPACING.md) for the opt-in cluster tracking API,

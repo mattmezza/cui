@@ -220,6 +220,9 @@ if(TARGET cui_text)
  cui_warnings(test_text_families)
  add_test(NAME text_families COMMAND test_text_families)
  set_tests_properties(text_families PROPERTIES SKIP_RETURN_CODE 77)
+ add_test(NAME text_variations COMMAND test_text_families
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/text_variations/CuiTestVariable.ttf
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/inter/Inter-Regular.otf)
  add_executable(test_text_shaping tests/unit/test_text.c)
  target_link_libraries(test_text_shaping PRIVATE cui_text)
  if(TARGET cui_bidi)

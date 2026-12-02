@@ -17,6 +17,23 @@ cui_font *cui_font_open(const char *path);
  * retaining it after font_close. Static embedded arrays satisfy this lifetime.
  * NULL, empty, oversized or invalid font data returns NULL. UI-thread confined. */
 cui_font *cui_font_open_memory(const void *data, size_t size);
+/* An OpenType axis tag in file byte order, for example 'wght' or 'wdth'. */
+#define CUI_FONT_AXIS_TAG(a, b, c, d)                                                       \
+    (((uint32_t)(uint8_t)(a) << 24) | ((uint32_t)(uint8_t)(b) << 16) |                       \
+     ((uint32_t)(uint8_t)(c) << 8) | (uint32_t)(uint8_t)(d))
+enum { CUI_FONT_AXIS_MAX = 32 };
+typedef struct {
+    uint32_t tag;
+    float value;
+} cui_font_axis;
+/* Open an independent face with fixed design coordinates. Unspecified axes
+ * use the font defaults. Reject unknown/duplicate tags, out-of-range or
+ * nonfinite values, and fonts with more than CUI_FONT_AXIS_MAX axes. Empty
+ * axes use ordinary opening. Axes are consumed during the call. The memory
+ * form borrows the same immutable bytes as cui_font_open_memory. */
+cui_font *cui_font_open_with_axes(const char *path, const cui_font_axis *, size_t count);
+cui_font *cui_font_open_memory_with_axes(const void *data, size_t size, const cui_font_axis *,
+                                        size_t count);
 /* Release the caller/owner reference; live layouts may retain the actual face.
  * A closed caller handle must not be used again. NULL is accepted. */
 void cui_font_close(cui_font *font);
@@ -31,6 +48,10 @@ bool cui_font_set_style(cui_font *font, cui_text_style style, cui_font *variant)
 /* Convenience path registration owns the opened face. Failure preserves the
  * previous registration; replacement and font_close release owned faces. */
 bool cui_font_register_style(cui_font *font, cui_text_style style, const char *path);
+/* The style is the existing selection key. Coordinates belong to the opened
+ * face, including when a live layout retains it after replacement. */
+bool cui_font_register_style_with_axes(cui_font *, cui_text_style, const char *path,
+                                       const cui_font_axis *, size_t count);
 enum { CUI_FONT_FALLBACK_MAX = 32 };
 /* Explicit, ordered, nonrecursive fallback chain; at most 32 entries.
  * Borrowed fonts must remain alive until chain replacement/clear or owner close.

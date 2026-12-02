@@ -765,6 +765,11 @@ override bit in `fields`. An explicit zero weight or line height resets
 that property to regular weight or natural height. In retained C, use
 `cui_bridge_set_text_defaults_v2` on a Row or Column and
 `cui_bridge_register_font_face_v1` to load a family or variant into an SDL app.
+For a native variable font, use `cui_font_register_style_with_axes` in
+immediate C or `cui_bridge_register_font_face_with_axes_v1` in retained SDL C.
+Each registered instance fixes its axes for measurement and paint. Use the
+existing family/weight style key and the font's supported ranges.
+See `docs/TYPOGRAPHY.md#register-a-variable-font-once-per-style`.
 The language builders expose size and foreground. See
 `docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c` and
 `bindings/bridge/examples/typography.c`.

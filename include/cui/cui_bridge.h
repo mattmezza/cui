@@ -4740,6 +4740,18 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_register_font_face_v1(cui_bridge_app
                                                                   uint32_t weight, uint32_t italic,
                                                                   uint32_t monospace,
                                                                   const char *path_utf8);
+enum { CUI_BRIDGE_FONT_AXIS_MAX_V1 = 32 };
+typedef struct {
+    uint32_t tag; /* Four ASCII bytes in OpenType order, e.g. 0x77676874 for wght. */
+    float value;
+} cui_bridge_font_axis_v1;
+/* SDL-only. Register an immutable variable-font instance in the same style
+ * slots as register_font_face_v1. Pass at most 32 axes. The array and path are
+ * borrowed for this call. Count zero selects the font defaults. An invalid
+ * axis or font leaves the existing face and metrics unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_register_font_face_with_axes_v1(
+    cui_bridge_app *, uint32_t family, uint32_t weight, uint32_t italic, uint32_t monospace,
+    const char *path_utf8, const cui_bridge_font_axis_v1 *, uint32_t axis_count);
 /* Query support on this app. SDL with bidi text supports placeholders. Headless
  * apps report 0. Errors preserve out_supported. Call on the owning UI thread. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_font_placeholders_supported_v1(cui_bridge_app *,

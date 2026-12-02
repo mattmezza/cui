@@ -5,6 +5,7 @@
 #include "cui_text_prepare_internal.h"
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_MULTIPLE_MASTERS_H
 #include <float.h>
 #include <hb-ft.h>
 #include <hb.h>
@@ -167,12 +168,50 @@ static cui_font *selected(cui_font *font, cui_text_style style) {
     cui_font *variant = font->default_family.variants[style.weight][style.italic][style.monospace];
     return variant ? variant : font;
 }
-cui_font *cui_font_open(const char *path) {
+static bool font_apply_axes(cui_font *font, const cui_font_axis *axes, size_t count) {
+    if (!count)
+        return true;
+    FT_MM_Var *variation = NULL;
+    if (FT_Get_MM_Var(font->face, &variation))
+        return false;
+    bool ok = false;
+    if (variation->num_axis > CUI_FONT_AXIS_MAX || count > variation->num_axis)
+        goto done;
+    FT_Fixed coordinates[CUI_FONT_AXIS_MAX];
+    bool used[CUI_FONT_AXIS_MAX] = {false};
+    for (FT_UInt i = 0; i < variation->num_axis; ++i)
+        coordinates[i] = variation->axis[i].def;
+    for (size_t i = 0; i < count; ++i) {
+        FT_UInt slot = 0;
+        while (slot < variation->num_axis && variation->axis[slot].tag != axes[i].tag)
+            ++slot;
+        const double fixed = (double)axes[i].value * 65536.0;
+        if (slot == variation->num_axis || used[slot] || !isfinite(fixed) ||
+            fixed < variation->axis[slot].minimum || fixed > variation->axis[slot].maximum)
+            goto done;
+        used[slot] = true;
+        coordinates[slot] = (FT_Fixed)llround(fixed);
+    }
+    ok = !FT_Set_Var_Design_Coordinates(font->face, variation->num_axis, coordinates);
+done:
+    FT_Done_MM_Var(font->library, variation);
+    return ok;
+}
+static cui_font *font_open(const char *path, const void *data, size_t size,
+                          const cui_font_axis *axes, size_t count) {
+    if ((!path && !data) || count > CUI_FONT_AXIS_MAX || (count && !axes))
+        return NULL;
     cui_font *f = calloc(1, sizeof(*f));
     if (!f)
         return NULL;
     f->references = 1;
-    if (!path || FT_Init_FreeType(&f->library) || FT_New_Face(f->library, path, 0, &f->face)) {
+    if (FT_Init_FreeType(&f->library)) {
+        cui_font_close(f);
+        return NULL;
+    }
+    const FT_Error error = data ? FT_New_Memory_Face(f->library, data, (FT_Long)size, 0, &f->face)
+                                : FT_New_Face(f->library, path, 0, &f->face);
+    if (error || !font_apply_axes(f, axes, count)) {
         cui_font_close(f);
         return NULL;
     }
@@ -183,24 +222,20 @@ cui_font *cui_font_open(const char *path) {
     }
     return f;
 }
+cui_font *cui_font_open_with_axes(const char *path, const cui_font_axis *axes, size_t count) {
+    return font_open(path, NULL, 0, axes, count);
+}
+cui_font *cui_font_open_memory_with_axes(const void *data, size_t size,
+                                        const cui_font_axis *axes, size_t count) {
+    if (!data || !size || size > (uintmax_t)LONG_MAX)
+        return NULL;
+    return font_open(NULL, data, size, axes, count);
+}
+cui_font *cui_font_open(const char *path) {
+    return cui_font_open_with_axes(path, NULL, 0);
+}
 cui_font *cui_font_open_memory(const void *data, size_t size) {
-    if (!data || !size || size > (double)LONG_MAX)
-        return NULL;
-    cui_font *f = calloc(1, sizeof(*f));
-    if (!f)
-        return NULL;
-    f->references = 1;
-    if (FT_Init_FreeType(&f->library) ||
-        FT_New_Memory_Face(f->library, data, (FT_Long)size, 0, &f->face)) {
-        cui_font_close(f);
-        return NULL;
-    }
-    f->shaper = hb_ft_font_create_referenced(f->face);
-    if (!f->shaper) {
-        cui_font_close(f);
-        return NULL;
-    }
-    return f;
+    return cui_font_open_memory_with_axes(data, size, NULL, 0);
 }
 void cui_font_close(cui_font *f) {
     if (!f || --f->references)
@@ -254,13 +289,14 @@ bool cui_font_set_style(cui_font *font, cui_text_style style, cui_font *variant)
     *owned = false;
     return true;
 }
-bool cui_font_register_style(cui_font *font, cui_text_style style, const char *path) {
+bool cui_font_register_style_with_axes(cui_font *font, cui_text_style style, const char *path,
+                                       const cui_font_axis *axes, size_t count) {
     if (!font || !valid_style(style) ||
         (!style.family && style.weight == CUI_TEXT_WEIGHT_NORMAL && !style.italic &&
          !style.monospace) ||
         !path)
         return false;
-    cui_font *variant = cui_font_open(path);
+    cui_font *variant = cui_font_open_with_axes(path, axes, count);
     if (!variant)
         return false;
     cui_font_family *family = family_find(font, style.family, true);
@@ -275,6 +311,9 @@ bool cui_font_register_style(cui_font *font, cui_text_style style, const char *p
     *slot = variant;
     *owned = true;
     return true;
+}
+bool cui_font_register_style(cui_font *font, cui_text_style style, const char *path) {
+    return cui_font_register_style_with_axes(font, style, path, NULL, 0);
 }
 static void replace_fallbacks(cui_font *font, cui_font **entries, size_t count, bool owned) {
     cui_font **old = font->fallbacks;

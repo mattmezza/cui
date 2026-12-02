@@ -29,8 +29,8 @@ Resolution validates only the selected role and preserves output on failure.
 See the token guide for a full role initializer, color spans, exact native-face
 registration, and wide/narrow composed tests. Use `cui_typography_text_painted`
 for [linear gradient glyph paint](TEXT_GRADIENT.md) on supported renderers.
-Tokens can carry cluster tracking on supported providers. Variable axes and
-arbitrary numeric weights remain open. [Tracking in tokens](TYPOGRAPHY_TOKENS.md#add-tracking-to-a-typography-role)
+Tokens can carry cluster tracking on supported providers and select a
+registered native variable-font instance by its style key. [Tracking in tokens](TYPOGRAPHY_TOKENS.md#add-tracking-to-a-typography-role)
 
 ## Choose a font weight
 
@@ -78,6 +78,76 @@ The retained release queue uses this pattern with its own size and line height.
 [Settings typography](SETTINGS.md#set-typography-for-the-preferences-pane)
 [Tree typography](TREE.md#fit-the-file-tree-to-its-pane)
 [Native face fallback](TEXT.md)
+
+## Register a variable font once per style
+
+Use the same variable font file for several text styles. Each registration
+opens an independent instance with the requested OpenType axis coordinates.
+Here, a single family gets a normal body face and a tighter display face.
+
+```c
+#include "cui/cui_text.h"
+
+bool install_workspace_type(cui_font *font, cui_context *ui, const char *path) {
+    const cui_text_style body = {.family = 12};
+    const cui_text_style heading = {.family = 12, .weight = CUI_TEXT_WEIGHT_EXTRA_BOLD};
+    const cui_font_axis axes[] = {
+        {CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'), 810},
+        {CUI_FONT_AXIS_TAG('w', 'd', 't', 'h'), 85},
+    };
+    if (!cui_font_register_style(font, body, path))
+        return false;
+    bool ok = cui_font_register_style_with_axes(font, heading, path, axes,
+                                                sizeof axes / sizeof axes[0]);
+    /* The body registration succeeded even if the heading failed. */
+    cui_text_metrics_changed(ui);
+    return ok;
+}
+```
+
+Choose a file whose `wght` and `wdth` ranges include these values. The named
+C weight selects the style slot. The axis value selects the actual weight
+in that file. Omitted axes use the font's defaults. Use a second family ID
+when a regular and a condensed face need the same weight, italic and
+monospace settings. Assign these IDs in text styles, typography tokens or
+box defaults.
+
+For a root face, use `cui_font_open_with_axes` or
+`cui_font_open_memory_with_axes`. Embedded bytes follow the existing
+memory font lifetime. Keep the same font owner for measurement and paint.
+Replace a face between frames and call `cui_text_metrics_changed` on
+each context using it. A previously captured native layout retains the
+instance it shaped with and can still be painted. For each registration, a
+missing axis tag, duplicate tag, nonfinite value, out-of-range value,
+unsupported font or failed open leaves the previous face installed.
+At most 32 axes are supported per instance.
+
+### Use a variable font in retained C
+
+SDL apps can load the same display face in one call. Include
+`cui/cui_bridge.h` for the bridge and `cui/cui_text.h` for the tag macro.
+
+```c
+const cui_bridge_font_axis_v1 heading_axes[] = {
+    {CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'), 810},
+    {CUI_FONT_AXIS_TAG('w', 'd', 't', 'h'), 85},
+};
+cui_bridge_status loaded = cui_bridge_register_font_face_with_axes_v1(
+    app, 12, CUI_BRIDGE_FONT_WEIGHT_EXTRA_BOLD, 0, 0, "fonts/Workspace-Variable.ttf",
+    heading_axes, sizeof heading_axes / sizeof heading_axes[0]);
+```
+
+Use family 12 and `CUI_BRIDGE_FONT_WEIGHT_EXTRA_BOLD` on the containing
+Row or Column. Check `loaded` before using the face. The bridge refreshes
+metrics on success. Its 64-slot limit applies to both static and variable
+registrations together. Axis coordinates are fixed for the lifetime of the
+face. Per-draw variation, browser variation controls and high-level
+language wrappers remain open.
+[Scoped retained typography](#share-defaults-in-a-retained-ui)
+
+The native text adapter uses FreeType to select the design instance before
+constructing its HarfBuzz shaper. It then uses that instance for shaping and
+rasterization. [FreeType variation API](https://freetype.org/freetype2/docs/reference/ft2-multiple_masters.html) · [HarfBuzz FreeType integration](https://harfbuzz.github.io/integration-freetype.html)
 
 ## Share size and color with a box
 

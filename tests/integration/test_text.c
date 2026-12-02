@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 typedef struct {
     cui_font *font;
     unsigned styled_calls, metrics_calls;
@@ -97,12 +98,7 @@ static void layout(cui_context *ui, cui_font *root, cui_font *first, cui_font *s
         }
     assert(found == 2 && cui_last_error(ui) == CUI_OK);
 }
-static void memory_font(const char *path) {
-    const unsigned char invalid[] = {0, 1, 2, 3};
-    assert(!cui_font_open_memory(NULL, 1));
-    assert(!cui_font_open_memory(invalid, 0));
-    assert(!cui_font_open_memory(invalid, sizeof invalid));
-    assert(!cui_font_open_memory(invalid, SIZE_MAX));
+static unsigned char *font_bytes(const char *path, size_t *size) {
     FILE *file = fopen(path, "rb");
     assert(file && !fseek(file, 0, SEEK_END));
     long length = ftell(file);
@@ -110,7 +106,18 @@ static void memory_font(const char *path) {
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, file) == (size_t)length);
     assert(!fclose(file));
-    cui_font *memory = cui_font_open_memory(bytes, (size_t)length);
+    *size = (size_t)length;
+    return bytes;
+}
+static void memory_font(const char *path) {
+    const unsigned char invalid[] = {0, 1, 2, 3};
+    assert(!cui_font_open_memory(NULL, 1));
+    assert(!cui_font_open_memory(invalid, 0));
+    assert(!cui_font_open_memory(invalid, sizeof invalid));
+    assert(!cui_font_open_memory(invalid, SIZE_MAX));
+    size_t size;
+    unsigned char *bytes = font_bytes(path, &size);
+    cui_font *memory = cui_font_open_memory(bytes, size);
     cui_font *disk = cui_font_open(path);
     assert(memory && disk);
     matches(memory, (cui_text_style){0}, disk);
@@ -137,7 +144,97 @@ static void memory_font(const char *path) {
     cui_font_close(disk);
     free(bytes);
 }
-int main(void) {
+static void variation_frame(cui_context *ui, cui_text_style style, float width, size_t rows) {
+    assert(cui_begin_frame(ui, 240, 160, 0));
+    cui_begin_box(ui, 1, (cui_box){.width = width});
+    assert(cui_text_paragraph(ui, cui_string("WW WW"),
+        (cui_text_paragraph_options){.font_size = 24, .line_height = 30, .style = style,
+                                     .paint.color = {0, 0, 0, 255}}));
+    cui_end_box(ui);
+    cui_draw_list list = cui_end_frame(ui);
+    assert(list.count == rows && cui_bounds(ui, 1).h == (float)rows * 30);
+    for (size_t i = 0; i < list.count; ++i)
+        assert(list.commands[i].type == CUI_DRAW_TEXT &&
+               list.commands[i].text_style.family == style.family);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+static void variable_font(const char *path, const char *static_path) {
+    const cui_font_axis narrow = {CUI_FONT_AXIS_TAG('w', 'd', 't', 'h'), 60};
+    const cui_font_axis wide = {narrow.tag, 140};
+    const cui_font_axis heavy[] = {narrow, {CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'), 812.5f}};
+    const cui_text_style normal = {0};
+    const cui_str sample = cui_string("WW WW");
+    cui_font *root = cui_font_open(path);
+    cui_font *compact = cui_font_open_with_axes(path, &narrow, 1);
+    cui_font *expanded = cui_font_open_with_axes(path, &wide, 1);
+    size_t size;
+    unsigned char *bytes = font_bytes(path, &size);
+    cui_font *memory = cui_font_open_memory_with_axes(bytes, size, heavy, 2);
+    assert(root && compact && expanded && memory);
+    const float narrow_width = cui_font_measure(compact, sample, 24).width;
+    const float normal_width = cui_font_measure(root, sample, 24).width;
+    const float wide_width = cui_font_measure(expanded, sample, 24).width;
+    assert(0 < narrow_width && narrow_width < normal_width && normal_width < wide_width);
+    assert(cui_font_measure(memory, sample, 24).width == narrow_width);
+    assert(draw(memory, normal).hash != draw(compact, normal).hash);
+
+    const cui_text_style title = {.family = 31, .weight = CUI_TEXT_WEIGHT_EXTRA_BOLD};
+    cui_font_axis axes[] = {heavy[0], heavy[1]};
+    assert(cui_font_register_style_with_axes(root, title, path, axes, 2));
+    axes[0] = wide;
+    matches(root, title, memory);
+    const cui_font_axis invalid[] = {
+        {narrow.tag, NAN}, {narrow.tag, INFINITY}, {narrow.tag, 59.9f},
+        {narrow.tag, 140.1f}, {CUI_FONT_AXIS_TAG('b', 'a', 'd', '!'), 1},
+    };
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        assert(!cui_font_open_with_axes(path, &invalid[i], 1));
+        assert(!cui_font_register_style_with_axes(root, title, path, &invalid[i], 1));
+    }
+    const cui_font_axis duplicate[] = {narrow, wide};
+    assert(!cui_font_register_style_with_axes(root, title, path, duplicate, 2));
+    assert(!cui_font_register_style_with_axes(root, title, static_path, &wide, 1));
+    assert(!cui_font_register_style_with_axes(root, title, path, &wide, CUI_FONT_AXIS_MAX + 1));
+    assert(!cui_font_register_style_with_axes(root, title, path, NULL, 1));
+    matches(root, title, memory);
+    cui_text_layout *saved = NULL;
+    const cui_text_layout_status status = cui_font_layout_line(
+        root, cui_string("WiiW"), 24, title, CUI_BIDI_AUTO_LTR, 0, SIZE_MAX, NULL, &saved);
+    assert(status == CUI_TEXT_LAYOUT_OK || status == CUI_TEXT_LAYOUT_UNAVAILABLE);
+
+    cui_context *ui = cui_create((cui_config){.measure_styled = cui_font_measure_styled,
+                                              .measure_user = root,
+                                              .text_geometry_line = cui_font_text_geometry_line});
+    assert(ui);
+    const float width = (wide_width + narrow_width) / 2;
+    variation_frame(ui, title, width, 1);
+    assert(cui_font_register_style_with_axes(root, title, path, &wide, 1));
+    cui_text_metrics_changed(ui);
+    matches(root, title, expanded);
+    variation_frame(ui, title, width, 2);
+    assert(cui_font_register_style(root, title, path));
+    cui_text_metrics_changed(ui);
+    matches(root, title, root);
+    cui_destroy(ui);
+    cui_font_close(root);
+    if (saved) {
+        glyph_probe raster = {UINT64_C(1469598103934665603), 0};
+        assert(cui_text_layout_draw(saved, 0, 0, glyph, &raster));
+        assert(raster.hash == draw(memory, normal).hash);
+        cui_text_layout_destroy(saved);
+    }
+    cui_font_close(memory);
+    cui_font_close(expanded);
+    cui_font_close(compact);
+    free(bytes);
+}
+
+int main(int argc, char **argv) {
+    if (argc == 3) {
+        variable_font(argv[1], argv[2]);
+        return 0;
+    }
+    assert(argc == 1);
     const char *const regular_paths[] = {"/usr/share/fonts/noto/NotoSans-Regular.ttf",
                                          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                                          "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"};

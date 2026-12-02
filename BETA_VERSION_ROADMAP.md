@@ -639,9 +639,13 @@ inherited typography preview.
 
 C and retained C support nine named weights from Thin to Black. Native face
 selection uses the exact style for layout and raster, and the WASM Theme
-gallery measures and paints with the matching CSS weight. Arbitrary weights,
-same-family stretch and variable axes remain open.
-[Weight guide](docs/TYPOGRAPHY.md#choose-a-font-weight)
+gallery measures and paints with the matching CSS weight. Immediate native C
+and retained SDL C can register fixed variable-font instances using numeric
+weight, width and other supported axes. Headless checks cover advance changes,
+ink changes, a retained Label reflowing after replacement, and an older text
+layout keeping its instance. Per-draw axes and automatic family discovery
+remain open.
+[Weight guide](docs/TYPOGRAPHY.md#choose-a-font-weight) · [Variable fonts](docs/TYPOGRAPHY.md#register-a-variable-font-once-per-style)
 
 | Work | Landed evidence / next requirement |
 | --- | --- |

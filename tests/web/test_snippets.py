@@ -23,14 +23,17 @@ const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, composed
     await load('cui_usage.js');
 const {hoverCardUsage, tooltipUsage} = await load('cui_hover_card_usage.js');
 const {dialogUsage} = await load('cui_dialog_usage.js');
+const {themeTypographySnippet} = await load('cui_typography_usage.js');
 const pick=(name)=>{const start=source.indexOf('const '+name+' = {');
  if(start<0)throw Error(name+' missing');
  return source.slice(start,name==='stories'?source.indexOf('};',start)+2:source.indexOf('\n};\nlet wasm',start)+3);};
-const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage,colorPickerPopupUsage,sheetUsage,dialogUsage};
+const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage,colorPickerPopupUsage,sheetUsage,dialogUsage,themeTypographySnippet};
 runInNewContext(pick('stories')+'\n'+pick('snippets')+'\nglobalThis.data={stories,snippets};',context);
 const {stories, snippets} = context.data;
 const inline = {
     Badge: [badgeLabelUsage(), badgeLabelUsage(5)],
+    Theme: ['1', '2', '3', '4'].map(paint =>
+        themeTypographySnippet(5, 31, 'CUI_TEXT_WEIGHT_BOLD', true, paint)),
     Accordion: [disclosureHeadingUsage(true), disclosureHeadingUsage(true, true), disclosureScopedUsage(true, 3)],
     Collapsible: [disclosureHeadingUsage(false), disclosureHeadingUsage(false, true), disclosureScopedUsage(false, 3)],
     Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, 1), sheetUsage(1, 1, true, 2)],
@@ -228,7 +231,7 @@ static void draw_profile(cui_context *ui) { (void)ui; }
 '''
     code = includes + '\n' + setup + '\n'.join(
         f'void check_{story.replace(" ", "_")}{suffix}(void) {{\n'
-        f'{common.replace("cui_theme theme = {0};", "" ) if story == "Theme" else common}'
+        f'{common.replace("cui_theme theme = {0};", "" ) if story == "Theme" and "cui_theme theme =" in snippet else common}'
         f'{extra.get(story, "")}\n{snippet}\n}}'
         for story, suffix, snippet in compiled) + '\n'
     with tempfile.TemporaryDirectory() as directory:

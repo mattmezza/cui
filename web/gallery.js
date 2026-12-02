@@ -14,6 +14,7 @@ import {controlShadowUsage} from "./modules/cui_control_shadow_usage.js";
 import {sliderUsage} from "./modules/slider_usage.js";
 import {hoverCardAnchors,hoverCardUsage,tooltipUsage} from "./modules/cui_hover_card_usage.js";
 import {dialogUsage} from "./modules/cui_dialog_usage.js";
+import {themeTypographySnippet} from "./modules/cui_typography_usage.js";
 let shadowRenderer;
 const meshRenderer=createCuiMeshRenderer();
 let iconCatalog=null,apiIndex=null;
@@ -774,55 +775,12 @@ for(const [id,name] of Object.entries(bundledTextFamilies)){
   option.disabled=!faces.some(face=>face.status==='loaded');
  },()=>{});
 }
-const gradientPaintSnippet=`cui_text_gradient_stop stops[] = {
-    {0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}},
-};
-cui_text_paint paint = {.kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1,
-    .anchor = CUI_TEXT_ANCHOR_BLOCK, .stops = stops, .stop_count = 2};`;
-function themeTypographySnippet(family,size,weight,italic,paint){
- const style=`{.family = ${family}, .weight = ${weight}, .italic = ${italic}}`;
- const example=paint==='3'||paint==='4'?mixedDirectionSnippet(paint==='4',size,style)
- :paint==='1'?`${gradientPaintSnippet}
-/* Inside an active frame; Core copies the stops. Check the return value. */
-bool ok = cui_text_paragraph_painted(ui, cui_string("WiiW: Build with CUI"),
-    ${size}, ${size*1.25}, (cui_text_style)${style}, true, CUI_TEXT_ALIGN_LEFT, paint);`
- :paint==='2'?`${gradientPaintSnippet}
-/* Inside a width-constrained row. Add the fixed-width status or action next. */
-bool ok = cui_text_ellipsis_painted(ui, cui_id_from(ui, "report-heading"),
-    cui_string("WiiW: Build with CUI"),
-    (cui_text_ellipsis_options){.width = -1, .font_size = ${size},
-        .text_style = ${style}}, paint);`
- :`cui_theme theme = cui_theme_dark();
-cui_begin_box(ui, id, (cui_box){.width = -1});
-cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
-    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
-              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
-    .style = ${style},
-    .font_size = ${size}, .line_height = ${size*1.25}});
-cui_label(ui, &theme, cui_string("WiiW: Build with CUI"));
-cui_end_box(ui);`;
- return family?`/* Use the family ID registered by your application's text provider. */\n${example}`:example;
-}
 function typographyUsage(){
  if(selected?.name!=='Theme')return;
  const weight='CUI_TEXT_WEIGHT_'+(textWeights[Number($('text-weight').value)]?.[1]??'NORMAL');
  const usage=themeTypographySnippet(Number(textFamilyControl.value),Number($('text-size').value),
                                     weight,$('text-italic').checked,textPaintControl.value);
  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
-}
-function mixedDirectionSnippet(gradient,size,style){
- return [
-  gradient?gradientPaintSnippet:'cui_text_paint paint = {.color = theme.text};',
-  '',
-  '/* Inside an active frame and a width-constrained column. */',
-  'bool ok = cui_text_paragraph(ui,',
-  '    cui_string(u8"\\u0645\\u0631\\u0627\\u062C\\u0639\\u0629 CUI release notes and workspace settings"',
-  '               u8"\\u2028(123) ??\\n\\u2067\\u0645\\u0631\\u0627\\u062C\\u0639\\u0629\\u2069 Release"',
-  '               u8"\\u2028(456) ??"),',
-  '    (cui_text_paragraph_options){.font_size = '+size+', .line_height = '+size*1.25+',',
-  '        .style = '+style+', .wrap = CUI_TEXT_WRAP_WORDS,',
-  '        .alignment = CUI_TEXT_ALIGN_LEFT, .paint = paint});',
- ].join('\n');
 }
 
 const decoder = new TextDecoder(), encoder = new TextEncoder();

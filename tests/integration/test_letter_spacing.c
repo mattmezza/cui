@@ -102,30 +102,31 @@ typedef struct {
 
 static void init_text_view(cui_text_view_state *view, text_view_buffers *buffers,
                            cui_text_view_format format) {
-    assert(cui_text_view_init(view,
-                              (cui_text_view_workspace){.source = buffers->source,
-                                                        .source_capacity = sizeof buffers->source,
-                                                        .rendered = buffers->rendered,
-                                                        .rendered_capacity = sizeof buffers->rendered,
-                                                        .mapping = buffers->mapping,
-                                                        .mapping_capacity = 64,
-                                                        .spans = buffers->spans,
-                                                        .span_capacity = 8,
-                                                        .blocks = buffers->blocks,
-                                                        .block_capacity = 8,
-                                                        .glyphs = buffers->glyphs,
-                                                        .glyph_capacity = 32},
-                              format));
+    assert(
+        cui_text_view_init(view,
+                           (cui_text_view_workspace){.source = buffers->source,
+                                                     .source_capacity = sizeof buffers->source,
+                                                     .rendered = buffers->rendered,
+                                                     .rendered_capacity = sizeof buffers->rendered,
+                                                     .mapping = buffers->mapping,
+                                                     .mapping_capacity = 64,
+                                                     .spans = buffers->spans,
+                                                     .span_capacity = 8,
+                                                     .blocks = buffers->blocks,
+                                                     .block_capacity = 8,
+                                                     .glyphs = buffers->glyphs,
+                                                     .glyph_capacity = 32},
+                           format));
 }
 static cui_draw_list draw_text_view(cui_context *ui, cui_text_view_state *view,
                                     const cui_theme *theme, float width, float spacing) {
     assert(cui_begin_frame(ui, width + 40, 120, 0));
     cui_begin_box(ui, 1, (cui_box){0});
     assert(cui_set_text_defaults_v2(
-        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
-                                           CUI_TEXT_DEFAULT_LETTER_SPACING,
-                                  .font_size = 32,
-                                  .style.letter_spacing = spacing}));
+        ui, (cui_text_defaults_v2){.fields =
+                                       CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LETTER_SPACING,
+                                   .font_size = 32,
+                                   .style.letter_spacing = spacing}));
     cui_text_view_options options = cui_text_view_default();
     options.width = width;
     options.height = 80;
@@ -207,8 +208,8 @@ static void rtl_text_view(cui_font *font) {
     cui_text_view_selection_member member[1];
     assert(cui_text_view_selection_init(&selection, member, 1));
     assert(cui_text_view_selection_register(
-        &selection, (cui_text_view_selection_member){
-                        .id = 2, .state = &view, .scope = 1, .enabled = true}));
+        &selection,
+        (cui_text_view_selection_member){.id = 2, .state = &view, .scope = 1, .enabled = true}));
     const cui_rect first = glyphs[0].bounds, last = glyphs[view.glyph_count - 1].bounds;
     const float right = view.viewport.x + first.x + first.w * .75f;
     const float left = view.viewport.x + last.x + last.w * .25f;
@@ -286,8 +287,8 @@ static void mixed_text_view(cui_font *font) {
     cui_text_view_selection_member member[1];
     assert(cui_text_view_selection_init(&selection, member, 1));
     assert(cui_text_view_selection_register(
-        &selection, (cui_text_view_selection_member){
-                        .id = 2, .state = &view, .scope = 1, .enabled = true}));
+        &selection,
+        (cui_text_view_selection_member){.id = 2, .state = &view, .scope = 1, .enabled = true}));
     assert(cui_text_view_selection_project(&selection, 1, view.viewport.x + left,
                                            view.viewport.y + top, view.viewport.x + end,
                                            view.viewport.y + top));
@@ -296,11 +297,15 @@ static void mixed_text_view(cui_font *font) {
     assert(copy.length == selected_end && !memcmp(copy.data, sample, copy.length));
     cui_text_view_selection_clear(&selection);
     const cui_event events[] = {
-        {.type = CUI_EVENT_POINTER_DOWN, .pointer_button = CUI_POINTER_PRIMARY,
-         .x = view.viewport.x + end, .y = view.viewport.y + top},
+        {.type = CUI_EVENT_POINTER_DOWN,
+         .pointer_button = CUI_POINTER_PRIMARY,
+         .x = view.viewport.x + end,
+         .y = view.viewport.y + top},
         {.type = CUI_EVENT_POINTER_MOVE, .x = view.viewport.x + left, .y = view.viewport.y + top},
-        {.type = CUI_EVENT_POINTER_UP, .pointer_button = CUI_POINTER_PRIMARY,
-         .x = view.viewport.x + left, .y = view.viewport.y + top},
+        {.type = CUI_EVENT_POINTER_UP,
+         .pointer_button = CUI_POINTER_PRIMARY,
+         .x = view.viewport.x + left,
+         .y = view.viewport.y + top},
     };
     for (size_t i = 0; i < sizeof events / sizeof events[0]; ++i)
         assert(cui_queue_event(ui, events[i]));

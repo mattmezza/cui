@@ -5760,10 +5760,14 @@ static size_t cui_text_view_combine_cells(cui_text_view_glyph *glyphs,
     return written;
 }
 
-typedef enum { CUI_TEXT_VIEW_UNKNOWN, CUI_TEXT_VIEW_LTR, CUI_TEXT_VIEW_RTL } cui_text_view_direction;
+typedef enum {
+    CUI_TEXT_VIEW_UNKNOWN,
+    CUI_TEXT_VIEW_LTR,
+    CUI_TEXT_VIEW_RTL
+} cui_text_view_direction;
 
 static cui_text_view_direction cui_text_view_cluster_direction(cui_text_geometry geometry,
-                                                                const cui_text_selection_rect *r) {
+                                                               const cui_text_selection_rect *r) {
     cui_text_caret carets[2];
     size_t count = 0;
     if (geometry.ops->carets(geometry.session, r->byte_start, carets, 2, &count) !=
@@ -5908,7 +5912,8 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
     float edge = 0;
     /* The rectangles are in visual order. Only project spans with a single
      * logical direction and preserve byte order in the caller's workspace. */
-    const bool reversed = maps && written > 1 && rects[0].byte_start > rects[written - 1].byte_start;
+    const bool reversed =
+        maps && written > 1 && rects[0].byte_start > rects[written - 1].byte_start;
     bool rtl = reversed, checked_direction = false;
     size_t byte = reversed ? run.length : 0;
     for (size_t i = 0; maps && i < written; ++i) {
@@ -5921,7 +5926,8 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
         if (i && rect->run_index != rects[i - 1].run_index)
             checked_direction = false;
         if (maps && !checked_direction && rect->bounds.w > 0) {
-            const cui_text_view_direction direction = cui_text_view_cluster_direction(geometry, rect);
+            const cui_text_view_direction direction =
+                cui_text_view_cluster_direction(geometry, rect);
             if (written == 1)
                 rtl = direction == CUI_TEXT_VIEW_RTL;
             maps = direction == (rtl ? CUI_TEXT_VIEW_RTL : CUI_TEXT_VIEW_LTR);
@@ -5933,16 +5939,17 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
     if (maps && !matching_width) {
         /* Joining can reduce the width of an RTL span after layout measured
          * its prefixes. Use the actual paint extent inside the reserved space. */
-        maps = rtl && fabsf(edge - cui_measure_text_ex(measure->ui, run, glyphs[0].font_size,
-                                                      face).width) < .05f;
+        maps = rtl &&
+               fabsf(edge -
+                     cui_measure_text_ex(measure->ui, run, glyphs[0].font_size, face).width) < .05f;
     }
     if (maps && (measure->combine_clusters || !rtl) && byte == (reversed ? 0 : run.length) &&
         fabsf(edge - geometry.width) < .05f)
         count = cui_text_view_combine_cells(glyphs, rects, written, rtl);
     else if (have_shaped_rects && measure->combine_clusters &&
              (matching_width ||
-              fabsf(geometry.width - cui_measure_text_ex(measure->ui, run, glyphs[0].font_size,
-                                                         face).width) < .05f))
+              fabsf(geometry.width -
+                    cui_measure_text_ex(measure->ui, run, glyphs[0].font_size, face).width) < .05f))
         count = cui_text_view_project_mixed(geometry, glyphs, count, rects, written, run.length);
     if (rects != local)
         free(rects);
@@ -6425,13 +6432,12 @@ static cui_rect cui_text_view_cell_bounds(const cui_text_view_glyph *first,
     return bounds;
 }
 static void cui_text_view_background_fragment(cui_context *ui, cui_id id, cui_rect run,
-                                               float origin, cui_rect fragment, cui_color color) {
+                                              float origin, cui_rect fragment, cui_color color) {
     run.x += fragment.x - origin;
     run.w = fragment.w;
     cui_text_view_quad(ui, id, run, color);
 }
-static void cui_text_view_range_background(cui_context *ui, cui_id id, cui_rect run,
-                                           float origin,
+static void cui_text_view_range_background(cui_context *ui, cui_id id, cui_rect run, float origin,
                                            const cui_text_view_glyph *first,
                                            const cui_text_view_glyph *last,
                                            cui_text_view_range range, cui_color color) {
@@ -6456,8 +6462,7 @@ static void cui_text_view_range_background(cui_context *ui, cui_id id, cui_rect 
             continue;
         if (fragment.w == 0) {
             fragment = cell;
-        } else if (cell.x > fragment.x + fragment.w + .05f ||
-                   cell.x + cell.w < fragment.x - .05f) {
+        } else if (cell.x > fragment.x + fragment.w + .05f || cell.x + cell.w < fragment.x - .05f) {
             cui_text_view_background_fragment(ui, id ^ (UINT64_C(0x9e3779b97f4a7c15) * index++),
                                               run, origin, fragment, color);
             fragment = cell;
@@ -6465,8 +6470,8 @@ static void cui_text_view_range_background(cui_context *ui, cui_id id, cui_rect 
             fragment = cui_text_view_include_cell(fragment, cell);
         }
     }
-    cui_text_view_background_fragment(ui, id ^ (UINT64_C(0x9e3779b97f4a7c15) * index),
-                                      run, origin, fragment, color);
+    cui_text_view_background_fragment(ui, id ^ (UINT64_C(0x9e3779b97f4a7c15) * index), run, origin,
+                                      fragment, color);
 }
 
 typedef struct {
@@ -6771,8 +6776,8 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x719ccbbb), r, style.code_background);
         for (size_t h = 0; h < s->highlight_count; ++h) {
             const cui_text_view_highlight highlight = s->workspace.highlights[h];
-            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h,
-                                           r, text_left, first, last, highlight.range,
+            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h, r,
+                                           text_left, first, last, highlight.range,
                                            highlight.background);
         }
         if (first->flags & CUI_TEXT_VIEW_MARK)

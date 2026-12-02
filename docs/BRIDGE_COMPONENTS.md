@@ -1515,8 +1515,8 @@ clear it. A width and order reset keeps the count and applies it to restored
 source order. Keep the pinned widths within the viewport when the scrolling
 columns need space beside them.
 
-The runnable inbox uses a narrow table and verifies that Subject stays fixed
-while Status scrolls. Build the `bridge_data_table_interactions_example`
+The runnable inbox [fits the table to its padded column](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
+and verifies that Subject stays fixed while Status scrolls. Build the `bridge_data_table_interactions_example`
 target and run `./build/bridge_data_table_interactions_example --pin`.
 Add `--native /absolute/path/to/font.ttf` to open the example.
 [Runnable C inbox](../bindings/bridge/examples/data_table_interactions.c)

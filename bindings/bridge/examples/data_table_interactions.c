@@ -501,7 +501,7 @@ static cui_bridge_status build_inbox(inbox *view) {
         status = cui_bridge_data_table_set_pinned_column_count_v1(app, view->table, 1);
         if (status != CUI_BRIDGE_OK)
             return status;
-        status = cui_bridge_set_visual_size(app, view->table, 316, 192);
+        status = cui_bridge_set_visual_size(app, view->table, -1, 192);
         if (status != CUI_BRIDGE_OK)
             return status;
     }
@@ -753,7 +753,7 @@ int main(int argc, char **argv) {
                                             font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
                                         .title_utf8 = "Message inbox",
                                         .font_path_utf8 = font,
-                                        .width = 520,
+                                        .width = pinned ? 348 : 520,
                                         .height = 340};
     cui_bridge_status result;
     inbox view = {.app = cui_bridge_create(&options, &result),

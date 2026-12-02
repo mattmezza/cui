@@ -437,6 +437,150 @@ static void padded_workspace(void) {
     cui_bridge_destroy(app);
 }
 
+static void responsive_inbox(void) {
+    cui_bridge_status status;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 720,
+                                        .height = 460};
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Inbox");
+    const cui_bridge_node nav = add(app, root, CUI_BRIDGE_COLUMN, "Navigation");
+    const cui_bridge_node link = add(app, nav, CUI_BRIDGE_BUTTON, "Archive");
+    assert(cui_bridge_set_text(app, link, "Archive") == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, root, CUI_BRIDGE_COLUMN, "Messages");
+    const cui_bridge_responsive_pane_v1 panes[] = {{.pane = nav, .minimum = 156},
+                                                   {.pane = page, .minimum = 300, .grow = 1}};
+    const cui_bridge_container_layout_v1 inset = {.struct_size = sizeof inset,
+                                                  .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                  .padding_left = 12,
+                                                  .padding_right = 8};
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_responsive_panes_v1(app, root, panes, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_container_layout_v1(app, page, &inset) == CUI_BRIDGE_OK);
+    const cui_bridge_node table = add(app, page, CUI_BRIDGE_DATA_TABLE, "Inbox table");
+    const char *const headers[] = {"Message", "Workspace", "Status"};
+    enum { row_count = 20, column_count = 3 };
+    const char *cells[row_count * column_count];
+    uint32_t keys[row_count];
+    for (uint32_t i = 0; i < row_count; ++i) {
+        keys[i] = 101 + i;
+        cells[i * column_count] = "Weekly update";
+        cells[i * column_count + 1] = "Design";
+        cells[i * column_count + 2] = "Ready";
+    }
+    const cui_bridge_data_table_column_layout_v1 columns[] = {
+        {.width = 104,
+         .minimum = 80,
+         .maximum = 240,
+         .flags = CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1},
+        {.width = 190},
+        {.width = 232},
+    };
+    assert(cui_bridge_data_table_set_keyed(app, table, headers, column_count, cells, keys,
+                                           row_count) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_columns_v1(app, table, columns, column_count,
+                                                      sizeof columns[0]) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_row_headers_v1(app, table, 1, 40) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, -1, 144) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, -1, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
+
+    step_width(app, 720);
+    const cui_bridge_node_record *node = &app->nodes[table.slot];
+    cui_bridge_rect frame = bounds(app, table), cell;
+    assert(frame.width == 500 && frame.x == bounds(app, page).x + 12);
+    assert(cui_bridge_data_table_row_header_bounds_v1(app, table, keys[1], &cell) == CUI_BRIDGE_OK);
+    const float x = cell.x + 12, y = cell.y + 16;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 720);
+    cui_bridge_notification_v1 notice;
+    char text[128];
+    uint32_t needed;
+    assert(cui_bridge_poll_notification_v1(app, sizeof notice, &notice, text, sizeof text,
+                                           &needed) == CUI_BRIDGE_OK);
+    assert(notice.legacy.node.slot == table.slot &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE &&
+           notice.payload.table.reason == CUI_BRIDGE_TABLE_SELECTION &&
+           notice.payload.table.row == keys[1]);
+    uint32_t selected, column, sort, direction;
+    assert(cui_bridge_data_table_get_state(app, table, &selected, &column, &sort, &direction) ==
+               CUI_BRIDGE_OK &&
+           selected == keys[1]);
+    assert(cui_bridge_queue_scroll(app, x + cell.width + columns[0].width, y, -1, -1) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 720);
+    const float vertical = node->data_table->state.scroll_y;
+    const float horizontal = node->data_table->state.scroll_x;
+    assert(vertical > 0 && horizontal > 0);
+    const cui_id focus = cui_focused(app->ui);
+    assert(focus != 0);
+    empty(app);
+
+    step_width(app, 390);
+    frame = bounds(app, table);
+    assert(bounds(app, page).y > bounds(app, nav).y && frame.width == 338);
+    cui_bridge_rect pinned;
+    assert(cui_bridge_data_table_header_bounds(app, table, 0, &pinned) == CUI_BRIDGE_OK);
+    assert(pinned.x == frame.x + 40 && pinned.width == columns[0].width);
+    assert(node->data_table->viewport_width == frame.width);
+    assert(node->data_table->state.scroll_y == vertical &&
+           node->data_table->state.scroll_x == horizontal && cui_focused(app->ui) == focus);
+    empty(app);
+
+    /* Refresh rows at the resolved size, keep the anchor and the selected key. */
+    const cui_table_row_anchor before = cui_table_capture_row_anchor(
+        node->data_table->model, vertical, bridge_data_table_options(node));
+    const uint32_t first = keys[0];
+    memmove(keys, keys + 1, (row_count - 1) * sizeof keys[0]);
+    keys[row_count - 1] = first;
+    assert(cui_bridge_data_table_set_keyed(app, table, headers, column_count, cells, keys,
+                                           row_count) == CUI_BRIDGE_OK);
+    assert(node->data_table->viewport_width == frame.width);
+    step_width(app, 390);
+    const cui_table_row_anchor after = cui_table_capture_row_anchor(
+        node->data_table->model, node->data_table->state.scroll_y, bridge_data_table_options(node));
+    assert(before.key && before.key == after.key && before.within == after.within);
+    assert(cui_bridge_data_table_get_state(app, table, &selected, &column, &sort, &direction) ==
+               CUI_BRIDGE_OK &&
+           selected == 102);
+    empty(app);
+
+    /* An active resize gesture ends when padding consumes the pane. */
+    const float grip_x = pinned.x + pinned.width - 6, grip_y = pinned.y + pinned.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, grip_x, grip_y) == CUI_BRIDGE_OK);
+    step_width(app, 390);
+    assert(node->data_table->state.resizing == 1);
+    step_width(app, 52);
+    assert(node->data_table->state.resizing == 0);
+    assert(cui_bridge_node_bounds(app, table, &frame) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, grip_x + 20, grip_y) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, grip_x + 20, grip_y) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 720);
+    assert(bounds(app, table).width == 500);
+    assert(cui_bridge_data_table_header_bounds(app, table, 0, &pinned) == CUI_BRIDGE_OK);
+    assert(pinned.width == columns[0].width);
+    assert(cui_bridge_data_table_get_state(app, table, &selected, &column, &sort, &direction) ==
+               CUI_BRIDGE_OK &&
+           selected == 102);
+    empty(app);
+
+    assert(cui_bridge_set_responsive_panes_v1(app, root, NULL, 0) == CUI_BRIDGE_OK);
+    step_width(app, 720);
+    assert(bounds(app, table).width == 480);
+    assert(cui_bridge_set_visual_size(app, table, 370, 144) == CUI_BRIDGE_OK);
+    assert(cui_get_redraw_schedule(app->ui).immediate);
+    step_width(app, 720);
+    assert(bounds(app, table).width == 370);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     workspace(true);
     workspace(false);
@@ -444,5 +588,6 @@ int main(void) {
     reading_workspace();
     fixed_group_and_growing_height();
     padded_workspace();
+    responsive_inbox();
     return 0;
 }

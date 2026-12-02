@@ -342,6 +342,10 @@ Static Tables can fit a definite-width retained Column on the first resize
 frame, including a padded pane when the navigation stacks. Headless tests
 cover shared tracks, spanning cell identity, overflow policy, and collapse.
 [Responsive Table](docs/TABLE.md#fit-a-retained-table-to-a-responsive-pane)
+Retained DataTable can also follow the pane width. Headless resize checks
+cover pinned columns, scroll and keyed selection through stacking, row
+anchor restoration on refresh, and grip retirement when the pane collapses.
+[Responsive DataTable](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

@@ -555,6 +555,29 @@ private-X11 inbox check shows how a custom cell can use `cui_hovered` with a
 stable row ID, while composition stays within the virtual viewport. See the
 [reproducible workload and timings](PERFORMANCE.md#native-datatable-inbox).
 
+### Fit a retained DataTable to a responsive pane
+
+Set the viewport width to `-1` and choose the viewport height in logical
+pixels. A definite-width retained Column supplies the available width after
+padding. The DataTable uses it in the same frame, including when navigation
+stacks above the table. Column widths stay fixed to their current values.
+Excess columns scroll horizontally and any pinned prefix stays at the start
+of the viewport.
+
+```c
+cui_bridge_status status = cui_bridge_set_visual_size(app, table, -1, 192);
+```
+
+Keyed selection stays applied. Existing offsets are clamped to the new
+scroll limits. A keyed refresh reuses the most recently laid-out viewport
+when it restores the visible row. A definite zero width omits the table for
+that frame and ends any active drag. A parent that has yet to resolve its
+width uses the 480-pixel default.
+
+The [C inbox](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c)
+uses this width with `--pin`. Open the native example and resize the window
+to see which columns fit alongside the pinned Subject.
+
 ### Show a bounded window of remote rows
 
 Use `cui_table_bind_window_v1` when you know the size of an ordered result

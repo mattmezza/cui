@@ -1272,6 +1272,13 @@ native traffic lights, and borderless windows use client controls. Read
 `docs/CHROME.md` for available actions.
 DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
+
+For a responsive retained C DataTable, pass width `-1` with
+`cui_bridge_set_visual_size`. A definite
+Column supplies its inner width. Authored column widths and pins stay applied,
+and a keyed refresh restores the visible row using the last viewport. See
+`docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane`.
+
 After binding an immediate C DataTable, copy physical column insets with
 `cui_table_set_column_padding`. A zero record is flush and NULL restores the
 default. Overrides follow keys through moves and rebinds. See

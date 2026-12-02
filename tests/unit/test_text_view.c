@@ -3551,6 +3551,118 @@ static cui_size scoped_view_measure(void *unused, cui_str value, float size, cui
     return (cui_size){value.length * advance, size};
 }
 
+static void test_pointer_selection_during_reflow(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&f.state, text("one two three four five six seven")) ==
+           CUI_TEXT_VIEW_OK);
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_text_view_options options = cui_text_view_default();
+    cui_event press = {
+        .type = CUI_EVENT_POINTER_DOWN, .pointer_button = CUI_POINTER_PRIMARY, .click_count = 2};
+    for (int narrow = 0; narrow < 2; ++narrow) {
+        const float width = narrow ? 100 : 300;
+        const cui_text_defaults_v2 typography = {.fields = CUI_TEXT_DEFAULT_FAMILY |
+                                                           CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                           CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                                 .style = {.family = narrow ? 7 : 0},
+                                                 .font_size = narrow ? 24 : 16,
+                                                 .line_height = narrow ? 32 : 20};
+        assert(cui_begin_frame(ui, 400, 300, .016f));
+        cui_begin_box(ui, 75, (cui_box){.width = width, .fixed_width = true});
+        assert(cui_set_text_defaults_v2(ui, typography));
+        assert(cui_text_view(ui, 77, &theme, &f.state, options));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && f.state.width == width);
+        const cui_rect glyph = f.glyphs[9].bounds;
+        assert(f.glyphs[9].text.begin == 9);
+        if (!narrow) {
+            assert(glyph.y == 0);
+            press.x = f.state.viewport.x + glyph.x + glyph.w * .25f;
+            press.y = f.state.viewport.y + glyph.y + glyph.h * .5f;
+            assert(cui_queue_event(ui, press));
+            cui_event release = press;
+            release.type = CUI_EVENT_POINTER_UP;
+            assert(cui_queue_event(ui, release));
+            continue;
+        }
+        const cui_str selected = cui_text_view_selected_text(&f.state);
+        assert(glyph.y >= 32 && selected.length == 5 && !memcmp(selected.data, "three", 5));
+        assert(cui_focused(ui) == 77 && cui_event_consumed(ui, 1));
+        bool highlight = false;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type == CUI_DRAW_RECT && cmd->color.a == theme.selection.a &&
+                cmd->color.r == theme.selection.r && cmd->color.g == theme.selection.g &&
+                cmd->color.b == theme.selection.b && cmd->bounds.y >= f.state.viewport.y + glyph.y)
+                highlight = true;
+        }
+        assert(highlight);
+    }
+    press.x = f.state.viewport.x + 1;
+    press.y = f.state.viewport.y + 5;
+    assert(cui_queue_event(ui, press));
+    press.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, press));
+    assert(cui_text_view_set_text(&f.state, text("replaced document")) == CUI_TEXT_VIEW_OK);
+    frame(ui, &f, options);
+    assert(cui_text_view_selected_text(&f.state).length == 0 && !f.state.selecting);
+    cui_destroy(ui);
+}
+
+static void test_pointer_selection_during_table_mode_change(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(
+        cui_text_view_set_text(
+            &f.state, text("| first second third target | remarks |\n| --- | --- |\n| a | b |")) ==
+        CUI_TEXT_VIEW_OK);
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
+    assert(ui);
+    cui_text_view_options options = cui_text_view_default();
+    options.width = 100;
+    options.table_mode = CUI_TEXT_VIEW_TABLE_NOWRAP;
+    frame(ui, &f, options);
+    assert(cui_queue_event(
+        ui, (cui_event){
+                .type = CUI_EVENT_SCROLL, .x = 20, .y = 10, .dx = -110, .scroll_precise = true}));
+    frame(ui, &f, options);
+    const float scroll = f.blocks[0].table_scroll.x;
+    assert(scroll > 100);
+    const cui_text_view_glyph *target = NULL;
+    for (size_t i = 0; i < f.state.glyph_count; ++i) {
+        const cui_text_view_glyph *glyph = &f.glyphs[i];
+        if (glyph->text.begin == sizeof("first second third t") - 1) {
+            target = glyph;
+            break;
+        }
+    }
+    assert(target);
+    const cui_rect r = target->bounds;
+    const float x = r.x - scroll + r.w * .25f;
+    assert(x > 1 && x < options.width - 1);
+    cui_event press = {.type = CUI_EVENT_POINTER_DOWN,
+                       .pointer_button = CUI_POINTER_PRIMARY,
+                       .click_count = 2,
+                       .x = f.state.viewport.x + x,
+                       .y = f.state.viewport.y + r.y + r.h * .5f};
+    assert(cui_queue_event(ui, press));
+    press.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, press));
+    options.table_mode = CUI_TEXT_VIEW_TABLE_WRAP;
+    frame(ui, &f, options);
+    const cui_str selected = cui_text_view_selected_text(&f.state);
+    assert(selected.length == 6 && !memcmp(selected.data, "target", 6));
+    assert(f.blocks[0].bounds.y == f.blocks[0].table_frame.y);
+    assert(cui_focused(ui) == 77 && cui_event_consumed(ui, 1));
+    cui_destroy(ui);
+}
+
 static void test_scoped_typography_and_definite_width(void) {
     static fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -3691,6 +3803,8 @@ int main(void) {
     test_styled_stream_motion();
     test_styled_selection();
     test_scoped_typography_and_definite_width();
+    test_pointer_selection_during_reflow();
+    test_pointer_selection_during_table_mode_change();
     test_styled_multi_click();
     test_document_plain_clipboard();
     test_shared_disjoint_cells_paint();

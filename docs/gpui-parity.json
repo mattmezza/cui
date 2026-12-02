@@ -13806,6 +13806,15 @@
           "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow for two reading panes or a document next to a fitting label group, including live edits to sibling text and typography, and selection preservation through collapse and restore. Document letter spacing and unresolved intrinsic widths remain open."
         },
         {
+          "name": "pointer selection against the displayed layout during reflow",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Headless C selects the word at the previously displayed pointer position after a simultaneous font and width change, or when changing a scrolled table to wrapped mode. Selection paints at the new text positions. Keeping an active drag origin attached through successive resize frames remains open."
+        },
+        {
           "name": "complete source parser, plugins, shared selection and typography parity",
           "status": "not_started",
           "evidence": []

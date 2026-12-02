@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_text_view.h"
+#include "../base/cui_text_view_layout_internal.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
@@ -312,12 +313,32 @@ static void cui_text_view_project_pointer(cui_id id, cui_text_view_state *s,
     cui_text_view_selection manager = {.members = &member, .count = 1, .capacity = 1};
     (void)cui_text_view_selection_project(&manager, id, s->selection_x, s->selection_y, x, y);
 }
+static cui_text_view_table_mode cui_text_view_previous_table_mode(const cui_text_view_state *s) {
+    for (size_t i = 0; i < s->block_count; ++i) {
+        const cui_text_view_block *first = &s->workspace.blocks[i];
+        if (first->kind == CUI_TEXT_VIEW_TABLE_CELL) {
+            /* A horizontally scrollable table lays its first row inside a one-pixel frame. */
+            if (first->bounds.y > first->table_frame.y)
+                return CUI_TEXT_VIEW_TABLE_ADAPTIVE;
+            break;
+        }
+    }
+    return CUI_TEXT_VIEW_TABLE_WRAP;
+}
 static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state *s,
-                                 cui_text_view_options o) {
+                                 cui_text_view_options o, bool previous_layout) {
     if (!o.selectable || o.disabled) {
         s->selecting = false;
         return;
     }
+    if (!previous_layout) {
+        s->selecting = false;
+        s->dragged = false;
+        s->multi_click_release = false;
+    }
+    const cui_text_view_table_mode mode = previous_layout && !o.shared_selection
+                                              ? cui_text_view_previous_table_mode(s)
+                                              : CUI_TEXT_VIEW_TABLE_WRAP;
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count; ++i) {
@@ -341,19 +362,19 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
         }
         bool pointer = e->type == CUI_EVENT_POINTER_DOWN || e->type == CUI_EVENT_POINTER_MOVE ||
                        e->type == CUI_EVENT_POINTER_UP;
-        bool owned = pointer && cui_event_within_scope(ui, i, id) &&
+        bool owned = previous_layout && pointer && cui_event_within_scope(ui, i, id) &&
                      cui_text_view_selection_target(s, id, cui_event_target(ui, i));
         if (!o.shared_selection && pointer &&
             ((e->type == CUI_EVENT_POINTER_DOWN && owned) ||
              (s->selecting && cui_pointer_scope_allowed(ui, id)))) {
             size_t at = cui_text_view_pointer_hit(s, e->x - s->viewport.x,
-                                                  e->y - s->viewport.y + s->scroll.y, o.table_mode);
+                                                  e->y - s->viewport.y + s->scroll.y, mode);
             if (at == SIZE_MAX)
                 continue;
             if (e->type == CUI_EVENT_POINTER_DOWN && e->pointer_button == CUI_POINTER_PRIMARY) {
                 if (e->click_count >= 2) {
                     (void)cui_text_view_select(s, at, at);
-                    if (cui_text_view_multi_click(s, o.table_mode, e))
+                    if (cui_text_view_multi_click(s, mode, e))
                         cui_focus(ui, id);
                     cui_invalidate(ui);
                     continue;
@@ -376,7 +397,7 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                         }
                     }
                 (void)cui_text_view_select(s, e->modifiers & CUI_MOD_SHIFT ? s->anchor : at, at);
-                cui_text_view_project_pointer(id, s, o.table_mode, e->x, e->y);
+                cui_text_view_project_pointer(id, s, mode, e->x, e->y);
             } else if (s->selecting && (e->type != CUI_EVENT_POINTER_UP ||
                                         e->pointer_button == CUI_POINTER_PRIMARY)) {
                 if (fabsf(e->x - s->press_x) > 2 || fabsf(e->y - s->press_y) > 2)
@@ -384,7 +405,7 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                 s->pointer_x = e->x;
                 s->pointer_y = e->y;
                 if (s->dragged) {
-                    cui_text_view_project_pointer(id, s, o.table_mode, e->x, e->y);
+                    cui_text_view_project_pointer(id, s, mode, e->x, e->y);
                     cui_focus(ui, id);
                     (void)cui_cancel_event_activation(ui, i);
                     (void)cui_consume_event(ui, i);
@@ -1046,22 +1067,23 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
             bitmap.width && bitmap.height && bitmap.stride / 4 >= bitmap.width;
         span->image = bitmap;
     }
-    if (cui_text_view_layout(
-            s,
-            (cui_text_view_layout_options){
-                .width = content_width,
-                .font_size = style.font_size,
-                .line_height = style.line_height,
-                .paragraph_gap = style.paragraph_gap,
-                .max_lines = o.max_lines,
-                .scrollable = o.scrollable,
-                .table_mode = o.table_mode,
-                .font_metrics = cui_text_view_core_font_metrics,
-                .font_metrics_user = &measurement,
-                .code_actions_height = o.code_actions ? o.code_actions_height : 0,
-                .table_actions_height = o.table_actions ? o.table_actions_height : 0},
-            cui_text_view_core_measure, &measurement) != CUI_TEXT_VIEW_OK)
+    const cui_text_view_layout_options layout = {
+        .width = content_width,
+        .font_size = style.font_size,
+        .line_height = style.line_height,
+        .paragraph_gap = style.paragraph_gap,
+        .max_lines = o.max_lines,
+        .scrollable = o.scrollable,
+        .table_mode = o.table_mode,
+        .font_metrics = cui_text_view_core_font_metrics,
+        .font_metrics_user = &measurement,
+        .code_actions_height = o.code_actions ? o.code_actions_height : 0,
+        .table_actions_height = o.table_actions ? o.table_actions_height : 0};
+    if (cui_text_view_validate_layout(s, layout, cui_text_view_core_measure) != CUI_TEXT_VIEW_OK)
         return false;
+    /* Core routes queued pointer events against the last displayed bounds. */
+    const bool previous_layout =
+        o.selectable && !o.disabled && s->glyph_count && cui_core_previous_pointer_region(ui, id);
     if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return false;
     (void)cui_interact(ui, id, CUI_ROLE_GROUP, cui_text_view_rendered_text(s), o.disabled, false,
@@ -1073,7 +1095,13 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
                                .readonly = true,
                                .cursor = o.selectable ? CUI_CURSOR_TEXT : CUI_CURSOR_DEFAULT});
     cui_set_tab_stop(ui, id, false);
-    cui_text_view_reduce(ui, id, s, o);
+    cui_text_view_reduce(ui, id, s, o, previous_layout);
+    if (cui_text_view_layout_validated(s, layout, cui_text_view_core_measure, &measurement) !=
+        CUI_TEXT_VIEW_OK) {
+        s->glyph_count = 0;
+        cui_end_focus_scope(ui);
+        return false;
+    }
     if (!o.scrollable) {
         viewport = s->height;
         s->scroll.y = 0;

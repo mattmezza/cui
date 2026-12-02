@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_text_view.h"
+#include "cui_text_view_layout_internal.h"
 #include <math.h>
 #include <string.h>
 static bool cui_text_view_boundary(cui_str t, size_t p) {
@@ -2302,8 +2302,9 @@ static bool cui_text_view_table_widths(cui_text_view_state *s, size_t first, siz
     }
     return true;
 }
-cui_text_view_error cui_text_view_layout(cui_text_view_state *s, cui_text_view_layout_options o,
-                                         cui_text_view_measure_fn measure, void *user) {
+cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *s,
+                                                  cui_text_view_layout_options o,
+                                                  cui_text_view_measure_fn measure) {
     if (!s || !measure || !isfinite(o.width) || o.width <= 0 || o.width > 10000000 ||
         !isfinite(o.font_size) || o.font_size <= 0 || o.font_size > 10000000 ||
         !isfinite(o.line_height) || o.line_height <= 0 || o.line_height > 10000000 ||
@@ -2318,7 +2319,7 @@ cui_text_view_error cui_text_view_layout(cui_text_view_state *s, cui_text_view_l
     if (s->text_length > s->workspace.glyph_capacity)
         return CUI_TEXT_VIEW_CAPACITY;
     for (size_t i = 0; i < s->span_count; ++i) {
-        cui_text_view_span *span = &s->workspace.spans[i];
+        const cui_text_view_span *span = &s->workspace.spans[i];
         if (!(span->flags & CUI_TEXT_VIEW_INLINE_IMAGE))
             continue;
         cui_text_view_image_length lengths[] = {span->image_width, span->image_height};
@@ -2327,6 +2328,16 @@ cui_text_view_error cui_text_view_layout(cui_text_view_state *s, cui_text_view_l
                                          lengths[j].value > 10000000))
                 return CUI_TEXT_VIEW_INVALID;
     }
+    return CUI_TEXT_VIEW_OK;
+}
+cui_text_view_error cui_text_view_layout(cui_text_view_state *s, cui_text_view_layout_options o,
+                                         cui_text_view_measure_fn measure, void *user) {
+    const cui_text_view_error error = cui_text_view_validate_layout(s, o, measure);
+    return error == CUI_TEXT_VIEW_OK ? cui_text_view_layout_validated(s, o, measure, user) : error;
+}
+cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *s,
+                                                   cui_text_view_layout_options o,
+                                                   cui_text_view_measure_fn measure, void *user) {
     s->glyph_count = 0;
     float y = 0;
     size_t table_first = 0;

@@ -97,7 +97,12 @@ UTF-8 boundaries. `cui_text_view_select` reports whether selection changed.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard
-interface. It is read-only. Links remain independently focusable; primary and
+interface. When width, typography or table wrapping changes in the same frame
+as a pointer selection, Styled and retained C resolve the gesture against the
+displayed text. They draw the resulting selection at the new positions. A
+source replacement clears the saved glyph geometry, so pointer input from the
+old layout cannot select bytes in the replacement.
+It is read-only. Links remain independently focusable; primary and
 secondary activation forward the original event to `on_link`. A selection drag
 suppresses link activation. An installed callback consumes activation; otherwise
 an explicit host `open_url` callback handles primary activation. URLs are decoded temporary slices valid during the callback and must be copied

@@ -211,6 +211,8 @@ typedef struct {
     cui_design_size design_size; /* Trigger, query and popup rows share this scale. */
     const cui_scrollbar_style *scrollbar_style;
 } cui_choice_popup_options;
+/* Styled Select and Menu trigger captions inherit box typography. An explicit
+ * design size sets type size. Automatic trigger heights can grow for the line. */
 /* Initializes a modal popup. Styled Select, multi-select and flat Menu also
  * accept overlay.modal=false and route Escape from the focused trigger to an
  * open popup. The trigger and popup need distinct IDs. */

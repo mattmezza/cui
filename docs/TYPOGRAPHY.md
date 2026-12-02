@@ -254,6 +254,11 @@ height. Named control sizes set label size, while state colors come from
 the control. A styled Toggle can grow to fit a wrapped label.
 [Choice scope example](CONTROLS.md#share-typography-across-choice-controls)
 
+Built-in List, Select, Combobox and flat Menu rows use the box's typography.
+Select and Menu triggers and multi-selection chips share the face and line
+height. An open popup recomputes how many rows fit from the current viewport.
+[Picker typography](CHOICE.md#share-typography-with-built-in-option-labels)
+
 TextView inherits the font face and lets its theme-based style inherit size,
 line height and ordinary foreground. Markdown and HTML still apply markup
 styles, and code uses the default monospace face. TextView retains natural

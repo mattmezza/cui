@@ -318,8 +318,11 @@ Scoped labels use one clipped line, with the full label exposed to accessibility
 The theme supplies the row's foreground for its current state.
 
 The available viewport and measured row height determine the number of submitted
-popup rows each frame. Pass the current viewport during resize. The trigger or
-editable query, chips, hierarchical Menu rows and callback-rendered option bodies
+popup rows each frame. Pass the current viewport during resize. Select and Menu
+triggers inherit the same face and line height. Natural trigger heights can grow,
+and a fixed retained Select stays within its allocated box and ellipsizes long
+captions. Multi-selection chips follow the scope with their own padding.
+Combobox uses the Input typography rules for its query. Hierarchical Menu rows
 have their own presentation. A row callback can explicitly apply the scope to
 its content and choose its row height via the options.
 

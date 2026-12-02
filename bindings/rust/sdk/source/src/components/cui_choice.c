@@ -277,6 +277,8 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
         box.row = true;
         box.align_y = CUI_ALIGN_CENTER;
     }
+    if (label_type && !metrics)
+        box.clip = true;
     cui_color tab_foreground = theme->text;
     if (metrics) {
         box.align_y = CUI_ALIGN_CENTER;
@@ -412,10 +414,29 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
     }
     cui_end_box(ui);
 }
+static cui_control_label_type cui_choice_trigger_type(cui_context *ui, const cui_theme *theme,
+                                                      cui_design_size design_size) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    cui_control_label_type type = cui_control_label_typography(ui, defaults, theme->font_size, 0,
+                                                               design_size == CUI_DESIGN_INHERIT);
+    type.line_height = cui_control_label_line_extent(ui, type);
+    return type;
+}
 static void cui_choice_draw(cui_context *ui, const cui_choice_item *item, const cui_theme *theme,
-                            bool selected, bool disabled, cui_tab_variant variant) {
+                            bool selected, bool disabled, cui_tab_variant variant,
+                            cui_design_size design_size) {
+    const cui_control_label_type type = cui_choice_trigger_type(ui, theme, design_size);
+    cui_theme sized;
+    if (type.size > 0) {
+        sized = *theme;
+        const float padding = variant == CUI_TAB_DEFAULT ? 0 : theme->padding * 2;
+        sized.control_height = fmaxf(sized.control_height, type.line_height + padding);
+        theme = &sized;
+    }
     cui_choice_draw_ex(ui, item, theme, selected, disabled, variant, NULL, 0, NULL, 0, NULL, NULL,
-                       NULL, CUI_TAB_SHADOW_LEGACY, 0, NULL);
+                       NULL, CUI_TAB_SHADOW_LEGACY, 0, type.size > 0 ? &type : NULL);
 }
 static float cui_tab_extent(cui_context *ui, const cui_theme *theme, const cui_choice_item *item,
                             size_t index, cui_tabs_options options, const cui_tab_metrics *metrics,
@@ -1379,12 +1400,18 @@ cui_list_event_result cui_list_events(cui_context *ui, cui_id container, const c
 }
 
 static void cui_choice_sized_trigger(cui_context *ui, cui_id id, const cui_theme *theme,
-                                     cui_str label, bool disabled, cui_size size) {
+                                     cui_str label, bool disabled, cui_size size,
+                                     cui_design_size design_size) {
     bool focused = !disabled && cui_focused(ui) == id;
     cui_color foreground = disabled ? theme->muted : theme->text;
     float padding = fminf(theme->padding, size.width / 8);
     float caret = fminf(theme->font_size * .85f, fminf(size.height * .65f, size.width / 4));
     float text_width = size.width - 3 * padding - caret;
+    cui_control_label_type type = cui_choice_trigger_type(ui, theme, design_size);
+    if (type.size > 0)
+        type.line_height = fminf(type.line_height, size.height);
+    else
+        type.size = theme->font_size;
     cui_begin_box(ui, id,
                   (cui_box){.width = size.width,
                             .height = size.height,
@@ -1400,11 +1427,10 @@ static void cui_choice_sized_trigger(cui_context *ui, cui_id id, const cui_theme
                             .border_width = focused ? 2 : 1,
                             .radius = theme->radius});
     cui_begin_box(ui, 0, (cui_box){.width = text_width, .clip = true});
-    if (cui_measure_text(ui, label, theme->font_size).width > text_width)
-        cui_choice_ellipsized_text(ui, label, (cui_control_label_type){.size = theme->font_size},
-                                   foreground, text_width);
+    if (cui_measure_text_ex(ui, label, type.size, type.style).width > text_width)
+        cui_choice_ellipsized_text(ui, label, type, foreground, text_width);
     else
-        cui_text(ui, label, theme->font_size, foreground);
+        cui_choice_label_text(ui, label, type, foreground);
     cui_end_box(ui);
     if (caret >= 1)
         (void)cui_icon_named(ui, id ^ UINT64_C(0x4aef702b79ab3171), theme,
@@ -1457,11 +1483,11 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
     cui_set_semantic_details(ui, trigger, details);
     if (fitted)
         cui_choice_sized_trigger(ui, trigger, &trigger_theme, display, options.disabled,
-                                 trigger_size);
+                                 trigger_size, options.design_size);
     else {
         cui_choice_item trigger_item = {trigger, display, options.disabled};
-        cui_choice_draw(ui, &trigger_item, &trigger_theme, false, options.disabled,
-                        CUI_TAB_DEFAULT);
+        cui_choice_draw(ui, &trigger_item, &trigger_theme, false, options.disabled, CUI_TAB_DEFAULT,
+                        options.design_size);
     }
     if (!state->overlay.open)
         return false;
@@ -1828,7 +1854,7 @@ static bool cui_choice_chips(cui_context *ui, cui_id input, const cui_theme *the
                                                      disabled || items[i].disabled);
             cui_choice_item chip_item = {chip, items[i].label, items[i].disabled};
             cui_choice_draw(ui, &chip_item, theme, true, disabled || items[i].disabled,
-                            CUI_TAB_PILL);
+                            CUI_TAB_PILL, CUI_DESIGN_INHERIT);
             if (removed) {
                 changed = true;
                 cui_focus(ui, input);
@@ -1862,7 +1888,8 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
     cui_choice_item trigger_item = {trigger, placeholder, options.disabled};
     if (selected_count)
         trigger_item.label = cui_string("Selected options");
-    cui_choice_draw(ui, &trigger_item, &trigger_theme, false, options.disabled, CUI_TAB_DEFAULT);
+    cui_choice_draw(ui, &trigger_item, &trigger_theme, false, options.disabled, CUI_TAB_DEFAULT,
+                    options.design_size);
     bool changed = false;
     if (selected_count)
         changed |= cui_choice_chips(ui, trigger, theme, items, count, selected, options.disabled);
@@ -2411,7 +2438,7 @@ static bool cui_choice_render_menu_tree(cui_context *ui, cui_id trigger, const c
                                options.popup.disabled, options.popup.dt, options.keep_open_checks);
     cui_choice_item trigger_item = {trigger, name, options.popup.disabled};
     cui_choice_draw(ui, &trigger_item, &trigger_theme, false, options.popup.disabled,
-                    CUI_TAB_DEFAULT);
+                    CUI_TAB_DEFAULT, options.popup.design_size);
     cui_choice_menu_retain_metrics(state, cui_choice_menu_metrics(theme, options));
     if (state->overlay.open)
         cui_choice_menu_level(ui, theme, items, count, state, 0, cui_bounds(ui, trigger), options,

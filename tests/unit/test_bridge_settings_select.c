@@ -1462,6 +1462,68 @@ static void virtual_settings(void) {
     cui_bridge_destroy(app);
 }
 
+static void fitted_select_typography(void) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .backend = CUI_BRIDGE_BACKEND_NONE,
+                                       .width = 560,
+                                       .height = 360,
+                                       .max_nodes = 16,
+                                       .max_events = 8};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "Navigation");
+    assert(cui_bridge_set_visual_size(app, sidebar, 380, 220) == CUI_BRIDGE_OK);
+    cui_bridge_node header;
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1, "Header",
+                                             &header) == CUI_BRIDGE_OK);
+    cui_bridge_node field = add(app, header, CUI_BRIDGE_SELECT, "Delivery");
+    assert(cui_bridge_set_text(app, field, "Delivery") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, field, "Choose a service") == CUI_BRIDGE_OK);
+    cui_bridge_node choice = add(app, field, CUI_BRIDGE_ITEM, "Standard");
+    assert(cui_bridge_set_text(app, choice, "Standard") == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = 7,
+        .font_size = 24,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .line_height = 42};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+
+    for (unsigned narrow = 0; narrow <= 1; ++narrow) {
+        float width = narrow ? 92 : 320;
+        assert(cui_bridge_set_visual_size(app, field, width, 30) == CUI_BRIDGE_OK);
+        step(app);
+        cui_bridge_rect r = bounds(app, field);
+        assert(r.width == width && r.height == 30);
+        const char *label = narrow ? "\xe2\x80\xa6" : "Choose a service";
+        bool found = false;
+        for (size_t i = 0; i < submitted.count; ++i) {
+            const cui_draw_command *command = &submitted.commands[i];
+            if (command->type != CUI_DRAW_TEXT || command->text.length != strlen(label) ||
+                memcmp(command->text.data, label, command->text.length) != 0)
+                continue;
+            assert(command->font_size == 24 && command->bounds.h == 30);
+            assert(command->text_style.family == 7 &&
+                   command->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+            assert(command->bounds.x + command->bounds.w < r.x + r.width);
+            found = true;
+        }
+        assert(found);
+    }
+    click(app, bounds(app, field));
+    step(app);
+    click(app, bounds(app, choice));
+    event(app, field, choice, true);
+    expect_current(app, field, choice);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     run();
     grow_settings(false);
@@ -1476,4 +1538,5 @@ int main(void) {
     picker_settings_description(CUI_BRIDGE_DATE_TIME_PICKER);
     picker_settings_description(CUI_BRIDGE_COLOR_PICKER);
     virtual_settings();
+    fitted_select_typography();
 }

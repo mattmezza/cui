@@ -358,6 +358,8 @@ existing Click and Change sequence. [Button guide](docs/BUTTON.md#share-typograp
 Styled List, Select, Combobox and flat Menu use scoped typography for built-in
 rows. The viewport and row height determine the popup row budget each frame.
 Custom row bodies and explicit row heights keep their geometry.
+Select and Menu triggers and multi-selection chips share the style. A retained
+Select with explicit dimensions keeps its box and ellipsizes to the current width.
 [Choice typography guide](docs/CHOICE.md#share-typography-with-built-in-option-labels)
 
 Layout and typography have started with the

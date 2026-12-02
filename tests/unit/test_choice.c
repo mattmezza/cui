@@ -4625,11 +4625,12 @@ static cui_draw_list choice_indicator_scene(cui_context *ui, unsigned mode, cui_
                              (cui_choice_popup_options){.viewport = {0, 0, 640, 480}, .width = 220},
                              NULL);
 }
-static cui_draw_command choice_row_label(cui_draw_list draw) {
+static cui_draw_command choice_scene_label(cui_draw_list draw, const char *label) {
+    size_t length = strlen(label);
     for (size_t i = 0; i < draw.count; ++i) {
         cui_draw_command command = draw.commands[i];
-        if (command.type == CUI_DRAW_TEXT && command.text.length == 3 &&
-            !memcmp(command.text.data, "One", 3))
+        if (command.type == CUI_DRAW_TEXT && command.text.length == length &&
+            !memcmp(command.text.data, label, length))
             return command;
     }
     assert(false);
@@ -4663,16 +4664,44 @@ static void test_choice_row_typography(void) {
         const bool uses_popup = mode > 0 && mode < 6;
         assert(ui && query);
         choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, NULL);
+        if (mode == 1 || mode == 2 || mode == 5) {
+            const float baseline = cui_bounds(ui, 2).h;
+            cui_text_defaults_v2 trigger_style = scope;
+            trigger_style.line_height = 52;
+            chosen[1] = mode == 2;
+            const char *caption = mode == 5 ? "Picker" : mode == 2 ? "Selected options" : "Choose";
+            cui_draw_list draw = choice_rows_scene(ui, mode, &popup, query, &selected, chosen,
+                                                   options, &trigger_style);
+            const cui_rect trigger = cui_bounds(ui, 2);
+            cui_draw_command label = choice_scene_label(draw, caption);
+            assert(trigger.h > baseline && trigger.h == 52 && label.font_size == 24);
+            assert(label.bounds.h == 52 && label.text_style.family == 7);
+            assert(fabsf(label.bounds.y + label.font_size / 2 - (trigger.y + trigger.h / 2)) <= 1);
+            assert(!same_color(label.color, scope.color));
+            if (mode == 2) {
+                const cui_draw_command chip = choice_scene_label(draw, "Two");
+                assert(chip.font_size == 24 && chip.bounds.h == 52 && chip.text_style.family == 7);
+            }
+            options.design_size = CUI_DESIGN_SM;
+            draw = choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options,
+                                     &trigger_style);
+            label = choice_scene_label(draw, caption);
+            assert(label.font_size < 24 && label.bounds.h == 52 && label.text_style.family == 7);
+            options.design_size = CUI_DESIGN_INHERIT;
+            chosen[1] = false;
+            choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, NULL);
+            assert(cui_bounds(ui, 2).h == baseline);
+        }
         if (uses_popup)
             click(ui, 2);
         cui_draw_list draw =
             choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, NULL);
         const float baseline = cui_bounds(ui, 10).h;
         assert(baseline > 0 && baseline < 50 && cui_bounds(ui, 30).h == baseline);
-        assert(choice_row_label(draw).text_style.family == 0);
+        assert(choice_scene_label(draw, "One").text_style.family == 0);
         draw = choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, &scope);
         const cui_rect row = cui_bounds(ui, 10);
-        cui_draw_command label = choice_row_label(draw);
+        cui_draw_command label = choice_scene_label(draw, "One");
         assert(row.h == 50 && label.font_size == 24 && label.bounds.h == 42);
         assert(label.text_style.family == 7 && label.text_style.weight == CUI_TEXT_WEIGHT_BOLD);
         assert(!same_color(label.color, scope.color));
@@ -4695,13 +4724,13 @@ static void test_choice_row_typography(void) {
         options.design_size = CUI_DESIGN_SM;
         options.row_height = 26;
         draw = choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, &scope);
-        label = choice_row_label(draw);
+        label = choice_scene_label(draw, "One");
         assert(cui_bounds(ui, 10).h == 26 && cui_bounds(ui, 30).h == 26);
         assert(label.font_size < 24 && label.bounds.h == 26 && label.text_style.family == 7);
         options = (cui_choice_popup_options){
             .viewport = {0, 0, 640, 480}, .width = 220, .render = custom_choice_label};
         draw = choice_rows_scene(ui, mode, &popup, query, &selected, chosen, options, &scope);
-        label = choice_row_label(draw);
+        label = choice_scene_label(draw, "One");
         assert(cui_bounds(ui, 30).h == baseline && label.font_size == 11);
         assert(label.text_style.family == 0 && same_color(label.color, (cui_color){1, 2, 3, 255}));
         click(ui, 30);

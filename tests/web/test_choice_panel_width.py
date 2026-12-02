@@ -163,26 +163,37 @@ def choice_scoped_rows(audit, touch):
     for component, trigger, first, second in examples:
         audit.route(component)
         trigger_role = 6 if component == 'Combobox' else 1
+        caption = None
+        if component == 'Select':
+            button = page.locator('#accessible').get_by_role('button', name=trigger)
+            caption = button.get_attribute('aria-description')
+            assert caption
         if trigger:
             press(audit, audit.target(trigger, trigger_role), touch, rx=.2)
             modal(audit, True)
         before = audit.target(first, 14)['f']
+        trigger_height = audit.target(trigger, trigger_role)['f'][4] if trigger else 0
         audit.configure('choice-typography', True)
         row = audit.target(first, 14)['f']
         assert row[3] == before[3] and row[4] > before[4] * 1.35, (component, before, row)
         assert 'cui_set_text_defaults_v2' in page.locator('#snippet').inner_text()
-        typography = page.evaluate('''label=>{
+        labels = [first, caption] if caption else [first]
+        typography = page.evaluate('''labels=>{
             const e=cuiGallery.exports, decoder=new TextDecoder();
+            const styles = {};
             for(let i=0;i<e.gallery_count();i++){
                 if(e.gallery_command(i,0)!==2)continue;
                 const text=decoder.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
                                                          e.gallery_command_length(i)));
-                if(text===label)return [e.gallery_command_family(i),e.gallery_command(i,11),
-                                        e.gallery_command(i,4),e.gallery_command(i,22)];
+                if(labels.includes(text))styles[text]=[e.gallery_command_family(i),e.gallery_command(i,11),
+                                                      e.gallery_command(i,4),e.gallery_command(i,22)];
             }
-        }''', first)
+            return styles;
+        }''', labels)
         # The gallery starts with the named base token, which keeps its font size.
-        assert typography == [2, 16, 40, 2], (component, typography)
+        assert typography == {label: [2, 16, 40, 2] for label in labels}, (component, typography)
+        if component == 'Select':
+            assert audit.target(trigger, trigger_role)['f'][4] > trigger_height
         press(audit, audit.target(second, 14), touch)
         if trigger:
             modal(audit, False)

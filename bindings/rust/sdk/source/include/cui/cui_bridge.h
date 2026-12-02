@@ -3417,9 +3417,10 @@ enum {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_severity_v1(cui_bridge_app *, cui_bridge_node,
                                                             uint32_t severity);
 /* An admitted close of a retained surface also retires its open Dialog,
- * AlertDialog, Sheet and Popover descendants. An animated Sheet does this
- * when exit begins. The ancestor reports its ordinary Close and owns focus
- * restoration. Descendants keep their nodes and values for reuse. */
+ * AlertDialog, Sheet and Popover descendants, along with child choice and
+ * picker popups. This includes controls in live owned slots. An animated
+ * Sheet does this when exit begins. The ancestor reports its ordinary Close
+ * and owns focus restoration. Descendants keep their nodes and values. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_open(cui_bridge_app *, cui_bridge_node,
                                                      uint32_t open);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_open(cui_bridge_app *, cui_bridge_node,

@@ -37,9 +37,11 @@ qualification and release delivery still apply to that branch.
 
 - **Compound controls and overlays.** Finish child-slot support and dismissal
   and focus handoff in nested Dialog, Sheet, Popover and Notification content.
-  Parent dismissal now retires nested retained modals and Sheets. Removing
-  an open retained surface restores its eligible opener, including removal
-  of a Popover with a trapped-focus Sheet. A scrolling Sheet reveals newly
+  Parent dismissal retires nested retained modals and Sheets, including
+  confirmations in Command's Header, Footer and Empty slots. Closing a
+  Sheet also retires choice popups in live Settings descriptions and Dock
+  toolbars. Removing an open surface restores its eligible opener, including
+  when removing a Popover with a trapped-focus Sheet. A scrolling Sheet reveals newly
   focused Body controls. Styled Root can replace a mounted Sheet and retain
   its original opener.
   [Focus after removal](docs/DIALOG_COMPOSITION.md#restore-focus-after-removing-a-retained-surface)
@@ -398,6 +400,9 @@ preservation across collapse and restore. The runnable workspace includes a
 document beside a fixed Quick tips column.
 [Fixed sibling sizing](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 [Retained reading pane](docs/TEXT_VIEW.md#fill-a-retained-reading-pane)
+A fixed-size retained Settings pane with a live description can trigger a
+Core layout error inside a composed Dialog. The dismissal test uses a wide
+Sheet for this composition. Compatible nested scroll layout remains open.
 Custom Command results use zero available width in the current frame when
 padding fills a definite column. Headless C verifies collapse and restore
 without selection or confirmation events.

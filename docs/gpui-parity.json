@@ -8741,7 +8741,7 @@
             "bindings/bridge/examples/dialog_panel.c",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Closing a composed retained Dialog retires legacy and composed child surfaces silently. The headless preferences example confirms discard and then closes the parent. Regression tests verify same-frame input, held mouse release, focus restoration and explicit child reopen."
+          "scope": "Closing a composed retained Dialog retires legacy and composed child surfaces silently, including confirmations in Command Header, Footer and Empty slots. The headless preferences example confirms discard and then closes the parent. Regression tests verify same-frame input, held mouse release, focus restoration and explicit child reopen."
         },
         {
           "name": "composed body reveals keyboard focus using the current layout",
@@ -10406,7 +10406,7 @@
             "bindings/bridge/examples/dialog_panel.c",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "An animated retained Sheet retires child surfaces at the start of exit, including from the fixed Header. Reversing exit leaves children closed. A Sheet retired as a child preserves its resized thickness on explicit reopen."
+          "scope": "An animated retained Sheet retires child surfaces and popups at the start of exit, including from the fixed Header and a Dock toolbar. A live Settings description choice also closes with its Sheet and keeps its selection. Reversing exit leaves children closed. A Sheet retired as a child preserves its resized thickness on explicit reopen."
         },
         {
           "name": "custom fixed C header",

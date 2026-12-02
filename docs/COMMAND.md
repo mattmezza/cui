@@ -711,7 +711,11 @@ remain selectable. Call again with `0` when the app finishes the work.
 Both setters and slot lifecycle operations run on the owner thread between
 steps. They queue no interactions themselves.
 
-Create one Column per role. Remove a Column to restore the default for that
+Create one Column per role. A confirmation Dialog in a slot keeps its own
+opener and Close notification when dismissed directly. Dismissing an
+enclosing retained surface retires the confirmation silently and restores
+focus to the enclosing surface's eligible opener. Reopen the confirmation
+explicitly when needed. Remove a Column to restore the default for that
 role. Removing a palette frees all slots and descendants. Slot nodes count
 toward bridge capacity, independently of the 64 action and group slots.
 Python, JavaScript, TypeScript, Go and Rust still use the existing flat

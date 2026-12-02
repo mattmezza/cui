@@ -1609,7 +1609,9 @@ panels silently, preserving child values. An animated Sheet withdraws
 these panels when exit begins. See
 `docs/DIALOG_COMPOSITION.md#place-a-choice-or-menu-in-the-footer`.
 Closing a retained surface also retires nested Dialog, AlertDialog, Sheet
-and Popover models. Use the ancestor's Close for the result.
+and Popover models, including a Dialog mounted in a Command slot. Closing
+a Sheet retires active choice popups in live Settings descriptions and
+Dock toolbars. Use the ancestor's Close for the result.
 See `docs/DIALOG_COMPOSITION.md#close-a-hierarchy-of-retained-surfaces`.
 Use `cui_bridge_node_remove` for structural teardown. The next completed
 layout returns focus from a removed surface to its eligible surviving opener.

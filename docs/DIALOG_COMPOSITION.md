@@ -461,8 +461,11 @@ closes, it queues its own Close and restores focus to its opener inside the
 parent.
 
 When the parent accepts dismissal, it also retires open Dialog, AlertDialog
-and Sheet descendants. The parent's Close reports the result and the parent
-restores focus to its own opener. Child retirement is silent. The application
+and Sheet descendants. This includes a confirmation mounted in Command's
+Header, Footer or Empty slot. Closing a Sheet also retires any open choice
+popup in an owned Settings description or Dock toolbar. The parent's Close
+reports the result and focus returns to its eligible opener. Child retirement
+is silent. The application
 can still poll any child events delivered before teardown. Child controls and
 their values are available when the application opens the child again.
 

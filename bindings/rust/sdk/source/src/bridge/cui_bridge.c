@@ -13886,51 +13886,65 @@ static bool bridge_inside_exiting_sheet(const cui_bridge_app *app,
     return false;
 }
 
+static void bridge_retire_surface_subtree(cui_bridge_app *app, uint32_t slot);
+
 static void bridge_retire_surface_descendants(cui_bridge_app *app,
                                               const cui_bridge_node_record *parent) {
-    for (uint32_t slot = parent->first_child; slot; slot = app->nodes[slot].next_sibling) {
-        cui_bridge_node_record *child = &app->nodes[slot];
-        if (bridge_bounded_popup_kind(child->kind) || bridge_table_cell_picker(app, child) ||
-            bridge_dock_toolbar_picker(child)) {
-            if (bridge_popup_overlay(child)->open)
-                bridge_retire_bounded_popup(app, child);
-        } else if (child->kind >= CUI_BRIDGE_DIALOG && child->kind <= CUI_BRIDGE_POPOVER) {
-            cui_surface_state *state = &child->surface_state;
-            if (state->overlay.open) {
-                /* The closing ancestor owns focus and completion. Preserve the
-                   Sheet's user-resized thickness for an explicit reopen. */
-                float sheet_size = state->sheet_size;
-                cui_surface_init(state, state->overlay.id, state->kind);
-                state->sheet_size = sheet_size;
-                cui_invalidate(app->ui);
-            }
-            child->popover_focus_pending = false;
-            if (child->popover) {
-                child->popover->secondary_pressed = false;
-                child->popover->secondary_frame = 0;
-            }
-        } else if (child->kind == CUI_BRIDGE_HOVER_CARD || child->kind == CUI_BRIDGE_TOOLTIP) {
-            if (child->hover_state.open || child->hover_state.pending)
-                cui_invalidate(app->ui);
-            child->hover_state = (cui_hover_state){0};
-            child->checked = false;
-            if (child->hover_card)
-                child->hover_card->contact = (cui_hover_card_contact){0};
-        } else {
-            cui_overlay *popup = NULL;
-            if (child->kind == CUI_BRIDGE_DATE_PICKER) {
-                popup = &child->date_picker_state.overlay;
-                child->date_picker_range_refocus = false;
-            } else if (child->date_time) {
-                popup = &child->date_time->state.actions.picker.overlay;
-            } else if (child->color_popup) {
-                popup = &child->color_popup->state.overlay;
-            }
-            if (popup && popup->open)
-                bridge_retire_popup_overlay(app, popup);
+    for (uint32_t slot = parent->first_child; slot; slot = app->nodes[slot].next_sibling)
+        bridge_retire_surface_subtree(app, slot);
+    /* The live slots also belong to this tree. Passive Item content cannot
+     * own an overlay and does not need a dismissal pass. */
+    if (parent->settings_description)
+        bridge_retire_surface_subtree(app, parent->settings_description);
+    if (parent->dock_toolbar)
+        bridge_retire_surface_subtree(app, parent->dock_toolbar);
+    for (size_t i = 0; i < CUI_BRIDGE_COMMAND_EMPTY_V1; ++i)
+        if (parent->command_content_slots[i])
+            bridge_retire_surface_subtree(app, parent->command_content_slots[i]);
+}
+
+static void bridge_retire_surface_subtree(cui_bridge_app *app, uint32_t slot) {
+    cui_bridge_node_record *child = &app->nodes[slot];
+    if (bridge_bounded_popup_kind(child->kind) || bridge_table_cell_picker(app, child) ||
+        bridge_dock_toolbar_picker(child)) {
+        if (bridge_popup_overlay(child)->open)
+            bridge_retire_bounded_popup(app, child);
+    } else if (child->kind >= CUI_BRIDGE_DIALOG && child->kind <= CUI_BRIDGE_POPOVER) {
+        cui_surface_state *state = &child->surface_state;
+        if (state->overlay.open) {
+            /* The closing ancestor owns focus and completion. Preserve the
+               Sheet's user-resized thickness for an explicit reopen. */
+            float sheet_size = state->sheet_size;
+            cui_surface_init(state, state->overlay.id, state->kind);
+            state->sheet_size = sheet_size;
+            cui_invalidate(app->ui);
         }
-        bridge_retire_surface_descendants(app, child);
+        child->popover_focus_pending = false;
+        if (child->popover) {
+            child->popover->secondary_pressed = false;
+            child->popover->secondary_frame = 0;
+        }
+    } else if (child->kind == CUI_BRIDGE_HOVER_CARD || child->kind == CUI_BRIDGE_TOOLTIP) {
+        if (child->hover_state.open || child->hover_state.pending)
+            cui_invalidate(app->ui);
+        child->hover_state = (cui_hover_state){0};
+        child->checked = false;
+        if (child->hover_card)
+            child->hover_card->contact = (cui_hover_card_contact){0};
+    } else {
+        cui_overlay *popup = NULL;
+        if (child->kind == CUI_BRIDGE_DATE_PICKER) {
+            popup = &child->date_picker_state.overlay;
+            child->date_picker_range_refocus = false;
+        } else if (child->date_time) {
+            popup = &child->date_time->state.actions.picker.overlay;
+        } else if (child->color_popup) {
+            popup = &child->color_popup->state.overlay;
+        }
+        if (popup && popup->open)
+            bridge_retire_popup_overlay(app, popup);
     }
+    bridge_retire_surface_descendants(app, child);
 }
 
 static void bridge_surface_close(cui_bridge_app *app, uint32_t slot, cui_surface_result result,

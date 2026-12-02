@@ -1371,14 +1371,59 @@ static void test_composed_choice_shadows(void) {
     cui_bridge_destroy(app);
 }
 
+typedef enum { DIRECT_POPUP, SETTINGS_DESCRIPTION_POPUP, DOCK_TOOLBAR_POPUP } popup_host;
+
+static cui_bridge_node make_child_popup(cui_bridge_app *app, cui_bridge_node parent,
+                                        cui_bridge_kind kind, popup_host host) {
+    if (host == SETTINGS_DESCRIPTION_POPUP) {
+        const cui_bridge_node settings =
+            make_node(app, parent, CUI_BRIDGE_SETTINGS, "Export preferences");
+        const cui_bridge_node page = make_node(app, settings, CUI_BRIDGE_ITEM, "Reports");
+        const cui_bridge_node group = make_node(app, page, CUI_BRIDGE_ITEM, "File formats");
+        const cui_bridge_node field = make_node(app, group, CUI_BRIDGE_CHECKBOX, "Save defaults");
+        assert(cui_bridge_set_visual_size(app, settings, 560, 340) == CUI_BRIDGE_OK);
+        cui_bridge_node popup;
+        assert(cui_bridge_settings_live_description_create_v1(app, field, kind, "Export options",
+                                                              &popup) == CUI_BRIDGE_OK);
+        return popup;
+    }
+    if (host == DOCK_TOOLBAR_POPUP) {
+        const cui_bridge_node dock = make_node(app, parent, CUI_BRIDGE_DOCK, "Reports");
+        const cui_bridge_node panel = make_node(app, dock, CUI_BRIDGE_ITEM, "Reports pane");
+        assert(cui_bridge_set_visual_size(app, dock, 390, 220) == CUI_BRIDGE_OK);
+        cui_bridge_node toolbar;
+        assert(cui_bridge_dock_panel_toolbar_create_v1(app, panel, "Export tools", &toolbar) ==
+               CUI_BRIDGE_OK);
+        parent = toolbar;
+    }
+    return make_node(app, parent, kind, "Export options");
+}
+
+static void open_child_popup(cui_bridge_app *app, cui_id trigger, popup_host host) {
+    if (host == SETTINGS_DESCRIPTION_POPUP) {
+        assert(cui_queue_accessibility_action(app->ui, trigger, CUI_ACCESSIBILITY_ACTIVATE));
+        step(app);
+    } else {
+        const cui_rect target = cui_bounds(app->ui, trigger);
+        assert(target.w > 0 && target.h > 0);
+        click_at(app, target.x + target.w / 2, target.y + target.h / 2);
+    }
+}
+
 static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kind control,
-                                            bool animated) {
+                                            bool animated, popup_host host) {
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
     cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open preferences");
     cui_bridge_node surface = make_node(app, root, kind, "Preferences");
     cui_bridge_node actions;
-    if (kind == CUI_BRIDGE_SHEET) {
+    if (host != DIRECT_POPUP) {
+        const cui_bridge_sheet_config_v1 config = {.thickness = 610,
+                                                   .animation_seconds = animated ? .16f : 0};
+        assert(cui_bridge_sheet_configure_v1(app, surface, sizeof config, &config) ==
+               CUI_BRIDGE_OK);
+        actions = surface;
+    } else if (kind == CUI_BRIDGE_SHEET) {
         const cui_bridge_sheet_config_v1 config = {.thickness = 300,
                                                    .animation_seconds = animated ? .16f : 0};
         assert(cui_bridge_sheet_configure_v1(app, surface, sizeof config, &config) ==
@@ -1398,7 +1443,7 @@ static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kin
                CUI_BRIDGE_OK);
         actions = make_slot(app, surface, CUI_BRIDGE_DIALOG_FOOTER_V1, "Actions");
     }
-    cui_bridge_node picker = make_node(app, actions, control, "Export options");
+    cui_bridge_node picker = make_child_popup(app, actions, control, host);
     if (control == CUI_BRIDGE_COMBOBOX) {
         assert(cui_bridge_set_text(app, picker, "") == CUI_BRIDGE_OK);
         assert(cui_bridge_set_detail_text(app, picker, "Export options") == CUI_BRIDGE_OK);
@@ -1416,9 +1461,7 @@ static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kin
     set_open(app, surface, true);
     for (unsigned i = 0; i < (animated ? 12U : 1U); ++i)
         step(app);
-    cui_rect target = cui_bounds(app->ui, trigger);
-    assert(target.w > 0 && target.h > 0);
-    click_at(app, target.x + target.w / 2, target.y + target.h / 2);
+    open_child_popup(app, trigger, host);
     assert(popup->open);
     step(app);
     expect_empty(app);
@@ -1450,8 +1493,7 @@ static void test_surface_closes_child_popup(cui_bridge_kind kind, cui_bridge_kin
     assert(!popup->open);
     cui_bridge_rect hidden;
     assert(cui_bridge_node_bounds(app, item, &hidden) == CUI_BRIDGE_INVALID_STATE);
-    target = cui_bounds(app->ui, trigger);
-    click_at(app, target.x + target.w / 2, target.y + target.h / 2);
+    open_child_popup(app, trigger, host);
     assert(popup->open);
     key(app, CUI_BRIDGE_KEY_ESCAPE);
     assert(!popup->open && is_open(app, surface));
@@ -2139,6 +2181,52 @@ static void test_parent_close_retires_nested_surface(cui_bridge_kind parent_kind
     cui_bridge_destroy(app);
 }
 
+static void test_parent_close_retires_command_slot_surface(uint32_t role) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root =
+        make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Search reports");
+    const cui_bridge_node parent = make_node(app, root, CUI_BRIDGE_DIALOG, "Reports");
+    const cui_bridge_dialog_config_v1 config = {.width = 540, .height = 400};
+    assert(cui_bridge_dialog_configure_v1(app, parent, sizeof config, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_node body = make_slot(app, parent, CUI_BRIDGE_DIALOG_BODY_V1, "Reports body");
+    const cui_bridge_node command = make_node(app, body, CUI_BRIDGE_COMMAND, "Search tools");
+    cui_bridge_node content;
+    assert(cui_bridge_command_slot_create_v1(app, command, role, "Search actions", &content) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_node opener = make_node(app, content, CUI_BRIDGE_BUTTON, "Reset filters");
+    const cui_bridge_node child = make_node(app, content, CUI_BRIDGE_DIALOG, "Confirm reset");
+    const cui_bridge_node apply = make_node(app, child, CUI_BRIDGE_BUTTON, "Confirm");
+    const cui_id child_scope = app->nodes[child.slot].surface_state.overlay.id;
+    const cui_id apply_id = app->nodes[apply.slot].id;
+
+    step(app);
+    click(app, launch);
+    next_event(app, launch, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, parent, true);
+    click(app, opener);
+    next_event(app, opener, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, child, true);
+    assert(cui_focus_within(app->ui, child_scope) && bounds(app, apply).width > 0);
+    assert(cui_queue_accessibility_action(app->ui, apply_id, CUI_ACCESSIBILITY_ACTIVATE));
+    set_open(app, parent, false);
+    expect_close(app, parent, CUI_BRIDGE_SURFACE_CLOSED);
+    assert(!is_open(app, child) && cui_bounds(app->ui, apply_id).w == 0);
+    assert(cui_focused(app->ui) == app->nodes[launch.slot].id);
+    expect_empty(app);
+
+    set_open(app, parent, true);
+    assert(!is_open(app, child) && cui_bounds(app->ui, apply_id).w == 0);
+    click(app, opener);
+    next_event(app, opener, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, child, true);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    expect_close(app, child, CUI_BRIDGE_SURFACE_CANCELLED);
+    assert(is_open(app, parent) && cui_focused(app->ui) == app->nodes[opener.slot].id);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_modal_typography(CUI_BRIDGE_DIALOG);
     test_modal_typography(CUI_BRIDGE_ALERT_DIALOG);
@@ -2158,14 +2246,22 @@ int main(void) {
     test_parent_close_retires_nested_surface(CUI_BRIDGE_DIALOG, CUI_BRIDGE_SHEET);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_SHEET, CUI_BRIDGE_DIALOG);
     test_parent_close_retires_nested_surface(CUI_BRIDGE_POPOVER, CUI_BRIDGE_DIALOG);
+    test_parent_close_retires_command_slot_surface(CUI_BRIDGE_COMMAND_HEADER_V1);
+    test_parent_close_retires_command_slot_surface(CUI_BRIDGE_COMMAND_FOOTER_V1);
+    test_parent_close_retires_command_slot_surface(CUI_BRIDGE_COMMAND_EMPTY_V1);
     test_text_view_escape();
     test_text_view_typography();
     test_composed_choice_shadows();
-    test_surface_closes_child_popup(CUI_BRIDGE_DIALOG, CUI_BRIDGE_SELECT, false);
-    test_surface_closes_child_popup(CUI_BRIDGE_ALERT_DIALOG, CUI_BRIDGE_COMBOBOX, false);
-    test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_DROPDOWN_BUTTON, false);
-    test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_MENU, true);
-    test_surface_closes_child_popup(CUI_BRIDGE_POPOVER, CUI_BRIDGE_MENU, false);
+    test_surface_closes_child_popup(CUI_BRIDGE_DIALOG, CUI_BRIDGE_SELECT, false, DIRECT_POPUP);
+    test_surface_closes_child_popup(CUI_BRIDGE_ALERT_DIALOG, CUI_BRIDGE_COMBOBOX, false,
+                                    DIRECT_POPUP);
+    test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_DROPDOWN_BUTTON, false,
+                                    DIRECT_POPUP);
+    test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_MENU, true, DIRECT_POPUP);
+    test_surface_closes_child_popup(CUI_BRIDGE_POPOVER, CUI_BRIDGE_MENU, false, DIRECT_POPUP);
+    test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_SELECT, false,
+                                    SETTINGS_DESCRIPTION_POPUP);
+    test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_SELECT, true, DOCK_TOOLBAR_POPUP);
     test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, false, false);
     test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, true, false);
     test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, true, false, false);

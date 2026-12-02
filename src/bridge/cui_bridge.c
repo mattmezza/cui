@@ -24048,6 +24048,8 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     }
     if (bridge_calendar_popup_kind(node->kind))
         return bridge_measure_date_picker(app, node, width);
+    if (node->kind == CUI_BRIDGE_TIME_FIELD)
+        return bridge_time_preferred_width(app, node, type, width);
     if (node->kind == CUI_BRIDGE_LABEL) {
         const cui_bridge_label_layout_v1 *layout = node->label_layout;
         if (layout && layout->width != 0) {

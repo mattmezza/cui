@@ -46,6 +46,7 @@ void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_
 void cui_picker_watch_date_anchor(cui_context *, cui_id trigger, cui_rect previous);
 void cui_picker_time_paint(cui_context *, cui_id, const cui_theme *, const cui_time *,
                            cui_time_options);
+bool cui_picker_time_preferred_width(cui_context *, const cui_theme *, cui_time_options, float *);
 void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_calendar_state *,
                               cui_date_selection *, cui_calendar_options,
                               cui_calendar_presentation_options);

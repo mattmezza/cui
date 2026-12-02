@@ -1,8 +1,78 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_time_field_v1_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui_text_defaults_internal.h"
+#include "cui_time_field_presentation_internal.h"
 #include <math.h>
 #include <string.h>
+
+enum { CUI_TFW_GAP = 4, CUI_TFW_CELL_PADDING = 2 };
+
+typedef struct {
+    float number, period;
+} cui_tfw_cell_widths;
+
+static cui_control_label_type cui_tfw_typography(cui_context *ui, const cui_theme *theme,
+                                                 cui_text_defaults_v2 defaults,
+                                                 const cui_design_metrics *design) {
+    cui_control_label_type type = {.size = design ? design->font_size : theme->font_size};
+    if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        type = cui_control_label_typography(ui, defaults, type.size, 0, !design);
+        type.line_height = fmaxf(1, cui_control_label_line_extent(ui, type));
+    }
+    return type;
+}
+
+static cui_tfw_cell_widths cui_tfw_measure_cells(cui_context *ui, const cui_time_locale_v1 *locale,
+                                                 cui_control_label_type type, bool period) {
+    cui_tfw_cell_widths widths = {0};
+    for (unsigned n = 0; n < 100; n++) {
+        char buffer[32];
+        const cui_str a = locale->digits[n / 10], b = locale->digits[n % 10];
+        memcpy(buffer, a.data, a.length);
+        memcpy(buffer + a.length, b.data, b.length);
+        const cui_size size =
+            cui_measure_text_ex(ui, (cui_str){buffer, a.length + b.length}, type.size, type.style);
+        widths.number = fmaxf(widths.number, size.width);
+    }
+    if (period)
+        widths.period = fmaxf(cui_measure_text_ex(ui, locale->am, type.size, type.style).width,
+                              cui_measure_text_ex(ui, locale->pm, type.size, type.style).width);
+    return widths;
+}
+
+static bool cui_tfw_separator_width(cui_context *ui, cui_str separator, cui_control_label_type type,
+                                    float *out) {
+    if (type.style.letter_spacing != 0)
+        return cui_core_preferred_paragraph_width(ui, separator, type.size, type.line_height,
+                                                  type.style, false, out);
+    return cui_core_preferred_text_width(ui, separator, type.size, type.line_height, type.style,
+                                         out);
+}
+
+bool cui_time_field_preferred_width(cui_context *ui, const cui_theme *theme,
+                                    const cui_time_field_options_v1 *options,
+                                    cui_text_defaults_v2 defaults, float *out) {
+    cui_time_locale_v1 ascii;
+    cui_time_locale_init_v1(&ascii);
+    const cui_time_locale_v1 *locale = options->text.locale ? options->text.locale : &ascii;
+    const cui_control_label_type type = cui_tfw_typography(ui, theme, defaults, NULL);
+    const bool period = options->text.cycle == CUI_TIME_TEXT_H12;
+    const unsigned separators = options->text.precision == CUI_TIME_TEXT_SECOND ? 2 : 1;
+    float separator, period_separator = 0;
+    if (!cui_tfw_separator_width(ui, locale->separator, type, &separator) ||
+        (period && !cui_tfw_separator_width(ui, locale->period_separator, type, &period_separator)))
+        return false;
+
+    const cui_tfw_cell_widths cells = cui_tfw_measure_cells(ui, locale, type, period);
+    *out = 2 * truncf(theme->padding) +
+           (separators + 1) * (cells.number + 2 * CUI_TFW_CELL_PADDING) + separators * separator +
+           2 * separators * CUI_TFW_GAP;
+    if (period)
+        *out += cells.period + 2 * CUI_TFW_CELL_PADDING + period_separator + 2 * CUI_TFW_GAP;
+    return isfinite(*out);
+}
+
 static bool cui_tfw_theme(const cui_theme *t) {
     return t && isfinite(t->font_size) && t->font_size > 0 && isfinite(t->padding) &&
            t->padding >= 0 && isfinite(t->radius) && t->radius >= 0;
@@ -30,26 +100,8 @@ static void cui_tfw_paint(cui_context *ui, cui_id id, const cui_theme *theme,
     const cui_time_locale_v1 *l = o->text.locale ? o->text.locale : &ascii;
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     const bool scoped = (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
-    cui_control_label_type type = {.size = design ? design->font_size : theme->font_size};
-    if (scoped) {
-        type = cui_control_label_typography(ui, defaults, type.size, 0, !design);
-        type.line_height = fmaxf(1, cui_control_label_line_extent(ui, type));
-    }
-    float width = 0;
-    for (unsigned n = 0; n < 100; n++) {
-        char buffer[32];
-        cui_str a = l->digits[n / 10], b = l->digits[n % 10];
-        memcpy(buffer, a.data, a.length);
-        memcpy(buffer + a.length, b.data, b.length);
-        cui_size size =
-            cui_measure_text_ex(ui, (cui_str){buffer, a.length + b.length}, type.size, type.style);
-        if (size.width > width)
-            width = size.width;
-    }
-    float period = cui_measure_text_ex(ui, l->am, type.size, type.style).width;
-    float pm = cui_measure_text_ex(ui, l->pm, type.size, type.style).width;
-    if (pm > period)
-        period = pm;
+    const cui_control_label_type type = cui_tfw_typography(ui, theme, defaults, design);
+    const cui_tfw_cell_widths widths = cui_tfw_measure_cells(ui, l, type, o->text.cycle);
     bool invalid = (o->flags & CUI_TIME_FIELD_OWNER_INVALID_V1) ||
                    s->validation != CUI_TIME_TEXT_OK ||
                    cui_time_validate_v1(*t, &o->text) == CUI_TIME_TEXT_OUT_OF_RANGE;
@@ -59,16 +111,16 @@ static void cui_tfw_paint(cui_context *ui, cui_id id, const cui_theme *theme,
     bool disabled = (o->flags & CUI_TIME_FIELD_DISABLED_V1) != 0;
     cui_id focus = cui_focused(ui);
     cui_box field = {.row = true,
-                     .gap = 4,
+                     .gap = CUI_TFW_GAP,
                      .padding = theme->padding,
                      .radius = theme->radius,
                      .background = theme->surface,
                      .border = invalid ? theme->danger : theme->border,
                      .border_width = 1};
     bool active = (!design && !ordered) || (!disabled && cui_pointer_scope_allowed(ui, 0));
-    float cell_padding = 2;
-    const float cell_height =
-        design ? fmaxf(design->line_height, type.line_height) : type.line_height + 4;
+    float cell_padding = CUI_TFW_CELL_PADDING;
+    const float cell_height = design ? fmaxf(design->line_height, type.line_height)
+                                     : type.line_height + 2 * CUI_TFW_CELL_PADDING;
     if (scoped)
         field.align_y = CUI_ALIGN_CENTER;
     if (design) {
@@ -98,9 +150,9 @@ static void cui_tfw_paint(cui_context *ui, cui_id id, const cui_theme *theme,
             (void)cui_set_outline(ui, 2, theme->focus, (cui_corner_radii){r, r, r, r});
         }
         bool show_preedit = child == composing && preedit.length;
-        float cell_width = i == 3 ? period : width;
+        float cell_width = i == 3 ? widths.period : widths.number;
         cui_box cell = {.width = cell_width + 2 * cell_padding,
-                        .padding = 2,
+                        .padding = CUI_TFW_CELL_PADDING,
                         .radius = theme->radius,
                         .clip = show_preedit,
                         .background = focused ? theme->primary : theme->surface};

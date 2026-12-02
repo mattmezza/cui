@@ -1273,6 +1273,10 @@ Set box text defaults around a localized C TimeField to share its face and
 line height. Use `CUI_DESIGN_INHERIT` to inherit the font size. This also works
 on the parent of a configured retained C TimeField. See
 `docs/TIME_FIELD_LOCALIZED.md#share-typography-with-a-schedule`.
+Put a TimeField beside a growing TextView in a definite retained Row using
+`docs/TIME_FIELD_LOCALIZED.md#place-a-timefield-beside-a-growing-document`.
+Configured fields account for locale, precision and inherited typography on
+the same frame as the document reflows.
 
 Set box text defaults around a Styled Calendar or DatePicker to style the
 calendar's labels. In retained C set the same typography on the containing

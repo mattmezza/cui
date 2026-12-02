@@ -638,6 +638,11 @@ also reserve their widths. Headless C covers direct and padded nested Rows,
 numeric date entry with Clear, and one Calendar selection during resize.
 Pickers with a separate Clear button still use the general layout pass.
 [Schedule layout](docs/CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane)
+Definite retained Rows also fit default and localized TimeField before wrapping
+a growing document. Headless C checks the first frame and live resize, including
+a padded tools Column, a precision and locale change, scoped font size, and a
+keyboard edit that keeps focus and emits one Change through the field's queue.
+[TimeField layout](docs/TIME_FIELD_LOCALIZED.md#place-a-timefield-beside-a-growing-document)
 The workspace puts a Table beside wrapping project details. Headless C
 covers InputGroup resize and collapse with independent submission and addon
 activation.

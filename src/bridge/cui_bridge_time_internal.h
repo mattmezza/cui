@@ -2,6 +2,7 @@
 /* Private same-TU localized kind55 adapter; no foreign callbacks in submission. */
 #ifndef CUI_BRIDGE_TIME_INTERNAL_H
 #define CUI_BRIDGE_TIME_INTERNAL_H
+#include "../components/cui_time_field_presentation_internal.h"
 #include "cui/cui_time_field_v1.h"
 
 _Static_assert(sizeof(cui_bridge_time_token_v1) == 20, "Time token ABI");
@@ -134,6 +135,20 @@ static void bridge_time_options(const cui_bridge_time_field_config_v1 *c,
     for (unsigned i = 0; i < 4; i++)
         o->segment_names[i] = (cui_str){(const char *)c->names[i].bytes, c->names[i].length};
 }
+static bool bridge_time_preferred_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                        cui_text_defaults_v2 type, float *out) {
+    const bridge_time_owned *owned =
+        app->time_fields ? app->time_fields->nodes[node - app->nodes] : NULL;
+    if (!owned)
+        return cui_picker_time_preferred_width(app->ui, &app->theme,
+                                               (cui_time_options){.seconds = true}, out);
+
+    cui_time_locale_v1 locale;
+    cui_time_field_options_v1 options;
+    bridge_time_options(&owned->config, &locale, &options);
+    return cui_time_field_preferred_width(app->ui, &app->theme, &options, type, out);
+}
+
 static cui_bridge_status bridge_time_config(const cui_bridge_time_field_config_v1 *c) {
     if ((c->flags & ~7u) || c->cycle > 1 || c->precision > 1 || (c->bounds_flags & ~3u) ||
         c->reserved[0] || c->reserved[1] || !c->edit_generation ||

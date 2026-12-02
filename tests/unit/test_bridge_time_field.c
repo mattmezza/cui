@@ -104,6 +104,81 @@ static void key(cui_bridge_app *a) {
     assert(cui_bridge_queue_key(a, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_UP_ARROW, 0, 0) ==
            CUI_BRIDGE_OK);
 }
+
+static void check_schedule_width(cui_bridge_app *app, cui_bridge_node document,
+                                 cui_bridge_node field, float inset) {
+    cui_bridge_rect text, time;
+    assert(cui_bridge_node_bounds(app, document, &text) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, field, &time) == CUI_BRIDGE_OK);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    assert(fabsf(state->viewport.w - text.width) < .02f);
+    assert(fabsf(text.width + 12 + time.width + inset - (app->width - 32)) < .02f);
+    assert(fabsf(time.x - (text.x + text.width + 12 + 9)) < .02f);
+    const cui_scroll_options scroll = cui_scroll_resolve(
+        &app->theme, (cui_scroll_options){.width = text.width, .height = 144, .vertical = true});
+    assert(fabsf(state->width - cui_scroll_layout(scroll).viewport.width) < .02f);
+}
+
+static void localized_schedule_width(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_SDL,
+                                        .width = 800,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = create(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Schedule");
+    const cui_bridge_node document = create(app, row, CUI_BRIDGE_TEXT_VIEW, "Meeting notes");
+    const cui_bridge_node pane = create(app, row, CUI_BRIDGE_COLUMN, "Time controls");
+    const cui_bridge_node field = create(app, pane, CUI_BRIDGE_TIME_FIELD, "Start time");
+    const cui_bridge_container_layout_v1 layout = {.struct_size = sizeof layout,
+                                                   .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                   .padding_left = 9.5f,
+                                                   .padding_right = 6.5f};
+    assert(cui_bridge_set_container_layout_v1(app, pane, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 144) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Send the revised agenda to all attendees and update the meeting "
+                               "notes after confirming the change with the local team.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_time(app, field, (cui_bridge_time){9, 45, 0}) == CUI_BRIDGE_OK);
+    assert(cui_bridge_time_field_enable_v1(app, 8) == CUI_BRIDGE_OK);
+    cui_bridge_time_field_config_v1 c = config();
+    c.precision = CUI_BRIDGE_TIME_MINUTE_V1;
+    assert(cui_bridge_time_field_configure_v1(app, field, &c) == CUI_BRIDGE_OK);
+    step(app);
+    check_schedule_width(app, document, field, 15);
+    step(app);
+    const cui_id hour = cui_time_segment_id(bridge_node(app, field)->id, CUI_TIME_FIELD_HOUR_V1);
+    const cui_rect before = cui_bounds(app->ui, hour);
+    cui_focus(app->ui, hour);
+    c.cycle = CUI_BRIDGE_TIME_H12_V1;
+    c.precision = CUI_BRIDGE_TIME_SECOND_V1;
+    c.tokens[10] = (cui_bridge_time_token_v1){.length = 2, .bytes = {0xc2, 0xb7}};
+    c.tokens[13] = (cui_bridge_time_token_v1){.length = 4, .bytes = {'p', '.', 'm', '.'}};
+    assert(cui_bridge_time_field_configure_v1(app, field, &c) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                              .font_size = 22.5f,
+                                              .line_height = 32};
+    assert(cui_bridge_set_text_defaults_v2(app, pane, &type) == CUI_BRIDGE_OK);
+    app->width = 610;
+    key(app);
+    step(app);
+    check_schedule_width(app, document, field, 15);
+    assert(cui_bounds(app->ui, hour).w > before.w && cui_focused(app->ui) == hour);
+    cui_bridge_time_field_change_v1 event = change();
+    assert(cui_bridge_time_field_poll_change_v1(app, &event) == CUI_BRIDGE_OK);
+    assert(event.node.slot == field.slot && event.previous.hour == 9 && event.value.hour == 10);
+    event = change();
+    assert(cui_bridge_time_field_poll_change_v1(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = 1,
@@ -361,6 +436,7 @@ int main(void) {
     assert(cui_bridge_step(a, .016f) == CUI_BRIDGE_CAPACITY && a->now_seconds == time_before);
     a->last_core_frame = last;
     cui_bridge_destroy(a);
+    localized_schedule_width();
     puts("localized TimeField bridge: owned config, nested UI, copied paste, thread, preflight and "
          "failed-frame observations");
     return 0;

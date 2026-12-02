@@ -1421,6 +1421,55 @@ static void reading_reflows_beside_calendar(cui_bridge_kind kind, bool nested, b
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_time(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 680,
+                                        .height = 400};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Schedule");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Notes");
+    const cui_bridge_node field = add(app, row, CUI_BRIDGE_TIME_FIELD, "Start time");
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 144) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Share the agenda and send a reminder before the scheduled review. "
+                               "Add the decisions to the weekly release notes.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_time(app, field, (cui_bridge_time){9, 15, 30}) == CUI_BRIDGE_OK);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    step_width(app, options.width);
+    const cui_bridge_rect first = bounds(app, document), time = bounds(app, field);
+    assert(fabsf(first.width + time.width + 12 - (options.width - 32)) < .02f);
+    assert(fabsf(state->viewport.w - first.width) < .02f);
+    const float first_width = state->width;
+    const cui_id hour = cui_time_segment_id(bridge_node(app, field)->id, 0);
+    cui_focus(app->ui, hour);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_UP_ARROW, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 490);
+    const cui_bridge_rect second = bounds(app, document), moved = bounds(app, field);
+    assert(fabsf(second.width + moved.width + 12 - (490 - 32)) < .02f);
+    assert(fabsf(moved.x - (second.x + second.width + 12)) < .02f);
+    assert(fabsf(moved.width - time.width) < .02f);
+    assert(fabsf(state->viewport.w - second.width) < .02f && state->width < first_width);
+    assert(cui_focused(app->ui) == hour);
+    cui_bridge_time selected;
+    assert(cui_bridge_get_time(app, field, &selected) == CUI_BRIDGE_OK && selected.hour == 10 &&
+           selected.minute == 15 && selected.second == 30);
+    cui_bridge_event_ex event;
+    char payload[16];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == field.slot);
+    assert(needed == sizeof "10:15:30" && !strcmp(payload, "10:15:30"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void input_group_fits_workspace(bool in_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2474,6 +2523,7 @@ int main(void) {
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_PICKER, false, false);
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_PICKER, true, true);
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_TIME_PICKER, true, false);
+    reading_reflows_beside_time();
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);
     fixed_group_and_growing_height();

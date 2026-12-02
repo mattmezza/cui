@@ -112,6 +112,23 @@ retained C TimeField through `cui_bridge_set_text_defaults_v2`.
 An active C composition uses the new geometry in the current frame. The host
 candidate anchor follows the composed text and stays inside its segment.
 
+### Place a TimeField beside a growing document
+
+Use the [retained schedule layout](CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane)
+with a `CUI_BRIDGE_TIME_FIELD` and a TextView set to grow with
+`cui_bridge_set_visual_size(app, notes, -1, 144)`. When the Row has a known
+width, it fits the TimeField first and gives the remaining width to the
+document on the same frame. A fitting, padded Column can hold the TimeField
+if the schedule needs its own section.
+
+The default TimeField uses its theme-based three-segment width. For a field
+configured with `cui_bridge_time_field_configure_v1`, the Row accounts for the
+current locale's digit and separator widths, minute or second precision,
+the optional AM/PM segment, and typography inherited from the Row or Column.
+Editing a time leaves the segment widths stable. Default fields continue to
+deliver ordinary Change events. Configured fields keep their localized change
+queue. Rows too narrow for the preferred widths fall back to normal layout.
+
 ## IME composition
 
 In working source, set `options.flags |= CUI_TIME_FIELD_IME_V1` to enable

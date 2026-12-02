@@ -200,7 +200,7 @@ def generate(name,sources):
         for private_include in ['#include "cui_kbd_internal.h"', '#include "../base/cui_kbd_internal.h"']:
             code=code.replace(private_include, (ROOT/'src/base/cui_kbd_internal.h').read_text(encoding='utf-8'))
         for private_name in ['cui_dock_close_internal.h', 'cui_chart_focus_internal.h',
-                             'cui_control_width_internal.h']:
+                             'cui_control_width_internal.h', 'cui_time_field_presentation_internal.h']:
             include = f'#include "{private_name}"'
             if include in code:
                 code = code.replace(include,

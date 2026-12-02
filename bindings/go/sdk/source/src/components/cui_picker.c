@@ -2,6 +2,7 @@
 #include "cui/cui_picker.h"
 #include "../base/cui_picker_composition_internal.h"
 #include "../core/cui_prepaint_bounds_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui/cui_calendar_behavior.h"
 #include "cui/cui_calendar_presentation.h"
 #include "cui/cui_components.h"
@@ -663,13 +664,32 @@ bool cui_date_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_str nam
     return cui_date_picker_ex(ui, id, t, name, s, selection, o,
                               (cui_date_picker_calendar_options){0});
 }
+enum { CUI_PICKER_TIME_GAP = 4 };
+
+static float cui_picker_time_segment_width(const cui_theme *theme) {
+    return theme->font_size * 2;
+}
+
+bool cui_picker_time_preferred_width(cui_context *ui, const cui_theme *theme,
+                                     cui_time_options options, float *out) {
+    const unsigned separators = options.seconds ? 2 : 1;
+    const unsigned segments = separators + 1 + options.twelve_hour;
+    float separator;
+    if (!cui_core_preferred_text_width(ui, cui_string(":"), theme->font_size, 0,
+                                       (cui_text_style){0}, &separator))
+        return false;
+    *out = 2 * truncf(theme->padding) + segments * cui_picker_time_segment_width(theme) +
+           separators * separator + (segments + separators - 1) * CUI_PICKER_TIME_GAP;
+    return isfinite(*out);
+}
+
 void cui_picker_time_paint(cui_context *ui, cui_id id, const cui_theme *t, const cui_time *time,
                            cui_time_options options) {
     if (!ui || !t || !time || !cui_time_valid(*time))
         return;
     cui_begin_box(ui, id,
                   (cui_box){.row = true,
-                            .gap = 4,
+                            .gap = CUI_PICKER_TIME_GAP,
                             .padding = t->padding,
                             .radius = t->radius,
                             .background = t->surface,
@@ -690,7 +710,7 @@ void cui_picker_time_paint(cui_context *ui, cui_id id, const cui_theme *t, const
         cui_id segment = cui_time_segment_id(id, i);
         cui_begin_box(
             ui, segment,
-            (cui_box){.width = t->font_size * 2,
+            (cui_box){.width = cui_picker_time_segment_width(t),
                       .padding = 2,
                       .radius = t->radius,
                       .background = cui_focused(ui) == segment ? t->primary : t->surface});

@@ -82,7 +82,7 @@ circle has a separate raster painter.
 
 Create a `CUI_BRIDGE_PROGRESS` node and set its normalized target with
 `cui_bridge_set_value`. Use `cui_bridge_set_design_size` for a named track
-height. The width is 160 logical pixels. The default is a determinate bar
+height. By default, the 160-logical-pixel track is a determinate bar
 that updates immediately. Call `cui_bridge_progress_set_motion_v1` to
 animate changes or show indeterminate loading. Animated mode takes a duration
 in seconds from 0 to 60, with zero selecting 180ms. In animated mode, changing
@@ -91,6 +91,26 @@ indeterminate mode. The bar uses the app clock and the context's reduced
 motion preference. Its target value remains available while loading.
 
 [Style a retained bar with Draw V2](BRIDGE_DRAW_V2.md#style-retained-progress)
+
+### Fit a retained Progress bar to its pane
+
+Set width `-1` to fill the current definite Column or to share an ordinary
+definite Row with other growing components. A positive width specifies a fixed
+track width. Width `0` restores the default of 160 logical pixels. The height
+can also be set in logical pixels. Height `0` keeps the selected design size.
+
+```c
+/* save_row contains a fixed-width status column and the Progress bar. */
+cui_bridge_set_visual_size(app, save_row, -1, 0);
+cui_bridge_set_gap(app, save_row, 12);
+cui_bridge_set_visual_size(app, status_column, 112, 0);
+cui_bridge_set_visual_size(app, save_progress, -1, 0);
+```
+
+In an unresolved container, the fill-width bar uses the default width. A
+definite zero allocation omits its paint and semantic node for the frame. The
+same handle retains the target value and styles. Resizing a visible bar scales
+its currently animated fraction into the new track. [Preferences app](../bindings/bridge/examples/form_sizes.c)
 
 ### Style a retained Progress shadow
 

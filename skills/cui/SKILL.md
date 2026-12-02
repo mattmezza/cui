@@ -642,6 +642,9 @@ See `docs/BRIDGE_PART_SHADOWS.md#alert-bubble-and-groupbox-frames`.
 Toggle supports ROOT (MAIN alias), including keyed DataTable cells. Linear
 Progress uses TRACK (MAIN alias) and conditional FILL, clipped to the track.
 See `docs/BRIDGE_PART_SHADOWS.md#toggle-faces-and-linear-progress`.
+Use width -1 with `cui_bridge_set_visual_size` to fit a linear Progress bar
+to a definite column or Row share. Width 0 restores 160 and height 0 uses
+the selected design size. See `docs/PROGRESS.md#fit-a-retained-progress-bar-to-its-pane`.
 Retained C choice controls support ROOT and POPUP in supported layouts,
 dialog bodies and Item panels. A Settings Select or keyed DataTable Select
 uses the same roles. Query before styling the trigger and menu independently. ROOT and MAIN are distinct concepts; this builder Slider target has no

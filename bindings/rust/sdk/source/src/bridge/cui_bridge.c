@@ -1511,6 +1511,8 @@ static float bridge_fit_column_width(cui_bridge_app *app, const cui_bridge_node_
     return node->visual_width > 0 ? node->visual_width : default_width;
 }
 
+enum { BRIDGE_PROGRESS_DEFAULT_WIDTH = 160 };
+
 static bool bridge_live_table_content_kind(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_BUTTON:
@@ -8094,7 +8096,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_COLOR_PICKER && node->kind != CUI_BRIDGE_DATE_PICKER &&
         node->kind != CUI_BRIDGE_DATE_TIME_PICKER && node->kind != CUI_BRIDGE_FORM &&
         node->kind != CUI_BRIDGE_INPUT_GROUP && node->kind != CUI_BRIDGE_SLIDER &&
-        node->kind != CUI_BRIDGE_SPINNER &&
+        node->kind != CUI_BRIDGE_SPINNER && node->kind != CUI_BRIDGE_PROGRESS &&
         node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && node->kind != CUI_BRIDGE_CAROUSEL &&
         node->kind != CUI_BRIDGE_RESIZABLE && node->kind != CUI_BRIDGE_TEXT_VIEW &&
         node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_CHART &&
@@ -8114,6 +8116,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
                         node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
                         node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
                         node->kind == CUI_BRIDGE_SLIDER || node->kind == CUI_BRIDGE_INPUT_GROUP ||
+                        node->kind == CUI_BRIDGE_PROGRESS ||
                         node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
@@ -8137,7 +8140,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          bridge_static_table_choice(app, node) || node->kind == CUI_BRIDGE_TABLE ||
          node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
          node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-         node->kind == CUI_BRIDGE_SLIDER ||
+         node->kind == CUI_BRIDGE_SLIDER || node->kind == CUI_BRIDGE_PROGRESS ||
          node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
          bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
@@ -17685,6 +17688,37 @@ static void bridge_render_table(cui_bridge_app *app, const cui_bridge_node_recor
     }
     cui_table_end(app->ui);
 }
+static void bridge_render_progress(cui_bridge_app *app, cui_bridge_node_record *node) {
+    const float width = bridge_fit_column_width(app, node, BRIDGE_PROGRESS_DEFAULT_WIDTH);
+    if (width <= 0)
+        return;
+    cui_progress_options options = {.design_size = (cui_design_size)node->size,
+                                     .height = node->visual_height};
+    bridge_progress_motion *motion = bridge_control_motion(app, node->own_slot);
+    if (motion && cui_frame_paint_enabled(app->ui)) {
+        options.now_seconds = cui_frame_time(app->ui);
+        options.indeterminate = motion->mode == CUI_BRIDGE_PROGRESS_INDETERMINATE_V1;
+        options.source_motion = true;
+        if (options.indeterminate)
+            options.now_seconds -= motion->loading_start;
+        else {
+            options.motion = &motion->animation;
+            options.duration = motion->duration;
+        }
+    }
+    cui_progress_backgrounds backgrounds = {0};
+    if (node->state_backgrounds && cui_frame_backgrounds_enabled(app->ui)) {
+        backgrounds.track = bridge_state_backgrounds(NULL, &node->state_backgrounds[0]).normal;
+        backgrounds.fill = bridge_state_backgrounds(NULL, &node->state_backgrounds[1]).normal;
+    }
+    const cui_progress_result painted = cui_progress_ex_v2(
+        app->ui, node->id, &app->theme, (float)node->value, width, options, backgrounds);
+    if (painted.track)
+        bridge_apply_target(app, painted.track, bridge_target_style(node, CUI_BRIDGE_SHADOW_TRACK));
+    if (painted.fill)
+        bridge_apply_target(app, painted.fill, bridge_target_style(node, CUI_BRIDGE_SHADOW_FILL));
+}
+
 static void bridge_render_boolean(cui_bridge_app *app, cui_bridge_node_record *node,
                                   const cui_theme *theme, bool disabled, float cell_width) {
     cui_str label = cui_string(node->text);
@@ -23604,31 +23638,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         bridge_apply_target(app, cui_numeric_part_id(node->id, 0),
                             bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
-        cui_progress_options options = {.design_size = (cui_design_size)node->size};
-        bridge_progress_motion *motion = bridge_control_motion(app, slot);
-        if (motion && cui_frame_paint_enabled(app->ui)) {
-            options.now_seconds = cui_frame_time(app->ui);
-            options.indeterminate = motion->mode == CUI_BRIDGE_PROGRESS_INDETERMINATE_V1;
-            options.source_motion = true;
-            if (options.indeterminate)
-                options.now_seconds -= motion->loading_start;
-            else {
-                options.motion = &motion->animation;
-                options.duration = motion->duration;
-            }
-        }
-        cui_progress_backgrounds backgrounds = {0};
-        if (node->state_backgrounds && cui_frame_backgrounds_enabled(app->ui)) {
-            backgrounds.track = bridge_state_backgrounds(NULL, &node->state_backgrounds[0]).normal;
-            backgrounds.fill = bridge_state_backgrounds(NULL, &node->state_backgrounds[1]).normal;
-        }
-        const cui_progress_result painted = cui_progress_ex_v2(
-            app->ui, node->id, &app->theme, (float)node->value, 160, options, backgrounds);
-        if (painted.track)
-            bridge_apply_target(app, painted.track,
-                                bridge_target_style(node, CUI_BRIDGE_SHADOW_TRACK));
-        if (painted.fill)
-            bridge_apply_target(app, painted.fill, bridge_target_style(node, CUI_BRIDGE_SHADOW_FILL));
+        bridge_render_progress(app, node);
     } else if (bridge_binary_control_kind(node->kind)) {
         bridge_render_boolean(app, node, &app->theme, node->disabled, 0);
     } else if (node->kind == CUI_BRIDGE_RADIO) {
@@ -23793,6 +23803,10 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
 
 /* Read fixed widths or the natural size of ordinary containers whose
  * contents are measurable without executing their presenters. */
+static float bridge_progress_requested_width(const cui_bridge_node_record *node) {
+    return node->visual_width != 0 ? node->visual_width : BRIDGE_PROGRESS_DEFAULT_WIDTH;
+}
+
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
     if (node->kind == CUI_BRIDGE_BUTTON)
@@ -23818,6 +23832,10 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     }
     if (node->kind == CUI_BRIDGE_COMMAND && node->visual_width >= 0) {
         *width = bridge_command_width(node);
+        return true;
+    }
+    if (node->kind == CUI_BRIDGE_PROGRESS && node->visual_width >= 0) {
+        *width = bridge_progress_requested_width(node);
         return true;
     }
     if (!bridge_responsive_container(node) || node->visual_width < 0)
@@ -23851,6 +23869,8 @@ static float bridge_row_requested_width(const cui_bridge_node_record *child) {
         return child->label_layout ? child->label_layout->width : 0;
     if (child->kind == CUI_BRIDGE_COMMAND)
         return bridge_command_width(child);
+    if (child->kind == CUI_BRIDGE_PROGRESS)
+        return bridge_progress_requested_width(child);
     return child->visual_width;
 }
 
@@ -23863,6 +23883,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_FORM:
     case CUI_BRIDGE_INPUT_GROUP:
+    case CUI_BRIDGE_PROGRESS:
     case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_TABLE:
     case CUI_BRIDGE_TREE:

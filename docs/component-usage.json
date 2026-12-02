@@ -995,6 +995,7 @@
         "cui_progress_circle_defaults",
         "cui_progress_circle",
         "cui_bridge_set_design_size",
+        "cui_bridge_set_visual_size",
         "cui_bridge_progress_set_motion_v1",
         "cui_bridge_progress_set_background_v1",
         "cui_bridge_set_target_box_shadows_v1"
@@ -1008,9 +1009,10 @@
       ],
       "state_ownership": "Caller owns the target fraction, host clock and optional zero-initialized cui_progress_motion.",
       "interaction": "Presentation only; the extended return reports whether another animation frame is needed.",
-      "usage": "Submit the controlled fraction each frame. Use cui_progress_defaults for the loading cycle and retain motion state for smooth value changes. Use cui_progress_ex_v2 for independent linear track and fill brushes. Retained C has copied brushes and shadows for TRACK and FILL, named sizes and opt-in motion. Fill shadows follow the visible segment inside the track clip. Circles need caller-owned pixel storage retained through rendering.",
+      "usage": "Submit the controlled fraction each frame. Use cui_progress_defaults for the loading cycle and retain motion state for smooth value changes. Use cui_progress_ex_v2 for independent linear track and fill brushes. Retained C has copied brushes and shadows for TRACK and FILL, named sizes and opt-in motion. Set retained visual width to -1 to fill a definite allocation, or use explicit dimensions. Fill shadows follow the visible segment inside the track clip. Circles need caller-owned pixel storage retained through rendering.",
       "docs": [
         "docs/PROGRESS.md",
+        "docs/RESPONSIVE_LAYOUT.md",
         "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [],

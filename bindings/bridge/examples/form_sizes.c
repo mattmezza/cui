@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+enum { SAVE_STATUS_WIDTH = 112, SAVE_ROW_GAP = 12 };
+
 static const struct {
     cui_bridge_design_size size;
     const char *label;
@@ -115,8 +117,13 @@ static void build_preferences(preferences *view) {
     view->digest = child(app, view->summary, CUI_BRIDGE_ITEM, "digest-summary", "Digest");
     view->apply = child(app, root, CUI_BRIDGE_BUTTON, "apply", "Apply preferences");
     cui_bridge_node state = child(app, root, CUI_BRIDGE_ROW, "save-state", NULL);
-    view->status = child(app, state, CUI_BRIDGE_TAG, "status", NULL);
+    require(cui_bridge_set_visual_size(app, state, -1, 0));
+    require(cui_bridge_set_gap(app, state, SAVE_ROW_GAP));
+    cui_bridge_node badge = child(app, state, CUI_BRIDGE_COLUMN, "status-lane", NULL);
+    require(cui_bridge_set_visual_size(app, badge, SAVE_STATUS_WIDTH, 0));
+    view->status = child(app, badge, CUI_BRIDGE_TAG, "status", NULL);
     view->progress = child(app, state, CUI_BRIDGE_PROGRESS, "progress", NULL);
+    require(cui_bridge_set_visual_size(app, view->progress, -1, 0));
     style_save_progress(app, view->progress);
     require(update_summary(view));
     require(apply_size(view));
@@ -203,6 +210,8 @@ int main(int argc, char **argv) {
         require(cui_bridge_get_text(view.app, view.status, label, sizeof label, &required));
         require(cui_bridge_get_value(view.app, view.progress, &completion));
         if (field.height != 40 || progress.height != 10 || !view.applied ||
+            progress.x != form.x + SAVE_STATUS_WIDTH + SAVE_ROW_GAP ||
+            progress.width != form.width - SAVE_STATUS_WIDTH - SAVE_ROW_GAP ||
             (narrow ? field.x != form.x || field.width != form.width
                     : field.x <= form.x || field.width >= form.width) ||
             strcmp(email, "alex@example.org.uk") || strcmp(label, "Saved") || completion != 1)

@@ -509,6 +509,10 @@ and clipped no-wrap for tracked text. Selection survives collapse and restore. T
 column with a Checklist button that opens review notes in the document pane.
 Other intrinsic controls and
 oversubscribed rows use the existing measurement fallback.
+Linear Progress fills a definite Column or Row share and accepts explicit
+width and height. Headless C verifies same-frame resize, zero allocations and
+animated fill geometry. The Preferences app uses it beside a fixed status lane.
+[Progress sizing](docs/PROGRESS.md#fit-a-retained-progress-bar-to-its-pane)
 The workspace includes a fill-width draft title with an inline Reset action
 and puts a Table beside wrapping project details. Headless C covers InputGroup
 resize and collapse with independent submission and addon activation.

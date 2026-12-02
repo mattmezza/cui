@@ -1339,7 +1339,68 @@ static void responsive_project_details(void) {
     cui_bridge_destroy(app);
 }
 
+static void progress_fits_shared_row(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 420,
+                                        .height = 180};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "View");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Comparison");
+    const cui_bridge_node fixed = add(app, row, CUI_BRIDGE_PROGRESS, "Previous");
+    const cui_bridge_node live = add(app, row, CUI_BRIDGE_PROGRESS, "Current");
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, fixed, 100, 11) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, live, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, live, -2, 0) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, live, -1, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_value(app, live, .5) == CUI_BRIDGE_OK);
+    const cui_id live_id = bridge_node(app, live)->id;
+    const cui_id fill = cui_progress_part_id(live_id, CUI_PROGRESS_FILL);
+
+    step_width(app, 420);
+    assert(bounds(app, fixed).width == 100 && bounds(app, fixed).height == 11);
+    const cui_bridge_rect wide = bounds(app, live);
+    assert(wide.x == bounds(app, fixed).x + 108);
+    assert(wide.width == 280 && cui_bounds(app->ui, fill).w == 140);
+    step_width(app, 240);
+    assert(bounds(app, live).x == wide.x && bounds(app, live).width == 100);
+    assert(cui_bounds(app->ui, fill).w == 50);
+    step_width(app, 140);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, live, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, fill).w == 0);
+
+    assert(cui_bridge_set_visual_size(app, fixed, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_get_redraw_schedule(app->ui).immediate);
+    step_width(app, 200);
+    assert(bounds(app, fixed).width == 160 && bounds(app, fixed).height == 8);
+    assert(cui_bridge_node_bounds(app, live, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    step_width(app, 420);
+    assert(bounds(app, live).width == 220 && cui_bounds(app->ui, fill).w == 110);
+
+    assert(cui_bridge_progress_set_motion_v1(app, live, CUI_BRIDGE_PROGRESS_ANIMATED_V1, .1f) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 420);
+    assert(cui_bridge_set_value(app, live, 1) == CUI_BRIDGE_OK);
+    step_width(app, 400);
+    assert(bounds(app, live).width == 200 && cui_bounds(app->ui, fill).w == 100);
+    step_width(app, 360);
+    assert(bounds(app, live).width == 160);
+    const float animated = cui_bounds(app->ui, fill).w;
+    assert(animated > 80 && animated < 160);
+    double value;
+    assert(cui_bridge_get_value(app, live, &value) == CUI_BRIDGE_OK && value == 1);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    progress_fits_shared_row();
     responsive_project_details();
     workspace(true);
     workspace(false);

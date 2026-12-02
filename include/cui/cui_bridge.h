@@ -3941,6 +3941,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * Column or allocated Row share, or zero to reset. Pass zero for height.
  * Notification slots fit the Slider to the current width and treat a
  * positive width as its cap.
+ * Linear Progress accepts positive width and height in logical pixels.
+ * Width -1 fills a definite Column or allocated Row share. Unresolved width
+ * falls back to 160. A definite zero allocation omits the bar for that
+ * frame. Width zero restores 160. Height zero uses the selected design size.
  * In a Dock toolbar or keyed DataTable body cell, Menu accepts trigger width
  * and height. For DropdownButton in those containers, set the combined width
  * of both halves and pass zero for height. */

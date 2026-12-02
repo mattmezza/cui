@@ -130,6 +130,41 @@ bool draw_results_pages(cui_context *ui, cui_id id, const cui_theme *theme,
 
 Use `cui_pagination_events_ex` for the synchronous aggregate change observer and `cui_base_pagination_ex` for the Base behavior in custom layouts. Numbered actions use the window computed from the normalized entry page and the options supplied in that submission.
 
+### Share the surrounding typography
+
+Extended styled Pagination and retained C Pagination inherit the enclosing
+box's face, weight, tracking and line height for visible navigation labels,
+page numbers and the counter. `CUI_DESIGN_INHERIT` also uses the scoped font
+size. A named or custom size supplies its own font size. The pager measures
+the styled font before wrapping whole items at `available_width`, and keeps
+the text centered in each row. Theme colors still communicate button states.
+
+```c
+#include <cui/cui_numeric.h>
+
+bool draw_review_pager(cui_context *ui, cui_id scope_id, cui_id pager_id,
+                       const cui_theme *theme, unsigned mono_family, size_t *page,
+                       size_t total, float width) {
+    cui_begin_box(ui, scope_id, (cui_box){.width = width, .fixed_width = true});
+    cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = mono_family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+        .line_height = 30,
+    });
+    bool changed = cui_pagination_ex(ui, pager_id, theme, page, total,
+        (cui_pagination_options){.compact = true, .available_width = width});
+    cui_end_box(ui);
+    return changed;
+}
+```
+
+Use a registered face ID and the current positive inner width. Without a
+custom height, controls grow when needed to fit the line. A custom height
+keeps its requested size and caps the text line box. Icon-only controls keep
+their sizing rules. In retained C, set the scope on a parent Row or Column
+with `cui_bridge_set_text_defaults_v2`. See [Retained C typography](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c).
+
 ### Jump to an omitted page
 
 In Styled numbered mode, pass the current overlay viewport in absolute logical pixels through `.ellipsis_viewport`. The visible ellipses become **Earlier pages** and **Later pages** buttons. Each opens a scrolling menu of up to 100 omitted pages nearest the visible window. The pager keeps one menu open at a time and allocates its bounded state on the first open through the context's existing resource budget. The state is collected after omission. Base-only layouts and zero-sized viewports leave ellipses passive.

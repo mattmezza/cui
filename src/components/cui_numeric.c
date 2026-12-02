@@ -9,6 +9,7 @@
 #include "cui_button_paint_internal.h"
 #include "cui_input_private.h"
 #include "cui_rating_presentation_internal.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 #include <stdio.h>
 static void cui_numeric_paint_button(cui_context *ui, cui_id id, const cui_theme *t, cui_str text,
@@ -256,6 +257,7 @@ static bool cui_pagination_follow_anchor(const cui_prepaint_info *info, const vo
 typedef struct {
     const cui_theme *theme;
     const cui_design_metrics *metrics;
+    cui_control_label_type type;
     float available_width, occupied;
     cui_id popup_trigger;
     bool row_open;
@@ -284,7 +286,7 @@ static void cui_pagination_paint_item(cui_context *ui, cui_pagination_layout *la
     float icon_size = fminf(m->indicator_size, m->control_height);
     bool has_icon = leading_icon || trailing_icon;
     if (label.length) {
-        width = ceilf(cui_measure_text(ui, label, m->font_size).width);
+        width = ceilf(cui_measure_text_ex(ui, label, layout->type.size, layout->type.style).width);
         if (id)
             width += 2 * ceilf(m->padding_x);
         if (has_icon)
@@ -342,8 +344,8 @@ static void cui_pagination_paint_item(cui_context *ui, cui_pagination_layout *la
     if (leading_icon)
         cui_pagination_paint_icon(ui, id, t, leading_icon, icon_size, text);
     if (label.length)
-        /* Center the font's measured line box inside the fixed control height. */
-        cui_text_line(ui, label, m->font_size, text, 0, (cui_text_style){0});
+        cui_text_line(ui, label, layout->type.size, text, layout->type.line_height,
+                      layout->type.style);
     if (trailing_icon)
         cui_pagination_paint_icon(ui, id, t, trailing_icon, icon_size, text);
     if (id)
@@ -632,8 +634,22 @@ static bool cui_pagination_common(cui_context *ui, cui_id id, const cui_theme *t
             cui_focus_restore(ui, cui_numeric_part_id(id, menu->side ? 3 : 2));
     }
     bool wrap = options.available_width > 0;
+    cui_control_label_type label_type = {.size = metrics.font_size};
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!legacy && !icon && (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR)) {
+        label_type = cui_control_label_typography(ui, defaults, metrics.font_size, 0,
+                                                  size == CUI_DESIGN_INHERIT);
+        const float line = cui_control_label_line_extent(ui, label_type);
+        if (line > metrics.control_height) {
+            if (custom_size > 0)
+                label_type.line_height = metrics.control_height;
+            else
+                metrics.control_height = line;
+        }
+    }
     cui_pagination_layout layout = {.theme = t,
                                     .metrics = legacy ? NULL : &metrics,
+                                    .type = label_type,
                                     .available_width = options.available_width,
                                     .popup_trigger = menu && menu->menu.overlay.open
                                                          ? cui_pagination_gap_id(id, menu->side)

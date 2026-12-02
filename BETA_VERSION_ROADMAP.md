@@ -397,6 +397,11 @@ Change per step. The Preferences example shows a quantity in a form that
 switches to stacked labels.
 [Responsive NumberInput](docs/NUMERIC.md#fit-numberinput-to-a-form-or-row)
 [NumberInput typography](docs/NUMERIC.md#share-typography-with-a-quantity-field)
+Extended styled Pagination uses scoped typography for navigation captions,
+numbers and the counter. Headless checks exercise same-frame wrapping after
+resize, centering, named and custom size precedence, and one typed page change
+against the last visible geometry. Retained C uses the same styled path.
+[Pagination typography](docs/NUMERIC.md#share-the-surrounding-typography)
 Localized TimeField measures its cells and places its IME candidate anchor
 using the surrounding typography. Headless C verifies scope changes during
 ordinary and ordered composition, and retained C verifies that editing still

@@ -965,7 +965,7 @@
       "state_types": [],
       "state_ownership": "Caller retains size_t page.",
       "interaction": "Returns the page-change result and optionally notifies a synchronous aggregate observer.",
-      "usage": "Use cui_pagination_ex with cui_pagination_options for named or custom control heights, responsive rows, a numbered window with optional jump menus, localized labels, hover hints for chevrons and themed button states. Use on_scalar_change in Python, JavaScript, TypeScript and Rust or OnScalarChange in Go for the applied numeric value after step.",
+      "usage": "Use cui_pagination_ex with cui_pagination_options for named or custom control heights, responsive rows, a numbered window with optional jump menus, localized labels, hover hints for chevrons and themed button states. Extended styled and retained C Pagination measure visible labels with scoped typography before wrapping; named and custom sizes retain their font-size precedence. Use on_scalar_change in Python, JavaScript, TypeScript and Rust or OnScalarChange in Go for the applied numeric value after step.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",

@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_numeric.h"
+#ifndef CUI_NUMERIC_BASE_ONLY
+#include "cui/cui_numeric_selection_events.h"
+#endif
 #include <assert.h>
 #include <float.h>
 #include <locale.h>
@@ -1114,12 +1117,86 @@ static void pagination_sizes_and_wrap(void) {
     }
     cui_destroy(ui);
 }
+static void record_pagination_change(void *user, const cui_pagination_change_event *event) {
+    *(cui_pagination_change_event *)user = *event;
+}
+static void pagination_typography_and_reflow(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = number_face_measure});
+    assert(ui);
+    cui_theme theme = cui_theme_light();
+    theme.font_size = 16;
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC,
+        .font_size = 22,
+        .line_height = 42,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+    };
+    const cui_id id = 82, previous_id = cui_numeric_part_id(id, 2), next_id = cui_numeric_part_id(id, 3);
+    size_t page = 3;
+    cui_rect next = {0};
+    for (unsigned pass = 0; pass < 4; ++pass) {
+        const bool resized = pass == 1, scoped = pass != 2, custom = pass == 3;
+        const float width = resized ? 180 : 700;
+        if (resized)
+            click(ui, next, .5f);
+        assert(cui_begin_frame(ui, width, 220, .016f));
+        cui_begin_box(ui, 80, (cui_box){.width = -1});
+        if (scoped)
+            assert(cui_set_text_defaults_v2(ui, type));
+        cui_pagination_change_event event = {0};
+        const cui_numeric_selection_event_result result = cui_pagination_events_ex(
+            ui, id, &theme, &page, 20,
+            (cui_pagination_options){.compact = true,
+                                     .available_width = width,
+                                     .custom_size = custom ? 24 : 0,
+                                     .design_size = resized ? CUI_DESIGN_XS : CUI_DESIGN_INHERIT},
+            (cui_pagination_event_handler){record_pagination_change, &event});
+        assert(result.control == resized && result.change_count == (size_t)resized);
+        assert(page == (pass == 0 ? 3 : 4));
+        if (resized)
+            assert(event.before == 3 && event.after == 4 && event.total == 20);
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && cui_bounds(ui, id).w <= width);
+        const cui_rect first = cui_bounds(ui, cui_numeric_part_id(id, 1));
+        const cui_rect previous = cui_bounds(ui, previous_id);
+        next = cui_bounds(ui, next_id);
+        assert(resized ? next.y > first.y : next.y == first.y);
+        assert(first.h == (custom ? 24 : scoped ? type.line_height : theme.control_height));
+        cui_design_metrics custom_metrics;
+        assert(cui_design_measure(CUI_DESIGN_BASE, 24.f / 32, &custom_metrics));
+        const float expected_size = custom    ? custom_metrics.font_size
+                                    : resized ? 12
+                                    : scoped  ? type.font_size
+                                              : theme.font_size;
+        unsigned seen = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert(cmd->font_size == expected_size);
+            assert(cmd->text_style.family == (scoped ? type.style.family : 0));
+            assert(cmd->text_style.weight == (scoped ? type.style.weight : CUI_TEXT_WEIGHT_NORMAL));
+            assert(cmd->text_style.italic == scoped && cmd->bounds.x + cmd->bounds.w <= width);
+            if (cmd->text.length == 8 && !memcmp(cmd->text.data, "Previous", 8)) {
+                assert(cmd->bounds.x >= previous.x &&
+                       cmd->bounds.x + cmd->bounds.w <= previous.x + previous.w);
+                assert(fabsf(cmd->bounds.y + expected_size / 2 - previous.y - previous.h / 2) < .6f);
+            }
+            seen++;
+        }
+        assert(seen == 5);
+    }
+    cui_destroy(ui);
+}
 #endif
 int main(void) {
     number_composition();
 #ifndef CUI_NUMERIC_BASE_ONLY
     pagination_counter_center();
     pagination_sizes_and_wrap();
+    pagination_typography_and_reflow();
     design_number_sizes();
     number_sizes_and_icons();
     number_typography();

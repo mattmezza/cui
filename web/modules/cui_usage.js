@@ -1089,3 +1089,17 @@ void icon_label(cui_context *ui, const cui_theme *theme) {
     cui_end_box(ui);
 }`;
 }
+
+export function badgeLabelUsage(designScale=3) {
+ return `cui_begin_box(ui, id, (cui_box){.gap = 8, .align_x = CUI_ALIGN_START});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    .font_size = 20, .line_height = 28});
+/* Register family 2 with your host font provider. */
+cui_badge(ui, cui_id_from(ui, "in-review"), &theme, cui_string("In review"));
+cui_badge_label_sized(ui, cui_id_from(ui, "ready"), &theme, cui_string("Ready"),
+                     ${sizes[designScale] || sizes[0]});
+cui_end_box(ui);`;
+}

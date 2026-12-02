@@ -2601,9 +2601,15 @@ void cui_label(cui_context *ui, const cui_theme *t, cui_str label) {
                 (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : t->text,
                 defaults.line_height, defaults.style);
 }
+static void cui_badge_label_text(cui_context *ui, cui_str label, cui_color color, float size,
+                                 float line_height, bool inherit_size) {
+    const cui_control_label_type type = cui_control_label_typography(
+        ui, cui_get_text_defaults_v2(ui), size, line_height, inherit_size);
+    cui_text_ex(ui, label, type.size, color, type.line_height, type.style);
+}
 void cui_badge(cui_context *ui, cui_id id, const cui_theme *t, cui_str label) {
     cui_begin_box(ui, id, (cui_box){.padding = 4, .radius = t->radius, .background = t->primary});
-    cui_text(ui, label, t->font_size * .8f, t->on_primary);
+    cui_badge_label_text(ui, label, t->on_primary, t->font_size * .8f, 0, true);
     cui_end_box(ui);
 }
 bool cui_badge_label_sized(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
@@ -2623,8 +2629,8 @@ bool cui_badge_label_sized(cui_context *ui, cui_id id, const cui_theme *theme, c
                                               .bottom = metrics.padding_y},
                             .radius = theme->radius,
                             .background = theme->primary});
-    cui_text_with_line_height(ui, label, metrics.font_size * .8f, theme->on_primary,
-                              metrics.line_height * .8f);
+    cui_badge_label_text(ui, label, theme->on_primary, metrics.font_size * .8f,
+                         metrics.line_height * .8f, false);
     cui_end_box(ui);
     return true;
 }

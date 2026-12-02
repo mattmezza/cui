@@ -5,6 +5,7 @@ import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
 import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,toggleGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,summaryDataTableUsage,liveDataTableUsage,pagedDataTableUsage,windowDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,disclosureScopedUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
+import {badgeLabelUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -172,13 +173,16 @@ badgeLayout.id='badge-layout';
 badgeLayout.setAttribute('aria-label','Badge example');
 badgeLayout.add(new Option('Support inbox','0'));
 badgeLayout.add(new Option('Compare variants','1'));
+badgeLayout.add(new Option('Text labels','2'));
 badgeLayout.hidden=true;
 $('control-size').after(badgeLayout);
 badgeLayout.addEventListener('change',()=>{syncBadgeControls();requestFrame();});
 function syncBadgeControls(){
  const inbox=badgeLayout.value==='0';
+ const textLabels=badgeLayout.value==='2';
  $('design-size').hidden=inbox;
- $('snippet').textContent=inbox?badgeInboxExample:snippets.Badge;
+ $('disabled').parentElement.hidden=textLabels;
+ $('snippet').textContent=inbox?badgeInboxExample:textLabels?badgeLabelUsage(Number($('design-size').value)):snippets.Badge;
 }
 const skeletonControls=document.createElement('span');
 skeletonControls.hidden=true;
@@ -1857,6 +1861,8 @@ function render(){
   height=Math.max(height,2*designHeights[designScale]+440);
  if(selected.name==='Badge'&&badgeLayout.value==='0')
   height=width-48<220?430:340;
+ if(selected.name==='Badge'&&badgeLayout.value==='2')
+  height=Math.max(260,48+2*designHeights[designScale]);
  if(selected.name==='Skeleton'&&skeletonLayout.value!=='0')
   height=Math.max(height,48+14*Number(skeletonRem.value));
  if(selected.name==='Tabs'&&$('tabs-mode').value==='2')
@@ -1976,7 +1982,10 @@ function render(){
  wasm.gallery_control_cursor(Number(controlCursor.value));
  wasm.gallery_control_options(Number($('control-size').value),Number($('choice-required').checked),Number($('choice-invalid').checked),Number($('choice-skip-tab').checked),Number($('switch-side').checked),Number($('switch-color').checked),Number($('toggle-variant').value),Number($('toggle-segmented').checked),Number($('toggle-selection').value),Number(controlShadowsEnabled()),Number($('radio-tab-order').checked),Number($('radio-styled-cards').checked),Number($('radio-mode').value),Number($('radio-accept').checked));
  wasm.gallery_avatar_options(Number($('avatar-source').value),Number($('avatar-palette').checked),Number($('avatar-hue').value),Number($('avatar-placeholder').value),Number($('avatar-rem').value));
- if(selected.name==='Badge')wasm.gallery_badge_options(Number(badgeLayout.value));
+ if(selected.name==='Badge'){
+  wasm.gallery_badge_options(Number(badgeLayout.value));
+  if(badgeLayout.value==='2')$('snippet').textContent=badgeLabelUsage(designScale);
+ }
  wasm.gallery_message_options(Number($('message-alignment').value),Number($('message-variant').value),Number($('message-inset').value),Number($('message-avatar').checked),Number($('message-scrollbar').checked),Number($('message-large-type').checked));
  $('dropdown-shadow').disabled=$('dropdown-paint').value==='0'||$('dropdown-variant').value!=='11';
  wasm.gallery_dropdown_metadata_options(...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));

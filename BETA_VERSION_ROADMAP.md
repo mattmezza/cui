@@ -366,6 +366,11 @@ Select and Menu triggers and multi-selection chips share the style. A retained
 Select with explicit dimensions keeps its box and ellipsizes to the current width.
 [Choice typography guide](docs/CHOICE.md#share-typography-with-built-in-option-labels)
 
+Standalone Badge and Tag labels use the surrounding typography in immediate
+and retained C. Named sizes keep control of text size and padding. The Badge
+gallery shows both a scoped size and a named size with copyable usage.
+[Badge label typography](docs/BADGE.md#share-the-surrounding-typography)
+
 Layout and typography have started with the
 [sibling-dependent Textarea reflow checkpoint](docs/design/TEXTAREA_SIBLING_REFLOW.md).
 Styled C has an opt-in Textarea path for same-frame wrapping and height

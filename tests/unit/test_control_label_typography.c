@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_radio_group.h"
+#include "cui/cui_status.h"
 #include <assert.h>
 #include <string.h>
 
@@ -40,7 +41,55 @@ static void expect_label(cui_draw_list draw, const char *name, uint32_t family,
     assert(false);
 }
 
+static void passive_labels(void) {
+    const cui_theme theme = cui_theme_light();
+    const cui_tag_options tag = {.variant = CUI_TAG_SUCCESS};
+    const cui_tag_options sized_tag = {.variant = CUI_TAG_SUCCESS, .design_size = CUI_DESIGN_SM};
+    cui_design_metrics design;
+    assert(cui_design_measure(CUI_DESIGN_SM, theme.font_size / 16, &design));
+    cui_context *ui = cui_create((cui_config){0});
+    assert(ui);
+    cui_rect initial_badge, initial_tag;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        assert(cui_begin_frame(ui, 440, 360, .016f));
+        cui_begin_box(ui, 1, (cui_box){.width = 440, .gap = 4});
+        cui_begin_box(ui, 2, (cui_box){.align_x = CUI_ALIGN_START, .gap = 4});
+        if (pass == 1)
+            assert(cui_set_text_defaults_v2(ui, typography));
+        cui_badge(ui, 10, &theme, cui_string("Needs review"));
+        assert(cui_badge_label_sized(ui, 11, &theme, cui_string("Queued"), CUI_DESIGN_SM));
+        assert(cui_tag(ui, 20, &theme, cui_string("Published"), tag));
+        assert(cui_tag(ui, 21, &theme, cui_string("Active"), sized_tag));
+        cui_end_box(ui);
+        cui_badge(ui, 30, &theme, cui_string("Outside scope"));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_rect badge = cui_bounds(ui, 10), tag_bounds = cui_bounds(ui, 20);
+        expect_label(draw, "Outside scope", 0, CUI_TEXT_WEIGHT_NORMAL, theme.font_size * .8f, 0,
+                     theme.on_primary);
+        if (pass == 0) {
+            initial_badge = badge;
+            initial_tag = tag_bounds;
+        } else if (pass == 1) {
+            expect_label(draw, "Needs review", 5, CUI_TEXT_WEIGHT_BOLD, 24, 36, theme.on_primary);
+            expect_label(draw, "Queued", 5, CUI_TEXT_WEIGHT_BOLD, design.font_size * .8f, 36,
+                         theme.on_primary);
+            expect_label(draw, "Published", 5, CUI_TEXT_WEIGHT_BOLD, 24, 36, theme.on_success);
+            expect_label(draw, "Active", 5, CUI_TEXT_WEIGHT_BOLD, design.font_size, 36,
+                         theme.on_success);
+            assert(badge.w > initial_badge.w && badge.h > initial_badge.h);
+            assert(tag_bounds.w > initial_tag.w && tag_bounds.h > initial_tag.h);
+        } else {
+            assert(badge.w == initial_badge.w && badge.h == initial_badge.h);
+            assert(tag_bounds.w == initial_tag.w && tag_bounds.h == initial_tag.h);
+        }
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
+    passive_labels();
     const cui_theme theme = cui_theme_light();
     cui_context *ui = cui_create((cui_config){0});
     assert(ui);

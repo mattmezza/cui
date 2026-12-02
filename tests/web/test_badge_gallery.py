@@ -142,6 +142,35 @@ def verify_recipe(page, touch):
     wait_for(page, '7')
     hit(*center(page, 'Inbox'))
     wait_for(page, '8')
+    layout.select_option('2')
+    labels = '''() => {
+        const e = cuiGallery.exports, decoder = new TextDecoder(), rows = {};
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            if (e.gallery_command(i, 0) !== 2) continue;
+            const name = decoder.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_command_text(i), e.gallery_command_length(i)));
+            if (name === 'In review' || name === 'Ready')
+                rows[name] = {family: e.gallery_command_family(i), weight: e.gallery_command(i, 22),
+                              size: e.gallery_command(i, 11), height: e.gallery_command(i, 4)};
+        }
+        return rows;
+    }'''
+    page.locator('#design-size').select_option('3')
+    page.wait_for_function(f'''() => ({labels})()['Ready']?.height === 28 &&
+        document.querySelector('#snippet').textContent.includes('CUI_DESIGN_BASE')''')
+    base = page.evaluate(labels)
+    assert base['In review'] == {'family': 2, 'weight': 2, 'size': 20, 'height': 28}
+    assert base['Ready']['family'] == 2 and base['Ready']['weight'] == 2
+    assert base['Ready']['size'] < base['In review']['size']
+    assert page.locator('#disabled').is_hidden()
+    page.locator('#design-size').select_option('5')
+    page.wait_for_function(f'''size => ({labels})()['Ready']?.size > size &&
+        document.querySelector('#snippet').textContent.includes('CUI_DESIGN_LG')''',
+                           arg=base['Ready']['size'])
+    large = page.evaluate(labels)
+    assert large['In review'] == base['In review']
+    assert {key: large['Ready'][key] for key in ('family', 'weight', 'height')} == {
+        key: base['Ready'][key] for key in ('family', 'weight', 'height')}
     layout.select_option('0')
     wait_for(page, 'Inbox: 7 unread')
     assert page.evaluate('cuiGallery.exports.gallery_error()') == 0

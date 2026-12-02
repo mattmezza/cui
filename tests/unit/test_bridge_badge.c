@@ -462,7 +462,7 @@ static void text_defaults(void) {
     app->stepping = false;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     expect_text("Sync", 26, teal);
-    expect_text("8", app->theme.font_size * .8f, app->theme.on_primary);
+    expect_text("8", 26, app->theme.on_primary);
     expect_icon(app, icon, 26, teal);
     expect_icon(app, nested, 26, gold);
     expect_icon(app, spinner, 16, gold);
@@ -505,6 +505,7 @@ static void text_defaults(void) {
     assert(cui_bridge_set_text_defaults_v1(app, row, 0, 0, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     expect_text("Sync", app->theme.font_size, app->theme.text);
+    expect_text("8", app->theme.font_size * .8f, app->theme.on_primary);
     expect_icon(app, icon, app->theme.font_size, app->theme.text);
     assert(cui_bridge_node_remove(app, row) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text_defaults_v1(app, row, 30, gold_rgba, 1) == CUI_BRIDGE_STALE_HANDLE);

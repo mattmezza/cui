@@ -49,16 +49,29 @@ semantic name; otherwise count text, “Notification” or “Status” is used.
 icon and callback data are borrowed during submission. Invalid variant, size or
 nonempty null strings submit nothing and do not invoke the content callback.
 
-The older `cui_badge` draws a standalone text pill. Use it for tags such as
+`cui_badge` draws a standalone text pill. Use it for labels such as
 “In review”. Use `cui_badge_label_sized` with a [shared design size](DESIGN_SIZES.md)
 to set its text and padding. Use `cui_badge_ex` for an indicator attached to content.
+
+### Share the surrounding typography
+
+Standalone labels inherit the enclosing box's font family, weight, italic,
+monospace, tracking and line height. The scoped font size applies to
+`cui_badge` and `cui_badge_label_sized` with `CUI_DESIGN_INHERIT`. A named size
+keeps its own text size and padding. Both use the theme's `on_primary` color.
+Retained C Badge text reads the same defaults from its ancestors. Set them with
+`cui_bridge_set_text_defaults_v2`.
+
+Open **Text labels** in the [Badge gallery](https://matteo.merola.co/cui/components/badge/)
+to change the second pill's design size and copy the C example. Register the
+example's family ID with your host's font provider.
 
 Headless tests cover first-frame layout, all sizes/variants, overflow text,
 custom colors, icon draw commands, nonfocusable status semantics, zero-count
 content preservation and invalid-input callback isolation. Count tests include
 custom maxima, decimal boundaries and `SIZE_MAX`, as well as changing variant
-with the same ID. Arbitrary child
-styles remain ordinary Core composition; there is no global text-style scope.
+with the same ID. Arbitrary child styles use ordinary Core composition. Corner
+indicators use their own sizing rules.
 
 ## Build an inbox with Badge
 

@@ -250,7 +250,7 @@
       ],
       "state_ownership": "Caller owns counts, options, child state and configured Icon state. Content is synchronous; Icon masks outlive rendering. Style/constraints are borrowed during submission.",
       "interaction": "Child controls return their own actions; corner indicators provide nonfocusable status semantics.",
-      "usage": "Use cui_badge_ex for count, dot or named-icon composition around buttons or avatars. Nest Badge calls for independent corner indicators. Use cui_badge_with_icon with caller-owned Icon state/options for configured artwork and handle icon_error independently of the frame result.",
+      "usage": "Use cui_badge_ex for count, dot or named-icon composition around buttons or avatars. Nest Badge calls for independent corner indicators. Use cui_badge_with_icon with caller-owned Icon state/options for configured artwork and handle icon_error independently of the frame result. Standalone Badge pills inherit box typography and retain their theme color.",
       "docs": [
         "docs/BADGE.md",
         "docs/BRIDGE_BADGE.md",
@@ -1378,7 +1378,7 @@
       ],
       "state_ownership": "Caller owns tag text/content; no tag model.",
       "interaction": "Presentation only; child controls provide actions.",
-      "usage": "Use the text helper or pair successful begin/end and apply returned foreground/font style to children. Use cui_bridge_set_design_size for a named size on a retained C node.",
+      "usage": "Use the text helper or pair successful begin/end and apply returned foreground/font style to children. Use cui_bridge_set_design_size for a named size on a retained C node. Built-in Tag text inherits box typography and retains its variant color.",
       "docs": [
         "docs/STATUS_COMPONENTS.md",
         "docs/DESIGN_SIZES.md"

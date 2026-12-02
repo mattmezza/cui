@@ -23,6 +23,13 @@ no callbacks or strings are retained. Begin failure must not be paired with end.
 The component style resolver allocates nothing and has no theme implementation
 function link dependency. Styled tags require core and status base defaults.
 
+`cui_tag` inherits the enclosing font family, weight, italic, monospace,
+tracking and line height. The scoped font size applies at the default medium
+size. Other control sizes and named design sizes set their own text size.
+The variant still supplies the foreground. Retained Tag text inherits the same
+defaults from its ancestors. For composed tags, use the returned style and
+choose the typography when you submit your own children.
+
 Tag and Marker are implemented in this checkpoint.
 
 In retained C, set the text on a `CUI_BRIDGE_TAG` node and size its text and

@@ -1205,7 +1205,10 @@ bool cui_tag(cui_context *ui, cui_id id, const cui_theme *t, cui_str text, cui_t
         return false;
     cui_interact(ui, id, CUI_ROLE_LABEL, text, false, false, 0);
     cui_set_tab_stop(ui, id, false);
-    cui_text(ui, text, s.font_size, s.foreground);
+    const cui_control_label_type type = cui_control_label_typography(
+        ui, cui_get_text_defaults_v2(ui), s.font_size, 0,
+        o.design_size == CUI_DESIGN_INHERIT && o.size == CUI_STATUS_MEDIUM);
+    cui_text_ex(ui, text, type.size, s.foreground, type.line_height, type.style);
     cui_end_tag(ui, id, &s);
     return true;
 }

@@ -2963,10 +2963,10 @@ static size_t gallery_editor_token(void *user, cui_str language, cui_str text, s
 }
 static size_t badge_count = 7;
 static bool badge_disabled;
-static bool badge_compare_variants;
+static int badge_layout;
 static badge_inbox_state badge_inbox_example;
 void gallery_badge_options(int layout) {
-    badge_compare_variants = layout == 1;
+    badge_layout = layout >= 0 && layout <= 2 ? layout : 0;
 }
 static void gallery_badge_content(cui_context *context, void *user) {
     const char *name = user;
@@ -7354,7 +7354,22 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 8: {
         badge_disabled = disabled != 0;
-        if (!badge_compare_variants) {
+        if (badge_layout == 2) {
+            cui_begin_box(ui, cui_id_from(ui, "badge-text-labels"),
+                          (cui_box){.gap = 8, .align_x = CUI_ALIGN_START});
+            (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+                .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                          CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                .font_size = 20,
+                .line_height = 28});
+            cui_badge(ui, cui_id_from(ui, "in-review"), &t, cui_string("In review"));
+            (void)cui_badge_label_sized(ui, cui_id_from(ui, "ready"), &t, cui_string("Ready"),
+                                      design_size);
+            cui_end_box(ui);
+            break;
+        }
+        if (badge_layout == 0) {
             badge_inbox_photo photos[3];
             for (unsigned i = 0; i < 3; i++)
                 photos[i] = (badge_inbox_photo){gallery_avatar_source(i), &avatar_images[i]};

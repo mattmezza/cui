@@ -1,0 +1,9 @@
+Geist Sans and Geist Mono 1.9.2, by Vercel and Basement Studio.
+Upstream https://github.com/vercel/geist-font
+Package https://registry.npmjs.org/geist/-/geist-1.9.2.tgz
+Package integrity sha512-UU1x2q5Khob0+i4csFvXk1Ki4DePdu7xISuXyEcj1tzQMg64oN7Kbuy4e5z5QhcUWbbvOMJNs3ZxYQqpsEMV3w==
+
+Unmodified variable webfonts and license from the package:
+geist.woff2      dist/fonts/geist-sans/Geist-Variable.woff2
+geist-mono.woff2 dist/fonts/geist-mono/GeistMono-Variable.woff2
+OFL.txt          LICENSE.txt

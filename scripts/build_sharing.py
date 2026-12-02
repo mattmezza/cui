@@ -65,36 +65,63 @@ def build(output, site_url=DEFAULT_SITE):
     if image_bytes[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack('>II', image_bytes[16:24]) != (1200, 630):
         raise ValueError('Share image must be a 1200 by 630 PNG')
     image = urljoin(site_url, 'assets/cui-social.png')
-    alt = 'CUI Explorer and C code composed from the real WebAssembly component preview.'
-    navigation = '<nav aria-label="Static site index">' + ''.join(
-        f'<a href="{escape(urljoin(site_url, "components/"+slug+"/"), quote=True)}">{escape(c["name"])}</a> '
-        for c,slug in zip(components,slugs)) + ''.join(
-        f'<a href="{escape(urljoin(site_url, "docs/"+d["slug"]+"/"), quote=True)}">{escape(d["title"])}</a> '
-        for d in documents) + '</nav>'
+    alt = 'CUI. Make something worth clicking. Portable C11 interfaces with a preview of the Northstar workspace.'
+    navigation = ('<nav aria-label="Site navigation"><a href="./">Home</a> '
+                  '<a href="./docs/getting-started/">Getting started</a> '
+                  '<a href="./examples/northstar/">Example workspace</a> '
+                  '<a href="./#static-index">Full site index</a></nav>')
+    site_index = ('<details id="static-index"><summary>Browse all components and documentation</summary>'
+                  '<nav aria-label="Full site index"><h2>Components</h2><ul>' + ''.join(
+        f'<li><a href="./components/{slug}/">{escape(component["name"])}</a></li>'
+        for component, slug in zip(components, slugs)) + '</ul><h2>Documentation</h2><ul>' + ''.join(
+        f'<li><a href="./docs/{escape(doc["slug"], quote=True)}/">{escape(doc["title"])}</a></li>'
+        for doc in documents) + '</ul></nav></details>')
     pages = []
 
     def page(path, title, description, route, fallback):
         canonical = urljoin(site_url, path)
-        html = re.sub(r'<title>.*?</title>', lambda _match: '<!--cui-sharing:start-->'+metadata(title, description, canonical, image, alt)+'<!--cui-sharing:end-->', template, count=1, flags=re.S)
+        structured = {'@context': 'https://schema.org', '@type': 'WebPage',
+                      '@id': canonical, 'url': canonical, 'name': title,
+                      'description': description, 'inLanguage': 'en',
+                      'isPartOf': {'@type': 'WebSite', 'name': 'CUI', 'url': site_url}}
+        if route == 'home':
+            structured['mainEntity'] = {
+                '@type': 'SoftwareSourceCode', 'name': 'CUI',
+                'description': 'A portable C11 user interface library with layered layout, interaction and themed components.',
+                'codeRepository': 'https://github.com/mattmezza/cui',
+                'programmingLanguage': 'C11',
+                'license': 'https://opensource.org/license/mit',
+                'runtimePlatform': 'Native hosts and WebAssembly',
+                'url': site_url}
+        schema = '<script type="application/ld+json">' + json.dumps(structured, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
+        html = re.sub(r'<title>.*?</title>', lambda _match: '<!--cui-sharing:start-->'+metadata(title, description, canonical, image, alt)+schema+'<!--cui-sharing:end-->', template, count=1, flags=re.S)
         if path:
             html = html.replace('<head>', '<head><base href="../../">', 1)
         html = html.replace('<body ', f'<body data-site-url="{escape(site_url, quote=True)}" data-route="{escape(route, quote=True)}" ', 1)
-        html = html.replace('</body>', '<noscript><main>' + fallback + navigation + '</main></noscript></body>', 1)
+        static_content = fallback + navigation + (site_index if route == 'home' else '')
+        html = html.replace('</body>', '<noscript><main>' + static_content + '</main></noscript></body>', 1)
         destination = output / path / 'index.html'
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(html, encoding='utf-8')
         pages.append({'path': path, 'url': canonical, 'title': title, 'route': route})
 
-    description = 'Build portable C11 interfaces with CUI: themed components, explicit state, composable behavior, live WebAssembly examples and browsable documentation.'
-    page('', 'CUI · Portable C11 UI', description, 'home', '<h1>CUI: portable C11 interfaces</h1><p>'+escape(description)+'</p>')
+    description = 'Beautiful interfaces. Plain C. Build native C11 apps with CUI: portable layout, themed components, explicit state, a source starter and live WebAssembly examples.'
+    page('', 'CUI · Portable C11 UI', description, 'home', '<h1>CUI: beautiful interfaces in portable C11</h1><p>'+escape(description)+'</p>'
+         '<h2>Why choose CUI?</h2><p>CUI is an open source C11 user interface library. Its core, base behavior and themed components form separate layers. Public core APIs avoid platform and Clay types. Applications retain state and consume draw lists through independent host and renderer adapters.</p>'
+         '<h2>Build your first native app</h2><p>Download the native source bundle. With a C11 compiler, Make, ar, pkg-config, SDL3 3.2 or newer, FreeType and HarfBuzz development packages, unpack the bundle and build:</p>'
+         '<pre><code>tar -xzf cui-native.tar.gz\ncd cui-native\nmake\n./build/native_starter</code></pre>'
+         '<p><a href="'+escape(urljoin(site_url, 'downloads/cui-native.tar.gz'), quote=True)+'">Download native source</a> · <a href="'+escape(urljoin(site_url, 'docs/native-app-starter/'), quote=True)+'">Read prerequisites and the native starter guide</a></p>'
+         '<h2>See a complete workspace in C</h2><p>Northstar combines responsive navigation, an account menu, pricing and settings. <a href="./examples/northstar/">Try the live CUI app</a> or <a href="./docs/composed_apps/">build it from source</a>.</p>'
+         '<h2>Explore components and support</h2><p>The catalog keeps all 78 reference families visible. CUI is a development snapshot; component behavior, language bindings and platform acceptance have documented limits. The catalog does not claim complete parity.</p>'
+         '<h2>Documentation for developers and agents</h2><p><a href="'+escape(urljoin(site_url, 'llms.txt'), quote=True)+'">Agent docs index</a> · <a href="'+escape(urljoin(site_url, 'api-index.json'), quote=True)+'">Header-derived API index</a></p>')
     for component, slug in zip(components, slugs):
         name = component['name']
         description = f'Explore CUI {name}: its C11 API, interactive WebAssembly example, application-owned state and implementation scope. Complete component coverage remains in progress.'
         fallback = '<h1>'+escape(name)+'</h1><p>'+escape(description)+'</p><ul>' + ''.join('<li>'+escape(limit)+'</li>' for limit in component.get('limitations', [])) + '</ul>'
         page('components/'+slug+'/', name+' · CUI', description, name, fallback)
     page('examples/northstar/', 'Northstar workspace · CUI',
-         'Try a native CUI workspace composition: navigation, account menu, pricing actions and editable settings.',
-         'examples/northstar', '<h1>Northstar workspace</h1><p>A real CUI composition with session-local example actions.</p><p><a href="../../docs/composed-apps/">Read the buildable example guide</a></p>')
+         'Try Northstar, a CUI workspace with responsive navigation, an account menu, pricing and editable settings. Build the same app from C source.',
+         'examples/northstar', '<h1>Northstar workspace</h1><p>Explore a composed C11 app with responsive navigation, an account menu, pricing and editable settings. Demo actions stay in your session.</p><p><a href="./docs/composed_apps/">Read the source and build guide</a></p>')
     for document in documents:
         if not re.fullmatch(r'[\w-]+', document['slug']):
             raise ValueError('Unsafe documentation slug')

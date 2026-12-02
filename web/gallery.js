@@ -1249,7 +1249,10 @@ function updatePaletteSelection(){
  $('palette-label').textContent=active==='system'?'Follow System':active==='high-contrast'?'High contrast':themes?.find(t=>t.id===active)?.name||'Follow System';
 }
 function syncTheme(){
- const preset=themes?.[selectedPreset()];const colors=preset?.colors||{};
+ const preset=themes?.[selectedPreset()];
+ // Keep the website identity for neutral/system presets; custom palettes still color the shell.
+ const neutral=themeChoice==='system'||themeChoice==='high-contrast'||themeChoice===lightDefault||themeChoice===darkDefault;
+ const colors=neutral?{}:preset?.colors||{};
  const tokens={'--bg':'background','--surface':'popover.background','--text':'foreground','--muted':'muted.foreground','--line':'border','--accent':'primary.background','--accent-foreground':'primary.foreground','--soft':'muted.background','--code':'muted.background'};
  for(const [css,key] of Object.entries(tokens)){
   if(colors[key])document.body.style.setProperty(css,colors[key]);
@@ -2104,9 +2107,10 @@ $('icon-catalog-embedded').addEventListener('change',renderIconCatalog);
 function route(){
  if(!['Video','VideoPlayer'].includes(location.hash.slice(1)||document.body.dataset.route))videoHost.stop();
  const raw=location.hash.slice(1)||document.body.dataset.route||'home';
+ document.body.classList.toggle('home-route',raw==='home');
  if(!raw||raw==='home'){
   sliderControls.hidden=true;stepperControls.hidden=true;resetStepperControls();selected=null;$('home-page').hidden=false;$('docs-page').hidden=true;$('gallery-page').hidden=true;$('catalog').hidden=false;$('docs-nav').hidden=true;
-  document.title='CUI · Portable C11 UI';shareRoute('', 'home',document.title,'Build portable C11 interfaces with CUI: themed components, explicit state, composable behavior, live WebAssembly examples and browsable documentation.');navigation();document.body.classList.remove('menu-open');return;
+  document.title='CUI · Portable C11 UI';shareRoute('', 'home',document.title,'Beautiful interfaces. Plain C. Build native C11 apps with CUI: portable layout, themed components, explicit state, a source starter and live WebAssembly examples.');navigation();document.body.classList.remove('menu-open');return;
  }
  if(raw.startsWith('docs/')){
   const parts=raw.slice(5).split('/');let slug,anchor;
@@ -2156,16 +2160,16 @@ async function pickScreenColor(){
 }
 function cancelScreenColor(){if(screenColorRequest){const request=screenColorRequest;screenColorRequest=null;request.abort();}screenColorControls();}
 $('screen-color').addEventListener('click',pickScreenColor);
-const exampleDescriptor={name:'Northstar workspace',example:true,status:'tested',public_header:'examples/composed_apps/app.h',reference_url:'https://github.com/mattmezza/cui/tree/main/examples/composed_apps',features:[],limitations:['Session-local demo state; sign-in and pricing actions are examples without a server.','Native Linux/X11 and portable headless interactions are validated; other native platforms remain unverified.'],usage:{composition:'Application model + immediate frame composition',state_ownership:'Retain composed_app until its draw lists finish rendering.',interaction:'Pass app_callback to composed_app_create for navigation, session, plan and save events.',usage:'Open Overview, try a plan CTA, use the account menu, then edit and save workspace settings.',docs:['docs/COMPOSED_APPS.md']}};
+const exampleDescriptor={name:'Northstar workspace',description:'Try Northstar, a CUI workspace with responsive navigation, an account menu, pricing and editable settings. Build the same app from C source.',example:true,status:'tested',public_header:'examples/composed_apps/app.h',reference_url:'https://github.com/mattmezza/cui/tree/main/examples/composed_apps',features:[],limitations:['Session-local demo state; sign-in and pricing actions are examples without a server.','Native Linux/X11 and portable headless interactions are validated; other native platforms remain unverified.'],usage:{composition:'Application model + immediate frame composition',state_ownership:'Retain composed_app until its draw lists finish rendering.',interaction:'Pass app_callback to composed_app_create for navigation, session, plan and save events.',usage:'Open Overview, try a plan CTA, use the account menu, then edit and save workspace settings.',docs:['docs/COMPOSED_APPS.md']}};
 
 function selectComponent(){
  let name='Button';try{name=decodeURIComponent(location.hash.slice(1)||document.body.dataset.route)||'Button';}catch{/* Malformed percent escapes select the default component. */}selected=name==='examples/northstar'?exampleDescriptor:[...catalog.components,...(catalog.extensions||[])].find(c=>c.name===name)||catalog.components.find(c=>c.name==='Button');
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.start(selected.name);else videoHost.stop();
- document.title=`${selected.name} · CUI`;shareRoute(selected.example?'examples/northstar/':`components/${componentSlug(selected.name)}/`,selected.example?'examples/northstar':encodeURIComponent(selected.name),document.title,`Explore CUI ${selected.name}: its C11 API, interactive WebAssembly example, application-owned state and implementation scope. Complete component coverage remains in progress.`); $('name').textContent=selected.name; $('status').textContent=selected.status.replaceAll('_',' ');
+ document.title=`${selected.name} · CUI`;shareRoute(selected.example?'examples/northstar/':`components/${componentSlug(selected.name)}/`,selected.example?'examples/northstar':encodeURIComponent(selected.name),document.title,selected.description||`Explore CUI ${selected.name}: its C11 API, interactive WebAssembly example, application-owned state and implementation scope. Complete component coverage remains in progress.`); $('name').textContent=selected.name; $('status').textContent=selected.status.replaceAll('_',' ');
  const live=selected.example||selected.name in stories;
  window.cuiGallery.renderedComponent=live?'':selected.name;
  if(modelStories.has(selected.name))$('status').textContent+=' / base model'; $('preview-card').hidden=!live; $('pending').hidden=live;
- $('description').textContent=live?`Explore ${selected.name.toLowerCase()} through the same CUI core, base behavior and theme used by native applications.`:`${selected.name} is part of the 78-family component catalog.`;
+ $('description').textContent=selected.description||(live?`Explore ${selected.name.toLowerCase()} through the same CUI core, base behavior and theme used by native applications.`:`${selected.name} is part of the 78-family component catalog.`);
  if(modelStories.has(selected.name))$('description').textContent='Interactive demonstration of the implemented base model. The complete styled component remains pending.';
  $('pending-message').textContent=selected.status==='not_started'?'Implementation and browser story are pending. This entry stays visible to preserve the complete component scope.':'Repository implementation exists for part of this entry. A browser story is pending; see implementation scope and source for details.';
  $('snippet').textContent=(selected.example?'/* Retain app across frames. Include examples/composed_apps/app.h. */\ncomposed_app *app = composed_app_create(on_app_event, user);\n/* Between frames, before cui_begin_frame: */\ncomposed_app_set_theme(app, &theme);\n/* Between cui_begin_frame and cui_end_frame: */\ncomposed_app_scene(ui, app, width, height);\n/* At shutdown, after rendering the last draw list: */\ncomposed_app_destroy(app);':snippets[selected.name])||(live?`/* See the public ${selected.public_header || 'component'} API. */`:'/* No complete styled browser example yet. */');
@@ -2615,6 +2619,7 @@ async function copyCode(button,code){
  catch{button.textContent='Copy unavailable';}
  setTimeout(()=>button.textContent=original,1800);
 }
+$('copy-install').addEventListener('click',()=>copyCode($('copy-install'),$('install-code').textContent));
 $('copy-quickstart').addEventListener('click',()=>copyCode($('copy-quickstart'),$('quickstart-code').textContent));
 textPaintControl.addEventListener('change',()=>{typographyUsage();requestFrame();});
 $('copy-snippet').addEventListener('click',()=>copyCode($('copy-snippet'),$('snippet').textContent));
@@ -2657,7 +2662,7 @@ $('table-pin').addEventListener('change',requestFrame);
 $('surface-variant').addEventListener('change',requestFrame);
 $('date-locale').addEventListener('change',requestFrame);$('density').addEventListener('change',requestFrame);
 $('date-display-pattern').addEventListener('change',requestFrame);
-$('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>document.body.classList.toggle('menu-open');new ResizeObserver(requestFrame).observe(canvas);
+$('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>{const open=document.body.classList.toggle('menu-open');if(open&&document.body.classList.contains('home-route')&&innerWidth>700)$('search').focus();};new ResizeObserver(requestFrame).observe(canvas);
 window.addEventListener('resize',()=>{if(selected?.name==='DatePicker')requestFrame();});
 try{
  const [response,data,docs,presets]=await Promise.all([fetch('./gallery.wasm?v=__CUI_WASM_VERSION__'),fetch('./catalog.json',{cache:'no-cache'}).then(r=>r.json()),fetch('./docs.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch('./themes.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;

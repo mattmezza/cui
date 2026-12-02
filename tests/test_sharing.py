@@ -39,6 +39,20 @@ class Head(HTMLParser):
 
 
 class SharingTests(unittest.TestCase):
+    def test_home_answers_and_machine_readable_identity(self):
+        markup = (OUTPUT / 'index.html').read_text()
+        import re
+        schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', markup).group(1))
+        self.assertEqual(schema['@type'], 'WebPage')
+        self.assertEqual(schema['mainEntity']['@type'], 'SoftwareSourceCode')
+        self.assertEqual(schema['mainEntity']['programmingLanguage'], 'C11')
+        self.assertEqual(schema['mainEntity']['codeRepository'], 'https://github.com/mattmezza/cui')
+        fallback = markup.split('<noscript><main>', 1)[1]
+        for answer in ['Why choose CUI?', 'Build your first native app', 'SDL3 3.2',
+                       'tar -xzf cui-native.tar.gz', 'does not claim complete parity', 'llms.txt',
+                       'id="static-index"', './components/button/', './docs/composed_apps/']:
+            self.assertIn(answer, fallback)
+
     def test_complete_pages_and_metadata(self):
         output = OUTPUT
         routes = json.loads((output / 'routes.json').read_text())
@@ -64,6 +78,8 @@ class SharingTests(unittest.TestCase):
             self.assertTrue(head.fallback)
             if route['path']:
                 self.assertIn('<base href="../../">', markup)
+                self.assertIn('./#static-index', markup)
+                self.assertNotIn('id="static-index"', markup)
             if route['path'].startswith('docs/'):
                 self.assertIn('rel="alternate" type="text/markdown"', markup)
             if route['path'].startswith('components/'):
@@ -80,6 +96,7 @@ class SharingTests(unittest.TestCase):
         before = (output / 'components/checkbox/index.html').read_bytes()
         routes = SHARING.build(output)
         self.assertEqual(before, (output / 'components/checkbox/index.html').read_bytes())
+        self.assertEqual((output/'index.html').read_text().count('application/ld+json'), 1)
         self.assertEqual(len(routes), len(json.loads((output / 'routes.json').read_text())))
 
     def test_literal_regex_backslashes_survive_metadata(self):
@@ -100,6 +117,11 @@ class SharingTests(unittest.TestCase):
             self.assertEqual(head.metadata['og:title'], title + ' · CUI')
             self.assertEqual(head.metadata['og:description'], description)
             self.assertEqual(head.metadata['description'], description)
+            import re
+            markup = (output / 'docs/regex-probe/index.html').read_text()
+            schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', markup).group(1))
+            self.assertEqual(schema['name'], title + ' · CUI')
+            self.assertEqual(schema['description'], description)
 
     def test_extension_routes_and_version_and_rejection(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -49,6 +49,7 @@ int main(int argc, char **argv) {
     cui_bridge_slider_value_v1 owner = {CUI_BRIDGE_SLIDER_RANGE, 0, 20, 60};
     CHECK(cui_bridge_slider_model_create_v1(app, content, "interval", sizeof config, &config,
                                             sizeof owner, &owner, &slider) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_design_size(app, slider, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     const cui_slider_palette palette = {
         .bar = {.r = .02f, .g = .3f, .b = .46f, .a = 1},
         .ring = {.r = .16f, .g = .52f, .b = .95f, .a = 1},
@@ -85,11 +86,14 @@ int main(int argc, char **argv) {
     cui_bridge_rect end;
     CHECK(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB, &end) ==
           CUI_BRIDGE_OK);
-    /* A real host supplies these events. This example deterministically focuses END. */
-    CHECK(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, end.x + end.width / 2,
-                                   end.y + end.height / 2) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, end.x + end.width / 2,
-                                   end.y + end.height / 2) == CUI_BRIDGE_OK);
+    CHECK(end.width == 14 && end.height == 14);
+    cui_bridge_rect track;
+    CHECK(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_TRACK, &track) ==
+          CUI_BRIDGE_OK);
+    /* A real host supplies these events. Focus END at its value on the track. */
+    const float x = track.x + track.width * .6f, y = end.y + end.height / 2;
+    CHECK(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
     for (unsigned frame = 0; frame < 2; ++frame) {
         CHECK(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
         cui_bridge_slider_request_v1 request;
@@ -114,7 +118,7 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_slider_model_get_value_v1(app, slider, sizeof confirmed, &confirmed) ==
           CUI_BRIDGE_OK);
     CHECK(confirmed.start == owner.start && confirmed.end == owner.end);
-    CHECK(reject ? owner.end == 60 : owner.end > 60);
+    CHECK(owner.end == (reject ? 60 : 61));
     if (card) {
         uint32_t open;
         CHECK(cui_bridge_get_open(app, note, &open) == CUI_BRIDGE_OK && open);

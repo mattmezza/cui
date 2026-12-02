@@ -62,7 +62,7 @@ cui_bridge_status export_status = cui_bridge_set_design_size(app, export_button,
 
 Use it with Button, ButtonGroup, Avatar, Stepper, Pagination, Rating, Attachment,
 Tabs, List, Menu, DropdownButton, Select, ComboBox, both Badge kinds, Checkbox,
-Switch, Toggle, Radio, RadioGroup, Slider, Input, Textarea, NumberInput, OtpInput,
+Switch, Toggle, Radio, RadioGroup, Slider, SliderModel, Input, Textarea, NumberInput, OtpInput,
 InputGroup, ColorPicker, DatePicker, DateTimePicker, Form, Settings, Toolbar,
 Tag, DescriptionList, Progress, Table, DataTable, Icon, Spinner, Accordion and Collapsible.
 Size changes
@@ -125,9 +125,10 @@ the Slider beside a fitting Label in a definite Row. In a Notification
 slot its width follows the card, with an optional positive width cap.
 Edits use the existing typed scalar Change. [Runnable workspace](../bindings/bridge/examples/responsive_workspace.c)
 
-The WASM Slider gallery uses the controlled SliderModel. Its size selector
-passes a shared indicator size to the Styled presenter's existing rem
-option, which scales the track and thumb across both axes.
+Use the shared retained setter for the controlled SliderModel as well. The
+track and thumbs scale across both axes, as in the WASM Slider gallery.
+`CUI_BRIDGE_SIZE_INHERIT` restores the model's configured `rem`.
+[Controlled Slider guide](BRIDGE_SLIDER_MODEL.md#values-authoring-and-lifetime)
 
 ## Build a form with an adjustable size
 

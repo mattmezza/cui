@@ -525,7 +525,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_queue_enable_v1(
     cui_bridge_app *, uint32_t, const cui_bridge_slider_queue_options_v1 *);
 /* Place under Rows and Columns, including named Notification Body and Actions
  * when the slot-kind probe accepts SLIDER_MODEL. A Notification admits
- * horizontal parent-fill and fixed lengths on either axis. */
+ * horizontal parent-fill and fixed lengths on either axis. The shared design
+ * size setter overrides config.rem for presentation. INHERIT restores it. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_model_create_v1(
     cui_bridge_app *, cui_bridge_node parent, const char *key_utf8, uint32_t config_size,
     const cui_bridge_slider_config_v1 *, uint32_t value_size, const cui_bridge_slider_value_v1 *,
@@ -4616,7 +4617,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
                                                             cui_bridge_button_size size);
 /* Set the shared size of Button, ButtonGroup, Avatar, Stepper, Pagination,
  * Rating, Attachment, both Badge kinds, Tabs, List, Menu, DropdownButton,
- * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Slider, Input, Textarea,
+ * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Slider, SliderModel, Input, Textarea,
  * NumberInput, OtpInput, InputGroup, ColorPicker, DatePicker, DateTimePicker,
  * Form, Settings, Progress, Tag, DescriptionList, Toolbar, Table, DataTable,
  * Icon, Spinner, Accordion and Collapsible.
@@ -4626,7 +4627,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
  * layout V1 and ButtonGroup style V1 write the same scalar. Size changes are
  * silent. Configured Icon updates its copied design_size, with the usual
  * explicit-axis rules for artwork. Spinner uses the shared indicator extent
- * without changing its stored sizing fallback or motion. Toolbar sizes its
+ * without changing its stored sizing fallback or motion. SliderModel uses the
+ * shared indicator extent for rem and preserves the stored layout and rem.
+ * The setter leaves issued receipts valid under their existing rules.
+ * Toolbar sizes its
  * chrome and built-in labels. DataTable uses the scale for its row and heading
  * minimums and default built-in text. Scoped typography and authored controls
  * keep their sizing rules. Accordion sizes its triggers and Collapsible

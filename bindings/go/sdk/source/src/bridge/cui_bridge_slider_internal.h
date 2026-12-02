@@ -673,10 +673,15 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     }
     cui_bridge_node_record *node = &app->nodes[slot];
     const bool vertical = owned->config.orientation == CUI_BRIDGE_SLIDER_VERTICAL;
+    cui_design_metrics design;
+    const float rem =
+        cui_design_measure((cui_design_size)node->size, app->theme.font_size / 16, &design)
+            ? design.indicator_size
+            : owned->config.rem;
     const float slot_width = owned->notification ? bridge_notification_content_width(app, 0) : 0;
     /* The card has no room for the control at this width. Omission expires
      * receipts at finish and keeps Base's ordinary omitted-gesture behavior. */
-    if (owned->notification && slot_width < owned->config.rem * (vertical ? 1.5f : 1))
+    if (owned->notification && slot_width < rem * (vertical ? 1.5f : 1))
         return;
     uint64_t frame = cui_frame_sequence(app->ui);
     if (!frame)
@@ -697,7 +702,7 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     }
     cui_styled_slider_model_options_v1 paint;
     if (!cui_styled_slider_model_options_from_theme_v1(
-            &app->theme, owned->config.rem,
+            &app->theme, rem,
             vertical ? CUI_SLIDER_MODEL_VERTICAL : CUI_SLIDER_MODEL_HORIZONTAL, &paint)) {
         owned->window = false;
         app->frame_error = CUI_BRIDGE_INVALID_ARGUMENT;

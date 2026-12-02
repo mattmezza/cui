@@ -172,8 +172,10 @@ qualification and release delivery still apply to that branch.
   [Slider shadows](docs/BRIDGE_PART_SHADOWS.md#slidermodel-track-fill-and-thumb-faces)
   Ordinary Slider supports the shared size scale and fits a definite width
   in immediate and retained C. Retained Notification fits the Slider into
-  its slot. The controlled WASM preview scales the track and thumbs on
-  both axes. [Slider sizing](docs/DESIGN_SIZES.md#size-an-ordinary-slider)
+  its slot. The controlled retained SliderModel and WASM preview scale
+  the track and thumbs on both axes. Retained C can restore the model's
+  custom size without replacing its values or configuration.
+  [Slider sizing](docs/DESIGN_SIZES.md#size-an-ordinary-slider)
   Rating and ButtonGroup accept the shared size and cursor setters.
   Rating sizes Clear with its marks. A grouped Button can override the
   group cursor. The WASM choice previews expose the Core cursor hook.

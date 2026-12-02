@@ -7829,6 +7829,17 @@
           "scope": "Immediate and retained C opt into named scalar Slider sizes and definite widths. Pointer mapping uses the previous track. Retained C keeps typed scalar Change and available width in a Notification. The WASM controlled SliderModel uses the same design scale through its rem option."
         },
         {
+          "name": "shared size on retained SliderModel",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_slider_model.c",
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/slider_model.c",
+            "docs/BRIDGE_SLIDER_MODEL.md#values-authoring-and-lifetime"
+          ],
+          "scope": "Retained C applies a named size to both axes, restores the stored custom rem, preserves controlled values and typed receipt rules, and omits the control when it no longer fits in a Notification slot."
+        },
+        {
           "name": "shared retained SliderModel part shadows",
           "status": "tested",
           "evidence": [

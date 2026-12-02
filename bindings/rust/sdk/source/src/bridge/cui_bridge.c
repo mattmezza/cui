@@ -13137,6 +13137,7 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_TEXTAREA:
     case CUI_BRIDGE_INPUT_GROUP:
     case CUI_BRIDGE_SLIDER:
+    case CUI_BRIDGE_SLIDER_MODEL:
     case CUI_BRIDGE_OTP_INPUT:
     case CUI_BRIDGE_COLOR_PICKER:
     case CUI_BRIDGE_DATE_PICKER:

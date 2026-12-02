@@ -36,6 +36,22 @@ receipt authority. Configure retains the reducer so an active gesture can CANCEL
 against its captured old kind/domain. Never automatically accept CANCEL values
 under a changed domain.
 
+Set a shared size with the same retained C setter used by other controls.
+
+```c
+cui_bridge_set_design_size(app, slider, CUI_BRIDGE_SIZE_SM);
+/* Restore the configured rem. */
+cui_bridge_set_design_size(app, slider, CUI_BRIDGE_SIZE_INHERIT);
+```
+
+The shared indicator extent sets the track thickness and thumb dimensions on
+the next frame. The saved `rem`, axis and requested length remain intact.
+INHERIT uses the latest `rem` supplied to the versioned config. Sizing itself
+emits no request and leaves the current receipt window intact. A Notification
+slot omits the slider for frames when it lacks room for the sized control,
+using the ordinary omission rules for gestures and receipts. See the
+[runnable C example](../bindings/bridge/examples/slider_model.c).
+
 The copied queue is separate from all legacy polling. Capacity is1..4096, default
 4096. Before each node reduces input, reserve conservatively `3*frame_events+1`
 free records; CAPACITY leaves that node's reducer, input and callbacks untouched.

@@ -145,6 +145,59 @@ static void interaction(uint32_t kind, uint32_t axis) {
     cui_bridge_destroy(app);
     assert(requests[1].requested.end == baseline - 2); /* Owned record, no borrowed app storage. */
 }
+static void shared_size(uint32_t axis) {
+    cui_bridge_node parent, node;
+    cui_bridge_app *app = create(64, &parent);
+    cui_bridge_slider_config_v1 c = config();
+    c.orientation = axis;
+    c.rem = 19;
+    cui_bridge_slider_value_v1 v = {CUI_BRIDGE_SLIDER_RANGE, 0, 20, 60};
+    OK(cui_bridge_slider_model_create_v1(app, parent, "sized", sizeof c, &c, sizeof v, &v, &node));
+    OK(cui_bridge_step(app, .016f));
+    cui_bridge_rect thumb;
+    OK(cui_bridge_slider_model_part_bounds_v1(app, node, CUI_BRIDGE_SLIDER_END_THUMB, &thumb));
+    assert(thumb.width == 19 && thumb.height == 19);
+
+    OK(cui_bridge_set_design_size(app, node, CUI_BRIDGE_SIZE_XS));
+    c.rem = 23;
+    OK(cui_bridge_slider_model_configure_v1(app, node, sizeof c, &c, sizeof v, &v));
+    OK(cui_bridge_step(app, .016f));
+    OK(cui_bridge_slider_model_part_bounds_v1(app, node, CUI_BRIDGE_SLIDER_END_THUMB, &thumb));
+    assert(thumb.width == 12 && thumb.height == 12);
+    const float x = thumb.x + thumb.width / 2, y = thumb.y + thumb.height / 2;
+    OK(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    OK(cui_bridge_step(app, .016f));
+    cui_bridge_slider_request_v1 requests[16];
+    size_t count = poll(app, requests, 16);
+    assert(count > 0 && requests[0].phase == CUI_BRIDGE_SLIDER_BEGIN);
+    OK(cui_bridge_set_design_size(app, node, CUI_BRIDGE_SIZE_XL));
+    accept(app, &requests[0]);
+    OK(cui_bridge_step(app, .016f));
+    assert(poll(app, requests, 16) == 0);
+    OK(cui_bridge_slider_model_part_bounds_v1(app, node, CUI_BRIDGE_SLIDER_END_THUMB, &thumb));
+    assert(thumb.width == 20 && thumb.height == 20);
+    cui_bridge_rect track;
+    OK(cui_bridge_slider_model_part_bounds_v1(app, node, CUI_BRIDGE_SLIDER_TRACK, &track));
+    assert(fabsf((axis == CUI_BRIDGE_SLIDER_VERTICAL ? track.width : track.height) - 7.5f) < .01f);
+    OK(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
+    OK(cui_bridge_step(app, .016f));
+    count = poll(app, requests, 16);
+    assert(count > 0 && requests[count - 1].phase == CUI_BRIDGE_SLIDER_COMMIT);
+
+    OK(cui_bridge_set_design_size(app, node, CUI_BRIDGE_SIZE_INHERIT));
+    OK(cui_bridge_step(app, .016f));
+    assert(poll(app, requests, 16) == 0);
+    OK(cui_bridge_slider_model_part_bounds_v1(app, node, CUI_BRIDGE_SLIDER_END_THUMB, &thumb));
+    assert(thumb.width == 23 && thumb.height == 23);
+    cui_bridge_rect root;
+    OK(cui_bridge_slider_model_part_bounds_v1(app, node, CUI_BRIDGE_SLIDER_ROOT, &root));
+    assert((axis == CUI_BRIDGE_SLIDER_VERTICAL ? root.height : root.width) == c.length);
+    OK(cui_bridge_slider_model_get_config_v1(app, node, sizeof c, &c));
+    assert(c.rem == 23 && c.length == 200 && c.orientation == axis);
+    OK(cui_bridge_slider_model_get_value_v1(app, node, sizeof v, &v));
+    assert(v.start == 20 && v.end == 60);
+    cui_bridge_destroy(app);
+}
 static void validation(void) {
     cui_bridge_node parent, node = {42, 43};
     cui_bridge_app *app = create(1, &parent);
@@ -191,6 +244,8 @@ int main(void) {
     assert(cui_bridge_slider_model_versions() == 1);
     assert(cui_bridge_slider_request_v1_size() == 296);
     validation();
+    shared_size(CUI_BRIDGE_SLIDER_HORIZONTAL);
+    shared_size(CUI_BRIDGE_SLIDER_VERTICAL);
     for (uint32_t kind = 0; kind < 2; kind++)
         for (uint32_t axis = 0; axis < 2; axis++)
             interaction(kind, axis);

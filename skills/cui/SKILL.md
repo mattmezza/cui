@@ -747,6 +747,9 @@ Use `cui_slider_ex` for named sizes and definite widths on the ordinary
 Slider. Retained C uses the shared design size and visual width setters.
 Both preserve the scalar value and its existing Change path. See
 `docs/DESIGN_SIZES.md#size-an-ordinary-slider`.
+The shared retained design size setter scales SliderModel track and thumbs as
+well. INHERIT restores the custom `rem` in its versioned config. See
+`docs/BRIDGE_SLIDER_MODEL.md#values-authoring-and-lifetime`.
 Choose from nine named C weights, including Thin, Extra Light, Light, Extra
 Bold and Black. Use `cui_text_weight_number` for numeric ordering. Register
 the corresponding native face for each family, weight and style you use.

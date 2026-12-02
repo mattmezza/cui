@@ -1133,6 +1133,18 @@ static void notification_slider(uint32_t role, bool range) {
     step(app);
     const float restored = cui_bounds(app->ui, owner).w;
     assert(restored > 32 && restored <= cui_bounds(app->ui, id(app, slot)).w + .01f);
+    assert(cui_bridge_set_design_size(app, slider, CUI_BRIDGE_SIZE_9XL) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect unavailable = {1, 2, 3, 4};
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB,
+                                                  &unavailable) == CUI_BRIDGE_EMPTY);
+    assert(unavailable.x == 1 && unavailable.height == 4);
+    assert(cui_bridge_set_design_size(app, slider, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect sized;
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB,
+                                                  &sized) == CUI_BRIDGE_OK);
+    assert(sized.width == 14 && sized.height == 14);
 
     cui_focus(app->ui, thumb);
     choice_key(app, CUI_BRIDGE_KEY_RIGHT);

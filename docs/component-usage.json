@@ -1793,14 +1793,16 @@
     {
       "api_symbols": [
         "cui_form",
-        "cui_bridge_set_design_size"
+        "cui_bridge_set_design_size",
+        "cui_bridge_set_visual_size",
+        "cui_bridge_form_configure_layout_v1"
       ],
       "state_types": [
         "cui_form_field"
       ],
       "state_ownership": "Caller owns field descriptors, labels, validation messages and each control value/model.",
       "interaction": "cui_form_content_fn composes field controls; those controls supply action/change events.",
-      "usage": "Describe associations and validation in fields, then handle events in control callbacks. Apply box typography to built-in labels, help and validation. Choose label orientation from the current width with cui_responsive_fits.",
+      "usage": "Describe associations and validation in fields, then handle events in control callbacks. Apply box typography to built-in labels, help and validation. Choose label orientation from the current width with cui_responsive_fits. In retained C use cui_bridge_set_visual_size with width -1 and cui_bridge_form_configure_layout_v1 to switch from stacked to inline labels at the form's own width.",
       "docs": [
         "docs/FORMS.md",
         "docs/DESIGN_SIZES.md"

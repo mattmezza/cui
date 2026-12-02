@@ -1572,6 +1572,11 @@ in immediate C Form. Keep the field IDs and editors across resize. Built-in
 labels, markers, help and errors use scoped typography and keep theme role
 colors. Retained C Form inherits the scope from a Row or Column. See
 `docs/FORMS.md#reflow-a-form-and-share-its-typography`.
+For a responsive retained C Form, set visual width `-1` to fill a definite
+Column and set `label_width` and `inline_min_width` with
+`cui_bridge_form_configure_layout_v1`. The threshold uses the padded pane's
+inner width. Use input width `-1` to fill each field lane. Pass NULL to
+restore stacked labels. See `docs/FORMS.md#fit-a-retained-form-to-its-pane`.
 For retained C, use `cui_bridge_dialog_configure_v1`,
 `cui_bridge_dialog_slot_create_v1` and `cui_bridge_dialog_set_action_v1` between
 steps. A typed Footer Button queues a click and, by default, an owner CLOSE.

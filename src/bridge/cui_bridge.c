@@ -1488,13 +1488,14 @@ static float bridge_layout_parent_width(cui_bridge_app *app, const cui_bridge_no
     return cui_core_query_column_inner_width(app->ui, &enclosing) ? enclosing : -1;
 }
 
-static float bridge_table_render_width(cui_bridge_app *app, const cui_bridge_node_record *node) {
+static float bridge_fit_column_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                     float default_width) {
     if (node->visual_width == -1) {
         const float available = bridge_layout_parent_width(app, node);
         if (available >= 0)
-            return fminf(available, CUI_TABLE_GRID_MAX_WIDTH_V1);
+            return available;
     }
-    return node->visual_width > 0 ? node->visual_width : 480;
+    return node->visual_width > 0 ? node->visual_width : default_width;
 }
 
 static bool bridge_live_table_content_kind(uint32_t kind) {
@@ -8038,7 +8039,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     bool fill_width =
         width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
                         node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
-                        node->kind == CUI_BRIDGE_DATA_TABLE || node->dock || layout);
+                        node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
+                        node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -8056,8 +8058,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_SIDEBAR || node->dock || node->plot_viewport ||
          node->in_passive_item_content || node->in_dock_toolbar || pinned_popup || table_command ||
          bridge_static_table_choice(app, node) || node->kind == CUI_BRIDGE_TABLE ||
-         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-         bridge_table_cell_picker(app, node) ||
+         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
+         node->kind == CUI_BRIDGE_INPUT_GROUP || bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node) || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
@@ -8069,6 +8071,32 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     }
     node->visual_width = width;
     node->visual_height = height;
+    return CUI_BRIDGE_OK;
+}
+_Static_assert(sizeof(cui_bridge_form_layout_v1) == 16 &&
+                   offsetof(cui_bridge_form_layout_v1, label_width) == 8,
+               "Form layout V1 ABI");
+cui_bridge_status cui_bridge_form_configure_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      const cui_bridge_form_layout_v1 *layout) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_FORM)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (layout &&
+        (layout->struct_size != sizeof *layout ||
+         layout->schema_version != CUI_BRIDGE_FORM_LAYOUT_V1 || !isfinite(layout->label_width) ||
+         !isfinite(layout->inline_min_width) || layout->label_width <= 0 ||
+         layout->inline_min_width <= layout->label_width || layout->inline_min_width > 4096))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const float label_width = layout ? layout->label_width : 0;
+    const float inline_min_width = layout ? layout->inline_min_width : 0;
+    if (node->form_label_width != label_width || node->form_inline_min_width != inline_min_width) {
+        node->form_label_width = label_width;
+        node->form_inline_min_width = inline_min_width;
+        cui_invalidate(app->ui);
+    }
     return CUI_BRIDGE_OK;
 }
 _Static_assert(sizeof(cui_bridge_input_layout_v1) == 32 &&
@@ -14164,6 +14192,11 @@ static void bridge_form_render(cui_context *ui, const cui_theme *theme, void *us
     binding->app->render_disabled = previous;
 }
 static void bridge_render_form(cui_bridge_app *app, cui_bridge_node_record *node) {
+    const float width = bridge_fit_column_width(app, node, 480);
+    if (width == 0)
+        return;
+    const bool horizontal_labels =
+        node->form_inline_min_width > 0 && width >= node->form_inline_min_width;
     typedef struct {
         cui_form_field fields[64];
         bridge_panel_binding bindings[64];
@@ -14183,12 +14216,16 @@ static void bridge_render_form(cui_bridge_app *app, cui_bridge_node_record *node
                              .label = cui_string(item->text),
                              .description = cui_string(item->detail),
                              .disabled = item->disabled || node->disabled,
+                             .align = horizontal_labels ? CUI_ALIGN_CENTER : CUI_ALIGN_START,
                              .render_control = bridge_form_render,
                              .user = &scratch->bindings[count]};
         count++;
     }
     cui_form_options options = cui_form_options_default();
-    options.width = node->visual_width > 0 ? node->visual_width : 480;
+    options.width = width;
+    options.horizontal_labels = horizontal_labels;
+    if (horizontal_labels)
+        options.label_width = node->form_label_width;
     options.name = cui_string(node->text);
     options.design_size = (cui_design_size)node->size;
     if (cui_form(app->ui, node->id, &app->theme, scratch->fields, count, options) != CUI_FORM_OK)
@@ -17341,7 +17378,7 @@ static void bridge_render_table_rows(cui_bridge_app *app, const cui_bridge_node_
 }
 
 static void bridge_render_table(cui_bridge_app *app, const cui_bridge_node_record *node) {
-    const float width = bridge_table_render_width(app, node);
+    const float width = fminf(bridge_fit_column_width(app, node, 480), CUI_TABLE_GRID_MAX_WIDTH_V1);
     if (width == 0)
         return;
     bridge_table_layout layout = {
@@ -18301,7 +18338,7 @@ static void bridge_data_table_observe_window(cui_bridge_app *app, cui_id id,
 static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
                                      cui_bridge_node_record *node) {
     bridge_data_table_owned *table = node->data_table;
-    const float width = bridge_table_render_width(app, node);
+    const float width = fminf(bridge_fit_column_width(app, node, 480), CUI_TABLE_GRID_MAX_WIDTH_V1);
     if (table && node->visual_width == -1) {
         cui_table_state *state = &table->state;
         const bool dragging = state->resizing || state->dragging || state->scrollbar.dragging_x ||

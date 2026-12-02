@@ -87,15 +87,54 @@ Help and validation wrap in the current control column and keep their entire
 semantic description. Form keeps the theme's text, muted and danger colors.
 Custom label and description callbacks draw their own content.
 
-For retained C, put the Form under a Row or Column and set its inherited style
-with `cui_bridge_set_text_defaults_v2`. The retained Form uses stacked labels
-with widths set through its existing sizing API. The horizontal-to-stacked
-rule above uses immediate C. The gallery's **Larger type** option runs that rule.
+The gallery's **Larger type** option runs this immediate C rule. Retained C
+can [reflow a Form in a responsive pane](#fit-a-retained-form-to-its-pane).
 
 This provides the Form/Field composition contract, not a validation engine or a
 claim of full framework parity. Existing Input/Editor limitations carry through
 the application-supplied control, including incomplete multiline presentation,
 IME, grapheme navigation, and native accessibility bridges.
+
+## Fit a retained Form to its pane
+
+Put the Form in a retained Column and set its width to `-1` to use the
+column's current inner width after padding. Labels start above the controls.
+To put them beside controls whenever there's room, set a local breakpoint.
+Choose an inline minimum wide enough for the label, gap, and usable control.
+Configure growing inputs with `width = -1` so they use their own field lane.
+
+```c
+const cui_bridge_form_layout_v1 labels = {
+    .struct_size = sizeof labels,
+    .schema_version = CUI_BRIDGE_FORM_LAYOUT_V1,
+    .label_width = 152,
+    .inline_min_width = 440,
+};
+cui_bridge_status status = cui_bridge_set_visual_size(app, form, -1, 0);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_form_configure_layout_v1(app, form, &labels);
+```
+
+The threshold uses the Form's resolved width, so a sidebar can change the
+label layout without changing the window size. The same fields keep their
+drafts, focus and accessible associations during reflow. Set
+`cui_bridge_set_text_defaults_v2` on the enclosing Column to share font
+styling and wrap built-in labels and help text. Pass `NULL` to the Form
+layout setter to restore stacked labels at every width. If the Column still
+depends on its children for width, the Form uses its 480-pixel default.
+
+Build the [notification preferences example](../bindings/bridge/examples/form_sizes.c)
+and try both layouts.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_form_sizes_example
+./build/bridge_form_sizes_example
+./build/bridge_form_sizes_example --narrow
+```
+
+Open it in a resizable native window using
+`./build/bridge_form_sizes_example --native third_party/inter/Inter-Regular.otf`.
 
 # InputGroup
 

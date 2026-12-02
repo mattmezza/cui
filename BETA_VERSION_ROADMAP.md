@@ -381,10 +381,13 @@ own placements.
 [Composed dialog typography](docs/DIALOG_COMPOSITION.md#share-typography-with-a-composed-dialog)
 
 Immediate and retained C Form use scoped typography for built-in labels, help
-and validation. Immediate C can switch between horizontal and stacked labels
-from the current container width while preserving focus, edits and semantics.
-The WASM gallery demonstrates both layouts with larger type.
+and validation. Immediate and retained C can switch between horizontal and
+stacked labels from the current container width. Headless retained checks
+cover exact breakpoints, help wrapping, and focus, edits and semantics
+through resizing. The WASM gallery demonstrates the immediate C layouts
+with larger type.
 [Responsive form example](docs/FORMS.md#reflow-a-form-and-share-its-typography)
+[Retained preferences](docs/FORMS.md#fit-a-retained-form-to-its-pane)
 
 Styled Sheet and the simpler Styled surfaces use box typography for built-in
 titles and descriptions. Sheet reflows at the current width, keeps Close

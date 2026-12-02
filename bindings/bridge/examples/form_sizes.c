@@ -72,8 +72,19 @@ static void build_preferences(preferences *view) {
     cui_bridge_node slot = child(app, view->toolbar, CUI_BRIDGE_ITEM, "size-command", NULL);
     view->size_button = child(app, slot, CUI_BRIDGE_BUTTON, "size", NULL);
     view->form = child(app, root, CUI_BRIDGE_FORM, "preferences", "Notification preferences");
+    require(cui_bridge_set_visual_size(app, view->form, -1, 0));
+    const cui_bridge_form_layout_v1 form_layout = {.struct_size = sizeof form_layout,
+                                                   .schema_version = CUI_BRIDGE_FORM_LAYOUT_V1,
+                                                   .label_width = 152,
+                                                   .inline_min_width = 440};
+    require(cui_bridge_form_configure_layout_v1(app, view->form, &form_layout));
     cui_bridge_node row = child(app, view->form, CUI_BRIDGE_ITEM, "email-row", "Email address");
+    require(cui_bridge_set_detail_text(app, row, "Workspace notifications arrive here."));
     view->email = child(app, row, CUI_BRIDGE_INPUT, "email", "alex@example.org");
+    const cui_bridge_input_layout_v1 input_layout = {.struct_size = sizeof input_layout,
+                                                     .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                     .width = -1};
+    require(cui_bridge_input_configure_layout_v1(app, view->email, &input_layout));
     require(cui_bridge_input_set_placeholder_v1(app, view->email, "name@example.org"));
     row = child(app, view->form, CUI_BRIDGE_ITEM, "digest-row", "Weekly digest");
     view->alerts = child(app, row, CUI_BRIDGE_SWITCH, "digest", "Send by email");
@@ -125,10 +136,13 @@ static void click(preferences *view, cui_bridge_node node) {
 
 int main(int argc, char **argv) {
     const char *font = NULL;
+    bool narrow = false;
     if (argc == 3 && !strcmp(argv[1], "--native"))
         font = argv[2];
+    else if (argc == 2 && !strcmp(argv[1], "--narrow"))
+        narrow = true;
     else if (argc != 1) {
-        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--narrow | --native FONT_PATH]\n", argv[0]);
         return EXIT_FAILURE;
     }
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -137,7 +151,7 @@ int main(int argc, char **argv) {
                                             font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
                                         .title_utf8 = "Notification preferences",
                                         .font_path_utf8 = font,
-                                        .width = 560,
+                                        .width = narrow ? 380 : 560,
                                         .height = 480};
     cui_bridge_status status;
     preferences view = {.app = cui_bridge_create(&options, &status), .size_index = 1};
@@ -154,7 +168,8 @@ int main(int argc, char **argv) {
         require(after_frame(&view));
         click(&view, view.size_button);
         require(cui_bridge_step(view.app, .016f));
-        cui_bridge_rect field, progress;
+        cui_bridge_rect form, field, progress;
+        require(cui_bridge_node_bounds(view.app, view.form, &form));
         require(cui_bridge_node_bounds(view.app, view.email, &field));
         require(cui_bridge_node_bounds(view.app, view.progress, &progress));
         click(&view, view.apply);
@@ -165,6 +180,8 @@ int main(int argc, char **argv) {
         require(cui_bridge_get_text(view.app, view.status, label, sizeof label, &required));
         require(cui_bridge_get_value(view.app, view.progress, &completion));
         if (field.height != 40 || progress.height != 10 || !view.applied ||
+            (narrow ? field.x != form.x || field.width != form.width
+                    : field.x <= form.x || field.width >= form.width) ||
             strcmp(email, "alex@example.org.uk") || strcmp(label, "Saved") || completion != 1)
             status = CUI_BRIDGE_INVALID_STATE;
     }

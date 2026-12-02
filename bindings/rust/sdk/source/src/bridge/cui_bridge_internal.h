@@ -172,6 +172,7 @@ typedef struct {
     cui_marker_state marker_state;
     cui_shimmer_state shimmer_state;
     float visual_width, visual_height;
+    float form_label_width, form_inline_min_width;
     cui_list_state list_state;
     bridge_rating_configured *rating;
     uint32_t total;

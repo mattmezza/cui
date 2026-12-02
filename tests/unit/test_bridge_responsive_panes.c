@@ -581,6 +581,131 @@ static void responsive_inbox(void) {
     cui_bridge_destroy(app);
 }
 
+static void responsive_preferences(void) {
+    cui_bridge_status status;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 460};
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node nav = add(app, root, CUI_BRIDGE_COLUMN, "Navigation");
+    const cui_bridge_node link = add(app, nav, CUI_BRIDGE_BUTTON, "Preferences");
+    assert(cui_bridge_set_text(app, link, "Preferences") == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, root, CUI_BRIDGE_COLUMN, "Settings");
+    const cui_bridge_responsive_pane_v1 panes[] = {{.pane = nav, .minimum = 156},
+                                                   {.pane = page, .minimum = 300, .grow = 1}};
+    const cui_bridge_container_layout_v1 inset = {.struct_size = sizeof inset,
+                                                  .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                  .padding_left = 12,
+                                                  .padding_right = 8};
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_responsive_panes_v1(app, root, panes, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_container_layout_v1(app, page, &inset) == CUI_BRIDGE_OK);
+
+    const cui_bridge_node form = add(app, page, CUI_BRIDGE_FORM, "Preferences form");
+    const cui_bridge_node row = add(app, form, CUI_BRIDGE_ITEM, "email-row");
+    const cui_bridge_node input = add(app, row, CUI_BRIDGE_INPUT, "email");
+    assert(cui_bridge_set_text(app, row, "Email address") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, row,
+                                      "Use the address where you want workspace notifications.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, input, "alex@example.org") == CUI_BRIDGE_OK);
+    const cui_bridge_input_layout_v1 field = {
+        .struct_size = sizeof field, .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1, .width = -1};
+    assert(cui_bridge_input_configure_layout_v1(app, input, &field) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, form, -1, 0) == CUI_BRIDGE_OK);
+    step_width(app, 640);
+    cui_bridge_rect box = bounds(app, form), control = bounds(app, input);
+    const cui_id row_id = app->nodes[row.slot].id, input_id = app->nodes[input.slot].id;
+    const cui_id label_id = cui_form_label_id(row_id);
+    const cui_id help_id = cui_form_description_id(row_id);
+    assert(box.width == 420 && control.width == box.width && control.x == box.x);
+    assert(control.y > cui_bounds(app->ui, label_id).y);
+
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_FAMILY |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                              .font_size = 24,
+                                              .family = 3,
+                                              .line_height = 30};
+    assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+    cui_bridge_form_layout_v1 layout = {.struct_size = sizeof layout,
+                                        .schema_version = CUI_BRIDGE_FORM_LAYOUT_V1,
+                                        .label_width = 148,
+                                        .inline_min_width = 420};
+    assert(cui_bridge_form_configure_layout_v1(app, page, &layout) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_form_configure_layout_v1(app, form, &layout) == CUI_BRIDGE_OK);
+    assert(cui_get_redraw_schedule(app->ui).immediate);
+    layout.label_width = NAN;
+    assert(cui_bridge_form_configure_layout_v1(app, form, &layout) == CUI_BRIDGE_INVALID_ARGUMENT);
+    layout.label_width = 420;
+    assert(cui_bridge_form_configure_layout_v1(app, form, &layout) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step_width(app, 640);
+    control = bounds(app, input);
+    const cui_rect label = cui_bounds(app->ui, label_id);
+    const cui_rect wide_help = cui_bounds(app->ui, help_id);
+    assert(label.x == box.x && label.w == 148);
+    assert(control.x == box.x + 152 && control.width == 268);
+    assert(wide_help.y >= control.y + control.height);
+    empty(app);
+
+    const float x = control.x + 12, y = control.y + control.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 640);
+    assert(cui_focused(app->ui) == input_id);
+
+    /* Resizing one pixel across the local breakpoint stacks labels while
+       the application panes still fit beside one another. */
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, ".uk") == CUI_BRIDGE_OK);
+    step_width(app, 639);
+    assert(bounds(app, page).y == bounds(app, nav).y);
+    box = bounds(app, form);
+    control = bounds(app, input);
+    assert(box.width == 419 && control.x == box.x && control.width == 419);
+    assert(control.y > cui_bounds(app->ui, label_id).y && cui_focused(app->ui) == input_id);
+    cui_bridge_event_ex notice;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &notice, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(notice.node.slot == input.slot && notice.type == CUI_BRIDGE_EVENT_CHANGE &&
+           !strcmp(text, "alex@example.org.uk"));
+    empty(app);
+
+    step_width(app, 230);
+    assert(bounds(app, page).y > bounds(app, nav).y);
+    assert(bounds(app, input).width == 178 && cui_bounds(app->ui, help_id).h > wide_help.h);
+    assert(cui_focused(app->ui) == input_id);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &count);
+    const cui_semantic *edit_semantic = NULL;
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == input_id)
+            edit_semantic = &semantics[i];
+    assert(edit_semantic && edit_semantic->details.labelled_by == label_id &&
+           edit_semantic->details.parent == row_id &&
+           edit_semantic->details.description.length == strlen(app->nodes[row.slot].detail));
+
+    step_width(app, 640);
+    assert(bounds(app, input).width == 268 && cui_focused(app->ui) == input_id);
+    assert(cui_bridge_form_configure_layout_v1(app, form, NULL) == CUI_BRIDGE_OK);
+    step_width(app, 640);
+    assert(bounds(app, input).width == 420);
+    step_width(app, 52);
+    assert(cui_bridge_node_bounds(app, form, &box) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_get_text(app, input, text, sizeof text, &needed) == CUI_BRIDGE_OK &&
+           !strcmp(text, "alex@example.org.uk"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     workspace(true);
     workspace(false);
@@ -589,5 +714,6 @@ int main(void) {
     fixed_group_and_growing_height();
     padded_workspace();
     responsive_inbox();
+    responsive_preferences();
     return 0;
 }

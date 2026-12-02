@@ -3849,7 +3849,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * assigns its direct panes' widths. A growing layout inside a definite
  * column passes its width to its children during submission. Component-owned
  * slot roots use their component's sizing policy.
- * Command, Settings, TextView, Table and DataTable accept width -1. TextView
+ * Command, Form, Settings, TextView, Table and DataTable accept width -1. TextView
  * reflows in the current frame inside a definite-width column, such as a
  * responsive pane.
  * Zero retains component defaults. TextView defaults to 360 by 200.
@@ -3858,6 +3858,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * default. A definite zero inner width omits the component from that frame.
  * The selected grid policy can still expand a static Table to fit column
  * minima. DataTable keeps its authored column widths and scrolls its viewport.
+ * Form width -1 uses the current definite column's inner width, or its
+ * 480-pixel default if unresolved. A definite zero width omits that frame.
  * Dock accepts -1 on either axis. A root Row or Column can resolve the
  * allocation immediately when its other in-flow children have known sizes.
  * A measured container can require a follow-up frame. Positive Dock sizes
@@ -3869,6 +3871,20 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * of both halves and pass zero for height. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);
+#define CUI_BRIDGE_FORM_LAYOUT_V1 1u
+typedef struct {
+    uint32_t struct_size, schema_version;
+    float label_width, inline_min_width;
+} cui_bridge_form_layout_v1;
+/* Place labels beside controls at or above inline_min_width logical pixels
+ * of Form width. Below it, place labels above controls. Pass
+ * 0 < label_width < inline_min_width <= 4096. The threshold includes the
+ * label lane, gap, and room for the controls. Use width -1 in the visual-size
+ * setter to resolve it against a definite padded Column or responsive pane.
+ * This copies the descriptor on the owner thread between steps. NULL
+ * restores always-stacked labels. Layout changes emit no events. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_form_configure_layout_v1(
+    cui_bridge_app *, cui_bridge_node form, const cui_bridge_form_layout_v1 *);
 /* Optional Carousel operation. Item must be a direct child of a Carousel.
  * Basis is a finite fraction in [0,1]. Zero restores the full-viewport extent.
  * Setting any valid basis clears content sizing on that Item.

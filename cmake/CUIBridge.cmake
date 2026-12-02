@@ -174,6 +174,7 @@ add_executable(bridge_form_sizes_example ${CUI_BRIDGE_ROOT}/bindings/bridge/exam
 target_link_libraries(bridge_form_sizes_example PRIVATE cui_bridge)
 cui_warnings(bridge_form_sizes_example)
 add_test(NAME bridge_form_sizes_example COMMAND bridge_form_sizes_example)
+add_test(NAME bridge_form_sizes_narrow COMMAND bridge_form_sizes_example --narrow)
 add_executable(bridge_table_summary_example ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/table_summary.c)
 target_link_libraries(bridge_table_summary_example PRIVATE cui_bridge)
 cui_warnings(bridge_table_summary_example)

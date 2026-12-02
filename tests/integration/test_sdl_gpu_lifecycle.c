@@ -8,7 +8,7 @@
 #include <string.h>
 static unsigned acquisitions, cancels, submissions, renderpasses, blits, assertions, texture_calls;
 static unsigned fail_texture, fail_map;
-static bool fail_acquire, null_swap, fake_size;
+static bool fail_acquire, null_swap, fake_size, fake_density;
 static SDL_AssertState SDLCALL on_assert(const SDL_AssertData *data, void *user) {
     (void)user;
     assertions++;
@@ -72,12 +72,16 @@ bool __wrap_SDL_GetWindowSizeInPixels(SDL_Window *w, int *x, int *y) {
     bool ok = __real_SDL_GetWindowSizeInPixels(w, x, y);
     if (ok && fake_size)
         *x += 8;
+    if (ok && fake_density) {
+        *x *= 2;
+        *y *= 2;
+    }
     return ok;
 }
 static void reset(void) {
     acquisitions = cancels = submissions = renderpasses = blits = assertions = texture_calls = 0;
     fail_texture = fail_map = 0;
-    fail_acquire = null_swap = fake_size = false;
+    fail_acquire = null_swap = fake_size = fake_density = false;
 }
 static unsigned char *capture(cui_sdl_gpu *r, size_t *size) {
     assert(cui_sdl_gpu_save_ppm(r, "gpu-lifecycle.ppm"));
@@ -184,6 +188,11 @@ int main(int argc, char **argv) {
                              .font_size = 20,
                              .color = {0, 0, 0, 255}};
     list.commands = &text;
+    reset();
+    fake_density = true;
+    assert(!cui_sdl_gpu_render(r, &list, (cui_color){0}));
+    counts(1, 0, 1, 0, 1);
+    unchanged(r, before, n);
     reset();
     fail_acquire = true;
     assert(!cui_sdl_gpu_render(r, &list, (cui_color){0}));

@@ -39,10 +39,9 @@ The capability does not guarantee that a particular font covers the text.
 
 | Provider / renderer | Nonzero tracking |
 | --- | --- |
-| Native HarfBuzz + Bidi, software, SDL3 and Sokol GLCORE | Supported |
+| Native HarfBuzz + Bidi, software, SDL_Renderer, SDL_GPU and Sokol GLCORE | Supported |
 | Native build without Bidi | Unavailable |
 | Canvas gallery provider | Unavailable |
-| SDL_GPU adapter | Rejected during preflight |
 
 The native bridge host configures the capability. Retained C sets the spacing
 with `cui_bridge_set_text_defaults_v2` and
@@ -115,6 +114,9 @@ mixed-direction runs. `test_letter_spacing_sdl.c` checks actual SDL pixels at
 1×, 1.5× and 2×, including gradient coverage. `sokol_text_layout` compares
 solid, span-colored and gradient framebuffer coverage with native raster
 output at the same densities, and verifies positive and negative spacing and
-coverage-cache reuse. Native tests use the private-display wrapper. Sokol's
-tracking pixels are verified on Linux software OpenGL. Hardware checks and
-Canvas tracking remain open.
+coverage-cache reuse. `sdl_gpu_text` compares atlas coverage, logical glyph
+quads and span ink against the native raster at those densities. It checks
+both spacing signs and coverage reuse within one density. Native tests use
+the private-display wrapper. Sokol's tracking pixels are verified on Linux
+software OpenGL. SDL_GPU presentation requires a Vulkan-capable display.
+Hardware checks and Canvas tracking remain open.

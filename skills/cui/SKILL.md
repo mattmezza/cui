@@ -752,9 +752,10 @@ height and finite `style.letter_spacing`. Check
 `cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING` before using a
 nonzero value.
 See `docs/TYPOGRAPHY_TOKENS.md` at the matching revision.
-Native Sokol GLCORE supports tracking with Bidi enabled. Configure Core and
-Sokol with the same font. Solid text, color spans and gradients share a
-physical glyph raster at uniform densities through 16×. See
+Native Sokol GLCORE and SDL_GPU support tracking with Bidi enabled. Configure
+Core and the renderer with the same font. Both use physical glyph coverage for
+solid text and color spans at uniform densities through 16×. Sokol also
+supports linear glyph gradients at those densities. See
 `docs/LETTER_SPACING.md#configure-the-provider`.
 
 Use `cui_text_paragraph` to choose word wrapping, explicit breaks only or

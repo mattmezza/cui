@@ -18,3 +18,21 @@ Coverage follows the frozen lockfile's `gpui-pre-wgpu 0.3.8` shader function
 derivatives in its0.001 solid fast path. Intel Vulkan readback checks numeric
 coverage for ordinary and vertical-S triangles, mixed rectangle/mesh ordering,
 borrowed vertices, mesh capacity failure and unknown-command rejection.
+
+## Native text
+
+Use the same `cui_font` for Core text geometry and SDL_GPU rendering. Solid and
+span-colored glyphs use the native shaper's positioned coverage. Enable native
+Bidi and check `CUI_TEXT_CAP_LETTER_SPACING` to use cluster letter spacing.
+Uniform drawable scales through 16× use physical glyph rasters submitted in
+logical coordinates. Unequal X/Y scales and scales above 16× use the 1× raster.
+The 1024 × 1024 coverage atlas holds one density at a time and reuses glyph
+coverage when only tracking or ink changes. Capacity failure rejects the frame.
+If the swapchain size changes after preparation and the new size needs a
+different text density, the adapter preserves the previous completed surface
+when available and returns `false` so the host can submit a fresh frame.
+Linear glyph gradients remain unsupported.
+
+Run the windowless glyph preparation check through `test_local.py` with
+`-R '^sdl_gpu_text$'`. The optional `sdl_gpu_lifecycle` test exercises the
+late-density-change recovery on a Vulkan-capable display.

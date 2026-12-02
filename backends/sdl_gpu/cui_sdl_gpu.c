@@ -61,7 +61,7 @@ struct cui_sdl_gpu {
     Uint32 width, height;
     bool dirty, failed;
     SDL_Rect clip;
-    cui_color ink;
+    float text_density;
     float logical_w, logical_h;
 };
 static SDL_GPUShader *shader(SDL_GPUDevice *d, bool fragment, bool mesh) {
@@ -178,6 +178,7 @@ cui_sdl_gpu *cui_sdl_gpu_create(void *device, void *window, cui_font *font) {
                                                    .size = ATLAS * ATLAS});
     r->shelf_x = 1;
     r->shelf_y = 1;
+    r->text_density = 1;
     r->dirty = true;
     if (!r->mesh_vertices || !r->mesh_buffer || !r->mesh_upload || !r->mesh_pipeline ||
         !r->pixels || !r->draws || !r->pipeline || !r->atlas || !r->sampler || !r->upload) {
@@ -331,9 +332,14 @@ static bool matches(cui_sdl_gpu *r, gpu_glyph g, int pitch, const unsigned char 
             return false;
     return true;
 }
-static void glyph(void *user, int x, int y, int w, int h, int pitch,
-                  const unsigned char *coverage) {
-    cui_sdl_gpu *r = user;
+typedef struct {
+    cui_sdl_gpu *renderer;
+    cui_color color;
+} gpu_text;
+static void color_glyph(void *user, int x, int y, int w, int h, int pitch,
+                        const unsigned char *coverage, cui_color color) {
+    gpu_text *text = user;
+    cui_sdl_gpu *r = text->renderer;
     if (!w || !h || r->failed)
         return;
     if (!coverage || w < 0 || h < 0 || w > ATLAS - 2 || h > ATLAS - 2 || pitch < w) {
@@ -372,29 +378,51 @@ static void glyph(void *user, int x, int y, int w, int h, int pitch,
         r->shelf_h = r->shelf_h > h ? r->shelf_h : h;
         r->dirty = true;
     }
-    gpu_draw *d = append(r, (cui_rect){(float)x, (float)y, (float)w, (float)h}, r->ink, 0, 0);
+    const float scale = r->text_density;
+    gpu_draw *d = append(r, (cui_rect){x / scale, y / scale, w / scale, h / scale}, color, 0, 0);
     if (d)
         memcpy(
             d->params.atlas,
             (float[]){g->x / (float)ATLAS, g->y / (float)ATLAS, w / (float)ATLAS, h / (float)ATLAS},
             16);
 }
-static void color_glyph(void *user, int x, int y, int w, int h, int pitch,
-                        const unsigned char *data, cui_color color) {
-    cui_sdl_gpu *r = user;
-    r->ink = color;
-    glyph(user, x, y, w, h, pitch, data);
+static void glyph(void *user, int x, int y, int w, int h, int pitch, const unsigned char *data) {
+    const gpu_text *text = user;
+    color_glyph(user, x, y, w, h, pitch, data, text->color);
 }
-static bool text_draw(cui_sdl_gpu *r, const cui_draw_command *c) {
+static bool text_draw(cui_sdl_gpu *r, const cui_draw_command *c, float density) {
+    if (r->text_density != density) {
+        /* Coverage from old densities must not fill the bounded atlas during resize. */
+        r->text_density = density;
+        r->glyph_count = 0;
+        r->shelf_x = r->shelf_y = 1;
+        r->shelf_h = 0;
+        memset(r->pixels, 0, ATLAS * ATLAS);
+        r->dirty = true;
+    }
+    gpu_text text = {.renderer = r, .color = c->color};
     if (c->text_color_count)
-        return cui_font_draw_context_line_colored(
+        return cui_font_draw_context_line_colored_scaled(
             r->font, c->text_source, c->font_size, c->text_style, c->bounds.x, c->bounds.y,
-            c->color, c->text_colors, c->text_color_count, color_glyph, r);
-    return cui_font_draw_context_line(r->font, c->text, c->text_source, c->font_size, c->text_style,
-                                      c->bounds.x, c->bounds.y, glyph, r);
+            c->color, c->text_colors, c->text_color_count, density, color_glyph, &text);
+    return cui_font_draw_context_line_scaled(r->font, c->text, c->text_source, c->font_size,
+                                             c->text_style, c->bounds.x, c->bounds.y, density,
+                                             glyph, &text);
 }
 
-static bool collect(cui_sdl_gpu *r, const cui_draw_list *list) {
+static float text_density(const cui_draw_list *list, Uint32 w, Uint32 h) {
+    const float sx = w / list->width, sy = h / list->height;
+    return cui_shadow_uniform(sx, sy) && sx <= 16 ? sx : 1;
+}
+static bool text_density_changed(const cui_draw_list *list, float expected, Uint32 w, Uint32 h) {
+    if (text_density(list, w, h) == expected)
+        return false;
+    for (size_t i = 0; i < list->count; i++)
+        if (list->commands[i].type == CUI_DRAW_TEXT)
+            return true;
+    return false;
+}
+static bool collect(cui_sdl_gpu *r, const cui_draw_list *list, float density) {
     SDL_Rect stack[CLIPS];
     size_t depth = 0;
     r->draw_count = 0;
@@ -461,8 +489,7 @@ static bool collect(cui_sdl_gpu *r, const cui_draw_list *list) {
                 cui_shape_values(c, d->params.radii, d->params.edges);
         } break;
         case CUI_DRAW_TEXT:
-            r->ink = c->color;
-            if (!r->font || !text_draw(r, c))
+            if (!r->font || !text_draw(r, c, density))
                 return false;
             break;
         case CUI_DRAW_CLIP_PUSH: {
@@ -524,12 +551,16 @@ bool cui_sdl_gpu_render(cui_sdl_gpu *r, const cui_draw_list *list, cui_color cle
         physical_h <= 0)
         return false;
     bool shadow_frame = cui_shadow_present(list);
-    if (!cui_text_tracking_supported(list, false) || !cui_text_paints_supported(list, false))
-        return false;
+    const bool tracking = r->font && (cui_font_text_capabilities() & CUI_TEXT_CAP_LETTER_SPACING);
+    if (!cui_text_tracking_supported(list, tracking))
+        return SDL_SetError("Unsupported CUI GPU text tracking");
+    if (!cui_text_paints_supported(list, false))
+        return SDL_SetError("Invalid or unsupported CUI GPU text paint");
+    const float density = text_density(list, (Uint32)physical_w, (Uint32)physical_h);
     cui_draw_list prepared;
     if (!cui_shadow_prepare(&r->shadows, list, physical_w / list->width, physical_h / list->height,
                             0, 0, &prepared) ||
-        !collect(r, &prepared))
+        !collect(r, &prepared, density))
         return false;
     list = &prepared;
     Uint32 w = (Uint32)physical_w, h = (Uint32)physical_h;
@@ -603,7 +634,14 @@ bool cui_sdl_gpu_render(cui_sdl_gpu *r, const cui_draw_list *list, cui_color cle
             SDL_ReleaseGPUTexture(r->device, candidate);
         return true;
     }
-    if (shadow_frame && (w != (Uint32)physical_w || h != (Uint32)physical_h)) {
+    const bool resized = w != (Uint32)physical_w || h != (Uint32)physical_h;
+    if (resized && text_density_changed(list, density, w, h)) {
+        /* The atlas upload already reflects the preflight density. Retry next frame. */
+        if (candidate)
+            SDL_ReleaseGPUTexture(r->device, candidate);
+        return failed_acquired(r, cb, swap, w, h);
+    }
+    if (shadow_frame && resized) {
         if (!cui_shadow_uniform(w / list->width, h / list->height)) {
             if (candidate)
                 SDL_ReleaseGPUTexture(r->device, candidate);
@@ -612,14 +650,14 @@ bool cui_sdl_gpu_render(cui_sdl_gpu *r, const cui_draw_list *list, cui_color cle
         /* A changed scale needs fresh rasterization/upload before clear. */
         if (!cui_shadow_prepare(&r->shadows, list, w / list->width, h / list->height, 0, 0,
                                 &prepared) ||
-            !collect(r, &prepared)) {
+            !collect(r, &prepared, density)) {
             if (candidate)
                 SDL_ReleaseGPUTexture(r->device, candidate);
             return failed_acquired(r, cb, swap, w, h);
         }
     }
     /* Drawable size can change between preflight and acquisition. */
-    if (w != (Uint32)physical_w || h != (Uint32)physical_h) {
+    if (resized) {
         if (candidate)
             SDL_ReleaseGPUTexture(r->device, candidate);
         candidate = frame_surface(r, w, h);

@@ -212,4 +212,5 @@ C entry point is available on SDL.
 
 See [Letter spacing](LETTER_SPACING.md) for the opt-in cluster tracking API,
 provider capability checks, ABI rebuild requirement, negative-spacing policy,
-and renderer/binding limitations. Canvas and GPU tracking are not implemented.
+and renderer and binding limits. Native software, SDL_Renderer, SDL_GPU and
+Sokol GLCORE support tracking with the Bidi provider. Canvas tracking remains open.

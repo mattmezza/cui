@@ -430,8 +430,11 @@ covering 1×, 1.5× and 2×, clipping, blending, and rejection and recovery.
 Solid, span-colored and gradient text use the same physical raster positions
 and honor cluster letter spacing with native Bidi enabled. Software OpenGL
 checks alpha coverage against the native raster at all three densities,
-including positive and negative spacing and cache reuse. SDL_GPU gradient
-and tracking support, Canvas tracking and hardware verification remain open.
+including positive and negative spacing and cache reuse. SDL_GPU uses native
+cluster spacing with Bidi enabled. Its windowless test checks solid and
+span-colored glyph placement and atlas coverage at 1×, 1.5× and 2×, including
+rebuilds on density changes. Vulkan presentation and resize recovery still
+need a compatible display. SDL_GPU gradients and Canvas tracking remain open.
 [Gradient heading](docs/TEXT_GRADIENT.md#fit-a-gradient-heading-beside-a-status-label)
 Static retained Table cells and the built-in caption use the surrounding
 typography. A named Table size still selects the cell font size. Headless

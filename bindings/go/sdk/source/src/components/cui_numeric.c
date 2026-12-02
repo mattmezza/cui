@@ -2,6 +2,7 @@
 #include "../base/cui_pagination_internal.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui/cui_choice.h"
 #include "cui/cui_components.h"
 #include "cui/cui_content.h"
@@ -853,6 +854,54 @@ static unsigned cui_rating_hover_slot(cui_context *ui, cui_id id, unsigned maxim
                ? previous
                : 0;
 }
+typedef struct {
+    cui_design_metrics metrics;
+    unsigned marks;
+    float width;
+} cui_rating_geometry;
+
+static bool cui_rating_resolve_geometry(const cui_theme *theme, cui_rating_options options,
+                                        cui_design_size size, cui_rating_geometry *geometry) {
+    if (!theme)
+        return false;
+    const bool named_size = size != CUI_DESIGN_INHERIT;
+    cui_design_metrics metrics = {.font_size = theme->font_size,
+                                  .control_height = theme->control_height,
+                                  .padding_x = theme->padding,
+                                  .gap = theme->gap,
+                                  .indicator_size = theme->font_size * 1.3f};
+    if (named_size && !cui_design_measure(size, theme->font_size / 16, &metrics))
+        return false;
+    unsigned marks = options.maximum ? options.maximum : 5;
+    if (marks > 100)
+        marks = 100;
+    const float default_slot = named_size ? metrics.control_height : 36;
+    const float width =
+        isfinite(options.width) && options.width > 0 ? options.width : marks * default_slot;
+    *geometry = (cui_rating_geometry){metrics, marks, width};
+    return true;
+}
+
+bool cui_rating_preferred_width(cui_context *ui, const cui_theme *theme, cui_rating_options options,
+                                cui_design_size size, float *width) {
+    cui_rating_geometry geometry;
+    if (!width || !cui_rating_resolve_geometry(theme, options, size, &geometry))
+        return false;
+    float total = geometry.width;
+    if (options.clearable) {
+        const cui_design_metrics metrics = geometry.metrics;
+        float label_width;
+        if (!(metrics.padding_x >= 0 && metrics.padding_x <= UINT16_MAX && metrics.gap >= 0 &&
+              metrics.gap <= UINT16_MAX) ||
+            !cui_core_preferred_text_width(ui, cui_string("Clear"), metrics.font_size, 0,
+                                           (cui_text_style){0}, &label_width))
+            return false;
+        total += truncf(metrics.gap) + 2 * truncf(metrics.padding_x) + label_width;
+    }
+    *width = total;
+    return true;
+}
+
 static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                               float *value, cui_rating_options o, cui_design_size size,
                               const cui_rating_presentation *presentation,
@@ -861,12 +910,9 @@ static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cu
         return false;
     cui_rating_selection selection =
         presentation ? presentation->selection : CUI_RATING_SELECT_VALUE;
-    cui_design_metrics metrics = {.control_height = t->control_height,
-                                  .padding_x = t->padding,
-                                  .gap = t->gap,
-                                  .indicator_size = t->font_size * 1.3f};
+    cui_rating_geometry geometry;
     if ((selection != CUI_RATING_SELECT_VALUE && selection != CUI_RATING_STEP_DOWN_FILLED) ||
-        (size != CUI_DESIGN_INHERIT && !cui_design_measure(size, t->font_size / 16, &metrics)))
+        !cui_rating_resolve_geometry(t, o, size, &geometry))
         return false;
     bool changed;
     if (handler) {
@@ -876,12 +922,10 @@ static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cu
         *change_count = result.change_count;
     } else
         changed = cui_base_rating_ex(ui, id, name, value, o, selection);
-    unsigned maximum = o.maximum ? o.maximum : 5;
-    if (maximum > 100)
-        maximum = 100;
+    const cui_design_metrics metrics = geometry.metrics;
+    const unsigned maximum = geometry.marks;
     const bool named_size = size != CUI_DESIGN_INHERIT;
-    float default_slot = named_size ? metrics.control_height : 36;
-    float width = isfinite(o.width) && o.width > 0 ? o.width : maximum * default_slot;
+    const float width = geometry.width;
     float padding = presentation ? fminf(metrics.padding_x, width / 8) : metrics.padding_x;
     float gap = presentation ? fminf(metrics.gap, width / (3 * maximum)) : metrics.gap;
     float slot = fmaxf(1, (width - padding * 2 - gap * (maximum - 1)) / maximum);

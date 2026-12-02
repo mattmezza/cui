@@ -257,6 +257,9 @@ The Row accounts for a change to the NumberInput's size on the same frame.
 OtpInput contributes its current cells and group gaps. Its width follows
 the code length and named size on the same frame, including inside a
 fitting Column. [OtpInput layout](OTP.md#place-a-verification-code-beside-a-document)
+Rating contributes its whole row, including the optional Clear button. The
+mark strip uses its configured width or current design size.
+[Rating sizes](NUMERIC.md#rating)
 An ordinary Slider contributes 260 logical pixels when its width is zero.
 A horizontal SliderModel with fixed length contributes that length. A vertical
 SliderModel contributes its cross-axis size at the current design size or `rem`.

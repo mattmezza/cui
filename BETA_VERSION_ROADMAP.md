@@ -637,6 +637,9 @@ document wraps. Headless C checks size and code length changes and one
 edit during resize. The gallery uses the same measurement to fit grouped
 fields with compact spacing.
 [Verification code layout](docs/OTP.md#place-a-verification-code-beside-a-document)
+Rating reserves its mark strip and optional Clear button. Headless C verifies
+document reflow and one keyboard Clear during resize, with focus returning to
+the strip. [Rating layout](docs/NUMERIC.md#rating)
 Rows also reserve the default and explicit widths of ordinary Slider, the
 fixed horizontal SliderModel length, and the vertical SliderModel's width.
 Headless C covers direct and nested layouts and one keyboard Change during

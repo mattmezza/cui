@@ -274,6 +274,12 @@ cursor setters for ordinary or configured Rating. Python, JavaScript,
 TypeScript, Go and Rust
 expose these same options through their builders with the existing queued
 scalar change. Probe for Rating options when loading shared providers.
+
+A definite retained Row reserves the current width of the mark strip and its
+optional Clear button before laying out a growing sibling. Set a custom
+`width` in the Rating configuration to size the strip. At zero, the number
+of marks and the design size determine the width. Clearing the rating keeps
+the button in the layout and returns focus to the mark strip.
 [Retained C setup and resource lifetimes](BRIDGE_COMPONENTS.md#configure-a-retained-rating-from-c) ·
 [Runnable feedback forms](BRIDGE_COMPONENTS.md#build-a-feedback-form-with-rating)
 

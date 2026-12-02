@@ -1486,6 +1486,82 @@ static void reading_reflows_beside_otp(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_rating(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 720,
+                                        .height = 400};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.font_size = 15;
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Feedback");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Instructions");
+    const cui_bridge_node rating = add(app, row, CUI_BRIDGE_RATING, "Rate the release");
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 128) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Choose a rating after you have reviewed the release notes. "
+                               "Add any problems you noticed to the feedback form before you "
+                               "close this window.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, rating, 3) == CUI_BRIDGE_OK);
+    const cui_id rating_id = bridge_node(app, rating)->id;
+    const cui_id strip = cui_numeric_part_id(rating_id, 0);
+    const cui_id clear = cui_numeric_part_id(rating_id, 1);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    step_width(app, 720);
+    const cui_bridge_rect wide = bounds(app, document);
+    assert(bounds(app, rating).width == 180 && wide.width == 496);
+    assert(state->viewport.w == wide.width);
+    const float initial_height = state->height;
+
+    cui_bridge_rating_config_v1 config = {.struct_size = sizeof config,
+                                          .schema_version = 1,
+                                          .flags = CUI_BRIDGE_RATING_CLEARABLE_V1,
+                                          .design_size = CUI_BRIDGE_SIZE_LG,
+                                          .width = 236};
+    assert(cui_bridge_rating_configure_v1(app, rating, &config) == CUI_BRIDGE_OK);
+    step_width(app, 602);
+    const cui_rect occupied = cui_bounds(app->ui, strip), button = cui_bounds(app->ui, clear);
+    const cui_bridge_rect narrow = bounds(app, document);
+    assert(bounds(app, rating).width == 236 && button.w > 0);
+    assert(fabsf(button.x + button.w - occupied.x - occupied.w) < .02f);
+    assert(fabsf(narrow.width + occupied.w + 12 - (602 - 32)) < .02f);
+    assert(fabsf(occupied.x - narrow.x - narrow.width - 12) < .02f);
+    assert(fabsf(state->viewport.w - narrow.width) < .02f && state->height > initial_height);
+    empty(app);
+
+    cui_focus(app->ui, clear);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 560);
+    const cui_bridge_rect resized = bounds(app, document);
+    assert(fabsf(resized.width + occupied.w + 12 - (560 - 32)) < .02f);
+    assert(fabsf(state->viewport.w - resized.width) < .02f);
+    assert(fabsf(cui_bounds(app->ui, strip).w - occupied.w) < .02f);
+    assert(cui_focused(app->ui) == rating_id);
+    cui_bridge_event_ex event;
+    char payload[16];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == rating.slot &&
+           event.value == 0);
+    empty(app);
+
+    config.design_size = CUI_BRIDGE_SIZE_BASE;
+    config.width = 0;
+    assert(cui_bridge_rating_configure_v1(app, rating, &config) == CUI_BRIDGE_OK);
+    step_width(app, 560);
+    const cui_bridge_rect automatic = bounds(app, document);
+    assert(bounds(app, rating).width == 150 && automatic.width > resized.width);
+    assert(fabsf(automatic.width + cui_bounds(app->ui, strip).w + 12 - (560 - 32)) < .02f);
+    assert(fabsf(state->viewport.w - automatic.width) < .02f && cui_focused(app->ui) == rating_id);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_time(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2590,6 +2666,7 @@ int main(void) {
     reading_reflows_beside_calendar(CUI_BRIDGE_DATE_TIME_PICKER, true, false);
     reading_reflows_beside_otp(false);
     reading_reflows_beside_otp(true);
+    reading_reflows_beside_rating();
     reading_reflows_beside_time();
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);

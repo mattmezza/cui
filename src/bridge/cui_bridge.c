@@ -24055,6 +24055,9 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     if (node->kind == CUI_BRIDGE_OTP_INPUT)
         return cui_otp_preferred_width(&app->theme, node->otp_state.length,
                                        cui_otp_options_default().groups, size, width);
+    if (node->kind == CUI_BRIDGE_RATING)
+        return cui_rating_preferred_width(app->ui, &app->theme, bridge_rating_options(node), size,
+                                          width);
     if (node->kind == CUI_BRIDGE_LABEL) {
         const cui_bridge_label_layout_v1 *layout = node->label_layout;
         if (layout && layout->width != 0) {

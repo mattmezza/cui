@@ -394,8 +394,8 @@ of these controls also contribute their natural size. Input, Textarea and
 InputGroup can share a definite Row at width `-1` or reserve a fixed width.
 Use the editor's layout record for Input or Textarea and the visual-size
 setter for InputGroup. Textarea and TextView wrap at the current width even
-with a fixed Input submitted later. Rows reserve ordinary Slider widths, fixed
-horizontal SliderModel lengths, and vertical SliderModel cross-axis widths.
+with a fixed Input submitted later. Rows reserve Rating marks and Clear,
+ordinary Slider widths, and fixed SliderModel lengths or cross-axis widths.
 Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
 contribute. Proportional Overflow uses the Table's actual grid width.
 Other content-sized controls can use a

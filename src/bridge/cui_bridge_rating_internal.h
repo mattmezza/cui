@@ -115,17 +115,24 @@ cui_bridge_status cui_bridge_rating_get_config_v1(cui_bridge_app *app, cui_bridg
     return CUI_BRIDGE_OK;
 }
 
+static cui_rating_options bridge_rating_options(const cui_bridge_node_record *node) {
+    const bridge_rating_configured *style = node->rating;
+    const uint32_t flags = style ? style->config.flags : 0;
+    return (cui_rating_options){.maximum = node->total,
+                                .disabled = node->disabled,
+                                .width = style ? style->config.width : 0,
+                                .half_steps = (flags & CUI_BRIDGE_RATING_HALF_STEPS_V1) != 0,
+                                .clearable = (flags & CUI_BRIDGE_RATING_CLEARABLE_V1) != 0,
+                                .readonly = (flags & CUI_BRIDGE_RATING_READONLY_V1) != 0};
+}
+
 static bool bridge_rating_draw(cui_bridge_app *app, cui_bridge_node_record *node, float *value) {
     const bridge_rating_configured *style = node->rating;
-    cui_rating_options options = {.maximum = node->total, .disabled = node->disabled};
+    const cui_rating_options options = bridge_rating_options(node);
     cui_str name = cui_string(node->text);
-    const uint32_t flags = style ? style->config.flags : 0;
-    options.half_steps = (flags & CUI_BRIDGE_RATING_HALF_STEPS_V1) != 0;
-    options.clearable = (flags & CUI_BRIDGE_RATING_CLEARABLE_V1) != 0;
-    options.readonly = (flags & CUI_BRIDGE_RATING_READONLY_V1) != 0;
     bool changed;
     if (style) {
-        options.width = style->config.width;
+        const uint32_t flags = style->config.flags;
         cui_rating_presentation paint = {
             .design_size = (cui_design_size)node->size,
             .selection = flags & CUI_BRIDGE_RATING_STEP_DOWN_FILLED_V1 ? CUI_RATING_STEP_DOWN_FILLED

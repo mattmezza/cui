@@ -4441,6 +4441,7 @@
       "tests": [
         "tests/unit/test_numeric.c",
         "tests/unit/test_bridge_rating.c",
+        "tests/unit/test_bridge_responsive_panes.c",
         "bindings/python/test_rating_options.py",
         "bindings/node/test/rating-options.test.cjs",
         "bindings/go/cui/rating_test.go",
@@ -4509,6 +4510,15 @@
             "docs/BRIDGE_COMPONENTS.md"
           ],
           "scope": "The shared C setter works on ordinary and configured Ratings. Named sizes align Clear with the marks and preserve copied SVG resources and explicit width. The shared cursor applies to enabled marks and Clear. Tests verify read-only and disabled behavior and legacy scalar polling."
+        },
+        {
+          "name": "Retained Rating width beside a growing document",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "A definite Row reserves the default or configured mark strip plus Clear before a growing sibling wraps. The keyboard Clear action keeps the reserved width, returns focus to the strip and queues one scalar Change during the resize frame."
         },
         {
           "name": "Shared design sizes, custom tinted SVG masks and mouse/pen hover previews",

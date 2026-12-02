@@ -65,12 +65,17 @@ def build(output, site_url=DEFAULT_SITE):
     if image_bytes[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack('>II', image_bytes[16:24]) != (1200, 630):
         raise ValueError('Share image must be a 1200 by 630 PNG')
     image = urljoin(site_url, 'assets/cui-social.png')
-    alt = 'CUI: Make something worth clicking. Portable C11 interfaces with a real CUI workspace preview.'
-    navigation = '<nav aria-label="Static site index">' + ''.join(
-        f'<a href="{escape(urljoin(site_url, "components/"+slug+"/"), quote=True)}">{escape(c["name"])}</a> '
-        for c,slug in zip(components,slugs)) + ''.join(
-        f'<a href="{escape(urljoin(site_url, "docs/"+d["slug"]+"/"), quote=True)}">{escape(d["title"])}</a> '
-        for d in documents) + '</nav>'
+    alt = 'CUI. Make something worth clicking. Portable C11 interfaces with a preview of the Northstar workspace.'
+    navigation = ('<nav aria-label="Site navigation"><a href="./">Home</a> '
+                  '<a href="./docs/getting-started/">Getting started</a> '
+                  '<a href="./examples/northstar/">Example workspace</a> '
+                  '<a href="./#static-index">Full site index</a></nav>')
+    site_index = ('<details id="static-index"><summary>Browse all components and documentation</summary>'
+                  '<nav aria-label="Full site index"><h2>Components</h2><ul>' + ''.join(
+        f'<li><a href="./components/{slug}/">{escape(component["name"])}</a></li>'
+        for component, slug in zip(components, slugs)) + '</ul><h2>Documentation</h2><ul>' + ''.join(
+        f'<li><a href="./docs/{escape(doc["slug"], quote=True)}/">{escape(doc["title"])}</a></li>'
+        for doc in documents) + '</ul></nav></details>')
     pages = []
 
     def page(path, title, description, route, fallback):
@@ -93,7 +98,8 @@ def build(output, site_url=DEFAULT_SITE):
         if path:
             html = html.replace('<head>', '<head><base href="../../">', 1)
         html = html.replace('<body ', f'<body data-site-url="{escape(site_url, quote=True)}" data-route="{escape(route, quote=True)}" ', 1)
-        html = html.replace('</body>', '<noscript><main>' + fallback + navigation + '</main></noscript></body>', 1)
+        static_content = fallback + navigation + (site_index if route == 'home' else '')
+        html = html.replace('</body>', '<noscript><main>' + static_content + '</main></noscript></body>', 1)
         destination = output / path / 'index.html'
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(html, encoding='utf-8')
@@ -105,6 +111,7 @@ def build(output, site_url=DEFAULT_SITE):
          '<h2>Build your first native app</h2><p>Download the native source bundle. With a C11 compiler, Make, ar, pkg-config, SDL3 3.2 or newer, FreeType and HarfBuzz development packages, unpack the bundle and build:</p>'
          '<pre><code>tar -xzf cui-native.tar.gz\ncd cui-native\nmake\n./build/native_starter</code></pre>'
          '<p><a href="'+escape(urljoin(site_url, 'downloads/cui-native.tar.gz'), quote=True)+'">Download native source</a> · <a href="'+escape(urljoin(site_url, 'docs/native-app-starter/'), quote=True)+'">Read prerequisites and the native starter guide</a></p>'
+         '<h2>See a complete workspace in C</h2><p>Northstar combines responsive navigation, an account menu, pricing and settings. <a href="./examples/northstar/">Try the live CUI app</a> or <a href="./docs/composed_apps/">build it from source</a>.</p>'
          '<h2>Explore components and support</h2><p>The catalog keeps all 78 reference families visible. CUI is a development snapshot; component behavior, language bindings and platform acceptance have documented limits. The catalog does not claim complete parity.</p>'
          '<h2>Documentation for developers and agents</h2><p><a href="'+escape(urljoin(site_url, 'llms.txt'), quote=True)+'">Agent docs index</a> · <a href="'+escape(urljoin(site_url, 'api-index.json'), quote=True)+'">Header-derived API index</a></p>')
     for component, slug in zip(components, slugs):
@@ -113,8 +120,8 @@ def build(output, site_url=DEFAULT_SITE):
         fallback = '<h1>'+escape(name)+'</h1><p>'+escape(description)+'</p><ul>' + ''.join('<li>'+escape(limit)+'</li>' for limit in component.get('limitations', [])) + '</ul>'
         page('components/'+slug+'/', name+' · CUI', description, name, fallback)
     page('examples/northstar/', 'Northstar workspace · CUI',
-         'Try a native CUI workspace composition: navigation, account menu, pricing actions and editable settings.',
-         'examples/northstar', '<h1>Northstar workspace</h1><p>A real CUI composition with session-local example actions.</p><p><a href="../../docs/composed-apps/">Read the buildable example guide</a></p>')
+         'Try Northstar, a CUI workspace with responsive navigation, an account menu, pricing and editable settings. Build the same app from C source.',
+         'examples/northstar', '<h1>Northstar workspace</h1><p>Explore a composed C11 app with responsive navigation, an account menu, pricing and editable settings. Demo actions stay in your session.</p><p><a href="./docs/composed_apps/">Read the source and build guide</a></p>')
     for document in documents:
         if not re.fullmatch(r'[\w-]+', document['slug']):
             raise ValueError('Unsafe documentation slug')

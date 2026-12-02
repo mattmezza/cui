@@ -46,6 +46,28 @@ def main():
             assert page.locator('#sidebar').is_hidden()
             assert page.evaluate('document.fonts.check("16px Geist") && document.fonts.check("16px \\"Geist Mono\\"")')
             assert page.locator('.hero-object img').evaluate('(img)=>img.complete && img.naturalWidth>0')
+            workspace = page.locator('.workspace-preview')
+            workspace.scroll_into_view_if_needed()
+            page.wait_for_function('document.querySelector(".media-light img").currentSrc.endsWith("cui-workspace-light.png")')
+            assert page.locator('.menu-search-icon').is_visible()
+            page.get_by_role('link', name='Open live demo').click()
+            page.wait_for_function('window.cuiGallery?.renderedComponent==="Northstar workspace"')
+            assert page.locator('link[rel=canonical]').get_attribute('href').endswith('/cui/examples/northstar/')
+            live_description = page.locator('meta[property="og:description"]').get_attribute('content')
+            assert 'responsive navigation' in live_description
+            page.reload()
+            page.wait_for_function('window.cuiGallery?.renderedComponent==="Northstar workspace"')
+            assert page.locator('meta[property="og:description"]').get_attribute('content') == live_description
+            page.locator('.brand').first.click()
+            page.wait_for_function('document.body.classList.contains("home-route")')
+            page.get_by_role('link', name='Read the source and build guide').click()
+            page.wait_for_function('document.querySelector("#docs-title").textContent.startsWith("Northstar")')
+            page.locator('.brand').first.click()
+            page.wait_for_function('document.body.classList.contains("home-route")')
+            with page.expect_download() as downloaded:
+                page.get_by_role('link', name='Download native source').click()
+            assert downloaded.value.suggested_filename == 'cui-native.tar.gz'
+            assert downloaded.value.failure() is None
             for button, code in [('copy-install', 'install-code'), ('copy-quickstart', 'quickstart-code')]:
                 page.locator('#'+button).click()
                 expected = page.locator('#'+code).text_content()
@@ -94,12 +116,18 @@ def main():
                 assert page.locator('.hero-actions .action-primary').is_visible()
                 assert page.locator('.benefit-icon').first.evaluate('(e)=>e.scrollHeight<=e.clientHeight')
                 assert page.locator('header').evaluate('(e)=>e.scrollWidth<=e.clientWidth'), f'Header overflow at {width}'
+                if width == 390:
+                    workspace.scroll_into_view_if_needed()
+                    page.wait_for_function('document.querySelector(".media-light img").currentSrc.endsWith("cui-workspace-light-mobile.png")')
                 if args.screenshots and width in [1440,390]:
                     args.screenshots.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(args.screenshots/f'home-{width}.png'), full_page=True)
             page.set_viewport_size({'width':1440, 'height':1000})
             page.locator('#palette-trigger').click()
             page.locator('[data-palette="default-dark"]').click()
+            workspace.scroll_into_view_if_needed()
+            page.wait_for_function('document.querySelector(".media-dark img").currentSrc.endsWith("cui-workspace-dark.png")')
+            page.evaluate('window.scrollTo(0,0)')
             if args.screenshots:
                 page.screenshot(path=str(args.screenshots/'home-dark.png'))
             page.evaluate('location.hash="Button"')
@@ -109,6 +137,11 @@ def main():
             page.emulate_media(reduced_motion='reduce')
             assert page.locator('.hero-object img').evaluate('(e)=>getComputedStyle(e).animationName') == 'none'
             assert not errors, errors
+            no_script = browser.new_page(java_script_enabled=False)
+            no_script.goto(base + 'examples/northstar/')
+            no_script.get_by_role('link', name='Read the source and build guide').click()
+            assert no_script.url == base + 'docs/composed_apps/'
+            assert no_script.get_by_role('heading', name='Northstar: a composed native CUI application').is_visible()
             browser.close()
             print('PASS: 78 live families, project-Pages reloads, fonts, media, clipboard, search, theme persistence, five viewport widths and reduced motion.')
     finally:

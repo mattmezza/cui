@@ -8,7 +8,17 @@ Prompt: “A polished editorial landscape image of a serene alpine lake in Switz
 
 ## CUI website product media
 
-`cui-workspace-light.png` and `cui-workspace-dark.png` are original screenshots of this repository's actual C → WASM Resizable composition, captured at device scale 2. `cui-social.png` is an original 1200×630 layout composed from the light screenshot, abstract Runware artwork and Geist text; it contains no upstream screenshot or branding. Regenerate with `uv run scripts/generate_site_media.py --directory build/web --chromium /path/to/chrome`. The script pins Playwright 1.58.0 and Pillow 11.3.0. Text is rasterized with a supplied Geist Regular TTF (`--font`); the website distributes licensed Geist WOFF2 webfonts separately. Use `--social-only` to recompose without recapturing WASM. These images illustrate the current working composition and do not certify complete native-platform or GPUI parity.
+The `cui-workspace-*.png` files are original Northstar workspace screenshots.
+They show the actual C/WASM app at desktop and mobile widths in Aurora Light
+and Catppuccin Macchiato. The capture script crops each region from a device-scale-2
+Chromium render. The 1200×630 `cui-social.png` combines the light desktop capture,
+abstract Runware artwork and Geist text.
+
+Regenerate with `uv run scripts/generate_site_media.py --directory build/web
+--chromium /path/to/chrome --font /path/to/Geist-Regular.ttf`. The script pins
+Playwright 1.58.0 and Pillow 11.3.0. Use `--social-only` to recompose the share
+card from the saved captures. The website distributes licensed Geist WOFF2
+webfonts separately.
 
 ## Current README capture
 

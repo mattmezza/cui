@@ -32,7 +32,7 @@ def main():
             server.shutdown()
             server.server_close()
     compose_social(output, args.font)
-    print('Generated original 1200×630 share card' + (' from existing captures.' if args.social_only else ' and captured real CUI workspace previews.'))
+    print('Generated the 1200×630 share card from Northstar workspace captures.')
 
 
 def capture(server, args, output):
@@ -41,15 +41,25 @@ def capture(server, args, output):
         if args.chromium:
             options['executable_path'] = args.chromium
         browser = p.chromium.launch(**options)
-        page = browser.new_page(viewport={'width': 1280, 'height': 1000}, device_scale_factor=2)
-        page.goto(f'http://127.0.0.1:{server.server_port}/#Resizable')
-        page.wait_for_function('window.cuiGallery?.renderedComponent==="Resizable"')
-        page.evaluate('document.fonts.ready')
-        for mode in ['light', 'dark']:
-            page.evaluate("mode=>{const input=document.querySelector('#theme');input.value=mode==='dark'?'1':'0';input.dispatchEvent(new Event('change'))}", mode)
-            page.wait_for_function("mode=>document.body.classList.contains('dark')===(mode==='dark')", arg=mode)
-            page.wait_for_timeout(100)
-            page.locator('#preview').screenshot(path=str(output / f'cui-workspace-{mode}.png'))
+        for name, viewport, height_ratio in [('desktop', 1440, 0.60), ('mobile', 390, 1.40)]:
+            page = browser.new_page(viewport={'width': viewport, 'height': 1080},
+                                    device_scale_factor=2, reduced_motion='reduce')
+            page.goto(f'http://127.0.0.1:{server.server_port}/examples/northstar/')
+            page.wait_for_function('window.cuiGallery?.renderedComponent==="Northstar workspace"')
+            for mode, theme in [('light', 'aurora-light'), ('dark', 'catppuccin-macchiato')]:
+                page.locator('#palette-trigger').click()
+                page.locator(f'[data-palette="{theme}"]').click()
+                page.wait_for_function('theme=>cuiGallery.themeChoice===theme', arg=theme)
+                page.evaluate('document.fonts.ready')
+                page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                assert page.evaluate('cuiGallery.exports.gallery_error()===0')
+                capture_path = output / f'cui-workspace-{mode}{"-mobile" if name == "mobile" else ""}.png'
+                page.locator('#preview').screenshot(path=str(capture_path))
+                with Image.open(capture_path) as screenshot:
+                    cropped = screenshot.crop((0, 0, screenshot.width,
+                                               min(screenshot.height, round(screenshot.width * height_ratio))))
+                cropped.save(capture_path, optimize=True)
+            page.close()
         browser.close()
 
 
@@ -69,12 +79,15 @@ def compose_social(output, font):
     draw.text((57, 341), 'Beautiful interfaces. Plain C.', font=subtitle, fill='#626d65')
     draw.text((57, 396), 'Portable C11 · Your host · Your renderer', font=small, fill='#626d65')
     art = Image.open(output / 'cui-composition.webp').convert('RGB')
-    art.thumbnail((520, 360), Image.Resampling.LANCZOS)
-    card.paste(art, (664, 28))
+    art.thumbnail((490, 330), Image.Resampling.LANCZOS)
+    mask = Image.new('L', art.size)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, art.width - 1, art.height - 1), radius=20, fill=255)
+    card.paste(art, (655, 35), mask)
     screenshot = Image.open(output / 'cui-workspace-light.png').convert('RGB')
-    screenshot.thumbnail((480, 210), Image.Resampling.LANCZOS)
-    x, y = 665, 354
-    draw.rounded_rectangle((x-5,y-5,x+screenshot.width+5,y+screenshot.height+5), radius=8, fill='#dfe4dc')
+    screenshot.thumbnail((400, 205), Image.Resampling.LANCZOS)
+    x, y = 1140 - screenshot.width, 316
+    draw.rounded_rectangle((x - 5, y - 5, x + screenshot.width + 5, y + screenshot.height + 5),
+                           radius=8, fill='#dfe4dc')
     card.paste(screenshot, (x, y))
     draw.line((55, 548, 1145, 548), fill='#dfe4dc')
     draw.text((57, 577), 'Components / Documentation / Live examples', font=small, fill='#626d65')

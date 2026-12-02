@@ -49,7 +49,8 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(schema['mainEntity']['codeRepository'], 'https://github.com/mattmezza/cui')
         fallback = markup.split('<noscript><main>', 1)[1]
         for answer in ['Why choose CUI?', 'Build your first native app', 'SDL3 3.2',
-                       'tar -xzf cui-native.tar.gz', 'does not claim complete parity', 'llms.txt']:
+                       'tar -xzf cui-native.tar.gz', 'does not claim complete parity', 'llms.txt',
+                       'id="static-index"', './components/button/', './docs/composed_apps/']:
             self.assertIn(answer, fallback)
 
     def test_complete_pages_and_metadata(self):
@@ -77,6 +78,8 @@ class SharingTests(unittest.TestCase):
             self.assertTrue(head.fallback)
             if route['path']:
                 self.assertIn('<base href="../../">', markup)
+                self.assertIn('./#static-index', markup)
+                self.assertNotIn('id="static-index"', markup)
             if route['path'].startswith('docs/'):
                 self.assertIn('rel="alternate" type="text/markdown"', markup)
             if route['path'].startswith('components/'):

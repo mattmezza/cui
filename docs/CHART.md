@@ -59,6 +59,36 @@ With the SDL host configured, pass `--native /path/to/font.ttf` to
 `./build/bridge_chart_workspace_example` to open the dashboard.
 The [native starter guide](NATIVE_APP_STARTER.md) lists host dependencies.
 
+## Fit a retained chart to its pane
+
+Set the Chart width to `-1` and choose a height in logical pixels. A
+definite Column, such as the report pane in a [responsive workspace](RESPONSIVE_LAYOUT.md),
+passes its inner width to the Chart. A definite Row with known sibling
+widths can allocate space to the Chart directly. The raster, captions and
+hover use the new layout on the first frame. Queued pointer activation uses
+the most recently presented geometry.
+
+```c
+#include <cui/cui_bridge_chart.h>
+
+cui_bridge_status fit_sales_to_pane(cui_bridge_app *app, cui_bridge_node sales) {
+    return cui_bridge_set_visual_size(app, sales, -1, 170);
+}
+```
+
+The width is capped at 512 logical pixels. The raster rounds a fractional
+width up to a whole pixel. When the layout has no definite width, the Chart
+uses 320 pixels. At a definite width of zero it leaves the frame, including
+its focus and pointer targets. The data and keyboard browse position can
+still be used when it returns. A fill-width Sankey drops built-in node labels
+below 44 raster pixels and leaves the frame below 27. Use the axis-fit options
+below to reduce caption density as a Cartesian Chart shrinks.
+
+Each retained Chart reuses its bitmap allocation as it shrinks, up to 1 MiB
+of RGBA8 storage. The [runnable C dashboard](../bindings/bridge/examples/chart_workspace.c)
+uses this sizing for both its Area chart and its Sankey. Resize its window
+to see both change width. The language builders keep their scalar Chart APIs.
+
 ## Configure axes on a retained Chart
 
 After setting a versioned model, call `cui_bridge_chart_set_axes_v1` to choose

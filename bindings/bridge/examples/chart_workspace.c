@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
     (void)child(app, root, CUI_BRIDGE_LABEL, "sales-label", "Weekly sales");
     cui_bridge_node sales = child(app, root, CUI_BRIDGE_CHART, "sales", NULL);
     view.sales = sales;
-    require(cui_bridge_set_visual_size(app, sales, 420, 170));
+    require(cui_bridge_set_visual_size(app, sales, -1, 170));
     set_sales(app, sales);
     cui_bridge_node legend = child(app, root, CUI_BRIDGE_ROW, "series-legend", NULL);
     require(cui_bridge_set_gap(app, legend, 12));
@@ -223,7 +223,7 @@ int main(int argc, char **argv) {
     require(cui_bridge_chart_set_datum_navigation_v1(app, sales, 1));
     (void)child(app, root, CUI_BRIDGE_LABEL, "pipeline-label", "Delivery pipeline");
     cui_bridge_node pipeline = child(app, root, CUI_BRIDGE_CHART, "pipeline", NULL);
-    require(cui_bridge_set_visual_size(app, pipeline, 420, 170));
+    require(cui_bridge_set_visual_size(app, pipeline, -1, 170));
     set_pipeline(app, pipeline);
     require(cui_bridge_chart_capture_activation_v1(app, pipeline, 1));
     require(cui_bridge_chart_set_datum_navigation_v1(app, pipeline, 1));
@@ -236,7 +236,7 @@ int main(int argc, char **argv) {
         cui_bridge_rect sales_bounds, pipeline_bounds;
         require(cui_bridge_node_bounds(app, sales, &sales_bounds));
         require(cui_bridge_node_bounds(app, pipeline, &pipeline_bounds));
-        if (sales_bounds.width != 420 || pipeline_bounds.width != 420 ||
+        if (sales_bounds.width != options.width - 32 || pipeline_bounds.width != sales_bounds.width ||
             pipeline_bounds.y < sales_bounds.y + sales_bounds.height)
             status = CUI_BRIDGE_INVALID_STATE;
         const float x = sales_bounds.x + sales_bounds.width / 2, y = sales_bounds.y + 48;

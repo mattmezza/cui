@@ -12203,6 +12203,17 @@
           "scope": "Immediate and retained C use the box font for Cartesian captions and preserve chart colors. Axis fitting measures the scoped labels. Automatic side gutters account for raster scaling and keep data visible in narrow charts. Retained pointer activation uses the previously displayed gutter. Chromium verifies the scoped labels through resize at 2× density. Automatic vertical gutter growth and other chart text roles remain open."
         },
         {
+          "name": "retained Chart responsive width and bounded bitmap reuse",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_chart_model.c",
+            "bindings/bridge/examples/chart_workspace.c",
+            "docs/CHART.md"
+          ],
+          "scope": "CUI extension. A definite retained pane or supported Row share fits Chart on the current frame up to 512 logical pixels. Reuses the pixel allocation through shrink and growth within capacity, preserves last-painted pointer geometry and retires interaction on omission. A sufficiently narrow Sankey drops labels or the graph. Native headless checks cover the retained C path; the WASM gallery remains on the immediate C path."
+        },
+        {
           "name": "complete source chart layout, motion, tooltip and accessibility parity",
           "status": "not_started",
           "evidence": []

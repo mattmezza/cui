@@ -194,7 +194,12 @@ struct bridge_text_view_owned {
     cui_text_view_block *blocks;
     cui_text_view_glyph *glyphs;
 };
-enum { BRIDGE_CHART_LABEL_BYTES = 128 };
+enum {
+    BRIDGE_CHART_LABEL_BYTES = 128,
+    BRIDGE_CHART_RASTER_LIMIT = 512,
+    BRIDGE_CHART_SANKEY_MIN_WIDTH = 27,
+    BRIDGE_CHART_SANKEY_LABEL_MIN_WIDTH = 44
+};
 typedef struct {
     cui_chart_series views[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1];
     double values[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][CUI_BRIDGE_CHART_MAX_DATA_V1];
@@ -8062,13 +8067,15 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
                         node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
                         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
                         node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
-                        node->kind == CUI_BRIDGE_TREE || node->dock || layout);
+                        node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
+                        node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
         ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST) &&
          height != 0) ||
-        (node->kind == CUI_BRIDGE_CHART && (width > 512 || height > 512)))
+        (node->kind == CUI_BRIDGE_CHART &&
+         (width > BRIDGE_CHART_RASTER_LIMIT || height > BRIDGE_CHART_RASTER_LIMIT)))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (node->kind == CUI_BRIDGE_SKELETON && bridge_skeleton_node(app, handle.slot))
         return CUI_BRIDGE_INVALID_STATE;
@@ -8083,7 +8090,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          bridge_static_table_choice(app, node) || node->kind == CUI_BRIDGE_TABLE ||
          node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
          node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-         node->kind == CUI_BRIDGE_TREE || bridge_table_cell_picker(app, node) ||
+         node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
+         bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node) || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
@@ -16713,14 +16721,26 @@ static bool bridge_build_chart_tooltip(const cui_chart_tooltip_info *info,
 }
 
 static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *node) {
-    if (!node->chart || !node->chart->count) {
+    bridge_chart_owned *chart = node->chart;
+    const bool fill_width = node->visual_width == -1;
+    const float available = fminf(bridge_fit_column_width(app, node, 320),
+                                  BRIDGE_CHART_RASTER_LIMIT);
+    const unsigned width = (unsigned)(fill_width ? ceilf(available) : available);
+    /* Sankey needs room for its nodes and 16 raster pixels of link space.
+     * Its built-in label margins can take another 40 percent of the width. */
+    if (fill_width &&
+        (!width || (chart && chart->kind == CUI_CHART_SANKEY &&
+                    width < BRIDGE_CHART_SANKEY_MIN_WIDTH))) {
+        if (chart)
+            bridge_chart_retire_series_input(chart);
+        return;
+    }
+    if (!chart || !chart->count) {
         cui_text(app->ui, cui_string("No data"), app->theme.font_size, app->theme.muted);
         return;
     }
-    bridge_chart_owned *chart = node->chart;
-    unsigned width = node->visual_width > 0 ? (unsigned)node->visual_width : 320;
-    unsigned height = node->visual_height > 0 ? (unsigned)node->visual_height : 200;
-    if (!width || !height || width > 512 || height > 512) {
+    const unsigned height = node->visual_height > 0 ? (unsigned)node->visual_height : 200;
+    if (!width || !height || height > BRIDGE_CHART_RASTER_LIMIT) {
         app->frame_error = CUI_BRIDGE_INVALID_ARGUMENT;
         return;
     }
@@ -16734,11 +16754,14 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
                                  .series = {chart->primary_color},
                                  .width = width,
                                  .height = height,
+                                 .logical_width = fill_width ? available : 0,
                                  .disable_appear = true,
                                  .reduced_motion = true,
                                  .noninteractive = node->disabled,
                                  .data_revision = chart->model_v1 ? 1 : 0,
-                                 .sankey_show_labels = chart->kind == CUI_CHART_SANKEY,
+                                 .sankey_show_labels =
+                                     chart->kind == CUI_CHART_SANKEY &&
+                                     (!fill_width || width >= BRIDGE_CHART_SANKEY_LABEL_MIN_WIDTH),
                                  .interaction_mode = chart->model_v1
                                                          ? CUI_PLOT_INTERACTION_CURRENT_FRAME
                                                          : CUI_PLOT_INTERACTION_AUTO};
@@ -16763,7 +16786,7 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
             if (result == CUI_PLOT_EMPTY) {
                 bridge_chart_retire_series_input(chart);
                 cui_begin_box(app->ui, node->id,
-                              (cui_box){.width = (float)width,
+                              (cui_box){.width = fill_width ? available : (float)width,
                                         .height = (float)height,
                                         .fixed_width = true,
                                         .fixed_height = true,
@@ -16785,15 +16808,25 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
             name = visibility->view.primary_name;
         }
     }
-    if (!chart->state.pixels || chart->width != width || chart->height != height) {
-        unsigned char *pixels = calloc((size_t)width * height * 4, 1);
+    const size_t bytes = (size_t)width * height * 4;
+    if (bytes > chart->state.byte_capacity) {
+        const size_t limit = BRIDGE_CHART_RASTER_LIMIT * BRIDGE_CHART_RASTER_LIMIT * 4;
+        size_t capacity = chart->state.byte_capacity * 2;
+        if (capacity > limit)
+            capacity = limit;
+        if (capacity < bytes)
+            capacity = bytes;
+        unsigned char *pixels = malloc(capacity);
         if (!pixels) {
             app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
             return;
         }
         free(chart->state.pixels);
         chart->state.pixels = pixels;
-        chart->state.byte_capacity = (size_t)width * height * 4;
+        chart->state.byte_capacity = capacity;
+        chart->state.cache_key = 0;
+    }
+    if (chart->width != width || chart->height != height) {
         chart->width = width;
         chart->height = height;
         chart->state.revision++;
@@ -16804,6 +16837,8 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
             return;
         }
+        if (fill_width)
+            options.value_axis_gutter = fminf(options.value_axis_gutter, width * .5f);
     }
     const bridge_chart_tooltip_owned *tooltip = interactive ? node->chart_tooltip : NULL;
     if (tooltip) {
@@ -23557,7 +23592,7 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
         const cui_bridge_node_record *pane = &app->nodes[child];
         if (pane->visual_width == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
-                pane->kind != CUI_BRIDGE_SETTINGS)
+                pane->kind != CUI_BRIDGE_SETTINGS && pane->kind != CUI_BRIDGE_CHART)
                 return false;
             growers++;
         }

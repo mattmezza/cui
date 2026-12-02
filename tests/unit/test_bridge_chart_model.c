@@ -60,17 +60,22 @@ static void move(cui_bridge_app *app, cui_bridge_node chart, float x, float y) {
     step(app);
 }
 
-static void has_bitmap(const bridge_chart_owned *state) {
+static void expect_bitmap(const bridge_chart_owned *state, unsigned width, unsigned height) {
     for (size_t i = 0; i < rendered.count; i++) {
         const cui_draw_command *draw = &rendered.commands[i];
         if (draw->type == CUI_DRAW_IMAGE && draw->bitmap.bitmap.pixels == state->state.pixels) {
             const cui_bitmap bitmap = draw->bitmap.bitmap;
-            assert(bitmap.width == 320 && bitmap.height == 200 &&
+            assert(bitmap.width == width && bitmap.height == height &&
+                   bitmap.stride == (size_t)width * 4 &&
                    bitmap.revision == state->state.revision);
             return;
         }
     }
     assert(false);
+}
+
+static void has_bitmap(const bridge_chart_owned *state) {
+    expect_bitmap(state, 320, 200);
 }
 
 static void read_datum(cui_bridge_app *app, cui_bridge_node chart, const char *expected,
@@ -856,6 +861,178 @@ static void expect_chart_focus(cui_bridge_app *app, cui_id id, const char *descr
     assert(false);
 }
 
+static void test_chart_fits_responsive_pane(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_SDL,
+                                        .width = 700,
+                                        .height = 340,
+                                        .max_nodes = 16};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, rail, report, chart;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "workspace", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "navigation", &rail) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "report", &report) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, report, CUI_BRIDGE_CHART, "sales", &chart) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v1 nav = {.pane = rail, .minimum = 100};
+    assert(cui_bridge_set_responsive_panes_v1(app, root, &nav, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, chart, -1, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, chart, 513, 144) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, chart, -1, 144) == CUI_BRIDGE_OK);
+    const cui_bridge_chart_datum_v1 data[] = {{.label_utf8 = "January", .value = 2},
+                                              {.label_utf8 = "February", .value = 3},
+                                              {.label_utf8 = "March", .value = 4}};
+    cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                       .schema_version = 1,
+                                       .kind = CUI_BRIDGE_CHART_LINE_V1,
+                                       .datum_count = 3,
+                                       .data = data};
+    const cui_bridge_chart_axes_v1 axes = {
+        .struct_size = sizeof axes,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_CHART_AXES_AUTO_CATEGORY_V1 | CUI_BRIDGE_CHART_AXES_AUTO_VALUE_V1 |
+                 CUI_BRIDGE_CHART_AXES_SHOW_VALUE_V1,
+    };
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_axes_v1(app, chart, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const bridge_chart_owned *owned = bridge_node(app, chart)->chart;
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(app, chart, &bounds) == CUI_BRIDGE_OK);
+    assert(bounds.width == 512 && bounds.height == 144);
+    assert(owned->activation_width == 512 && has_text("February"));
+    expect_bitmap(owned, 512, 144);
+    const unsigned char *pixels = owned->state.pixels;
+    const size_t capacity = owned->state.byte_capacity;
+    const uint64_t revision = owned->state.revision;
+
+    cui_id id = bridge_node(app, chart)->id;
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, false, 0);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 330, 60);
+    app->width = 420.5f;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "February", 3, CUI_BRIDGE_CHART_LINE_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 3);
+    expect_no_datum(app);
+    expect_chart_focus(app, id, "2/3  February: 3");
+    assert(cui_bridge_node_bounds(app, chart, &bounds) == CUI_BRIDGE_OK);
+    assert(bounds.width == 280.5f && bounds.height == 144);
+    assert(owned->activation_width == 281 && owned->state.revision != revision);
+    assert(owned->state.hovered == SIZE_MAX);
+    assert(owned->state.pixels == pixels && owned->state.byte_capacity == capacity);
+    expect_bitmap(owned, 281, 144);
+
+    /* A tiny positive width still paints. A zero-width pane stops accepting
+     * interactions, including a release that arrives on expansion. */
+    app->width = 144;
+    step(app);
+    assert(owned->activation_value_axis_gutter == 2 && !has_text("February"));
+    expect_bitmap(owned, 4, 144);
+    app->width = 420;
+    step(app);
+    assert(cui_bridge_node_bounds(app, chart, &bounds) == CUI_BRIDGE_OK);
+    point(app, chart, CUI_EVENT_POINTER_DOWN, CUI_POINTER_MOUSE, 0, 150, 60);
+    step(app);
+    app->width = 140;
+    step(app);
+    assert(cui_bridge_node_bounds(app, chart, &bounds) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_focused(app->ui) != id);
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
+                                                .x = bounds.x + 150,
+                                                .y = bounds.y + 60}));
+    app->width = 420;
+    step(app);
+    expect_no_datum(app);
+    expect_bitmap(owned, 280, 144);
+    assert(owned->state.pixels == pixels && owned->state.byte_capacity == capacity);
+    tap(app, chart, CUI_POINTER_TOUCH, 7, 150, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "February", 3, CUI_BRIDGE_CHART_LINE_V1, 1,
+                 CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+
+    /* Falling below the two-pane minimum stacks the report. */
+    app->width = 139;
+    step(app);
+    expect_bitmap(owned, 107, 144);
+
+    const cui_bridge_chart_link_v1 links[] = {{0, 1, 6, 0}, {1, 2, 6, 0}};
+    model.kind = CUI_BRIDGE_CHART_SANKEY_V1;
+    model.links = links;
+    model.link_count = 2;
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    app->width = 180;
+    step(app);
+    owned = bridge_node(app, chart)->chart;
+    expect_bitmap(owned, 40, 144);
+    assert(owned->activation_margins.left == 0 && !has_text("January"));
+    app->width = 165;
+    step(app);
+    assert(cui_bridge_node_bounds(app, chart, &bounds) == CUI_BRIDGE_INVALID_STATE);
+    app->width = 320;
+    step(app);
+    expect_bitmap(owned, 180, 144);
+    assert(owned->activation_margins.left > 0 && has_text("January"));
+    cui_bridge_destroy(app);
+}
+
+static void test_chart_shares_definite_row(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_SDL,
+                                        .width = 300,
+                                        .height = 260,
+                                        .max_nodes = 16};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, chart, notes, tools;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "report", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_CHART, "activity", &chart) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "tools", &tools) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "notes", &notes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, chart, -1, 144) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, tools, 100, 80) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, notes, -1, 80) == CUI_BRIDGE_OK);
+    const cui_bridge_chart_datum data[] = {{"Open", 2}, {"Closed", 4}};
+    assert(cui_bridge_chart_set_data(app, chart, data, 2) == CUI_BRIDGE_OK);
+    step(app);
+    const bridge_chart_owned *owned = bridge_node(app, chart)->chart;
+    assert(owned->state.byte_capacity >= 76 * 144 * 4);
+    expect_bitmap(owned, 76, 144);
+
+    app->width = 302;
+    step(app);
+    expect_bitmap(owned, 77, 144);
+    const unsigned char *pixels = owned->state.pixels;
+    const size_t capacity = owned->state.byte_capacity;
+    app->width = 304;
+    step(app);
+    expect_bitmap(owned, 78, 144);
+    assert(owned->state.pixels == pixels && owned->state.byte_capacity == capacity);
+
+    assert(cui_bridge_set_visual_size(app, tools, 80, 80) == CUI_BRIDGE_OK);
+    step(app);
+    expect_bitmap(owned, 88, 144);
+    cui_bridge_rect a, b, c;
+    assert(cui_bridge_node_bounds(app, chart, &a) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, tools, &b) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, notes, &c) == CUI_BRIDGE_OK);
+    assert(a.width == 88 && c.width == a.width && b.x == a.x + a.width + 8 &&
+           c.x == b.x + b.width + 8);
+    cui_bridge_destroy(app);
+}
+
 static void test_chart_datum_navigation(void) {
     cui_bridge_node chart;
     cui_bridge_app *app = create(&chart);
@@ -1317,6 +1494,8 @@ int main(void) {
     test_activation_uses_painted_geometry();
     test_retained_axes();
     test_scoped_retained_axes();
+    test_chart_fits_responsive_pane();
+    test_chart_shares_definite_row();
     test_chart_datum_navigation();
     test_series_visibility();
     test_series_activation(CUI_BRIDGE_CHART_LINE_V1);

@@ -418,6 +418,11 @@ Horizontal Bar fitting, and retained activation against the previous gutter.
 Chromium verifies the larger labels through resize and at 2× density.
 Automatic vertical gutter growth, legends and other chart labels remain open.
 [Chart caption typography](docs/CHART.md#share-typography-with-chart-captions)
+Retained Chart follows the current pane width up to 512 pixels, with optional
+axis fitting and a reused raster allocation. Headless C covers first-frame
+resize, the last presented hit geometry, collapse, touch and narrow Sankey
+fallback. The C dashboard uses fill width for both charts.
+[Responsive charts](docs/CHART.md#fit-a-retained-chart-to-its-pane)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·
@@ -433,7 +438,7 @@ TextView nested in a growing typography column. It wraps in the same
 frame at a definite width and keeps selection and focus across the
 stacking breakpoint.
 An ordinary definite Row distributes its remaining width equally among growing
-panes, TextViews and Settings beside fixed layout siblings and fitting label
+panes, TextViews, Settings and Charts beside fixed layout siblings and fitting label
 groups. Headless C verifies first-frame wrapping during resize and after
 text or typography changes in the fitting sibling. Selection survives
 collapse and restore. The runnable workspace uses an intrinsic Quick tips

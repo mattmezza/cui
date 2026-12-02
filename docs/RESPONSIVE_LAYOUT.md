@@ -241,8 +241,8 @@ the retained root's size, and components control their own slot roots.
 ### Fill the remaining width beside a fixed pane
 
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
-widths before submitting its children. Growing Rows, Columns, TextViews and
-Settings share the remaining width equally. Fixed-width Rows, Columns and
+widths before submitting its children. Growing Rows, Columns, TextViews,
+Settings and Charts share the remaining width equally. Fixed-width Rows, Columns and
 Labels contribute their declared widths. A plain Label without letter spacing
 contributes its natural width at the current typography. A fitting Row or
 Column can combine these children, including nested boxes with their own

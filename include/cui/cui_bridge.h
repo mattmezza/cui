@@ -3873,7 +3873,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * assigns its direct panes' widths. A growing layout inside a definite
  * column passes its width to its children during submission. A definite Row
  * can divide its remaining width after padding and gaps equally among growing
- * Rows, Columns, TextViews and Settings when its other children have known
+ * Rows, Columns, TextViews, Settings and Charts when its other children have known
  * widths. These include fixed Rows, Columns and Labels, plus fitting Rows and
  * Columns built from those boxes and plain Labels without letter spacing.
  * When content-sized siblings fit, their current widths are measured before
@@ -3895,6 +3895,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * 480-pixel default if unresolved. A definite zero width omits that frame.
  * Tree width -1 fits the current definite column's inner width, or uses
  * the 240-pixel default if unresolved. A definite zero width omits that frame.
+ * Chart width -1 fits the current definite allocation up to 512 logical
+ * pixels, or uses 320 if unresolved. The raster rounds width up to a full pixel.
+ * A definite zero width omits the chart for that frame. A narrow Sankey can
+ * omit its node labels or its entire graph until the allocation grows.
+ * Positive Chart dimensions keep the existing 512-pixel limit per axis.
+ * Height zero keeps the 200-pixel default. Chart height must be nonnegative.
  * Dock accepts -1 on either axis. A root Row or Column can resolve the
  * allocation immediately when its other in-flow children have known sizes.
  * A measured container can require a follow-up frame. Positive Dock sizes

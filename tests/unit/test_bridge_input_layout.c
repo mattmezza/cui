@@ -695,6 +695,69 @@ static void test_label_layout(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_label_wrap_anywhere(void) {
+    cui_bridge_app *app = new_app();
+    app->width = 156;
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "title-row");
+    const cui_bridge_node label = add(app, row, CUI_BRIDGE_LABEL, "title");
+    const cui_bridge_node sidebar = add(app, row, CUI_BRIDGE_COLUMN, "sidebar");
+    const cui_bridge_node next = add(app, root, CUI_BRIDGE_BUTTON, "next");
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, sidebar, 80, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, label, "AA BBB") == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 20,
+        .line_height = 24,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, row, &type) == CUI_BRIDGE_OK);
+    cui_bridge_label_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+        .alignment = CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1,
+        .width = -1,
+        .flags = CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1 | CUI_BRIDGE_LABEL_CLIP_V1,
+    };
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+    layout.flags |= CUI_BRIDGE_LABEL_NO_WRAP_V1;
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_INVALID_ARGUMENT);
+
+    float narrow_next_y = 0;
+    for (size_t frame = 0; frame < 3; ++frame) {
+        app->width = frame == 1 ? 178 : 156;
+        cui_draw_list_v2 list = bridge_draw_step(app);
+        const cui_bridge_rect label_box = bounds(app, label);
+        assert(label_box.width == (frame == 1 ? 66 : 44));
+        assert(label_box.height == (frame == 1 ? 24 : 48));
+        size_t rows = 0;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command_v2 *command = &list.commands[i];
+            if (command->kind != CUI_DRAW_TEXT)
+                continue;
+            const cui_draw_command *d = &command->payload.legacy;
+            const cui_str paragraph = d->text_source.paragraph;
+            if (paragraph.length != 6 || memcmp(paragraph.data, "AA BBB", 6))
+                continue;
+            const char *expected = frame == 1 ? "AA BBB" : (rows == 0 ? "AA B" : "BB");
+            assert(d->text.length == strlen(expected) &&
+                   !memcmp(d->text.data, expected, d->text.length));
+            assert(fabsf(d->bounds.x + d->bounds.w - label_box.x - label_box.width) < .01f);
+            ++rows;
+        }
+        assert(rows == (frame == 1 ? 1u : 2u));
+        if (frame == 0)
+            narrow_next_y = bounds(app, next).y;
+        assert(bounds(app, next).y == narrow_next_y - (frame == 1 ? 24 : 0));
+    }
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 static void test_textarea_sibling_reflow(void) {
     cui_bridge_app *app = new_app();
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "row");
@@ -978,6 +1041,7 @@ static void test_form_and_tree_share_width(void) {
 
 int main(void) {
     test_label_layout();
+    test_label_wrap_anywhere();
     test_textarea_sibling_reflow();
     test_textarea_projected_scrollbar();
     test_input();

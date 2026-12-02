@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Actual WASM Label privacy and composed Empty native actions at two widths."""
+"""WASM Label wrapping and privacy, plus composed Empty actions at two widths."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -50,14 +50,21 @@ def main():
                 a = Audit(browser, f'http://127.0.0.1:{server.server_port}')
                 a.page.set_viewport_size({'width': width, 'height': 900})
                 a.route('Label')
-                text = ''.join(a.texts())
+                rows = [text for text in a.texts() if text]
+                text = ''.join(rows)
+                word_caption = rows.index('Word wrapping')
+                any_caption = rows.index('Break anywhere')
+                word_rows, anywhere_rows = rows[word_caption + 1:any_caption], rows[any_caption + 1:]
+                assert ''.join(word_rows) == ''.join(anywhere_rows) == 'Sync workspace now', rows
+                assert word_rows[0] == 'Sync ' and anywhere_rows[0].startswith('Sync w'), rows
                 names = [s['name'] for s in a.snapshot()]
                 assert 'Workspace Ready to collaborate' in text
                 assert 'CAFÉ and café' in text
                 assert 'Private workspace' not in text and 'Private workspace' not in names
                 assert any(name and set(name) == {'•'} for name in names), names
                 assert a.page.locator('#scrollbar-policy').is_hidden()
-                assert 'cui_label_source' in a.page.locator('#snippet').text_content()
+                snippet = a.page.locator('#snippet').text_content()
+                assert 'cui_label_source' in snippet and 'CUI_TEXT_WRAP_ANYWHERE' in snippet
                 a.route('Empty')
                 assert 'No projects yet' in ''.join(a.texts())
                 assert 'Projects created: 0' in ''.join(a.texts())
@@ -82,7 +89,7 @@ def main():
                 assert a.page.locator('#scrollbar-policy').is_hidden()
                 assert not a.errors, a.errors
                 a.page.close()
-                print(f'PASS: Label privacy and Empty pointer/keyboard/disabled actions at {width}px', flush=True)
+                print(f'PASS: Label wrapping and privacy, Empty pointer/keyboard/disabled actions at {width}px', flush=True)
             browser.close()
     finally:
         server.shutdown()

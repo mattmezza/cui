@@ -406,6 +406,12 @@ Retained C Labels can opt into per-line alignment, current-width wrapping and
 clipping. Headless tests verify wrapping and sibling height changes in the
 first frame after a resize, plus fixed-width clipping of unwrapped text.
 [Retained Label layout](docs/LABEL.md#align-a-retained-label-at-its-allocated-width)
+Immediate C paragraphs and retained Labels offer word wrapping, explicit
+line breaks only, or wrapping anywhere at grapheme or shaped-cluster
+boundaries. The gallery compares word and cluster wrapping at the same
+width. Focused fixtures cover line alignment, colored spans, glyph gradients,
+blank rows and a following control moving on the first resized frame.
+[Paragraph wrapping](docs/TEXT.md#choose-how-a-paragraph-wraps)
 The retained workspace heading uses a copied linear glyph gradient.
 Headless C verifies block and per-line anchoring at the resolved width,
 including clipped text. The software Draw V2 fixture checks both colors within

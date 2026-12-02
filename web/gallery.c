@@ -7300,7 +7300,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_end_box(ui);
         break;
     }
-    case 7:
+    case 7: {
         cui_label_source(ui, &t,
                          (cui_label_options){.primary = cui_string("Workspace"),
                                              .secondary = cui_string("Ready to collaborate"),
@@ -7315,7 +7315,30 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                          (cui_label_options){.primary = cui_string("Private workspace"),
                                              .masked = true,
                                              .semantic_id = cui_id_from(ui, "label-masked")});
+        const float paragraph_width = fminf(108, width - 80);
+        if (paragraph_width > 0) {
+            cui_begin_box(ui, 0,
+                          (cui_box){.row = width >= 320, .gap = 16});
+            for (size_t i = 0; i < 2; ++i) {
+                cui_begin_box(ui, 0,
+                              (cui_box){.gap = 6, .padding = 8, .radius = 6,
+                                        .border = t.border, .border_width = 1});
+                cui_text(ui, cui_string(i ? "Break anywhere" : "Word wrapping"), 12, t.muted);
+                cui_begin_box(ui, 0, (cui_box){.width = paragraph_width, .clip = true});
+                (void)cui_text_paragraph(
+                    ui, cui_string("Sync workspace now"),
+                    (cui_text_paragraph_options){.font_size = 16,
+                                                .line_height = 22,
+                                                .wrap = i ? CUI_TEXT_WRAP_ANYWHERE
+                                                          : CUI_TEXT_WRAP_WORDS,
+                                                .paint.color = t.text});
+                cui_end_box(ui);
+                cui_end_box(ui);
+            }
+            cui_end_box(ui);
+        }
         break;
+    }
     case 8: {
         badge_disabled = disabled != 0;
         if (!badge_compare_variants) {

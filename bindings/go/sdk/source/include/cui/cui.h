@@ -908,6 +908,28 @@ bool cui_text_paragraph_colored_aligned(cui_context *, cui_str, float font_size,
  * no layout. Prepaint text-gradient emission is currently rejected explicitly. */
 bool cui_text_paragraph_painted(cui_context *, cui_str, float font_size, float line_height,
                                 cui_text_style, bool wrap, cui_text_align, cui_text_paint);
+typedef enum {
+    CUI_TEXT_WRAP_WORDS,
+    CUI_TEXT_WRAP_NONE,
+    CUI_TEXT_WRAP_ANYWHERE
+} cui_text_wrap_mode;
+typedef struct {
+    float font_size, line_height;
+    cui_text_style style;
+    cui_text_align alignment;
+    cui_text_wrap_mode wrap;
+    cui_text_paint paint;
+    const cui_text_color_span *colors;
+    size_t color_count;
+} cui_text_paragraph_options;
+/* Submit strict UTF-8 to a width-constrained column. The paragraph fills
+ * its inner width and aligns each visual row independently.
+ * WORDS prefers word breaks with a cluster-safe fallback. ANYWHERE fills
+ * each row at grapheme or shaped-cluster boundaries, including inside words.
+ * NONE retains explicit breaks only. An oversized cluster can overflow.
+ * Use solid paint with optional original-byte color spans, or linear paint.
+ * Text, spans and gradient stops are copied into bounded frame storage. */
+bool cui_text_paragraph(cui_context *, cui_str, cui_text_paragraph_options);
 bool cui_has_text_geometry_line(const cui_context *);
 cui_text_layout_status cui_get_text_geometry_line(cui_context *, cui_text_line_source, float,
                                                   cui_text_style, cui_text_geometry *);

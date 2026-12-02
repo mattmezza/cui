@@ -6,7 +6,13 @@ fallback policy. It retains all original UTF-8 bytes, including trailing spaces,
 and intersects color spans with each final row. `wrap=false`, ordinary `cui_text`
 and the existing unwrapped contextual APIs retain their previous behavior.
 
-This policy comes from gpui-pre **0.3.8**, the exact dependency of frozen GPUI Kit
+`cui_text_paragraph` also offers `CUI_TEXT_WRAP_ANYWHERE`. It fills each row
+up to the last safe boundary that fits, using the same advances and cluster
+preparation while skipping the word-candidate search. This policy preserves
+explicit breaks, whitespace, byte ranges, alignment and the capacity contract.
+[Usage](TEXT.md#choose-how-a-paragraph-wraps)
+
+The word policy comes from gpui-pre **0.3.8**, the exact dependency of frozen GPUI Kit
 commit `87d10ae5e1299d1be18670a37570c5402f952e34`. StyledText calls
 `LineLayout::compute_wrap_boundaries`; its classifier is
 `LineWrapper::is_word_char`. This is not the Unicode default word algorithm,

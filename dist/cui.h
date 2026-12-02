@@ -909,6 +909,28 @@ bool cui_text_paragraph_colored_aligned(cui_context *, cui_str, float font_size,
  * no layout. Prepaint text-gradient emission is currently rejected explicitly. */
 bool cui_text_paragraph_painted(cui_context *, cui_str, float font_size, float line_height,
                                 cui_text_style, bool wrap, cui_text_align, cui_text_paint);
+typedef enum {
+    CUI_TEXT_WRAP_WORDS,
+    CUI_TEXT_WRAP_NONE,
+    CUI_TEXT_WRAP_ANYWHERE
+} cui_text_wrap_mode;
+typedef struct {
+    float font_size, line_height;
+    cui_text_style style;
+    cui_text_align alignment;
+    cui_text_wrap_mode wrap;
+    cui_text_paint paint;
+    const cui_text_color_span *colors;
+    size_t color_count;
+} cui_text_paragraph_options;
+/* Submit strict UTF-8 to a width-constrained column. The paragraph fills
+ * its inner width and aligns each visual row independently.
+ * WORDS prefers word breaks with a cluster-safe fallback. ANYWHERE fills
+ * each row at grapheme or shaped-cluster boundaries, including inside words.
+ * NONE retains explicit breaks only. An oversized cluster can overflow.
+ * Use solid paint with optional original-byte color spans, or linear paint.
+ * Text, spans and gradient stops are copied into bounded frame storage. */
+bool cui_text_paragraph(cui_context *, cui_str, cui_text_paragraph_options);
 bool cui_has_text_geometry_line(const cui_context *);
 cui_text_layout_status cui_get_text_geometry_line(cui_context *, cui_text_line_source, float,
                                                   cui_text_style, cui_text_geometry *);
@@ -1832,7 +1854,7 @@ bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, floa
 
 /* use_parent_width constrains the paragraph to its width-bearing box. */
 bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
-                                     bool wrap, cui_text_align, cui_text_paint,
+                                     cui_text_wrap_mode, cui_text_align, cui_text_paint,
                                      bool use_parent_width);
 
 static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
@@ -8940,6 +8962,7 @@ typedef struct {
     cui_text_paint paint;
     cui_text_style style;
     float size;
+    cui_text_wrap_mode wrap;
 } cui_core_text_source;
 typedef struct cui_core_scroll_layout_header cui_core_scroll_layout_header;
 typedef struct {
@@ -12645,14 +12668,15 @@ static size_t cui_core_custom_wrap_pass(Clay_Context *context, Clay_LayoutElemen
     bool first_nonspace = false;
     uint32_t previous = 0;
     for (size_t i = 0; i < record->wrap_cluster_count; ++i) {
-        uint32_t c = clusters[i].character;
-        if ((cui_core_wrap_word(c) && previous == ' ' && c != ' ' && first_nonspace) ||
-            (!cui_core_wrap_word(c) && c != ' ' && first_nonspace)) {
-            candidate = i;
-            candidate_x = x;
+        if (record->wrap == CUI_TEXT_WRAP_WORDS) {
+            uint32_t c = clusters[i].character;
+            if (first_nonspace && c != ' ' && (previous == ' ' || !cui_core_wrap_word(c))) {
+                candidate = i;
+                candidate_x = x;
+            }
+            first_nonspace |= c != ' ';
+            previous = c;
         }
-        if (c != ' ')
-            first_nonspace = true;
         float next_x = x + clusters[i].advance;
         float candidate_width = record->style.letter_spacing != 0
                                     ? cui_core_wrap_width(ui, record, last, i + 1)
@@ -12666,7 +12690,6 @@ static size_t cui_core_custom_wrap_pass(Clay_Context *context, Clay_LayoutElemen
             last_x = candidate != SIZE_MAX && candidate > 0 && next == candidate ? candidate_x : x;
             candidate = SIZE_MAX;
         }
-        previous = c;
         x = next_x;
     }
     if (emit)
@@ -12693,7 +12716,7 @@ static bool cui_core_custom_text_wrap(Clay_Context *context, Clay_LayoutElement 
 }
 
 static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, float line_height,
-                          cui_text_style text_style, bool nowrap,
+                          cui_text_style text_style, cui_text_wrap_mode wrap,
                           const cui_text_line_source *source, const cui_text_color_span *colors,
                           size_t color_count, const cui_core_wrap_cluster *wrap_clusters,
                           size_t wrap_count) {
@@ -12750,7 +12773,7 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
         .userData = cui_core_layout_only(ui) ? (void *)ui
                     : ui->depth              ? &ui->nodes[ui->node_stack[ui->depth - 1]]
                                              : NULL,
-        .wrapMode = nowrap ? CLAY_TEXT_WRAP_NONE : CLAY_TEXT_WRAP_WORDS,
+        .wrapMode = wrap == CUI_TEXT_WRAP_NONE ? CLAY_TEXT_WRAP_NONE : CLAY_TEXT_WRAP_WORDS,
         .textColor = {c.r, c.g, c.b, c.a}};
     if (!cui_core_layout_text_style(ui, size, line_height, text_style, &config))
         return;
@@ -12786,7 +12809,8 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
                                .wrap_clusters = retained_clusters,
                                .wrap_cluster_count = wrap_count,
                                .style = text_style,
-                               .size = size};
+                               .size = size,
+                               .wrap = wrap};
     Clay__OpenTextElement((Clay_String){false, (int32_t)t.length, t.data}, config);
 }
 bool cui_text_context_line(cui_context *ui, cui_text_line_source source, float size,
@@ -12795,8 +12819,8 @@ bool cui_text_context_line(cui_context *ui, cui_text_line_source source, float s
         !isfinite(line_height) || line_height < 0 || !cui_core_text_style_valid(style))
         return false;
     size_t before = ui->text_source_count;
-    cui_core_text(ui, (cui_str){0}, size, color, line_height, style, true, &source, NULL, 0, NULL,
-                  0);
+    cui_core_text(ui, (cui_str){0}, size, color, line_height, style, CUI_TEXT_WRAP_NONE, &source,
+                  NULL, 0, NULL, 0);
     return ui->text_source_count != before;
 }
 bool cui_text_context_line_colored(cui_context *ui, cui_text_line_source source, float size,
@@ -12844,8 +12868,8 @@ bool cui_text_context_line_colored(cui_context *ui, cui_text_line_source source,
     for (size_t i = 0; i < count; i++)
         copy[i].color.a = (uint8_t)(copy[i].color.a * opacity);
     ui->string_used += padding + count * sizeof *colors;
-    cui_core_text(ui, (cui_str){0}, size, color, line_height, style, true, &source, copy, count,
-                  NULL, 0);
+    cui_core_text(ui, (cui_str){0}, size, color, line_height, style, CUI_TEXT_WRAP_NONE, &source,
+                  copy, count, NULL, 0);
     if (ui->text_source_count == before_count) {
         ui->string_used = before_bytes;
         return false;
@@ -12975,8 +12999,8 @@ bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float siz
 }
 
 static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size, cui_color color,
-                                       float line_height, cui_text_style style, bool wrap,
-                                       const cui_text_color_span *colors, size_t count,
+                                       float line_height, cui_text_style style,
+                                       cui_text_wrap_mode wrap, const cui_text_color_span *colors, size_t count,
                                        cui_text_align alignment, bool align_width,
                                        bool use_parent_width) {
     if (alignment < CUI_TEXT_ALIGN_LEFT || alignment > CUI_TEXT_ALIGN_RIGHT || !ui ||
@@ -13023,7 +13047,8 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
      * submission. Each paragraph is shared across its U+2028 visual lines. */
     size_t required = 0;
     for (size_t i = 0; i < line_count; ++i) {
-        if ((wrap || style.letter_spacing != 0) && lines[i].line_end > lines[i].line_start) {
+        if ((wrap != CUI_TEXT_WRAP_NONE || style.letter_spacing != 0) &&
+            lines[i].line_end > lines[i].line_start) {
             const cui_text_line_source source = cui_core_paragraph_source(text, lines[i]);
             if (!cui_core_wrap_prepare(ui, source, size, style, &lines[i].clusters,
                                        &lines[i].cluster_count)) {
@@ -13120,11 +13145,11 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
             for (size_t j = 0; j < selected_count; ++j)
                 copy[j].color.a = (uint8_t)(copy[j].color.a * opacity);
             ui->string_used += padding + selected_count * sizeof(*copy);
-            cui_core_text(ui, (cui_str){0}, size, color, line_height, style, !wrap, &source, copy,
+            cui_core_text(ui, (cui_str){0}, size, color, line_height, style, wrap, &source, copy,
                           selected_count, line.clusters, line.cluster_count);
         } else
-            cui_core_text(ui, (cui_str){0}, size, color, line_height, style, !wrap, &source, NULL,
-                          0, line.clusters, line.cluster_count);
+            cui_core_text(ui, (cui_str){0}, size, color, line_height, style, wrap, &source, NULL, 0,
+                          line.clusters, line.cluster_count);
         if (before != ui->text_source_count && align_width) {
             ui->text_sources[before].alignment = alignment;
             ui->text_sources[before].alignment_box = alignment_box;
@@ -13143,18 +13168,21 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
 bool cui_text_paragraph_colored(cui_context *ui, cui_str text, float size, cui_color color,
                                 float line_height, cui_text_style style, bool wrap,
                                 const cui_text_color_span *colors, size_t count) {
-    return cui_core_paragraph_colored(ui, text, size, color, line_height, style, wrap, colors,
+    return cui_core_paragraph_colored(ui, text, size, color, line_height, style,
+                                      wrap ? CUI_TEXT_WRAP_WORDS : CUI_TEXT_WRAP_NONE, colors,
                                       count, CUI_TEXT_ALIGN_LEFT, false, false);
 }
 bool cui_text_paragraph_colored_aligned(cui_context *ui, cui_str text, float size, cui_color color,
                                         float line_height, cui_text_style style, bool wrap,
                                         const cui_text_color_span *colors, size_t count,
                                         cui_text_align alignment) {
-    return cui_core_paragraph_colored(ui, text, size, color, line_height, style, wrap, colors,
+    return cui_core_paragraph_colored(ui, text, size, color, line_height, style,
+                                      wrap ? CUI_TEXT_WRAP_WORDS : CUI_TEXT_WRAP_NONE, colors,
                                       count, alignment, true, false);
 }
 bool cui_core_text_paragraph_painted(cui_context *ui, cui_str text, float size, float line_height,
-                                     cui_text_style style, bool wrap, cui_text_align alignment,
+                                     cui_text_style style, cui_text_wrap_mode wrap,
+                                     cui_text_align alignment,
                                      cui_text_paint paint, bool use_parent_width) {
     if (!cui_text_paint_valid(paint, false) || !ui || !cui_core_active(ui))
         return false;
@@ -13192,8 +13220,25 @@ bool cui_core_text_paragraph_painted(cui_context *ui, cui_str text, float size, 
 bool cui_text_paragraph_painted(cui_context *ui, cui_str text, float size, float line_height,
                                 cui_text_style style, bool wrap, cui_text_align alignment,
                                 cui_text_paint paint) {
-    return cui_core_text_paragraph_painted(ui, text, size, line_height, style, wrap, alignment,
-                                           paint, false);
+    return cui_core_text_paragraph_painted(ui, text, size, line_height, style,
+                                           wrap ? CUI_TEXT_WRAP_WORDS : CUI_TEXT_WRAP_NONE,
+                                           alignment, paint, false);
+}
+bool cui_text_paragraph(cui_context *ui, cui_str text, cui_text_paragraph_options options) {
+    if (options.wrap < CUI_TEXT_WRAP_WORDS || options.wrap > CUI_TEXT_WRAP_ANYWHERE)
+        return false;
+    if (options.paint.kind != CUI_TEXT_PAINT_SOLID) {
+        if (options.color_count)
+            return false;
+        return cui_core_text_paragraph_painted(ui, text, options.font_size, options.line_height,
+                                               options.style, options.wrap, options.alignment,
+                                               options.paint, true);
+    }
+    if (options.paint.stop_count)
+        return false;
+    return cui_core_paragraph_colored(
+        ui, text, options.font_size, options.paint.color, options.line_height, options.style,
+        options.wrap, options.colors, options.color_count, options.alignment, true, true);
 }
 void cui_text_ex(cui_context *ui, cui_str t, float size, cui_color c, float line_height,
                  cui_text_style style) {
@@ -13201,7 +13246,7 @@ void cui_text_ex(cui_context *ui, cui_str t, float size, cui_color c, float line
         (void)cui_text_paragraph_colored(ui, t, size, c, line_height, style, true, NULL, 0);
         return;
     }
-    cui_core_text(ui, t, size, c, line_height, style, false, NULL, NULL, 0, NULL, 0);
+    cui_core_text(ui, t, size, c, line_height, style, CUI_TEXT_WRAP_WORDS, NULL, NULL, 0, NULL, 0);
 }
 void cui_text_line(cui_context *ui, cui_str t, float size, cui_color c, float line_height,
                    cui_text_style style) {
@@ -13209,7 +13254,7 @@ void cui_text_line(cui_context *ui, cui_str t, float size, cui_color c, float li
         (void)cui_text_paragraph_colored(ui, t, size, c, line_height, style, false, NULL, 0);
         return;
     }
-    cui_core_text(ui, t, size, c, line_height, style, true, NULL, NULL, 0, NULL, 0);
+    cui_core_text(ui, t, size, c, line_height, style, CUI_TEXT_WRAP_NONE, NULL, NULL, 0, NULL, 0);
 }
 void cui_text_with_line_height(cui_context *ui, cui_str t, float size, cui_color c,
                                float line_height) {

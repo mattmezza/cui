@@ -1139,7 +1139,7 @@ bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, floa
 
 /* use_parent_width constrains the paragraph to its width-bearing box. */
 bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
-                                     bool wrap, cui_text_align, cui_text_paint,
+                                     cui_text_wrap_mode, cui_text_align, cui_text_paint,
                                      bool use_parent_width);
 
 static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {

@@ -2843,7 +2843,9 @@
         "tests/unit/test_label_source.c",
         "tests/unit/test_icon_style_source.c",
         "tests/web/test_source_composition_gallery.py",
-        "tests/unit/test_contextual_wrap_source.c"
+        "tests/unit/test_contextual_wrap_source.c",
+        "tests/unit/test_text_alignment_source.c",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {
@@ -2852,7 +2854,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Secondary text, Unicode lowercase highlighting, scalar masking, control association, copied colored wrapping and left/center/right alignment have scoped tests. Immediate plain and rich Labels support scoped family, weight, italic, monospace, letter spacing and line height in addition to size and foreground. Retained C can scope the same fields and load owned family faces with SDL. The language builders expose size and foreground. Broader platform visual acceptance remains open."
+        "Secondary text, Unicode lowercase highlighting, scalar masking, control association, copied colored wrapping and left/center/right alignment have scoped tests. Immediate plain and rich Labels support scoped family, weight, italic, monospace, letter spacing and line height in addition to size and foreground. Retained C can scope the same fields and load owned family faces with SDL. Immediate C paragraphs and retained C Labels can opt into wrapping anywhere at grapheme or provider cluster boundaries. The language builders expose size and foreground. Broader platform visual acceptance remains open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,

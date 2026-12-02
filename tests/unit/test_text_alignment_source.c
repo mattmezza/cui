@@ -2,6 +2,7 @@
 #include "cui/cui_label.h"
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 static cui_size measure(void *u, cui_str text, float size, cui_text_style style) {
     (void)u;
@@ -13,6 +14,8 @@ static cui_size measure(void *u, cui_str text, float size, cui_text_style style)
     return (cui_size){count * 10, 12};
 }
 static void near(float a, float b) {
+    if (fabsf(a - b) >= .01f)
+        fprintf(stderr, "Expected %.2f, got %.2f\n", b, a);
     assert(fabsf(a - b) < .01f);
 }
 static cui_context *create(size_t bytes) {
@@ -83,6 +86,75 @@ static void oversized(void) {
     near(draw.commands[0].bounds.x, -30);
     cui_destroy(ui);
 }
+static void wrap_modes(void) {
+    cui_context *ui = create(16384);
+    assert(ui);
+    const char sample[] = "AA BBB\n\nx👩‍💻YZ";
+    const cui_text_color_span span = {0, sizeof sample - 1, {255, 0, 0, 255}};
+    const cui_text_gradient_stop stops[] = {{0, {0, 0, 0, 255}}, {1, {255, 0, 0, 255}}};
+    const struct {
+        cui_text_wrap_mode mode;
+        float width;
+        const char *rows[5];
+        bool gradient;
+    } cases[] = {
+        {CUI_TEXT_WRAP_WORDS, 40, {"AA ", "BBB", "x", "👩‍💻Y", "Z"}, false},
+        {CUI_TEXT_WRAP_ANYWHERE, 40, {"AA B", "BB", "x👩‍💻", "YZ"}, false},
+        {CUI_TEXT_WRAP_ANYWHERE, 30, {"AA ", "BBB", "x", "👩‍💻", "YZ"}, true},
+        {CUI_TEXT_WRAP_ANYWHERE, 60, {"AA BBB", "x👩‍💻YZ"}, true},
+        {CUI_TEXT_WRAP_NONE, 30, {"AA BBB", "x👩‍💻YZ"}, false},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        const float width = cases[i].width;
+        assert(cui_begin_frame(ui, 200, 200, 0));
+        cui_begin_box(ui, 1, (cui_box){.width = width});
+        cui_text_paragraph_options options = {
+            .font_size = 16,
+            .line_height = 20,
+            .alignment = CUI_TEXT_ALIGN_RIGHT,
+            .wrap = cases[i].mode,
+            .paint.color = {0, 0, 0, 255},
+            .colors = &span,
+            .color_count = 1,
+        };
+        if (cases[i].gradient) {
+            options.paint = (cui_text_paint){.kind = CUI_TEXT_PAINT_LINEAR,
+                                            .anchor = CUI_TEXT_ANCHOR_LINE,
+                                            .x1 = 1,
+                                            .stops = stops,
+                                            .stop_count = 2};
+            assert(!cui_text_paragraph(ui, cui_string("Mixed paint"), options));
+            options.colors = NULL;
+            options.color_count = 0;
+        }
+        assert(cui_text_paragraph(ui, cui_string(sample), options));
+        options.wrap = (cui_text_wrap_mode)99;
+        assert(!cui_text_paragraph(ui, cui_string("Unknown wrap"), options));
+        cui_end_box(ui);
+        cui_draw_list list = cui_end_frame(ui);
+        size_t rows = 0;
+        for (; rows < 5 && cases[i].rows[rows]; ++rows) {
+            assert(rows < list.count);
+            const cui_draw_command *d = &list.commands[rows];
+            const size_t length = strlen(cases[i].rows[rows]);
+            assert(d->type == CUI_DRAW_TEXT && cui_text_line_source_valid(d->text_source));
+            assert(d->text.length == length && !memcmp(d->text.data, cases[i].rows[rows], length));
+            near(d->bounds.x, width - d->bounds.w);
+            if (cases[i].gradient) {
+                assert(d->text_paint.kind == CUI_TEXT_PAINT_LINEAR && !d->text_color_count);
+                near(d->text_paint.x0, d->bounds.x);
+                near(d->text_paint.x1, width);
+            } else {
+                assert(d->text_color_count == 1 && d->text_colors[0].color.r == 255);
+                assert(d->text_colors[0].byte_start == d->text_source.byte_start &&
+                       d->text_colors[0].byte_end == d->text_source.byte_end);
+            }
+        }
+        assert(list.count == rows && cui_last_error(ui) == CUI_OK);
+        near(cui_bounds(ui, 1).h, (rows + 1) * 20);
+    }
+    cui_destroy(ui);
+}
 static void validation(void) {
     cui_context *ui = create(16384);
     assert(ui && cui_begin_frame(ui, 100, 100, 0));
@@ -146,6 +218,7 @@ int main(void) {
         rows((cui_text_align)a, true, true);
         rows((cui_text_align)a, false, true);
     }
+    wrap_modes();
     validation();
     oversized();
     label();

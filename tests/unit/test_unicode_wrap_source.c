@@ -259,16 +259,24 @@ static void shaped_cluster(void) {
                                  .max_elements = 128,
                                  .frame_bytes = 32768});
     assert(ui);
-    assert(cui_begin_frame(ui, 200, 200, 0));
-    cui_begin_box(ui, 1, (cui_box){.width = 10});
-    assert(cui_text_paragraph_colored(ui, cui_string("fiX"), 16, (cui_color){0}, 20,
-                                      (cui_text_style){0}, true, NULL, 0));
-    cui_end_box(ui);
-    cui_draw_list list = cui_end_frame(ui);
-    assert(list.count == 2);
-    assert(list.commands[0].text.length == 2 && !memcmp(list.commands[0].text.data, "fi", 2));
-    assert(list.commands[0].bounds.w == 15 && list.commands[1].bounds.w == 10);
-    assert(list.commands[1].text_source.byte_start == 2);
+    for (int pass = 0; pass < 2; ++pass) {
+        assert(cui_begin_frame(ui, 200, 200, 0));
+        cui_begin_box(ui, 1, (cui_box){.width = 10});
+        if (pass) {
+            const cui_text_paragraph_options options = {
+                .font_size = 16, .line_height = 20, .wrap = CUI_TEXT_WRAP_ANYWHERE};
+            assert(cui_text_paragraph(ui, cui_string("fiX"), options));
+        } else {
+            assert(cui_text_paragraph_colored(ui, cui_string("fiX"), 16, (cui_color){0}, 20,
+                                              (cui_text_style){0}, true, NULL, 0));
+        }
+        cui_end_box(ui);
+        cui_draw_list list = cui_end_frame(ui);
+        assert(list.count == 2);
+        assert(list.commands[0].text.length == 2 && !memcmp(list.commands[0].text.data, "fi", 2));
+        assert(list.commands[0].bounds.w == 15 && list.commands[1].bounds.w == 10);
+        assert(list.commands[1].text_source.byte_start == 2);
+    }
     cui_destroy(ui);
 }
 

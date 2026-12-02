@@ -1261,7 +1261,19 @@ cui_tree_drop_target propose_file_move(
         (cui_tree_drop_options){.state = drag, .touch = true});
     return result.drop_count ? result.last_drop.target : (cui_tree_drop_target){0};
 }`,
- Label:'cui_label_source(ui, &theme, (cui_label_options){\n    .primary = cui_string("Workspace"),\n    .secondary = cui_string("Ready to collaborate"), .has_secondary = true,\n    .highlight = cui_string("workspace"),\n    .semantic_id = cui_id_from(ui, "workspace-label")});',
+ Label:`cui_label_source(ui, &theme, (cui_label_options){
+    .primary = cui_string("Workspace"),
+    .secondary = cui_string("Ready to collaborate"), .has_secondary = true,
+    .highlight = cui_string("workspace"),
+    .semantic_id = cui_id_from(ui, "workspace-label")});
+
+cui_begin_box(ui, cui_id_from(ui, "narrow-label"), (cui_box){.width = 108, .clip = true});
+bool shown = cui_text_paragraph(ui, cui_string("Sync workspace now"),
+    (cui_text_paragraph_options){.font_size = 16, .line_height = 22,
+                                 .wrap = CUI_TEXT_WRAP_ANYWHERE,
+                                 .paint.color = theme.text});
+cui_end_box(ui);
+(void)shown;`,
  Badge:`#include "cui/cui_components.h"
 
 /* Call during a frame; draw_content submits your button, avatar or other child. */

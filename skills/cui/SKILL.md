@@ -753,6 +753,12 @@ height and finite `style.letter_spacing`. Check
 nonzero value.
 See `docs/TYPOGRAPHY_TOKENS.md` at the matching revision.
 
+Use `cui_text_paragraph` to choose word wrapping, explicit breaks only or
+`CUI_TEXT_WRAP_ANYWHERE` inside a constrained box. Retained C Label accepts
+`CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1` via `cui_bridge_label_configure_layout_v1`.
+See `docs/TEXT.md#choose-how-a-paragraph-wraps` for the C example and
+cluster, overflow and paint rules.
+
 Use `cui_set_text_defaults_v2` on an open box so ordinary and rich Labels
 and plain typed Kbd hints inherit field-specific typography. Set each
 override bit in `fields`. An explicit zero weight or line height resets

@@ -12325,10 +12325,12 @@ cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_
         }
         return CUI_BRIDGE_OK;
     }
+    const uint32_t wrap_flags = CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1;
     if (layout->struct_size != sizeof *layout ||
         layout->schema_version != CUI_BRIDGE_LABEL_LAYOUT_V1 || layout->reserved ||
         layout->alignment > CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 ||
-        (layout->flags & ~(CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_CLIP_V1)) ||
+        (layout->flags & ~(wrap_flags | CUI_BRIDGE_LABEL_CLIP_V1)) ||
+        (layout->flags & wrap_flags) == wrap_flags ||
         ((layout->flags & CUI_BRIDGE_LABEL_CLIP_V1) && layout->width == 0) ||
         !(layout->width == -1 || (layout->width >= 0 && layout->width <= 4096)))
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -23208,7 +23210,12 @@ static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *nod
     if (layout || node->label_gradient) {
         const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
         const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
-        const bool wrap = !layout || !(layout->flags & CUI_BRIDGE_LABEL_NO_WRAP_V1);
+        const uint32_t flags = layout ? layout->flags : 0;
+        cui_text_wrap_mode wrap = CUI_TEXT_WRAP_WORDS;
+        if (flags & CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1)
+            wrap = CUI_TEXT_WRAP_ANYWHERE;
+        else if (flags & CUI_BRIDGE_LABEL_NO_WRAP_V1)
+            wrap = CUI_TEXT_WRAP_NONE;
         const cui_text_align align =
             layout ? (cui_text_align)layout->alignment : CUI_TEXT_ALIGN_LEFT;
         const bool exact_width = width > 0 || clip;

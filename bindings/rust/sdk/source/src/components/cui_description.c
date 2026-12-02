@@ -36,7 +36,7 @@ static void cui_description_content(cui_context *ui, cui_id id, const cui_theme 
         cui_set_tab_stop(ui, body, false);
         const cui_text_paint paint = {.kind = CUI_TEXT_PAINT_SOLID, .color = content.text};
         (void)cui_core_text_paragraph_painted(ui, text, type.size, type.line_height, type.style,
-                                              true, CUI_TEXT_ALIGN_LEFT, paint, true);
+                                              CUI_TEXT_WRAP_WORDS, CUI_TEXT_ALIGN_LEFT, paint, true);
     }
     cui_end_box(ui);
     cui_description_spacer(ui, cui_description_part(id, 4), px + box.border_edges.right, 0);

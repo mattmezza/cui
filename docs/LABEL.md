@@ -125,8 +125,12 @@ cui_bridge_status status = cui_bridge_label_configure_layout_v1(app, heading, &l
 Set `width` to `-1` to grow, `0` to fit, or a positive logical width up to
 4096. Alignment is physical left, center or right. A blank line takes the
 scoped line height. Use `CUI_BRIDGE_LABEL_NO_WRAP_V1` to keep hard breaks
-while skipping automatic wrapping. With a growing or fixed width, set
-`CUI_BRIDGE_LABEL_CLIP_V1` to clip paint to the Label's bounds. You can
+while skipping automatic wrapping. Use `CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1`
+to fill each row up to the last grapheme or shaped-cluster boundary that fits.
+Choose one wrap flag, or leave both clear for word wrapping. With a growing
+or fixed width, set `CUI_BRIDGE_LABEL_CLIP_V1` to clip paint to the Label's
+bounds. Immediate C can choose the same policies with `cui_text_paragraph`.
+[Paragraph wrapping guide](TEXT.md#choose-how-a-paragraph-wraps) You can
 combine the two flags for a fixed-width title that keeps its original lines.
 A direct growing Label in a definite retained Row can share width with a growing
 TextView or other supported panes. A fitting Label can also sit beside a growing

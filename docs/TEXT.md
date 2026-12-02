@@ -68,6 +68,41 @@ when overflow must remain hidden. For strict UTF-8 paragraphs with explicit hard
 breaks and optional color spans, `cui_text_paragraph_colored` selects word wrapping
 with its `wrap` argument.
 
+## Choose how a paragraph wraps
+
+Use `cui_text_paragraph` for word wrapping, explicit breaks only, or
+wrapping at any grapheme or shaped-cluster boundary. This example wraps a
+long reference in a narrow pane without inserting a hyphen or changing the
+display text.
+
+```c
+cui_begin_box(ui, cui_id_from(ui, "reference"), (cui_box){.width = 148, .clip = true});
+bool shown = cui_text_paragraph(ui, cui_string("Delivery ref shipment-2026-1202"),
+    (cui_text_paragraph_options){
+        .font_size = 16,
+        .line_height = 22,
+        .wrap = CUI_TEXT_WRAP_ANYWHERE,
+        .paint.color = {28, 35, 48, 255},
+    });
+cui_end_box(ui);
+```
+
+- `CUI_TEXT_WRAP_WORDS` is the zero-initialized policy. It prefers word breaks
+  and can break a long token at a safe boundary.
+- `CUI_TEXT_WRAP_NONE` keeps explicit breaks and blank lines. Clip the parent
+  if an unwrapped row can overflow.
+- `CUI_TEXT_WRAP_ANYWHERE` fills each row before breaking, including inside
+  words. Graphemes and clusters reported by the font provider stay intact.
+  An individual cluster can still overflow a very narrow pane.
+
+Place the paragraph in a width-constrained column. In a row, give the
+paragraph its own column with an allocated width. Line choices and alignment
+use that column's inner width in the current frame. The options also accept
+a font style, physical line alignment, and solid ink with optional
+original-byte color spans or a glyph gradient. CUI copies the submitted text
+and paint data. Check `shown` and the normal end-of-frame error status.
+[Wrapping contract](UNICODE_WRAP.md) · [Gradient text](TEXT_GRADIENT.md)
+
 ## Keep rendering when a glyph is missing
 
 With native bidi text enabled, CUI tries the primary face and its registered

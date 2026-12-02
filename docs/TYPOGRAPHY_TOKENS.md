@@ -29,9 +29,9 @@ Roles are ordinary caller-owned values. Resolution copies the selected token;
 change the copy to override one call without changing defaults. Only the selected
 role must be valid. Invalid roles/tokens preserve the output. Valid sizes are
 finite logical pixels in `(0, 65535]`; line height is finite in `[0, 65535]`, with
-zero selecting natural metrics. Alignment is physical left/center/right. Weight
-uses the existing normal/medium/semibold/bold enum. There is no implicit scaling,
-inheritance, mutable current style or guessed font registration.
+zero selecting natural metrics. Alignment is physical left/center/right.
+Choose from nine named weights, from Thin (100) through Black (900). Roles
+supply explicit values and use the application's registered font mapping.
 
 `cui_typography_text_colored` accepts existing paragraph-relative UTF-8 byte color
 spans. Both submission helpers use `cui_text_paragraph_colored_aligned`, retaining
@@ -40,6 +40,9 @@ host supplies it. `wrap=false` retains hard breaks but may overflow; use a clipp
 ancestor where needed. A constrained parent width is required to demonstrate
 wrapping. Explicit line height sets spacing, not glyph stretching. Check the
 helper result and the existing end-frame error contract for layout failures.
+To fill a narrow row even when the last word must split, pass the token's
+style, size, line height and alignment to `cui_text_paragraph` and select
+`CUI_TEXT_WRAP_ANYWHERE`. [Paragraph wrapping](TEXT.md#choose-how-a-paragraph-wraps)
 
 `cui_typography_text_painted(ui, text, token, paint)` uses the same token geometry
 with a solid or copied linear text paint. See [gradient text](TEXT_GRADIENT.md)

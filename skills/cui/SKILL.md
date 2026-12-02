@@ -1591,6 +1591,10 @@ See `docs/BADGE.md`, `docs/STATUS_COMPONENTS.md` and `docs/RESPONSIVE_LAYOUT.md`
 Built-in Checkbox, Switch, Toggle and standalone Radio labels contribute their
 current widths to the same retained Row layout. Radio paint overrides that
 change geometry use ordinary measurement. See `docs/CONTROLS.md`.
+Ordinary Select, Menu and DropdownButton triggers reserve their intrinsic width
+in definite retained Rows. A Combobox contributes its fixed or default query
+width. Managed slots keep their own width policy. See `docs/CHOICE.md` and
+`docs/RESPONSIVE_LAYOUT.md`.
 
 For hidden native windows, read `docs/BINDING_BUILDERS.md` section `Native window
 visibility` and the chosen Go/Rust guide. C SDL3 uses

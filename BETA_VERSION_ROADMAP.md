@@ -588,6 +588,11 @@ column with a status Tag and a Checkbox that shows or hides review notes in the
 document pane. Headless C also verifies reflow beside labeled controls and one
 Toggle change during resize. Other intrinsic controls, Radio geometry overrides,
 and oversubscribed rows use the existing measurement fallback.
+Ordinary Select, Menu, DropdownButton and Combobox triggers now reserve their
+widths before a growing document wraps. The workspace uses a Select to update
+the project Table status. Headless C checks exact text layout widths
+after resize and selection, including a fitting tools column and trigger focus
+return. [Choice layout](docs/CHOICE.md#place-a-choice-beside-a-growing-document)
 Linear Progress fills a definite Column or Row share and accepts explicit
 width and height. Headless C verifies same-frame resize, zero allocations and
 animated fill geometry. The Preferences app uses it beside a fixed status lane.
@@ -993,6 +998,8 @@ subsets keep their compatibility checks and documented limitations.
    [Notification composition](docs/NOTIFICATION_COMPOSITION.md)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.
+   Reparse retained TextView content when its format changes at runtime.
+   The format setter currently keeps the old parsed text for identical source.
    Headless Chromium verifies the shared focused, editable caret policy for
    Input, Textarea and Editor, including steady carets under reduced motion.
    OtpInput also honors reduced motion and keeps its editable cell caret

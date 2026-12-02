@@ -4031,6 +4031,116 @@ cui_tabs_reorder_request_v1 cui_tabs_copy_move(cui_context *, cui_id target, cui
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_PAINT_INTERNAL_H
+#define CUI_TEXT_PAINT_INTERNAL_H
+
+#include <math.h>
+
+/* Apply the explicit fields of a validated typography scope. */
+cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
+                                                  cui_text_defaults_v2 local);
+/* Natural width used by ordinary untracked text during layout. Does not
+ * submit boxes, text or input. */
+bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
+                                   cui_text_style, float *width);
+/* Widest hard line at the ordinary paragraph painter's natural width. */
+bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
+                                        cui_text_style, bool wrap, float *width);
+
+/* Match the ordinary and letter-spaced paths in cui_text_ex. */
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text,
+                                                          float size, float line_height,
+                                                          cui_text_style style, float *width) {
+    if (style.letter_spacing != 0)
+        return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
+    return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
+}
+
+/* use_parent_width constrains the paragraph to its width-bearing box. */
+bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
+                                     cui_text_wrap_mode, cui_text_align, cui_text_paint,
+                                     bool use_parent_width);
+
+static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.stop_count == 0;
+    if (p.kind != CUI_TEXT_PAINT_LINEAR || !p.stops || p.stop_count < 2 || p.stop_count > 8 ||
+        p.anchor < CUI_TEXT_ANCHOR_BLOCK || p.anchor > CUI_TEXT_ANCHOR_LINE || !isfinite(p.x0) ||
+        !isfinite(p.y0) || !isfinite(p.x1) || !isfinite(p.y1))
+        return false;
+    if (!resolved && (p.x0 < 0 || p.x0 > 1 || p.y0 < 0 || p.y0 > 1 || p.x1 < 0 || p.x1 > 1 ||
+                      p.y1 < 0 || p.y1 > 1 || (p.x0 == p.x1 && p.y0 == p.y1)))
+        return false;
+    float previous = 0;
+    for (size_t i = 0; i < p.stop_count; ++i) {
+        float at = p.stops[i].position;
+        if (!isfinite(at) || at < previous || at > 1)
+            return false;
+        previous = at;
+    }
+    return true;
+}
+static inline cui_text_paint cui_text_paint_resolve_axis(cui_text_paint p, cui_rect bounds) {
+    p.x0 = bounds.x + p.x0 * bounds.w;
+    p.y0 = bounds.y + p.y0 * bounds.h;
+    p.x1 = bounds.x + p.x1 * bounds.w;
+    p.y1 = bounds.y + p.y1 * bounds.h;
+    return p;
+}
+static inline cui_color cui_text_paint_sample(cui_text_paint p, double x, double y) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.color;
+    double dx = (double)p.x1 - p.x0, dy = (double)p.y1 - p.y0;
+    double length = dx * dx + dy * dy;
+    double t = length > 0 ? ((x - p.x0) * dx + (y - p.y0) * dy) / length : 1;
+    size_t right = 0;
+    while (right < p.stop_count && p.stops[right].position <= t)
+        ++right;
+    if (!right)
+        return p.stops[0].color;
+    if (right == p.stop_count)
+        return p.stops[right - 1].color;
+    cui_text_gradient_stop a = p.stops[right - 1], b = p.stops[right];
+    double f = (t - a.position) / (b.position - a.position);
+    double alpha = a.color.a + (b.color.a - a.color.a) * f;
+    if (alpha <= 0)
+        return (cui_color){0};
+    cui_color result;
+#define CUI_PAINT_CHANNEL(ch)                                                                      \
+    (uint8_t)lround(((1 - f) * a.color.ch * a.color.a + f * b.color.ch * b.color.a) / alpha)
+    result.r = CUI_PAINT_CHANNEL(r);
+    result.g = CUI_PAINT_CHANNEL(g);
+    result.b = CUI_PAINT_CHANNEL(b);
+#undef CUI_PAINT_CHANNEL
+    result.a = (uint8_t)lround(alpha);
+    return result;
+}
+static inline bool cui_text_tracking_supported(const cui_draw_list *list, bool supported) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->type == CUI_DRAW_TEXT && (!isfinite(c->text_style.letter_spacing) ||
+                                         (c->text_style.letter_spacing != 0 && !supported)))
+            return false;
+    }
+    return true;
+}
+static inline bool cui_text_paints_supported(const cui_draw_list *list, bool linear) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->text_paint.kind == CUI_TEXT_PAINT_SOLID) {
+            if (c->text_paint.stop_count)
+                return false;
+            continue;
+        }
+        if (!linear || c->type != CUI_DRAW_TEXT || c->text_color_count ||
+            !cui_text_paint_valid(c->text_paint, true))
+            return false;
+    }
+    return true;
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_VIRTUAL_CAPTURE_INTERNAL_H
 #define CUI_VIRTUAL_CAPTURE_INTERNAL_H
 
@@ -4540,8 +4650,8 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
     cui_end_box(ui);
 }
 static cui_control_label_type cui_choice_trigger_type(cui_context *ui, const cui_theme *theme,
-                                                      cui_design_size design_size) {
-    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+                                                      cui_design_size design_size,
+                                                      cui_text_defaults_v2 defaults) {
     if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
         return (cui_control_label_type){0};
     cui_control_label_type type = cui_control_label_typography(ui, defaults, theme->font_size, 0,
@@ -4552,7 +4662,8 @@ static cui_control_label_type cui_choice_trigger_type(cui_context *ui, const cui
 static void cui_choice_draw(cui_context *ui, const cui_choice_item *item, const cui_theme *theme,
                             bool selected, bool disabled, cui_tab_variant variant,
                             cui_design_size design_size) {
-    const cui_control_label_type type = cui_choice_trigger_type(ui, theme, design_size);
+    const cui_control_label_type type =
+        cui_choice_trigger_type(ui, theme, design_size, cui_get_text_defaults_v2(ui));
     cui_theme sized;
     if (type.size > 0) {
         sized = *theme;
@@ -5267,6 +5378,29 @@ static bool cui_choice_design_theme(const cui_theme *theme, cui_design_size size
     out->gap = m.gap;
     return true;
 }
+bool cui_choice_trigger_preferred_width(cui_context *ui, const cui_theme *theme, cui_str text,
+                                         cui_design_size size, cui_text_defaults_v2 defaults,
+                                         float *width) {
+    cui_theme sized;
+    if (!cui_choice_design_theme(theme, size, &sized))
+        return false;
+    cui_control_label_type type = cui_choice_trigger_type(ui, &sized, size, defaults);
+    if (type.size <= 0)
+        type.size = sized.font_size;
+    float label_width;
+    /* The natural trigger places tracked text on a clipped line, with a
+     * spacer on either side. The spacers keep fractional widths. */
+    const bool measured = type.style.letter_spacing != 0
+                              ? cui_core_preferred_paragraph_width(
+                                    ui, text, type.size, type.line_height, type.style, false,
+                                    &label_width)
+                              : cui_core_preferred_text_width(ui, text, type.size, type.line_height,
+                                                               type.style, &label_width);
+    if (!measured)
+        return false;
+    *width = label_width + 2 * sized.padding;
+    return isfinite(*width);
+}
 static void cui_choice_design_rows(cui_list_metrics *metrics, cui_design_size size) {
     cui_design_metrics m;
     if (size != CUI_DESIGN_INHERIT && cui_design_measure(size, metrics->density, &m)) {
@@ -5532,7 +5666,8 @@ static void cui_choice_sized_trigger(cui_context *ui, cui_id id, const cui_theme
     float padding = fminf(theme->padding, size.width / 8);
     float caret = fminf(theme->font_size * .85f, fminf(size.height * .65f, size.width / 4));
     float text_width = size.width - 3 * padding - caret;
-    cui_control_label_type type = cui_choice_trigger_type(ui, theme, design_size);
+    cui_control_label_type type =
+        cui_choice_trigger_type(ui, theme, design_size, cui_get_text_defaults_v2(ui));
     if (type.size > 0)
         type.line_height = fminf(type.line_height, size.height);
     else
@@ -7119,6 +7254,32 @@ static void cui_dropdown_label(cui_context *ui, cui_id id, cui_str text, float s
     }
     cui_end_box(ui);
 }
+static bool cui_dropdown_design_metrics(cui_dropdown_button_size size, cui_design_size named,
+                                         float density, cui_dropdown_button_metrics *metrics) {
+    if (named == CUI_DESIGN_INHERIT) {
+        *metrics = cui_dropdown_button_size_metrics(size, density);
+        return true;
+    }
+    cui_design_metrics design;
+    if (!cui_design_resolve(named, density, &design))
+        return false;
+    *metrics = (cui_dropdown_button_metrics){design.control_height, design.padding_x,
+                                              design.font_size, design.gap, design.indicator_size};
+    return true;
+}
+bool cui_dropdown_trigger_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
+                                           cui_design_size size, float *width) {
+    cui_dropdown_button_metrics metrics;
+    if (!cui_dropdown_design_metrics(CUI_DROPDOWN_BUTTON_MEDIUM, size, theme->font_size / 16,
+                                      &metrics))
+        return false;
+    float label_width;
+    if (!cui_core_preferred_text_width(ui, label, metrics.font_size, 0, (cui_text_style){0},
+                                         &label_width))
+        return false;
+    *width = label_width + 2 * metrics.padding_x + metrics.height;
+    return isfinite(*width);
+}
 static cui_dropdown_button_result cui_choice_render_dropdown(
     cui_context *ui, cui_id container, cui_id action_id, cui_id trigger_id, const cui_theme *theme,
     cui_str action_name, cui_str menu_name, const cui_menu_entry *items, size_t count,
@@ -7157,20 +7318,14 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
     options.selected = options.selected || (!options.hide_action && options.action_selected);
     float density =
         isfinite(options.density) && options.density > 0 ? options.density : theme->font_size / 16;
-    cui_dropdown_button_metrics metrics = cui_dropdown_button_size_metrics(options.size, density);
-    if (!cui_design_valid(options.design_size))
+    cui_dropdown_button_metrics metrics;
+    if (!cui_dropdown_design_metrics(options.size, options.design_size, density, &metrics))
         return (cui_dropdown_button_result){0};
-    if (options.design_size) {
-        cui_design_metrics d;
-        if (!cui_design_resolve(options.design_size, density, &d))
-            return (cui_dropdown_button_result){0};
-        metrics = (cui_dropdown_button_metrics){d.control_height, d.padding_x, d.font_size, d.gap,
-                                                d.indicator_size};
-        if (!options.menu.popup.design_size && options.menu.size == CUI_MENU_MEDIUM) {
-            options.menu.popup.design_size = options.design_size;
-            if (options.menu.density == 0)
-                options.menu.density = density;
-        }
+    if (options.design_size && !options.menu.popup.design_size &&
+        options.menu.size == CUI_MENU_MEDIUM) {
+        options.menu.popup.design_size = options.design_size;
+        if (options.menu.density == 0)
+            options.menu.density = density;
     }
     const bool fitted = combined_width > 0;
     float trigger_width = 0;

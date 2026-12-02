@@ -3,6 +3,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_design_metrics.h"
 #include "../base/cui_tabs_reorder_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "../core/cui_virtual_capture_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_choice.h"
@@ -415,8 +416,8 @@ static void cui_choice_draw_ex(cui_context *ui, const cui_choice_item *item, con
     cui_end_box(ui);
 }
 static cui_control_label_type cui_choice_trigger_type(cui_context *ui, const cui_theme *theme,
-                                                      cui_design_size design_size) {
-    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+                                                      cui_design_size design_size,
+                                                      cui_text_defaults_v2 defaults) {
     if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
         return (cui_control_label_type){0};
     cui_control_label_type type = cui_control_label_typography(ui, defaults, theme->font_size, 0,
@@ -427,7 +428,8 @@ static cui_control_label_type cui_choice_trigger_type(cui_context *ui, const cui
 static void cui_choice_draw(cui_context *ui, const cui_choice_item *item, const cui_theme *theme,
                             bool selected, bool disabled, cui_tab_variant variant,
                             cui_design_size design_size) {
-    const cui_control_label_type type = cui_choice_trigger_type(ui, theme, design_size);
+    const cui_control_label_type type =
+        cui_choice_trigger_type(ui, theme, design_size, cui_get_text_defaults_v2(ui));
     cui_theme sized;
     if (type.size > 0) {
         sized = *theme;
@@ -1142,6 +1144,29 @@ static bool cui_choice_design_theme(const cui_theme *theme, cui_design_size size
     out->gap = m.gap;
     return true;
 }
+bool cui_choice_trigger_preferred_width(cui_context *ui, const cui_theme *theme, cui_str text,
+                                         cui_design_size size, cui_text_defaults_v2 defaults,
+                                         float *width) {
+    cui_theme sized;
+    if (!cui_choice_design_theme(theme, size, &sized))
+        return false;
+    cui_control_label_type type = cui_choice_trigger_type(ui, &sized, size, defaults);
+    if (type.size <= 0)
+        type.size = sized.font_size;
+    float label_width;
+    /* The natural trigger places tracked text on a clipped line, with a
+     * spacer on either side. The spacers keep fractional widths. */
+    const bool measured = type.style.letter_spacing != 0
+                              ? cui_core_preferred_paragraph_width(
+                                    ui, text, type.size, type.line_height, type.style, false,
+                                    &label_width)
+                              : cui_core_preferred_text_width(ui, text, type.size, type.line_height,
+                                                               type.style, &label_width);
+    if (!measured)
+        return false;
+    *width = label_width + 2 * sized.padding;
+    return isfinite(*width);
+}
 static void cui_choice_design_rows(cui_list_metrics *metrics, cui_design_size size) {
     cui_design_metrics m;
     if (size != CUI_DESIGN_INHERIT && cui_design_measure(size, metrics->density, &m)) {
@@ -1407,7 +1432,8 @@ static void cui_choice_sized_trigger(cui_context *ui, cui_id id, const cui_theme
     float padding = fminf(theme->padding, size.width / 8);
     float caret = fminf(theme->font_size * .85f, fminf(size.height * .65f, size.width / 4));
     float text_width = size.width - 3 * padding - caret;
-    cui_control_label_type type = cui_choice_trigger_type(ui, theme, design_size);
+    cui_control_label_type type =
+        cui_choice_trigger_type(ui, theme, design_size, cui_get_text_defaults_v2(ui));
     if (type.size > 0)
         type.line_height = fminf(type.line_height, size.height);
     else
@@ -2994,6 +3020,32 @@ static void cui_dropdown_label(cui_context *ui, cui_id id, cui_str text, float s
     }
     cui_end_box(ui);
 }
+static bool cui_dropdown_design_metrics(cui_dropdown_button_size size, cui_design_size named,
+                                         float density, cui_dropdown_button_metrics *metrics) {
+    if (named == CUI_DESIGN_INHERIT) {
+        *metrics = cui_dropdown_button_size_metrics(size, density);
+        return true;
+    }
+    cui_design_metrics design;
+    if (!cui_design_resolve(named, density, &design))
+        return false;
+    *metrics = (cui_dropdown_button_metrics){design.control_height, design.padding_x,
+                                              design.font_size, design.gap, design.indicator_size};
+    return true;
+}
+bool cui_dropdown_trigger_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
+                                           cui_design_size size, float *width) {
+    cui_dropdown_button_metrics metrics;
+    if (!cui_dropdown_design_metrics(CUI_DROPDOWN_BUTTON_MEDIUM, size, theme->font_size / 16,
+                                      &metrics))
+        return false;
+    float label_width;
+    if (!cui_core_preferred_text_width(ui, label, metrics.font_size, 0, (cui_text_style){0},
+                                         &label_width))
+        return false;
+    *width = label_width + 2 * metrics.padding_x + metrics.height;
+    return isfinite(*width);
+}
 static cui_dropdown_button_result cui_choice_render_dropdown(
     cui_context *ui, cui_id container, cui_id action_id, cui_id trigger_id, const cui_theme *theme,
     cui_str action_name, cui_str menu_name, const cui_menu_entry *items, size_t count,
@@ -3032,20 +3084,14 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
     options.selected = options.selected || (!options.hide_action && options.action_selected);
     float density =
         isfinite(options.density) && options.density > 0 ? options.density : theme->font_size / 16;
-    cui_dropdown_button_metrics metrics = cui_dropdown_button_size_metrics(options.size, density);
-    if (!cui_design_valid(options.design_size))
+    cui_dropdown_button_metrics metrics;
+    if (!cui_dropdown_design_metrics(options.size, options.design_size, density, &metrics))
         return (cui_dropdown_button_result){0};
-    if (options.design_size) {
-        cui_design_metrics d;
-        if (!cui_design_resolve(options.design_size, density, &d))
-            return (cui_dropdown_button_result){0};
-        metrics = (cui_dropdown_button_metrics){d.control_height, d.padding_x, d.font_size, d.gap,
-                                                d.indicator_size};
-        if (!options.menu.popup.design_size && options.menu.size == CUI_MENU_MEDIUM) {
-            options.menu.popup.design_size = options.design_size;
-            if (options.menu.density == 0)
-                options.menu.density = density;
-        }
+    if (options.design_size && !options.menu.popup.design_size &&
+        options.menu.size == CUI_MENU_MEDIUM) {
+        options.menu.popup.design_size = options.design_size;
+        if (options.menu.density == 0)
+            options.menu.density = density;
     }
     const bool fitted = combined_width > 0;
     float trigger_width = 0;

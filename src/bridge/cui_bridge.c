@@ -14619,6 +14619,17 @@ static float bridge_inline_popup_width(cui_bridge_app *app, float requested, flo
     return limit > 0 ? fminf(width, limit) : width;
 }
 
+static const cui_bridge_node_record *bridge_choice_selected_item(const cui_bridge_app *app,
+                                                                const cui_bridge_node_record *node) {
+    if (!(node->value > 0))
+        return NULL;
+    const uint32_t item = (uint32_t)node->value;
+    return item <= app->max_nodes && app->nodes[item].live &&
+                   app->nodes[item].parent == node->own_slot
+               ? &app->nodes[item]
+               : NULL;
+}
+
 static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
     bool accordion = node->kind == CUI_BRIDGE_ACCORDION;
     size_t style_bytes =
@@ -14962,13 +14973,8 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             bridge_change_at(app, slot, cui_frame_sequence(app->ui), 0, &command);
         }
     } else if (node->kind == CUI_BRIDGE_SELECT || node->kind == CUI_BRIDGE_COMBOBOX) {
-        cui_id selected = 0;
-        if (node->value > 0) {
-            uint32_t index = (uint32_t)node->value;
-            if (index <= app->max_nodes && app->nodes[index].live &&
-                app->nodes[index].parent == slot)
-                selected = app->nodes[index].id;
-        }
+        const cui_bridge_node_record *selection = bridge_choice_selected_item(app, node);
+        cui_id selected = selection ? selection->id : 0;
         cui_choice_popup_options options = {.disabled = node->disabled,
                                             .viewport = {0, 0, app->width, app->height},
                                             .dt = .016f,
@@ -23856,12 +23862,37 @@ static float bridge_row_requested_width(const cui_bridge_node_record *child) {
         return bridge_command_width(child);
     if (child->kind == CUI_BRIDGE_PROGRESS)
         return bridge_progress_requested_width(child);
+    if (child->kind == CUI_BRIDGE_COMBOBOX && child->visual_width == 0)
+        return BRIDGE_EDIT_DEFAULT_WIDTH;
     float width = child->visual_width;
     if (child->kind == CUI_BRIDGE_INPUT)
         width = child->input_presentation ? child->input_presentation->layout.width : 0;
     else if (child->kind == CUI_BRIDGE_TEXTAREA)
         width = child->textarea_layout ? child->textarea_layout->width : 0;
     return bridge_row_edit_kind(child->kind) && width == 0 ? BRIDGE_EDIT_DEFAULT_WIDTH : width;
+}
+
+static bool bridge_measure_popup_trigger(const cui_bridge_app *app,
+                                          const cui_bridge_node_record *node,
+                                          cui_text_defaults_v2 type, float *width) {
+    /* These presenters choose their caps from the component-managed slot. */
+    if (app->notification_slot_width > 0 || app->static_table_cell || app->data_table_live_cell ||
+        bridge_sidebar_slot(app, node) || bridge_dock_toolbar_choice(node) ||
+        bridge_description_popup(node))
+        return false;
+    if (node->kind == CUI_BRIDGE_COMBOBOX) {
+        *width = bridge_row_requested_width(node);
+        return *width > 0;
+    }
+    const cui_design_size size = (cui_design_size)node->size;
+    cui_str text = cui_string(node->text);
+    if (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON)
+        return cui_dropdown_trigger_preferred_width(app->ui, &app->theme, text, size, width);
+    if (node->kind == CUI_BRIDGE_SELECT) {
+        const cui_bridge_node_record *selected = bridge_choice_selected_item(app, node);
+        text = cui_string(selected ? selected->text : node->detail);
+    }
+    return cui_choice_trigger_preferred_width(app->ui, &app->theme, text, size, type, width);
 }
 
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
@@ -23895,6 +23926,8 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         return cui_tag_preferred_width(app->ui, &app->theme, cui_string(node->text), options,
                                         type, width);
     }
+    if (bridge_bounded_popup_kind(node->kind))
+        return bridge_measure_popup_trigger(app, node, type, width);
     if (node->kind == CUI_BRIDGE_LABEL) {
         const cui_bridge_label_layout_v1 *layout = node->label_layout;
         if (layout && layout->width != 0) {

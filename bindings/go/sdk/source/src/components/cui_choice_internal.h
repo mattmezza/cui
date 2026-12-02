@@ -9,6 +9,11 @@ bool cui_tabs_retain_focus_reveal(cui_context *, cui_id container, const cui_the
                                   const cui_choice_item *, size_t count, cui_id *selected,
                                   cui_tabs_options, cui_tab_panel_fn, void *, cui_id *last_focus,
                                   bool keyboard_reorder, cui_tab_drop *drop);
+/* Natural widths of built-in in-flow triggers. The popup is independent. */
+bool cui_choice_trigger_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                         cui_text_defaults_v2, float *);
+bool cui_dropdown_trigger_preferred_width(cui_context *, const cui_theme *, cui_str,
+                                           cui_design_size, float *);
 /* Fixed trigger bounds for in-flow compound controls. The popup is independent. */
 bool cui_select_sized_internal(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
                                cui_str placeholder, const cui_choice_item *, size_t count,

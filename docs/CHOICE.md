@@ -326,6 +326,22 @@ Combobox uses the Input typography rules for its query. Hierarchical Menu rows
 have their own presentation. A row callback can explicitly apply the scope to
 its content and choose its row height via the options.
 
+### Place a choice beside a growing document
+
+Place a Select, Menu, DropdownButton or Combobox beside a growing TextView in
+a definite retained Row. The Row reserves the trigger widths during submission
+and wraps the document at its remaining width. A Select contributes the
+currently displayed option or placeholder. A Combobox contributes its input
+width. Use `cui_bridge_set_visual_size(app, combo, 180, 0)` for a fixed
+query width of 180 logical units and the automatic height.
+
+The [runnable workspace](../bindings/bridge/examples/responsive_workspace.c)
+puts a Select in its fitting Quick tips column. It updates the project Table
+status when the selected Item changes.
+Popups keep their own placement and input rules. Choice triggers inside managed
+slots such as a Dock toolbar or table cell use the slot's width policy.
+[Responsive Row guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+
 ## Combobox
 
 `cui_combobox` combines a single-line `cui_edit`, an input with textbox semantics,

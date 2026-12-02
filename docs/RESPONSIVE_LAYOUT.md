@@ -262,6 +262,10 @@ the same frame, even when a status label changes.
 Checkbox, Switch, Toggle and standalone Radio contribute their label and
 control widths. Radio paint overrides that change label or control metrics
 use ordinary layout measurement.
+Ordinary Select, Menu and DropdownButton contribute their trigger widths.
+Select measures its displayed choice or placeholder. Combobox contributes its
+explicit query width or the default 280 logical units.
+[Choice guide](CHOICE.md#place-a-choice-beside-a-growing-document)
 A fitting Row or Column can combine these children, including nested boxes
 with their own padding and typography. A growing Command passes
 its current content width to the direct growing children of its named slots.
@@ -352,8 +356,10 @@ shows Projects and Account navigation beside an editable workspace. The
 Quick tips column fits its heading, status Tag and **Show checklist** Checkbox.
 Switching to Account changes the Tag, and that frame wraps the document at its
 new width. The Checkbox swaps between the guide and review steps using the
-applied Boolean value from `cui_bridge_poll_notification_v1`. A
-[gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
+applied Boolean value. A Select in the same column updates the project Table
+status using a typed selection notification. Both use
+`cui_bridge_poll_value_notification_v1`.
+A [gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
 in the main pane. The [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
 and [DescriptionList](DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
 are direct children of the same Row. They split its padded width and fit

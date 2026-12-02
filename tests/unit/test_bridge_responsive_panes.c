@@ -797,6 +797,110 @@ static void reading_reflows_beside_form_controls(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_popup_controls(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 920,
+                                        .height = 410};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.font_size = 18.5f;
+    const cui_bridge_node reader = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Reader");
+    const cui_bridge_node document = add(app, reader, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node tools = nested ? add(app, reader, CUI_BRIDGE_COLUMN, "Tools") : reader;
+    const cui_bridge_node select = add(app, tools, CUI_BRIDGE_SELECT, "Format");
+    const cui_bridge_node markdown = add(app, select, CUI_BRIDGE_ITEM, "Markdown");
+    const cui_bridge_node pdf = add(app, select, CUI_BRIDGE_ITEM, "PDF");
+    const cui_bridge_node combo = add(app, tools, CUI_BRIDGE_COMBOBOX, "Reviewer");
+    const cui_bridge_node menu = add(app, tools, CUI_BRIDGE_MENU, "Actions");
+    const cui_bridge_node split = add(app, tools, CUI_BRIDGE_DROPDOWN_BUTTON, "Export");
+    assert(cui_bridge_set_text(app, markdown, "Markdown") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, pdf, "PDF") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, select, "Format") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, menu, "Actions") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, split, "Export") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, reader, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Workspace** notes explain how to publish a revised guide. "
+                               "Confirm the export metadata, send the review to the team, "
+                               "and record the release number in the project notes.") ==
+           CUI_BRIDGE_OK);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const cui_id document_id = bridge_node(app, document)->id;
+    const cui_bridge_text_defaults_v2 style = {.struct_size = sizeof style,
+                                               .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                               .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE,
+                                               .font_size = 22.5f};
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        const float width = options.width - (pass ? 130 : 0);
+        step_width(app, width);
+        const cui_bridge_rect doc = bounds(app, document), choice = bounds(app, select);
+        const cui_bridge_rect field = bounds(app, combo);
+        const float occupied = nested ? bounds(app, tools).width
+                                      : choice.width + field.width + bounds(app, menu).width +
+                                            bounds(app, split).width;
+        assert(fabsf(doc.width + (nested ? 10 : 40) + occupied - (width - 32)) < .02f);
+        assert(fabsf(state->viewport.w - doc.width) < .02f);
+        const cui_scroll_options scroll = cui_scroll_resolve(
+            &app->theme, (cui_scroll_options){.width = doc.width, .height = doc.height,
+                                              .vertical = true});
+        const float content_width = cui_scroll_layout(scroll).viewport.width;
+        if (fabsf(state->width - content_width) >= .02f)
+            fprintf(stderr, "Document width %.2f, text width %.2f, expected %.2f (nested %d, pass %u)\n",
+                    doc.width, state->width, content_width, nested, pass);
+        assert(fabsf(state->width - content_width) < .02f);
+        assert(fabsf(choice.x - (doc.x + doc.width + 10)) < .02f);
+        assert(field.width == (pass ? 150 : 280));
+        empty(app);
+        if (pass) {
+            assert(cui_focused(app->ui) == document_id);
+        } else {
+            cui_focus(app->ui, document_id);
+            assert(cui_bridge_text_view_select(app, document, 0, 9) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text_defaults_v2(app, tools, &style) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, markdown, "Markdown document") == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_selected(app, select, markdown) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, menu, "More actions") == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, split, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, combo, 150, 0) == CUI_BRIDGE_OK);
+        }
+    }
+    char copied[16];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, document, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Workspace" && !strcmp(copied, "Workspace"));
+
+    const float previous_width = state->width;
+    const cui_bridge_rect trigger = bounds(app, select);
+    const float trigger_x = trigger.x + trigger.width / 2, trigger_y = trigger.y + trigger.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, trigger_x, trigger_y) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, trigger_x, trigger_y) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bridge_node(app, select)->choice_popup.overlay.open);
+    empty(app);
+    const cui_bridge_rect option = bounds(app, pdf);
+    const float option_x = option.x + option.width / 2, option_y = option.y + option.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, option_x, option_y) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, option_x, option_y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_event_ex notice;
+    assert(cui_bridge_poll_event_ex(app, &notice, copied, sizeof copied, &needed) == CUI_BRIDGE_OK);
+    assert(notice.type == CUI_BRIDGE_EVENT_CHANGE && notice.node.slot == select.slot &&
+           notice.selected.slot == pdf.slot);
+    assert(!bridge_node(app, select)->choice_popup.overlay.open);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(state->width > previous_width && cui_focused(app->ui) == bridge_node(app, select)->id);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void input_group_fits_workspace(bool in_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -1774,6 +1878,8 @@ int main(void) {
     reading_reflows_beside_status_labels(true);
     reading_reflows_beside_form_controls(false);
     reading_reflows_beside_form_controls(true);
+    reading_reflows_beside_popup_controls(false);
+    reading_reflows_beside_popup_controls(true);
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);
     fixed_group_and_growing_height();

@@ -2031,6 +2031,7 @@ static void scoped_surface_header(cui_surface_kind kind) {
     const cui_theme theme = cui_theme_light();
     const cui_str title = cui_string("Workspace notification settings");
     const cui_str description = cui_string("Review the channels that can send updates");
+    const cui_str action_label = cui_string("Continue");
     const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
                                                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
                                                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
@@ -2067,7 +2068,7 @@ static void scoped_surface_header(cui_surface_kind kind) {
                                                           .foreground = accent})
                 : cui_surface_begin(ui, &theme, &state, title, description, options);
         assert(admitted);
-        assert(!cui_button(ui, 20, &theme, cui_string("Continue"), false));
+        assert(!cui_button(ui, 20, &theme, action_label, false));
         cui_surface_end(ui);
         cui_end_box(ui);
         const cui_draw_list list = cui_end_frame(ui);
@@ -2078,12 +2079,18 @@ static void scoped_surface_header(cui_surface_kind kind) {
                close.x + close.w <= panel.x + panel.w);
         if (frame > 0)
             assert(cui_focused(ui) == close_id);
-        unsigned heading_lines = 0, description_lines = 0;
+        unsigned heading_lines = 0, description_lines = 0, action_lines = 0;
         for (size_t i = 0; i < list.count; ++i) {
             const cui_draw_command *cmd = &list.commands[i];
             if (cmd->type != CUI_DRAW_TEXT || cmd->text_style.family != 2)
                 continue;
             assert(cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD && cmd->bounds.h == 31);
+            if (cmd->text.length == action_label.length &&
+                !memcmp(cmd->text.data, action_label.data, action_label.length)) {
+                assert(cmd->font_size == type.font_size);
+                ++action_lines;
+                continue;
+            }
             if (cmd->bounds.y < heading.y + heading.h) {
                 assert(fabsf(cmd->font_size - 22) < .01f && cmd->bounds.x == heading.x &&
                        cmd->bounds.x + cmd->bounds.w <= close.x - theme.gap + .1f);
@@ -2096,6 +2103,7 @@ static void scoped_surface_header(cui_surface_kind kind) {
                 ++description_lines;
             }
         }
+        assert(action_lines == 1);
         assert(frame == 1 ? heading_lines > 1 && description_lines > 1
                           : heading_lines == 1 && description_lines == 1);
         const cui_semantic *caption = find_semantic(ui, title_id);

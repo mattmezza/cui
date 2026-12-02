@@ -5,6 +5,12 @@
 #include "cui/cui_content.h"
 #include "cui/cui_status.h"
 
+/* Natural widths of standalone labels under the current typography scope. */
+bool cui_badge_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                     cui_text_defaults_v2, float *);
+bool cui_tag_preferred_width(cui_context *, const cui_theme *, cui_str, cui_tag_options,
+                             cui_text_defaults_v2, float *);
+
 /* Components can use Marker shimmer with a pre-fitted styled line. */
 bool cui_marker_styled(cui_context *, cui_id, const cui_theme *, cui_marker_state *,
                        const cui_marker_child *, size_t, cui_marker_options,

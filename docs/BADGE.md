@@ -61,6 +61,9 @@ monospace, tracking and line height. The scoped font size applies to
 keeps its own text size and padding. Both use the theme's `on_primary` color.
 Retained C Badge text reads the same defaults from its ancestors. Set them with
 `cui_bridge_set_text_defaults_v2`.
+In a [definite retained Row](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane),
+a standalone Badge contributes its current text width and padding before
+growing siblings wrap.
 
 Open **Text labels** in the [Badge gallery](https://matteo.merola.co/cui/components/badge/)
 to change the second pill's design size and copy the C example. Register the

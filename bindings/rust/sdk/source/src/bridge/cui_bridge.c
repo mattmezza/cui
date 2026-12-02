@@ -23868,6 +23868,15 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     if (node->kind == CUI_BRIDGE_BUTTON)
         return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text),
                                           (cui_design_size)node->size, type, width);
+    if (node->kind == CUI_BRIDGE_BADGE)
+        return cui_badge_label_preferred_width(app->ui, &app->theme, cui_string(node->text),
+                                               (cui_design_size)node->size, type, width);
+    if (node->kind == CUI_BRIDGE_TAG) {
+        cui_tag_options options = cui_tag_options_default();
+        options.design_size = (cui_design_size)node->size;
+        return cui_tag_preferred_width(app->ui, &app->theme, cui_string(node->text), options,
+                                        type, width);
+    }
     if (node->kind == CUI_BRIDGE_LABEL) {
         const cui_bridge_label_layout_v1 *layout = node->label_layout;
         if (layout && layout->width != 0) {

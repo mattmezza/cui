@@ -2,6 +2,8 @@
 #include "cui/cui_status.h"
 #include "../base/cui_design_metrics.h"
 #include "../base/cui_status_observer_internal.h"
+#include "../core/cui_text_paint_internal.h"
+#include "cui_status_internal.h"
 #include "cui_text_defaults_internal.h"
 #include "cui/cui_icon.h"
 #include <math.h>
@@ -266,20 +268,39 @@ void cui_end_tag(cui_context *ui, cui_id id, const cui_tag_style *s) {
         cui_end_box(ui);
     }
 }
+static cui_control_label_type cui_tag_label_type(cui_context *ui, cui_tag_style style,
+                                                cui_tag_options options,
+                                                cui_text_defaults_v2 defaults) {
+    return cui_control_label_typography(
+        ui, defaults, style.font_size, 0,
+        options.design_size == CUI_DESIGN_INHERIT && options.size == CUI_STATUS_MEDIUM);
+}
+bool cui_tag_preferred_width(cui_context *ui, const cui_theme *theme, cui_str text,
+                             cui_tag_options options, cui_text_defaults_v2 defaults, float *width) {
+    cui_tag_style style;
+    if (!cui_tag_resolve(theme, options, false, &style))
+        return false;
+    const cui_control_label_type type = cui_tag_label_type(ui, style, options, defaults);
+    float text_width;
+    if (!cui_core_preferred_wrapped_text_width(ui, text, type.size, type.line_height, type.style,
+                                               &text_width))
+        return false;
+    /* Core rounds the box padding down. The two spacers keep their fractional widths. */
+    const float spacer = style.padding_x - style.padding_y;
+    *width = text_width + 2 * (truncf(style.padding_y) + spacer);
+    return isfinite(*width);
+}
 bool cui_tag(cui_context *ui, cui_id id, const cui_theme *t, cui_str text, cui_tag_options o) {
     cui_tag_style s;
     if (!cui_begin_tag(ui, id, t, o, &s))
         return false;
     cui_interact(ui, id, CUI_ROLE_LABEL, text, false, false, 0);
     cui_set_tab_stop(ui, id, false);
-    const cui_control_label_type type = cui_control_label_typography(
-        ui, cui_get_text_defaults_v2(ui), s.font_size, 0,
-        o.design_size == CUI_DESIGN_INHERIT && o.size == CUI_STATUS_MEDIUM);
+    const cui_control_label_type type = cui_tag_label_type(ui, s, o, cui_get_text_defaults_v2(ui));
     cui_text_ex(ui, text, type.size, s.foreground, type.line_height, type.style);
     cui_end_tag(ui, id, &s);
     return true;
 }
-#include "cui_status_internal.h"
 static cui_id cui_status_child_id(cui_id id, size_t i) {
     return id ^ (UINT64_C(0x95d7e38a461bc203) + UINT64_C(0x9e3779b97f4a7c15) * (i + 1));
 }

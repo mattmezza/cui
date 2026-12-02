@@ -56,6 +56,15 @@ bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float lin
 bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
                                         cui_text_style, bool wrap, float *width);
 
+/* Match the ordinary and letter-spaced paths in cui_text_ex. */
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text,
+                                                          float size, float line_height,
+                                                          cui_text_style style, float *width) {
+    if (style.letter_spacing != 0)
+        return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
+    return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
+}
+
 /* use_parent_width constrains the paragraph to its width-bearing box. */
 bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
                                      cui_text_wrap_mode, cui_text_align, cui_text_paint,

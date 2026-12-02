@@ -648,6 +648,86 @@ static void reading_reflows_beside_button(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_status_labels(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 620,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    /* Named insets are fractional at this scale. Reserve the same extent that paints. */
+    app->theme.font_size = 18.5f;
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Reader");
+    const cui_bridge_node document = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node sidebar = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Review") : root;
+    const cui_bridge_node badge = add(app, sidebar, CUI_BRIDGE_BADGE, "Review status");
+    const cui_bridge_node tag = add(app, sidebar, CUI_BRIDGE_TAG, "Index status");
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, tag, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 170) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Workspace** notes explain how to publish the revised guide. "
+                               "Confirm the export metadata, share the document with the team, "
+                               "and record the release number in the project notes.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, badge, "Draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, tag, "Ready") == CUI_BRIDGE_OK);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const cui_id document_id = bridge_node(app, document)->id;
+    const float gaps = nested ? 12 : 24;
+    float first_height = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        const float window_width = options.width - (pass == 1 ? 100 : 0);
+        step_width(app, window_width);
+        const cui_bridge_rect doc = bounds(app, document);
+        const cui_bridge_rect badge_rect = bounds(app, badge), tag_rect = bounds(app, tag);
+        const float occupied = nested ? bounds(app, sidebar).width : badge_rect.width + tag_rect.width;
+        assert(fabsf(doc.width + gaps + occupied - (window_width - 32)) < .02f);
+        assert(fabsf(state->viewport.w - doc.width) < .02f);
+        assert(fabsf(badge_rect.x - (doc.x + doc.width + 12)) < .02f);
+        if (pass == 0) {
+            first_height = state->height;
+            assert(cui_bridge_text_view_select(app, document, 0, 9) == CUI_BRIDGE_OK);
+            cui_focus(app->ui, document_id);
+            const cui_bridge_text_defaults_v2 style = {
+                .struct_size = sizeof style,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+                .font_size = 22.5f,
+                .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD};
+            assert(cui_bridge_set_text_defaults_v2(app, sidebar, &style) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, badge, "Review pending") == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, tag, "Verifying index") == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, tag, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+            if (nested)
+                assert(cui_bridge_set_design_size(app, badge, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+        } else {
+            assert(cui_focused(app->ui) == document_id);
+            if (pass == 1) {
+                assert(state->height > first_height);
+                assert(cui_bridge_set_text_defaults_v2(app, sidebar, NULL) == CUI_BRIDGE_OK);
+                assert(cui_bridge_set_text(app, tag, "Ready") == CUI_BRIDGE_OK);
+                assert(cui_bridge_set_text(app, badge, "Draft") == CUI_BRIDGE_OK);
+                assert(cui_bridge_set_design_size(app, tag, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+                if (nested)
+                    assert(cui_bridge_set_design_size(app, badge, CUI_BRIDGE_SIZE_INHERIT) ==
+                           CUI_BRIDGE_OK);
+            } else {
+                assert(state->height == first_height);
+            }
+        }
+        empty(app);
+    }
+    char copied[16];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, document, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Workspace" && !strcmp(copied, "Workspace"));
+    cui_bridge_destroy(app);
+}
+
 static void input_group_fits_workspace(bool in_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -1621,6 +1701,8 @@ int main(void) {
     reading_reflows_beside_intrinsic_labels(true, GRADIENT_LABEL);
     reading_reflows_beside_button(false);
     reading_reflows_beside_button(true);
+    reading_reflows_beside_status_labels(false);
+    reading_reflows_beside_status_labels(true);
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);
     fixed_group_and_growing_height();

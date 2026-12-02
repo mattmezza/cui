@@ -215,7 +215,7 @@ int main(int argc, char **argv) {
     work.guide = guide;
     cui_bridge_node tips = create(app, guide_row, CUI_BRIDGE_COLUMN, "quick-tips", NULL);
     (void)create(app, tips, CUI_BRIDGE_LABEL, "tips", "Quick tips");
-    work.tip = create(app, tips, CUI_BRIDGE_LABEL, "context-tip", "Drafts stay here.");
+    work.tip = create(app, tips, CUI_BRIDGE_TAG, "context-tip", "Drafts stay here.");
     work.checklist = create(app, tips, CUI_BRIDGE_BUTTON, "checklist", "Checklist");
     check(cui_bridge_set_button_variant(app, work.checklist, CUI_BRIDGE_BUTTON_OUTLINE));
     check(cui_bridge_set_design_size(app, work.checklist, CUI_BRIDGE_SIZE_SM));

@@ -181,7 +181,7 @@ API: `cui_avatar`, `cui_avatar_ex`, `cui_avatar_stack`, `cui_avatar_image_init`,
 
 **Interaction:** Child controls return their own actions; corner indicators provide nonfocusable status semantics.
 
-**Usage:** Use cui_badge_ex for count, dot or named-icon composition around buttons or avatars. Nest Badge calls for independent corner indicators. Use cui_badge_with_icon with caller-owned Icon state/options for configured artwork and handle icon_error independently of the frame result. Standalone Badge pills inherit box typography and retain their theme color.
+**Usage:** Use cui_badge_ex for count, dot or named-icon composition around buttons or avatars. Nest Badge calls for independent corner indicators. Use cui_badge_with_icon with caller-owned Icon state/options for configured artwork and handle icon_error independently of the frame result. Standalone Badge pills inherit box typography and retain their theme color. A definite retained Row uses their current intrinsic widths to size growing siblings.
 
 API: `cui_badge_defaults`, `cui_badge_ex`, `cui_badge_with_icon`, `cui_badge_icon_content`, `cui_badge_result`, `cui_badge`. Callback: `cui_button_content_fn`. [Public header](../include/cui/cui_components.h); [guide](BADGE.md), [guide](COMPONENTS.md).
 
@@ -594,7 +594,7 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Interaction:** Presentation only; child controls provide actions.
 
-**Usage:** Use the text helper or pair successful begin/end and apply returned foreground/font style to children. Use cui_bridge_set_design_size for a named size on a retained C node. Built-in Tag text inherits box typography and retains its variant color.
+**Usage:** Use the text helper or pair successful begin/end and apply returned foreground/font style to children. Use cui_bridge_set_design_size for a named size on a retained C node. Built-in Tag text inherits box typography and retains its variant color. A definite retained Row uses its current intrinsic width to size growing siblings.
 
 API: `cui_tag`, `cui_begin_tag`, `cui_end_tag`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
 

@@ -1137,6 +1137,15 @@ bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float lin
 bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
                                         cui_text_style, bool wrap, float *width);
 
+/* Match the ordinary and letter-spaced paths in cui_text_ex. */
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text,
+                                                          float size, float line_height,
+                                                          cui_text_style style, float *width) {
+    if (style.letter_spacing != 0)
+        return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
+    return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
+}
+
 /* use_parent_width constrains the paragraph to its width-bearing box. */
 bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
                                      cui_text_wrap_mode, cui_text_align, cui_text_paint,
@@ -1656,6 +1665,59 @@ cui_state_background_for_control(cui_context *ui, cui_id id,
     state.focus_visible &= !hide_focus;
     return cui_state_background_for_state(backgrounds, state, checked, disabled);
 }
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_STATUS_INTERNAL_H
+#define CUI_STATUS_INTERNAL_H
+
+
+
+/* Natural widths of standalone labels under the current typography scope. */
+bool cui_badge_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                     cui_text_defaults_v2, float *);
+bool cui_tag_preferred_width(cui_context *, const cui_theme *, cui_str, cui_tag_options,
+                             cui_text_defaults_v2, float *);
+
+/* Components can use Marker shimmer with a pre-fitted styled line. */
+bool cui_marker_styled(cui_context *, cui_id, const cui_theme *, cui_marker_state *,
+                       const cui_marker_child *, size_t, cui_marker_options,
+                       const cui_text_style *);
+/* Internal retained slots. The matching descriptor user fields mark active
+ * slots. The renderer supplies their width, clip and inherited opacity. */
+typedef void (*cui_notification_retained_slot_fn)(void *user, float width);
+typedef struct {
+    cui_box_shadow layers[CUI_BOX_SHADOW_MAX];
+    size_t count;
+    cui_corner_radii radii;
+} cui_notification_card_shadows;
+typedef struct {
+    bool custom_fill, custom_border_color, custom_border_width, custom_corners;
+    cui_color fill, border;
+    float border_width;
+    cui_corner_radii corners;
+} cui_notification_card_style;
+typedef struct {
+    bool custom_fill[3], custom_icon_color, custom_focus_color, custom_cursor, custom_corners;
+    cui_color fill[3], icon_color, focus_color;
+    cui_cursor cursor;
+    cui_button_focus_mode focus_mode;
+    cui_corner_radii corners;
+    cui_str icon;
+} cui_notification_close_style;
+typedef struct {
+    cui_notification_retained_slot_fn body, action;
+    cui_notification_activation_fn activation;
+    cui_notification_close_fn closed;
+    cui_text_defaults_v2 (*card_text_defaults)(const void *user);
+    bool (*card_style)(const void *user, cui_notification_card_style *);
+    bool (*close_style)(const void *user, cui_notification_close_style *);
+    /* False selects the default. True with count zero suppresses it. */
+    bool (*card_shadows)(const void *user, cui_notification_card_shadows *);
+} cui_notification_retained_hooks;
+bool cui_notifications_retained(cui_context *, cui_id, const cui_theme *, cui_notification_state *,
+                                cui_rect, double, bool responsive, cui_notification_retained_hooks,
+                                cui_notification_advance *);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -2341,12 +2403,8 @@ bool cui_button_preferred_width(cui_context *ui, const cui_theme *t, cui_str lab
         defaults);
     const cui_control_label_type type = metrics.type;
     float label_width;
-    bool measured = type.style.letter_spacing == 0
-                        ? cui_core_preferred_text_width(ui, label, type.size, type.line_height,
-                                                         type.style, &label_width)
-                        : cui_core_preferred_paragraph_width(ui, label, type.size, type.line_height,
-                                                              type.style, true, &label_width);
-    if (!measured)
+    if (!cui_core_preferred_wrapped_text_width(ui, label, type.size, type.line_height, type.style,
+                                               &label_width))
         return false;
     *width = label_width + 2 * metrics.padding;
     return isfinite(*width);
@@ -4324,38 +4382,53 @@ void cui_label(cui_context *ui, const cui_theme *t, cui_str label) {
                 (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : t->text,
                 defaults.line_height, defaults.style);
 }
-static void cui_badge_label_text(cui_context *ui, cui_str label, cui_color color, float size,
-                                 float line_height, bool inherit_size) {
-    const cui_control_label_type type = cui_control_label_typography(
-        ui, cui_get_text_defaults_v2(ui), size, line_height, inherit_size);
-    cui_text_ex(ui, label, type.size, color, type.line_height, type.style);
-}
-void cui_badge(cui_context *ui, cui_id id, const cui_theme *t, cui_str label) {
-    cui_begin_box(ui, id, (cui_box){.padding = 4, .radius = t->radius, .background = t->primary});
-    cui_badge_label_text(ui, label, t->on_primary, t->font_size * .8f, 0, true);
-    cui_end_box(ui);
-}
-bool cui_badge_label_sized(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
-                           cui_design_size size) {
+static bool cui_badge_label_layout(cui_context *ui, const cui_theme *theme, cui_design_size size,
+                                  cui_text_defaults_v2 defaults, cui_box *box,
+                                  cui_control_label_type *type) {
     cui_design_metrics metrics;
     if (!ui || !theme || !cui_components_design(theme, size, &metrics))
         return false;
-    if (size == CUI_DESIGN_INHERIT) {
-        cui_badge(ui, id, theme, label);
-        return true;
-    }
-    cui_begin_box(ui, id,
-                  (cui_box){.custom_padding = true,
-                            .padding_edges = {.left = metrics.padding_x,
-                                              .right = metrics.padding_x,
-                                              .top = metrics.padding_y,
-                                              .bottom = metrics.padding_y},
-                            .radius = theme->radius,
-                            .background = theme->primary});
-    cui_badge_label_text(ui, label, theme->on_primary, metrics.font_size * .8f,
-                         metrics.line_height * .8f, false);
+    const bool inherit_size = size == CUI_DESIGN_INHERIT;
+    *box = (cui_box){.padding = 4,
+                     .custom_padding = !inherit_size,
+                     .padding_edges = {.left = metrics.padding_x,
+                                       .right = metrics.padding_x,
+                                       .top = metrics.padding_y,
+                                       .bottom = metrics.padding_y},
+                     .radius = theme->radius,
+                     .background = theme->primary};
+    *type = cui_control_label_typography(ui, defaults,
+                                        (inherit_size ? theme->font_size : metrics.font_size) * .8f,
+                                        metrics.line_height * .8f, inherit_size);
+    return true;
+}
+bool cui_badge_label_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
+                                     cui_design_size size, cui_text_defaults_v2 defaults,
+                                     float *width) {
+    cui_box box;
+    cui_control_label_type type;
+    float text_width;
+    if (!cui_badge_label_layout(ui, theme, size, defaults, &box, &type) ||
+        !cui_core_preferred_wrapped_text_width(ui, label, type.size, type.line_height, type.style,
+                                               &text_width))
+        return false;
+    const float inset = box.custom_padding ? box.padding_edges.left : box.padding;
+    *width = text_width + 2 * truncf(inset);
+    return isfinite(*width);
+}
+bool cui_badge_label_sized(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
+                           cui_design_size size) {
+    cui_box box;
+    cui_control_label_type type;
+    if (!cui_badge_label_layout(ui, theme, size, cui_get_text_defaults_v2(ui), &box, &type))
+        return false;
+    cui_begin_box(ui, id, box);
+    cui_text_ex(ui, label, type.size, theme->on_primary, type.line_height, type.style);
     cui_end_box(ui);
     return true;
+}
+void cui_badge(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label) {
+    cui_badge_label_sized(ui, id, theme, label, CUI_DESIGN_INHERIT);
 }
 cui_id cui_badge_indicator_id(cui_id id) {
     return id ? id ^ UINT64_C(0x2780a7c4f39251db) : 0;

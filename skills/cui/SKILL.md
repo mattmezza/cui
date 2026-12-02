@@ -1585,8 +1585,9 @@ to its child. Retained builders author configured Badge V1 around child nodes.
 Standalone Badge and Tag labels inherit box typography via
 `cui_set_text_defaults_v2` or `cui_bridge_set_text_defaults_v2`. Explicit sizes
 choose the font size. Badge markers use their own indicator sizing and both
-components retain their own label colors. See `docs/BADGE.md` and
-`docs/STATUS_COMPONENTS.md`.
+components retain their own label colors. Standalone variants contribute their
+current text and insets when a definite retained Row sizes growing siblings.
+See `docs/BADGE.md`, `docs/STATUS_COMPONENTS.md` and `docs/RESPONSIVE_LAYOUT.md`.
 
 For hidden native windows, read `docs/BINDING_BUILDERS.md` section `Native window
 visibility` and the chosen Go/Rust guide. C SDL3 uses

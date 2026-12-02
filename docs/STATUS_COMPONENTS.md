@@ -29,6 +29,9 @@ size. Other control sizes and named design sizes set their own text size.
 The variant still supplies the foreground. Retained Tag text inherits the same
 defaults from its ancestors. For composed tags, use the returned style and
 choose the typography when you submit your own children.
+In a [definite retained Row](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane),
+a standalone Tag contributes its current text width and insets before growing
+siblings wrap.
 
 Tag and Marker are implemented in this checkpoint.
 

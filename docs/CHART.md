@@ -264,6 +264,21 @@ captions. Standalone Base render and geometry functions use the unscoped
 dimensions in the caller's options. Try **Larger labels** with **Bar** or
 **Candlestick** in the gallery to see the category lane on a scaled bitmap.
 
+Radar's built-in dimension labels also use the scoped style. They follow the
+spokes and use the space available inside the chart at its current size.
+Long labels use an ellipsis. Labels that would overlap a preceding label or
+have too little room are omitted. The style leaves the raster and hit geometry
+as configured. A custom `radar_label_measure` / `radar_label_paint` pair
+continues to control its own labels. Try **Larger labels** with **Radar** in the
+gallery.
+
+On Line and Area, the built-in passive legend uses the scoped typography for
+extra series names. Its rows occupy up to half of the plot's width in the
+upper-right corner. Long names use an ellipsis, and rows that do not fit above
+the category lane are omitted. The unscoped chart uses the original 10px
+legend. To offer visibility controls or customize placement, compose a
+[series legend](#compose-an-interactive-series-legend) from checkboxes.
+
 ### Size Sankey labels and their margins together
 
 Enable `sankey_show_labels` or `sankey_show_values` and set text defaults
@@ -654,7 +669,7 @@ use the shared scale's overflow-safe inverse/map for horizontal tick values and
 category zero-line placement.
 
 The frozen seven Chart families expose no legend builder or composition.
-CUI offers a fixed extra-series text legend and an option to replace it with
+CUI offers a passive extra-series text legend and an option to replace it with
 [ordinary controls](#compose-an-interactive-series-legend). Both are CUI
 extensions. This audit verifies the axis behavior with headless
 geometry and formatter assertions, including 65 ticks, explicit-zero selection,

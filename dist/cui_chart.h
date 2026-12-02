@@ -2545,6 +2545,7 @@ cui_chart_hit cui_chart_update_hover(cui_chart_state *state, const cui_chart_opt
 
 /* src/components/cui_chart.c */
 /* SPDX-License-Identifier: MIT */
+
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_CHART_FOCUS_INTERNAL_H
 #define CUI_CHART_FOCUS_INTERNAL_H
@@ -2619,7 +2620,6 @@ bool cui_chart_with_focus_internal(cui_context *, cui_id, cui_chart_state *,
                                    const cui_chart_focus_readout *, bool *tooltip_failed,
                                    float *out_category_inset);
 #endif
-
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
@@ -2700,6 +2700,46 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
         cui_text_line(ui, text, type.size, tint, type.line_height, type.style);
     else
         cui_text(ui, text, size, tint);
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_OVERFLOW_INTERNAL_H
+#define CUI_TEXT_OVERFLOW_INTERNAL_H
+
+
+/* The surrounding component supplies the clip and owns the accessible name. */
+bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                               float line_height);
+
+typedef float (*cui_ellipsis_measure_fn)(void *, cui_str);
+typedef struct {
+    size_t prefix;
+    float prefix_width, tail_width;
+    bool show_tail;
+} cui_ellipsis_fit;
+
+static inline cui_ellipsis_fit cui_text_fit_ellipsis(cui_str text, float width, float natural_width,
+                                                     cui_str tail, cui_ellipsis_measure_fn measure,
+                                                     void *user) {
+    if (natural_width <= width)
+        return (cui_ellipsis_fit){.prefix = text.length, .prefix_width = natural_width};
+    float tail_width = measure(user, tail);
+    if (tail_width > width)
+        return (cui_ellipsis_fit){0};
+    cui_ellipsis_fit result = {.tail_width = tail_width, .show_tail = true};
+    cui_grapheme_iterator iterator;
+    if (!cui_grapheme_iterator_init(&iterator, text))
+        return result;
+    size_t next;
+    while ((next = cui_grapheme_iterator_next(&iterator)) > result.prefix && next < text.length) {
+        float prefix_width = measure(user, (cui_str){text.data, next});
+        if (prefix_width + tail_width > width)
+            break;
+        result.prefix = next;
+        result.prefix_width = prefix_width;
+    }
+    return result;
 }
 #endif
 
@@ -4693,6 +4733,154 @@ static void chart_paint_caption(cui_context *ui, cui_id id, cui_str text, cui_co
         cui_text(ui, text, 10, color);
     cui_end_box(ui);
 }
+static void chart_paint_fitted_caption(cui_context *ui, cui_id id, cui_str text, cui_color color,
+                                       cui_rect box, cui_control_label_type type,
+                                       cui_size measured) {
+    if (box.w >= measured.width) {
+        chart_paint_caption(ui, id, text, color, box, type);
+        return;
+    }
+    cui_begin_absolute_box(ui, id,
+                           (cui_box){.width = box.w,
+                                     .height = box.h,
+                                     .fixed_width = true,
+                                     .fixed_height = true,
+                                     .align_y = CUI_ALIGN_CENTER,
+                                     .clip = true},
+                           box);
+    (void)cui_text_ellipsis_passive(
+        ui, id ^ UINT64_C(0x3091847a65dc0000), text,
+        (cui_text_ellipsis_options){
+            .width = box.w, .font_size = type.size, .color = color, .text_style = type.style},
+        measured.height);
+    cui_end_box(ui);
+}
+static bool chart_radar_caption_box(float w, float h, double raster_radius,
+                                    const cui_chart_options *o, double angle, float gap,
+                                    cui_size measured, cui_rect *out) {
+    const float dx = (float)cos(angle), dy = (float)sin(angle);
+    const float x = (float)(w / 2.0 + dx * raster_radius * w / o->width);
+    const float y = (float)(h / 2.0 + dy * raster_radius * h / o->height);
+    const float height = fmaxf(12, measured.height);
+    if (height > h)
+        return false;
+    if (fabsf(dx) >= fabsf(dy)) {
+        const float anchor = x + (dx > 0 ? gap : -gap);
+        const float visible = dx > 0 ? w - anchor : anchor;
+        const float width = fminf(visible, measured.width);
+        if (width < 1)
+            return false;
+        *out = (cui_rect){dx > 0 ? anchor : anchor - width,
+                          fmaxf(0, fminf(h - height, y - height / 2)), width, height};
+        return chart_caption_inside(*out, w, h);
+    }
+    const float space = dy > 0 ? h - y : y;
+    const float offset = fminf(gap, space - height);
+    if (offset < fminf(2, gap))
+        return false;
+    const float width = fminf(w, measured.width);
+    *out = (cui_rect){fmaxf(0, fminf(w - width, x - width / 2)),
+                      dy > 0 ? y + offset : y - offset - height, width, height};
+    return width >= 1 && chart_caption_inside(*out, w, h);
+}
+static bool chart_caption_overlaps(cui_rect box, const cui_rect *placed, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        const cui_rect other = placed[i];
+        if (box.x < other.x + other.w + 2 && other.x < box.x + box.w + 2 &&
+            box.y < other.y + other.h + 2 && other.y < box.y + box.h + 2)
+            return true;
+    }
+    return false;
+}
+static void chart_radar_captions(cui_context *ui, cui_id id, const cui_chart_options *o, float w,
+                                 float h, cui_control_label_type type) {
+    if (w < 50 || h < 50)
+        return;
+    const bool custom = o->radar_label_measure && o->radar_label_paint;
+    const double radius = o->radar_outer_radius > 0 ? o->radar_outer_radius : o->height * .4;
+    const float gap = o->radar_label_gap > 0 ? o->radar_label_gap : 10;
+    const cui_color color = o->radar_label_color.a ? o->radar_label_color : o->foreground;
+    cui_rect placed[256];
+    size_t placed_count = 0;
+    for (size_t i = 0; i < o->count; ++i) {
+        const cui_str label = o->data[i].label;
+        if (!custom && (!label.length || !label.data))
+            continue;
+        const cui_size measured =
+            custom ? o->radar_label_measure(ui, &o->data[i], i, o->radar_label_user)
+                   : chart_caption_measure(ui, label, type);
+        if (!isfinite(measured.width) || !isfinite(measured.height) || measured.width <= 0 ||
+            measured.height <= 0)
+            continue;
+        const double angle =
+            -3.14159265358979323846 / 2 + 2 * 3.14159265358979323846 * i / o->count;
+        const cui_id label_id = id ^ (UINT64_C(0x25a41f7c9d310000) + i);
+        if (!custom && type.size > 0) {
+            cui_rect box;
+            if (!chart_radar_caption_box(w, h, radius, o, angle, gap, measured, &box) ||
+                chart_caption_overlaps(box, placed, placed_count))
+                continue;
+            placed[placed_count++] = box;
+            chart_paint_fitted_caption(ui, label_id, label, color, box, type, measured);
+            continue;
+        }
+        const double distance = radius * (double)h / o->height + gap;
+        const float x = (float)(w / 2.0 + distance * cos(angle));
+        const float y = (float)(h / 2.0 + distance * sin(angle));
+        const float width = fmaxf(1, fminf(w, measured.width));
+        const float height = custom ? fminf(h, measured.height) : fmaxf(12, measured.height);
+        const cui_rect box = {fmaxf(0, fminf(w - width, x - width / 2)),
+                              fmaxf(0, fminf(h - height, y - height / 2)), width, height};
+        if (!custom) {
+            chart_paint_caption(ui, label_id, label, color, box, type);
+            continue;
+        }
+        cui_begin_absolute_box(
+            ui, label_id,
+            (cui_box){.width = width, .height = height, .fixed_width = true, .fixed_height = true},
+            box);
+        o->radar_label_paint(ui, id ^ (UINT64_C(0x35a41f7c9d310000) + i), &o->data[i], i,
+                             o->radar_label_user);
+        cui_end_box(ui);
+    }
+}
+static void chart_series_legend(cui_context *ui, cui_id id, const cui_chart_options *o, float w,
+                                float h, cui_control_label_type type, float category_inset) {
+    if (o->hide_legend || !o->extra_series_count || w < 100 || h < 40 ||
+        (o->kind != CUI_CHART_LINE && o->kind != CUI_CHART_AREA))
+        return;
+    const float legend_width = w / 2 - 2;
+    const float legend_bottom =
+        type.size > 0
+            ? (float)(cui_chart_point_layout_internal(o, category_inset).category_baseline * h /
+                      o->height)
+            : 0;
+    float y = 2;
+    for (size_t i = 0; i < o->extra_series_count; ++i) {
+        const cui_str label = o->extra_series[i].name;
+        if (!label.length || !label.data)
+            continue;
+        const cui_color color =
+            o->extra_series[i].color.a ? o->extra_series[i].color : o->series[(i + 1) % 8];
+        const cui_id label_id = id ^ (UINT64_C(0xe24a05cd17230000) + i);
+        if (type.size <= 0) {
+            chart_paint_caption(ui, label_id, label, color,
+                                (cui_rect){w - 74, 2 + 12 * (float)i, 72, 12}, type);
+            continue;
+        }
+        const cui_size measured = chart_caption_measure(ui, label, type);
+        if (!isfinite(measured.width) || !isfinite(measured.height) || measured.width <= 0 ||
+            measured.height <= 0)
+            continue;
+        const float height = fmaxf(12, measured.height),
+                    width = fminf(legend_width, measured.width);
+        if (y + height > legend_bottom)
+            break;
+        chart_paint_fitted_caption(ui, label_id, label, color,
+                                   (cui_rect){w - width - 2, y, width, height}, type, measured);
+        y += height + 2;
+    }
+}
 static bool chart_category_label_rect(cui_context *ui, const cui_chart_options *o, size_t slots,
                                       size_t i, float w, float h, cui_rect *out,
                                       cui_control_label_type type, float category_inset) {
@@ -5306,44 +5494,8 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                           caption_type, category_inset);
     chart_value_labels(ui, id, o, w, h, (axis_fit_flags & CUI_CHART_FIT_VALUE_V1) != 0,
                        caption_type, category_inset);
-    if (o->kind == CUI_CHART_RADAR && w >= 50 && h >= 50) {
-        double cx = w / 2.0, cy = h / 2.0;
-        double radius =
-            (o->radar_outer_radius > 0 ? o->radar_outer_radius : o->height * .4) * h / o->height;
-        for (size_t i = 0; i < o->count; i++) {
-            cui_str label = o->data[i].label;
-            bool custom = o->radar_label_measure && o->radar_label_paint;
-            if (!custom && (!label.length || !label.data))
-                continue;
-            double angle = -3.14159265358979323846 / 2 + 2 * 3.14159265358979323846 * i / o->count;
-            float gap = o->radar_label_gap > 0 ? o->radar_label_gap : 10;
-            float x = (float)(cx + (radius + gap) * cos(angle));
-            float y = (float)(cy + (radius + gap) * sin(angle));
-            cui_size measured =
-                custom ? o->radar_label_measure(ui, &o->data[i], i, o->radar_label_user)
-                       : cui_measure_text(ui, label, 10);
-            if (!isfinite(measured.width) || !isfinite(measured.height) || measured.width <= 0 ||
-                measured.height <= 0)
-                continue;
-            float label_width = fmaxf(1, fminf(w, measured.width));
-            float label_height = custom ? fminf(h, measured.height) : fmaxf(12, measured.height);
-            float left = fmaxf(0, fminf(w - label_width, x - label_width / 2));
-            float top = fmaxf(0, fminf(h - label_height, y - label_height / 2));
-            cui_begin_absolute_box(ui, id ^ (UINT64_C(0x25a41f7c9d310000) + i),
-                                   (cui_box){.width = label_width,
-                                             .height = label_height,
-                                             .fixed_width = true,
-                                             .fixed_height = true},
-                                   (cui_rect){left, top, label_width, label_height});
-            if (custom)
-                o->radar_label_paint(ui, id ^ (UINT64_C(0x35a41f7c9d310000) + i), &o->data[i], i,
-                                     o->radar_label_user);
-            else
-                cui_text(ui, label, 10,
-                         o->radar_label_color.a ? o->radar_label_color : o->foreground);
-            cui_end_box(ui);
-        }
-    }
+    if (o->kind == CUI_CHART_RADAR)
+        chart_radar_captions(ui, id, o, w, h, caption_type);
     if (o->kind == CUI_CHART_SANKEY && (o->sankey_show_labels || o->sankey_show_values ||
                                         o->sankey_labels || o->sankey_label_measure)) {
         cui_chart_sankey_node nodes[256];
@@ -5516,21 +5668,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
             }
         }
     }
-    if (!o->hide_legend && (o->kind == CUI_CHART_LINE || o->kind == CUI_CHART_AREA) && w >= 100 &&
-        h >= 40)
-        for (size_t i = 0; i < o->extra_series_count; i++) {
-            cui_str label = o->extra_series[i].name;
-            if (!label.length || !label.data)
-                continue;
-            cui_color color =
-                o->extra_series[i].color.a ? o->extra_series[i].color : o->series[(i + 1) % 8];
-            cui_begin_absolute_box(
-                ui, id ^ (UINT64_C(0xe24a05cd17230000) + i),
-                (cui_box){.width = 72, .height = 12, .fixed_width = true, .fixed_height = true},
-                (cui_rect){w - 74, 2 + 12 * (float)i, 72, 12});
-            cui_text(ui, label, 10, color);
-            cui_end_box(ui);
-        }
+    chart_series_legend(ui, id, o, w, h, caption_type, category_inset);
     if (staged && typed_active) {
         chart_tooltip_compose(ui, id, state, o, w, h, &staged_builder, &staged_layout);
     } else if (!staged && !o->noninteractive && state->tooltip_visual_index < o->count &&

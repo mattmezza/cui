@@ -328,6 +328,10 @@ separate follow-ups.
 
 ### Active work and acceptance gaps
 
+Current implementation focus is layout and typography. Focused C API
+regressions have dedicated coverage. The complete comparison against the
+frozen component baseline stays deferred.
+
 Retained C can allocate a sidebar and content pane from their minimum widths
 and stack them without rebuilding the tree. The runnable workspace uses an
 auto-growing Textarea in the content pane and keeps the same draft through
@@ -493,8 +497,11 @@ Line, Area, vertical Bar and Candlestick reserve height for scoped category
 captions. Native C checks top and bottom lanes on signed Bars, unscoped
 raster equivalence for hidden or oversized captions, and touch activation
 using the last painted geometry. Headless Chromium checks the scaled Bar
-and Candlestick raster, captions and hover. Bar value-end clearance and
-typography for legends, Pie and Radar labels remain open.
+and Candlestick raster, captions and hover. Scoped Radar dimensions and
+Line/Area legends fit the current chart bounds. Headless C covers ellipsis,
+limited space and unchanged Radar raster data. The WASM Radar exposes the
+larger labels and uses the same style for its interactive legend. Bar
+value-end clearance and Pie label typography remain open.
 [Chart caption typography](docs/CHART.md#share-typography-with-chart-captions)
 Retained Chart follows the current pane width up to 512 pixels, with optional
 axis fitting and a reused raster allocation. Headless C covers first-frame

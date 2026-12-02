@@ -541,6 +541,151 @@ static void banded_caption_layout(cui_chart_kind kind, cui_chart_bar_alignment a
     cui_destroy(ui);
 }
 
+static const cui_text_defaults_v2 fitted_caption_type = {
+    .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_FAMILY |
+              CUI_TEXT_DEFAULT_WEIGHT,
+    .font_size = 14,
+    .line_height = 24,
+    .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+};
+
+static bool caption_matches(cui_str text, const char *expected) {
+    return text.length == strlen(expected) && !memcmp(text.data, expected, text.length);
+}
+
+static void assert_caption_type_and_bounds(const cui_draw_command *cmd, float width, float height) {
+    assert(cmd->font_size == 14 && cmd->text_style.family == 7 &&
+           cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+    assert(cmd->bounds.x >= -.01f && cmd->bounds.x + cmd->bounds.w <= width + .01f);
+    assert(cmd->bounds.y >= -.01f && cmd->bounds.y + cmd->bounds.h <= height + .01f);
+}
+
+static void scoped_radar_captions(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128,
+                                              .max_commands = 1024,
+                                              .frame_bytes = 65536,
+                                              .measure_styled = measure});
+    assert(ui);
+    static unsigned char pixels[640 * 360 * 4], nominal[sizeof pixels];
+    cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels};
+    const cui_chart_datum data[] = {{.label = {"North", 5}, .value = 4},
+                                    {.label = {"Release readiness", 17}, .value = 5},
+                                    {.label = {"South", 5}, .value = 7},
+                                    {.label = {"West", 4}, .value = 6}};
+    cui_chart_options o = {.kind = CUI_CHART_RADAR,
+                           .data = data,
+                           .count = 4,
+                           .width = 640,
+                           .height = 360,
+                           .logical_width = 360,
+                           .logical_height = 180,
+                           .data_revision = 1,
+                           .radar_outer_radius = 50,
+                           .radar_label_color = {255, 40, 50, 255},
+                           .series = {{80, 120, 200, 255}},
+                           .noninteractive = true,
+                           .disable_appear = true};
+    assert(cui_chart_render(&state, &o) == CUI_PLOT_OK);
+    memcpy(nominal, pixels, sizeof pixels);
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        if (pass == 1)
+            o.logical_width = 110;
+        if (pass == 2)
+            o.logical_height = 50;
+        assert(cui_begin_frame(ui, 390, 200, .016f));
+        cui_begin_box(ui, 20, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, fitted_caption_type));
+        assert(cui_chart(ui, 21, &state, &o, cui_string("Readiness")));
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        bool north = false, south = false, full = false, shortened = false;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height);
+            assert(cmd->color.r == 255 && cmd->color.g == 40);
+            north |= caption_matches(cmd->text, "North");
+            south |= caption_matches(cmd->text, "South");
+            full |= caption_matches(cmd->text, "Release readiness");
+            if (caption_matches(cmd->text, "…")) {
+                assert(cmd->bounds.x >= o.logical_width / 2 + 10);
+                assert(cmd->bounds.h == fitted_caption_type.line_height);
+                shortened = true;
+            }
+        }
+        assert(north == (pass < 2) && south == (pass < 2));
+        assert(full == (pass == 0) && shortened == (pass > 0));
+        assert(!memcmp(pixels, nominal, sizeof pixels));
+    }
+    cui_destroy(ui);
+}
+
+static void scoped_passive_legend(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128,
+                                              .max_commands = 1024,
+                                              .frame_bytes = 65536,
+                                              .measure_styled = measure});
+    assert(ui);
+    static unsigned char pixels[400 * 100 * 4];
+    cui_chart_state state = {.pixels = pixels, .byte_capacity = sizeof pixels};
+    const cui_chart_datum data[] = {{.value = 2}, {.value = 4}};
+    const double values[] = {3, 5};
+    const cui_chart_series extra[] = {
+        {.name = {"Plan", 4}, .values = values, .count = 2, .color = {255, 40, 50, 255}},
+        {.name = {"Planned service capacity", 24},
+         .values = values,
+         .count = 2,
+         .color = {150, 70, 200, 255}},
+        {.name = {"Later", 5}, .values = values, .count = 2, .color = {150, 200, 50, 255}},
+    };
+    cui_chart_options o = {.kind = CUI_CHART_LINE,
+                           .data = data,
+                           .count = 2,
+                           .extra_series = extra,
+                           .extra_series_count = 3,
+                           .width = 400,
+                           .height = 100,
+                           .logical_width = 200,
+                           .logical_height = 54,
+                           .data_revision = 1,
+                           .hide_x_axis = true,
+                           .noninteractive = true,
+                           .disable_appear = true};
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        if (pass == 1)
+            o.kind = CUI_CHART_AREA;
+        if (pass == 2)
+            o.hide_legend = true;
+        assert(cui_begin_frame(ui, 220, 100, .016f));
+        cui_begin_box(ui, 30, (cui_box){0});
+        assert(cui_set_text_defaults_v2(ui, fitted_caption_type));
+        assert(cui_chart(ui, 31, &state, &o, cui_string("Usage")));
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        bool first = false, shortened = false;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert(pass < 2 && cmd->bounds.x >= o.logical_width / 2);
+            assert_caption_type_and_bounds(cmd, o.logical_width - 2, o.logical_height);
+            if (cmd->color.r == 255) {
+                assert(caption_matches(cmd->text, "Plan") && cmd->bounds.y < 14);
+                first = true;
+            } else {
+                assert(cmd->color.b == 200 && cmd->bounds.y >= 28);
+                assert(!caption_matches(cmd->text, "Planned service capacity"));
+                shortened |= caption_matches(cmd->text, "…");
+            }
+        }
+        assert(first == (pass < 2) && shortened == (pass < 2));
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
     geometry();
     line_markers();
@@ -550,5 +695,7 @@ int main(void) {
     banded_caption_layout(CUI_CHART_BAR, CUI_CHART_BAR_BOTTOM);
     banded_caption_layout(CUI_CHART_BAR, CUI_CHART_BAR_TOP);
     banded_caption_layout(CUI_CHART_CANDLESTICK, CUI_CHART_BAR_BOTTOM);
+    scoped_radar_captions();
+    scoped_passive_legend();
     return 0;
 }

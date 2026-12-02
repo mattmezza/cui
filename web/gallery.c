@@ -845,12 +845,23 @@ float gallery_chart_stats(int field) {
            : field == 8 ? (float)chart_hidden_series
                         : (float)chart_revision;
 }
+static void gallery_chart_label_defaults(cui_context *ui) {
+    (void)cui_set_text_defaults_v2(ui,
+                                   (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_MONOSPACE |
+                                                                    CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                                    CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                                          .style = {.monospace = true},
+                                                          .font_size = 14,
+                                                          .line_height = 18});
+}
 static void gallery_chart_legend(cui_context *ui, const cui_theme *theme, bool disabled,
                                  cui_color actual, cui_color plan) {
     const cui_color colors[] = {actual, plan};
     const char *names[] = {"Activity", "Plan"};
     cui_id group = cui_id_from(ui, "chart-series-legend");
     cui_begin_box(ui, group, (cui_box){.row = true, .gap = 18, .align_y = CUI_ALIGN_CENTER});
+    if (chart_large_axis)
+        gallery_chart_label_defaults(ui);
     for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i) {
         uint32_t bit = 1u << i;
         bool visible = (chart_hidden_series & bit) == 0;
@@ -6095,19 +6106,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             options.data_revision = options.appear_key = chart_revision;
             name = view.primary_name;
         }
-        const bool scoped_labels =
-            chart_large_axis && (point_chart || chart_kind == CUI_CHART_BAR ||
-                                 chart_kind == CUI_CHART_CANDLESTICK ||
-                                 chart_kind == CUI_CHART_SANKEY);
+        const bool scoped_labels = chart_large_axis && chart_kind != CUI_CHART_PIE;
         if (scoped_labels) {
             cui_begin_box(ui, 0, (cui_box){0});
-            (void)cui_set_text_defaults_v2(
-                ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_MONOSPACE |
-                                                     CUI_TEXT_DEFAULT_FONT_SIZE |
-                                                     CUI_TEXT_DEFAULT_LINE_HEIGHT,
-                                           .style = {.monospace = true},
-                                           .font_size = 14,
-                                           .line_height = 18});
+            gallery_chart_label_defaults(ui);
         }
         chart_result = cui_chart_render_animated(ui, &chart_state, &options);
         if (chart_result == CUI_PLOT_OK)

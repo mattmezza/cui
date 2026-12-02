@@ -323,6 +323,40 @@ def verify_sankey_typography(browser, url):
         page.close()
 
 
+def verify_radar_typography(browser, url):
+    page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
+    try:
+        page.goto(url + '/#Chart')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Chart"')
+        wait_for_chart_change(page, lambda: page.locator('#chart-kind').select_option('4'))
+        page.get_by_role('checkbox', name='Larger labels').check()
+        page.wait_for_function('(' + COMMANDS + ')().some(c=>c.text==="Jan"&&c.size===14&&c.mono)')
+        names = {'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'}
+
+        def captions():
+            commands = page.evaluate(COMMANDS)
+            x, y, w, h = next(c['rect'] for c in commands
+                              if c['type'] == 5 and c['rect'][2] >= 100)
+            labels = {c['text']: c for c in commands if c['type'] == 2 and c['text'] in names}
+            assert labels.keys() == names, labels
+            for caption in labels.values():
+                assert caption['size'] == 14 and caption['mono'], caption
+                cx, cy, cw, ch = caption['rect']
+                assert x - .1 <= cx and cx + cw <= x + w + .1, caption
+                assert y - .1 <= cy and cy + ch <= y + h + .1, caption
+
+        captions()
+        page.set_viewport_size({'width': 390, 'height': 900})
+        page.wait_for_function(
+            '(' + COMMANDS + ')().some(c=>c.type===5&&c.rect[2]>=100&&c.rect[2]<350)')
+        captions()
+        page.get_by_role('checkbox', name='Series legend').check()
+        page.wait_for_function('(' + COMMANDS + ')().some(c=>c.text==="Plan"&&c.size===14&&c.mono)')
+        captions()
+    finally:
+        page.close()
+
+
 def verify_series_legend(browser, url):
     audit = Audit(browser, url)
     page = audit.page
@@ -410,6 +444,7 @@ def main():
             verify_axis_typography(browser, url)
             verify_banded_axis_typography(browser, url)
             verify_sankey_typography(browser, url)
+            verify_radar_typography(browser, url)
             verify_series_legend(browser, url)
             audit=Audit(browser,url)
             for width in [1280,390]:

@@ -210,14 +210,15 @@ static void test_modal_query_escape(void) {
         assert(cui_event_target(ui, 0) == 2);
         assert(dialog.overlay.open && popup.overlay.open && cui_focused(ui) == 2);
 
+        input_text("t");
         key(CUI_KEY_ESCAPE);
         key(CUI_KEY_ESCAPE);
         modal_frame(&dialog, path, picks);
-        assert(cui_event_target(ui, 0) == popup.overlay.id &&
-               cui_event_target(ui, 1) == popup.overlay.id);
+        assert(cui_event_target(ui, 0) == 2 && cui_event_target(ui, 1) == popup.overlay.id &&
+               cui_event_target(ui, 2) == popup.overlay.id);
         assert(dialog.overlay.open && !popup.overlay.open && cui_focused(ui) == 2);
         assert(selected == 10 && calls == 0 && picks[0] && !picks[1] && !picks[2]);
-        assert(strcmp(text, "Las") == 0);
+        assert(strcmp(text, "Last") == 0);
         key(CUI_KEY_ESCAPE);
         modal_frame(&dialog, path, picks);
         assert(!dialog.overlay.open && cui_focused(ui) == 600);

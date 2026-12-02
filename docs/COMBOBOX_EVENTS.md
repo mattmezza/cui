@@ -40,7 +40,8 @@ The Base query reducer does not publish option nodes.
 
 Dismissing suggestions with Escape leaves the committed value unchanged and
 emits no selection CHANGE. The Styled list can own Escape while the query
-keeps focus inside a dialog. See [Combobox inside a dialog](CHOICE.md#use-combobox-inside-a-dialog).
+keeps focus inside a dialog. When a frame contains typing followed by Escape,
+the query retains the edit and the suggestions close. See [Combobox inside a dialog](CHOICE.md#use-combobox-inside-a-dialog).
 
 Handler/user/payload are borrowed through synchronous submission. Pointer-free payload copies survive later frames and context destruction. Keep active item arrays, editor/scratch/popup/selection, callback users and render resources alive through their existing boundaries. Copied handler/options changes affect later calls. Schedule removal/teardown for after submission/frame completion: active context destruction, freeing active state and recursive same-frame submission remain unsupported. No runtime destruction guard, queue, scheduler or request binding is introduced.
 

@@ -922,7 +922,8 @@ See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep
 the committed option until activation. In a modal, Escape closes the Styled
-list first and keeps query focus. It does not change the selection. A custom
+list first and keeps query focus and selection. Typing before Escape in the
+same frame updates the query while suggestions close. A custom
 Base list can bracket its popup using `cui_begin_focus_scope_v1` with the
 query ID as `escape_trigger`. See `docs/CHOICE.md`.
 

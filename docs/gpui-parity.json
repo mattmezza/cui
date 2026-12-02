@@ -5968,7 +5968,7 @@
             "tests/web/test_choice_panel_width.py",
             "docs/CHOICE.md"
           ],
-          "scope": "Headless C covers Styled single and multi-selection and a custom Base scope, retained C, repeated Escape in one frame, text composition and dismissal policy. Headless Chromium exercises single and multi-selection inside a dialog with pointer and touch entry."
+          "scope": "Headless C covers Styled single and multi-selection and a custom Base scope, retained C, typing before repeated Escape in one frame, text composition and dismissal policy. Headless Chromium exercises single and multi-selection inside a dialog with pointer and touch entry."
         },
         {
           "name": "Unicode lowercase label filtering",

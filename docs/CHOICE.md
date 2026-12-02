@@ -418,9 +418,11 @@ includes copyable single and multiple Select examples.
 
 The Styled single- and multi-selection presenters let the list receive Escape
 while the query keeps focus. The first Escape closes suggestions and preserves
-the query and committed values. A later Escape can dismiss the parent Dialog
-or Sheet. Escape owned by text composition goes to the query editor. The
-gallery's **Inside a dialog** option demonstrates both modes with copyable C.
+the query and committed values. Text entered before Escape in the same frame
+updates the query and leaves the popup closed. A later Escape can dismiss
+the parent Dialog or Sheet. Escape owned by text composition goes to the query
+editor. The gallery's **Inside a dialog** option demonstrates both modes with
+copyable C.
 
 When drawing a custom panel with `cui_base_combobox`, submit the query first
 and bracket the open list with

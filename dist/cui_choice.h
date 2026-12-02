@@ -613,6 +613,16 @@ cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_e
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_OVERLAY_INTERNAL_H
+#define CUI_OVERLAY_INTERNAL_H
+
+/* Report the winning input index. An inline popup leaves the trigger to its
+ * own toggle, admits an optional paired control, and preserves outside focus. */
+bool cui_overlay_update_event(cui_context *, cui_overlay *, size_t *closed_index, bool inline_popup,
+                              cui_id inline_control);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_SEARCH_INTERNAL_H
 #define CUI_SEARCH_INTERNAL_H
 
@@ -2898,7 +2908,10 @@ static cui_combobox_result cui_choice_reduce_combobox(
         observed->submitted = cui_frame_is_submitting(ui) && cui_frame_sequence(ui) != 0;
     }
     state->overlay.modal = false;
-    cui_overlay_update(ui, &state->overlay);
+    size_t first_open_event = 0;
+    /* Earlier input still edits the query, but cannot reopen a dismissed list. */
+    if (cui_overlay_update_event(ui, &state->overlay, &first_open_event, false, 0))
+        ++first_open_event;
     if (disabled)
         cui_overlay_close(ui, &state->overlay);
     cui_id active_before_edit = state->list.active;
@@ -2925,7 +2938,7 @@ static cui_combobox_result cui_choice_reduce_combobox(
     const cui_event *events = cui_frame_events(ui, &event_count);
     bool dismiss = false;
     if (!disabled)
-        for (size_t e = 0; e < event_count; e++) {
+        for (size_t e = first_open_event; e < event_count; e++) {
             if (cui_event_consumed(ui, e))
                 continue;
             if (cui_event_target(ui, e) != input)

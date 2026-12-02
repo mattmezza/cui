@@ -285,8 +285,8 @@ description path.
 
 Create a live description when a field needs its own help or preview controls.
 Use a Button directly or compose a Row or Column with visual nodes, Buttons,
-Checkboxes, Switches, Toggles, Inputs, Selects, Comboboxes, Menus and
-DropdownButtons. Both factories use the same description slot.
+Checkboxes, Switches, Toggles, Inputs, Selects, Comboboxes, Menus,
+DropdownButtons and pickers. Both factories use the same description slot.
 
 ```c
 /* wrap_field is a Checkbox already added to a Settings group. */
@@ -392,7 +392,7 @@ All arrays and state remain alive across frames. Capacity must cover `choice_cou
 
 `cui_menu_popup_paint` supports this composition for other custom triggers. Call the drawing-free `cui_base_menu_tree` once, paint the trigger independently, then call the popup painter with its anchor. The painter does not process events, submit a trigger or mutate action/check values; it registers visible popup row semantics and retains layout/window metrics. Settings uses the shared paint-only Button renderer to avoid duplicate registration. For old descriptors with only `item.popup`, the initialized Choice popup still renders the legacy Select. This fallback retains its prior list appearance and is not the source checked Menu.
 
-### Add commands to a live description
+## Add commands to a live description
 
 Use an ordinary Menu to offer commands or a DropdownButton to keep a primary
 action beside them. Both can be the root of a live description or a child of
@@ -422,6 +422,43 @@ snapshot, the menu closes and drops queued input for its old targets. Its
 commands are available again once the field is visible and enabled. Reset
 applies to the standard Settings field.
 [Typed menu commands](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations) ·
+[Preferences source](../bindings/bridge/examples/settings_choices.c)
+
+## Choose publishing defaults in a live description
+
+Mount a DatePicker, DateTimePicker or ColorPicker directly in a live
+description or inside its Row or Column. This example assumes `defaults`
+is a Switch in a Settings group. Plain detail makes the field searchable.
+
+```c
+cui_bridge_node description, date, color;
+check(cui_bridge_set_detail_text(app, defaults, "Choose a publish date and calendar color."));
+check(cui_bridge_settings_live_description_create_v1(
+    app, defaults, CUI_BRIDGE_COLUMN, "Publishing defaults", &description));
+check(cui_bridge_set_gap(app, description, 8));
+check(cui_bridge_node_create(app, description, CUI_BRIDGE_DATE_PICKER,
+                            "Publish date", &date));
+check(cui_bridge_set_date(app, date, (cui_bridge_date){2026, 12, 1}));
+check(cui_bridge_node_create(app, description, CUI_BRIDGE_COLOR_PICKER,
+                            "Calendar color", &color));
+check(cui_bridge_set_color_rgba(app, color, 0x3274a6ff));
+```
+
+Calendars and palettes open in nonmodal panels outside the Settings clip.
+DatePicker keeps optional numeric entry, range selection, presets and Clear.
+Use DateTimePicker for a civil date and time together. ColorPicker starts
+with the theme's XS palette. Configure it for custom swatches or HSLA and
+pass `NULL` to restore the theme palette.
+
+Poll with `CUI_BRIDGE_VALUE_DATE_V1`, `CUI_BRIDGE_VALUE_DATE_TIME_V1` or
+`CUI_BRIDGE_VALUE_COLOR_RGBA_V1` after stepping to read committed changes.
+Use the corresponding popup opt-in to observe user opens and closes. Pane
+movement, filtering, disabling the field or closing the containing surface
+retires the panel silently. A queued edit aimed at the retired panel cannot
+change the committed value. The Settings Reset continues to apply to the
+standard field. Select Publishing in the runnable preferences example to
+see the date and palette together.
+[Retained date entry](DATE_LOCALE_YEAR.md#pair-a-retained-datepicker-with-a-text-field) ·
 [Preferences source](../bindings/bridge/examples/settings_choices.c)
 
 ## Add a dropdown to retained Settings
@@ -477,6 +514,6 @@ the selected page. Application and core capacities still bound large pages. Sibl
 grow widths and ordinary group jumps depend on measured geometry and can require
 another frame. Filtering resets page scrolling. Callbacks and explicit strings
 provide custom style, labels and icons. Live retained descriptions support action
-and Boolean controls, plus single-line Input, Select, Combobox, Menu and
-DropdownButton. Other popup and editing kinds remain open. Named and path icons
-use the theme provider.
+and Boolean controls, single-line Input, Select, Combobox, Menu,
+DropdownButton, DatePicker, DateTimePicker and palette ColorPicker. Broader
+editing support remains open. Named and path icons use the theme provider.

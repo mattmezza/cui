@@ -9,7 +9,8 @@ typedef struct {
     cui_bridge_app *app;
     cui_bridge_node field, preview_button, preview_text, preview_input, preview_width, wide;
     cui_bridge_node sample_chooser, json_sample, clear_sample;
-    unsigned changes, previews, edits, width_changes, sample_changes, clears;
+    cui_bridge_node publish_when;
+    unsigned changes, previews, edits, width_changes, sample_changes, clears, date_changes;
 } preferences;
 
 static const char *const json_example = "{\"lineWrap\": true}";
@@ -47,12 +48,20 @@ static cui_bridge_status after_step(void *user) {
         cui_bridge_status status = cui_bridge_poll_value_notification_v1(
             p->app, sizeof notice,
             CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
-                CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1,
+                CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
+                CUI_BRIDGE_VALUE_DATE_V1,
             &notice, event_text, sizeof event_text, &required);
         if (status == CUI_BRIDGE_EMPTY)
             return CUI_BRIDGE_OK;
         if (status != CUI_BRIDGE_OK)
             return status;
+        if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATE &&
+            notice.node.slot == p->publish_when.slot &&
+            notice.node.generation == p->publish_when.generation) {
+            p->date_changes++;
+            printf("Publish date: %s\n", event_text);
+            continue;
+        }
         if (notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
             notice.node.slot == p->preview_button.slot &&
             notice.node.generation == p->preview_button.generation) {
@@ -231,6 +240,20 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_text(p.app, markdown, "Markdown"));
     check(cui_bridge_set_text(p.app, p.json_sample, "JSON"));
 
+    cui_bridge_node publishing = add(p.app, settings, CUI_BRIDGE_ITEM, "Publishing");
+    cui_bridge_node schedule = add(p.app, publishing, CUI_BRIDGE_ITEM, "Schedule");
+    cui_bridge_node defaults = add(p.app, schedule, CUI_BRIDGE_SWITCH, "Use scheduling defaults");
+    check(cui_bridge_set_detail_text(p.app, defaults, "Choose a publish date and calendar color."));
+    cui_bridge_node publish_description;
+    check(cui_bridge_settings_live_description_create_v1(
+        p.app, defaults, CUI_BRIDGE_COLUMN, "Publishing defaults", &publish_description));
+    check(cui_bridge_set_gap(p.app, publish_description, 8));
+    p.publish_when = add(p.app, publish_description, CUI_BRIDGE_DATE_PICKER, "Default date");
+    check(cui_bridge_set_text(p.app, p.publish_when, "Publish date"));
+    check(cui_bridge_set_date(p.app, p.publish_when, (cui_bridge_date){2026, 12, 1}));
+    cui_bridge_node accent = add(p.app, publish_description, CUI_BRIDGE_COLOR_PICKER, "Calendar color");
+    check(cui_bridge_set_color_rgba(p.app, accent, 0x3274a6ff));
+
     if (font) {
         check(cui_bridge_run(p.app, after_step, &p));
     } else {
@@ -321,6 +344,26 @@ int main(int argc, char **argv) {
             check(cui_bridge_get_text(p.app, p.preview_input, line, sizeof line, &required));
             if (p.clears != 1 || p.previews != 1 || *line) {
                 fputs("Clear sample did not apply independently of the primary action.\n", stderr);
+                status = CUI_BRIDGE_CORE_ERROR;
+            }
+        }
+        if (status == CUI_BRIDGE_OK) {
+            check(cui_bridge_settings_set_page(p.app, settings, publishing));
+            check(cui_bridge_step(p.app, .016f));
+            check(cui_bridge_step(p.app, .016f));
+            check(cui_bridge_node_bounds(p.app, p.publish_when, &preview));
+            click(&p, preview);
+            check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));
+            check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_RIGHT, 0, 0));
+            check(cui_bridge_step(p.app, .016f));
+            check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+            check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ENTER, 0, 0));
+            check(cui_bridge_step(p.app, .016f));
+            check(after_step(&p));
+            cui_bridge_date date;
+            check(cui_bridge_get_date(p.app, p.publish_when, &date));
+            if (p.date_changes != 1 || date.year != 2026 || date.month != 12 || date.day != 2) {
+                fputs("The publish date did not apply once.\n", stderr);
                 status = CUI_BRIDGE_CORE_ERROR;
             }
         }

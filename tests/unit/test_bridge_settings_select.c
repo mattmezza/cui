@@ -440,7 +440,7 @@ static void live_settings_description(void) {
     assert(cui_bridge_set_text(app, theme, "Dark preview") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, preview, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, details, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_DATE_PICKER, "Invalid popup",
+    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_CALENDAR, "Invalid popup",
                                   &invalid) == CUI_BRIDGE_INVALID_STATE);
     step(app);
     step(app);
@@ -813,6 +813,201 @@ static void command_settings_description(bool split) {
     step(app);
     assert(!overlay->open && !description_semantic(app, overlay->id));
     expect_current(app, menu, markdown);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
+static cui_bridge_notification_v1 picker_notice(cui_bridge_app *app, cui_bridge_node picker,
+                                                  uint32_t payload) {
+    const uint32_t mask = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_TIME_V1 |
+                          CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 |
+                          CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
+    cui_bridge_notification_v1 notice;
+    char text[32];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(same(notice.node, picker) && notice.payload_kind == payload && notice.frame_sequence);
+    return notice;
+}
+
+static void picker_settings_description(cui_bridge_kind kind) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .width = 800,
+                                       .height = 540};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Publishing");
+    cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Defaults");
+    cui_bridge_node field = add(app, group, CUI_BRIDGE_SWITCH, "Use defaults");
+    assert(cui_bridge_set_detail_text(app, field, "Publishing defaults") == CUI_BRIDGE_OK);
+    cui_bridge_node later = {0};
+    for (unsigned i = 0; i < 10; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "Group %u", i);
+        cui_bridge_node extra_group = add(app, page, CUI_BRIDGE_ITEM, name);
+        snprintf(name, sizeof name, "Field %u", i);
+        (void)add(app, extra_group, CUI_BRIDGE_CHECKBOX, name);
+        if (i == 4)
+            later = extra_group;
+    }
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 6) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, 768, 345) == CUI_BRIDGE_OK);
+    step(app);
+    const bool color = kind == CUI_BRIDGE_COLOR_PICKER;
+    const bool time = kind == CUI_BRIDGE_DATE_TIME_PICKER;
+    const cui_bridge_date date = {2026, 12, 1};
+    const cui_bridge_date_time_v1 date_time = {.date = date, .time = {9, 30, 0}};
+    cui_bridge_node description;
+    assert(cui_bridge_settings_live_description_create_v1(
+               app, field, time ? CUI_BRIDGE_COLUMN : kind, "Publish defaults", &description) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node picker = time ? add(app, description, kind, "Publish time") : description;
+    assert(cui_bridge_set_visual_size(app, picker, 160, 0) == CUI_BRIDGE_OK);
+    if (color) {
+        const cui_bridge_color_picker_popup_config_v1 palette = {
+            .struct_size = sizeof palette,
+            .flags = CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1,
+            .palette_count = 2,
+            .palette_rgba = {0xc24455ff, 0x3274a6ff}};
+        assert(cui_bridge_color_picker_set_popup_v1(app, picker, &palette) == CUI_BRIDGE_OK);
+    } else {
+        assert(cui_bridge_date_picker_set_popup_events_v1(app, picker, 1) == CUI_BRIDGE_OK);
+        if (time)
+            assert(cui_bridge_date_time_picker_set_value_v1(app, picker, &date_time) ==
+                   CUI_BRIDGE_OK);
+        else {
+            const cui_bridge_date_picker_entry_config_v1 entry = {
+                .struct_size = sizeof entry,
+                .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1};
+            assert(cui_bridge_set_date(app, picker, date) == CUI_BRIDGE_OK);
+            assert(cui_bridge_date_picker_set_entry_v1(app, picker, &entry) == CUI_BRIDGE_OK);
+        }
+    }
+    for (unsigned i = 0; i < 4; ++i)
+        step(app);
+    cui_bridge_node_record *record = bridge_node(app, picker);
+    cui_overlay *overlay = bridge_popup_overlay(record);
+    const cui_id trigger = record->id;
+    const cui_id calendar = cui_date_picker_calendar_id(trigger);
+    const cui_id day = cui_calendar_day_id(calendar, (cui_date){2026, 12, 2});
+    const cui_id next_day = cui_calendar_day_id(calendar, (cui_date){2026, 12, 3});
+    const cui_id hour = cui_time_segment_id(cui_date_time_picker_time_id(trigger), 0);
+    const cui_bridge_rect field_rect = bounds(app, picker);
+    assert(field_rect.width == 160 && description_semantic(app, trigger));
+    click(app, field_rect);
+    const uint32_t popup_payload = color ? CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP
+                                         : CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP;
+    assert(picker_notice(app, picker, popup_payload).kind == CUI_BRIDGE_NOTIFY_LIFECYCLE);
+    assert(overlay->open && !overlay->modal);
+
+    cui_id swatches[2] = {0};
+    if (color) {
+        size_t count, found = 0;
+        const cui_semantic *semantics = cui_semantics(app->ui, &count);
+        for (size_t i = 0; i < count; ++i) {
+            if (semantics[i].role == CUI_ROLE_RADIO) {
+                assert(found < 2);
+                swatches[found++] = semantics[i].id;
+            }
+        }
+        assert(found == 2);
+        assert(cui_queue_accessibility_action(app->ui, swatches[0], CUI_ACCESSIBILITY_ACTIVATE));
+        step(app);
+        assert(picker_notice(app, picker, CUI_BRIDGE_PAYLOAD_COLOR_RGBA).kind ==
+               CUI_BRIDGE_NOTIFY_CHANGE);
+        assert(picker_notice(app, picker, popup_payload).kind == CUI_BRIDGE_NOTIFY_LIFECYCLE);
+        assert(picker_notice(app, picker, popup_payload).kind == CUI_BRIDGE_NOTIFY_COMMIT);
+    } else if (time) {
+        assert(cui_queue_accessibility_action(app->ui, hour, CUI_ACCESSIBILITY_FOCUS));
+        step(app);
+        assert(cui_focused(app->ui) == hour);
+        assert(cui_bridge_queue_text(app, "1") == CUI_BRIDGE_OK);
+        step(app);
+        const cui_bridge_notification_v1 change =
+            picker_notice(app, picker, CUI_BRIDGE_PAYLOAD_DATE_TIME);
+        assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+               change.payload.date_time.time.hour == 1 && change.payload.date_time.time.minute == 30);
+        assert(record->date_time->state.time_field.digit_count == 1);
+    } else {
+        assert(cui_queue_accessibility_action(app->ui, day, CUI_ACCESSIBILITY_ACTIVATE));
+        step(app);
+        const cui_bridge_notification_v1 change =
+            picker_notice(app, picker, CUI_BRIDGE_PAYLOAD_DATE);
+        assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE && change.payload.date.day == 2);
+        assert(picker_notice(app, picker, popup_payload).kind == CUI_BRIDGE_NOTIFY_LIFECYCLE);
+    }
+    empty(app);
+
+    if (!time) {
+        assert(!overlay->open && cui_focused(app->ui) == trigger);
+        click(app, field_rect);
+        assert(picker_notice(app, picker, popup_payload).kind == CUI_BRIDGE_NOTIFY_LIFECYCLE);
+    }
+    assert(overlay->open);
+    const cui_id stale = color ? swatches[1] : time ? hour : next_day;
+    assert(description_semantic(app, stale));
+    if (time)
+        assert(cui_bridge_queue_text(app, "2") == CUI_BRIDGE_OK);
+    else
+        assert(cui_queue_accessibility_action(app->ui, stale, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, later) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!overlay->open && !description_semantic(app, stale) &&
+           !description_semantic(app, trigger));
+    empty(app);
+    if (color) {
+        uint32_t rgba;
+        assert(cui_bridge_get_color_rgba(app, picker, &rgba) == CUI_BRIDGE_OK &&
+               rgba == 0xc24455ff);
+    } else if (time) {
+        cui_bridge_date_time_v1 value;
+        assert(cui_bridge_date_time_picker_get_value_v1(app, picker, &value) == CUI_BRIDGE_OK &&
+               value.time.hour == 1 && value.time.minute == 30);
+        assert(!record->date_time->state.time_field.digit_count &&
+               !record->date_time->state.time_submitted_frame);
+    } else {
+        cui_bridge_date value;
+        assert(cui_bridge_get_date(app, picker, &value) == CUI_BRIDGE_OK && value.day == 2);
+        assert(cui_bridge_set_open(app, picker, 1) == CUI_BRIDGE_OK);
+        step(app);
+        assert(!overlay->open && !description_semantic(app, next_day));
+    }
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, group) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(description_semantic(app, trigger) && !overlay->open);
+    click(app, bounds(app, picker));
+    assert(picker_notice(app, picker, popup_payload).kind == CUI_BRIDGE_NOTIFY_LIFECYCLE);
+    assert(overlay->open);
+    assert(cui_bridge_set_disabled(app, field, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!overlay->open && description_semantic(app, trigger)->disabled);
+    if (!color && !time) {
+        const cui_semantic *entry = description_semantic(app, bridge_date_entry_id(record));
+        assert(entry && entry->disabled);
+    }
+    empty(app);
+
+    assert(cui_bridge_set_disabled(app, field, 0) == CUI_BRIDGE_OK);
+    step(app);
+    click(app, bounds(app, picker));
+    assert(picker_notice(app, picker, popup_payload).kind == CUI_BRIDGE_NOTIFY_LIFECYCLE);
+    assert(overlay->open);
+    assert(cui_bridge_settings_set_query(app, settings, "No matching field") == CUI_BRIDGE_OK);
+    step(app);
+    assert(!overlay->open && !description_semantic(app, trigger));
+    if (color) {
+        uint32_t rgba;
+        assert(cui_bridge_color_picker_set_popup_v1(app, picker, NULL) == CUI_BRIDGE_OK);
+        assert(record->color_popup && !record->color_popup->palette_count &&
+               record->size == CUI_BRIDGE_SIZE_XS);
+        assert(cui_bridge_get_color_rgba(app, picker, &rgba) == CUI_BRIDGE_OK &&
+               rgba == 0xc24455ff);
+    }
     empty(app);
     cui_bridge_destroy(app);
 }
@@ -1277,5 +1472,8 @@ int main(void) {
     searchable_settings_description();
     command_settings_description(false);
     command_settings_description(true);
+    picker_settings_description(CUI_BRIDGE_DATE_PICKER);
+    picker_settings_description(CUI_BRIDGE_DATE_TIME_PICKER);
+    picker_settings_description(CUI_BRIDGE_COLOR_PICKER);
     virtual_settings();
 }

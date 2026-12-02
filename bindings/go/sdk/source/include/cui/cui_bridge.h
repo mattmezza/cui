@@ -616,8 +616,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_description_create_v1(
     cui_bridge_node *out_description);
 /* Create a live description in the same slot. Use a passive display kind,
  * Button, Checkbox, Switch, Toggle, Input, Select, Combobox, Menu or
- * DropdownButton as the root or within Rows and Columns. Popup controls
- * own leaf Items. A DropdownButton queues its primary action separately.
+ * DropdownButton, DatePicker, DateTimePicker or palette ColorPicker as the
+ * root or within Rows and Columns. Choice and menu controls own leaf Items.
+ * A DropdownButton queues its primary action separately.
  * Children keep their own values and ordinary queue events. Disabling the
  * field disables the live controls. Fully clipped controls leave the focus
  * and accessibility snapshot. Moving the pane retires the old popup
@@ -4156,9 +4157,9 @@ typedef struct {
     uint32_t palette_rgba[CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1];
 } cui_bridge_color_picker_popup_config_v1;
 /* Copy an optional popup palette and options on the app owner thread between
- * steps. NULL returns to inline mode outside live Table and DataTable cells
- * and Dock toolbars. In these slots, ColorPicker starts with an XS theme
- * palette. NULL restores that palette. A successful config change closes
+ * steps. NULL returns to inline mode outside live Table and DataTable cells,
+ * Dock toolbars and live Settings descriptions. In these slots, ColorPicker
+ * starts with an XS theme palette. NULL restores that palette. A successful config change closes
  * an open palette silently. Zero palette_count uses theme swatches. The
  * node owns all popup state. The existing RGBA setter replaces the draft silently. Use
  * cui_bridge_set_design_size for popup control metrics.

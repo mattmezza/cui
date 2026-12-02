@@ -1869,6 +1869,10 @@ step for search and fallback. See
 Poll with `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` for a description command. A split
 button's primary Click is separate. Pane movement retires a stale menu.
 See `docs/SETTINGS.md#add-commands-to-a-live-description`.
+Live descriptions can also mount DatePicker, DateTimePicker and palette
+ColorPicker. Poll their ordinary typed values. The pane retires an open
+picker silently if its field moves out of view or becomes disabled.
+See `docs/SETTINGS.md#choose-publishing-defaults-in-a-live-description`.
 For an immediate C Settings item, `cui_settings_with_content` can mount a TextView
 description before its built-in field. Supply plain description text for search
 and fallback. See `docs/SETTINGS.md#compose-an-item-description`.

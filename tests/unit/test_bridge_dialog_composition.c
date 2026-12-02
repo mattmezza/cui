@@ -1371,7 +1371,12 @@ static void test_composed_choice_shadows(void) {
     cui_bridge_destroy(app);
 }
 
-typedef enum { DIRECT_POPUP, SETTINGS_DESCRIPTION_POPUP, DOCK_TOOLBAR_POPUP } popup_host;
+typedef enum {
+    DIRECT_POPUP,
+    SETTINGS_DESCRIPTION_POPUP,
+    DOCK_TOOLBAR_POPUP,
+    DATA_TABLE_CELL_POPUP
+} popup_host;
 
 static cui_bridge_node make_child_popup(cui_bridge_app *app, cui_bridge_node parent,
                                         cui_bridge_kind kind, popup_host host) {
@@ -1536,14 +1541,16 @@ static void expect_picker_popup(cui_bridge_app *app, cui_bridge_node picker, boo
 }
 
 static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool animated,
-                                                  bool date_actions, bool data_table) {
+                                                  bool date_actions, popup_host host) {
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
     cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open preferences");
     cui_bridge_node surface, parent;
     if (animated) {
         surface = make_node(app, root, CUI_BRIDGE_SHEET, "Preferences");
-        const cui_bridge_sheet_config_v1 config = {.thickness = 325, .animation_seconds = .16f};
+        const cui_bridge_sheet_config_v1 config = {
+            .thickness = host == SETTINGS_DESCRIPTION_POPUP ? 610 : 325,
+            .animation_seconds = .16f};
         assert(cui_bridge_sheet_configure_v1(app, surface, sizeof config, &config) ==
                CUI_BRIDGE_OK);
         parent = surface;
@@ -1552,12 +1559,14 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
                    CUI_BRIDGE_OK);
     } else {
         surface = make_node(app, root, CUI_BRIDGE_DIALOG, "Preferences");
-        const cui_bridge_dialog_config_v1 config = {.width = 360, .height = 245};
+        const bool settings = host == SETTINGS_DESCRIPTION_POPUP;
+        const cui_bridge_dialog_config_v1 config = {.width = settings ? 620 : 360,
+                                                    .height = settings ? 420 : 245};
         assert(cui_bridge_dialog_configure_v1(app, surface, sizeof config, &config) ==
                CUI_BRIDGE_OK);
         parent = make_slot(app, surface, CUI_BRIDGE_DIALOG_BODY_V1, "Pick a value");
     }
-    if (data_table) {
+    if (host == DATA_TABLE_CELL_POPUP) {
         const char *headers[] = {"Review time"};
         const char *cells[] = {"Team review"};
         const uint32_t rows[] = {7};
@@ -1568,8 +1577,8 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
         assert(cui_bridge_data_table_cell_live_content_create_v1(app, table, rows[0], 0, "Review",
                                                                  &parent) == CUI_BRIDGE_OK);
     }
-    cui_bridge_node picker = make_node(app, parent, control, "Preference");
-    if (data_table) {
+    cui_bridge_node picker = make_child_popup(app, parent, control, host);
+    if (host != DIRECT_POPUP) {
         assert(cui_bridge_set_visual_size(app, picker, 120, 0) == CUI_BRIDGE_OK);
         assert(cui_bridge_set_design_size(app, picker, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
     }
@@ -1632,12 +1641,12 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
     }
     cui_rect old = cui_bounds(app->ui, stale);
     assert(stale && old.w > 0 && old.h > 0);
-    if (data_table && node->date_time)
+    if (host != DIRECT_POPUP && node->date_time)
         assert(node->date_time->state.time_submitted_frame);
     assert(cui_bridge_set_open(app, surface, 0) == CUI_BRIDGE_OK);
     click_at(app, old.x + old.w / 2, old.y + old.h / 2);
     assert(!popup->open && !popup->has_bounds);
-    if (data_table && node->date_time)
+    if (host != DIRECT_POPUP && node->date_time)
         assert(!node->date_time->state.time_submitted_frame);
     if (control != CUI_BRIDGE_COLOR_PICKER)
         assert(!is_open(app, picker));
@@ -2354,12 +2363,18 @@ int main(void) {
     test_surface_closes_child_popup(CUI_BRIDGE_DIALOG, CUI_BRIDGE_SELECT, false,
                                     SETTINGS_DESCRIPTION_POPUP);
     test_surface_closes_child_popup(CUI_BRIDGE_SHEET, CUI_BRIDGE_SELECT, true, DOCK_TOOLBAR_POPUP);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, false, false);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, true, false);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, true, false, false);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, false, false, true);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, true, false, false);
-    test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, false, false, true);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, false, DIRECT_POPUP);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_PICKER, false, true, DIRECT_POPUP);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, true, false, DIRECT_POPUP);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, false, false,
+                                          DATA_TABLE_CELL_POPUP);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, true, false, DIRECT_POPUP);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, false, false,
+                                          DATA_TABLE_CELL_POPUP);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_DATE_TIME_PICKER, true, false,
+                                          SETTINGS_DESCRIPTION_POPUP);
+    test_surface_closes_calendar_or_color(CUI_BRIDGE_COLOR_PICKER, false, false,
+                                          SETTINGS_DESCRIPTION_POPUP);
     test_surface_closes_anchored_child(CUI_BRIDGE_DIALOG, CUI_BRIDGE_POPOVER);
     test_surface_closes_anchored_child(CUI_BRIDGE_SHEET, CUI_BRIDGE_POPOVER);
     test_surface_closes_anchored_child(CUI_BRIDGE_POPOVER, CUI_BRIDGE_POPOVER);

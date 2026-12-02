@@ -10338,6 +10338,17 @@
           "scope": "Live descriptions in retained C mount Menu and DropdownButton with ordinary typed Item commands and a separate split primary activation. Headless tests cover menu routing, focus return, virtual viewport movement, filtering and disabling. The runnable preferences example clears a sample from the split button menu."
         },
         {
+          "name": "retained Settings description calendars and palettes",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_settings_select.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/settings_choices.c",
+            "docs/SETTINGS.md#choose-publishing-defaults-in-a-live-description"
+          ],
+          "scope": "Retained C live descriptions mount DatePicker, DateTimePicker and palette ColorPicker. Headless checks cover typed changes, user popup edges, filtered or disabled targets, stale calendar and swatch actions, partial time-entry retirement, and dismissal with a containing surface. The preferences example includes a publishing date and color."
+        },
+        {
           "name": "source field sizes, checked Menu dropdown and reset tooltip",
           "status": "tested",
           "evidence": [

@@ -8,7 +8,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define CUI_VERSION "0.1.0-alpha.21"
+#define CUI_VERSION "0.1.0-alpha.22"
 typedef uint64_t cui_id;
 typedef struct {
     const char *data;
@@ -909,11 +909,7 @@ bool cui_text_paragraph_colored_aligned(cui_context *, cui_str, float font_size,
  * no layout. Prepaint text-gradient emission is currently rejected explicitly. */
 bool cui_text_paragraph_painted(cui_context *, cui_str, float font_size, float line_height,
                                 cui_text_style, bool wrap, cui_text_align, cui_text_paint);
-typedef enum {
-    CUI_TEXT_WRAP_WORDS,
-    CUI_TEXT_WRAP_NONE,
-    CUI_TEXT_WRAP_ANYWHERE
-} cui_text_wrap_mode;
+typedef enum { CUI_TEXT_WRAP_WORDS, CUI_TEXT_WRAP_NONE, CUI_TEXT_WRAP_ANYWHERE } cui_text_wrap_mode;
 typedef struct {
     float font_size, line_height;
     cui_text_style style;
@@ -1853,9 +1849,9 @@ bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, floa
                                         cui_text_style, bool wrap, float *width);
 
 /* Match the ordinary and letter-spaced paths in cui_text_ex. */
-static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text,
-                                                          float size, float line_height,
-                                                          cui_text_style style, float *width) {
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
+                                                         float line_height, cui_text_style style,
+                                                         float *width) {
     if (style.letter_spacing != 0)
         return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
     return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
@@ -12958,9 +12954,9 @@ static cui_core_paragraph_line cui_core_next_paragraph_line(cui_core_paragraph_i
 
 static cui_text_line_source cui_core_paragraph_source(cui_str text, cui_core_paragraph_line line) {
     return (cui_text_line_source){{text.length ? text.data + line.paragraph_start : "",
-                                  line.paragraph_end - line.paragraph_start},
-                                 line.line_start - line.paragraph_start,
-                                 line.line_end - line.paragraph_start};
+                                   line.paragraph_end - line.paragraph_start},
+                                  line.line_start - line.paragraph_start,
+                                  line.line_end - line.paragraph_start};
 }
 
 bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float size,
@@ -12983,7 +12979,7 @@ bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float siz
         if (style.letter_spacing != 0) {
             cui_text_geometry geometry = {0};
             if (cui_get_text_geometry_line(ui, cui_core_paragraph_source(text, line), size, style,
-                                            &geometry) != CUI_TEXT_LAYOUT_OK)
+                                           &geometry) != CUI_TEXT_LAYOUT_OK)
                 return false;
             line_width = geometry.width;
             cui_release_text_geometry(&geometry);
@@ -13009,8 +13005,8 @@ bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float siz
 
 static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size, cui_color color,
                                        float line_height, cui_text_style style,
-                                       cui_text_wrap_mode wrap, const cui_text_color_span *colors, size_t count,
-                                       cui_text_align alignment, bool align_width,
+                                       cui_text_wrap_mode wrap, const cui_text_color_span *colors,
+                                       size_t count, cui_text_align alignment, bool align_width,
                                        bool use_parent_width) {
     if (alignment < CUI_TEXT_ALIGN_LEFT || alignment > CUI_TEXT_ALIGN_RIGHT || !ui ||
         !cui_frame_active(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
@@ -13191,8 +13187,8 @@ bool cui_text_paragraph_colored_aligned(cui_context *ui, cui_str text, float siz
 }
 bool cui_core_text_paragraph_painted(cui_context *ui, cui_str text, float size, float line_height,
                                      cui_text_style style, cui_text_wrap_mode wrap,
-                                     cui_text_align alignment,
-                                     cui_text_paint paint, bool use_parent_width) {
+                                     cui_text_align alignment, cui_text_paint paint,
+                                     bool use_parent_width) {
     if (!cui_text_paint_valid(paint, false) || !ui || !cui_core_active(ui))
         return false;
     if (paint.kind == CUI_TEXT_PAINT_SOLID)

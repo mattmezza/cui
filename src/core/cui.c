@@ -3885,9 +3885,9 @@ static cui_core_paragraph_line cui_core_next_paragraph_line(cui_core_paragraph_i
 
 static cui_text_line_source cui_core_paragraph_source(cui_str text, cui_core_paragraph_line line) {
     return (cui_text_line_source){{text.length ? text.data + line.paragraph_start : "",
-                                  line.paragraph_end - line.paragraph_start},
-                                 line.line_start - line.paragraph_start,
-                                 line.line_end - line.paragraph_start};
+                                   line.paragraph_end - line.paragraph_start},
+                                  line.line_start - line.paragraph_start,
+                                  line.line_end - line.paragraph_start};
 }
 
 bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float size,
@@ -3910,7 +3910,7 @@ bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float siz
         if (style.letter_spacing != 0) {
             cui_text_geometry geometry = {0};
             if (cui_get_text_geometry_line(ui, cui_core_paragraph_source(text, line), size, style,
-                                            &geometry) != CUI_TEXT_LAYOUT_OK)
+                                           &geometry) != CUI_TEXT_LAYOUT_OK)
                 return false;
             line_width = geometry.width;
             cui_release_text_geometry(&geometry);
@@ -3936,8 +3936,8 @@ bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float siz
 
 static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size, cui_color color,
                                        float line_height, cui_text_style style,
-                                       cui_text_wrap_mode wrap, const cui_text_color_span *colors, size_t count,
-                                       cui_text_align alignment, bool align_width,
+                                       cui_text_wrap_mode wrap, const cui_text_color_span *colors,
+                                       size_t count, cui_text_align alignment, bool align_width,
                                        bool use_parent_width) {
     if (alignment < CUI_TEXT_ALIGN_LEFT || alignment > CUI_TEXT_ALIGN_RIGHT || !ui ||
         !cui_frame_active(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
@@ -4118,8 +4118,8 @@ bool cui_text_paragraph_colored_aligned(cui_context *ui, cui_str text, float siz
 }
 bool cui_core_text_paragraph_painted(cui_context *ui, cui_str text, float size, float line_height,
                                      cui_text_style style, cui_text_wrap_mode wrap,
-                                     cui_text_align alignment,
-                                     cui_text_paint paint, bool use_parent_width) {
+                                     cui_text_align alignment, cui_text_paint paint,
+                                     bool use_parent_width) {
     if (!cui_text_paint_valid(paint, false) || !ui || !cui_core_active(ui))
         return false;
     if (paint.kind == CUI_TEXT_PAINT_SOLID)

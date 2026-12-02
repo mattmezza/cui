@@ -493,8 +493,8 @@ static void scoped_labels(void) {
             CHECK(cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
             CHECK(cmd->font_size == (named ? small.font_size : defaults.font_size));
             CHECK(cmd->bounds.h == (named ? options.height : defaults.line_height));
-            const float natural = cui_measure_text_ex(ui, cmd->text, cmd->font_size,
-                                                      cmd->text_style).height;
+            const float natural =
+                cui_measure_text_ex(ui, cmd->text, cmd->font_size, cmd->text_style).height;
             CHECK(fabsf(cmd->bounds.y + natural / 2 - (button.y + button.h / 2)) < .6f);
             ++labels;
         }

@@ -724,7 +724,8 @@ static void test_label_wrap_anywhere(void) {
     };
     assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
     layout.flags |= CUI_BRIDGE_LABEL_NO_WRAP_V1;
-    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
 
     float narrow_next_y = 0;
     for (size_t frame = 0; frame < 3; ++frame) {
@@ -1029,7 +1030,7 @@ static void test_form_and_tree_share_width(void) {
         assert(bounds(app, doc).width <= right.width);
         if (!pass) {
             assert(cui_queue_accessibility_action(app->ui, app->nodes[field.slot].id,
-                                                   CUI_ACCESSIBILITY_FOCUS));
+                                                  CUI_ACCESSIBILITY_FOCUS));
             assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
         }
         assert(cui_focused(app->ui) == app->nodes[field.slot].id);

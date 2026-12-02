@@ -2257,19 +2257,18 @@ typedef struct {
 static void cui_command_fit_label(cui_context *ui, cui_id id, cui_str text, float font,
                                   float line_height, float content_height, cui_text_style style,
                                   cui_color color) {
-    cui_begin_box(ui, 0,
-                  (cui_box){.width = -1,
-                            .height = content_height,
-                            .align_y = CUI_ALIGN_CENTER,
-                            .clip = true});
+    cui_begin_box(
+        ui, 0,
+        (cui_box){
+            .width = -1, .height = content_height, .align_y = CUI_ALIGN_CENTER, .clip = true});
     if (!text.length || !text.data || memchr(text.data, '\r', text.length) ||
         memchr(text.data, '\n', text.length))
         cui_text_ex(ui, text, font, color, line_height, style);
     else
         (void)cui_text_ellipsis_passive(
             ui, id, text,
-            (cui_text_ellipsis_options){.width = -1, .font_size = font, .color = color,
-                                        .text_style = style},
+            (cui_text_ellipsis_options){
+                .width = -1, .font_size = font, .color = color, .text_style = style},
             line_height);
     cui_end_box(ui);
 }
@@ -2746,8 +2745,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                                                : t->popover_foreground;
             if (r->kind == CUI_COMMAND_ROW_HEADING)
                 cui_command_fit_label(ui, cui_command_part_id(id, 16 + i), r->heading,
-                                       type.heading_font, type.heading_line_height,
-                                       r->height - 12 * density, type.style, t->muted);
+                                      type.heading_font, type.heading_line_height,
+                                      r->height - 12 * density, type.style, t->muted);
             else if (r->item->content)
                 r->item->content(ui, t, s, r->item->content_user);
             else {
@@ -2755,8 +2754,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                     cui_command_icon(ui, cui_command_part_id(row, 4), t, r->item->icon,
                                      16 * density, selected ? t->accent_foreground : t->muted);
                 cui_command_fit_label(ui, cui_command_part_id(row, 8), r->item->label, type.font,
-                                       type.line_height, r->height - 12 * density, type.style,
-                                       color);
+                                      type.line_height, r->height - 12 * density, type.style,
+                                      color);
             }
             if (r->item) {
                 cui_id hint = cui_command_part_id(row, 5);

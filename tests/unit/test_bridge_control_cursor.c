@@ -40,8 +40,8 @@ static void expect_hover(cui_bridge_app *app, cui_bridge_node node, cui_cursor c
     mouse(app, CUI_BRIDGE_POINTER_MOVE, bounds(app, node));
     const cui_cursor observed = cui_pointer_cursor(app->ui);
     if (observed != cursor)
-        fprintf(stderr, "Cursor over %s: expected %d, got %d\n",
-                bridge_node(app, node)->key, (int)cursor, (int)observed);
+        fprintf(stderr, "Cursor over %s: expected %d, got %d\n", bridge_node(app, node)->key,
+                (int)cursor, (int)observed);
     assert(observed == cursor);
 }
 
@@ -255,7 +255,8 @@ static void test_editing_cursors(void) {
     assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
     expect_hover(app, group, CUI_CURSOR_TEXT);
 
-    assert(cui_bridge_set_control_cursor_v1(app, reset, CUI_BRIDGE_CURSOR_HELP_V1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(app, reset, CUI_BRIDGE_CURSOR_HELP_V1) ==
+           CUI_BRIDGE_OK);
     const cui_bridge_rect action = bounds(app, reset);
     mouse(app, CUI_BRIDGE_POINTER_DOWN, action);
     assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_HELP);

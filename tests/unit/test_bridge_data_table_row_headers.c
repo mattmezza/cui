@@ -712,10 +712,12 @@ static void cell_boolean_actions(void) {
     assert(cui_bridge_set_checked(f.app, control[2], 1) == CUI_BRIDGE_OK);
     const cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
     const cui_bridge_box_shadows_v1 shadow = {
-        .struct_size = sizeof shadow, .schema_version = 1, .count = 1,
+        .struct_size = sizeof shadow,
+        .schema_version = 1,
+        .count = 1,
         .layers = {{1, 1, 1, 0, CUI_BOX_SHADOW_INSET, 0x7d1440ff}}};
     assert(cui_bridge_set_target_box_shadows_v1(f.app, control[2], sizeof target, &target,
-                                               sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+                                                sizeof shadow, &shadow) == CUI_BRIDGE_OK);
     step(f);
     empty(f);
     cui_bridge_rect rect[3];

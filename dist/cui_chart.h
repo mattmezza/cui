@@ -5861,8 +5861,8 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                     text_width = size.width;
                     block_height = size.height;
                 } else {
-                    const cui_size block = chart_sankey_block(ui, lines, line_count, type,
-                                                                line_heights);
+                    const cui_size block =
+                        chart_sankey_block(ui, lines, line_count, type, line_heights);
                     text_width = block.width;
                     block_height = block.height;
                 }
@@ -5905,15 +5905,15 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                     float font = lines[line].font_size > 0 ? lines[line].font_size : 10;
                     float line_height = line_heights[line];
                     cui_id line_id = id ^ (UINT64_C(0xe5374a8b09ef0000) + i * 16 + line);
-                    cui_begin_absolute_box(ui, line_id,
-                                           (cui_box){.width = text_width,
-                                                     .height = line_height,
-                                                     .fixed_width = true,
-                                                     .fixed_height = true,
-                                                     .align_y = type.size > 0 ? CUI_ALIGN_CENTER
-                                                                              : CUI_ALIGN_START,
-                                                     .clip = type.size > 0},
-                                           (cui_rect){x, y, text_width, line_height});
+                    cui_begin_absolute_box(
+                        ui, line_id,
+                        (cui_box){.width = text_width,
+                                  .height = line_height,
+                                  .fixed_width = true,
+                                  .fixed_height = true,
+                                  .align_y = type.size > 0 ? CUI_ALIGN_CENTER : CUI_ALIGN_START,
+                                  .clip = type.size > 0},
+                        (cui_rect){x, y, text_width, line_height});
                     const cui_str label = lines[line].text;
                     const cui_color color = lines[line].color.a ? lines[line].color : o->foreground;
                     if (type.size == 0)
@@ -5923,11 +5923,12 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                                                memchr(label.data, '\r', label.length))))
                         cui_text_line(ui, label, type.size, color, 0, type.style);
                     else
-                        (void)cui_text_ellipsis(ui, line_id ^ UINT64_C(0x3091847a65dc0000), label,
-                                                (cui_text_ellipsis_options){.width = text_width,
-                                                                            .font_size = type.size,
-                                                                            .color = color,
-                                                                            .text_style = type.style});
+                        (void)cui_text_ellipsis(
+                            ui, line_id ^ UINT64_C(0x3091847a65dc0000), label,
+                            (cui_text_ellipsis_options){.width = text_width,
+                                                        .font_size = type.size,
+                                                        .color = color,
+                                                        .text_style = type.style});
                     cui_end_box(ui);
                     y += line_height;
                 }

@@ -68,7 +68,8 @@ static void test_format_switch(void) {
     assert(cui_text_view_set_format(state, (cui_text_view_format)99) == CUI_TEXT_VIEW_INVALID);
     assert(state->format == CUI_TEXT_VIEW_PLAIN);
     assert(!strcmp(cui_text_view_rendered_text(state).data, source));
-    assert(state->glyph_count == old_glyphs && state->highlight_count == 1 && state->reveal_pending);
+    assert(state->glyph_count == old_glyphs && state->highlight_count == 1 &&
+           state->reveal_pending);
     assert(state->anchor == 2 && state->cursor == 8 && state->selecting && state->dragged);
     assert(cui_text_view_set_format(state, CUI_TEXT_VIEW_PLAIN) == CUI_TEXT_VIEW_OK);
     assert(state->selecting && state->dragged && state->glyph_count == old_glyphs);
@@ -3606,13 +3607,14 @@ static void test_styled_grapheme_selection(void) {
     assert(copied == bytes && !strcmp(copy, emoji));
 
     assert(cui_text_view_select(&f.state, 0, 0));
-    const cui_event key = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT,
-                           .modifiers = CUI_MOD_SHIFT};
+    const cui_event key = {
+        .type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT, .modifiers = CUI_MOD_SHIFT};
     assert(cui_queue_event(ui, key));
     frame(ui, &f, options);
     assert(f.state.anchor == 0 && f.state.cursor == bytes);
-    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_LEFT,
-                                           .modifiers = CUI_MOD_SHIFT}));
+    assert(cui_queue_event(
+        ui,
+        (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_LEFT, .modifiers = CUI_MOD_SHIFT}));
     frame(ui, &f, options);
     assert(f.state.anchor == 0 && f.state.cursor == 0);
     cui_destroy(ui);
@@ -3663,8 +3665,8 @@ static void test_selection_preserves_text_runs(void) {
             painted = i;
         } else if (cmd->type == CUI_DRAW_RECT && cmd->color.r == highlight.background.r) {
             assert(marked == SIZE_MAX && cmd->bounds.x == x && cmd->bounds.y == y);
-            assert(cmd->bounds.w == f.glyphs[3].bounds.x + f.glyphs[3].bounds.w -
-                                        f.glyphs[1].bounds.x);
+            assert(cmd->bounds.w ==
+                   f.glyphs[3].bounds.x + f.glyphs[3].bounds.w - f.glyphs[1].bounds.x);
             marked = i;
         } else if (cmd->type == CUI_DRAW_RECT && cmd->color.r == o.style.selection.r) {
             assert(selected == SIZE_MAX && cmd->bounds.x == x && cmd->bounds.y == y);

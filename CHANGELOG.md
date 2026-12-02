@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.22
+
+- Retained responsive workspaces reflow their reading, editing, data and action
+  panes during resize. Growing documents wrap at the current width after
+  measuring supported siblings with their scoped typography.
+- Shared typography covers more C controls, reading panes and data views.
+  TextView can switch its existing source between Markdown, HTML and plain
+  text. DropdownButton applies the surrounding style to its action label.
+- The developer website adds a redesigned home, searchable documentation,
+  copyable C examples, and a live Northstar workspace. The interactive
+  WebAssembly gallery retains all 78 component families.
+
 - Retained C Table cells accept DatePicker, DateTimePicker and palette
   ColorPicker. Scrolling or resizing the cell retires a popup and keeps the
   committed value. Run the appointment example with `--table`.

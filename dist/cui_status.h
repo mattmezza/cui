@@ -872,9 +872,9 @@ bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, floa
                                         cui_text_style, bool wrap, float *width);
 
 /* Match the ordinary and letter-spaced paths in cui_text_ex. */
-static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text,
-                                                          float size, float line_height,
-                                                          cui_text_style style, float *width) {
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
+                                                         float line_height, cui_text_style style,
+                                                         float *width) {
     if (style.letter_spacing != 0)
         return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
     return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
@@ -963,6 +963,7 @@ static inline bool cui_text_paints_supported(const cui_draw_list *list, bool lin
     return true;
 }
 #endif
+
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_STATUS_INTERNAL_H
@@ -1098,7 +1099,6 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
         cui_text(ui, text, size, tint);
 }
 #endif
-
 
 #include <math.h>
 static cui_color cui_status_alpha(cui_color c, float opacity) {
@@ -1363,11 +1363,11 @@ void cui_end_tag(cui_context *ui, cui_id id, const cui_tag_style *s) {
     }
 }
 static cui_control_label_type cui_tag_label_type(cui_context *ui, cui_tag_style style,
-                                                cui_tag_options options,
-                                                cui_text_defaults_v2 defaults) {
-    return cui_control_label_typography(
-        ui, defaults, style.font_size, 0,
-        options.design_size == CUI_DESIGN_INHERIT && options.size == CUI_STATUS_MEDIUM);
+                                                 cui_tag_options options,
+                                                 cui_text_defaults_v2 defaults) {
+    return cui_control_label_typography(ui, defaults, style.font_size, 0,
+                                        options.design_size == CUI_DESIGN_INHERIT &&
+                                            options.size == CUI_STATUS_MEDIUM);
 }
 bool cui_tag_preferred_width(cui_context *ui, const cui_theme *theme, cui_str text,
                              cui_tag_options options, cui_text_defaults_v2 defaults, float *width) {
@@ -1940,12 +1940,12 @@ static void cui_status_notification_body(cui_context *ui, cui_id card, const cui
     float icon_gap = has_icon ? fminf(CUI_STATUS_NOTIFICATION_GAP, row_width / 6) : 0;
     float body_width = row_width - icon_size - icon_gap;
     cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    float action_width = n->action ? 80
-                         : n->action_label.length
-                             ? cui_measure_text_ex(ui, n->action_label, t->font_size * .8f,
-                                                   defaults.style).width +
-                                   2 * t->padding * .8f + 12
-                             : 0;
+    float action_width =
+        n->action ? 80
+        : n->action_label.length
+            ? cui_measure_text_ex(ui, n->action_label, t->font_size * .8f, defaults.style).width +
+                  2 * t->padding * .8f + 12
+            : 0;
     float copy_size = defaults.font_size > 0 ? defaults.font_size : t->font_size;
     float inline_width = body_width - action_width - CUI_STATUS_NOTIFICATION_GAP;
     bool action_below = retained_action || (action_width > 0 && inline_width < 6 * copy_size);

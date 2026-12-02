@@ -288,8 +288,8 @@ cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_e
 
 /* Interaction stays on the semantic owner. Pointer values can use a separate
  * track's previously painted bounds. */
-bool cui_base_scalar_slider(cui_context *, cui_id, cui_id track, cui_str, float *,
-                            float minimum, float maximum, float step, bool disabled);
+bool cui_base_scalar_slider(cui_context *, cui_id, cui_id track, cui_str, float *, float minimum,
+                            float maximum, float step, bool disabled);
 #endif
 
 #include <math.h>
@@ -533,7 +533,7 @@ static float cui_base_quantize(float x, float a, float b, float step) {
     return cui_base_clamp(x, a, b);
 }
 bool cui_base_scalar_slider(cui_context *ui, cui_id id, cui_id track, cui_str name, float *value,
-                             float min, float max, float step, bool disabled) {
+                            float min, float max, float step, bool disabled) {
     if (!value || !isfinite(min) || !isfinite(max) || max < min)
         return false;
     float old = *value;

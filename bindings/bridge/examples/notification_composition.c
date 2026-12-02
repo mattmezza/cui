@@ -92,7 +92,8 @@ static cui_bridge_status update_workspace(void *user) {
             check(cui_bridge_set_text(view->app, view->heading, "Draft archived"));
             check(cui_bridge_set_open(view->app, view->card, 0));
         }
-        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && same_node(event.node, view->copies)) {
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
+            same_node(event.node, view->copies)) {
             char summary[64];
             snprintf(summary, sizeof summary, "Export copies: %g", event.payload.scalar_value);
             check(cui_bridge_set_text(view->app, view->heading, summary));
@@ -160,12 +161,12 @@ int main(int argc, char **argv) {
     cui_bridge_node heading = child(app, root, CUI_BRIDGE_LABEL, "heading", "Reports workspace");
     cui_bridge_node card = child(app, root, CUI_BRIDGE_NOTIFICATION, "report", "Report ready");
     check(cui_bridge_set_detail_text(app, card, "Review this draft or archive it for later."));
-    const cui_bridge_text_defaults_v2 card_type = {
-        .struct_size = sizeof card_type,
-        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
-        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
-        .font_size = 18,
-        .line_height = 22};
+    const cui_bridge_text_defaults_v2 card_type = {.struct_size = sizeof card_type,
+                                                   .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                   .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                             CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                                   .font_size = 18,
+                                                   .line_height = 22};
     check(cui_bridge_set_text_defaults_v2(app, card, &card_type));
     cui_bridge_notification_card_style_v1 surface = {
         .struct_size = sizeof surface,
@@ -231,28 +232,30 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_visual_size(app, checklist, -1, 84));
     cui_bridge_node comment = child(app, notes, CUI_BRIDGE_TEXTAREA, "review-comment", NULL);
     check(cui_bridge_set_detail_text(app, comment, "Write a review comment"));
-    const cui_bridge_textarea_layout_v1 comment_layout = {
-        .struct_size = sizeof comment_layout,
-        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
-        .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
-        .min_rows = 1,
-        .max_rows = 3};
+    const cui_bridge_textarea_layout_v1 comment_layout = {.struct_size = sizeof comment_layout,
+                                                          .schema_version =
+                                                              CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                          .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                          .min_rows = 1,
+                                                          .max_rows = 3};
     check(cui_bridge_textarea_configure_layout_v1(app, comment, &comment_layout));
     cui_bridge_node details = child(app, body, CUI_BRIDGE_COLLAPSIBLE, "details", "Review details");
     cui_bridge_node checks = child(app, details, CUI_BRIDGE_GROUP_BOX, "checks", "Checks");
     cui_bridge_node summary = child(app, checks, CUI_BRIDGE_ALERT, "summary", "Checks passed");
     check(cui_bridge_set_detail_text(app, summary, "Ready to publish."));
     check(cui_bridge_set_severity_v1(app, summary, CUI_BRIDGE_SEVERITY_SUCCESS_V1));
-    check(cui_bridge_shadow_target_query_v1(app, checks, sizeof target, &target,
-                                            sizeof info, &info));
+    check(
+        cui_bridge_shadow_target_query_v1(app, checks, sizeof target, &target, sizeof info, &info));
     if (info.flags & CUI_BRIDGE_SHADOW_SUPPORTED) {
         cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
                                             .schema_version = 1,
                                             .count = 1,
-                                            .top_left = 6, .top_right = 6,
-                                            .bottom_left = 6, .bottom_right = 6};
-        check(cui_bridge_box_shadow_from_css_v1(0, 3, 8, -1, 0x18306030, 0,
-                                                sizeof shadow.layers[0], &shadow.layers[0]));
+                                            .top_left = 6,
+                                            .top_right = 6,
+                                            .bottom_left = 6,
+                                            .bottom_right = 6};
+        check(cui_bridge_box_shadow_from_css_v1(0, 3, 8, -1, 0x18306030, 0, sizeof shadow.layers[0],
+                                                &shadow.layers[0]));
         check(cui_bridge_set_target_box_shadows_v1(app, checks, sizeof target, &target,
                                                    sizeof shadow, &shadow));
     }
@@ -344,8 +347,8 @@ int main(int argc, char **argv) {
     check(cui_bridge_step(app, .016f));
     cui_bridge_notification_v1 edited_comment;
     check(cui_bridge_poll_value_notification_v1(app, sizeof edited_comment,
-                                                CUI_BRIDGE_VALUE_TEXT_V1, &edited_comment,
-                                                selected, sizeof selected, &required));
+                                                CUI_BRIDGE_VALUE_TEXT_V1, &edited_comment, selected,
+                                                sizeof selected, &required));
     if (!same_node(edited_comment.node, comment) ||
         edited_comment.payload_kind != CUI_BRIDGE_PAYLOAD_TEXT ||
         strcmp(selected, "Double-check the export format.")) {

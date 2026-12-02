@@ -334,28 +334,6 @@ bool cui_text_view_with_link_events(cui_context *, cui_id, const cui_theme *, cu
 #include "cui_components.h"
 /* src/base/cui_text_view.c */
 /* SPDX-License-Identifier: MIT */
-/* SPDX-License-Identifier: MIT */
-#ifndef CUI_TEXT_VIEW_LAYOUT_INTERNAL_H
-#define CUI_TEXT_VIEW_LAYOUT_INTERNAL_H
-
-/* The styled presenter can route input against existing geometry after preflight
- * and before replacing the caller's glyph workspace. */
-cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *,
-                                                  cui_text_view_layout_options,
-                                                  cui_text_view_measure_fn);
-/* Refine glyph positions and return the compacted count before aligning table cells. */
-typedef size_t (*cui_text_view_project_glyphs_fn)(void *, cui_str, cui_text_view_glyph *, size_t);
-cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *,
-                                                   cui_text_view_layout_options,
-                                                   cui_text_view_measure_fn, void *,
-                                                   cui_text_view_project_glyphs_fn);
-size_t cui_text_view_step_grapheme(cui_str, size_t offset, bool backwards);
-size_t cui_text_view_nearest_glyph(const cui_text_view_state *, float x, float y);
-void cui_text_view_project_document_drag(cui_text_view_state *, cui_text_view_table_mode,
-                                         bool scrollable, float anchor_x, float anchor_y,
-                                         float cursor_x, float cursor_y);
-#endif
-
 /* SPDX-License-Identifier: MIT AND Unicode-3.0 */
 #ifndef CUI_UNICODE_GRAPHEME_INTERNAL_H
 #define CUI_UNICODE_GRAPHEME_INTERNAL_H
@@ -2139,6 +2117,28 @@ static size_t cui_core_grapheme_next_valid(cui_str text, size_t offset) {
 }
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_VIEW_LAYOUT_INTERNAL_H
+#define CUI_TEXT_VIEW_LAYOUT_INTERNAL_H
+
+/* The styled presenter can route input against existing geometry after preflight
+ * and before replacing the caller's glyph workspace. */
+cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *,
+                                                  cui_text_view_layout_options,
+                                                  cui_text_view_measure_fn);
+/* Refine glyph positions and return the compacted count before aligning table cells. */
+typedef size_t (*cui_text_view_project_glyphs_fn)(void *, cui_str, cui_text_view_glyph *, size_t);
+cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *,
+                                                   cui_text_view_layout_options,
+                                                   cui_text_view_measure_fn, void *,
+                                                   cui_text_view_project_glyphs_fn);
+size_t cui_text_view_step_grapheme(cui_str, size_t offset, bool backwards);
+size_t cui_text_view_nearest_glyph(const cui_text_view_state *, float x, float y);
+void cui_text_view_project_document_drag(cui_text_view_state *, cui_text_view_table_mode,
+                                         bool scrollable, float anchor_x, float anchor_y,
+                                         float cursor_x, float cursor_y);
+#endif
+
 #include <math.h>
 #include <string.h>
 static bool cui_text_view_boundary(cui_str t, size_t p) {
@@ -3696,7 +3696,7 @@ static void cui_text_view_finish_fade(cui_text_view_state *s) {
             s->workspace.mapping[at].born = s->time;
 }
 static cui_text_view_error cui_text_view_set_document(cui_text_view_state *s, cui_str input,
-                                                       cui_text_view_format format) {
+                                                      cui_text_view_format format) {
     if (!s->workspace.source || !cui_text_view_valid(input))
         return CUI_TEXT_VIEW_INVALID;
     if (input.length >= s->workspace.source_capacity)
@@ -3795,7 +3795,8 @@ cui_text_view_error cui_text_view_set_text(cui_text_view_state *s, cui_str input
     return s ? cui_text_view_set_document(s, input, s->format) : CUI_TEXT_VIEW_INVALID;
 }
 cui_text_view_error cui_text_view_set_format(cui_text_view_state *s, cui_text_view_format format) {
-    if (!s || !s->workspace.source || format < CUI_TEXT_VIEW_MARKDOWN || format > CUI_TEXT_VIEW_PLAIN)
+    if (!s || !s->workspace.source || format < CUI_TEXT_VIEW_MARKDOWN ||
+        format > CUI_TEXT_VIEW_PLAIN)
         return CUI_TEXT_VIEW_INVALID;
     if (s->format == format)
         return CUI_TEXT_VIEW_OK;
@@ -4172,18 +4173,16 @@ static bool cui_text_view_word_space(char ch) {
     return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
 }
 
-static float cui_text_view_span_font(const cui_text_view_block *block, float font,
-                                      unsigned flags) {
+static float cui_text_view_span_font(const cui_text_view_block *block, float font, unsigned flags) {
     return flags & CUI_TEXT_VIEW_CODE && block->kind != CUI_TEXT_VIEW_CODE_BLOCK ? font * .875f
-                                                                                : font;
+                                                                                 : font;
 }
 
 /* The next wrap opportunity may be several paint spans away. Measure each
  * piece with its own face, including any context already on this line. */
 static bool cui_text_view_word_fits(const cui_text_view_state *s, size_t span, size_t start,
-                                     size_t segment, float prefix_width, float remaining,
-                                     float font, cui_text_view_measure_fn measure, void *user,
-                                     bool *fits) {
+                                    size_t segment, float prefix_width, float remaining, float font,
+                                    cui_text_view_measure_fn measure, void *user, bool *fits) {
     const size_t block_index = s->workspace.spans[span].block;
     const cui_text_view_block *block = &s->workspace.blocks[block_index];
     const char *rendered = s->workspace.rendered;
@@ -4254,8 +4253,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
     b->image_line = (cui_rect){0};
     float available = fmaxf(1, width - left - (b->kind == CUI_TEXT_VIEW_TABLE_CELL ? 8 : padding));
     float cursor_x = 0, cursor_y = 0;
-    const bool wrap = b->kind != CUI_TEXT_VIEW_TABLE_CELL ||
-                      o.table_mode != CUI_TEXT_VIEW_TABLE_NOWRAP;
+    const bool wrap =
+        b->kind != CUI_TEXT_VIEW_TABLE_CELL || o.table_mode != CUI_TEXT_VIEW_TABLE_NOWRAP;
     size_t first_glyph = s->glyph_count, line_first = first_glyph;
     if (b->kind == CUI_TEXT_VIEW_RULE) {
         b->bounds = (cui_rect){x, y, width, 1};
@@ -4334,8 +4333,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
             cursor_x += w;
             continue;
         }
-        const cui_str span_text = {
-            s->workspace.rendered + r->text.begin, r->text.end - r->text.begin};
+        const cui_str span_text = {s->workspace.rendered + r->text.begin,
+                                   r->text.end - r->text.begin};
         size_t segment = r->text.begin;
         float measured = 0;
         for (size_t i = r->text.begin; i < r->text.end;) {
@@ -4356,12 +4355,11 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 measured = 0;
                 continue;
             }
-            if (wrap && cursor_x > 0 && i &&
-                !cui_text_view_word_space(s->workspace.rendered[i]) &&
+            if (wrap && cursor_x > 0 && i && !cui_text_view_word_space(s->workspace.rendered[i]) &&
                 cui_text_view_word_space(s->workspace.rendered[i - 1])) {
                 bool fits;
-                if (!cui_text_view_word_fits(s, span, i, segment, measured,
-                                             available - cursor_x, font, measure, user, &fits))
+                if (!cui_text_view_word_fits(s, span, i, segment, measured, available - cursor_x,
+                                             font, measure, user, &fits))
                     return false;
                 if (!fits) {
                     cursor_x = 0;
@@ -4391,7 +4389,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 line_first = s->glyph_count;
                 segment = i;
                 measured = 0;
-                m = measure(user, (cui_str){s->workspace.rendered + i, cluster_end - i}, size, flags);
+                m = measure(user, (cui_str){s->workspace.rendered + i, cluster_end - i}, size,
+                            flags);
                 advance = m.width;
                 if (!isfinite(advance) || advance < 0 || advance > 10000000)
                     return false;
@@ -4574,9 +4573,8 @@ cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *s,
 cui_text_view_error cui_text_view_layout(cui_text_view_state *s, cui_text_view_layout_options o,
                                          cui_text_view_measure_fn measure, void *user) {
     const cui_text_view_error error = cui_text_view_validate_layout(s, o, measure);
-    return error == CUI_TEXT_VIEW_OK
-               ? cui_text_view_layout_validated(s, o, measure, user, NULL)
-               : error;
+    return error == CUI_TEXT_VIEW_OK ? cui_text_view_layout_validated(s, o, measure, user, NULL)
+                                     : error;
 }
 cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *s,
                                                    cui_text_view_layout_options o,
@@ -5688,7 +5686,7 @@ static cui_str cui_text_view_slice(cui_str s, cui_text_view_range r) {
 /* When two boundary grids differ, end a hit cell only at a boundary of
  * both. This keeps both a ligature and an extended grapheme intact. */
 static size_t cui_text_view_combine_cells(cui_text_view_glyph *glyphs,
-                                           const cui_text_selection_rect *rects, size_t count) {
+                                          const cui_text_selection_rect *rects, size_t count) {
     const size_t start = glyphs[0].text.begin;
     const float origin = glyphs[0].bounds.x;
     size_t written = 0, glyph = 0, rect = 0;
@@ -5712,7 +5710,7 @@ static size_t cui_text_view_combine_cells(cui_text_view_glyph *glyphs,
 }
 
 static bool cui_text_view_forward_cluster(cui_text_geometry geometry,
-                                           const cui_text_selection_rect *rect) {
+                                          const cui_text_selection_rect *rect) {
     if (rect->bounds.w == 0)
         return true;
     cui_text_caret carets[2];
@@ -5722,8 +5720,8 @@ static bool cui_text_view_forward_cluster(cui_text_geometry geometry,
         count > 2)
         return false;
     for (size_t i = 0; i < count; ++i)
-        if (carets[i].run_index == rect->run_index &&
-            carets[i].affinity == CUI_TEXT_DOWNSTREAM && carets[i].byte_offset == rect->byte_start)
+        if (carets[i].run_index == rect->run_index && carets[i].affinity == CUI_TEXT_DOWNSTREAM &&
+            carets[i].byte_offset == rect->byte_start)
             return fabsf(carets[i].x - rect->bounds.x) <= .05f;
     return false;
 }
@@ -5739,7 +5737,7 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
     cui_text_geometry geometry = {0};
     const cui_text_style face = cui_text_view_text_style(measure->face, glyphs[0].flags);
     if (cui_get_text_geometry_line(measure->ui, (cui_text_line_source){run, 0, run.length},
-                                    glyphs[0].font_size, face, &geometry) != CUI_TEXT_LAYOUT_OK)
+                                   glyphs[0].font_size, face, &geometry) != CUI_TEXT_LAYOUT_OK)
         return count;
 
     cui_text_selection_rect local[32], *rects = local;
@@ -6178,10 +6176,10 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                        (e->key == CUI_KEY_LEFT || e->key == CUI_KEY_RIGHT ||
                         e->key == CUI_KEY_HOME || e->key == CUI_KEY_END)) {
                 size_t at =
-                    e->key == CUI_KEY_HOME  ? 0
-                    : e->key == CUI_KEY_END ? text.length
-                                            : cui_text_view_step_grapheme(text, s->cursor,
-                                                                          e->key == CUI_KEY_LEFT);
+                    e->key == CUI_KEY_HOME ? 0
+                    : e->key == CUI_KEY_END
+                        ? text.length
+                        : cui_text_view_step_grapheme(text, s->cursor, e->key == CUI_KEY_LEFT);
                 (void)cui_text_view_select(s, e->modifiers & CUI_MOD_SHIFT ? s->anchor : at, at);
                 handled = true;
             } else if (e->key == CUI_KEY_ESCAPE && cui_event_target(ui, i) == id &&
@@ -6549,16 +6547,15 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x719ccbbb), r, style.code_background);
         for (size_t h = 0; h < s->highlight_count; ++h) {
             const cui_text_view_highlight highlight = s->workspace.highlights[h];
-            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h,
-                                           r, first, last, highlight.range, highlight.background);
+            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h, r,
+                                           first, last, highlight.range, highlight.background);
         }
         if (first->flags & CUI_TEXT_VIEW_MARK)
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x714c1d09), r, style.mark);
         if (o.selectable && !(s->selection_projected && (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE)))
-            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x521e8438), r, first, last,
-                                           s->selection_projected ? block->projected_selection
-                                                                  : selection,
-                                           style.selection);
+            cui_text_view_range_background(
+                ui, leaf ^ UINT64_C(0x521e8438), r, first, last,
+                s->selection_projected ? block->projected_selection : selection, style.selection);
         cui_begin_absolute_box(ui, leaf, (cui_box){.custom_opacity = true, .opacity = opacity}, r);
         if (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE) {
             if (span->image_ready && span->image_bounds.w > 0 && span->image_bounds.h > 0) {

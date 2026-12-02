@@ -1041,8 +1041,8 @@ static void test_action_capacity(bool grouped) {
     const cui_bridge_dialog_config_v1 config = {0};
     assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
     cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer");
-    cui_bridge_node parent = grouped ? make_node(app, footer, CUI_BRIDGE_BUTTON_GROUP, "Actions")
-                                     : footer;
+    cui_bridge_node parent =
+        grouped ? make_node(app, footer, CUI_BRIDGE_BUTTON_GROUP, "Actions") : footer;
     cui_bridge_node action = make_node(app, parent, CUI_BRIDGE_BUTTON, "Commit");
     assert(cui_bridge_dialog_set_action_v1(app, action, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1) ==
            CUI_BRIDGE_OK);
@@ -1122,16 +1122,15 @@ static void test_grouped_dialog_actions(bool guarded) {
     cui_bridge_node help = make_node(app, group, CUI_BRIDGE_BUTTON, "Help");
     const uint32_t confirm = CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1;
     const uint32_t discard = CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1;
-    assert(cui_bridge_button_group_set_selection_v1(
-               app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1, &cancel, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1,
+                                                    &cancel, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_dialog_set_action_v1(app, save, confirm) == CUI_BRIDGE_INVALID_STATE);
-    assert(cui_bridge_button_group_set_selection_v1(
-               app, group, CUI_BRIDGE_BUTTON_GROUP_ACTION_V1, NULL, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_ACTION_V1,
+                                                    NULL, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_dialog_set_action_v1(app, save, confirm) == CUI_BRIDGE_OK);
     assert(cui_bridge_dialog_set_action_v1(app, cancel, discard) == CUI_BRIDGE_OK);
-    assert(cui_bridge_button_group_set_selection_v1(
-               app, group, CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1, &cancel, 1) ==
-           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1,
+                                                    &cancel, 1) == CUI_BRIDGE_INVALID_STATE);
 
     step(app);
     click(app, opener);
@@ -1155,12 +1154,14 @@ static void test_grouped_dialog_actions(bool guarded) {
     cui_bridge_notification_v1 saved = action_notice(app, save, dialog, confirm, assistive);
     if (guarded) {
         const cui_bridge_notification_v1 request = dismiss_notice(
-            app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED, CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1,
-            assistive, saved.payload.dialog_action.event_index);
+            app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED, CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1, assistive,
+            saved.payload.dialog_action.event_index);
         assert(saved.frame_sequence == request.frame_sequence);
-        cui_bridge_notification_v1 cancelled = action_notice(app, cancel, dialog, discard, assistive);
+        cui_bridge_notification_v1 cancelled =
+            action_notice(app, cancel, dialog, discard, assistive);
         assert(cancelled.frame_sequence == saved.frame_sequence &&
-               cancelled.payload.dialog_action.event_index > saved.payload.dialog_action.event_index);
+               cancelled.payload.dialog_action.event_index >
+                   saved.payload.dialog_action.event_index);
         dismiss_notice(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1,
                        assistive, cancelled.payload.dialog_action.event_index);
         expect_empty(app);
@@ -1176,8 +1177,8 @@ static void test_grouped_dialog_actions(bool guarded) {
            CUI_BRIDGE_OK);
     assert(cui_bridge_dialog_set_action_v1(app, cancel, CUI_BRIDGE_DIALOG_ACTION_NONE_V1) ==
            CUI_BRIDGE_OK);
-    assert(cui_bridge_button_group_set_selection_v1(
-               app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1, &cancel, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1,
+                                                    &cancel, 1) == CUI_BRIDGE_OK);
     set_open(app, dialog, true);
     click(app, save);
     next_event(app, save, CUI_BRIDGE_EVENT_CLICK);
@@ -1200,10 +1201,10 @@ static void test_wrapped_footer_actions(void) {
     assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
     cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "Footer");
     const cui_bridge_dialog_style_v1 style = {
-        .slots = {[CUI_BRIDGE_DIALOG_FOOTER_V1 - 1] = {
-                      .fields = CUI_BRIDGE_DIALOG_SLOT_PADDING_V1 | CUI_BRIDGE_DIALOG_SLOT_GAP_V1,
-                      .padding = 12,
-                      .gap = 9}}};
+        .slots = {[CUI_BRIDGE_DIALOG_FOOTER_V1 - 1] = {.fields = CUI_BRIDGE_DIALOG_SLOT_PADDING_V1 |
+                                                                 CUI_BRIDGE_DIALOG_SLOT_GAP_V1,
+                                                       .padding = 12,
+                                                       .gap = 9}}};
     assert(cui_bridge_dialog_set_style_v1(app, dialog, sizeof style, &style) == CUI_BRIDGE_OK);
     const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
                                               .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
@@ -1242,8 +1243,8 @@ static void test_wrapped_footer_actions(void) {
     const cui_bridge_rect actions = bounds(app, group);
     const cui_bridge_rect panel = bounds(app, dialog);
     assert(bounds(app, save).y > bounds(app, cancel).y);
-    assert(actions.x >= note.x + note.width + 9 && actions.x + actions.width <=
-               panel.x + panel.width - 12);
+    assert(actions.x >= note.x + note.width + 9 &&
+           actions.x + actions.width <= panel.x + panel.width - 12);
     assert(cui_focused(app->ui) == save_id);
     cui_design_metrics base;
     assert(cui_design_measure(CUI_DESIGN_BASE, app->theme.font_size / 16, &base));
@@ -1751,8 +1752,7 @@ static void test_surface_closes_calendar_or_color(cui_bridge_kind control, bool 
     if (animated) {
         surface = make_node(app, root, CUI_BRIDGE_SHEET, "Preferences");
         const cui_bridge_sheet_config_v1 config = {
-            .thickness = host == SETTINGS_DESCRIPTION_POPUP ? 610 : 325,
-            .animation_seconds = .16f};
+            .thickness = host == SETTINGS_DESCRIPTION_POPUP ? 610 : 325, .animation_seconds = .16f};
         assert(cui_bridge_sheet_configure_v1(app, surface, sizeof config, &config) ==
                CUI_BRIDGE_OK);
         parent = surface;
@@ -2141,8 +2141,7 @@ static void test_disable_sheet_actions(bool in_header) {
     const cui_bridge_node pdf = make_node(app, choice, CUI_BRIDGE_ITEM, "PDF");
     const cui_bridge_node csv = make_node(app, choice, CUI_BRIDGE_ITEM, "CSV");
     const cui_bridge_node submit = make_node(app, actions, CUI_BRIDGE_BUTTON, "Export");
-    const cui_bridge_node confirmation =
-        make_node(app, inner, CUI_BRIDGE_DIALOG, "Confirm export");
+    const cui_bridge_node confirmation = make_node(app, inner, CUI_BRIDGE_DIALOG, "Confirm export");
     const cui_bridge_node confirm = make_node(app, confirmation, CUI_BRIDGE_BUTTON, "Confirm");
     const cui_bridge_node review = make_node(app, other, CUI_BRIDGE_BUTTON, "Review");
     const cui_bridge_node body = make_node(app, sheet, CUI_BRIDGE_BUTTON, "Details");

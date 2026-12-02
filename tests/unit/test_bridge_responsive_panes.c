@@ -55,11 +55,11 @@ static void workspace(bool root_is_group) {
     assert(cui_bridge_set_text(app, label, "Draft") == CUI_BRIDGE_OK);
 
     const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
-                                                 .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
-                                                 .width = -1,
-                                                 .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
-                                                 .min_rows = 1,
-                                                 .max_rows = 12};
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 12};
     assert(cui_bridge_textarea_configure_layout_v1(app, notes, &layout) == CUI_BRIDGE_OK);
     char draft[101];
     memset(draft, 'W', sizeof draft - 1);
@@ -81,8 +81,7 @@ static void workspace(bool root_is_group) {
     const cui_bridge_responsive_pane_v1 duplicate[] = {panes[0], panes[0]};
     assert(cui_bridge_set_responsive_panes_v1(app, group, duplicate, 2) ==
            CUI_BRIDGE_INVALID_ARGUMENT);
-    assert(cui_bridge_set_responsive_panes_v1(app, group, inner, 2) ==
-           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_responsive_panes_v1(app, group, inner, 2) == CUI_BRIDGE_INVALID_STATE);
     cui_bridge_responsive_pane_v1 invalid = {.pane = nav, .minimum = NAN};
     assert(cui_bridge_set_responsive_panes_v1(app, group, &invalid, 1) ==
            CUI_BRIDGE_INVALID_ARGUMENT);
@@ -114,7 +113,8 @@ static void workspace(bool root_is_group) {
     cui_bridge_event_ex event;
     char current[104];
     uint32_t needed;
-    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) ==
+           CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == notes.slot);
     assert(strlen(current) == sizeof draft && strchr(current, '!'));
     assert(cui_bridge_get_text(app, notes, current, sizeof current, &needed) == CUI_BRIDGE_OK);
@@ -141,8 +141,7 @@ static void workspace(bool root_is_group) {
     /* The new pane uses its default grow weight. It cannot inherit the old
        generation's fixed width. */
     assert(bounds(app, replacement).width == 170 && bounds(app, content).width == 430);
-    assert(cui_bridge_set_responsive_panes_v1(app, group, panes + 1, 1) ==
-           CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_responsive_panes_v1(app, group, panes + 1, 1) == CUI_BRIDGE_STALE_HANDLE);
     assert(cui_bridge_set_responsive_panes_v1(app, group, NULL, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, group, CUI_BRIDGE_LABEL, "Legacy", &label) == CUI_BRIDGE_OK);
     step_width(app, 644);
@@ -239,7 +238,8 @@ static void reading_text_view_changes_format(void) {
            CUI_BRIDGE_OK);
     assert(!strcmp(copied, "&"));
     assert(cui_bridge_set_text_view_format(app, view, CUI_TEXT_VIEW_MARKDOWN) == CUI_BRIDGE_OK);
-    assert(state->anchor == state->cursor && (state->workspace.spans[0].flags & CUI_TEXT_VIEW_BOLD));
+    assert(state->anchor == state->cursor &&
+           (state->workspace.spans[0].flags & CUI_TEXT_VIEW_BOLD));
     assert(cui_bridge_get_text(app, view, copied, sizeof copied, &needed) == CUI_BRIDGE_OK);
     assert(!strcmp(copied, source));
     step_width(app, 400);
@@ -572,7 +572,8 @@ static void reading_reflows_beside_intrinsic_labels(bool nested, fitted_label_st
             .stop_count = 2,
             .stops = {{0, 0x2457c5ff}, {1, 0x9a2d9bff}},
         };
-        assert(cui_bridge_label_set_text_gradient_v1(app, status_label, &gradient) == CUI_BRIDGE_OK);
+        assert(cui_bridge_label_set_text_gradient_v1(app, status_label, &gradient) ==
+               CUI_BRIDGE_OK);
     }
     assert(cui_bridge_set_visual_size(app, document, -1, 170) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, status_label, "Ready") == CUI_BRIDGE_OK);
@@ -742,7 +743,8 @@ static void reading_reflows_beside_status_labels(bool nested) {
         step_width(app, window_width);
         const cui_bridge_rect doc = bounds(app, document);
         const cui_bridge_rect badge_rect = bounds(app, badge), tag_rect = bounds(app, tag);
-        const float occupied = nested ? bounds(app, sidebar).width : badge_rect.width + tag_rect.width;
+        const float occupied =
+            nested ? bounds(app, sidebar).width : badge_rect.width + tag_rect.width;
         assert(fabsf(doc.width + gaps + occupied - (window_width - 32)) < .02f);
         assert(fabsf(state->viewport.w - doc.width) < .02f);
         assert(fabsf(badge_rect.x - (doc.x + doc.width + 12)) < .02f);
@@ -849,7 +851,8 @@ static void reading_reflows_beside_form_controls(bool nested) {
     cui_bridge_event_ex event;
     uint32_t needed;
     char payload[16];
-    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == toggle.slot &&
            event.checked);
     empty(app);
@@ -904,20 +907,22 @@ static void reading_reflows_beside_popup_controls(bool nested) {
         assert(fabsf(doc.width + (nested ? 10 : 40) + occupied - (width - 32)) < .02f);
         assert(fabsf(state->viewport.w - doc.width) < .02f);
         const cui_scroll_options scroll = cui_scroll_resolve(
-            &app->theme, (cui_scroll_options){.width = doc.width, .height = doc.height,
-                                              .vertical = true});
+            &app->theme,
+            (cui_scroll_options){.width = doc.width, .height = doc.height, .vertical = true});
         const float content_width = cui_scroll_layout(scroll).viewport.width;
         if (fabsf(state->width - content_width) >= .02f)
-            fprintf(stderr, "Document width %.2f, text width %.2f, expected %.2f (nested %d, pass %u)\n",
+            fprintf(stderr,
+                    "Document width %.2f, text width %.2f, expected %.2f (nested %d, pass %u)\n",
                     doc.width, state->width, content_width, nested, pass);
         assert(fabsf(state->width - content_width) < .02f);
         assert(fabsf(choice.x - (doc.x + doc.width + 10)) < .02f);
         assert(field.width == (pass ? 150 : 280));
         const cui_dropdown_button_metrics metrics =
             cui_dropdown_button_size_metrics(CUI_DROPDOWN_BUTTON_MEDIUM, app->theme.font_size / 16);
-        const float split_label_width = cui_measure_text_ex(
-            app->ui, cui_string("Export"), pass ? style.font_size : metrics.font_size,
-            (cui_text_style){0}).width;
+        const float split_label_width =
+            cui_measure_text_ex(app->ui, cui_string("Export"),
+                                pass ? style.font_size : metrics.font_size, (cui_text_style){0})
+                .width;
         assert(fabsf(bounds(app, split).width -
                      (split_label_width + 2 * metrics.padding_x + metrics.height)) < .02f);
         empty(app);
@@ -941,7 +946,8 @@ static void reading_reflows_beside_popup_controls(bool nested) {
 
     const float previous_width = state->width;
     const cui_bridge_rect trigger = bounds(app, select);
-    const float trigger_x = trigger.x + trigger.width / 2, trigger_y = trigger.y + trigger.height / 2;
+    const float trigger_x = trigger.x + trigger.width / 2,
+                trigger_y = trigger.y + trigger.height / 2;
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, trigger_x, trigger_y) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, trigger_x, trigger_y) ==
@@ -953,7 +959,8 @@ static void reading_reflows_beside_popup_controls(bool nested) {
     const float option_x = option.x + option.width / 2, option_y = option.y + option.height / 2;
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, option_x, option_y) ==
            CUI_BRIDGE_OK);
-    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, option_x, option_y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, option_x, option_y) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     cui_bridge_event_ex notice;
     assert(cui_bridge_poll_event_ex(app, &notice, copied, sizeof copied, &needed) == CUI_BRIDGE_OK);
@@ -1040,12 +1047,12 @@ static void input_group_fits_workspace(bool in_row) {
     char copied[32];
     uint32_t needed;
     assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, copied,
-                                                sizeof copied, &needed) == CUI_BRIDGE_OK);
+                                                 sizeof copied, &needed) == CUI_BRIDGE_OK);
     assert(event.kind == CUI_BRIDGE_NOTIFY_SUBMIT && event.node.slot == group.slot &&
            event.payload.input_submit.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 &&
            !strcmp(copied, "Draft A"));
     assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, copied,
-                                                sizeof copied, &needed) == CUI_BRIDGE_OK);
+                                                 sizeof copied, &needed) == CUI_BRIDGE_OK);
     assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.node.slot == group.slot &&
            !strcmp(copied, "Draft A"));
     empty(app);
@@ -1114,7 +1121,8 @@ static void reading_reflows_beside_growing_label(void) {
                                "before publishing the release.") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, document,
                                "**Release notes.** Check the updated publishing and account "
-                               "navigation in the next version of the workspace.") == CUI_BRIDGE_OK);
+                               "navigation in the next version of the workspace.") ==
+           CUI_BRIDGE_OK);
 
     step_width(app, options.width);
     const float wide_share = (options.width - 32 - 12) / 2;
@@ -1737,20 +1745,19 @@ static void editing_fields_share_a_responsive_row(void) {
                                                    .padding_left = 7,
                                                    .padding_right = 9};
     const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
-                                               .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
-                                               .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
-                                                         CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
-                                               .font_size = 18,
-                                               .line_height = 24};
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                              .font_size = 18,
+                                              .line_height = 24};
     cui_bridge_textarea_layout_v1 multiline = {.struct_size = sizeof multiline,
-                                                .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
-                                                .width = -1,
-                                                .min_rows = 1,
-                                                .max_rows = 16,
-                                                .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
-    cui_bridge_input_layout_v1 single = {.struct_size = sizeof single,
-                                        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
-                                        .width = 176};
+                                               .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                               .width = -1,
+                                               .min_rows = 1,
+                                               .max_rows = 16,
+                                               .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    cui_bridge_input_layout_v1 single = {
+        .struct_size = sizeof single, .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1, .width = 176};
     const char *draft = "Publish the revised overview after reviewing the copy, the account "
                         "settings, and all workspace links in the release checklist.";
     assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
@@ -1778,7 +1785,8 @@ static void editing_fields_share_a_responsive_row(void) {
     const float wide_text_height = view->height;
     assert(bounds(app, guide).x == wide.x + wide.width + 10);
 
-    assert(cui_edit_select(bridge_node(app, area)->edit, strlen(draft), strlen(draft)) == CUI_EDIT_OK);
+    assert(cui_edit_select(bridge_node(app, area)->edit, strlen(draft), strlen(draft)) ==
+           CUI_EDIT_OK);
     cui_focus(app->ui, area_id);
     assert(cui_bridge_queue_text(app, "!") == CUI_BRIDGE_OK);
     single.width = 224;
@@ -1794,7 +1802,8 @@ static void editing_fields_share_a_responsive_row(void) {
     cui_bridge_event_ex event;
     char current[192];
     uint32_t needed;
-    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) ==
+           CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == area.slot);
     assert(strlen(current) == strlen(draft) + 1 && current[strlen(draft)] == '!');
     empty(app);
@@ -1823,12 +1832,14 @@ static void editing_fields_share_a_responsive_row(void) {
     assert(bounds(app, area).width == 176 && bounds(app, input).width == 250);
     assert(bounds(app, guide).width == 250 && view->width > 234);
     cui_focus(app->ui, input_id);
-    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_queue_text(app, " updated") == CUI_BRIDGE_OK);
     step_width(app, 524);
     assert(bounds(app, input).width == 140 && bounds(app, guide).width == 140);
     assert(cui_focused(app->ui) == input_id && view->width > 124 && view->width <= 140);
-    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event_ex(app, &event, current, sizeof current, &needed) ==
+           CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == input.slot &&
            !strcmp(current, "Title updated"));
     empty(app);
@@ -1870,8 +1881,8 @@ static void number_fits_shared_row(void) {
     step_width(app, 408);
     const cui_rect wide = cui_bounds(app->ui, frame);
     assert(wide.w == 248);
-    assert(wide.x == cui_bounds(app->ui, cui_numeric_part_id(bridge_node(app, fixed)->id, 0)).x +
-                         128);
+    assert(wide.x ==
+           cui_bounds(app->ui, cui_numeric_part_id(bridge_node(app, fixed)->id, 0)).x + 128);
     assert(cui_bounds(app->ui, plus).w == 32);
 
     cui_focus(app->ui, id);

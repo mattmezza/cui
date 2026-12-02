@@ -35,8 +35,8 @@ static void build(schedule_view *view, bool notification) {
     if (notification) {
         cui_bridge_node card =
             add(app, root, CUI_BRIDGE_NOTIFICATION, "notice", "Schedule updated");
-        require(cui_bridge_notification_slot_create_v1(
-            app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1, "schedule", &content));
+        require(cui_bridge_notification_slot_create_v1(app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1,
+                                                       "schedule", &content));
         group_parent = add(app, content, CUI_BRIDGE_GROUP_BOX, "range-box", "Schedule range");
         require(cui_bridge_set_open(app, card, 1));
     }

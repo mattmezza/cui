@@ -33,9 +33,9 @@ enum {
 typedef struct {
     uint32_t struct_size, schema_version;
     uint32_t x_flags, y_flags;
-    uint32_t x_ticks, y_ticks;            /* 0 selects automatic density, or 2..16 */
-    float x_gutter, y_gutter;             /* 0 selects 24px and 48px */
-    float label_size;                     /* 0 uses scoped size or 12px */
+    uint32_t x_ticks, y_ticks; /* 0 selects automatic density, or 2..16 */
+    float x_gutter, y_gutter;  /* 0 selects 24px and 48px */
+    float label_size;          /* 0 uses scoped size or 12px */
     bool x_at_top, y_at_right, custom_colors;
     cui_color line, label, grid;
 } cui_bridge_plot_axes_v1;

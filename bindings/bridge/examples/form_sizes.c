@@ -42,9 +42,9 @@ static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_br
 
 static cui_bridge_status apply_size(preferences *view) {
     const cui_bridge_design_size size = sizes[view->size_index].size;
-    const cui_bridge_node nodes[] = {view->toolbar, view->form,   view->email,   view->alerts,
-                                     view->apply,   view->status, view->summary, view->progress,
-                                     view->frequency};
+    const cui_bridge_node nodes[] = {view->toolbar, view->form,     view->email,
+                                     view->alerts,  view->apply,    view->status,
+                                     view->summary, view->progress, view->frequency};
     for (size_t i = 0; i < sizeof nodes / sizeof *nodes; i++) {
         cui_bridge_status status = cui_bridge_set_design_size(view->app, nodes[i], size);
         if (status != CUI_BRIDGE_OK)
@@ -68,13 +68,17 @@ static cui_bridge_status update_summary(preferences *view) {
 static void style_save_progress(cui_bridge_app *app, cui_bridge_node progress) {
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
     cui_bridge_shadow_target_info_v1 info;
-    require(cui_bridge_shadow_target_query_v1(app, progress, sizeof target, &target,
-                                              sizeof info, &info));
+    require(cui_bridge_shadow_target_query_v1(app, progress, sizeof target, &target, sizeof info,
+                                              &info));
     if (!(info.flags & CUI_BRIDGE_SHADOW_SUPPORTED))
         return;
-    cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow, .schema_version = 1,
-                                        .count = 1, .top_left = 4, .top_right = 4,
-                                        .bottom_left = 4, .bottom_right = 4};
+    cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
+                                        .schema_version = 1,
+                                        .count = 1,
+                                        .top_left = 4,
+                                        .top_right = 4,
+                                        .bottom_left = 4,
+                                        .bottom_right = 4};
     require(cui_bridge_box_shadow_from_css_v1(0, 1, 4, 0, 0x07183350, CUI_BOX_SHADOW_INSET,
                                               sizeof shadow.layers[0], &shadow.layers[0]));
     require(cui_bridge_set_target_box_shadows_v1(app, progress, sizeof target, &target,
@@ -223,8 +227,8 @@ int main(int argc, char **argv) {
         require(cui_bridge_get_value(view.app, view.progress, &completion));
         require(cui_bridge_get_value(view.app, view.frequency, &reports));
         if (reports != 4 || frequency.x <= field.x ||
-            frequency.x + frequency.width >= field.x + field.width ||
-            field.height != 40 || progress.height != 10 || !view.applied ||
+            frequency.x + frequency.width >= field.x + field.width || field.height != 40 ||
+            progress.height != 10 || !view.applied ||
             progress.x != form.x + SAVE_STATUS_WIDTH + SAVE_ROW_GAP ||
             progress.width != form.width - SAVE_STATUS_WIDTH - SAVE_ROW_GAP ||
             (narrow ? field.x != form.x || field.width != form.width

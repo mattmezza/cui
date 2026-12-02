@@ -7,7 +7,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define CUI_VERSION "0.1.0-alpha.21"
+#define CUI_VERSION "0.1.0-alpha.22"
 typedef uint64_t cui_id;
 typedef struct {
     const char *data;
@@ -908,11 +908,7 @@ bool cui_text_paragraph_colored_aligned(cui_context *, cui_str, float font_size,
  * no layout. Prepaint text-gradient emission is currently rejected explicitly. */
 bool cui_text_paragraph_painted(cui_context *, cui_str, float font_size, float line_height,
                                 cui_text_style, bool wrap, cui_text_align, cui_text_paint);
-typedef enum {
-    CUI_TEXT_WRAP_WORDS,
-    CUI_TEXT_WRAP_NONE,
-    CUI_TEXT_WRAP_ANYWHERE
-} cui_text_wrap_mode;
+typedef enum { CUI_TEXT_WRAP_WORDS, CUI_TEXT_WRAP_NONE, CUI_TEXT_WRAP_ANYWHERE } cui_text_wrap_mode;
 typedef struct {
     float font_size, line_height;
     cui_text_style style;

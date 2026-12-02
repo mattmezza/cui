@@ -246,7 +246,8 @@ int main(int argc, char **argv) {
         cui_bridge_rect sales_bounds, pipeline_bounds;
         require(cui_bridge_node_bounds(app, sales, &sales_bounds));
         require(cui_bridge_node_bounds(app, pipeline, &pipeline_bounds));
-        if (sales_bounds.width != options.width - 32 || pipeline_bounds.width != sales_bounds.width ||
+        if (sales_bounds.width != options.width - 32 ||
+            pipeline_bounds.width != sales_bounds.width ||
             pipeline_bounds.y < sales_bounds.y + sales_bounds.height)
             status = CUI_BRIDGE_INVALID_STATE;
         const float x = sales_bounds.x + sales_bounds.width / 2, y = sales_bounds.y + 48;

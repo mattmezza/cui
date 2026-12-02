@@ -65,7 +65,8 @@ static cui_str cui_button_label(cui_context *ui, cui_button_state *state, cui_st
         size_t next = cui_grapheme_next(name, prefix);
         if (next <= prefix || next > sizeof(state->label) - 4)
             break;
-        float front = cui_measure_text_ex(ui, (cui_str){name.data, next}, type.size, type.style).width;
+        float front =
+            cui_measure_text_ex(ui, (cui_str){name.data, next}, type.size, type.style).width;
         if (front + tail > width)
             break;
         prefix = next;
@@ -127,9 +128,9 @@ static bool cui_button_label_prepaint(const cui_prepaint_info *info, const void 
             size_t middle = low + (high - low + 1) / 2, end = 0;
             for (size_t i = 0; i < middle; ++i)
                 end = cui_grapheme_next(name, end);
-            float measured = cui_prepaint_measure(writer, (cui_str){name.data, end}, type.size,
-                                                  type.style)
-                                 .width;
+            float measured =
+                cui_prepaint_measure(writer, (cui_str){name.data, end}, type.size, type.style)
+                    .width;
             if (measured + tail_width <= width)
                 low = middle;
             else
@@ -138,8 +139,8 @@ static bool cui_button_label_prepaint(const cui_prepaint_info *info, const void 
         prefix = 0;
         for (size_t i = 0; i < low; ++i)
             prefix = cui_grapheme_next(name, prefix);
-        prefix_width = cui_prepaint_measure(writer, (cui_str){name.data, prefix}, type.size,
-                                            type.style).width;
+        prefix_width =
+            cui_prepaint_measure(writer, (cui_str){name.data, prefix}, type.size, type.style).width;
         if (p->state && !info->inert) {
             memcpy(p->state->label, name.data, prefix);
             memcpy(p->state->label + prefix, tail.data, tail.length);
@@ -610,8 +611,7 @@ cui_button_resolve_label_metrics(cui_context *ui, const cui_theme *t, cui_button
 }
 
 bool cui_button_preferred_width(cui_context *ui, const cui_theme *t, cui_str label,
-                                cui_design_size size, cui_text_defaults_v2 defaults,
-                                float *width) {
+                                cui_design_size size, cui_text_defaults_v2 defaults, float *width) {
     cui_design_metrics design;
     if (!ui || !t || !width || !cui_components_design(t, size, &design))
         return false;
@@ -641,8 +641,8 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     bool disabled = o.disabled;
     cui_box b = cui_components_control(t, disabled, false);
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    const cui_button_label_metrics label = cui_button_resolve_label_metrics(ui, t, o, design,
-                                                                             defaults);
+    const cui_button_label_metrics label =
+        cui_button_resolve_label_metrics(ui, t, o, design, defaults);
     const cui_control_label_type type = label.type;
     const float font = type.size, padding = label.padding, density = label.density;
     float gap = (o.size == CUI_CONTROL_XSMALL || o.size == CUI_CONTROL_SMALL ? 4 : 8) * density;
@@ -1638,9 +1638,9 @@ static float cui_control_font(const cui_theme *theme, cui_control_size size) {
 }
 
 static cui_check_label_metrics cui_components_check_label(cui_context *ui, const cui_theme *t,
-                                                            cui_checkbox_options options,
-                                                            cui_design_metrics design,
-                                                            cui_text_defaults_v2 defaults) {
+                                                          cui_checkbox_options options,
+                                                          cui_design_metrics design,
+                                                          cui_text_defaults_v2 defaults) {
     const bool named = options.design_size != CUI_DESIGN_INHERIT;
     const float density = t->font_size / 16;
     const float side = options.size == CUI_CONTROL_XSMALL  ? 12
@@ -1652,12 +1652,12 @@ static cui_check_label_metrics cui_components_check_label(cui_context *ui, const
         .indicator = named ? design.indicator_size : side * density,
         .gap = 8 * density,
         .text = cui_control_label_typography(ui, defaults, font,
-                                              options.source_behavior ? font * 1.25f : 0,
-                                              !named && options.size == CUI_CONTROL_MEDIUM)};
+                                             options.source_behavior ? font * 1.25f : 0,
+                                             !named && options.size == CUI_CONTROL_MEDIUM)};
 }
 
 static bool cui_components_intrinsic_label(cui_context *ui, cui_str label,
-                                            cui_control_label_type type, float *width) {
+                                           cui_control_label_type type, float *width) {
     *width = 0;
     return !label.length || cui_core_preferred_wrapped_text_width(
                                 ui, label, type.size, type.line_height, type.style, width);
@@ -2026,9 +2026,9 @@ typedef struct {
 enum { CUI_SWITCH_LABEL_GAP = 8 };
 
 static cui_switch_label_metrics cui_components_switch_metrics(cui_context *ui, const cui_theme *t,
-                                                                cui_switch_options o,
-                                                                cui_design_metrics design,
-                                                                cui_text_defaults_v2 defaults) {
+                                                              cui_switch_options o,
+                                                              cui_design_metrics design,
+                                                              cui_text_defaults_v2 defaults) {
     bool small = o.size == CUI_CONTROL_SMALL || o.size == CUI_CONTROL_XSMALL;
     float width = small ? 28 : o.size == CUI_CONTROL_LARGE ? 44 : 36;
     float height = small ? 16 : o.size == CUI_CONTROL_LARGE ? 24 : 20;
@@ -2209,9 +2209,9 @@ typedef struct {
 } cui_toggle_label_metrics;
 
 static cui_toggle_label_metrics cui_components_toggle_metrics(cui_context *ui, const cui_theme *t,
-                                                                cui_toggle_options o,
-                                                                cui_design_metrics design,
-                                                                cui_text_defaults_v2 defaults) {
+                                                              cui_toggle_options o,
+                                                              cui_design_metrics design,
+                                                              cui_text_defaults_v2 defaults) {
     float side = o.size == CUI_CONTROL_XSMALL  ? 20
                  : o.size == CUI_CONTROL_SMALL ? 24
                  : o.size == CUI_CONTROL_LARGE ? 36
@@ -2257,7 +2257,8 @@ static void cui_components_toggle_paint(cui_context *ui, cui_id id, const cui_th
         return;
     const bool accent = value || (!o.disabled && cui_hovered(ui, id));
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    const cui_toggle_label_metrics metrics = cui_components_toggle_metrics(ui, t, o, design, defaults);
+    const cui_toggle_label_metrics metrics =
+        cui_components_toggle_metrics(ui, t, o, design, defaults);
     const cui_control_label_type type = metrics.text;
     const float side = metrics.side, padding = metrics.padding;
     bool fit_label = !o.content && label.length && (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR);
@@ -2684,8 +2685,8 @@ void cui_label(cui_context *ui, const cui_theme *t, cui_str label) {
                 defaults.line_height, defaults.style);
 }
 static bool cui_badge_label_layout(cui_context *ui, const cui_theme *theme, cui_design_size size,
-                                  cui_text_defaults_v2 defaults, cui_box *box,
-                                  cui_control_label_type *type) {
+                                   cui_text_defaults_v2 defaults, cui_box *box,
+                                   cui_control_label_type *type) {
     cui_design_metrics metrics;
     if (!ui || !theme || !cui_components_design(theme, size, &metrics))
         return false;
@@ -2698,9 +2699,9 @@ static bool cui_badge_label_layout(cui_context *ui, const cui_theme *theme, cui_
                                        .bottom = metrics.padding_y},
                      .radius = theme->radius,
                      .background = theme->primary};
-    *type = cui_control_label_typography(ui, defaults,
-                                        (inherit_size ? theme->font_size : metrics.font_size) * .8f,
-                                        metrics.line_height * .8f, inherit_size);
+    *type = cui_control_label_typography(
+        ui, defaults, (inherit_size ? theme->font_size : metrics.font_size) * .8f,
+        metrics.line_height * .8f, inherit_size);
     return true;
 }
 bool cui_badge_label_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
@@ -2978,15 +2979,15 @@ bool cui_slider_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
     cui_components_focus(ui, id, t, &b);
     cui_begin_box(ui, id, b);
     cui_id track_id = id ? cui_slider_track_id(id) : UINT64_C(0x39c1a2170384edaa);
-    bool changed = cui_base_scalar_slider(ui, id, sized ? track_id : 0, name, value, min, max,
-                                           step, o.disabled);
+    bool changed = cui_base_scalar_slider(ui, id, sized ? track_id : 0, name, value, min, max, step,
+                                          o.disabled);
     if (sized) {
         cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
         cui_control_label_type type = cui_control_label_typography(
             ui, defaults, named ? design.font_size : t->font_size, design.line_height, !named);
-        cui_color ink = o.disabled                            ? t->muted
+        cui_color ink = o.disabled                                 ? t->muted
                         : defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color
-                                                                    : t->text;
+                                                                   : t->text;
         cui_text_line(ui, name, type.size, ink, type.line_height, type.style);
     } else {
         cui_text(ui, name, t->font_size, o.disabled ? t->muted : t->text);

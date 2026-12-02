@@ -62,8 +62,7 @@ static cui_bridge_status after_step(void *user) {
             require(cui_bridge_set_checked(w->app, w->setting, w->compact));
             require(cui_bridge_set_disabled(w->app, w->footer, 1));
             require(cui_bridge_set_open(w->app, w->sheet, 1));
-        } else if (event->kind == CUI_BRIDGE_NOTIFY_CHANGE &&
-                   event->node.slot == w->setting.slot) {
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_CHANGE && event->node.slot == w->setting.slot) {
             uint32_t draft;
             require(cui_bridge_get_checked(w->app, w->setting, &draft));
             require(cui_bridge_set_disabled(w->app, w->footer, draft == w->compact));

@@ -43,10 +43,9 @@ static void tracked_label(cui_font *font) {
             if (command->type != CUI_DRAW_TEXT)
                 continue;
             assert(command->text_style.letter_spacing == spacing);
-            assert(cui_font_draw_context_line(font, command->text, command->text_source,
-                                              command->font_size, command->text_style,
-                                              command->bounds.x, command->bounds.y, visible_glyph,
-                                              &glyphs));
+            assert(cui_font_draw_context_line(
+                font, command->text, command->text_source, command->font_size, command->text_style,
+                command->bounds.x, command->bounds.y, visible_glyph, &glyphs));
             if (command->text.length != 3 || memcmp(command->text.data, "…", 3))
                 prefix[pass] = command->text.length;
         }

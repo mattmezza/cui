@@ -208,8 +208,8 @@ static void tracked_paragraph_width(cui_font *font) {
         assert(cui_core_preferred_paragraph_width(ui, paragraph, 18, 24, style, false, &natural));
         assert(natural > 40);
         cui_begin_box(ui, 1, (cui_box){.width = fitted ? 0 : 40, .clip = !fitted});
-        assert(cui_text_paragraph_colored_aligned(ui, paragraph, 18, (cui_color){0, 0, 0, 255},
-                                                  24, style, false, NULL, 0, CUI_TEXT_ALIGN_LEFT));
+        assert(cui_text_paragraph_colored_aligned(ui, paragraph, 18, (cui_color){0, 0, 0, 255}, 24,
+                                                  style, false, NULL, 0, CUI_TEXT_ALIGN_LEFT));
         cui_end_box(ui);
         cui_draw_list list = cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
@@ -260,9 +260,8 @@ static void text_view_ligature(cui_context *ui, cui_text_view_state *view, const
         options.width = widths[frame];
         assert(cui_begin_frame(ui, 200, 260, 0));
         cui_begin_box(ui, 1, (cui_box){0});
-        assert(cui_set_text_defaults_v2(ui,
-                                       (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE,
-                                                              .font_size = 24}));
+        assert(cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE, .font_size = 24}));
         assert(cui_text_view(ui, 2, theme, view, options));
         cui_end_box(ui);
         cui_draw_list list = cui_end_frame(ui);
@@ -295,11 +294,10 @@ static void text_view_ligature(cui_context *ui, cui_text_view_state *view, const
             }
         }
         assert(selected_cluster);
-        assert(cui_queue_event(ui,
-                               (cui_event){.type = CUI_EVENT_POINTER_DOWN,
-                                           .pointer_button = CUI_POINTER_PRIMARY,
-                                           .x = view->viewport.x + b.x + b.w * .75f,
-                                           .y = view->viewport.y + b.y + 2}));
+        assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                               .pointer_button = CUI_POINTER_PRIMARY,
+                                               .x = view->viewport.x + b.x + b.w * .75f,
+                                               .y = view->viewport.y + b.y + 2}));
     }
 }
 static void tracked_text_view(cui_font *font, cui_software *renderer) {
@@ -319,15 +317,21 @@ static void tracked_text_view(cui_font *font, cui_software *renderer) {
     cui_text_view_glyph glyphs[128];
     cui_text_view_state view;
     assert(cui_text_view_init(&view,
-                              (cui_text_view_workspace){
-                                  .source = source, .source_capacity = sizeof source,
-                                  .rendered = rendered, .rendered_capacity = sizeof rendered,
-                                  .mapping = mapping, .mapping_capacity = 128,
-                                  .spans = spans, .span_capacity = 16,
-                                  .blocks = blocks, .block_capacity = 16,
-                                  .glyphs = glyphs, .glyph_capacity = 128},
+                              (cui_text_view_workspace){.source = source,
+                                                        .source_capacity = sizeof source,
+                                                        .rendered = rendered,
+                                                        .rendered_capacity = sizeof rendered,
+                                                        .mapping = mapping,
+                                                        .mapping_capacity = 128,
+                                                        .spans = spans,
+                                                        .span_capacity = 16,
+                                                        .blocks = blocks,
+                                                        .block_capacity = 16,
+                                                        .glyphs = glyphs,
+                                                        .glyph_capacity = 128},
                               CUI_TEXT_VIEW_MARKDOWN));
-    assert(cui_text_view_set_text(&view, cui_string("**AVA e\xcc\x81** `tag`")) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_set_text(&view, cui_string("**AVA e\xcc\x81** `tag`")) ==
+           CUI_TEXT_VIEW_OK);
     assert(cui_text_view_select(&view, 1, 2));
     const cui_theme theme = cui_theme_light();
     const float widths[] = {168, 71, 168};
@@ -337,12 +341,11 @@ static void tracked_text_view(cui_font *font, cui_software *renderer) {
         options.width = widths[frame];
         assert(cui_begin_frame(ui, 200, 100, 0));
         cui_begin_box(ui, 1, (cui_box){0});
-        assert(cui_set_text_defaults_v2(ui,
-                                       (cui_text_defaults_v2){
-                                           .fields = CUI_TEXT_DEFAULT_FONT_SIZE |
-                                                     CUI_TEXT_DEFAULT_LETTER_SPACING,
-                                           .font_size = 24,
-                                           .style.letter_spacing = gaps[frame]}));
+        assert(cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                 CUI_TEXT_DEFAULT_LETTER_SPACING,
+                                       .font_size = 24,
+                                       .style.letter_spacing = gaps[frame]}));
         assert(cui_text_view(ui, 2, &theme, &view, options));
         cui_end_box(ui);
         cui_draw_list list = cui_end_frame(ui);
@@ -368,8 +371,8 @@ static void tracked_text_view(cui_font *font, cui_software *renderer) {
             cui_text_selection_rect rects[16];
             size_t count = 0;
             assert(geometry.ops->selection(geometry.session, draw->text_source.byte_start,
-                                           draw->text_source.byte_end, rects, 16, &count) ==
-                   CUI_TEXT_LAYOUT_OK);
+                                           draw->text_source.byte_end, rects, 16,
+                                           &count) == CUI_TEXT_LAYOUT_OK);
             for (size_t j = 0; j < count; ++j, ++glyph) {
                 assert(glyph < view.glyph_count);
                 const cui_text_view_glyph *g = &glyphs[glyph];

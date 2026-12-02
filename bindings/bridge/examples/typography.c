@@ -210,9 +210,8 @@ static void check_variable(workspace *view, const char *path, const char *fallba
     const char *fallbacks[] = {fallback};
     require(cui_bridge_set_font_fallbacks(view->app, fallbacks, 1));
     require(cui_bridge_set_text(view->app, view->title, "WW WW"));
-    const cui_bridge_label_layout_v1 layout = {.struct_size = sizeof layout,
-                                                .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
-                                                .width = 68};
+    const cui_bridge_label_layout_v1 layout = {
+        .struct_size = sizeof layout, .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1, .width = 68};
     require(cui_bridge_label_configure_layout_v1(view->app, view->title, &layout));
     const cui_bridge_font_axis_v1 narrow = {0x77647468u, 60}; /* wdth */
     const cui_bridge_font_axis_v1 wide = {narrow.tag, 140};
@@ -220,14 +219,14 @@ static void check_variable(workspace *view, const char *path, const char *fallba
         view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, &narrow, 1));
     require(cui_bridge_step(view->app, .016f));
     verify(bounds(view, view->title).height == 32, "Condensed instance did not fit.");
-    verify(cui_bridge_register_font_face_with_axes_v1(
-               view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, NULL, 1) ==
-               CUI_BRIDGE_INVALID_ARGUMENT,
+    verify(cui_bridge_register_font_face_with_axes_v1(view->app, HEADLINE_FACE,
+                                                      CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path,
+                                                      NULL, 1) == CUI_BRIDGE_INVALID_ARGUMENT,
            "A missing axis list was accepted.");
     const cui_bridge_font_axis_v1 invalid = {narrow.tag, 160};
-    verify(cui_bridge_register_font_face_with_axes_v1(
-               view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, &invalid, 1) ==
-               CUI_BRIDGE_CORE_ERROR,
+    verify(cui_bridge_register_font_face_with_axes_v1(view->app, HEADLINE_FACE,
+                                                      CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path,
+                                                      &invalid, 1) == CUI_BRIDGE_CORE_ERROR,
            "An out-of-range axis was accepted.");
     require(cui_bridge_step(view->app, .016f));
     verify(bounds(view, view->title).height == 32, "An invalid axis changed the active face.");

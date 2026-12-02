@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_sdl_gpu.h"
 #include "../../src/core/cui_text_paint_internal.h"
+#include "cui/cui_sdl_gpu.h"
 #include <SDL3/SDL.h>
 #include <assert.h>
 #include <stdio.h>
@@ -37,10 +37,10 @@ static void reference_glyph(void *user, int x, int y, int w, int h, int pitch,
             if (!SDL_PointInRect(&at, &r->clip))
                 continue;
             const cui_text_paint *paint = &r->command->text_paint;
-            const cui_color color = paint->kind == CUI_TEXT_PAINT_LINEAR
-                                        ? cui_text_paint_sample(*paint, (at.x + .5) / r->scale,
-                                                                (at.y + .5) / r->scale)
-                                        : r->command->color;
+            const cui_color color =
+                paint->kind == CUI_TEXT_PAINT_LINEAR
+                    ? cui_text_paint_sample(*paint, (at.x + .5) / r->scale, (at.y + .5) / r->scale)
+                    : r->command->color;
             const double alpha = color.a / 255.0 * coverage[j * pitch + i] / 255.0;
             unsigned char *p = r->pixels + (at.y * WIDTH + at.x) * 3;
             const uint8_t rgb[] = {color.r, color.g, color.b};
@@ -62,28 +62,35 @@ static void test_pixels(cui_sdl_gpu *gpu, cui_font *font) {
     /* A hard edge bisects the H at a physical pixel center at 1x. Transparent
        red to opaque blue verifies premultiplied stop interpolation. */
     cui_text_gradient_stop rich[] = {{0, {255, 0, 0, 0}},       {.34f, {0, 0, 255, 180}},
-                                    {.5f, {0, 0, 255, 255}},  {.5f, {0, 241, 97, 255}},
-                                    {.6f, {18, 245, 0, 248}}, {.74f, {252, 138, 35, 162}},
-                                    {.85f, {245, 92, 24, 98}}, {1, {250, 45, 59, 0}}};
+                                     {.5f, {0, 0, 255, 255}},   {.5f, {0, 241, 97, 255}},
+                                     {.6f, {18, 245, 0, 248}},  {.74f, {252, 138, 35, 162}},
+                                     {.85f, {245, 92, 24, 98}}, {1, {250, 45, 59, 0}}};
     const cui_text_gradient_stop simple[] = {{0, {250, 70, 165, 215}}, {1, {14, 146, 242, 255}}};
-    cui_draw_command commands[] = {
-        {.type = CUI_DRAW_CLIP_PUSH, .bounds = {4, 4, 70, 38}},
-        {.type = CUI_DRAW_CLIP_PUSH, .bounds = {8, 8, 64, 30}},
-        {.type = CUI_DRAW_TEXT,
-         .text = {"HHH", 3},
-         .bounds = {6.25f, 4.5f, 86, 38},
-         .font_size = 34,
-         .text_paint = {.kind = CUI_TEXT_PAINT_LINEAR, .x0 = .5f, .x1 = 32.5f,
-                        .stops = rich, .stop_count = 8}},
-        {.type = CUI_DRAW_CLIP_POP},
-        {.type = CUI_DRAW_CLIP_POP},
-        {.type = CUI_DRAW_TEXT,
-         .text = {"H", 1},
-         .bounds = {12, 39, 38, 32},
-         .font_size = 27,
-         .color = {230, 120, 25, 197},
-         .text_paint = {.kind = CUI_TEXT_PAINT_LINEAR, .x0 = 32, .y0 = 59, .x1 = 10, .y1 = 39,
-                        .stops = simple, .stop_count = 2}}};
+    cui_draw_command commands[] = {{.type = CUI_DRAW_CLIP_PUSH, .bounds = {4, 4, 70, 38}},
+                                   {.type = CUI_DRAW_CLIP_PUSH, .bounds = {8, 8, 64, 30}},
+                                   {.type = CUI_DRAW_TEXT,
+                                    .text = {"HHH", 3},
+                                    .bounds = {6.25f, 4.5f, 86, 38},
+                                    .font_size = 34,
+                                    .text_paint = {.kind = CUI_TEXT_PAINT_LINEAR,
+                                                   .x0 = .5f,
+                                                   .x1 = 32.5f,
+                                                   .stops = rich,
+                                                   .stop_count = 8}},
+                                   {.type = CUI_DRAW_CLIP_POP},
+                                   {.type = CUI_DRAW_CLIP_POP},
+                                   {.type = CUI_DRAW_TEXT,
+                                    .text = {"H", 1},
+                                    .bounds = {12, 39, 38, 32},
+                                    .font_size = 27,
+                                    .color = {230, 120, 25, 197},
+                                    .text_paint = {.kind = CUI_TEXT_PAINT_LINEAR,
+                                                   .x0 = 32,
+                                                   .y0 = 59,
+                                                   .x1 = 10,
+                                                   .y1 = 39,
+                                                   .stops = simple,
+                                                   .stop_count = 2}}};
     cui_draw_command *first = &commands[2], *second = &commands[5];
     const cui_text_paint diagonal = second->text_paint;
     if (cui_font_text_capabilities() & CUI_TEXT_CAP_LETTER_SPACING) {

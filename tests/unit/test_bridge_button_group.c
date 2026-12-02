@@ -959,7 +959,10 @@ static void test_shared_size_and_cursor(void) {
         .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
         .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
                   CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
-        .family = 8, .font_size = 36, .weight = CUI_BRIDGE_FONT_WEIGHT_BLACK, .line_height = 64};
+        .family = 8,
+        .font_size = 36,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BLACK,
+        .line_height = 64};
     click(app, grid);
     assert(cui_bridge_set_text_defaults_v2(app, root, &typography) == CUI_BRIDGE_OK);
     step(app);

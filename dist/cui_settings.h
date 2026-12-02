@@ -1770,9 +1770,9 @@ bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, floa
                                         cui_text_style, bool wrap, float *width);
 
 /* Match the ordinary and letter-spaced paths in cui_text_ex. */
-static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text,
-                                                          float size, float line_height,
-                                                          cui_text_style style, float *width) {
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
+                                                         float line_height, cui_text_style style,
+                                                         float *width) {
     if (style.letter_spacing != 0)
         return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
     return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
@@ -2322,7 +2322,8 @@ static void label(settings_frame *f, cui_str text, cui_control_label_type type, 
     if (f->text_defaults.fields) {
         cui_text_paint paint = {.kind = CUI_TEXT_PAINT_SOLID, .color = color};
         (void)cui_core_text_paragraph_painted(f->ui, text, type.size, type.line_height, type.style,
-                                              CUI_TEXT_WRAP_WORDS, CUI_TEXT_ALIGN_LEFT, paint, true);
+                                              CUI_TEXT_WRAP_WORDS, CUI_TEXT_ALIGN_LEFT, paint,
+                                              true);
     } else {
         cui_text_with_line_height(f->ui, text, type.size, color, type.line_height);
     }

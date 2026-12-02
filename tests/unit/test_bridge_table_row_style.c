@@ -1280,7 +1280,8 @@ static void check_table_fill_width(bool beside_rail) {
     assert(!semantic(app, table) && !semantic(app, merged));
     app->width = 720;
     step(app);
-    assert(bounds(app, table).width == (beside_rail ? 435 : 504) && semantic_span(app, merged) == 2);
+    assert(bounds(app, table).width == (beside_rail ? 435 : 504) &&
+           semantic_span(app, merged) == 2);
 
     /* An intrinsic parent cannot provide a definite width during submission. */
     assert(cui_bridge_set_responsive_panes_v1(app, root, NULL, 0) == CUI_BRIDGE_OK);

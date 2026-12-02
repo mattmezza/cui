@@ -18,8 +18,8 @@ cui_font *cui_font_open(const char *path);
  * NULL, empty, oversized or invalid font data returns NULL. UI-thread confined. */
 cui_font *cui_font_open_memory(const void *data, size_t size);
 /* An OpenType axis tag in file byte order, for example 'wght' or 'wdth'. */
-#define CUI_FONT_AXIS_TAG(a, b, c, d)                                                       \
-    (((uint32_t)(uint8_t)(a) << 24) | ((uint32_t)(uint8_t)(b) << 16) |                       \
+#define CUI_FONT_AXIS_TAG(a, b, c, d)                                                              \
+    (((uint32_t)(uint8_t)(a) << 24) | ((uint32_t)(uint8_t)(b) << 16) |                             \
      ((uint32_t)(uint8_t)(c) << 8) | (uint32_t)(uint8_t)(d))
 enum { CUI_FONT_AXIS_MAX = 32 };
 typedef struct {
@@ -33,7 +33,7 @@ typedef struct {
  * form borrows the same immutable bytes as cui_font_open_memory. */
 cui_font *cui_font_open_with_axes(const char *path, const cui_font_axis *, size_t count);
 cui_font *cui_font_open_memory_with_axes(const void *data, size_t size, const cui_font_axis *,
-                                        size_t count);
+                                         size_t count);
 /* Release the caller/owner reference; live layouts may retain the actual face.
  * A closed caller handle must not be used again. NULL is accepted. */
 void cui_font_close(cui_font *font);

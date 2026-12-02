@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui_text_view_layout_internal.h"
 #include "../core/cui_unicode_grapheme.h"
+#include "cui_text_view_layout_internal.h"
 #include <math.h>
 #include <string.h>
 static bool cui_text_view_boundary(cui_str t, size_t p) {
@@ -1558,7 +1558,7 @@ static void cui_text_view_finish_fade(cui_text_view_state *s) {
             s->workspace.mapping[at].born = s->time;
 }
 static cui_text_view_error cui_text_view_set_document(cui_text_view_state *s, cui_str input,
-                                                       cui_text_view_format format) {
+                                                      cui_text_view_format format) {
     if (!s->workspace.source || !cui_text_view_valid(input))
         return CUI_TEXT_VIEW_INVALID;
     if (input.length >= s->workspace.source_capacity)
@@ -1657,7 +1657,8 @@ cui_text_view_error cui_text_view_set_text(cui_text_view_state *s, cui_str input
     return s ? cui_text_view_set_document(s, input, s->format) : CUI_TEXT_VIEW_INVALID;
 }
 cui_text_view_error cui_text_view_set_format(cui_text_view_state *s, cui_text_view_format format) {
-    if (!s || !s->workspace.source || format < CUI_TEXT_VIEW_MARKDOWN || format > CUI_TEXT_VIEW_PLAIN)
+    if (!s || !s->workspace.source || format < CUI_TEXT_VIEW_MARKDOWN ||
+        format > CUI_TEXT_VIEW_PLAIN)
         return CUI_TEXT_VIEW_INVALID;
     if (s->format == format)
         return CUI_TEXT_VIEW_OK;
@@ -2034,18 +2035,16 @@ static bool cui_text_view_word_space(char ch) {
     return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
 }
 
-static float cui_text_view_span_font(const cui_text_view_block *block, float font,
-                                      unsigned flags) {
+static float cui_text_view_span_font(const cui_text_view_block *block, float font, unsigned flags) {
     return flags & CUI_TEXT_VIEW_CODE && block->kind != CUI_TEXT_VIEW_CODE_BLOCK ? font * .875f
-                                                                                : font;
+                                                                                 : font;
 }
 
 /* The next wrap opportunity may be several paint spans away. Measure each
  * piece with its own face, including any context already on this line. */
 static bool cui_text_view_word_fits(const cui_text_view_state *s, size_t span, size_t start,
-                                     size_t segment, float prefix_width, float remaining,
-                                     float font, cui_text_view_measure_fn measure, void *user,
-                                     bool *fits) {
+                                    size_t segment, float prefix_width, float remaining, float font,
+                                    cui_text_view_measure_fn measure, void *user, bool *fits) {
     const size_t block_index = s->workspace.spans[span].block;
     const cui_text_view_block *block = &s->workspace.blocks[block_index];
     const char *rendered = s->workspace.rendered;
@@ -2116,8 +2115,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
     b->image_line = (cui_rect){0};
     float available = fmaxf(1, width - left - (b->kind == CUI_TEXT_VIEW_TABLE_CELL ? 8 : padding));
     float cursor_x = 0, cursor_y = 0;
-    const bool wrap = b->kind != CUI_TEXT_VIEW_TABLE_CELL ||
-                      o.table_mode != CUI_TEXT_VIEW_TABLE_NOWRAP;
+    const bool wrap =
+        b->kind != CUI_TEXT_VIEW_TABLE_CELL || o.table_mode != CUI_TEXT_VIEW_TABLE_NOWRAP;
     size_t first_glyph = s->glyph_count, line_first = first_glyph;
     if (b->kind == CUI_TEXT_VIEW_RULE) {
         b->bounds = (cui_rect){x, y, width, 1};
@@ -2196,8 +2195,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
             cursor_x += w;
             continue;
         }
-        const cui_str span_text = {
-            s->workspace.rendered + r->text.begin, r->text.end - r->text.begin};
+        const cui_str span_text = {s->workspace.rendered + r->text.begin,
+                                   r->text.end - r->text.begin};
         size_t segment = r->text.begin;
         float measured = 0;
         for (size_t i = r->text.begin; i < r->text.end;) {
@@ -2218,12 +2217,11 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 measured = 0;
                 continue;
             }
-            if (wrap && cursor_x > 0 && i &&
-                !cui_text_view_word_space(s->workspace.rendered[i]) &&
+            if (wrap && cursor_x > 0 && i && !cui_text_view_word_space(s->workspace.rendered[i]) &&
                 cui_text_view_word_space(s->workspace.rendered[i - 1])) {
                 bool fits;
-                if (!cui_text_view_word_fits(s, span, i, segment, measured,
-                                             available - cursor_x, font, measure, user, &fits))
+                if (!cui_text_view_word_fits(s, span, i, segment, measured, available - cursor_x,
+                                             font, measure, user, &fits))
                     return false;
                 if (!fits) {
                     cursor_x = 0;
@@ -2253,7 +2251,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 line_first = s->glyph_count;
                 segment = i;
                 measured = 0;
-                m = measure(user, (cui_str){s->workspace.rendered + i, cluster_end - i}, size, flags);
+                m = measure(user, (cui_str){s->workspace.rendered + i, cluster_end - i}, size,
+                            flags);
                 advance = m.width;
                 if (!isfinite(advance) || advance < 0 || advance > 10000000)
                     return false;
@@ -2436,9 +2435,8 @@ cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *s,
 cui_text_view_error cui_text_view_layout(cui_text_view_state *s, cui_text_view_layout_options o,
                                          cui_text_view_measure_fn measure, void *user) {
     const cui_text_view_error error = cui_text_view_validate_layout(s, o, measure);
-    return error == CUI_TEXT_VIEW_OK
-               ? cui_text_view_layout_validated(s, o, measure, user, NULL)
-               : error;
+    return error == CUI_TEXT_VIEW_OK ? cui_text_view_layout_validated(s, o, measure, user, NULL)
+                                     : error;
 }
 cui_text_view_error cui_text_view_layout_validated(cui_text_view_state *s,
                                                    cui_text_view_layout_options o,

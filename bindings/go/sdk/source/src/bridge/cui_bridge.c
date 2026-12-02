@@ -1938,7 +1938,7 @@ static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_re
         if (role == CUI_BRIDGE_SHADOW_MAIN)
             role = CUI_BRIDGE_SHADOW_TRACK;
         return role == CUI_BRIDGE_SHADOW_TRACK || role == CUI_BRIDGE_SHADOW_FILL ? role
-                                                                               : UINT32_MAX;
+                                                                                 : UINT32_MAX;
     }
     if (bridge_bounded_popup_kind(node->kind)) {
         if (role == CUI_BRIDGE_SHADOW_MAIN)
@@ -2061,8 +2061,7 @@ cui_bridge_status cui_bridge_set_target_box_shadows_v1(cui_bridge_app *app, cui_
         return CUI_BRIDGE_OK;
     }
     if (!node->part_shadows) {
-        const bool two_parts = node->kind == CUI_BRIDGE_SWITCH ||
-                               node->kind == CUI_BRIDGE_PROGRESS;
+        const bool two_parts = node->kind == CUI_BRIDGE_SWITCH || node->kind == CUI_BRIDGE_PROGRESS;
         unsigned count = node->kind == CUI_BRIDGE_SLIDER_MODEL ? 4 : two_parts ? 2 : 1;
         node->part_shadows = calloc(1, sizeof(*node->part_shadows) + count * sizeof(*style));
         if (!node->part_shadows)
@@ -3866,8 +3865,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
                     : cui_bridge_notification_slot_supports_kind_v1(kind) &&
                           p->kind != CUI_BRIDGE_ITEM &&
                           (kind != CUI_BRIDGE_ITEM || p->kind == CUI_BRIDGE_RADIO_GROUP ||
-                           p->kind == CUI_BRIDGE_INPUT_GROUP ||
-                           bridge_bounded_popup_kind(p->kind));
+                           p->kind == CUI_BRIDGE_INPUT_GROUP || bridge_bounded_popup_kind(p->kind));
             if (!allowed)
                 return CUI_BRIDGE_INVALID_STATE;
         }
@@ -4169,10 +4167,10 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         bridge_dock_toolbar_relayout(p);
     if ((p && p->responsive_panes) || notification_descendant || node->table_content ||
         sidebar_role || sidebar_descendant || table_part || node->sheet_slot ||
-        sheet_slot_descendant ||
-        bridge_static_table_row(app, node) || bridge_is_static_table_cell(app, node) ||
-        node->settings_description_content || node->in_command_slot ||
-        node->in_passive_item_content || node->in_dock_toolbar || bridge_in_message(node))
+        sheet_slot_descendant || bridge_static_table_row(app, node) ||
+        bridge_is_static_table_cell(app, node) || node->settings_description_content ||
+        node->in_command_slot || node->in_passive_item_content || node->in_dock_toolbar ||
+        bridge_in_message(node))
         cui_invalidate(app->ui);
     *out_node = (cui_bridge_node){slot, generation};
     return CUI_BRIDGE_OK;
@@ -4906,7 +4904,8 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
                 return CUI_BRIDGE_OUT_OF_MEMORY;
             }
         }
-        cui_text_view_error result = cui_text_view_set_text(&node->text_view->state, cui_string(copy));
+        cui_text_view_error result =
+            cui_text_view_set_text(&node->text_view->state, cui_string(copy));
         if (result != CUI_TEXT_VIEW_OK) {
             free(copy);
             return result == CUI_TEXT_VIEW_CAPACITY ? CUI_BRIDGE_CAPACITY
@@ -8107,8 +8106,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_SIDEBAR && node->kind != CUI_BRIDGE_QUESTIONNAIRE &&
         node->kind != CUI_BRIDGE_DOCK && node->kind != CUI_BRIDGE_SETTINGS &&
         node->kind != CUI_BRIDGE_COMBOBOX && !bridge_dock_toolbar_choice(node) && !pinned_popup &&
-        !table_command && !description_command && !bridge_static_table_choice(app, node) &&
-        !layout)
+        !table_command && !description_command && !bridge_static_table_choice(app, node) && !layout)
         return CUI_BRIDGE_INVALID_STATE;
     bool fill_width =
         width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
@@ -12250,9 +12248,9 @@ cui_bridge_status cui_bridge_set_container_layout_v1(cui_bridge_app *app, cui_br
     return CUI_BRIDGE_OK;
 }
 
-cui_bridge_status cui_bridge_set_responsive_panes_v1(
-    cui_bridge_app *app, cui_bridge_node container, const cui_bridge_responsive_pane_v1 *panes,
-    uint32_t count) {
+cui_bridge_status cui_bridge_set_responsive_panes_v1(cui_bridge_app *app, cui_bridge_node container,
+                                                     const cui_bridge_responsive_pane_v1 *panes,
+                                                     uint32_t count) {
     cui_bridge_node_record *owner;
     cui_bridge_status status = bridge_valid_node(app, container, &owner);
     if (status != CUI_BRIDGE_OK)
@@ -12280,8 +12278,8 @@ cui_bridge_status cui_bridge_set_responsive_panes_v1(
                 return CUI_BRIDGE_STALE_HANDLE;
             if (pane->parent != container.slot)
                 return CUI_BRIDGE_INVALID_STATE;
-            if (!isfinite(hint->minimum) || hint->minimum < 0 ||
-                !isfinite(hint->grow) || hint->grow < 0)
+            if (!isfinite(hint->minimum) || hint->minimum < 0 || !isfinite(hint->grow) ||
+                hint->grow < 0)
                 return CUI_BRIDGE_INVALID_ARGUMENT;
             for (uint32_t j = 0; j < i; ++j)
                 if (panes[j].pane.slot == hint->pane.slot)
@@ -13419,9 +13417,11 @@ cui_bridge_status cui_bridge_set_font_fallbacks(cui_bridge_app *app, const char 
         cui_text_metrics_changed(app->ui);
     return status;
 }
-cui_bridge_status cui_bridge_register_font_face_with_axes_v1(
-    cui_bridge_app *app, uint32_t family, uint32_t weight, uint32_t italic, uint32_t monospace,
-    const char *path, const cui_bridge_font_axis_v1 *axes, uint32_t axis_count) {
+cui_bridge_status cui_bridge_register_font_face_with_axes_v1(cui_bridge_app *app, uint32_t family,
+                                                             uint32_t weight, uint32_t italic,
+                                                             uint32_t monospace, const char *path,
+                                                             const cui_bridge_font_axis_v1 *axes,
+                                                             uint32_t axis_count) {
     cui_bridge_status status = bridge_ready(app);
     if (status != CUI_BRIDGE_OK)
         return status;
@@ -13450,8 +13450,8 @@ cui_bridge_status cui_bridge_register_font_face_with_axes_v1(
 cui_bridge_status cui_bridge_register_font_face_v1(cui_bridge_app *app, uint32_t family,
                                                    uint32_t weight, uint32_t italic,
                                                    uint32_t monospace, const char *path) {
-    return cui_bridge_register_font_face_with_axes_v1(app, family, weight, italic, monospace,
-                                                      path, NULL, 0);
+    return cui_bridge_register_font_face_with_axes_v1(app, family, weight, italic, monospace, path,
+                                                      NULL, 0);
 }
 cui_bridge_status cui_bridge_font_placeholders_supported_v1(cui_bridge_app *app,
                                                             uint32_t *out_supported) {
@@ -14535,9 +14535,9 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
         cui_component_text_handler handler = {
             .callback = node->input_submit_notifications ? bridge_input_submit : NULL,
             .user = node};
-        result = cui_input_group_bounded_internal(app->ui, node->id, field, &app->theme,
-                                                  node->edit, &node->input_group_state, addons,
-                                                  count, options, handler);
+        result = cui_input_group_bounded_internal(app->ui, node->id, field, &app->theme, node->edit,
+                                                  &node->input_group_state, addons, count, options,
+                                                  handler);
     } else if (node->input_submit_notifications) {
         result = cui_input_group_events(
                      app->ui, node->id, field, &app->theme, node->edit, &node->input_group_state,
@@ -14617,8 +14617,8 @@ static float bridge_inline_popup_width(cui_bridge_app *app, float requested, flo
     return limit > 0 ? fminf(width, limit) : width;
 }
 
-static const cui_bridge_node_record *bridge_choice_selected_item(const cui_bridge_app *app,
-                                                                const cui_bridge_node_record *node) {
+static const cui_bridge_node_record *
+bridge_choice_selected_item(const cui_bridge_app *app, const cui_bridge_node_record *node) {
     if (!(node->value > 0))
         return NULL;
     const uint32_t item = (uint32_t)node->value;
@@ -16841,14 +16841,13 @@ static bool bridge_build_chart_tooltip(const cui_chart_tooltip_info *info,
 static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *node) {
     bridge_chart_owned *chart = node->chart;
     const bool fill_width = node->visual_width == -1;
-    const float available = fminf(bridge_fit_column_width(app, node, 320),
-                                  BRIDGE_CHART_RASTER_LIMIT);
+    const float available =
+        fminf(bridge_fit_column_width(app, node, 320), BRIDGE_CHART_RASTER_LIMIT);
     const unsigned width = (unsigned)(fill_width ? ceilf(available) : available);
     /* Sankey needs room for its nodes and 16 raster pixels of link space.
      * Its built-in label margins can take another 40 percent of the width. */
-    if (fill_width &&
-        (!width || (chart && chart->kind == CUI_CHART_SANKEY &&
-                    width < BRIDGE_CHART_SANKEY_MIN_WIDTH))) {
+    if (fill_width && (!width || (chart && chart->kind == CUI_CHART_SANKEY &&
+                                  width < BRIDGE_CHART_SANKEY_MIN_WIDTH))) {
         if (chart)
             bridge_chart_retire_series_input(chart);
         return;
@@ -16862,27 +16861,26 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
         app->frame_error = CUI_BRIDGE_INVALID_ARGUMENT;
         return;
     }
-    cui_chart_options options = {.kind = chart->kind,
-                                 .data = chart->data,
-                                 .count = chart->count,
-                                 .extra_series = chart->series ? chart->series->views : NULL,
-                                 .extra_series_count = chart->series_count,
-                                 .links = chart->links,
-                                 .link_count = chart->link_count,
-                                 .series = {chart->primary_color},
-                                 .width = width,
-                                 .height = height,
-                                 .logical_width = fill_width ? available : 0,
-                                 .disable_appear = true,
-                                 .reduced_motion = true,
-                                 .noninteractive = node->disabled,
-                                 .data_revision = chart->model_v1 ? 1 : 0,
-                                 .sankey_show_labels =
-                                     chart->kind == CUI_CHART_SANKEY &&
-                                     (!fill_width || width >= BRIDGE_CHART_SANKEY_LABEL_MIN_WIDTH),
-                                 .interaction_mode = chart->model_v1
-                                                         ? CUI_PLOT_INTERACTION_CURRENT_FRAME
-                                                         : CUI_PLOT_INTERACTION_AUTO};
+    cui_chart_options options = {
+        .kind = chart->kind,
+        .data = chart->data,
+        .count = chart->count,
+        .extra_series = chart->series ? chart->series->views : NULL,
+        .extra_series_count = chart->series_count,
+        .links = chart->links,
+        .link_count = chart->link_count,
+        .series = {chart->primary_color},
+        .width = width,
+        .height = height,
+        .logical_width = fill_width ? available : 0,
+        .disable_appear = true,
+        .reduced_motion = true,
+        .noninteractive = node->disabled,
+        .data_revision = chart->model_v1 ? 1 : 0,
+        .sankey_show_labels = chart->kind == CUI_CHART_SANKEY &&
+                              (!fill_width || width >= BRIDGE_CHART_SANKEY_LABEL_MIN_WIDTH),
+        .interaction_mode =
+            chart->model_v1 ? CUI_PLOT_INTERACTION_CURRENT_FRAME : CUI_PLOT_INTERACTION_AUTO};
     if (chart->model_v1)
         bridge_chart_apply_axes(&options, &chart->axes);
     options = cui_chart_theme(options, &app->theme);
@@ -17714,7 +17712,7 @@ static void bridge_render_progress(cui_bridge_app *app, cui_bridge_node_record *
     if (width <= 0)
         return;
     cui_progress_options options = {.design_size = (cui_design_size)node->size,
-                                     .height = node->visual_height};
+                                    .height = node->visual_height};
     bridge_progress_motion *motion = bridge_control_motion(app, node->own_slot);
     if (motion && cui_frame_paint_enabled(app->ui)) {
         options.now_seconds = cui_frame_time(app->ui);
@@ -18111,8 +18109,7 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
         }
         if (!trigger || trigger->disabled || !popup ||
             ((pinned || notification || toolbar_popup || static_table_choice || table_picker ||
-              description_picker ||
-              (table_choice && bridge_command_popup_kind(node->kind))) &&
+              description_picker || (table_choice && bridge_command_popup_kind(node->kind))) &&
              !cui_core_previous_pointer_region(app->ui, trigger_id))) {
             bridge_retire_bounded_popup(app, node);
             continue;
@@ -18121,8 +18118,8 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
         /* Calendar presenters watch their anchors and resolve their own viewport. */
         if (calendar)
             continue;
-        if (node->color_popup && (notification || table_picker || toolbar_popup ||
-                                  description_picker)) {
+        if (node->color_popup &&
+            (notification || table_picker || toolbar_popup || description_picker)) {
             cui_rect host = {0, 0, app->width, app->height};
             cui_rect viewport =
                 table_picker || toolbar_popup || description_picker
@@ -18639,7 +18636,8 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
         theme = &sized;
         minimum_height = design.control_height;
     }
-    const cui_control_label_type type = cui_data_table_typography_internal(app->ui, theme->font_size);
+    const cui_control_label_type type =
+        cui_data_table_typography_internal(app->ui, theme->font_size);
     if (!table) {
         cui_data_table_text_internal(app->ui, cui_string("No data"), theme->font_size, theme->muted,
                                      type);
@@ -18734,9 +18732,9 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
                          bridge_data_table_label, paint, &presentation, handler)
                          .control;
     } else {
-        result = cui_data_table_with_parts_v1(app->ui, node->id, theme, table->model,
-                                              &table->state, options, view, bridge_data_table_label,
-                                              paint, &presentation);
+        result = cui_data_table_with_parts_v1(app->ui, node->id, theme, table->model, &table->state,
+                                              options, view, bridge_data_table_label, paint,
+                                              &presentation);
     }
     if (result.load_more && !table->load_more.frame) {
         table->load_more = (cui_bridge_data_table_load_more_v1){
@@ -21863,9 +21861,10 @@ static void bridge_button_group_click(void *user, const cui_button_click_event *
                                           .dialog = {owner->own_slot, owner->generation}};
             bridge_click(&click, event);
             const cui_dialog_close_evidence evidence = {
-                .cause = role == CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1 ? CUI_DIALOG_CLOSE_CAUSE_CONFIRM
-                         : role == CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1 ? CUI_DIALOG_CLOSE_CAUSE_CANCEL
-                                                                     : CUI_DIALOG_CLOSE_CAUSE_FOOTER,
+                .cause =
+                    role == CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1  ? CUI_DIALOG_CLOSE_CAUSE_CONFIRM
+                    : role == CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1 ? CUI_DIALOG_CLOSE_CAUSE_CANCEL
+                                                                 : CUI_DIALOG_CLOSE_CAUSE_FOOTER,
                 .has_event = event->has_evidence,
                 .event_type = event->evidence.event_type,
                 .event_index = event->evidence.event_index,
@@ -21873,8 +21872,8 @@ static void bridge_button_group_click(void *user, const cui_button_click_event *
             const bool guarded =
                 (owner->dialog->config.flags & CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1) != 0;
             (void)cui_dialog_action_reduce(app->ui, frame->dialog,
-                                            (cui_dialog_action_kind)(role - 1),
-                                            guarded ? &evidence : NULL);
+                                           (cui_dialog_action_kind)(role - 1),
+                                           guarded ? &evidence : NULL);
             return;
         }
     }
@@ -22168,8 +22167,8 @@ typedef struct {
 } bridge_dialog_slot;
 
 static float bridge_dialog_footer_group_width(cui_bridge_app *app,
-                                               const cui_bridge_node_record *footer, float gap,
-                                               bool *stacked) {
+                                              const cui_bridge_node_record *footer, float gap,
+                                              bool *stacked) {
     uint32_t children = 0, wrapped = 0;
     float min_group_width = 0;
     for (uint32_t slot = footer->first_child; slot; slot = app->nodes[slot].next_sibling) {
@@ -23663,8 +23662,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                 node->number_state.was_focused = false;
             /* Keep the same width, including a tiny allocation, for the editor
              * and both step controls. NumberInput handles omission before input. */
-            cui_begin_box(app->ui, 0,
-                          (cui_box){.width = options.width, .fixed_width = true});
+            cui_begin_box(app->ui, 0, (cui_box){.width = options.width, .fixed_width = true});
             options.width = -1;
         }
         cui_number_result result =
@@ -23722,12 +23720,11 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_SLIDER) {
         float value = (float)node->value;
         cui_scalar_slider_options options = {.width = node->visual_width,
-                                              .design_size = (cui_design_size)node->size,
-                                              .disabled = node->disabled};
+                                             .design_size = (cui_design_size)node->size,
+                                             .disabled = node->disabled};
         if (bridge_fit_notification_control(app, &options.width, &options.disabled) &&
             cui_slider_ex(app->ui, node->id, &app->theme, cui_string(node->text), &value,
-                          (float)node->minimum, (float)node->maximum, (float)node->step,
-                          options)) {
+                          (float)node->minimum, (float)node->maximum, (float)node->step, options)) {
             node->value = value;
             bridge_change(app, slot);
         }
@@ -23871,8 +23868,8 @@ static float bridge_row_requested_width(const cui_bridge_node_record *child) {
 }
 
 static bool bridge_measure_popup_trigger(const cui_bridge_app *app,
-                                          const cui_bridge_node_record *node,
-                                          cui_text_defaults_v2 type, float *width) {
+                                         const cui_bridge_node_record *node,
+                                         cui_text_defaults_v2 type, float *width) {
     /* These presenters choose their caps from the component-managed slot. */
     if (app->notification_slot_width > 0 || app->static_table_cell || app->data_table_live_cell ||
         bridge_sidebar_slot(app, node) || bridge_dock_toolbar_choice(node) ||
@@ -23900,11 +23897,10 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text), size, type,
                                           width);
     if (node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_RADIO) {
-        if (node->radio_paints &&
-            (node->radio_paints->layers[CUI_BRIDGE_RADIO_PAINT_BASE].fields &
-             (CUI_BRIDGE_RADIO_ROOT_PADDING | CUI_BRIDGE_RADIO_ROOT_GAP |
-              CUI_BRIDGE_RADIO_INDICATOR_EXTENT | CUI_BRIDGE_RADIO_LABEL_SIZE |
-              CUI_BRIDGE_RADIO_LABEL_WEIGHT)))
+        if (node->radio_paints && (node->radio_paints->layers[CUI_BRIDGE_RADIO_PAINT_BASE].fields &
+                                   (CUI_BRIDGE_RADIO_ROOT_PADDING | CUI_BRIDGE_RADIO_ROOT_GAP |
+                                    CUI_BRIDGE_RADIO_INDICATOR_EXTENT |
+                                    CUI_BRIDGE_RADIO_LABEL_SIZE | CUI_BRIDGE_RADIO_LABEL_WEIGHT)))
             return false;
         return cui_check_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
                                                type, width);
@@ -23921,8 +23917,8 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     if (node->kind == CUI_BRIDGE_TAG) {
         cui_tag_options options = cui_tag_options_default();
         options.design_size = size;
-        return cui_tag_preferred_width(app->ui, &app->theme, cui_string(node->text), options,
-                                        type, width);
+        return cui_tag_preferred_width(app->ui, &app->theme, cui_string(node->text), options, type,
+                                       width);
     }
     if (bridge_bounded_popup_kind(node->kind))
         return bridge_measure_popup_trigger(app, node, type, width);
@@ -23939,7 +23935,7 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         if (layout || node->label_gradient || type.style.letter_spacing != 0) {
             const bool wrap = !layout || !(layout->flags & CUI_BRIDGE_LABEL_NO_WRAP_V1);
             return cui_core_preferred_paragraph_width(app->ui, text, size, type.line_height,
-                                                       type.style, wrap, width);
+                                                      type.style, wrap, width);
         }
         return cui_core_preferred_text_width(app->ui, text, size, type.line_height, type.style,
                                              width);
@@ -24016,9 +24012,9 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
         const cui_bridge_node_record *pane = &app->nodes[child];
         if (bridge_row_requested_width(pane) == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
-                pane->kind != CUI_BRIDGE_SETTINGS && !bridge_uses_definite_column_width(pane->kind) &&
-                pane->kind != CUI_BRIDGE_LABEL && pane->kind != CUI_BRIDGE_COMMAND &&
-                !bridge_row_edit_kind(pane->kind))
+                pane->kind != CUI_BRIDGE_SETTINGS &&
+                !bridge_uses_definite_column_width(pane->kind) && pane->kind != CUI_BRIDGE_LABEL &&
+                pane->kind != CUI_BRIDGE_COMMAND && !bridge_row_edit_kind(pane->kind))
                 return false;
             growers++;
         }
@@ -24184,10 +24180,9 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
     }
     if (!bridge_layout_kind(node->kind)) {
         bool picker_cell = app->data_table_live_cell && bridge_bounded_picker_kind(node->kind);
-        bool calendar_row =
-            bridge_calendar_popup_kind(node->kind) &&
-            (app->static_table_cell || picker_cell || bridge_description_picker(node) ||
-             bridge_dock_toolbar_calendar(node));
+        bool calendar_row = bridge_calendar_popup_kind(node->kind) &&
+                            (app->static_table_cell || picker_cell ||
+                             bridge_description_picker(node) || bridge_dock_toolbar_calendar(node));
         bool suspended = bridge_suspend_description_control(app, node) ||
                          bridge_suspend_dock_toolbar_control(app, node) ||
                          bridge_suspend_static_table_popup(app, node);

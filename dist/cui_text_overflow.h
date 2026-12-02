@@ -57,9 +57,9 @@ bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, floa
                                         cui_text_style, bool wrap, float *width);
 
 /* Match the ordinary and letter-spaced paths in cui_text_ex. */
-static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text,
-                                                          float size, float line_height,
-                                                          cui_text_style style, float *width) {
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
+                                                         float line_height, cui_text_style style,
+                                                         float *width) {
     if (style.letter_spacing != 0)
         return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
     return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
@@ -224,9 +224,9 @@ static bool cui_ellipsis_draw(const cui_prepaint_info *info, cui_prepaint_writer
                                                  cui_ellipsis_prepaint_width, &measurement);
     cui_color color = {255, 255, 255, 255};
     if (paint.kind == CUI_TEXT_PAINT_LINEAR) {
-        paint = cui_text_paint_resolve_axis(paint, (cui_rect){info->bounds.x, info->bounds.y,
-                                                              fit.prefix_width + fit.tail_width,
-                                                              height});
+        paint = cui_text_paint_resolve_axis(
+            paint,
+            (cui_rect){info->bounds.x, info->bounds.y, fit.prefix_width + fit.tail_width, height});
     } else {
         color = paint.color;
     }
@@ -264,8 +264,9 @@ static bool cui_ellipsis_paint_gradient(const cui_prepaint_info *info, const voi
     return cui_ellipsis_draw(info, writer, text, payload->label, paint);
 }
 static bool cui_text_ellipsis_submit(cui_context *ui, cui_id id, cui_str text,
-                                     cui_ellipsis_payload label, bool semantic, cui_prepaint_fn draw,
-                                     const void *payload, size_t payload_bytes) {
+                                     cui_ellipsis_payload label, bool semantic,
+                                     cui_prepaint_fn draw, const void *payload,
+                                     size_t payload_bytes) {
     const cui_text_ellipsis_options o = label.options;
     if (ui && !id) {
         cui_diagnostic diagnostic = {.error = CUI_ERROR_INVALID_ACTION,
@@ -324,8 +325,8 @@ bool cui_text_ellipsis_painted(cui_context *ui, cui_id id, cui_str text,
         o.color = paint.color;
         return cui_text_ellipsis(ui, id, text, o);
     }
-    cui_ellipsis_gradient_payload payload = {
-        .label = {.options = o, .length = text.length}, .paint = paint};
+    cui_ellipsis_gradient_payload payload = {.label = {.options = o, .length = text.length},
+                                             .paint = paint};
     memcpy(payload.stops, paint.stops, paint.stop_count * sizeof(*paint.stops));
     payload.paint.stops = NULL;
     return cui_text_ellipsis_submit(ui, id, text, payload.label, true, cui_ellipsis_paint_gradient,

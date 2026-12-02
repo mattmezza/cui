@@ -719,10 +719,11 @@ static void slots_follow_current_palette_width(void) {
     assert(cui_bridge_set_visual_size(app, sidebar, 196, 80) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     const cui_text_view_state *no_results = &bridge_node(app, reading[2])->text_view->state;
-    const cui_rect results = cui_bounds(app->ui, cui_command_list_id(bridge_node(app, p.command)->id));
-    const cui_scroll_options scroll = {
-        .width = results.w, .height = results.h, .vertical = true};
-    const float viewport = cui_scroll_layout(cui_scroll_resolve(&app->theme, scroll)).viewport.width;
+    const cui_rect results =
+        cui_bounds(app->ui, cui_command_list_id(bridge_node(app, p.command)->id));
+    const cui_scroll_options scroll = {.width = results.w, .height = results.h, .vertical = true};
+    const float viewport =
+        cui_scroll_layout(cui_scroll_resolve(&app->theme, scroll)).viewport.width;
     const float inset = truncf(4 * app->theme.font_size / 16);
     assert(no_results->viewport.w == viewport - 2 * inset);
     assert(no_results->viewport.x == results.x + inset);
@@ -751,9 +752,14 @@ static void slots_follow_current_palette_width(void) {
         assert(command.width == expected);
         const cui_text_view_state *notes = &bridge_node(app, document)->text_view->state;
         assert(notes->viewport.w == 640 - 32 - 24 - 80 - expected);
-        const cui_rect list = cui_bounds(app->ui, cui_command_list_id(bridge_node(app, p.command)->id));
-        const cui_size list_viewport = cui_scroll_layout(cui_scroll_resolve(
-            &app->theme, (cui_scroll_options){.width = list.w, .height = list.h, .vertical = true})).viewport;
+        const cui_rect list =
+            cui_bounds(app->ui, cui_command_list_id(bridge_node(app, p.command)->id));
+        const cui_size list_viewport =
+            cui_scroll_layout(
+                cui_scroll_resolve(
+                    &app->theme,
+                    (cui_scroll_options){.width = list.w, .height = list.h, .vertical = true}))
+                .viewport;
         assert(fabsf(label.x + label.width / 2 - (list.x + list_viewport.width / 2)) <= 1);
     }
     cui_bridge_destroy(app);

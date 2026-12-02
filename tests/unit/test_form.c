@@ -411,15 +411,14 @@ static cui_id addon_paint_frame(cui_context *ui, cui_edit *edit, cui_input_group
 static void addon_interaction_paint(cui_theme theme) {
     cui_context *ui = cui_create((cui_config){.width = 400, .height = 180});
     char text[64] = "draft";
-    cui_edit *edit =
-        cui_edit_create((cui_edit_config){.buffer = text, .capacity = sizeof text});
+    cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = text, .capacity = sizeof text});
     cui_input_group_state state = {0};
     cui_input_group_addon addon = {.id = 111,
-                                    .alignment = CUI_INPUT_GROUP_INLINE_END,
-                                    .kind = CUI_INPUT_GROUP_BUTTON,
-                                    .variant = CUI_INPUT_GROUP_PRIMARY,
-                                    .label = {"Apply", 5},
-                                    .width = 66};
+                                   .alignment = CUI_INPUT_GROUP_INLINE_END,
+                                   .kind = CUI_INPUT_GROUP_BUTTON,
+                                   .variant = CUI_INPUT_GROUP_PRIMARY,
+                                   .label = {"Apply", 5},
+                                   .width = 66};
     assert(ui && edit);
     const cui_theme_button_colors palette = theme.buttons[CUI_THEME_BUTTON_PRIMARY];
     assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, theme.primary));
@@ -433,8 +432,7 @@ static void addon_interaction_paint(cui_theme theme) {
     assert(addon_paint_frame(ui, edit, &state, &theme, &addon, palette.hover) == addon.id);
     assert(cui_focused(ui) == addon.id);
 
-    assert(cui_queue_event(
-        ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 390, .y = 160}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 390, .y = 160}));
     assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, theme.primary));
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_SPACE}));
     assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, palette.active));
@@ -451,8 +449,7 @@ static void addon_interaction_paint(cui_theme theme) {
 
     addon.loading = false;
     addon.variant = CUI_INPUT_GROUP_GHOST;
-    assert(cui_queue_event(
-        ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 390, .y = 160}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 390, .y = 160}));
     assert(!addon_paint_frame(ui, edit, &state, &theme, &addon, (cui_color){0}));
     cui_color accent = theme.accent;
     if (theme.dark)

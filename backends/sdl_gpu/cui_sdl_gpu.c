@@ -411,7 +411,8 @@ static bool text_draw(cui_sdl_gpu *r, const cui_draw_command *c, float density) 
     }
     gpu_text text = {.renderer = r,
                      .color = c->color,
-                     .gradient = c->text_paint.kind == CUI_TEXT_PAINT_LINEAR ? &c->text_paint : NULL};
+                     .gradient =
+                         c->text_paint.kind == CUI_TEXT_PAINT_LINEAR ? &c->text_paint : NULL};
     if (c->text_color_count)
         return cui_font_draw_context_line_colored_scaled(
             r->font, c->text_source, c->font_size, c->text_style, c->bounds.x, c->bounds.y,
@@ -821,8 +822,7 @@ static void destroy(void *r) {
 cui_renderer cui_sdl_gpu_interface(cui_sdl_gpu *r) {
     return (cui_renderer){r, cui_sdl_gpu_driver(r),
                           (r && r->font ? CUI_RENDER_TEXT | CUI_RENDER_TEXT_LINEAR_GRADIENT : 0) |
-                              CUI_RENDER_ROUNDED |
-                              CUI_RENDER_CLIP | CUI_RENDER_IMAGE | CUI_RENDER_MESH |
-                              CUI_RENDER_DROP_SHADOW | CUI_RENDER_INSET_SHADOW,
+                              CUI_RENDER_ROUNDED | CUI_RENDER_CLIP | CUI_RENDER_IMAGE |
+                              CUI_RENDER_MESH | CUI_RENDER_DROP_SHADOW | CUI_RENDER_INSET_SHADOW,
                           render, destroy};
 }

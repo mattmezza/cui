@@ -119,10 +119,10 @@ static void wrap_modes(void) {
         };
         if (cases[i].gradient) {
             options.paint = (cui_text_paint){.kind = CUI_TEXT_PAINT_LINEAR,
-                                            .anchor = CUI_TEXT_ANCHOR_LINE,
-                                            .x1 = 1,
-                                            .stops = stops,
-                                            .stop_count = 2};
+                                             .anchor = CUI_TEXT_ANCHOR_LINE,
+                                             .x1 = 1,
+                                             .stops = stops,
+                                             .stop_count = 2};
             assert(!cui_text_paragraph(ui, cui_string("Mixed paint"), options));
             options.colors = NULL;
             options.color_count = 0;

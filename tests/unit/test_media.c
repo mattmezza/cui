@@ -706,9 +706,8 @@ static void attachment_metadata_action_tracks_current_card(void) {
     options.actions = actions;
     options.actions_user = &command;
     options.actions_width = 64;
-    cui_event touch = {.type = CUI_EVENT_POINTER_DOWN,
-                       .pointer_type = CUI_POINTER_TOUCH,
-                       .pointer_id = 1};
+    cui_event touch = {
+        .type = CUI_EVENT_POINTER_DOWN, .pointer_type = CUI_POINTER_TOUCH, .pointer_id = 1};
 
     /* A touch can begin on the first paint. Its target must stay put when the
      * next frame lays out the card, and track a new width as soon as it paints. */

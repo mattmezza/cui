@@ -88,7 +88,7 @@ static cui_str cui_text_view_slice(cui_str s, cui_text_view_range r) {
 /* When two boundary grids differ, end a hit cell only at a boundary of
  * both. This keeps both a ligature and an extended grapheme intact. */
 static size_t cui_text_view_combine_cells(cui_text_view_glyph *glyphs,
-                                           const cui_text_selection_rect *rects, size_t count) {
+                                          const cui_text_selection_rect *rects, size_t count) {
     const size_t start = glyphs[0].text.begin;
     const float origin = glyphs[0].bounds.x;
     size_t written = 0, glyph = 0, rect = 0;
@@ -112,7 +112,7 @@ static size_t cui_text_view_combine_cells(cui_text_view_glyph *glyphs,
 }
 
 static bool cui_text_view_forward_cluster(cui_text_geometry geometry,
-                                           const cui_text_selection_rect *rect) {
+                                          const cui_text_selection_rect *rect) {
     if (rect->bounds.w == 0)
         return true;
     cui_text_caret carets[2];
@@ -122,8 +122,8 @@ static bool cui_text_view_forward_cluster(cui_text_geometry geometry,
         count > 2)
         return false;
     for (size_t i = 0; i < count; ++i)
-        if (carets[i].run_index == rect->run_index &&
-            carets[i].affinity == CUI_TEXT_DOWNSTREAM && carets[i].byte_offset == rect->byte_start)
+        if (carets[i].run_index == rect->run_index && carets[i].affinity == CUI_TEXT_DOWNSTREAM &&
+            carets[i].byte_offset == rect->byte_start)
             return fabsf(carets[i].x - rect->bounds.x) <= .05f;
     return false;
 }
@@ -139,7 +139,7 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
     cui_text_geometry geometry = {0};
     const cui_text_style face = cui_text_view_text_style(measure->face, glyphs[0].flags);
     if (cui_get_text_geometry_line(measure->ui, (cui_text_line_source){run, 0, run.length},
-                                    glyphs[0].font_size, face, &geometry) != CUI_TEXT_LAYOUT_OK)
+                                   glyphs[0].font_size, face, &geometry) != CUI_TEXT_LAYOUT_OK)
         return count;
 
     cui_text_selection_rect local[32], *rects = local;
@@ -578,10 +578,10 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                        (e->key == CUI_KEY_LEFT || e->key == CUI_KEY_RIGHT ||
                         e->key == CUI_KEY_HOME || e->key == CUI_KEY_END)) {
                 size_t at =
-                    e->key == CUI_KEY_HOME  ? 0
-                    : e->key == CUI_KEY_END ? text.length
-                                            : cui_text_view_step_grapheme(text, s->cursor,
-                                                                          e->key == CUI_KEY_LEFT);
+                    e->key == CUI_KEY_HOME ? 0
+                    : e->key == CUI_KEY_END
+                        ? text.length
+                        : cui_text_view_step_grapheme(text, s->cursor, e->key == CUI_KEY_LEFT);
                 (void)cui_text_view_select(s, e->modifiers & CUI_MOD_SHIFT ? s->anchor : at, at);
                 handled = true;
             } else if (e->key == CUI_KEY_ESCAPE && cui_event_target(ui, i) == id &&
@@ -949,16 +949,15 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x719ccbbb), r, style.code_background);
         for (size_t h = 0; h < s->highlight_count; ++h) {
             const cui_text_view_highlight highlight = s->workspace.highlights[h];
-            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h,
-                                           r, first, last, highlight.range, highlight.background);
+            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x9000000000000000) ^ (uint64_t)h, r,
+                                           first, last, highlight.range, highlight.background);
         }
         if (first->flags & CUI_TEXT_VIEW_MARK)
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x714c1d09), r, style.mark);
         if (o.selectable && !(s->selection_projected && (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE)))
-            cui_text_view_range_background(ui, leaf ^ UINT64_C(0x521e8438), r, first, last,
-                                           s->selection_projected ? block->projected_selection
-                                                                  : selection,
-                                           style.selection);
+            cui_text_view_range_background(
+                ui, leaf ^ UINT64_C(0x521e8438), r, first, last,
+                s->selection_projected ? block->projected_selection : selection, style.selection);
         cui_begin_absolute_box(ui, leaf, (cui_box){.custom_opacity = true, .opacity = opacity}, r);
         if (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE) {
             if (span->image_ready && span->image_bounds.w > 0 && span->image_bounds.h > 0) {

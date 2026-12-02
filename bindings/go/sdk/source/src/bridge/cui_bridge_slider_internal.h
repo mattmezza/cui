@@ -702,8 +702,8 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     }
     cui_styled_slider_model_options_v1 paint;
     if (!cui_styled_slider_model_options_from_theme_v1(
-            &app->theme, rem,
-            vertical ? CUI_SLIDER_MODEL_VERTICAL : CUI_SLIDER_MODEL_HORIZONTAL, &paint)) {
+            &app->theme, rem, vertical ? CUI_SLIDER_MODEL_VERTICAL : CUI_SLIDER_MODEL_HORIZONTAL,
+            &paint)) {
         owned->window = false;
         app->frame_error = CUI_BRIDGE_INVALID_ARGUMENT;
         return;

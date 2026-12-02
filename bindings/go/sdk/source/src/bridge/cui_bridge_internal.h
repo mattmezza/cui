@@ -390,7 +390,7 @@ struct cui_bridge_app {
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);
     cui_bridge_status (*register_font_face)(void *native, cui_text_style, const char *path,
-                                             const cui_bridge_font_axis_v1 *, uint32_t count);
+                                            const cui_bridge_font_axis_v1 *, uint32_t count);
     size_t data_table_selection_bytes;        /* Mutable sets plus undrained snapshots. */
     bridge_tree_membership *tree_memberships; /* Shared scratch for multiple selection. */
     bridge_tree_context *tree_contexts;       /* Shared scratch for context-enabled Trees. */

@@ -53,14 +53,14 @@ static cui_bridge_status update(void *user) {
             event.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN &&
             event.node.slot == work->checklist.slot) {
             check(cui_bridge_set_text(work->app, work->guide,
-                                       event.payload.boolean_value ? review_checklist
-                                                                   : workspace_guide));
+                                      event.payload.boolean_value ? review_checklist
+                                                                  : workspace_guide));
         } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
                    event.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
                    event.node.slot == work->status_choice.slot) {
             const bool ready = event.payload.selected.slot == work->ready_choice.slot;
             check(cui_bridge_set_text(work->app, work->project_status,
-                                       ready ? ready_to_share : in_review));
+                                      ready ? ready_to_share : in_review));
         } else if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE) {
             continue;
         } else if (event.node.slot == work->projects.slot) {
@@ -90,8 +90,8 @@ int main(int argc, char **argv) {
 
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
-                                        .backend = font ? CUI_BRIDGE_BACKEND_SDL
-                                                        : CUI_BRIDGE_BACKEND_NONE,
+                                        .backend =
+                                            font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
                                         .width = width,
                                         .height = 560,
                                         .title_utf8 = "Projects workspace",
@@ -156,8 +156,8 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_visual_size(app, status_row, -1, 0));
     check(cui_bridge_set_gap(app, status_row, 12));
     cui_bridge_node phase = create(app, status_row, CUI_BRIDGE_LABEL, "phase", "Planning");
-    cui_bridge_node progress = create(app, status_row, CUI_BRIDGE_SLIDER, "progress",
-                                      "Review progress");
+    cui_bridge_node progress =
+        create(app, status_row, CUI_BRIDGE_SLIDER, "progress", "Review progress");
     check(cui_bridge_set_range(app, progress, 0, 100, 1));
     check(cui_bridge_set_value(app, progress, 40));
     check(cui_bridge_set_design_size(app, progress, CUI_BRIDGE_SIZE_SM));
@@ -174,36 +174,38 @@ int main(int argc, char **argv) {
         .line_height = 24,
     };
     check(cui_bridge_set_text_defaults_v2(app, draft_row, &draft_type));
-    work.draft_title = create(app, draft_row, CUI_BRIDGE_INPUT_GROUP, "Draft title",
-                              default_draft_title);
+    work.draft_title =
+        create(app, draft_row, CUI_BRIDGE_INPUT_GROUP, "Draft title", default_draft_title);
     work.reset_title = create(app, work.draft_title, CUI_BRIDGE_ITEM, "reset-title", "Reset");
     check(cui_bridge_set_step_status(app, work.reset_title, CUI_INPUT_GROUP_INLINE_END));
     check(cui_bridge_set_visual_size(app, work.draft_title, -1, 0));
     check(cui_bridge_set_control_cursor_v1(app, work.draft_title, CUI_BRIDGE_CURSOR_TEXT_V1));
     check(cui_bridge_set_control_cursor_v1(app, work.reset_title, CUI_BRIDGE_CURSOR_POINTER_V1));
-    const cui_bridge_shadow_target_v1 field_shadow_target = {
-        sizeof field_shadow_target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
+    const cui_bridge_shadow_target_v1 field_shadow_target = {sizeof field_shadow_target, 1,
+                                                             CUI_BRIDGE_SHADOW_ROOT, 0};
     cui_bridge_box_shadows_v1 field_shadow;
-    check(cui_bridge_shadow_preset_v1(CUI_SHADOW_SM, 4, 4, 4, 4,
-                                     sizeof field_shadow, &field_shadow));
+    check(
+        cui_bridge_shadow_preset_v1(CUI_SHADOW_SM, 4, 4, 4, 4, sizeof field_shadow, &field_shadow));
     check(cui_bridge_set_target_box_shadows_v1(app, work.draft_title, sizeof field_shadow_target,
                                                &field_shadow_target, sizeof field_shadow,
                                                &field_shadow));
     cui_bridge_box_shadows_v1 action_shadow = {
-        .struct_size = sizeof action_shadow, .schema_version = 1, .count = 1,
+        .struct_size = sizeof action_shadow,
+        .schema_version = 1,
+        .count = 1,
         .layers = {{.offset_y = 1, .sigma = 1, .kind = CUI_BOX_SHADOW_INSET, .rgba = 0xffffff36}}};
     check(cui_bridge_set_target_box_shadows_v1(app, work.reset_title, sizeof field_shadow_target,
                                                &field_shadow_target, sizeof action_shadow,
                                                &action_shadow));
     cui_bridge_node notes = create(app, draft_row, CUI_BRIDGE_TEXTAREA, "notes",
-                                  "Keep your notes here. Resize the window and continue editing "
-                                  "in the same field as the navigation moves above the page.");
+                                   "Keep your notes here. Resize the window and continue editing "
+                                   "in the same field as the navigation moves above the page.");
     const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
-                                                 .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
-                                                 .width = -1,
-                                                 .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
-                                                 .min_rows = 2,
-                                                 .max_rows = 8};
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                  .min_rows = 2,
+                                                  .max_rows = 8};
     check(cui_bridge_textarea_configure_layout_v1(app, notes, &layout));
     check(cui_bridge_set_control_cursor_v1(app, notes, CUI_BRIDGE_CURSOR_TEXT_V1));
     cui_bridge_node reading = create(app, main, CUI_BRIDGE_COLUMN, "reading", NULL);
@@ -306,8 +308,7 @@ int main(int argc, char **argv) {
         progress_bounds.width != main_bounds.width - phase_bounds.width - 12 ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
         tips_bounds.x != guide_bounds.x + guide_bounds.width + guide_gap ||
-        table_bounds.x != guide_bounds.x ||
-        table_bounds.width != report_width ||
+        table_bounds.x != guide_bounds.x || table_bounds.width != report_width ||
         guide_bounds.width != reading_width - guide_gap - tips_bounds.width ||
         details_bounds.x != table_bounds.x + report_width + report_gap ||
         details_bounds.width != report_width)
@@ -330,7 +331,8 @@ int main(int argc, char **argv) {
     check(cui_bridge_get_text(app, work.heading, heading, sizeof heading, &needed));
     printf("%s navigation: %s\n", width == 380 ? "Stacked" : "Side-by-side", heading);
     check(cui_bridge_node_bounds(app, work.checklist, &action));
-    const float checklist_x = action.x + action.width / 2, checklist_y = action.y + action.height / 2;
+    const float checklist_x = action.x + action.width / 2,
+                checklist_y = action.y + action.height / 2;
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, checklist_x, checklist_y));
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, checklist_x, checklist_y));
     check(cui_bridge_step(app, .016f));
@@ -375,8 +377,9 @@ int main(int argc, char **argv) {
     cui_bridge_destroy(app);
     if (strcmp(heading, "Account") || !opened_checklist || !restored_guide || !status_changed ||
         strcmp(draft_title, default_draft_title)) {
-        fprintf(stderr, "Workspace actions: Account %s, show Checklist %s, restore guide %s, "
-                        "set project status %s, Reset %s\n",
+        fprintf(stderr,
+                "Workspace actions: Account %s, show Checklist %s, restore guide %s, "
+                "set project status %s, Reset %s\n",
                 !strcmp(heading, "Account") ? "passed" : "failed",
                 opened_checklist ? "passed" : "failed", restored_guide ? "passed" : "failed",
                 status_changed ? "passed" : "failed",

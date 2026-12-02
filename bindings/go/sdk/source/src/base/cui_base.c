@@ -247,7 +247,7 @@ static float cui_base_quantize(float x, float a, float b, float step) {
     return cui_base_clamp(x, a, b);
 }
 bool cui_base_scalar_slider(cui_context *ui, cui_id id, cui_id track, cui_str name, float *value,
-                             float min, float max, float step, bool disabled) {
+                            float min, float max, float step, bool disabled) {
     if (!value || !isfinite(min) || !isfinite(max) || max < min)
         return false;
     float old = *value;

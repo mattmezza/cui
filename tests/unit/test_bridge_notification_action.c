@@ -142,8 +142,8 @@ static void notification_scoped_type(bool responsive) {
     assert(title->text_style.family == 2 && body->text_style.family == 2 &&
            other->text_style.family == 0);
     assert(title->text_style.weight == CUI_TEXT_WEIGHT_NORMAL &&
-           other->text_style.weight == (responsive ? CUI_TEXT_WEIGHT_SEMIBOLD
-                                                   : CUI_TEXT_WEIGHT_NORMAL));
+           other->text_style.weight ==
+               (responsive ? CUI_TEXT_WEIGHT_SEMIBOLD : CUI_TEXT_WEIGHT_NORMAL));
     assert(title->color.r == 0x22 && title->color.a == 0xbb);
     assert(cui_bridge_set_text_defaults_v2(app, card, NULL) == CUI_BRIDGE_OK);
     step(app);
@@ -151,8 +151,8 @@ static void notification_scoped_type(bool responsive) {
     assert(title->font_size == 18 && title->text_style.weight == CUI_TEXT_WEIGHT_LIGHT);
     if (responsive) {
         cui_bridge_node slot;
-        assert(cui_bridge_notification_slot_create_v1(
-                   app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1, "body", &slot) == CUI_BRIDGE_OK);
+        assert(cui_bridge_notification_slot_create_v1(app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1,
+                                                      "body", &slot) == CUI_BRIDGE_OK);
         (void)add(app, slot, CUI_BRIDGE_LABEL, "summary", "Slot label");
         type.fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE;
         type.font_size = 16;
@@ -703,14 +703,15 @@ static void expanded_slot_content(void) {
     cui_bridge_node alert = add(app, group, CUI_BRIDGE_ALERT, "result", "Passed");
     assert(cui_bridge_set_detail_text(app, alert, "All tests passed.") == CUI_BRIDGE_OK);
     const cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
-    cui_bridge_box_shadows_v1 shadow = {
-        .struct_size = sizeof shadow, .schema_version = 1, .count = 1,
-        .layers = {{1, 2, 1, 0, CUI_BOX_SHADOW_DROP, 0x8c1234ff}}};
-    assert(cui_bridge_set_target_box_shadows_v1(app, group, sizeof target, &target,
-                                               sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+    cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
+                                        .schema_version = 1,
+                                        .count = 1,
+                                        .layers = {{1, 2, 1, 0, CUI_BOX_SHADOW_DROP, 0x8c1234ff}}};
+    assert(cui_bridge_set_target_box_shadows_v1(app, group, sizeof target, &target, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
     shadow.layers[0].rgba = 0x8d1234ff;
-    assert(cui_bridge_set_target_box_shadows_v1(app, alert, sizeof target, &target,
-                                               sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_target_box_shadows_v1(app, alert, sizeof target, &target, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
     cui_bridge_node fold = add(app, group, CUI_BRIDGE_COLLAPSIBLE, "details", "Details");
     cui_bridge_node rate = add(app, fold, CUI_BRIDGE_RATING, "rating", "Rate this build");
     assert(cui_bridge_set_total(app, rate, 3) == CUI_BRIDGE_OK);
@@ -829,9 +830,8 @@ static void notification_edit_fields(uint32_t role) {
     assert(original.w > 220 && original.w == cui_bounds(app->ui, slot_id).w);
     assert(cui_bounds(app->ui, input_id).w == original.w);
 
-    const cui_bridge_input_layout_v1 single = {.struct_size = sizeof single,
-                                               .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
-                                               .width = 120};
+    const cui_bridge_input_layout_v1 single = {
+        .struct_size = sizeof single, .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1, .width = 120};
     cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
                                             .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
                                             .width = 120,
@@ -854,10 +854,11 @@ static void notification_edit_fields(uint32_t role) {
     uint32_t required;
     char text[128];
     assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_TEXT_V1,
-                                                &event, text, sizeof text, &required) ==
-           CUI_BRIDGE_OK);
-    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
-           event.node.slot == area.slot && strlen(text) == edited.length);
+                                                 &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT && event.node.slot == area.slot &&
+           strlen(text) == edited.length);
     expect_empty(app);
 
     app->width = 174;
@@ -914,9 +915,10 @@ static void expect_number_change(cui_bridge_app *app, cui_bridge_node number, do
     uint32_t required;
     char payload[1];
     assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
-                                                &event, payload, sizeof payload, &required) ==
-           CUI_BRIDGE_OK);
-    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
+                                                 &event, payload, sizeof payload,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.node_kind == CUI_BRIDGE_NUMBER_INPUT && event.node.slot == number.slot &&
            event.node.generation == number.generation && event.payload.scalar_value == value);
     expect_empty(app);
@@ -1100,8 +1102,8 @@ static void notification_scalar_slider(void) {
     char text[1];
     uint32_t required;
     assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
-                                                &event, text, sizeof text, &required) ==
-           CUI_BRIDGE_OK);
+                                                 &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
     assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
            event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && event.node.slot == slider.slot &&
            event.payload.scalar_value == 100);
@@ -1145,13 +1147,15 @@ static void notification_input_group(uint32_t role) {
 
     const cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
     cui_bridge_box_shadows_v1 shadow = {
-        .struct_size = sizeof shadow, .schema_version = 1, .count = 1,
+        .struct_size = sizeof shadow,
+        .schema_version = 1,
+        .count = 1,
         .layers = {{.offset_y = 1, .sigma = 1, .rgba = 0x810020ff}}};
-    assert(cui_bridge_set_target_box_shadows_v1(app, group, sizeof target, &target,
-                                                sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_target_box_shadows_v1(app, group, sizeof target, &target, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
     shadow.layers[0].rgba = 0x820020ff;
-    assert(cui_bridge_set_target_box_shadows_v1(app, save, sizeof target, &target,
-                                                sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_target_box_shadows_v1(app, save, sizeof target, &target, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
     step(app);
     check_edit_shadow(app, group, 0x81, false);
     check_edit_shadow(app, save, 0x82, false);
@@ -1175,8 +1179,7 @@ static void notification_input_group(uint32_t role) {
     assert(bounds.w > 0 && bounds.w < wide);
     assert(input.w > 8 && addon.w > 8 && input.x < addon.x);
     assert(input.y < addon.y + addon.h && addon.y < input.y + input.h);
-    assert(addon.x + addon.w <= bounds.x + bounds.w + .01f &&
-           bounds.x + bounds.w <= close.x);
+    assert(addon.x + addon.w <= bounds.x + bounds.w + .01f && bounds.x + bounds.w <= close.x);
     check_edit_shadow(app, group, 0x81, true);
     check_edit_shadow(app, save, 0x82, true);
     expect_empty(app);
@@ -1190,19 +1193,19 @@ static void notification_input_group(uint32_t role) {
     cui_bridge_notification_v1 event;
     char text[32];
     uint32_t required;
-    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text,
-                                                sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
     assert(event.kind == CUI_BRIDGE_NOTIFY_SUBMIT &&
-           event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT &&
-           event.node.slot == group.slot && event.node.generation == group.generation);
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT && event.node.slot == group.slot &&
+           event.node.generation == group.generation);
     assert(event.payload.input_submit.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 &&
            (event.payload.input_submit.flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
     assert(!strcmp(text, "Revised"));
-    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text,
-                                                sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
     assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
-           event.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
-           event.node.slot == group.slot && !strcmp(text, "Revised"));
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT && event.node.slot == group.slot &&
+           !strcmp(text, "Revised"));
     expect_empty(app);
     assert(open(app, note));
 

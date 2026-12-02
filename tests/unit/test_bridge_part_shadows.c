@@ -226,7 +226,7 @@ static void part_roots(void) {
     }
 }
 static void part_shadow_caster(cui_draw_list list, cui_context *ui, cui_id part, uint8_t red,
-                                 bool painted) {
+                               bool painted) {
     cui_rect bounds = cui_bounds(ui, part);
     unsigned drops = 0, insets = 0;
     for (size_t i = 0; i < list.count; ++i) {
@@ -257,9 +257,8 @@ static void content_frame_shadows(void) {
         if (kinds[i] == CUI_BRIDGE_ALERT || kinds[i] == CUI_BRIDGE_BUBBLE)
             assert(cui_bridge_set_severity_v1(app, handle, CUI_BRIDGE_SEVERITY_WARNING_V1) ==
                    CUI_BRIDGE_OK);
-        const cui_id caster = kinds[i] == CUI_BRIDGE_BUBBLE
-                                  ? cui_bubble_part_id(id, CUI_BUBBLE_PART_SURFACE)
-                                  : id;
+        const cui_id caster =
+            kinds[i] == CUI_BRIDGE_BUBBLE ? cui_bubble_part_id(id, CUI_BUBBLE_PART_SURFACE) : id;
         part_text_snapshot text[16];
         const size_t text_count = capture_part_text(render(app, 0), text);
         const cui_rect original = cui_bounds(app->ui, caster);
@@ -269,8 +268,8 @@ static void content_frame_shadows(void) {
 
         const cui_bridge_shadow_target_v1 main = target(CUI_BRIDGE_SHADOW_MAIN);
         cui_bridge_shadow_target_info_v1 info;
-        assert(cui_bridge_shadow_target_query_v1(app, handle, sizeof main, &main,
-                                                sizeof info, &info) == CUI_BRIDGE_OK);
+        assert(cui_bridge_shadow_target_query_v1(app, handle, sizeof main, &main, sizeof info,
+                                                 &info) == CUI_BRIDGE_OK);
         assert(info.canonical_role == CUI_BRIDGE_SHADOW_ROOT &&
                info.flags == CUI_BRIDGE_SHADOW_SUPPORTED);
         cui_bridge_box_shadows_v1 style = mixed();
@@ -279,7 +278,8 @@ static void content_frame_shadows(void) {
         assert(!cui_bridge_box_shadows_supported_v1(kinds[i]));
         assert(cui_bridge_set_box_shadows_v1(app, handle, sizeof style, &style) ==
                CUI_BRIDGE_INVALID_ARGUMENT);
-        assert(set_part(app, handle, CUI_BRIDGE_SHADOW_POPUP, &style) == CUI_BRIDGE_INVALID_ARGUMENT);
+        assert(set_part(app, handle, CUI_BRIDGE_SHADOW_POPUP, &style) ==
+               CUI_BRIDGE_INVALID_ARGUMENT);
         assert(!cui_needs_redraw(app->ui));
         assert(set_part(app, handle, CUI_BRIDGE_SHADOW_MAIN, &style) == CUI_BRIDGE_OK);
         assert(cui_needs_redraw(app->ui));
@@ -306,12 +306,12 @@ static void progress_shadows(void) {
     const cui_bridge_shadow_target_v1 main = target(CUI_BRIDGE_SHADOW_MAIN);
     const cui_bridge_shadow_target_v1 fill_target = target(CUI_BRIDGE_SHADOW_FILL);
     cui_bridge_shadow_target_info_v1 info;
-    assert(cui_bridge_shadow_target_query_v1(app, handle, sizeof main, &main,
-                                            sizeof info, &info) == CUI_BRIDGE_OK);
+    assert(cui_bridge_shadow_target_query_v1(app, handle, sizeof main, &main, sizeof info, &info) ==
+           CUI_BRIDGE_OK);
     assert(info.canonical_role == CUI_BRIDGE_SHADOW_TRACK &&
            info.flags == CUI_BRIDGE_SHADOW_SUPPORTED);
     assert(cui_bridge_shadow_target_query_v1(app, handle, sizeof fill_target, &fill_target,
-                                            sizeof info, &info) == CUI_BRIDGE_OK);
+                                             sizeof info, &info) == CUI_BRIDGE_OK);
     assert(info.canonical_role == CUI_BRIDGE_SHADOW_FILL &&
            info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
 
@@ -336,8 +336,8 @@ static void progress_shadows(void) {
     part_shadow_caster(list, app->ui, fill, 0x8f, true);
     assert(cui_bounds(app->ui, fill).w == cui_bounds(app->ui, track).w / 2);
 
-    assert(cui_bridge_progress_set_motion_v1(app, handle, CUI_BRIDGE_PROGRESS_INDETERMINATE_V1, 0) ==
-           CUI_BRIDGE_OK);
+    assert(cui_bridge_progress_set_motion_v1(app, handle, CUI_BRIDGE_PROGRESS_INDETERMINATE_V1,
+                                             0) == CUI_BRIDGE_OK);
     list = render(app, 0);
     part_shadow_caster(list, app->ui, fill, 0x8f, true);
     reset_part(app, handle, CUI_BRIDGE_SHADOW_TRACK);
@@ -369,16 +369,16 @@ static void editing_root_shadows(void) {
     const cui_bridge_shadow_target_v1 main = target(CUI_BRIDGE_SHADOW_MAIN);
     const cui_bridge_shadow_target_v1 indicator = target(CUI_BRIDGE_SHADOW_INDICATOR);
     const cui_id frames[] = {bridge_node(app, group)->id, bridge_node(app, action)->id,
-                              bridge_node(app, notes)->id, number_frame};
+                             bridge_node(app, notes)->id, number_frame};
     cui_bridge_shadow_target_info_v1 info;
     for (unsigned i = 0; i < 4; ++i) {
-        assert(cui_bridge_shadow_target_query_v1(app, nodes[i], sizeof main, &main,
-                                                sizeof info, &info) == CUI_BRIDGE_OK);
+        assert(cui_bridge_shadow_target_query_v1(app, nodes[i], sizeof main, &main, sizeof info,
+                                                 &info) == CUI_BRIDGE_OK);
         assert(info.canonical_role == CUI_BRIDGE_SHADOW_ROOT &&
-               info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED |
-                              CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+               info.flags ==
+                   (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
         assert(cui_bridge_shadow_target_query_v1(app, nodes[i], sizeof indicator, &indicator,
-                                                sizeof info, &info) == CUI_BRIDGE_OK);
+                                                 sizeof info, &info) == CUI_BRIDGE_OK);
         assert(!info.flags);
         assert(!cui_bridge_box_shadows_supported_v1(bridge_node(app, nodes[i])->kind));
         cui_bridge_box_shadows_v1 style = mixed();
@@ -390,7 +390,8 @@ static void editing_root_shadows(void) {
         style.layers[0].rgba = 0;
     }
     const cui_draw_list painted = render(app, 0);
-    assert(cui_bounds(app->ui, number_frame).w > cui_bounds(app->ui, bridge_node(app, number)->id).w);
+    assert(cui_bounds(app->ui, number_frame).w >
+           cui_bounds(app->ui, bridge_node(app, number)->id).w);
     for (unsigned i = 0; i < 4; ++i)
         part_shadow_caster(painted, app->ui, frames[i], (uint8_t)(0x90 + i), true);
     const cui_draw_list inert = render(app, 1);

@@ -440,8 +440,8 @@ static void live_settings_description(void) {
     assert(cui_bridge_set_text(app, theme, "Dark preview") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, preview, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, details, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_CALENDAR, "Invalid popup",
-                                  &invalid) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_CALENDAR, "Invalid popup", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
     step(app);
     step(app);
     cui_id help_id = bridge_node(app, help)->id;
@@ -697,8 +697,8 @@ static void settings_menu_command(cui_bridge_app *app, cui_bridge_node menu, cui
     assert(same(notice.payload.menu_command.command, command) &&
            notice.payload.menu_command.source == source &&
            (notice.payload.menu_command.flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
-    assert(notice.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
-           same(notice.legacy.selected, command) && required == 1 && !text[0]);
+    assert(notice.legacy.type == CUI_BRIDGE_EVENT_CHANGE && same(notice.legacy.selected, command) &&
+           required == 1 && !text[0]);
     empty(app);
 }
 
@@ -714,8 +714,7 @@ static void command_settings_description(bool split) {
     cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Editor");
     cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Formatting");
     cui_bridge_node field = add(app, group, CUI_BRIDGE_SWITCH, "Preview formatting");
-    assert(cui_bridge_set_detail_text(app, field, "Formatting preview commands") ==
-           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, field, "Formatting preview commands") == CUI_BRIDGE_OK);
     cui_bridge_node middle = {0};
     for (unsigned i = 0; i < 10; ++i) {
         char name[24];
@@ -745,7 +744,8 @@ static void command_settings_description(bool split) {
     assert(cui_bridge_node_create(app, menu, CUI_BRIDGE_BUTTON, "Bad child", &invalid) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_node_create(app, markdown, CUI_BRIDGE_LABEL, "Bad child", &invalid) ==
-           CUI_BRIDGE_INVALID_STATE && same(invalid, root));
+               CUI_BRIDGE_INVALID_STATE &&
+           same(invalid, root));
     set_choice_shadow(app, menu, CUI_BRIDGE_SHADOW_POPUP, 0x483144ff);
     for (unsigned i = 0; i < 4; ++i)
         step(app);
@@ -779,8 +779,7 @@ static void command_settings_description(bool split) {
     assert(overlay->open && description_semantic(app, markdown_id));
     assert(cui_queue_accessibility_action(app->ui, markdown_id, CUI_ACCESSIBILITY_ACTIVATE));
     step(app);
-    settings_menu_command(app, menu, kind, markdown,
-                          CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    settings_menu_command(app, menu, kind, markdown, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
     expect_current(app, menu, markdown);
     key(app, CUI_BRIDGE_KEY_ENTER);
     assert(overlay->open);
@@ -818,10 +817,10 @@ static void command_settings_description(bool split) {
 }
 
 static cui_bridge_notification_v1 picker_notice(cui_bridge_app *app, cui_bridge_node picker,
-                                                  uint32_t payload) {
+                                                uint32_t payload) {
     const uint32_t mask = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_TIME_V1 |
-                          CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 |
-                          CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
+                          CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1 |
+                          CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
     cui_bridge_notification_v1 notice;
     char text[32];
     uint32_t required;
@@ -899,8 +898,8 @@ static void picker_settings_description(cui_bridge_kind kind) {
     const cui_bridge_rect field_rect = bounds(app, picker);
     assert(field_rect.width == 160 && description_semantic(app, trigger));
     click(app, field_rect);
-    const uint32_t popup_payload = color ? CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP
-                                         : CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP;
+    const uint32_t popup_payload =
+        color ? CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP : CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP;
     assert(picker_notice(app, picker, popup_payload).kind == CUI_BRIDGE_NOTIFY_LIFECYCLE);
     assert(overlay->open && !overlay->modal);
 
@@ -929,8 +928,8 @@ static void picker_settings_description(cui_bridge_kind kind) {
         step(app);
         const cui_bridge_notification_v1 change =
             picker_notice(app, picker, CUI_BRIDGE_PAYLOAD_DATE_TIME);
-        assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
-               change.payload.date_time.time.hour == 1 && change.payload.date_time.time.minute == 30);
+        assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE && change.payload.date_time.time.hour == 1 &&
+               change.payload.date_time.time.minute == 30);
         assert(record->date_time->state.time_field.digit_count == 1);
     } else {
         assert(cui_queue_accessibility_action(app->ui, day, CUI_ACCESSIBILITY_ACTIVATE));

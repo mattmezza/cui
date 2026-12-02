@@ -67,7 +67,8 @@ static void scoped_typography(void) {
         .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
                   CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
                   CUI_TEXT_DEFAULT_COLOR,
-        .font_size = 20, .line_height = 44,
+        .font_size = 20,
+        .line_height = 44,
         .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD, .italic = true},
         .color = {255, 0, 255, 255}};
     const cui_color ink = theme.buttons[CUI_THEME_BUTTON_PRIMARY].foreground;
@@ -102,7 +103,8 @@ static void scoped_typography(void) {
         assert(count == (pass == 1 ? 1u : 2u));
         if (pass == 0) {
             assert(!strcmp(state.label, "Open…"));
-            cui_event event = {.type = CUI_EVENT_POINTER_DOWN, .x = button.x + button.w / 2,
+            cui_event event = {.type = CUI_EVENT_POINTER_DOWN,
+                               .x = button.x + button.w / 2,
                                .y = button.y + button.h / 2};
             assert(cui_queue_event(ui, event));
             event.type = CUI_EVENT_POINTER_UP;

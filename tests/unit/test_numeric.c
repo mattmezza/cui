@@ -1132,7 +1132,8 @@ static void pagination_typography_and_reflow(void) {
         .line_height = 42,
         .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
     };
-    const cui_id id = 82, previous_id = cui_numeric_part_id(id, 2), next_id = cui_numeric_part_id(id, 3);
+    const cui_id id = 82, previous_id = cui_numeric_part_id(id, 2),
+                 next_id = cui_numeric_part_id(id, 3);
     size_t page = 3;
     cui_rect next = {0};
     for (unsigned pass = 0; pass < 4; ++pass) {
@@ -1182,7 +1183,8 @@ static void pagination_typography_and_reflow(void) {
             if (cmd->text.length == 8 && !memcmp(cmd->text.data, "Previous", 8)) {
                 assert(cmd->bounds.x >= previous.x &&
                        cmd->bounds.x + cmd->bounds.w <= previous.x + previous.w);
-                assert(fabsf(cmd->bounds.y + expected_size / 2 - previous.y - previous.h / 2) < .6f);
+                assert(fabsf(cmd->bounds.y + expected_size / 2 - previous.y - previous.h / 2) <
+                       .6f);
             }
             seen++;
         }

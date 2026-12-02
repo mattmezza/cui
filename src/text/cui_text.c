@@ -198,7 +198,7 @@ done:
     return ok;
 }
 static cui_font *font_open(const char *path, const void *data, size_t size,
-                          const cui_font_axis *axes, size_t count) {
+                           const cui_font_axis *axes, size_t count) {
     if ((!path && !data) || count > CUI_FONT_AXIS_MAX || (count && !axes))
         return NULL;
     cui_font *f = calloc(1, sizeof(*f));
@@ -225,8 +225,8 @@ static cui_font *font_open(const char *path, const void *data, size_t size,
 cui_font *cui_font_open_with_axes(const char *path, const cui_font_axis *axes, size_t count) {
     return font_open(path, NULL, 0, axes, count);
 }
-cui_font *cui_font_open_memory_with_axes(const void *data, size_t size,
-                                        const cui_font_axis *axes, size_t count) {
+cui_font *cui_font_open_memory_with_axes(const void *data, size_t size, const cui_font_axis *axes,
+                                         size_t count) {
     if (!data || !size || size > (uintmax_t)LONG_MAX)
         return NULL;
     return font_open(NULL, data, size, axes, count);

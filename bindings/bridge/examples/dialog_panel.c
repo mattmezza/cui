@@ -189,10 +189,8 @@ int main(int argc, char **argv) {
                                              &footer));
     s.draft_notice = add(app, footer, CUI_BRIDGE_LABEL, "draft", "Draft");
     cui_bridge_node actions = add(app, footer, CUI_BRIDGE_BUTTON_GROUP, "actions", "Draft actions");
-    const cui_bridge_button_group_shell_v1 shell = {.struct_size = sizeof shell,
-                                                    .schema_version = 1,
-                                                    .segment_width = 116,
-                                                    .row_gap = 6};
+    const cui_bridge_button_group_shell_v1 shell = {
+        .struct_size = sizeof shell, .schema_version = 1, .segment_width = 116, .row_gap = 6};
     require(cui_bridge_button_group_set_shell_v1(app, actions, &shell));
     cui_bridge_node cancel = add(app, actions, CUI_BRIDGE_BUTTON, "cancel", "Discard");
     cui_bridge_node save = add(app, actions, CUI_BRIDGE_BUTTON, "save", "Save changes");

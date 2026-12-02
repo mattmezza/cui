@@ -3,9 +3,9 @@
 #include "../base/cui_design_metrics.h"
 #include "../base/cui_status_observer_internal.h"
 #include "../core/cui_text_paint_internal.h"
+#include "cui/cui_icon.h"
 #include "cui_status_internal.h"
 #include "cui_text_defaults_internal.h"
-#include "cui/cui_icon.h"
 #include <math.h>
 static cui_color cui_status_alpha(cui_color c, float opacity) {
     c.a = (uint8_t)(c.a * opacity);
@@ -269,11 +269,11 @@ void cui_end_tag(cui_context *ui, cui_id id, const cui_tag_style *s) {
     }
 }
 static cui_control_label_type cui_tag_label_type(cui_context *ui, cui_tag_style style,
-                                                cui_tag_options options,
-                                                cui_text_defaults_v2 defaults) {
-    return cui_control_label_typography(
-        ui, defaults, style.font_size, 0,
-        options.design_size == CUI_DESIGN_INHERIT && options.size == CUI_STATUS_MEDIUM);
+                                                 cui_tag_options options,
+                                                 cui_text_defaults_v2 defaults) {
+    return cui_control_label_typography(ui, defaults, style.font_size, 0,
+                                        options.design_size == CUI_DESIGN_INHERIT &&
+                                            options.size == CUI_STATUS_MEDIUM);
 }
 bool cui_tag_preferred_width(cui_context *ui, const cui_theme *theme, cui_str text,
                              cui_tag_options options, cui_text_defaults_v2 defaults, float *width) {
@@ -846,12 +846,12 @@ static void cui_status_notification_body(cui_context *ui, cui_id card, const cui
     float icon_gap = has_icon ? fminf(CUI_STATUS_NOTIFICATION_GAP, row_width / 6) : 0;
     float body_width = row_width - icon_size - icon_gap;
     cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    float action_width = n->action ? 80
-                         : n->action_label.length
-                             ? cui_measure_text_ex(ui, n->action_label, t->font_size * .8f,
-                                                   defaults.style).width +
-                                   2 * t->padding * .8f + 12
-                             : 0;
+    float action_width =
+        n->action ? 80
+        : n->action_label.length
+            ? cui_measure_text_ex(ui, n->action_label, t->font_size * .8f, defaults.style).width +
+                  2 * t->padding * .8f + 12
+            : 0;
     float copy_size = defaults.font_size > 0 ? defaults.font_size : t->font_size;
     float inline_width = body_width - action_width - CUI_STATUS_NOTIFICATION_GAP;
     bool action_below = retained_action || (action_width > 0 && inline_width < 6 * copy_size);

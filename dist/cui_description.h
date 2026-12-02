@@ -184,9 +184,9 @@ bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, floa
                                         cui_text_style, bool wrap, float *width);
 
 /* Match the ordinary and letter-spaced paths in cui_text_ex. */
-static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text,
-                                                          float size, float line_height,
-                                                          cui_text_style style, float *width) {
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
+                                                         float line_height, cui_text_style style,
+                                                         float *width) {
     if (style.letter_spacing != 0)
         return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
     return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
@@ -390,7 +390,8 @@ static void cui_description_content(cui_context *ui, cui_id id, const cui_theme 
         cui_set_tab_stop(ui, body, false);
         const cui_text_paint paint = {.kind = CUI_TEXT_PAINT_SOLID, .color = content.text};
         (void)cui_core_text_paragraph_painted(ui, text, type.size, type.line_height, type.style,
-                                              CUI_TEXT_WRAP_WORDS, CUI_TEXT_ALIGN_LEFT, paint, true);
+                                              CUI_TEXT_WRAP_WORDS, CUI_TEXT_ALIGN_LEFT, paint,
+                                              true);
     }
     cui_end_box(ui);
     cui_description_spacer(ui, cui_description_part(id, 4), px + box.border_edges.right, 0);

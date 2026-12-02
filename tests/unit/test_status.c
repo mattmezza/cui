@@ -1095,7 +1095,7 @@ static cui_draw_list notification_presentation_frame(cui_context *ui, cui_notifi
 }
 
 static void notification_resize_frame(cui_context *ui, cui_notification_state *state,
-                                       cui_rect viewport, double now, bool responsive) {
+                                      cui_rect viewport, double now, bool responsive) {
     cui_theme theme = cui_theme_light();
     cui_notification_advance next;
     assert(cui_begin_frame(ui, viewport.x + viewport.w, viewport.h, .016f));
@@ -1222,10 +1222,10 @@ static void notification_text_defaults(void) {
             }
         }
         assert(titles == 1 && body_lines[frame] > 0);
-        cui_rect card = cui_bounds(ui, cui_notification_part_id(900, note.id,
-                                                                CUI_NOTIFICATION_PART_CARD));
-        cui_rect close = cui_bounds(ui, cui_notification_part_id(900, note.id,
-                                                                 CUI_NOTIFICATION_PART_CLOSE));
+        cui_rect card =
+            cui_bounds(ui, cui_notification_part_id(900, note.id, CUI_NOTIFICATION_PART_CARD));
+        cui_rect close =
+            cui_bounds(ui, cui_notification_part_id(900, note.id, CUI_NOTIFICATION_PART_CLOSE));
         assert(close.w > 0 && close.x + close.w <= card.x + card.w);
         heights[frame] = card.h;
     }

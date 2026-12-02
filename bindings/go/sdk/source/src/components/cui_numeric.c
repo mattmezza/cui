@@ -84,13 +84,12 @@ static void cui_number_step_paint(cui_context *ui, cui_id id, const cui_theme *t
                                       .color = color});
     cui_end_box(ui);
 }
-static void cui_number_adornment(cui_context *ui, cui_str text,
-                                 const cui_input_presentation *type, float width, bool squeeze) {
+static void cui_number_adornment(cui_context *ui, cui_str text, const cui_input_presentation *type,
+                                 float width, bool squeeze) {
     if (!text.length)
         return;
     if (squeeze) {
-        cui_begin_box(ui, 0,
-                      (cui_box){.width = width, .fixed_width = true, .clip = true});
+        cui_begin_box(ui, 0, (cui_box){.width = width, .fixed_width = true, .clip = true});
         cui_text_line(ui, text, type->metrics.font_size, type->foreground,
                       type->metrics.line_height, type->style);
         cui_end_box(ui);

@@ -251,7 +251,8 @@ int main(int argc, char **argv) {
     p.publish_when = add(p.app, publish_description, CUI_BRIDGE_DATE_PICKER, "Default date");
     check(cui_bridge_set_text(p.app, p.publish_when, "Publish date"));
     check(cui_bridge_set_date(p.app, p.publish_when, (cui_bridge_date){2026, 12, 1}));
-    cui_bridge_node accent = add(p.app, publish_description, CUI_BRIDGE_COLOR_PICKER, "Calendar color");
+    cui_bridge_node accent =
+        add(p.app, publish_description, CUI_BRIDGE_COLOR_PICKER, "Calendar color");
     check(cui_bridge_set_color_rgba(p.app, accent, 0x3274a6ff));
 
     if (font) {

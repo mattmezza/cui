@@ -66,8 +66,7 @@ static void expect_bitmap(const bridge_chart_owned *state, unsigned width, unsig
         if (draw->type == CUI_DRAW_IMAGE && draw->bitmap.bitmap.pixels == state->state.pixels) {
             const cui_bitmap bitmap = draw->bitmap.bitmap;
             assert(bitmap.width == width && bitmap.height == height &&
-                   bitmap.stride == (size_t)width * 4 &&
-                   bitmap.revision == state->state.revision);
+                   bitmap.stride == (size_t)width * 4 && bitmap.revision == state->state.revision);
             return;
         }
     }
@@ -993,7 +992,8 @@ static void test_chart_fits_responsive_pane(void) {
            CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "navigation", &rail) ==
            CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "report", &report) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "report", &report) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, report, CUI_BRIDGE_CHART, "sales", &chart) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
     const cui_bridge_responsive_pane_v1 nav = {.pane = rail, .minimum = 100};
@@ -1062,9 +1062,9 @@ static void test_chart_fits_responsive_pane(void) {
     step(app);
     assert(cui_bridge_node_bounds(app, chart, &bounds) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_focused(app->ui) != id);
-    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
-                                                .x = bounds.x + 150,
-                                                .y = bounds.y + 60}));
+    assert(cui_queue_event(
+        app->ui,
+        (cui_event){.type = CUI_EVENT_POINTER_UP, .x = bounds.x + 150, .y = bounds.y + 60}));
     app->width = 420;
     step(app);
     expect_no_datum(app);
@@ -1148,7 +1148,8 @@ static void test_chart_shares_definite_row(void) {
     cui_bridge_node root, chart, notes, tools;
     assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "report", &root) ==
            CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_CHART, "activity", &chart) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_CHART, "activity", &chart) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "tools", &tools) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "notes", &notes) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
@@ -1490,11 +1491,10 @@ static void test_scoped_series_activation(uint32_t kind) {
                                              .kind = kind,
                                              .datum_count = 3,
                                              .data = data};
-    const cui_bridge_text_defaults_v2 type = {
-        .struct_size = sizeof type,
-        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
-        .fields = CUI_TEXT_DEFAULT_LINE_HEIGHT,
-        .line_height = 55};
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                              .line_height = 55};
     assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, chart, 320, 180) == CUI_BRIDGE_OK);
     assert(cui_bridge_chart_set_series_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
@@ -1509,7 +1509,7 @@ static void test_scoped_series_activation(uint32_t kind) {
 
     tap(app, chart, CUI_POINTER_PEN, 9, 160, 120);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    expect_no_series_point(app);  // Within the point's radius but below the category baseline.
+    expect_no_series_point(app); // Within the point's radius but below the category baseline.
     tap(app, chart, CUI_POINTER_PEN, 10, 160, 116);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     expect_series_point(app, chart, kind, "Feb", 1, 0, 0, 1,

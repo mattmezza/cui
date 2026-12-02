@@ -147,9 +147,10 @@ static void memory_font(const char *path) {
 static void variation_frame(cui_context *ui, cui_text_style style, float width, size_t rows) {
     assert(cui_begin_frame(ui, 240, 160, 0));
     cui_begin_box(ui, 1, (cui_box){.width = width});
-    assert(cui_text_paragraph(ui, cui_string("WW WW"),
-        (cui_text_paragraph_options){.font_size = 24, .line_height = 30, .style = style,
-                                     .paint.color = {0, 0, 0, 255}}));
+    assert(cui_text_paragraph(
+        ui, cui_string("WW WW"),
+        (cui_text_paragraph_options){
+            .font_size = 24, .line_height = 30, .style = style, .paint.color = {0, 0, 0, 255}}));
     cui_end_box(ui);
     cui_draw_list list = cui_end_frame(ui);
     assert(list.count == rows && cui_bounds(ui, 1).h == (float)rows * 30);
@@ -184,8 +185,11 @@ static void variable_font(const char *path, const char *static_path) {
     axes[0] = wide;
     matches(root, title, memory);
     const cui_font_axis invalid[] = {
-        {narrow.tag, NAN}, {narrow.tag, INFINITY}, {narrow.tag, 59.9f},
-        {narrow.tag, 140.1f}, {CUI_FONT_AXIS_TAG('b', 'a', 'd', '!'), 1},
+        {narrow.tag, NAN},
+        {narrow.tag, INFINITY},
+        {narrow.tag, 59.9f},
+        {narrow.tag, 140.1f},
+        {CUI_FONT_AXIS_TAG('b', 'a', 'd', '!'), 1},
     };
     for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
         assert(!cui_font_open_with_axes(path, &invalid[i], 1));

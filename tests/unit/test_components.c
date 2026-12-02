@@ -1172,8 +1172,8 @@ static void test_sized_slider(void) {
     cui_begin_box(ui, 900, (cui_box){.width = 180, .fixed_width = true, .padding = 10});
     assert(cui_set_text_defaults_v2(
         ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_WEIGHT,
-                                    .font_size = 40,
-                                    .style.weight = CUI_TEXT_WEIGHT_BOLD}));
+                                   .font_size = 40,
+                                   .style.weight = CUI_TEXT_WEIGHT_BOLD}));
     assert(!cui_slider_ex(ui, owner, &theme, cui_string("Level"), &value, 0, 100, 1, options));
     cui_end_box(ui);
     cui_draw_list draw = cui_end_frame(ui);

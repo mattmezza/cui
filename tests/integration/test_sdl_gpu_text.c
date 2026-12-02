@@ -63,14 +63,13 @@ int main(int argc, char **argv) {
     r->pixels = calloc(ATLAS, ATLAS);
     r->draws = calloc(DRAWS, sizeof(*r->draws));
     assert(r->font && r->pixels && r->draws);
-    cui_draw_command commands[] = {
-        {.type = CUI_DRAW_CLIP_PUSH, .bounds = {3, 4, 70, 40}},
-        {.type = CUI_DRAW_TEXT,
-         .text = {"HHH", 3},
-         .bounds = {6.25f, 4.5f, 80, 36},
-         .color = {23, 45, 80, 200},
-         .font_size = 21},
-        {.type = CUI_DRAW_CLIP_POP}};
+    cui_draw_command commands[] = {{.type = CUI_DRAW_CLIP_PUSH, .bounds = {3, 4, 70, 40}},
+                                   {.type = CUI_DRAW_TEXT,
+                                    .text = {"HHH", 3},
+                                    .bounds = {6.25f, 4.5f, 80, 36},
+                                    .color = {23, 45, 80, 200},
+                                    .font_size = 21},
+                                   {.type = CUI_DRAW_CLIP_POP}};
     const cui_draw_list list = {commands, 3, 100, 80};
     cui_draw_command *c = &commands[1];
     const cui_text_color_span span = {.byte_start = 1, .byte_end = 2, .color = {90, 34, 88, 192}};
@@ -117,8 +116,12 @@ int main(int argc, char **argv) {
     c->text_color_count = 0;
     const cui_text_gradient_stop stops[] = {{0, {240, 20, 35, 0}}, {1, {12, 45, 80, 255}}};
     c->text_paint = (cui_text_paint){.kind = CUI_TEXT_PAINT_LINEAR,
-                                    .x0 = 8, .y0 = 4, .x1 = 32, .y1 = 36,
-                                    .stops = stops, .stop_count = 2};
+                                     .x0 = 8,
+                                     .y0 = 4,
+                                     .x1 = 32,
+                                     .y1 = 36,
+                                     .stops = stops,
+                                     .stop_count = 2};
     assert(cui_text_paints_supported(&list, true) && !cui_text_paints_supported(&list, false));
     check_draws(r, &list, c, 1);
     for (size_t i = 0; i < r->draw_count; ++i)

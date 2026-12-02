@@ -109,13 +109,12 @@ static cui_bridge_status bridge_sdl_register_font_face(void *user, cui_text_styl
         ++slot;
     if (slot == BRIDGE_FONT_FACE_LIMIT)
         return CUI_BRIDGE_CAPACITY;
-    _Static_assert((int)CUI_BRIDGE_FONT_AXIS_MAX_V1 == (int)CUI_FONT_AXIS_MAX,
-                   "font axis limit");
+    _Static_assert((int)CUI_BRIDGE_FONT_AXIS_MAX_V1 == (int)CUI_FONT_AXIS_MAX, "font axis limit");
     cui_font_axis coordinates[CUI_FONT_AXIS_MAX];
     for (uint32_t i = 0; i < count; ++i)
         coordinates[i] = (cui_font_axis){.tag = axes[i].tag, .value = axes[i].value};
-    if (!cui_font_register_style_with_axes(native->font, style, path,
-                                           count ? coordinates : NULL, count))
+    if (!cui_font_register_style_with_axes(native->font, style, path, count ? coordinates : NULL,
+                                           count))
         return CUI_BRIDGE_CORE_ERROR;
     if (slot == native->font_face_count)
         native->font_face_keys[native->font_face_count++] = key;

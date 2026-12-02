@@ -19,7 +19,7 @@ static const char *const headers[] = {"Name", "Status", "Owner"};
 static const char *const cells[] = {"Report", "Ready", "Alex", "Notes", "Draft", "Sam"};
 
 static cui_bridge_app *create(cui_bridge_node *table, uint32_t event_limit,
-                               cui_bridge_node *adjacent) {
+                              cui_bridge_node *adjacent) {
     cui_bridge_status status;
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,

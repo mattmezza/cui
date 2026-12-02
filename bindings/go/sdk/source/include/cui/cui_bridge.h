@@ -4537,9 +4537,9 @@ typedef struct {
  * existing gap. Panes stack at the container's inner width when their minima
  * and gaps do not fit. An unresolved parent uses intrinsic stacked layout. Reset with NULL
  * and count 0. Use between steps on the owner thread. Errors preserve layout. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_set_responsive_panes_v1(
-    cui_bridge_app *, cui_bridge_node container, const cui_bridge_responsive_pane_v1 *,
-    uint32_t count);
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_set_responsive_panes_v1(cui_bridge_app *, cui_bridge_node container,
+                                   const cui_bridge_responsive_pane_v1 *, uint32_t count);
 /* Optional retained Row, Column or Notification defaults. Call between steps. A zero font size
  * or custom_color=0 inherits that field. Size must be finite and in [0,4096].
  * custom_color=1 sets RGBA in 0xRRGGBBAA order, including transparent zero.
@@ -4652,15 +4652,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
                                                             cui_bridge_button_size size);
 /* Set the shared size of Button, ButtonGroup, Avatar, Stepper, Pagination,
  * Rating, Attachment, both Badge kinds, Tabs, List, Menu, DropdownButton,
- * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Slider, SliderModel, Input, Textarea,
- * NumberInput, OtpInput, InputGroup, ColorPicker, DatePicker, DateTimePicker,
- * Form, Settings, Progress, Tag, DescriptionList, Toolbar, Table, DataTable,
- * Icon, Spinner, Accordion and Collapsible.
- * INHERIT restores legacy metrics or the child sizes in ButtonGroup.
- * Settings-owned fields take their owner's size. Explicit Avatar sizes win over
- * visual_size. Configured Badge and Rating update their V1 config size. Input
- * layout V1 and ButtonGroup style V1 write the same scalar. Size changes are
- * silent. Configured Icon updates its copied design_size, with the usual
+ * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Slider, SliderModel, Input,
+ * Textarea, NumberInput, OtpInput, InputGroup, ColorPicker, DatePicker, DateTimePicker, Form,
+ * Settings, Progress, Tag, DescriptionList, Toolbar, Table, DataTable, Icon, Spinner, Accordion and
+ * Collapsible. INHERIT restores legacy metrics or the child sizes in ButtonGroup. Settings-owned
+ * fields take their owner's size. Explicit Avatar sizes win over visual_size. Configured Badge and
+ * Rating update their V1 config size. Input layout V1 and ButtonGroup style V1 write the same
+ * scalar. Size changes are silent. Configured Icon updates its copied design_size, with the usual
  * explicit-axis rules for artwork. Spinner uses the shared indicator extent
  * without changing its stored sizing fallback or motion. SliderModel uses the
  * shared indicator extent for rem and preserves the stored layout and rem.
@@ -4769,8 +4767,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_resizable_handle_bounds(cui_bridge_a
 /* Reparse existing source immediately and schedule redraw on success when the
  * format changes (0 Markdown, 1 HTML, 2 plain). See cui_text_view_set_format
  * for selection and failure behavior. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_view_format(
-    cui_bridge_app *, cui_bridge_node, uint32_t format);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_view_format(cui_bridge_app *, cui_bridge_node,
+                                                                 uint32_t format);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_select(cui_bridge_app *, cui_bridge_node,
                                                              uint32_t anchor, uint32_t cursor);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_copy_selection(cui_bridge_app *,

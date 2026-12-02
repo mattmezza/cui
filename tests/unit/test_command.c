@@ -633,9 +633,8 @@ static void test_builtin_labels_fit_after_sibling_resize(void) {
                                      .heading = cui_string("Workspace commands"),
                                      .items = &item,
                                      .item_count = 1};
-    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FAMILY |
-                                                CUI_TEXT_DEFAULT_WEIGHT |
-                                                CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
                                        .style = {.family = 3, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
                                        .line_height = 35};
     cui_command_focus(ui, palette, options);

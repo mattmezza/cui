@@ -252,7 +252,13 @@ int main(void) {
         assert(cui_pointer_cursor(app->ui) == expected[i]);
     }
     assert(cui_bridge_set_control_cursor_v1(app, buttons, CUI_BRIDGE_CURSOR_POINTER_V1) ==
-           CUI_BRIDGE_INVALID_STATE);
+           CUI_BRIDGE_OK);
+    expect_hover(app, action, CUI_CURSOR_MOVE);
+    assert(cui_bridge_set_control_cursor_v1(app, action, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    expect_hover(app, action, CUI_CURSOR_POINTER);
+    assert(cui_bridge_set_control_cursor_v1(app, action, CUI_BRIDGE_CURSOR_MOVE_V1) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_set_control_cursor_v1(app, radios, CUI_BRIDGE_CURSOR_POINTER_V1) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_set_control_cursor_v1(app, button, CUI_BRIDGE_CURSOR_HELP_V1 + 1) ==

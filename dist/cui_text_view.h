@@ -326,6 +326,13 @@ typedef struct {
  * consume input or open a URL. Selection and on_reveal use their existing APIs. */
 bool cui_text_view_with_link_events(cui_context *, cui_id, const cui_theme *, cui_text_view_state *,
                                     cui_text_view_options, cui_text_view_link_handler);
+/* Inline code and fenced code blocks use code_family with the monospace flag
+ * for both measurement and paint. Zero uses the default monospace family.
+ * Other text uses the enclosing typography. Link dispatch follows the same
+ * synchronous contract as cui_text_view_with_link_events. */
+bool cui_text_view_with_code_family_v1(cui_context *, cui_id, const cui_theme *,
+                                       cui_text_view_state *, cui_text_view_options,
+                                       uint32_t code_family, cui_text_view_link_handler);
 #ifdef __cplusplus
 }
 #endif
@@ -5686,15 +5693,18 @@ cui_text_view_options cui_text_view_default(void) {
 typedef struct {
     cui_text_view_style style;
     cui_text_style face;
+    uint32_t code_family;
 } cui_text_view_presentation;
 
 typedef struct {
     cui_context *ui;
     cui_text_style face;
+    uint32_t code_family;
     bool combine_clusters;
 } cui_text_view_measurement;
 
-static cui_text_style cui_text_view_text_style(cui_text_style face, unsigned flags) {
+static cui_text_style cui_text_view_text_style(cui_text_style face, uint32_t code_family,
+                                               unsigned flags) {
     const cui_text_weight weight = flags & CUI_TEXT_VIEW_BOLD       ? CUI_TEXT_WEIGHT_BOLD
                                    : flags & CUI_TEXT_VIEW_SEMIBOLD ? CUI_TEXT_WEIGHT_SEMIBOLD
                                    : flags & CUI_TEXT_VIEW_MEDIUM   ? CUI_TEXT_WEIGHT_MEDIUM
@@ -5704,21 +5714,23 @@ static cui_text_style cui_text_view_text_style(cui_text_style face, unsigned fla
         face.weight = weight;
     face.italic |= (flags & CUI_TEXT_VIEW_ITALIC) != 0;
     if (flags & CUI_TEXT_VIEW_CODE) {
-        face.family = 0;
+        face.family = code_family;
         face.monospace = true;
     }
     return face;
 }
 static cui_size cui_text_view_core_measure(void *user, cui_str text, float font, unsigned flags) {
     const cui_text_view_measurement *measure = user;
-    return cui_measure_text_ex(measure->ui, text, font,
-                               cui_text_view_text_style(measure->face, flags));
+    return cui_measure_text_ex(
+        measure->ui, text, font,
+        cui_text_view_text_style(measure->face, measure->code_family, flags));
 }
 static bool cui_text_view_core_font_metrics(void *user, float font, unsigned flags,
                                             cui_font_metrics *out) {
     const cui_text_view_measurement *measure = user;
-    return cui_measure_font_metrics(measure->ui, font,
-                                    cui_text_view_text_style(measure->face, flags), out);
+    return cui_measure_font_metrics(
+        measure->ui, font, cui_text_view_text_style(measure->face, measure->code_family, flags),
+        out);
 }
 static cui_str cui_text_view_slice(cui_str s, cui_text_view_range r) {
     return r.begin <= r.end && r.end <= s.length ? (cui_str){s.data + r.begin, r.end - r.begin}
@@ -5888,7 +5900,8 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
     const cui_rect tail = glyphs[count - 1].bounds;
     const float reserved = tail.x + tail.w - origin;
     cui_text_geometry geometry = {0};
-    const cui_text_style face = cui_text_view_text_style(measure->face, glyphs[0].flags);
+    const cui_text_style face =
+        cui_text_view_text_style(measure->face, measure->code_family, glyphs[0].flags);
     if (cui_get_text_geometry_line(measure->ui, (cui_text_line_source){run, 0, run.length},
                                    glyphs[0].font_size, face, &geometry) != CUI_TEXT_LAYOUT_OK)
         return count;
@@ -6805,7 +6818,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
                 cui_text_view_slice(cui_text_view_rendered_text(s),
                                     (cui_text_view_range){first->text.begin, last->text.end}),
                 first->font_size, color, first->line_height,
-                cui_text_view_text_style(p.face, first->flags));
+                cui_text_view_text_style(p.face, p.code_family, first->flags));
         if (is_link && !(span->flags & CUI_TEXT_VIEW_INLINE_IMAGE))
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x756e646572000000),
                                (cui_rect){0, r.h - 2, r.w, 1}, color);
@@ -6960,6 +6973,11 @@ bool cui_text_view(cui_context *ui, cui_id id, const cui_theme *theme, cui_text_
 bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                     cui_text_view_state *s, cui_text_view_options o,
                                     cui_text_view_link_handler handler) {
+    return cui_text_view_with_code_family_v1(ui, id, theme, s, o, 0, handler);
+}
+bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_theme *theme,
+                                       cui_text_view_state *s, cui_text_view_options o,
+                                       uint32_t code_family, cui_text_view_link_handler handler) {
     if (!ui || !id || !theme || !s || !isfinite(o.width) || !isfinite(o.height) ||
         !isfinite(o.dt) || o.dt < 0 || !isfinite(o.code_actions_height) ||
         o.code_actions_height < 0 || !isfinite(o.table_actions_height) ||
@@ -6980,9 +6998,11 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
         style.line_height =
             cui_text_default_line_height(ui, defaults, style.font_size, face, style.line_height);
     }
-    const cui_text_view_presentation presentation = {style, face};
-    cui_text_view_measurement measurement = {
-        .ui = ui, .face = face, .combine_clusters = !o.highlighter && !o.stream_fade};
+    const cui_text_view_presentation presentation = {style, face, code_family};
+    cui_text_view_measurement measurement = {.ui = ui,
+                                             .face = face,
+                                             .code_family = code_family,
+                                             .combine_clusters = !o.highlighter && !o.stream_fade};
     const float allocated = o.width < 0 ? cui_core_definite_column_inner_width(ui) : 0;
     float width = o.width > 0         ? o.width
                   : allocated > 0     ? allocated

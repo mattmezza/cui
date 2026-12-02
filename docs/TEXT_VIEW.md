@@ -33,7 +33,7 @@ document initialized in persistent application state.
 
 void reading_pane(cui_context *ui, cui_id pane, cui_id document,
                   const cui_theme *theme, cui_text_view_state *state,
-                  uint32_t reading_family, float width) {
+                  uint32_t reading_family, uint32_t code_family, float width) {
     cui_begin_box(ui, pane, (cui_box){.width = width, .fixed_width = true});
     (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
         .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
@@ -41,7 +41,9 @@ void reading_pane(cui_context *ui, cui_id pane, cui_id document,
         .style = {.family = reading_family, .weight = CUI_TEXT_WEIGHT_MEDIUM},
         .font_size = 18, .line_height = 28
     });
-    (void)cui_text_view(ui, document, theme, state, cui_text_view_default());
+    (void)cui_text_view_with_code_family_v1(
+        ui, document, theme, state, cui_text_view_default(), code_family,
+        (cui_text_view_link_handler){0});
     cui_end_box(ui);
 }
 ```
@@ -49,16 +51,26 @@ void reading_pane(cui_context *ui, cui_id pane, cui_id document,
 
 The document uses the inherited family, weight, italic and monospace flags in
 both measurement and drawing. Markup preserves the relative scale and minimum
-weight of headings, bold and italic spans, and the default monospace face for
-code. Inherited size, line height and ordinary foreground refine the theme
-defaults. When `custom_style` is enabled, its sizes and colors take precedence.
+weight of headings and the bold and italic styles of spans. Inherited size,
+line height and ordinary foreground refine the theme defaults. When
+`custom_style` is enabled, its sizes and colors take precedence.
 Links and secondary ink keep their own colors. Selection and background
 highlights preserve text runs, so applying them preserves glyph placement and
 kerning. Document layout uses the provider's natural glyph advances.
 
+Inline code and code blocks use `code_family` with the monospace flag for
+measurement and drawing. Pass zero for the default monospace face. To use
+a named code face, register the family with `.monospace = true` in your text
+provider. Code keeps its own markup sizing and inherits the reading scope's
+weight, italic and letter spacing.
+
 In retained C, use `cui_bridge_set_text_defaults_v2` on a Row or Column that
-contains the TextView. The gallery's **Reading typography** control switches
-between a serif reading scope and the theme defaults.
+contains the TextView and call `cui_bridge_text_view_set_code_family_v1` on
+the document handle. You can choose the family before setting text or change
+it while the view is open. The foreign-language builders currently omit this
+setter. The gallery's **Reading typography** control pairs serif body text
+with the bundled Geist Mono face and keeps the default monospace face
+available while the font loads.
 [Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
 
 ### Set letter spacing in a native reading pane

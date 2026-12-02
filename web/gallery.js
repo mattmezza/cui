@@ -759,6 +759,7 @@ const textWeights = [
 ];
 const textFamilyControl=$('text-family');
 const bundledTextFamilies={4:'Geist',5:'Geist Mono'};
+const loadedBundledTextFamilies=new Set();
 const monoFallback='ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const canvasFamilies={
  1:'Arial, Helvetica, sans-serif',
@@ -772,7 +773,10 @@ for(const [id,name] of Object.entries(bundledTextFamilies)){
  option.value=id;option.textContent=name;option.disabled=true;textFamilyControl.append(option);
  // Admit the family only after its actual face is loaded so Core never caches fallback widths.
  document.fonts?.load(`16px "${name}"`).then(faces=>{
-  option.disabled=!faces.some(face=>face.status==='loaded');
+  if(!faces.some(face=>face.status==='loaded'))return;
+  option.disabled=false;
+  loadedBundledTextFamilies.add(Number(id));
+  if(id==='5'&&selected?.name==='TextView'&&$('text-view-reading-type').checked)requestFrame();
  },()=>{});
 }
 function typographyUsage(){
@@ -1971,7 +1975,9 @@ function render(){
  wasm.gallery_carousel_options(Number(carouselVertical),Number(carouselLooping),carouselVisible);
  wasm.gallery_command_palette_options(Number($('command-modal').checked),Number($('command-loading').checked),Number($('command-filterable').checked),Number($('command-details').checked),Number($('command-large-text').checked),Number($('command-surface-style').checked));
  wasm.gallery_text_view_motion(Number($('motion-duration').value),Number($('motion-stagger').value),Number($('motion-easing').value));
- wasm.gallery_text_view_options(Number($('text-view-format').value),Number($('text-view-scroll').checked),Number($('text-view-fade').checked),Number($('text-view-reading-type').checked));
+ const readingTypography=$('text-view-reading-type').checked;
+ wasm.gallery_text_view_options(Number($('text-view-format').value),Number($('text-view-scroll').checked),
+  Number($('text-view-fade').checked),Number(readingTypography),readingTypography&&loadedBundledTextFamilies.has(5)?5:0);
  const chartKind=Number($('chart-kind').value), chartHasDots=chartKind===0||chartKind===4;
  const chartHasLegend=chartKind===0||chartKind===1||chartKind===4;
  const chartShowsLegend=chartHasLegend&&$('chart-series-legend').checked;

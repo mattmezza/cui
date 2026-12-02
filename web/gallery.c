@@ -520,6 +520,7 @@ static cui_text_view_glyph text_view_glyphs[4096];
 static cui_text_view_highlight text_view_highlights[32];
 static int text_view_format, text_view_scrollable, text_view_fade;
 static bool text_view_reading_type;
+static uint32_t text_view_code_family;
 static cui_text_view_motion text_view_motion = {.duration = .35f};
 static int text_view_links;
 static const char *text_view_link_feedback = "Activate the guide link.";
@@ -4261,7 +4262,8 @@ static void gallery_text_view_link(const cui_text_view_link_event *event, void *
     ++text_view_links;
     cui_invalidate(context);
 }
-void gallery_text_view_options(int format, int scrollable, int fade, int reading_type) {
+void gallery_text_view_options(int format, int scrollable, int fade, int reading_type,
+                               uint32_t code_family) {
     if (format < 0 || format > 2)
         format = 0;
     if (format != text_view_format) {
@@ -4272,6 +4274,7 @@ void gallery_text_view_options(int format, int scrollable, int fade, int reading
     text_view_scrollable = scrollable != 0;
     text_view_fade = fade != 0;
     text_view_reading_type = reading_type != 0;
+    text_view_code_family = code_family;
     redraw = true;
 }
 void gallery_text_view_motion(float duration, float stagger, int easing) {
@@ -6023,8 +6026,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.disabled = disabled != 0;
         options.code_actions_height = 0;
         options.table_actions_height = 0;
-        (void)cui_text_view_with_link_events(
+        (void)cui_text_view_with_code_family_v1(
             ui, cui_id_from(ui, "text-view-preview"), &t, &text_view_state, options,
+            text_view_code_family,
             (cui_text_view_link_handler){.fn = gallery_text_view_link, .user = ui});
         cui_end_box(ui);
         break;

@@ -4778,6 +4778,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_resizable_handle_bounds(cui_bridge_a
  * for selection and failure behavior. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_view_format(cui_bridge_app *, cui_bridge_node,
                                                                  uint32_t format);
+/* Choose the host-registered monospace family for inline code and code
+ * blocks in this TextView. Zero restores the default. Call between steps
+ * on the owner thread. Changing the family invalidates layout and emits no event. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_set_code_family_v1(cui_bridge_app *,
+                                                                         cui_bridge_node,
+                                                                         uint32_t family);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_select(cui_bridge_app *, cui_bridge_node,
                                                              uint32_t anchor, uint32_t cursor);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_copy_selection(cui_bridge_app *,

@@ -14390,6 +14390,16 @@
           "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow for two reading panes or a document next to a growing Label or fitting label group. Tests cover live edits to plain, aligned and gradient intrinsic siblings and selection preservation through collapse and restore. Selection and background highlights preserve shaped text runs. Unresolved intrinsic widths remain open."
         },
         {
+          "name": "independent monospace family for code",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/web/test_site_extensions.py"
+          ],
+          "scope": "Immediate and retained C can select a named monospace face or restore the default. Headless C checks code measurement, line wrapping, stable selection and retained redraw. Chromium verifies serif body and bundled Geist Mono for inline and fenced code."
+        },
+        {
           "name": "grapheme-aware wrapping, hit testing and selection",
           "status": "tested",
           "evidence": [

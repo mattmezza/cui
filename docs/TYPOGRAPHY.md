@@ -261,8 +261,9 @@ height. An open popup recomputes how many rows fit from the current viewport.
 
 TextView inherits the font face and lets its theme-based style inherit size,
 line height and ordinary foreground. Markdown and HTML still apply markup
-styles, and code uses the default monospace face. TextView retains natural
-glyph advances for selection and hit testing.
+styles. Immediate and retained C can set a separate monospace family for
+inline code and code blocks. TextView uses the resolved family's glyph
+advances for selection and hit testing.
 [TextView reading pane](TEXT_VIEW.md#apply-typography-to-a-reading-pane)
 
 Message's built-in slots use the containing box's font and line height.

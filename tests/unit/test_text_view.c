@@ -3759,7 +3759,9 @@ static void test_styled_selection(void) {
 
 static cui_size scoped_view_measure(void *unused, cui_str value, float size, cui_text_style face) {
     (void)unused;
-    const float advance = size * (face.family == 7 ? .75f : .5f);
+    const float advance = size * (face.family == 9 && face.monospace ? .875f
+                                  : face.family == 7                 ? .75f
+                                                                     : .5f);
     return (cui_size){value.length * advance, size};
 }
 
@@ -4047,6 +4049,63 @@ static void test_scoped_typography_and_definite_width(void) {
     }
     cui_destroy(ui);
 }
+
+static void test_code_family(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&f.state, text("Body `sampleId` tail\n\n```c\nformat\n```")) ==
+           CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_select(&f.state, 5, 13));
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    cui_text_view_options options = cui_text_view_default();
+    options.width = 132;
+    float original_row = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        const uint32_t family = i == 1 ? 9 : 0;
+        assert(cui_begin_frame(ui, 240, 240, 0));
+        cui_begin_box(ui, 76, (cui_box){0});
+        assert(cui_set_text_defaults_v2(
+            ui,
+            (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE,
+                                   .style = {.family = 7},
+                                   .font_size = 16}));
+        if (!i)
+            assert(cui_text_view(ui, 77, &theme, &f.state, options));
+        else
+            assert(cui_text_view_with_code_family_v1(ui, 77, &theme, &f.state, options, family,
+                                                     (cui_text_view_link_handler){0}));
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        unsigned code_runs = 0;
+        for (size_t j = 0; j < draw.count; ++j) {
+            const cui_draw_command *command = &draw.commands[j];
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            if ((command->text.length == 8 && !memcmp(command->text.data, "sampleId", 8)) ||
+                (command->text.length == 6 && !memcmp(command->text.data, "format", 6))) {
+                assert(command->text_style.monospace && command->text_style.family == family);
+                assert(command->bounds.w ==
+                       command->text.length * command->font_size * (family ? .875f : .5f));
+                ++code_runs;
+            } else
+                assert(command->text_style.family == 7 && !command->text_style.monospace);
+        }
+        assert(code_runs == 2);
+        const cui_text_view_glyph *code = &f.glyphs[5];
+        assert(code->text.begin == 5 && (code->flags & CUI_TEXT_VIEW_CODE));
+        assert(cui_text_view_hit(&f.state, code->bounds.x + 1, code->bounds.y + 1) == 5);
+        if (!i)
+            original_row = code->line_top;
+        assert(family ? code->line_top > original_row : code->line_top == original_row);
+        const cui_str selection = cui_text_view_selected_text(&f.state);
+        assert(selection.length == 8 && !memcmp(selection.data, "sampleId", 8));
+    }
+    cui_destroy(ui);
+}
 #endif
 int main(void) {
     test_format_switch();
@@ -4097,6 +4156,7 @@ int main(void) {
     test_styled_selection();
     test_selection_preserves_text_runs();
     test_scoped_typography_and_definite_width();
+    test_code_family();
     test_pointer_selection_during_reflow();
     test_active_drag_during_reflow(false);
     test_active_drag_during_reflow(true);

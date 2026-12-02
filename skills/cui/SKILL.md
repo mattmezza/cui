@@ -1577,8 +1577,10 @@ Paragraph-wide bidi across styled spans and browser tracking remain open.
 See `docs/TEXT_VIEW.md`.
 A definite containing column gives same-frame wrapping during resize. For
 retained C, pass width -1 and a viewport height to `cui_bridge_set_visual_size`.
-Code keeps the default monospace face and the document uses natural glyph
-advances. Wrapping and hit testing keep Unicode graphemes together within
+Use `cui_text_view_with_code_family_v1` or
+`cui_bridge_text_view_set_code_family_v1` for inline and block code in a
+registered monospace family. Zero uses the provider's default monospace
+face. Wrapping and hit testing keep Unicode graphemes together within
 formatting spans. Bold or italic changes inside a word move with the word when
 it wraps. Arrow selection steps by grapheme. Selection backgrounds
 preserve text shaping. Pointer input uses the last displayed layout during reflow.

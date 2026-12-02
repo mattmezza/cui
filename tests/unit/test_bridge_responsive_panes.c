@@ -248,6 +248,60 @@ static void reading_text_view_changes_format(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_text_view_code_family(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 400,
+                                        .height = 240};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Reading");
+    const cui_bridge_node view = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Document");
+    assert(cui_bridge_text_view_set_code_family_v1(app, root, 19) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_text_view_set_code_family_v1(app, view, 19) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, view, "Run `sample` now.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, -1, 100) == CUI_BRIDGE_OK);
+    const cui_frame_v2_options frame = {
+        .size = sizeof frame,
+        .support = {.size = sizeof(cui_draw_v2_support),
+                    .abi_version = CUI_DRAW_ABI_V2,
+                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                    .max_commands = 512}};
+    for (unsigned i = 0; i < 3; ++i) {
+        if (i) {
+            const uint32_t requested = i == 1 ? UINT32_MAX : 0;
+            for (unsigned settle = 0; settle < 3 && cui_get_redraw_schedule(app->ui).immediate;
+                 ++settle)
+                step_width(app, app->width);
+            assert(!cui_get_redraw_schedule(app->ui).immediate);
+            assert(cui_bridge_text_view_set_code_family_v1(app, view, requested) == CUI_BRIDGE_OK);
+            assert(cui_get_redraw_schedule(app->ui).immediate);
+            app->width -= 48;
+        }
+        cui_draw_list_v2 draw;
+        assert(cui_bridge_step_draw_v2(app, .016f, &frame, &draw) == CUI_BRIDGE_OK);
+        assert(bounds(app, view).width == app->width - 32);
+        uint32_t family = i == 0 ? 19 : i == 1 ? UINT32_MAX : 0;
+        unsigned code_runs = 0;
+        for (size_t j = 0; j < draw.count; ++j) {
+            if (draw.commands[j].kind != CUI_DRAW_TEXT)
+                continue;
+            const cui_draw_command *command = &draw.commands[j].payload.legacy;
+            if (command->text.length == 6 && !memcmp(command->text.data, "sample", 6)) {
+                assert(command->text_style.monospace && command->text_style.family == family);
+                ++code_runs;
+            }
+        }
+        assert(code_runs == 1);
+        empty(app);
+    }
+    assert(cui_bridge_node_remove(app, view) == CUI_BRIDGE_OK);
+    assert(cui_bridge_text_view_set_code_family_v1(app, view, 19) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 static void reading_workspace(void) {
     cui_bridge_status status;
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -2842,6 +2896,7 @@ int main(void) {
     capacity_and_empty_pane();
     reading_workspace();
     reading_text_view_changes_format();
+    reading_text_view_code_family();
     reading_reflows_beside_fixed_pane(false, false);
     reading_reflows_beside_fixed_pane(true, false);
     reading_reflows_beside_fixed_pane(false, true);

@@ -30,12 +30,18 @@ def text_view_typography(page):
     }'''
     toggle = page.locator('#text-view-reading-type')
     page.wait_for_function(matches_type, arg=['Project notes', 0, None, 0])
+    page.wait_for_function(matches_type, arg=['cui_text_view(', 0, None, 1])
     toggle.check()
     page.wait_for_function(matches_type, arg=['Project notes', 2, 36, 0])
     page.wait_for_function(matches_type, arg=['A ', 2, 18, 0])
-    page.wait_for_function(matches_type, arg=['cui_text_view(', 0, None, 1])
+    page.wait_for_function(matches_type, arg=['cui_text_view(', 5, None, 1])
+    page.wait_for_function(matches_type, arg=['inline code', 5, None, 1])
+    assert page.evaluate("""() => [...document.fonts].some(
+        face => face.family.replaceAll('"', '') === 'Geist Mono' && face.status === 'loaded')
+    """)
     snippet = page.locator('#snippet').inner_text()
     assert 'void reading_pane(' in snippet and 'cui_set_text_defaults_v2' in snippet
+    assert 'cui_text_view_with_code_family_v1' in snippet and 'uint32_t code_family' in snippet
     page.locator('#copy-snippet').click()
     page.wait_for_function('async (text) => (await navigator.clipboard.readText()) === text',
                            arg=snippet)
@@ -103,6 +109,7 @@ def text_view_typography(page):
     canvas.evaluate("el => el.style.removeProperty('width')")
     toggle.uncheck()
     page.wait_for_function(matches_type, arg=['Project notes', 0, None, 0])
+    page.wait_for_function(matches_type, arg=['cui_text_view(', 0, None, 1])
 
 
 def text_view_link_events(page):

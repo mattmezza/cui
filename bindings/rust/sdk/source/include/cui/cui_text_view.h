@@ -325,6 +325,13 @@ typedef struct {
  * consume input or open a URL. Selection and on_reveal use their existing APIs. */
 bool cui_text_view_with_link_events(cui_context *, cui_id, const cui_theme *, cui_text_view_state *,
                                     cui_text_view_options, cui_text_view_link_handler);
+/* Inline code and fenced code blocks use code_family with the monospace flag
+ * for both measurement and paint. Zero uses the default monospace family.
+ * Other text uses the enclosing typography. Link dispatch follows the same
+ * synchronous contract as cui_text_view_with_link_events. */
+bool cui_text_view_with_code_family_v1(cui_context *, cui_id, const cui_theme *,
+                                       cui_text_view_state *, cui_text_view_options,
+                                       uint32_t code_family, cui_text_view_link_handler);
 #ifdef __cplusplus
 }
 #endif

@@ -586,8 +586,9 @@ Other compound fields and broader language authoring remain open.
 [Input Group](docs/FORMS.md#share-typography-across-the-field-and-addons)
 
 Styled and retained C TextView use the reading pane's typography for both
-measurement and paint. The gallery demonstrates a serif reading pane with
-monospace code. Ordinary retained child Rows and Columns now accept fixed,
+measurement and paint. Immediate and retained C can set a separate
+monospace family for code. The gallery pairs a serif reading pane with Geist
+Mono. Ordinary retained child Rows and Columns now accept fixed,
 fit and grow dimensions. The retained workspace demonstrates a fill-width
 TextView nested in a growing typography column. It wraps in the same
 frame at a definite width and keeps selection and focus across the

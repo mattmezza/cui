@@ -191,6 +191,7 @@ struct bridge_dialog_owned {
 };
 struct bridge_text_view_owned {
     cui_text_view_state state;
+    uint32_t code_family;
     char *source, *rendered;
     cui_text_view_mapping *mapping;
     cui_text_view_span *spans;
@@ -8029,6 +8030,27 @@ cui_bridge_status cui_bridge_set_text_view_format(cui_bridge_app *app, cui_bridg
         return result == CUI_TEXT_VIEW_CAPACITY ? CUI_BRIDGE_CAPACITY : CUI_BRIDGE_INVALID_ARGUMENT;
     bridge_text_view_disable_description_links(node);
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_text_view_set_code_family_v1(cui_bridge_app *app,
+                                                          cui_bridge_node handle, uint32_t family) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_TEXT_VIEW)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!node->text_view) {
+        if (!family)
+            return CUI_BRIDGE_OK;
+        node->text_view = bridge_text_view_create();
+        if (!node->text_view)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    if (node->text_view->code_family != family) {
+        node->text_view->code_family = family;
+        cui_invalidate(app->ui);
+    }
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *app, cui_bridge_node handle,
@@ -21459,9 +21481,11 @@ static bool bridge_render_settings_description(cui_context *ui, cui_id id, const
         cui_text_view_style style = cui_text_view_style_from_theme(theme);
         style.font_size = theme->font_size;
         style.line_height = style.font_size * 1.618033988749895f;
-        if (!cui_text_view(ui, description->id, theme, &description->text_view->state,
-                           (cui_text_view_options){
-                               .width = place->width, .custom_style = true, .style = style}))
+        if (!cui_text_view_with_code_family_v1(
+                ui, description->id, theme, &description->text_view->state,
+                (cui_text_view_options){
+                    .width = place->width, .custom_style = true, .style = style},
+                description->text_view->code_family, (cui_text_view_link_handler){0}))
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return true;
     }
@@ -23413,7 +23437,9 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             }
         }
         if (!in_card || options.width > 2) {
-            if (!cui_text_view(app->ui, node->id, &app->theme, state, options))
+            if (!cui_text_view_with_code_family_v1(app->ui, node->id, &app->theme, state, options,
+                                                   node->text_view->code_family,
+                                                   (cui_text_view_link_handler){0}))
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
             else if (state->anchor != anchor || state->cursor != cursor)
                 bridge_change(app, slot);

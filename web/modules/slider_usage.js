@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 // Complete callback + initialization + composition; no borrowed request retained.
-export function sliderUsage(kind=0,vertical=0,reverse=0,logarithmic=0,accept=1,disabled=false,shadows=false,gradient=false) {
+export function sliderUsage(kind=0,vertical=0,reverse=0,logarithmic=0,accept=1,disabled=false,shadows=false,gradient=false,design='CUI_DESIGN_INHERIT') {
  return `#include "cui/cui_styled_slider_model.h"
 #include <math.h>
 
@@ -41,7 +41,10 @@ ${gradient?`/* Begin a frame with Draw V2 backgrounds and renderer support befor
 bool slider_compose(cui_context *ui, const cui_theme *theme, slider_application *app,
                     float width, bool reduced_motion) {
     cui_styled_slider_model_options_v1 paint;
-    if (!cui_styled_slider_model_options_from_theme_v1(theme, 16,
+    cui_design_metrics slider_size;
+    float rem = cui_design_measure(${design}, theme->font_size / 16, &slider_size)
+        ? slider_size.indicator_size : 16;
+    if (!cui_styled_slider_model_options_from_theme_v1(theme, rem,
         ${vertical?'CUI_SLIDER_MODEL_VERTICAL':'CUI_SLIDER_MODEL_HORIZONTAL'}, &paint)) return false;
     paint.style.layout = CUI_SLIDER_STYLE_PARENT;
     if (reduced_motion) paint.flags |= CUI_STYLED_SLIDER_REDUCED_MOTION;
@@ -67,7 +70,8 @@ ${gradient?`    cui_background track, fill, start, end;
                   [CUI_SLIDER_BACKGROUND_END_THUMB] = {.normal = &end}}};
 `:''}    cui_id owner = cui_id_from(ui, "controlled-slider");
     cui_begin_box(ui, cui_id_from(ui, "slider-area"),
-        (cui_box){.width = ${vertical?'48':'fmaxf(1, width)'}, .height = ${vertical?'180':'40'},
+        (cui_box){.width = ${vertical?'fmaxf(48, 1.5f * rem)':'fmaxf(1, width)'},
+                  .height = ${vertical?'180':'fmaxf(40, 1.5f * rem)'},
                   .fixed_width = true, .fixed_height = true});
     (void)width;
     cui_styled_slider_model_result_v1 result = cui_styled_slider_model_events_v${gradient?2:1}(

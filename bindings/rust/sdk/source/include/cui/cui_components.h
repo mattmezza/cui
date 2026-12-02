@@ -541,6 +541,19 @@ cui_component_action_result cui_radio_events_v2(cui_context *, cui_id, const cui
 cui_id cui_slider_track_id(cui_id);
 bool cui_slider(cui_context *, cui_id, const cui_theme *, cui_str, float *, float minimum,
                 float maximum, float step, bool disabled);
+typedef struct {
+    float width;
+    cui_design_size design_size;
+    bool disabled;
+} cui_scalar_slider_options;
+/* The ordinary float Slider, with optional geometry. A positive width is in
+ * logical pixels (up to 4096). -1 uses the current definite column width and
+ * falls back to 260 when unresolved. Zero uses 260. Named sizes set the track
+ * thickness, padding and label size. With a width or size override, pointer
+ * values follow the last painted track. Return true when the value changes.
+ * The default options keep the original Slider geometry and input behavior. */
+bool cui_slider_ex(cui_context *, cui_id, const cui_theme *, cui_str, float *, float minimum,
+                   float maximum, float step, cui_scalar_slider_options);
 /* Optional three disjoint caller-owned staging buffers; capacities include NUL.
  * Keep descriptor/buffers unchanged and alive through context resource release.
  * Every slot must fit the proposed scalar mask, otherwise edits fail atomically. */

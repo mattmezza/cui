@@ -831,13 +831,13 @@ function datePickerLocale(){
  return locale<0?'NULL':`cui_date_locale_builtin(CUI_DATE_LOCALE_${names[locale]})`;
 }
 function datePickerPattern(){return ['', '%d %b %Y', '%B %d, %Y'][Number($('date-display-pattern').value)];}
-function datePickerDesignSize(){
+function designSizeToken(){
  const sizes=['INHERIT','XS','SM','BASE','MD','LG','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL','9XL'];
  return 'CUI_DESIGN_'+sizes[Number($('design-size').value)];
 }
 function datePickerPresentation(pattern){
  return `(cui_date_picker_presentation_v1){${pattern?`.pattern = cui_string("${pattern}"), `:''}
-            .design_size = ${datePickerDesignSize()}, .minimal = ${$('date-appearance').value==='1'}}`;
+            .design_size = ${designSizeToken()}, .minimal = ${$('date-appearance').value==='1'}}`;
 }
 function datePickerWidth(width){
  const preferred=$('date-display-pattern').value==='2'?320:280;
@@ -852,7 +852,7 @@ function datePickerSnippet(entry,range){
  const dateEntry=entry?`
     const cui_calendar_options calendar = ${calendar};
     cui_date_entry_options input = {.calendar = calendar,
-        .width = ${datePickerWidth("viewport.w")}, .design_size = ${datePickerDesignSize()}};
+        .width = ${datePickerWidth("viewport.w")}, .design_size = ${designSizeToken()}};
     input.calendar.disabled = disabled;
     cui_date_entry_result edit = ${range?"cui_date_range_entry":"cui_date_entry"}(ui,
         cui_id_from(ui, "date-entry"), theme, cui_string("${range?"Date range text":"Date text"}"),
@@ -2138,7 +2138,7 @@ function render(){
     $('disabled').checked,$('radio-mode').value==='1',$('radio-accept').checked);
  else if(selected.name==='Radio')$('snippet').textContent=$('radio-mode').value==='1'?radioControlledUsage:$('radio-styled-cards').checked?radioStyledUsage:
   controlShadowsEnabled()?controlShadowUsage('Radio',Number($('control-size').value),designScale):snippets.Radio;
- if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled(),sliderGradient);
+ if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled(),sliderGradient,designSizeToken());
  if(selected.name==='Tabs')$('snippet').textContent=$('tabs-reorder').checked?tabsReorderUsage:$('tabs-typography').checked?'__CUI_TABS_TYPOGRAPHY__':snippets.Tabs;
  if(selected.name==='Spinner')$('snippet').textContent=spinnerUsage(...['size','icon','color','easing','sizing','rem'].map(k=>Number($('spinner-'+k).value)));
  if(timeField)$('snippet').textContent=timeFieldUsage(designScale,orderedTime);
@@ -2171,7 +2171,7 @@ function render(){
  const cursor=controlCursor.hidden?'':controlCursorChoices.find(([value])=>value===Number(controlCursor.value))[2];
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)),cursor);
  if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)));
- if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(datePickerDesignSize());
+ if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(designSizeToken());
  if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1',cursor);
  else if(selected.name==='Select'||selected.name==='Combobox')$('snippet').textContent=snippets[selected.name]+choiceCursorUsage(cursor,'id','items',selected.name==='Select'?'3':'4');
  else if(selected.name==='Menu')$('snippet').textContent=snippets.Menu+choiceCursorUsage(cursor,'id','entries','count');
@@ -2579,7 +2579,7 @@ function selectComponent(){
  $('pagination-language').hidden=selected.name!=='Pagination';$('pagination-language').value='en';
  $('time-field-tab-mode').hidden=selected.name!=='TimeField';$('time-field-tab-mode').value='segments';
  for(const id of ['effect-angle','effect-blur','effect-opacity','text-family','text-size','text-weight','text-italic-control','text-paint'])$(id).hidden=selected.name!=='Theme';textPaintControl.value='0';$('effect-angle').value='35';$('effect-blur').value='0';$('effect-opacity').value='1';
- $('design-size').hidden=!['Button','Checkbox','Radio','Switch','Toggle','Input','List','Select','Combobox','Menu','Textarea','NumberInput','Pagination','Rating','Form','Input Group','OtpInput','DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech','Table','Avatar','TimeField','DatePicker','ColorPicker','Accordion','Collapsible','Carousel'].includes(selected.name);$('design-size').value='3';$('control-size').hidden=$('control-size').hidden||!$('design-size').hidden;
+ $('design-size').hidden=!['Button','Checkbox','Radio','Switch','Toggle','Slider','Input','List','Select','Combobox','Menu','Textarea','NumberInput','Pagination','Rating','Form','Input Group','OtpInput','DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech','Table','Avatar','TimeField','DatePicker','ColorPicker','Accordion','Collapsible','Carousel'].includes(selected.name);$('design-size').value='3';$('control-size').hidden=$('control-size').hidden||!$('design-size').hidden;
  badgeLayout.hidden=selected.name!=='Badge';badgeLayout.value='0';
  if(!badgeLayout.hidden)syncBadgeControls();
  for(const id of ['design-radius','design-spacing'])$(id).hidden=!['Button','Checkbox','Radio','Switch','Toggle','Input','Theme'].includes(selected.name);

@@ -5,6 +5,7 @@
 #include "cui_edit_key_internal.h"
 #include "cui_input_events_internal.h"
 #include "cui_input_list_query_internal.h"
+#include "cui_scalar_slider_internal.h"
 #include <math.h>
 static float cui_progress_fraction(float value) {
     return isfinite(value) ? fmaxf(0, fminf(1, value)) : 0;
@@ -245,8 +246,8 @@ static float cui_base_quantize(float x, float a, float b, float step) {
         x = a + roundf((x - a) / step) * step;
     return cui_base_clamp(x, a, b);
 }
-bool cui_base_slider(cui_context *ui, cui_id id, cui_str name, float *value, float min, float max,
-                     float step, bool disabled) {
+bool cui_base_scalar_slider(cui_context *ui, cui_id id, cui_id track, cui_str name, float *value,
+                             float min, float max, float step, bool disabled) {
     if (!value || !isfinite(min) || !isfinite(max) || max < min)
         return false;
     float old = *value;
@@ -255,7 +256,9 @@ bool cui_base_slider(cui_context *ui, cui_id id, cui_str name, float *value, flo
     cui_set_semantic_details(ui, id, (cui_semantic_details){.minimum = min, .maximum = max});
     if (disabled)
         return false;
-    cui_rect b = cui_bounds(ui, id);
+    cui_rect b = cui_bounds(ui, track ? track : id);
+    if (track && b.w <= 0)
+        b = cui_bounds(ui, id);
     size_t count = 0;
     const cui_event *events = cui_frame_events(ui, &count);
     bool dragging = s.pressed;
@@ -291,6 +294,10 @@ bool cui_base_slider(cui_context *ui, cui_id id, cui_str name, float *value, flo
     *value = next;
     cui_update_semantic(ui, id, false, next);
     return old != next;
+}
+bool cui_base_slider(cui_context *ui, cui_id id, cui_str name, float *value, float min, float max,
+                     float step, bool disabled) {
+    return cui_base_scalar_slider(ui, id, 0, name, value, min, max, step, disabled);
 }
 
 static double cui_slider_limit(double value, cui_slider_options o) {

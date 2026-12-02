@@ -6728,8 +6728,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             gallery_slider_reset();
         cui_id owner = cui_id_from(ui, "typed-slider");
         cui_styled_slider_model_options_v1 paint;
+        cui_design_metrics slider_design;
+        const float rem = cui_design_measure(design_size, t.font_size / 16, &slider_design)
+                              ? slider_design.indicator_size
+                              : 16;
         if (!cui_styled_slider_model_options_from_theme_v1(
-                &t, 16,
+                &t, rem,
                 typed_slider.vertical ? CUI_SLIDER_MODEL_VERTICAL : CUI_SLIDER_MODEL_HORIZONTAL,
                 &paint)) {
             typed_slider.render_status = CUI_STYLED_SLIDER_INVALID_ARGUMENT;
@@ -6756,8 +6760,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             .end_name = cui_string("Selection end")};
         cui_label(ui, &t, cui_string(typed_slider.kind ? "Controlled range" : "Controlled value"));
         cui_begin_box(ui, cui_id_from(ui, "typed-slider-area"),
-                      (cui_box){.width = typed_slider.vertical ? 48 : fmaxf(1, width - 48),
-                                .height = typed_slider.vertical ? 180 : 40,
+                      (cui_box){.width = typed_slider.vertical ? fmaxf(48, 1.5f * rem)
+                                                               : fmaxf(1, width - 48),
+                                .height = typed_slider.vertical ? 180 : fmaxf(40, 1.5f * rem),
                                 .fixed_width = true,
                                 .fixed_height = true});
         cui_slider_model_handler_v1 handler = {gallery_slider_request, NULL};

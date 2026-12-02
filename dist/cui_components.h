@@ -542,6 +542,19 @@ cui_component_action_result cui_radio_events_v2(cui_context *, cui_id, const cui
 cui_id cui_slider_track_id(cui_id);
 bool cui_slider(cui_context *, cui_id, const cui_theme *, cui_str, float *, float minimum,
                 float maximum, float step, bool disabled);
+typedef struct {
+    float width;
+    cui_design_size design_size;
+    bool disabled;
+} cui_scalar_slider_options;
+/* The ordinary float Slider, with optional geometry. A positive width is in
+ * logical pixels (up to 4096). -1 uses the current definite column width and
+ * falls back to 260 when unresolved. Zero uses 260. Named sizes set the track
+ * thickness, padding and label size. With a width or size override, pointer
+ * values follow the last painted track. Return true when the value changes.
+ * The default options keep the original Slider geometry and input behavior. */
+bool cui_slider_ex(cui_context *, cui_id, const cui_theme *, cui_str, float *, float minimum,
+                   float maximum, float step, cui_scalar_slider_options);
 /* Optional three disjoint caller-owned staging buffers; capacities include NUL.
  * Keep descriptor/buffers unchanged and alive through context resource release.
  * Every slot must fit the proposed scalar mask, otherwise edits fail atomically. */
@@ -1004,6 +1017,16 @@ size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str
  * navigation to their result list. Public delegation options remain explicit. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
                                            cui_input_behavior_state *, cui_base_input_options);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCALAR_SLIDER_INTERNAL_H
+#define CUI_SCALAR_SLIDER_INTERNAL_H
+
+/* Interaction stays on the semantic owner. Pointer values can use a separate
+ * track's previously painted bounds. */
+bool cui_base_scalar_slider(cui_context *, cui_id, cui_id track, cui_str, float *,
+                            float minimum, float maximum, float step, bool disabled);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -4403,39 +4426,78 @@ void cui_progress(cui_context *ui, cui_id id, const cui_theme *t, float fraction
 cui_id cui_slider_track_id(cui_id id) {
     return id ? id ^ UINT64_C(0x39c1a2170384edaa) : 0;
 }
-bool cui_slider(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, float *value,
-                float min, float max, float step, bool disabled) {
-    cui_box b = cui_components_control(t, disabled, false);
-    b.width = 260;
+bool cui_slider_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, float *value,
+                   float min, float max, float step, cui_scalar_slider_options o) {
+    cui_design_metrics design;
+    if (!ui || !t || !isfinite(o.width) || (o.width < 0 && o.width != -1) || o.width > 4096 ||
+        !cui_components_design(t, o.design_size, &design))
+        return false;
+    const bool named = o.design_size != CUI_DESIGN_INHERIT;
+    const bool sized = o.width != 0 || named;
+    float width = o.width > 0 ? o.width : 260;
+    if (o.width == -1)
+        (void)cui_core_query_column_inner_width(ui, &width);
+    if (width <= 0)
+        return false;
+    cui_box b = cui_components_control(t, o.disabled, false);
+    b.width = width;
     b.row = false;
     b.height = 0;
+    float track_width = 240;
+    float track_height = named ? design.indicator_size * .5f : 8;
+    if (sized) {
+        b.fixed_width = true;
+        b.clip = true;
+        b.padding = truncf(fmaxf(0, fminf(named ? design.padding_x : t->padding, width / 3)));
+        b.gap = named ? design.gap : t->gap;
+        track_width = width - 2 * b.padding;
+    }
     cui_components_focus(ui, id, t, &b);
     cui_begin_box(ui, id, b);
-    bool changed = cui_base_slider(ui, id, name, value, min, max, step, disabled);
-    cui_text(ui, name, t->font_size, disabled ? t->muted : t->text);
+    cui_id track_id = id ? cui_slider_track_id(id) : UINT64_C(0x39c1a2170384edaa);
+    bool changed = cui_base_scalar_slider(ui, id, sized ? track_id : 0, name, value, min, max,
+                                           step, o.disabled);
+    if (sized) {
+        cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+        cui_control_label_type type = cui_control_label_typography(
+            ui, defaults, named ? design.font_size : t->font_size, design.line_height, !named);
+        cui_color ink = o.disabled                            ? t->muted
+                        : defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color
+                                                                    : t->text;
+        cui_text_line(ui, name, type.size, ink, type.line_height, type.style);
+    } else {
+        cui_text(ui, name, t->font_size, o.disabled ? t->muted : t->text);
+    }
     float ratio = value && isfinite(*value) && max > min ? (*value - min) / (max - min) : 0;
     cui_color track = t->primary;
     track.a = (uint8_t)lroundf(track.a * .2f);
-    cui_begin_box(ui, id ? cui_slider_track_id(id) : UINT64_C(0x39c1a2170384edaa),
-                  (cui_box){.width = 240,
-                            .height = 8,
+    const float radius = t->radius == 0 ? 0 : track_height * .5f;
+    cui_begin_box(ui, track_id,
+                  (cui_box){.width = track_width,
+                            .height = track_height,
+                            .fixed_width = sized,
                             .fixed_height = true,
                             .clip = true,
                             .background = track,
-                            .radius = t->radius == 0 ? 0 : 4});
-    float fill = fmaxf(0, fminf(1, ratio)) * 240;
+                            .radius = radius});
+    float fill = fmaxf(0, fminf(1, ratio)) * track_width;
     if (fill > 0) {
         cui_begin_box(ui, 0,
                       (cui_box){.width = fill,
-                                .height = 8,
+                                .height = track_height,
                                 .fixed_height = true,
                                 .background = t->primary,
-                                .radius = t->radius == 0 ? 0 : 4});
+                                .radius = radius});
         cui_end_box(ui);
     }
     cui_end_box(ui);
     cui_end_box(ui);
     return changed;
+}
+bool cui_slider(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, float *value,
+                float min, float max, float step, bool disabled) {
+    return cui_slider_ex(ui, id, t, name, value, min, max, step,
+                         (cui_scalar_slider_options){.disabled = disabled});
 }
 void cui_separator(cui_context *ui, cui_id id, const cui_theme *t, float width) {
     cui_begin_box(

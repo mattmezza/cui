@@ -886,6 +886,60 @@ static void notification_edit_fields(uint32_t role) {
     cui_bridge_destroy(app);
 }
 
+static void notification_scalar_slider(void) {
+    cui_bridge_app *app = create(8);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "notice", "Playback");
+    cui_bridge_node slot = add_slot(app, note, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, "controls");
+    cui_bridge_node slider = add(app, slot, CUI_BRIDGE_SLIDER, "volume", "Volume");
+    assert(cui_bridge_set_range(app, slider, 0, 100, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, slider, 40) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, slider, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    app->notifications->settings.reduced_motion = true;
+    step(app);
+    const cui_id slider_id = id(app, slider);
+    const cui_id track_id = cui_slider_track_id(slider_id);
+    const float slot_width = cui_bounds(app->ui, id(app, slot)).w;
+    assert(cui_bounds(app->ui, slider_id).w == slot_width);
+    const cui_rect compact = cui_bounds(app->ui, track_id);
+    assert(compact.h == 6 && compact.w > 0 && compact.w < slot_width);
+    assert(cui_bridge_set_visual_size(app, slider, 100, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, slider, 120, 40) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_design_size(app, slider, CUI_BRIDGE_SIZE_3XL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, slider_id).w == 100);
+    const cui_rect wide_track = cui_bounds(app->ui, track_id);
+    assert(wide_track.h == 15);
+    expect_empty(app);
+
+    cui_event finger = {.type = CUI_EVENT_POINTER_DOWN,
+                        .pointer_id = 1,
+                        .pointer_type = CUI_POINTER_TOUCH,
+                        .x = wide_track.x + wide_track.w,
+                        .y = wide_track.y + wide_track.h / 2};
+    assert(cui_queue_event(app->ui, finger));
+    finger.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(app->ui, finger));
+    app->width = 168;
+    step(app);
+    assert(cui_bounds(app->ui, slider_id).w < 100);
+    assert(cui_focused(app->ui) == slider_id && open(app, note));
+    double value;
+    assert(cui_bridge_get_value(app, slider, &value) == CUI_BRIDGE_OK && value == 100);
+    cui_bridge_notification_v1 event;
+    char text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                &event, text, sizeof text, &required) ==
+           CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && event.node.slot == slider.slot &&
+           event.payload.scalar_value == 100);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void notification_input_group(uint32_t role) {
     assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_INPUT_GROUP));
     cui_bridge_app *app = create(12);
@@ -2809,6 +2863,7 @@ int main(void) {
     notification_input_group(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_edit_fields(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_edit_fields(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
+    notification_scalar_slider();
     notification_radios(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_radios(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_choices();

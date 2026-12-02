@@ -7801,6 +7801,7 @@
         "tests/unit/test_bridge_part_shadows.c",
         "tests/integration/test_bridge_draw_v2.c",
         "tests/web/test_control_surface_shadow_gallery.py",
+        "tests/web/test_typed_slider_gallery.py",
         "tests/unit/test_bridge_notification_action.c"
       ],
       "status": "tested",
@@ -7809,12 +7810,24 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Capture drag, keyboard step/clamp and disabled tests pass; tick/handle geometry and touch pending.",
+        "Headless checks cover capture drag, keyboard step and clamp, and touch on a sized scalar Slider. Physical touch acceptance and broader tick and handle styling remain open.",
         "The C-only owned palette resolver exposes 4 CUI builtin adaptations and 38 pinned source palettes, including the Aurora Light gradient thumb. The typed Styled presenter can use these values. Visible gradient thumbs require Draw V2. Palette selection in the language builders remains open. See docs/SLIDER_PALETTE.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "shared scalar Slider size and responsive width",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_components.c",
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "tests/web/test_typed_slider_gallery.py",
+            "docs/DESIGN_SIZES.md#size-an-ordinary-slider"
+          ],
+          "scope": "Immediate and retained C opt into named scalar Slider sizes and definite widths. Pointer mapping uses the previous track. Retained C keeps typed scalar Change and available width in a Notification. The WASM controlled SliderModel uses the same design scale through its rem option."
+        },
         {
           "name": "shared retained SliderModel part shadows",
           "status": "tested",

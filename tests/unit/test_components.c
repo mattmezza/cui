@@ -1160,6 +1160,64 @@ static void test_slider_semantics(void) {
     assert(count == 1 && semantics[0].value == 50 && value == 50);
     cui_destroy(ui);
 }
+static void test_sized_slider(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    assert(ui);
+    cui_theme theme = cui_theme_light();
+    const cui_id owner = 901;
+    const cui_id track = cui_slider_track_id(owner);
+    float value = 25;
+    cui_scalar_slider_options options = {.width = -1, .design_size = CUI_DESIGN_XS};
+    assert(cui_begin_frame(ui, 500, 300, .016f));
+    cui_begin_box(ui, 900, (cui_box){.width = 180, .fixed_width = true, .padding = 10});
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_WEIGHT,
+                                    .font_size = 40,
+                                    .style.weight = CUI_TEXT_WEIGHT_BOLD}));
+    assert(!cui_slider_ex(ui, owner, &theme, cui_string("Level"), &value, 0, 100, 1, options));
+    cui_end_box(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_bounds(ui, owner).w == 160);
+    const cui_rect compact = cui_bounds(ui, track);
+    assert(compact.h == 6 && compact.w == 152);
+    bool label = false, fill = false;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT)
+            label |= cmd->font_size == 12 && cmd->text_style.weight == CUI_TEXT_WEIGHT_BOLD;
+        if (cmd->type == CUI_DRAW_RECT)
+            fill |= cmd->bounds.w == compact.w * .25f && cmd->bounds.h == compact.h;
+    }
+    assert(label && fill);
+
+    cui_event press = {.type = CUI_EVENT_POINTER_DOWN,
+                       .x = compact.x + compact.w,
+                       .y = compact.y + compact.h * .5f};
+    assert(cui_queue_event(ui, press));
+    press.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, press));
+    options.design_size = CUI_DESIGN_XL;
+    assert(cui_begin_frame(ui, 500, 300, .016f));
+    cui_begin_box(ui, 900, (cui_box){.width = 110, .fixed_width = true, .padding = 10});
+    assert(cui_slider_ex(ui, owner, &theme, cui_string("Level"), &value, 0, 100, 1, options));
+    cui_end_box(ui);
+    (void)cui_end_frame(ui);
+    assert(value == 100 && cui_bounds(ui, owner).w == 90 && cui_bounds(ui, track).h == 10);
+    assert(cui_focused(ui) == owner);
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_HOME}));
+    options.width = 90;
+    assert(cui_begin_frame(ui, 500, 300, .016f));
+    assert(cui_slider_ex(ui, owner, &theme, cui_string("Level"), &value, 0, 100, 1, options));
+    (void)cui_end_frame(ui);
+    assert(value == 0);
+    assert(cui_begin_frame(ui, 500, 300, .016f));
+    options.width = NAN;
+    assert(!cui_slider_ex(ui, owner, &theme, cui_string("Level"), &value, 0, 100, 1, options));
+    draw = cui_end_frame(ui);
+    assert(draw.count == 0 && value == 0);
+    cui_destroy(ui);
+}
 static void circle_child(cui_context *ui, void *user) {
     unsigned *calls = user;
     ++*calls;
@@ -1792,6 +1850,7 @@ int main(void) {
     test_progress_source_style();
     test_progress_circle();
     test_slider_semantics();
+    test_sized_slider();
     test_progress_motion();
     test_progress_backgrounds();
     test_button_hover_and_disabled_paint();

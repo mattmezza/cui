@@ -610,7 +610,7 @@ For cursors, immediate C uses `cui_set_cursor` after submitting the control.
 Retained C uses `cui_bridge_set_control_cursor_v1` for Buttons, Checkbox,
 Switch, Toggle, Radio, RadioGroup items and the MessageScroller jump Button.
 The same setter supports Select, Combobox, Menu and DropdownButton triggers
-and Items, legacy Slider and typed SliderModel. SliderModel shares one cursor
+and Items, ordinary Slider and typed SliderModel. SliderModel shares one cursor
 across the track and all present thumbs. DEFAULT chooses an arrow. INHERIT
 restores the component policy.
 The foreign builders omit the setter. See
@@ -743,6 +743,10 @@ the Notification to override its Row or Column ancestry. See
 `docs/NOTIFICATION_COMPOSITION.md#set-the-cards-typography-in-retained-c`.
 Input and Textarea fit the Notification slot width, with a positive width
 acting as a cap. See `docs/NOTIFICATION_COMPOSITION.md#edit-a-comment-inside-the-card`.
+Use `cui_slider_ex` for named sizes and definite widths on the ordinary
+Slider. Retained C uses the shared design size and visual width setters.
+Both preserve the scalar value and its existing Change path. See
+`docs/DESIGN_SIZES.md#size-an-ordinary-slider`.
 Choose from nine named C weights, including Thin, Extra Light, Light, Extra
 Bold and Black. Use `cui_text_weight_number` for numeric ordering. Register
 the corresponding native face for each family, weight and style you use.

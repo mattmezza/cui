@@ -62,7 +62,7 @@ cui_bridge_status export_status = cui_bridge_set_design_size(app, export_button,
 
 Use it with Button, ButtonGroup, Avatar, Stepper, Pagination, Rating, Attachment,
 Tabs, List, Menu, DropdownButton, Select, ComboBox, both Badge kinds, Checkbox,
-Switch, Toggle, Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput,
+Switch, Toggle, Radio, RadioGroup, Slider, Input, Textarea, NumberInput, OtpInput,
 InputGroup, ColorPicker, DatePicker, DateTimePicker, Form, Settings, Toolbar,
 Tag, DescriptionList, Progress, Table, DataTable, Icon, Spinner, Accordion and Collapsible.
 Size changes
@@ -101,6 +101,33 @@ the visible logical row subject to scroll limits.
 
 The [Project Workspace](../bindings/bridge/examples/choice_workspace.c) uses
 small Tabs and a base-sized List. Follow its [build commands](CHOICE.md#bounded-tabs-and-list-in-retained-c).
+
+## Size an ordinary Slider
+
+The ordinary Slider updates the caller's float during submission. Use
+`cui_slider_ex` in a definite Column to fill its current width.
+
+```c
+bool changed = cui_slider_ex(ui, slider_id, theme, cui_string("Review progress"),
+    &progress, 0, 100, 1,
+    (cui_scalar_slider_options){.width = -1, .design_size = CUI_DESIGN_SM});
+```
+
+An explicit width uses logical pixels. A named size sets the label size,
+padding and track thickness. The sized slider maps pointer coordinates to
+the previously painted track, so the two ends correspond to the minimum
+and maximum even during resize. Keyboard interaction and the original
+`cui_slider` defaults retain their existing behavior.
+
+In retained C set the size with `cui_bridge_set_design_size` and the width
+with `cui_bridge_set_visual_size(app, slider, -1, 0)`. The workspace places
+the Slider beside a fitting Label in a definite Row. In a Notification
+slot its width follows the card, with an optional positive width cap.
+Edits use the existing typed scalar Change. [Runnable workspace](../bindings/bridge/examples/responsive_workspace.c)
+
+The WASM Slider gallery uses the controlled SliderModel. Its size selector
+passes a shared indicator size to the Styled presenter's existing rem
+option, which scales the track and thumb across both axes.
 
 ## Build a form with an adjustable size
 

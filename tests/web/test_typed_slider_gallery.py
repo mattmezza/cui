@@ -20,6 +20,7 @@ def main():
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--report', type=Path)
     parser.add_argument('--compile-usage', action='store_true')
+    parser.add_argument('--chromium')
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *_): pass
@@ -28,7 +29,7 @@ def main():
     cases = []
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            browser = pw.chromium.launch(headless=True, executable_path=args.chromium)
             for width, dpr in ((1280, 1), (390, 2)):
                 context = browser.new_context(viewport={'width': width, 'height': 1000},
                                               device_scale_factor=dpr, has_touch=True,
@@ -71,6 +72,18 @@ def main():
                 assert page.locator('#slider-kind').input_value() == '0'
                 assert pair() == [0, 40]
                 assert end()['f'][3] > 0
+                assert page.locator('#design-size').is_visible()
+                for axis in (0, 1):
+                    config('axis', axis)
+                    field = 2 if axis else 3
+                    extent = '(field)=>cuiGallery.exports.gallery_slider_part_bounds(1,field)'
+                    a.configure('design-size', 1)
+                    compact = page.evaluate(extent, field)
+                    a.configure('design-size', 8)
+                    enlarged = page.evaluate(extent, field)
+                    assert 0 < compact < enlarged and pair() == [0, 40]
+                    assert 'CUI_DESIGN_3XL' in page.locator('#snippet').inner_text()
+                a.configure('design-size', 3)
                 for axis in (0, 1):
                     config('axis', axis)
                     for kind in (0, 1):

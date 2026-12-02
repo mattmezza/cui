@@ -3920,6 +3920,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * fix that axis and zero keeps its window-based default.
  * Combobox accepts an explicit query width and height in logical pixels. Its
  * suggestion panel can widen to match the query, within the viewport.
+ * The ordinary Slider accepts a positive width, -1 to fill a definite
+ * Column or allocated Row share, or zero to reset. Pass zero for height.
+ * Notification slots fit the Slider to the current width and treat a
+ * positive width as its cap.
  * In a Dock toolbar or keyed DataTable body cell, Menu accepts trigger width
  * and height. For DropdownButton in those containers, set the combined width
  * of both halves and pass zero for height. */
@@ -4612,7 +4616,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
                                                             cui_bridge_button_size size);
 /* Set the shared size of Button, ButtonGroup, Avatar, Stepper, Pagination,
  * Rating, Attachment, both Badge kinds, Tabs, List, Menu, DropdownButton,
- * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Input, Textarea,
+ * Select, ComboBox, Checkbox, Switch, Toggle, Radio, RadioGroup, Slider, Input, Textarea,
  * NumberInput, OtpInput, InputGroup, ColorPicker, DatePicker, DateTimePicker,
  * Form, Settings, Progress, Tag, DescriptionList, Toolbar, Table, DataTable,
  * Icon, Spinner, Accordion and Collapsible.

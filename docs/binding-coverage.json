@@ -935,6 +935,7 @@
         "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
         "Typed Slider Draw V2 track, fill and thumb state fills are available in immediate and retained C. The language builders omit these setters.",
         "Retained C exposes shared cursor overrides for Slider and SliderModel. The language builders omit the cursor setter.",
+        "The ordinary retained Slider accepts the shared C size and visual width setters. Size and layout authoring are verified through the C API.",
         "Retained C mounts SliderModel in either named Notification slot. Combining these APIs is unverified in the language builders."
       ]
     },

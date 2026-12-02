@@ -8059,7 +8059,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_IMAGE && node->kind != CUI_BRIDGE_TREE &&
         node->kind != CUI_BRIDGE_COLOR_PICKER && node->kind != CUI_BRIDGE_DATE_PICKER &&
         node->kind != CUI_BRIDGE_DATE_TIME_PICKER && node->kind != CUI_BRIDGE_FORM &&
-        node->kind != CUI_BRIDGE_INPUT_GROUP && node->kind != CUI_BRIDGE_SPINNER &&
+        node->kind != CUI_BRIDGE_INPUT_GROUP && node->kind != CUI_BRIDGE_SLIDER &&
+        node->kind != CUI_BRIDGE_SPINNER &&
         node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && node->kind != CUI_BRIDGE_CAROUSEL &&
         node->kind != CUI_BRIDGE_RESIZABLE && node->kind != CUI_BRIDGE_TEXT_VIEW &&
         node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_CHART &&
@@ -8078,11 +8079,13 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
                         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
                         node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
                         node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
+                        node->kind == CUI_BRIDGE_SLIDER ||
                         node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
-        ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST) &&
+        ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
+          node->kind == CUI_BRIDGE_SLIDER) &&
          height != 0) ||
         (node->kind == CUI_BRIDGE_CHART &&
          (width > BRIDGE_CHART_RASTER_LIMIT || height > BRIDGE_CHART_RASTER_LIMIT)))
@@ -8100,6 +8103,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          bridge_static_table_choice(app, node) || node->kind == CUI_BRIDGE_TABLE ||
          node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
          node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_INPUT_GROUP ||
+         node->kind == CUI_BRIDGE_SLIDER ||
          node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
          bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
@@ -13132,6 +13136,7 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_TOGGLE:
     case CUI_BRIDGE_TEXTAREA:
     case CUI_BRIDGE_INPUT_GROUP:
+    case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_OTP_INPUT:
     case CUI_BRIDGE_COLOR_PICKER:
     case CUI_BRIDGE_DATE_PICKER:
@@ -14426,7 +14431,7 @@ static float bridge_notification_content_width(cui_bridge_app *app, float reques
     return requested > 0 ? fminf(requested, width) : width;
 }
 
-static bool bridge_fit_notification_edit(cui_bridge_app *app, float *width, bool *disabled) {
+static bool bridge_fit_notification_control(cui_bridge_app *app, float *width, bool *disabled) {
     if (app->notification_slot_width <= 0)
         return true;
     *width = bridge_notification_content_width(app, *width);
@@ -23478,11 +23483,11 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         const cui_bridge_node_record *pinned = bridge_sidebar_slot(app, node);
         if (pinned)
             options.width = bridge_sidebar_pinned_width(app, pinned, options.width);
-        if (bridge_fit_notification_edit(app, &options.width, &options.disabled))
+        if (bridge_fit_notification_control(app, &options.width, &options.disabled))
             bridge_render_input(app, node, &app->theme, cui_string(name), options);
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_options options = bridge_textarea_options(node);
-        if (bridge_fit_notification_edit(app, &options.width, &options.disabled)) {
+        if (bridge_fit_notification_control(app, &options.width, &options.disabled)) {
             cui_str label = cui_string(node->text);
             cui_textarea_result result;
             if (options.width < 0)
@@ -23605,9 +23610,13 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         }
     } else if (node->kind == CUI_BRIDGE_SLIDER) {
         float value = (float)node->value;
-        if (cui_slider(app->ui, node->id, &app->theme, cui_string(node->text), &value,
-                       (float)node->minimum, (float)node->maximum, (float)node->step,
-                       node->disabled)) {
+        cui_scalar_slider_options options = {.width = node->visual_width,
+                                              .design_size = (cui_design_size)node->size,
+                                              .disabled = node->disabled};
+        if (bridge_fit_notification_control(app, &options.width, &options.disabled) &&
+            cui_slider_ex(app->ui, node->id, &app->theme, cui_string(node->text), &value,
+                          (float)node->minimum, (float)node->maximum, (float)node->step,
+                          options)) {
             node->value = value;
             bridge_change(app, slot);
         }
@@ -23785,6 +23794,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_DATA_TABLE:
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_FORM:
+    case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_TABLE:
     case CUI_BRIDGE_TREE:
         return true;

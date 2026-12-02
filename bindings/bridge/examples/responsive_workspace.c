@@ -119,6 +119,16 @@ int main(int argc, char **argv) {
         .stops = {{0, 0x2457c5ff}, {1, 0x9a2d9bff}},
     };
     check(cui_bridge_label_set_text_gradient_v1(app, work.heading, &heading_gradient));
+    cui_bridge_node status_row = create(app, main, CUI_BRIDGE_ROW, "status-row", NULL);
+    check(cui_bridge_set_visual_size(app, status_row, -1, 0));
+    check(cui_bridge_set_gap(app, status_row, 12));
+    cui_bridge_node phase = create(app, status_row, CUI_BRIDGE_LABEL, "phase", "Planning");
+    cui_bridge_node progress = create(app, status_row, CUI_BRIDGE_SLIDER, "progress",
+                                      "Review progress");
+    check(cui_bridge_set_range(app, progress, 0, 100, 1));
+    check(cui_bridge_set_value(app, progress, 40));
+    check(cui_bridge_set_design_size(app, progress, CUI_BRIDGE_SIZE_SM));
+    check(cui_bridge_set_visual_size(app, progress, -1, 0));
     cui_bridge_node notes = create(app, main, CUI_BRIDGE_TEXTAREA, "notes",
                                   "Keep your notes here. Resize the window and continue editing "
                                   "in the same field as the navigation moves above the page.");
@@ -196,7 +206,7 @@ int main(int argc, char **argv) {
 
     check(cui_bridge_step(app, .016f));
     cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds, table_bounds;
-    cui_bridge_rect details_bounds, tips_bounds;
+    cui_bridge_rect details_bounds, tips_bounds, phase_bounds, progress_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
@@ -205,12 +215,16 @@ int main(int argc, char **argv) {
     check(cui_bridge_node_bounds(app, work.heading, &heading_bounds));
     check(cui_bridge_node_bounds(app, table, &table_bounds));
     check(cui_bridge_node_bounds(app, details, &details_bounds));
+    check(cui_bridge_node_bounds(app, phase, &phase_bounds));
+    check(cui_bridge_node_bounds(app, progress, &progress_bounds));
     const float reading_width =
         main_bounds.width - reading_inset.padding_left - reading_inset.padding_right;
     const float report_width = (reading_width - report_gap) / 2;
     if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
+        progress_bounds.x != phase_bounds.x + phase_bounds.width + 12 ||
+        progress_bounds.width != main_bounds.width - phase_bounds.width - 12 ||
         guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
         tips_bounds.x != guide_bounds.x + guide_bounds.width + guide_gap ||
         table_bounds.x != guide_bounds.x ||

@@ -47,8 +47,9 @@ static bool build_series_tooltip(const cui_bridge_plot_series_tooltip_info_v1 *h
     ++view->tooltip_count;
     char value[32];
     snprintf(value, sizeof value, "%.0f requests", hit->datum.point.y);
-    const cui_chart_tooltip_row row = {.label = cui_string("Requests"), .value = cui_string(value)};
-    return cui_bridge_chart_tooltip_set_title_v1(builder, cui_string(hit->series_label_utf8)) &&
+    const cui_chart_tooltip_row row = {.label = {"Requests", 8}, .value = {value, strlen(value)}};
+    const cui_str title = {hit->series_label_utf8, strlen(hit->series_label_utf8)};
+    return cui_bridge_chart_tooltip_set_title_v1(builder, title) &&
            cui_bridge_chart_tooltip_add_row_v1(builder, &row);
 }
 

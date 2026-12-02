@@ -73,6 +73,45 @@ and lose the selected paint. Pass `CUI_DESIGN_INHERIT` or call
 are shared across both entry points. The language bindings currently expose
 their existing localized appearance.
 
+### Share typography with a schedule
+
+Set text defaults on the containing box to share a font family, weight and
+line height with the localized TimeField. Pass a registered family ID and
+keep the field's state, value and options between frames.
+
+```c
+#include <cui/cui_time_field_v1.h>
+
+cui_time_field_result_v1 schedule_start_time(
+    cui_context *ui, const cui_theme *theme, cui_id group_id, cui_id field_id,
+    uint16_t family, cui_time_field_state_v1 *state, cui_time *value,
+    const cui_time_field_options_v1 *options) {
+    const cui_text_defaults_v2 typography = {
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = family, .weight = CUI_TEXT_WEIGHT_MEDIUM},
+        .font_size = 20,
+        .line_height = 30
+    };
+    cui_begin_box(ui, group_id, (cui_box){0});
+    cui_set_text_defaults_v2(ui, typography);
+    const cui_time_field_result_v1 result = cui_time_field_with_size_v1(
+        ui, field_id, theme, cui_string("Start time"), state, value, options,
+        CUI_DESIGN_INHERIT, (cui_time_handler){0});
+    cui_end_box(ui);
+    return result;
+}
+```
+
+`CUI_DESIGN_INHERIT` picks up the box's font size. A named size such as
+`CUI_DESIGN_BASE` sets the font size and still inherits the face and line
+height. Focus, disabled and validation colors come from the theme. The same
+defaults work around the ordered `cui_time_field_from_frame_v1` submission
+after roster admission, or on the parent Row or Column of a configured
+retained C TimeField through `cui_bridge_set_text_defaults_v2`.
+An active C composition uses the new geometry in the current frame. The host
+candidate anchor follows the composed text and stays inside its segment.
+
 ## IME composition
 
 In working source, set `options.flags |= CUI_TIME_FIELD_IME_V1` to enable

@@ -8371,6 +8371,16 @@
           "evidence": []
         },
         {
+          "name": "scoped typography for localized TimeField and preedit",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_time_field_v1.c",
+            "tests/unit/test_bridge_time_field.c",
+            "docs/TIME_FIELD_LOCALIZED.md"
+          ],
+          "scope": "Headless C covers fonts and line height in ordinary and ordered localized routes, including a live candidate anchor and one composition commit. The configured retained C field follows its parent typography and preserves typed change delivery."
+        },
+        {
           "name": "shared size scale and focus, selection, invalid and disabled paint",
           "status": "tested",
           "evidence": [

@@ -1172,6 +1172,11 @@ Go and Rust can probe their shared interaction categories. Clear a default
 time handler before configuring its field for localized time in either binding.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the launch settings forms.
 
+Set box text defaults around a localized C TimeField to share its face and
+line height. Use `CUI_DESIGN_INHERIT` to inherit the font size. This also works
+on the parent of a configured retained C TimeField. See
+`docs/TIME_FIELD_LOCALIZED.md#share-typography-with-a-schedule`.
+
 For immediate C DatePicker popup open/close reasons and callback order, use
 `cui_date_picker_present_events` or `cui_base_date_picker_present_events` with
 `docs/PICKER_EVENTS.md#datepicker-popup-events`. Use the corresponding

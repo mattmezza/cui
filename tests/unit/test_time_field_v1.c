@@ -23,6 +23,7 @@ typedef struct {
     cui_time_field_options_v1 options;
     cui_time_field_state_v1 state;
     cui_draw_list draw;
+    cui_text_defaults_v2 typography;
     cui_design_size design;
     size_t calls, measurements;
     bool styled, inert, layout, omit, handler, modal, following_button_activated;
@@ -46,6 +47,12 @@ static cui_size measure(void *user, cui_str text, float font) {
         if (((unsigned char)text.data[i] & 0xc0) != 0x80)
             width += font * (text.data[i] == '1' ? .4f : .6f);
     return (cui_size){width, font};
+}
+static cui_size measure_styled(void *user, cui_str text, float font, cui_text_style style) {
+    cui_size size = measure(user, text, font);
+    if (style.family == 7)
+        size.width *= 1.5f;
+    return size;
 }
 static void observe(void *user, const cui_time_change *event) {
     fixture *f = user;
@@ -75,8 +82,8 @@ static void init(fixture *f, bool styled) {
     f->time = (cui_time){9, 30, 0};
     assert(cui_time_field_options_init_v1(&f->options) == 0);
     assert(cui_time_field_state_init_v1(&f->state, f->time, &f->options) == 0);
-    f->ui = cui_create(
-        (cui_config){.width = 1200, .height = 400, .measure = measure, .measure_user = f});
+    f->ui = cui_create((cui_config){
+        .width = 1200, .height = 400, .measure_styled = measure_styled, .measure_user = f});
     assert(f->ui);
 }
 static bool neighbor(cui_context *ui, cui_id id) {
@@ -98,6 +105,8 @@ static cui_time_field_result_v1 frame(fixture *f) {
             assert(cui_consume_event(f->ui, i));
     }
     cui_begin_box(f->ui, 1000, (cui_box){.inert = f->inert, .layout_only = f->layout});
+    if (f->typography.fields)
+        assert(cui_set_text_defaults_v2(f->ui, f->typography));
     neighbor(f->ui, 10);
     if (f->modal) {
         assert(cui_begin_focus_scope(f->ui, 900, true));
@@ -1018,6 +1027,10 @@ static cui_time_field_result_v1 ordered_ime_frame(fixture *f, ordered_observer *
                                                   const char *expected) {
     cui_time_field_frame_entry_v1 entry = {20, &f->state, &f->time, &f->options};
     assert(cui_begin_time_field_frame_v1(f->ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    if (f->typography.fields) {
+        cui_begin_box(f->ui, 1000, (cui_box){0});
+        assert(cui_set_text_defaults_v2(f->ui, f->typography));
+    }
     cui_time_field_result_v1 result = ordered_story(f, 20, observer);
     assert(result.status == CUI_TIME_TEXT_OK);
     cui_id composing;
@@ -1028,6 +1041,8 @@ static cui_time_field_result_v1 ordered_ime_frame(fixture *f, ordered_observer *
                !memcmp(preedit.data, expected, preedit.length));
     } else
         assert(!composing && !preedit.length);
+    if (f->typography.fields)
+        cui_end_box(f->ui);
     f->draw = cui_end_frame(f->ui);
     size_t count;
     const cui_semantic *semantics = cui_semantics(f->ui, &count);
@@ -1188,6 +1203,96 @@ static void ordered_accessibility_focus(void) {
     assert(cui_focused(f.ui) == 91 && !cui_event_target(f.ui, 0) && cui_event_consumed(f.ui, 0));
     assert(!cui_accessibility_action_supported(f.ui, minute, CUI_ACCESSIBILITY_FOCUS));
     assert(observer.calls == 1);
+    cui_destroy(f.ui);
+}
+
+static void scoped_composition_typography(bool ordered) {
+    fixture f;
+    init(&f, true);
+    f.options.flags = CUI_TIME_FIELD_IME_V1;
+    ordered_observer observer = {f.ui, 20, &f.time, 0};
+    if (ordered)
+        assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+    else
+        warm(&f);
+    const cui_id hour = cui_time_segment_id(20, 0);
+    const float natural_width = cui_bounds(f.ui, hour).w;
+    cui_focus(f.ui, ordered ? 20 : hour);
+    if (ordered) {
+        assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+        cui_text_input_state entry;
+        assert(cui_get_text_input_config(f.ui, &entry));
+        assert(offer(&f, entry, CUI_EVENT_COMPOSITION_UPDATE, cui_string("1"), false));
+    } else
+        composition(&f, CUI_EVENT_COMPOSITION_UPDATE, hour, cui_string("1"));
+    f.typography = (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+        .font_size = 24,
+        .line_height = 38,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+    };
+    cui_design_metrics named;
+    assert(cui_design_measure(CUI_DESIGN_BASE, 1, &named));
+    const float font = ordered ? named.font_size : f.typography.font_size;
+    cui_rect cell = {0};
+    for (unsigned changed_scope = 0; changed_scope < 2; ++changed_scope) {
+        if (changed_scope) {
+            f.typography.style.family = 2;
+            f.typography.line_height = 30;
+        }
+        cui_time_field_result_v1 result =
+            ordered ? ordered_ime_frame(&f, &observer, "1") : frame(&f);
+        assert(!result.changed && !result.rejected_count && !f.calls && !observer.calls &&
+               f.time.hour == 9);
+        cui_rect previous = cell;
+        cell = cui_bounds(f.ui, hour);
+        assert(changed_scope ? cell.w < previous.w : cell.w > natural_width);
+        cui_rect caret;
+        assert(cui_text_input_rect(f.ui, &caret));
+        assert(caret.h == f.typography.line_height && caret.x > cell.x &&
+               caret.x < cell.x + cell.w);
+        size_t labels = 0;
+        for (size_t i = 0; i < f.draw.count; ++i) {
+            const cui_draw_command *draw = &f.draw.commands[i];
+            if (draw->type != CUI_DRAW_TEXT)
+                continue;
+            assert(draw->text_style.family == f.typography.style.family);
+            assert(draw->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+            assert(draw->font_size == font && draw->bounds.h == caret.h);
+            if (draw->text.length == 1 && draw->text.data[0] == '1') {
+                assert(fabsf(caret.x - (draw->bounds.x + draw->bounds.w)) < .01f);
+                assert(fabsf(caret.y + caret.h / 2 - (draw->bounds.y + font / 2)) < .01f);
+            }
+            ++labels;
+        }
+        assert(labels == 3);
+    }
+    const cui_str long_preedit = cui_string("12345678");
+    if (ordered) {
+        cui_text_input_state entry;
+        assert(cui_get_text_input_config(f.ui, &entry));
+        assert(offer(&f, entry, CUI_EVENT_COMPOSITION_UPDATE, long_preedit, false));
+        assert(!ordered_ime_frame(&f, &observer, long_preedit.data).changed);
+    } else {
+        composition(&f, CUI_EVENT_COMPOSITION_UPDATE, hour, long_preedit);
+        assert(!frame(&f).changed);
+    }
+    cui_rect clipped_anchor;
+    assert(cui_text_input_rect(f.ui, &clipped_anchor));
+    assert(clipped_anchor.x > cell.x + cell.w / 2 && clipped_anchor.x < cell.x + cell.w);
+    assert(cui_measure_text_ex(f.ui, long_preedit, font, f.typography.style).width > cell.w);
+    assert(!f.calls && !observer.calls && f.time.hour == 9);
+    if (ordered) {
+        cui_text_input_state entry;
+        assert(cui_get_text_input_config(f.ui, &entry));
+        assert(offer(&f, entry, CUI_EVENT_COMPOSITION_COMMIT, cui_string("01"), false));
+        assert(ordered_ime_frame(&f, &observer, NULL).change_count == 1 && observer.calls == 1);
+    } else {
+        composition(&f, CUI_EVENT_COMPOSITION_COMMIT, hour, cui_string("01"));
+        assert(frame(&f).change_count == 1 && f.calls == 1);
+    }
+    assert(f.time.hour == 1);
     cui_destroy(f.ui);
 }
 
@@ -1495,6 +1600,8 @@ int main(void) {
     ordered_public();
     ordered_pointer_and_discard();
     ordered_composition();
+    scoped_composition_typography(false);
+    scoped_composition_typography(true);
     ordered_cleared_preedit_after_navigation();
     ordered_accessibility_focus();
     ordered_budget();

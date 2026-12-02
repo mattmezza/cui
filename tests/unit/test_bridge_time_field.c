@@ -149,8 +149,22 @@ int main(void) {
     step(a);
     cui_bridge_time_field_result_v1 r = result();
     assert(cui_bridge_time_field_get_result_v1(a, field, &r) == CUI_BRIDGE_OK);
-    cui_focus(a->ui, cui_time_segment_id(a->nodes[field.slot].id, 0));
-    assert(cui_focused(a->ui) == cui_time_segment_id(a->nodes[field.slot].id, 0));
+    cui_id hour_id = cui_time_segment_id(a->nodes[field.slot].id, CUI_TIME_FIELD_HOUR_V1);
+    cui_rect default_cell = cui_bounds(a->ui, hour_id);
+    const cui_bridge_text_defaults_v2 typography = {.struct_size = sizeof typography,
+                                                    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                    .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                              CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                                    .font_size = 24,
+                                                    .line_height = 38};
+    assert(cui_bridge_set_text_defaults_v2(a, row, &typography) == CUI_BRIDGE_OK);
+    step(a);
+    cui_rect styled_cell = cui_bounds(a->ui, hour_id);
+    assert(styled_cell.w > default_cell.w && styled_cell.h > default_cell.h);
+    cui_bridge_time_field_change_v1 e = change();
+    assert(cui_bridge_time_field_poll_change_v1(a, &e) == CUI_BRIDGE_EMPTY);
+    cui_focus(a->ui, hour_id);
+    assert(cui_focused(a->ui) == hour_id);
     char paste[] = "12:34:56";
     assert(cui_bridge_queue_text(a, paste) == CUI_BRIDGE_OK);
     memset(paste, 'x', sizeof paste - 1);
@@ -175,7 +189,7 @@ int main(void) {
     assert(a->now_seconds == time_before && polls == polls_before && renders == renders_before);
     assert(memcmp(state_before, &a->time_fields->nodes[field.slot]->state, sizeof state_before) ==
            0);
-    cui_bridge_time_field_change_v1 e = change();
+    e = change();
     assert(cui_bridge_time_field_poll_change_v1(a, &e) == CUI_BRIDGE_OK);
     assert(e.previous.hour == 9 && e.value.hour == 12 && e.value.second == 56 &&
            e.frame_status == CUI_BRIDGE_OK);

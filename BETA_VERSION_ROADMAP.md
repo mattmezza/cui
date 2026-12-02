@@ -338,6 +338,12 @@ widths that fit a narrower row. NumberInput shares the scope across its value
 and units. Headless checks verify centered text, tracking with a real font,
 named sizes and one retained Change per increment.
 [NumberInput typography](docs/NUMERIC.md#share-typography-with-a-quantity-field)
+Localized TimeField measures its cells and places its IME candidate anchor
+using the surrounding typography. Headless C verifies scope changes during
+ordinary and ordered composition, and retained C verifies that editing still
+delivers one typed notification.
+[TimeField typography](docs/TIME_FIELD_LOCALIZED.md#share-typography-with-a-schedule)
+
 Retained C Rows and Columns can set these defaults field by field. SDL apps can register and replace owned font faces.
 Private Xvfb verifies a face replacement and fresh measurements. Headless C
 checks nested defaults and activation-driven reflow in the workspace example.

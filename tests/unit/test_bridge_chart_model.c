@@ -977,9 +977,9 @@ static void test_chart_fits_responsive_pane(void) {
     app->width = 165;
     step(app);
     assert(cui_bridge_node_bounds(app, chart, &bounds) == CUI_BRIDGE_INVALID_STATE);
-    app->width = 320;
+    app->width = 420;
     step(app);
-    expect_bitmap(owned, 180, 144);
+    expect_bitmap(owned, 280, 144);
     assert(owned->activation_margins.left > 0 && has_text("January"));
 
     /* The left input node moves when the new type needs more room. A tap

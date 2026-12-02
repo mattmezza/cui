@@ -427,7 +427,8 @@ fallback. The C dashboard uses fill width for both charts.
 Sankey inherits typography for built-in labels and values. Automatic margins
 scale with the raster and leave room for intermediate labels above the graph.
 Headless C verifies ellipsis, raw raster equivalence and touch activation across
-a change in margins. The gallery offers larger Sankey labels during resize.
+a change in margins. Default labels also fit at 2× density. The gallery
+offers larger Sankey labels during resize.
 [Sankey label typography](docs/CHART.md#size-sankey-labels-and-their-margins-together)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)

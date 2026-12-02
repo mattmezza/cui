@@ -414,8 +414,8 @@ cui_plot_result cui_chart_measure_horizontal_bar_gutters(cui_context *, const cu
  * rendering measures automatically with zero margins unless custom_sankey_margins
  * is set; base callers can assign the result before layout and rendering.
  * Built-in name and value labels inherit box typography when sankey_font_size
- * is zero. Measure under the same scope used for paint. Logical text metrics
- * are converted to raster margins for scoped labels.
+ * is zero. Measure under the same scope used for paint. Automatic margins
+ * convert logical label metrics and spacing to raster pixels on each axis.
  * Output is unchanged on failure. */
 cui_plot_result cui_chart_measure_sankey_margins(cui_context *, const cui_chart_options *,
                                                  cui_chart_sankey_margins *);

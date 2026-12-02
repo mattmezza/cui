@@ -12223,7 +12223,7 @@
             "bindings/bridge/examples/chart_workspace.c",
             "docs/CHART.md"
           ],
-          "scope": "Built-in Sankey labels and values inherit box typography in immediate and retained C. Measured margins grow in both axes at the chart's raster scale. Explicit built-in sizes, margins and custom label callbacks keep their existing roles. Headless checks cover native raster alignment, ellipsis, touch against the displayed geometry and gallery resizing."
+          "scope": "Built-in Sankey labels and values inherit box typography in immediate and retained C. Automatic margins convert default, scoped and custom measured labels to raster pixels on each axis. Explicit built-in sizes, raster margins and custom label callbacks retain control. Headless checks cover unequal raster scales, ellipsis, touch against displayed geometry and default and larger gallery labels at 2×."
         },
         {
           "name": "complete source chart layout, motion, tooltip and accessibility parity",

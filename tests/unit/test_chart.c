@@ -861,12 +861,23 @@ static void test_scoped_sankey_labels(void) {
     };
     cui_chart_sankey_margins unscoped, scoped;
     assert(cui_begin_frame(ui, 320, 150, .016f));
+    cui_chart_options native_size = options;
+    native_size.width = 320;
+    native_size.height = 150;
+    cui_chart_sankey_margins native_margins;
+    assert(cui_chart_measure_sankey_margins(ui, &native_size, &native_margins) == CUI_PLOT_OK);
+    cui_chart_options mixed_scale = options;
+    mixed_scale.width = 480;
+    assert(cui_chart_measure_sankey_margins(ui, &mixed_scale, &unscoped) == CUI_PLOT_OK);
+    assert(unscoped.left == native_margins.left * 1.5f &&
+           unscoped.right == native_margins.right * 1.5f &&
+           unscoped.top == native_margins.top * 2 && unscoped.bottom == native_margins.bottom * 2);
     assert(cui_chart_measure_sankey_margins(ui, &options, &unscoped) == CUI_PLOT_OK);
     cui_begin_box(ui, 40, (cui_box){0});
     assert(cui_set_text_defaults_v2(ui, type));
     assert(cui_chart_measure_sankey_margins(ui, &options, &scoped) == CUI_PLOT_OK);
     assert(scoped.left == 128 && scoped.right == 128 && scoped.bottom == 4);
-    assert(scoped.left > unscoped.left && scoped.right > unscoped.right && scoped.top == 108);
+    assert(scoped.top > unscoped.top && scoped.top == 108);
     cui_chart_options explicit_layout = options;
     explicit_layout.sankey_margins = scoped;
     assert(cui_chart_render(&expected, &explicit_layout) == CUI_PLOT_OK);
@@ -905,12 +916,15 @@ static void test_scoped_sankey_labels(void) {
     assert(scoped.left == unscoped.left && scoped.top == unscoped.top);
     assert(cui_chart(ui, 41, &chart, &options, cui_string("Flow")));
     cui_end_box(ui);
-    cui_draw_list legacy = cui_end_frame(ui);
+    const cui_draw_list default_font = cui_end_frame(ui);
     unsigned labels = 0;
-    for (size_t i = 0; i < legacy.count; ++i) {
-        const cui_draw_command *cmd = &legacy.commands[i];
+    for (size_t i = 0; i < default_font.count; ++i) {
+        const cui_draw_command *cmd = &default_font.commands[i];
         if (cmd->type == CUI_DRAW_TEXT) {
             assert(cmd->font_size == 10 && cmd->text_style.family == 0);
+            const cui_rect box = cmd->bounds;
+            assert(box.x >= chart.bounds.x && box.x + box.w <= chart.bounds.x + chart.bounds.w &&
+                   box.y >= chart.bounds.y && box.y + box.h <= chart.bounds.y + chart.bounds.h);
             ++labels;
         }
     }
@@ -2813,6 +2827,16 @@ int main(void) {
     assert(cui_chart_measure_sankey_margins(ui, &options, &custom_margins) == CUI_PLOT_OK);
     assert(content_calls.measured == options.count && custom_margins.left > 0 &&
            custom_margins.right > 0);
+    cui_chart_options custom_scaled = options;
+    custom_scaled.width *= 2;
+    custom_scaled.height *= 2;
+    cui_chart_sankey_margins scaled_margins;
+    assert(cui_chart_measure_sankey_margins(ui, &custom_scaled, &scaled_margins) == CUI_PLOT_OK);
+    assert(content_calls.measured == 2 * options.count &&
+           scaled_margins.left == 2 * custom_margins.left &&
+           scaled_margins.right == 2 * custom_margins.right &&
+           scaled_margins.top == 2 * custom_margins.top &&
+           scaled_margins.bottom == 2 * custom_margins.bottom);
     options.sankey_margins = custom_margins;
     assert(cui_begin_frame(ui, 256, 256, 0));
     assert(cui_chart_render(&state, &options) == CUI_PLOT_OK);

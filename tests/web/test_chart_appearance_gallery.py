@@ -243,10 +243,9 @@ def verify_sankey_typography(browser, url):
             assert labels.keys() == names, labels
             for caption in labels.values():
                 assert caption['size'] == size and caption['mono'] == (size == 14), caption
-                if size == 14:
-                    cx, cy, cw, ch = caption['rect']
-                    assert x - .1 <= cx and cx + cw <= x + w + .1, caption
-                    assert y - .1 <= cy and cy + ch <= y + h + .1, caption
+                cx, cy, cw, ch = caption['rect']
+                assert x - .1 <= cx and cx + cw <= x + w + .1, caption
+                assert y - .1 <= cy and cy + ch <= y + h + .1, caption
 
         def set_larger(enabled):
             before = page.evaluate('cuiGallery.exports.gallery_chart_stats(3)')

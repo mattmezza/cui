@@ -259,10 +259,11 @@ on a scaled bitmap.
 Enable `sankey_show_labels` or `sankey_show_values` and set text defaults
 around the chart, as in the example above. Built-in labels use the scope's
 font and line height. Automatic margins reserve room to the left of input
-nodes, to the right of output nodes and above intermediate nodes. Scaled
-bitmaps convert logical label sizes and spacing to raster pixels. Long lines
-can end in an ellipsis. The label block is omitted when its margin cannot
-hold it vertically.
+nodes, to the right of output nodes and above intermediate nodes. They
+convert logical label sizes and spacing to raster pixels for default,
+scoped and custom measured labels. At narrow widths, built-in labels can end
+in an ellipsis. A built-in block is omitted when its margin cannot hold it
+vertically.
 
 Set `sankey_font_size` for explicit built-in label metrics. The
 `sankey_labels` and paired custom content callbacks continue to supply

@@ -211,9 +211,15 @@ static cui_size chart_caption_measure(cui_context *ui, cui_str label, cui_contro
 }
 static cui_control_label_type chart_sankey_typography(cui_context *ui,
                                                       const cui_chart_options *o) {
-    if (o->sankey_font_size > 0 || o->sankey_labels || o->sankey_label_measure)
+    if (o->sankey_labels || o->sankey_label_measure)
         return (cui_control_label_type){0};
-    return chart_caption_typography(ui);
+    if (o->sankey_font_size == 0) {
+        const cui_control_label_type scope = chart_caption_typography(ui);
+        if (scope.size > 0)
+            return scope;
+    }
+    const float font = o->sankey_font_size > 0 ? o->sankey_font_size : 10;
+    return (cui_control_label_type){.size = font, .line_height = font + 2};
 }
 static cui_size chart_sankey_block(cui_context *ui, const cui_chart_sankey_label *lines,
                                    size_t count, cui_control_label_type type, float *heights) {
@@ -357,10 +363,10 @@ cui_plot_result cui_chart_measure_sankey_margins(cui_context *ui, const cui_char
             last_layer = nodes[i].layer;
     float gap = o->sankey_label_gap > 0 ? o->sankey_label_gap : 6;
     const cui_control_label_type type = chart_sankey_typography(ui, o);
-    const double sx = type.size > 0 && o->logical_width > 0 && isfinite(o->logical_width)
+    const double sx = o->logical_width > 0 && isfinite(o->logical_width)
                           ? o->width / (double)o->logical_width
                           : 1;
-    const double sy = type.size > 0 && o->logical_height > 0 && isfinite(o->logical_height)
+    const double sy = o->logical_height > 0 && isfinite(o->logical_height)
                           ? o->height / (double)o->logical_height
                           : 1;
     bool has_content = false;
@@ -403,20 +409,17 @@ cui_plot_result cui_chart_measure_sankey_margins(cui_context *ui, const cui_char
     measured.left = (float)fmin(measured.left * sx, o->width * .2f);
     measured.right = (float)fmin(measured.right * sx, o->width * .2f);
     measured.bottom = 2;
-    float vertical_limit = o->height * .6f;
-    if (type.size > 0) {
-        /* Keep enough room for the node width and the base layout's link
-         * clearance, even when a scoped label reaches the margin cap. */
-        const float node_width = o->node_width > 0 ? o->node_width : 10;
-        const float horizontal = measured.left + measured.right;
-        const float limit = fmaxf(0, (float)o->width - node_width - 17);
-        if (horizontal > limit) {
-            const float scale = limit / horizontal;
-            measured.left *= scale;
-            measured.right *= scale;
-        }
-        vertical_limit = fminf(vertical_limit, fmaxf(0, (float)o->height - 17));
+    /* Keep enough room for the node width and the base layout's link
+     * clearance, even when a label reaches the margin cap. */
+    const float node_width = o->node_width > 0 ? o->node_width : 10;
+    const float horizontal = measured.left + measured.right;
+    const float limit = fmaxf(0, (float)o->width - node_width - 17);
+    if (horizontal > limit) {
+        const float scale = limit / horizontal;
+        measured.left *= scale;
+        measured.right *= scale;
     }
+    const float vertical_limit = fminf(o->height * .6f, fmaxf(0, (float)o->height - 17));
     const float vertical = measured.top + measured.bottom;
     const float scale = (float)fmin(sy, vertical_limit / (double)vertical);
     measured.top *= scale;
@@ -2681,8 +2684,9 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                         text_width = fminf(text_width, node_left - gap);
                     else if (last)
                         text_width = fminf(text_width, w - node_right - gap);
-                    if (text_width < 1 || y < 0 || y + block_height > h + .001f)
+                    if (text_width < 1 || y < -.001f || y + block_height > h + .001f)
                         continue;
+                    y = fmaxf(0, y);
                 }
                 float x = first  ? fmaxf(0, node_left - gap - text_width)
                           : last ? fminf(w - text_width, node_right + gap)
@@ -2718,7 +2722,9 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                     const cui_color color = lines[line].color.a ? lines[line].color : o->foreground;
                     if (type.size == 0)
                         cui_text(ui, label, font, color);
-                    else if (chart_caption_measure(ui, label, type).width <= text_width)
+                    else if (chart_caption_measure(ui, label, type).width <= text_width + .001f ||
+                             (label.length && (memchr(label.data, '\n', label.length) ||
+                                               memchr(label.data, '\r', label.length))))
                         cui_text_line(ui, label, type.size, color, 0, type.style);
                     else
                         (void)cui_text_ellipsis(ui, line_id ^ UINT64_C(0x3091847a65dc0000), label,

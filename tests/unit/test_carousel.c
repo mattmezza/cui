@@ -260,6 +260,19 @@ static void test_duplicate_snaps(void) {
     assert(!cui_carousel_scroll(&s, -60, -60, CUI_SCROLL_PHASE_STARTED, 1));
     assert(s.scroll_deferred); /* Ties choose vertical and begin at its edge. */
     cui_carousel_cancel(&s);
+
+    /* A rounded track edge can sit one representable step past the final snap. */
+    g[3].extent = nextafterf(200, INFINITY) - g[3].start;
+    assert(cui_carousel_set_geometry(&s, g, 4, 100));
+    assert(s.maximum > g[1].start);
+    assert(cui_carousel_snap(&s, 1) == cui_carousel_snap(&s, 3));
+    assert(cui_carousel_navigation(&s, true) == CUI_CAROUSEL_NO_SELECTION);
+    assert(cui_carousel_nearest(&s, -s.maximum) == 1);
+
+    g[3].extent = 25.125f;
+    assert(cui_carousel_set_geometry(&s, g, 4, 100));
+    assert(cui_carousel_navigation(&s, true) == 2);
+    assert(cui_carousel_nearest(&s, -s.maximum) == 2);
 }
 #ifndef CUI_CAROUSEL_BASE_ONLY
 static unsigned child_clicks, renders[4];

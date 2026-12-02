@@ -379,8 +379,9 @@ pass the current width through to TextView or Textarea. Direct pane widths
 come from their responsive parent. Use `cui_bridge_set_container_layout_v1`
 for per-edge padding and physical alignment, including at the root. Pane
 breakpoints use the width inside the padding. A definite ordinary Row can
-give one growing layout child the remaining width when its other layout
-children have positive widths. See `docs/RESPONSIVE_LAYOUT.md`.
+give one growing Row, Column, TextView or Settings child the remaining width
+in the current frame when its siblings are Rows or Columns with positive
+widths. See `docs/RESPONSIVE_LAYOUT.md`.
 For a retained C icon rail, see `docs/SIDEBAR.md`. Create separate expanded and
 compact regions with `cui_bridge_sidebar_slot_create_v1`. Put one decorative
 Icon child in each Item and set the Item text for its accessible name. Nest

@@ -23485,21 +23485,22 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
     return false;
 }
 
-/* Resolve a single growing pane before submitting its contents. Intrinsic
- * siblings and rows with multiple growers remain in the ordinary layout. */
+/* Resolve a single growing child before submission. Only ordinary layout
+ * siblings have fixed widths that can be read straight from the descriptor. */
 static uint32_t bridge_row_fill_width(const cui_bridge_app *app, const cui_bridge_node_record *row,
                                       float inner_width, float *width) {
     uint32_t grow = 0, children = 0;
     float fixed_width = 0;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
-        if (!bridge_responsive_container(pane) || pane->visual_width == 0)
-            return 0;
         if (pane->visual_width == -1) {
-            if (grow)
+            if (grow || (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
+                         pane->kind != CUI_BRIDGE_SETTINGS))
                 return 0;
             grow = child;
         } else {
+            if (pane->visual_width <= 0 || !bridge_responsive_container(pane))
+                return 0;
             fixed_width += pane->visual_width;
         }
         children++;
@@ -23592,11 +23593,18 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         if (allocated) {
             if (widths[pane] > 0)
                 bridge_render_layout(app, child, widths[pane]);
-        } else if (child == fill) {
-            if (fill_width > 0)
-                bridge_render_layout(app, child, fill_width);
-        } else {
+        } else if (child != fill) {
             bridge_render_node(app, child);
+        } else if (fill_width > 0) {
+            if (bridge_layout_kind(app->nodes[child].kind)) {
+                bridge_render_layout(app, child, fill_width);
+            } else {
+                /* Give the component a definite column for its normal
+                 * measurement, input and drawing path. */
+                cui_begin_box(app->ui, 0, (cui_box){.width = fill_width, .fixed_width = true});
+                bridge_render_node(app, child);
+                cui_end_box(app->ui);
+            }
         }
         ++pane;
     }

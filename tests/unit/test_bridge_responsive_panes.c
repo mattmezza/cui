@@ -285,7 +285,7 @@ static void reading_workspace(void) {
     cui_bridge_destroy(app);
 }
 
-static void reading_reflows_beside_fixed_pane(bool nested) {
+static void reading_reflows_beside_fixed_pane(bool nested, bool direct) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -308,10 +308,11 @@ static void reading_reflows_beside_fixed_pane(bool nested) {
     };
     assert(cui_bridge_set_container_layout_v1(app, row, &gutters) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_gap(app, row, 13.75f) == CUI_BRIDGE_OK);
-    const cui_bridge_node reading = add(app, row, CUI_BRIDGE_COLUMN, "Reading pane");
+    const cui_bridge_node reading = direct ? row : add(app, row, CUI_BRIDGE_COLUMN, "Reading pane");
     const cui_bridge_node view = add(app, reading, CUI_BRIDGE_TEXT_VIEW, "Guide");
     const cui_bridge_node details = add(app, row, CUI_BRIDGE_COLUMN, "Details pane");
-    assert(cui_bridge_set_visual_size(app, reading, -1, 0) == CUI_BRIDGE_OK);
+    if (!direct)
+        assert(cui_bridge_set_visual_size(app, reading, -1, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, view, -1, 140) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, details, 180, 100) == CUI_BRIDGE_OK);
     const cui_bridge_text_defaults_v2 typography = {
@@ -876,8 +877,10 @@ int main(void) {
     workspace(false);
     capacity_and_empty_pane();
     reading_workspace();
-    reading_reflows_beside_fixed_pane(false);
-    reading_reflows_beside_fixed_pane(true);
+    reading_reflows_beside_fixed_pane(false, false);
+    reading_reflows_beside_fixed_pane(true, false);
+    reading_reflows_beside_fixed_pane(false, true);
+    reading_reflows_beside_fixed_pane(true, true);
     fixed_group_and_growing_height();
     padded_workspace();
     responsive_inbox();

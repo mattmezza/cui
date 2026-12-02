@@ -56,11 +56,13 @@ cui_settings(ui, settings_id, &theme, pages, page_count, &state, options);
 cui_end_box(ui);
 ```
 
-In a row where siblings determine the final allocation, CUI uses the measured
-width on a follow-up frame. A retained C Settings node opts in with
-`cui_bridge_set_visual_size(app, settings, -1, 480)`. Keep the node and field
-handles during resize so the selection, values and reset defaults stay owned by
-the same Settings instance.
+A retained C Settings node opts into fill width with
+`cui_bridge_set_visual_size(app, settings, -1, 480)`. In a definite retained Row
+beside fixed-width Row or Column siblings, it lays out its navigation and fields
+at the remaining width in the current frame. An unresolved allocation uses the
+measured width on a follow-up frame. Keep the node and field handles during
+resize to preserve selection, values and reset defaults.
+[Fixed sibling guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
 ## Mount Settings in a dialog
 

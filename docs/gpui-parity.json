@@ -10243,8 +10243,9 @@
             "tests/unit/test_bridge_settings_select.c",
             "tests/web/test_responsive_gallery.py"
           ],
+          "scope": "Headless retained C verifies compact navigation and description rewrap on the first frame as a fixed sibling changes width. Selection survives collapse and stale option input.",
           "limitations": [
-            "Widths determined by later siblings use measured geometry on a follow-up frame."
+            "Intrinsic sibling widths and multiple growers use measured geometry on a follow-up frame."
           ]
         },
         {
@@ -13777,9 +13778,10 @@
           "evidence": [
             "tests/unit/test_text_view.c",
             "tests/unit/test_bridge_dialog_composition.c",
+            "tests/unit/test_bridge_responsive_panes.c",
             "tests/web/test_site_extensions.py"
           ],
-          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width. Letter spacing and unresolved intrinsic widths remain open."
+          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow and selection preservation when the pane collapses and returns. Letter spacing and unresolved intrinsic widths remain open."
         },
         {
           "name": "complete source parser, plugins, shared selection and typography parity",

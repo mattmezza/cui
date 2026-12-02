@@ -264,7 +264,7 @@ static void run(void) {
     cui_bridge_destroy(app);
 }
 
-static void grow_settings(void) {
+static void grow_settings(bool fixed_sibling) {
     const cui_bridge_options config = {.struct_size = sizeof config,
                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
                                        .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -275,7 +275,17 @@ static void grow_settings(void) {
     cui_bridge_app *app = cui_bridge_create(&config, NULL);
     assert(app);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
-    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    const float gap = 12, row_content = config.width - 32 - gap;
+    cui_bridge_node parent = root;
+    if (fixed_sibling) {
+        parent = add(app, root, CUI_BRIDGE_ROW, "Settings and details");
+        assert(cui_bridge_set_visual_size(app, parent, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, parent, gap) == CUI_BRIDGE_OK);
+    }
+    cui_bridge_node settings = add(app, parent, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node details = {0};
+    if (fixed_sibling)
+        details = add(app, parent, CUI_BRIDGE_COLUMN, "Details");
     cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Appearance");
     cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Interface");
     cui_bridge_node select = add(app, group, CUI_BRIDGE_SELECT, "Color scheme");
@@ -296,14 +306,23 @@ static void grow_settings(void) {
     assert(cui_bridge_set_visual_size(app, settings, -1, 500) == CUI_BRIDGE_OK);
     cui_id id = bridge_node(app, settings)->id;
     cui_id navigation = cui_settings_part_id(id, 0, 0, 0, 40);
-    const float widths[] = {840, 315, 840};
+    const float column_widths[] = {840, 315, 840};
+    const float row_widths[] = {700, 283, 700};
     cui_bridge_node expected = light;
     size_t wide_break = 0;
-    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
-        app->width = widths[i]; /* Host viewport input, without opening a window. */
+    for (size_t i = 0; i < sizeof column_widths / sizeof *column_widths; ++i) {
+        float width;
+        if (fixed_sibling) {
+            width = row_widths[i];
+            assert(cui_bridge_set_visual_size(app, details, row_content - width, 100) ==
+                   CUI_BRIDGE_OK);
+        } else {
+            app->width = column_widths[i]; /* Host viewport input, without opening a window. */
+            width = app->width - 32;
+        }
         step(app);
-        step(app);
-        float width = widths[i] - 32;
+        if (!fixed_sibling)
+            step(app);
         assert(bounds(app, settings).width == width);
         cui_rect nav = cui_bounds(app->ui, navigation);
         assert((nav.w == width) == (i == 1));
@@ -335,6 +354,24 @@ static void grow_settings(void) {
             empty(app);
             expected = dark;
         }
+    }
+    if (fixed_sibling) {
+        show(app, settings, select);
+        cui_bridge_rect previous_option = bounds(app, light);
+        assert(cui_bridge_set_visual_size(app, details, row_content, 100) == CUI_BRIDGE_OK);
+        click(app, previous_option);
+        cui_bridge_rect omitted;
+        assert(cui_bridge_node_bounds(app, settings, &omitted) == CUI_BRIDGE_INVALID_STATE);
+        expect_current(app, select, dark);
+        empty(app);
+
+        assert(cui_bridge_set_visual_size(app, details, row_content - row_widths[0], 100) ==
+               CUI_BRIDGE_OK);
+        click(app, previous_option);
+        assert(bounds(app, settings).width == row_widths[0]);
+        assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
+        expect_current(app, select, dark);
+        empty(app);
     }
     cui_bridge_destroy(app);
 }
@@ -1098,7 +1135,8 @@ static void virtual_settings(void) {
 
 int main(void) {
     run();
-    grow_settings();
+    grow_settings(false);
+    grow_settings(true);
     rich_settings_description();
     live_settings_description();
     advanced_settings_description();

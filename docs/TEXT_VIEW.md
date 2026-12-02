@@ -62,9 +62,9 @@ between a serif reading scope and the theme defaults.
 
 ### Fill a retained reading pane
 
-After creating the TextView in a column, call
+After creating the TextView, call
 `cui_bridge_set_visual_size(app, document, -1, 160)`. The height is in logical
-units and the scrollable view wraps to the current width of a definite column,
+units. The scrollable view wraps to the current width of a definite column,
 including a column allocated by the retained responsive pane API. Keep the
 document handle across a breakpoint to preserve its selection and focus.
 An ordinary child column can pass this width through to the document. Set
@@ -72,8 +72,9 @@ that column to `cui_bridge_set_visual_size(app, reading, -1, 0)` to scope
 typography without losing the pane's width.
 A padded reading column gives the document its inner width.
 [Retained padding guide](RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
-Place the reading column beside fixed-width Row or Column siblings in a
-definite Row to wrap against the remaining width on the current frame.
+Place the view or its reading column directly in a definite Row beside
+fixed-width Row or Column siblings to wrap to the remaining width on the current
+frame.
 [Fixed sibling guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 Width and height zero restore the respective 360 and 200 defaults. A positive
 width explicitly sizes the view. Unresolved intrinsic widths still use the

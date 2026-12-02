@@ -240,17 +240,15 @@ the retained root's size, and components control their own slot roots.
 
 ### Fill the remaining width beside a fixed pane
 
-An ordinary Row with a definite width can give one growing Row or Column
-the space left by its fixed-width layout siblings. Declare each width
-before stepping. The parent subtracts its horizontal padding and gaps
-and assigns the remaining width before submitting the growing pane.
+An ordinary definite Row can give one growing Row, Column, TextView or Settings
+node the space left by fixed-width Row and Column siblings. Declare each width
+before stepping. The parent subtracts its horizontal padding and gaps, then
+assigns the remaining width before measuring and submitting the growing child.
 
 ```c
-/* guide_pane and tips are direct Column children of guide_row.
- * guide is a TextView in guide_pane. */
+/* guide (TextView) and tips (Column) are direct children of guide_row. */
 cui_bridge_set_visual_size(app, guide_row, -1, 0);
 cui_bridge_set_gap(app, guide_row, 12);
-cui_bridge_set_visual_size(app, guide_pane, -1, 0);
 cui_bridge_set_visual_size(app, tips, 112, 0);
 cui_bridge_set_visual_size(app, guide, -1, 160);
 ```

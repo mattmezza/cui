@@ -147,10 +147,8 @@ int main(int argc, char **argv) {
     cui_bridge_node guide_row = create(app, reading, CUI_BRIDGE_ROW, "guide-row", NULL);
     check(cui_bridge_set_visual_size(app, guide_row, -1, 0));
     check(cui_bridge_set_gap(app, guide_row, guide_gap));
-    cui_bridge_node guide_pane = create(app, guide_row, CUI_BRIDGE_COLUMN, "guide-pane", NULL);
-    check(cui_bridge_set_visual_size(app, guide_pane, -1, 0));
     cui_bridge_node guide = create(
-        app, guide_pane, CUI_BRIDGE_TEXT_VIEW, "workspace-guide",
+        app, guide_row, CUI_BRIDGE_TEXT_VIEW, "workspace-guide",
         "**Workspace guide**\n\nKeep project notes in the field above. Use the navigation to "
         "switch between Projects and Account. When the window narrows, the navigation moves "
         "above this page and the guide wraps to fit the new width.");

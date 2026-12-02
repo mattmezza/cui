@@ -897,8 +897,9 @@ IME preedit. Immediate-mode hosts schedule its nonzero `next_wake_seconds`
 on the supplied clock. For NumberInput in a definite Column, use
 `.width = -1` in immediate C or `cui_bridge_set_visual_size` with `-1, 0`
 in retained C. A definite retained Row can also allocate its remaining width.
-Step buttons shrink as the editor's width changes. Settings manages its own
-fields. See `docs/NUMERIC.md#fit-numberinput-to-a-form-or-row`.
+Step buttons shrink as the editor's width changes. Leave retained width at
+zero for automatic width, which the Row reserves before growing its siblings.
+Settings manages its own fields. See `docs/NUMERIC.md#fit-numberinput-to-a-form-or-row`.
 Large OtpInput fields can need a wider container or horizontal scrolling.
 See `docs/DESIGN_SIZES.md` and `docs/OTP.md`.
 For retained C Input, `cui_bridge_input_configure_layout_v1` sets width,

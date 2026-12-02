@@ -10,4 +10,7 @@ bool cui_switch_label_preferred_width(cui_context *, const cui_theme *, cui_str,
                                       cui_text_defaults_v2, float *);
 bool cui_toggle_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                       cui_text_defaults_v2, float *);
+
+/* Automatic NumberInput width for a standard frame without prefix or suffix. */
+bool cui_number_preferred_width(const cui_theme *, cui_design_size, float *);
 #endif

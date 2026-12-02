@@ -249,7 +249,9 @@ opt in, using its own layout setter when applicable.
 Fixed-width Rows, Columns, Labels, Commands, Input, Textarea, InputGroup,
 NumberInput and Progress contribute their declared widths. Command and
 Progress bars contribute their default width at zero. Input, Textarea and
-InputGroup contribute 280 logical pixels at zero.
+InputGroup contribute 280 logical pixels at zero. An auto-width NumberInput
+contributes 200 logical pixels or the larger width required by its named size.
+The Row accounts for a change to the NumberInput's size on the same frame.
 A fitting Label
 contributes its natural width at the current typography. With a configured
 paragraph or gradient, this is the width of its widest hard line before

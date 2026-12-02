@@ -23951,9 +23951,14 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         *width = requested;
         return true;
     }
-    if (node->kind == CUI_BRIDGE_NUMBER_INPUT && node->visual_width > 0) {
-        *width = node->visual_width;
-        return true;
+    if (node->kind == CUI_BRIDGE_NUMBER_INPUT) {
+        if (node->visual_width > 0) {
+            *width = node->visual_width;
+            return true;
+        }
+        /* Notification cards assign NumberInput their available width. */
+        return node->visual_width == 0 && app->notification_slot_width <= 0 &&
+               cui_number_preferred_width(&app->theme, size, width);
     }
     if (node->kind == CUI_BRIDGE_PROGRESS && node->visual_width >= 0) {
         *width = bridge_progress_requested_width(node);

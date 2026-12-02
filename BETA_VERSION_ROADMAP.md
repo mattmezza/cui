@@ -610,6 +610,10 @@ Textarea. Headless C checks a Textarea and TextView reflowing on the same
 frame when a later Input gets wider. It also checks following controls,
 focus, draft preservation and one Change for an edit during resize.
 [Editing row guide](docs/RESPONSIVE_LAYOUT.md#reflow-an-editing-row)
+Auto-width retained NumberInput also reserves its current width beside
+growing siblings. Headless C verifies a reading pane reflowing on the same
+step during resize and a named-size change, with the focused draft preserved.
+[Quantity layout](docs/NUMERIC.md#fit-numberinput-to-a-form-or-row)
 The workspace puts a Table beside wrapping project details. Headless C
 covers InputGroup resize and collapse with independent submission and addon
 activation.

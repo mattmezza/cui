@@ -1069,6 +1069,22 @@ static inline cui_button_style_paint cui_button_default_paint(cui_box b, const c
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_CONTROL_WIDTH_INTERNAL_H
+#define CUI_CONTROL_WIDTH_INTERNAL_H
+
+/* Width of a built-in label and its control geometry without submitting input. */
+bool cui_check_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                     cui_text_defaults_v2, float *);
+bool cui_switch_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                      cui_text_defaults_v2, float *);
+bool cui_toggle_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                      cui_text_defaults_v2, float *);
+
+/* Automatic NumberInput width for a standard frame without prefix or suffix. */
+bool cui_number_preferred_width(const cui_theme *, cui_design_size, float *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_INPUT_PRIVATE_H
 #define CUI_INPUT_PRIVATE_H
 
@@ -1228,6 +1244,26 @@ bool cui_number_measure(cui_number_options options, float root_font_size,
                              input.padding_y, width * d,       icon * d};
     return true;
 }
+
+enum { CUI_NUMBER_DEFAULT_WIDTH = 200 };
+
+static float cui_number_automatic_width(cui_design_size size, const cui_number_metrics *metrics,
+                                        float sides, float border) {
+    if (size == CUI_DESIGN_INHERIT)
+        return CUI_NUMBER_DEFAULT_WIDTH;
+    return fmaxf(CUI_NUMBER_DEFAULT_WIDTH,
+                 sides + 2 * (metrics->padding_x + border) + 4 * metrics->font_size);
+}
+
+bool cui_number_preferred_width(const cui_theme *theme, cui_design_size size, float *width) {
+    cui_number_metrics metrics;
+    const cui_number_options options = {.design_size = size};
+    if (!cui_number_measure(options, theme->font_size, &metrics))
+        return false;
+    *width = cui_number_automatic_width(size, &metrics, 2 * metrics.step_width, 1);
+    return true;
+}
+
 static void cui_number_step_paint(cui_context *ui, cui_id id, const cui_theme *theme,
                                   cui_number_metrics metrics, bool increment, bool disabled,
                                   float height, float radius) {
@@ -1282,7 +1318,7 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
         (o.placeholder.length && !o.placeholder.data))
         return (cui_number_result){.invalid = true, .error = CUI_EDIT_INVALID_ARGUMENT};
     const float border = o.no_appearance ? 0 : 1;
-    float width = o.width ? o.width : 200;
+    float width = o.width ? o.width : CUI_NUMBER_DEFAULT_WIDTH;
     const bool allocated = o.width == -1 && cui_core_query_column_inner_width(ui, &width);
     if ((allocated || o.width > 0) && width <= 2 * border && s && s->edit && value) {
         /* This allocation leaves no edit surface. Suppress stale input for its
@@ -1336,8 +1372,8 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
             suffix = cui_measure_text_ex(ui, o.suffix, font, type.style).width;
     }
     const float sides = 2 * metrics.step_width + prefix + suffix;
-    if (!o.width && o.design_size != CUI_DESIGN_INHERIT)
-        width = fmaxf(width, sides + 2 * (metrics.padding_x + border) + 4 * font);
+    if (!o.width)
+        width = cui_number_automatic_width(o.design_size, &metrics, sides, border);
     const float height = type.metrics.height;
     const float inner = fmaxf(0, height - 2 * border);
     float field_width = -1;

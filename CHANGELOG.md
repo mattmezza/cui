@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A definite retained Row reserves an auto-width NumberInput's current size
+  before laying out growing siblings. A neighboring document reflows as
+  the window or the field's named size changes.
+
 ## 0.1.0-alpha.22
 
 - Retained responsive workspaces reflow their reading, editing, data and action

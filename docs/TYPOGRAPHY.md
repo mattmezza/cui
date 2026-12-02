@@ -73,6 +73,7 @@ and paint. Its appearance follows the browser's available font faces.
 A distinct family ID can select an actual condensed face for a portion of a UI.
 The retained release queue uses this pattern with its own size and line height.
 [Condensed Table example](TABLE.md#use-a-condensed-face-in-a-retained-table)
+[DataTable typography](TABLE.md#share-typography-with-a-datatable)
 [Native face fallback](TEXT.md)
 
 ## Share size and color with a box

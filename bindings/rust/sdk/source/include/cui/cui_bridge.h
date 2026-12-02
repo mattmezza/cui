@@ -1174,7 +1174,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *, cui
  * and sort column retain their identities. A replacement emits no event.
  * get_state and change events report the selected row key (zero if none).
  * Cell access and bounds still use zero-based indices in the supplied data.
- * The legacy setter keeps assigning keys 1..row_count and resetting state. */
+ * The legacy setter keeps assigning keys 1..row_count and resetting state.
+ * Scoped typography sizes built-in labels, rows, headings and automatic
+ * summary height. The configured body viewport height stays in logical
+ * pixels. When row height changes, the visible logical row stays anchored
+ * within the new scroll limits. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_keyed(
     cui_bridge_app *, cui_bridge_node, const char *const *headers, uint32_t column_count,
     const char *const *cells, const uint32_t *row_keys, uint32_t row_count);

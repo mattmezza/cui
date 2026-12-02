@@ -976,6 +976,47 @@ static void column_padding_geometry(void) {
     cui_destroy(ui);
     cui_table_destroy(m);
 }
+static void scoped_immediate_data_table(void) {
+    cui_table_model *model = cui_table_create(1);
+    cui_table_row rows[] = {{.key = 1, .label = {"Cell", 4}}};
+    cui_table_column columns[] = {{.key = 10, .label = {"Heading", 7}, .width = 200}};
+    assert(cui_table_bind(model, rows, 1, columns, 1) == CUI_TABLE_OK);
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 240});
+    const cui_theme theme = cui_theme_dark();
+    const cui_table_options options = {
+        .width = 200, .height = 100, .row_height = 34, .header_height = 43};
+    cui_table_state state = {0};
+    assert(cui_begin_frame(ui, 400, 240, .016f));
+    cui_begin_box(ui, 0, (cui_box){.width = 400, .height = 240});
+    assert(cui_set_text_defaults_v2(
+        ui, (cui_text_defaults_v2){
+                .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+                          CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_WEIGHT,
+                .font_size = 21,
+                .line_height = 42,
+                .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+            }));
+    assert(cui_data_table(ui, 10, &theme, model, &state, options, NULL, NULL, NULL).error ==
+           CUI_TABLE_OK);
+    cui_end_box(ui);
+    cui_draw_list list = cui_end_frame(ui);
+    assert(cui_bounds(ui, cui_table_header_id(10, 10)).h == 43);
+    assert(cui_bounds(ui, cui_table_cell_id(10, 1, 10)).h == 34);
+    size_t labels = 0;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command *command = &list.commands[i];
+        if (command->type == CUI_DRAW_TEXT) {
+            assert(command->font_size == 21 && command->bounds.h == 42 &&
+                   command->text_style.family == 7 &&
+                   command->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+            ++labels;
+        }
+    }
+    assert(labels == 2);
+    cui_destroy(ui);
+    cui_table_destroy(model);
+}
+
 static void composed_data_table(void) {
     cui_table_model *m = cui_table_create(4);
     cui_table_row rows[] = {{.key = 1}, {.key = 2}, {.key = 3}, {.key = 4}};
@@ -1444,6 +1485,7 @@ int main(void) {
 #ifndef CUI_TABLE_BASE_ONLY
     column_padding_geometry();
     composed_data_table();
+    scoped_immediate_data_table();
     sort_header_graphics();
     static_tables();
     virtual_scene();

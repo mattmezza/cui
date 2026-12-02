@@ -346,6 +346,11 @@ Retained DataTable can also follow the pane width. Headless resize checks
 cover pinned columns, scroll and keyed selection through stacking, row
 anchor restoration on refresh, and grip retirement when the pane collapses.
 [Responsive DataTable](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
+Built-in DataTable labels now inherit typography in immediate and retained C.
+Retained rows grow with the scoped line height and cell padding. Headless
+tests cover preserved visible rows through type changes and keyed refresh,
+along with caller-owned immediate geometry.
+[DataTable typography](docs/TABLE.md#share-typography-with-a-datatable)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

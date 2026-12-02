@@ -1279,6 +1279,12 @@ Column supplies its inner width. Authored column widths and pins stay applied,
 and a keyed refresh restores the visible row using the last viewport. See
 `docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane`.
 
+A DataTable inherits scoped size, face, tracking and line height for built-in
+text and uses its own selection and status colors. Retained C grows rows,
+headings and automatic summary height while preserving the visible row.
+Immediate C keeps caller-selected dimensions.
+See `docs/TABLE.md#share-typography-with-a-datatable`.
+
 After binding an immediate C DataTable, copy physical column insets with
 `cui_table_set_column_padding`. A zero record is flush and NULL restores the
 default. Overrides follow keys through moves and rebinds. See

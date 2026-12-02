@@ -228,7 +228,9 @@ void cui_table_submit_cell(cui_context *, cui_id, cui_table_model *, cui_table_s
 cui_table_result cui_base_data_table(cui_context *, cui_id, cui_table_model *, cui_table_state *,
                                      cui_table_options);
 /* Callback runs only for the virtual window, inside a clipped fixed-size cell.
- * Provide a stable borrowed cell label for accessibility via label callback. */
+ * Provide a stable borrowed cell label for accessibility via label callback.
+ * Built-in text inherits scoped typography while retaining table colors.
+ * Immediate callers choose row, header and optional footer heights. */
 cui_table_result cui_data_table(cui_context *, cui_id, const cui_theme *, cui_table_model *,
                                 cui_table_state *, cui_table_options, cui_table_label_fn,
                                 cui_table_cell_fn, void *userdata);

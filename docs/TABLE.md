@@ -578,6 +578,48 @@ The [C inbox](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c)
 uses this width with `--pin`. Open the native example and resize the window
 to see which columns fit alongside the pinned Subject.
 
+### Share typography with a DataTable
+
+Set typography on the surrounding Row or Column. Built-in DataTable text
+uses the scoped size, face, weight, tracking and line height. Table colors
+still signal selection, disabled rows and loading. The labels are clipped
+to their cells.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status style_inbox(cui_bridge_app *app, cui_bridge_node inbox_pane,
+                               uint32_t condensed_family) {
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_FAMILY |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+        .font_size = 18,
+        .line_height = 28,
+        .family = condensed_family,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_MEDIUM,
+    };
+    return cui_bridge_set_text_defaults_v2(app, inbox_pane, &type);
+}
+```
+
+Pass a family registered for that weight on your native app, or pass `0`
+for the default family. Attach the DataTable under `inbox_pane`. With an
+active typography scope, retained body rows, headers and the automatic
+summary are at least 32 logical pixels high and grow to fit the line and
+cell insets. The body viewport, column widths and explicit summary height
+follow their own settings. While type changes, the top visible logical row
+remains anchored within the new scroll limits. A later keyed refresh uses
+the updated row height.
+
+For immediate Styled C, set `cui_set_text_defaults_v2` on a containing box.
+Keep choosing the dimensions in `cui_table_options` and
+`cui_data_table_parts_v1`. Custom paint callbacks continue to supply their
+own text. The C examples use the same
+[registered face and scope](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
+API.
+
 ### Show a bounded window of remote rows
 
 Use `cui_table_bind_window_v1` when you know the size of an ordered result

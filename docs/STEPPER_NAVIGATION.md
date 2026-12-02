@@ -161,6 +161,27 @@ C11 warnings. Choose **Centered labels** to see the connectors cross lane
 boundaries between markers. The preview exercises both axes and includes copyable C.
 Arbitrary child content and native assistive-technology acceptance remain open.
 
+## Share a retained Row with a Stepper
+
+Give the Row a definite width. Use width zero in any of the three Fill
+setters to share the remaining space with other growing children. A positive
+width reserves that amount before the Row allocates space to its growing
+children. Centered and Wrapped Fill resolve their lanes and wrap captions in
+the same frame as neighboring text.
+
+```c
+/* row is a child of a definite-width Column. steps and guide are siblings. */
+cui_bridge_set_visual_size(app, row, -1, 0);
+cui_bridge_set_gap(app, row, 12);
+cui_bridge_set_stepper_centered_fill_v1(app, steps, 0, 0, 0, 0);
+cui_bridge_set_visual_size(app, guide, -1, 160);
+```
+
+When the Row has zero space to share, it omits the Stepper for the frame.
+Focus leaves the omitted steps and the chosen Item stays selected when
+space returns. Visible activations continue to queue the ordinary typed
+selection. [Responsive Row guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+
 ## Foreign builder visual authoring
 
 Python, JavaScript, TypeScript, Go and Rust offer fixed connectors, Fill,

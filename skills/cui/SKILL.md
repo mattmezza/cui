@@ -80,8 +80,9 @@ wrap UTF-8 labels and descriptions in equal horizontal lanes or beside each
 vertical indicator. `CUI_STEPPER_LAYOUT_CENTERED_FILL` centers horizontal
 captions and connects adjacent marker edges on both axes. Pass width 0 to
 grow and height 0 for natural height. Keep accepted requests in owner state
-and resubmit on the next frame. Retained builders queue CHANGE. Probe
-`supports_stepper_centered_fill` (`SupportsStepperCenteredFill` in Go),
+and resubmit on the next frame. In a definite retained Row, Fill width 0
+shares space and a positive width reserves it. Retained builders queue CHANGE.
+Probe `supports_stepper_centered_fill` (`SupportsStepperCenteredFill` in Go),
 `supports_stepper_wrapped_fill` or `supports_stepper_fill` before selecting
 the corresponding layout. See `docs/STEPPER_NAVIGATION.md` and
 `docs/BINDING_BUILDERS.md`.

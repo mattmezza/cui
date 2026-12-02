@@ -248,6 +248,9 @@ share the remaining width equally. Give each growing component width `-1` to
 opt in, using its own layout setter when applicable. A horizontal SliderModel
 joins the same split with `CUI_BRIDGE_SLIDER_PARENT` in its configuration.
 [SliderModel layout](BRIDGE_SLIDER_MODEL.md#share-width-with-another-pane)
+A Stepper in Fill, Wrapped Fill or Centered Fill shares space at width zero.
+A positive width reserves space for its lanes.
+[Stepper layout](STEPPER_NAVIGATION.md#share-a-retained-row-with-a-stepper)
 Fixed-width Rows, Columns, Labels, Commands, Input, Textarea, InputGroup,
 Slider, NumberInput and Progress contribute their declared widths. Command and
 Progress bars contribute their default width at zero. Input, Textarea and

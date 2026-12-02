@@ -4930,7 +4930,8 @@
         "tests/unit/test_stepper_navigation.c",
         "tests/unit/test_stepper_visual.c",
         "tests/web/test_stepper_visual_gallery.py",
-        "tests/unit/test_stepper_presentation.c"
+        "tests/unit/test_stepper_presentation.c",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -5053,6 +5054,15 @@
             "tests/web/test_stepper_visual_gallery.py",
             "docs/STEPPER_NAVIGATION.md"
           ]
+        },
+        {
+          "name": "Retained Fill width allocation beside a growing document",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/STEPPER_NAVIGATION.md"
+          ],
+          "scope": "Headless C verifies all three retained Fill modes with a growing document, including centered caption wrapping, one typed selection during resize, and focus retirement with selection preserved when the allocation reaches zero."
         }
       ],
       "upstream_doc": {

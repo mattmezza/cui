@@ -1562,6 +1562,96 @@ static void reading_reflows_beside_rating(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_shares_width_with_stepper(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 780,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Release");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Instructions");
+    const cui_bridge_node steps = add(app, row, CUI_BRIDGE_STEPPER, "Progress");
+    const cui_bridge_node first = add(app, steps, CUI_BRIDGE_ITEM, "Draft");
+    const cui_bridge_node second = add(app, steps, CUI_BRIDGE_ITEM, "Review");
+    const cui_bridge_node notes = add(app, row, CUI_BRIDGE_COLUMN, "Notes");
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, notes, 96, 40) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Review every entry in the publishing checklist and confirm that "
+                               "the links work before asking for approval.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, first, "Prepare the draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, second, "Review the publishing schedule") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, second,
+                                      "Read the full checklist before activating the release "
+                                      "review.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, steps, first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_stepper_centered_fill_v1(app, steps, 0, 0, 280, 0) == CUI_BRIDGE_OK);
+    const cui_id id = bridge_node(app, steps)->id;
+    const cui_id draft = cui_numeric_part_id(id, 1), review = cui_numeric_part_id(id, 2);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+
+    step_width(app, 780);
+    const cui_bridge_rect wide = bounds(app, document), fixed = bounds(app, steps);
+    assert(wide.width == 348 && fixed.width == 280 && state->viewport.w == wide.width);
+    assert(fixed.x == wide.x + wide.width + 12 &&
+           bounds(app, notes).x == fixed.x + fixed.width + 12);
+    const float initial_height = state->height;
+
+    assert(cui_bridge_set_stepper_centered_fill_v1(app, steps, 0, 0, 0, 0) == CUI_BRIDGE_OK);
+    cui_focus(app->ui, review);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 520);
+    const cui_bridge_rect narrow = bounds(app, document), shared = bounds(app, steps);
+    assert(narrow.width == 184 && shared.width == 184 && state->viewport.w == narrow.width);
+    assert(shared.x == narrow.x + narrow.width + 12 &&
+           bounds(app, notes).x == shared.x + shared.width + 12);
+    assert(shared.height > fixed.height && state->height > initial_height);
+    assert(cui_bounds(app->ui, review).w == 88 && cui_focused(app->ui) == review);
+    cui_bridge_notification_v1 notice;
+    char payload[16];
+    uint32_t needed;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, CUI_BRIDGE_VALUE_SELECTION_V1,
+                                                 &notice, payload, sizeof payload,
+                                                 &needed) == CUI_BRIDGE_OK);
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node_kind == CUI_BRIDGE_STEPPER &&
+           notice.node.slot == steps.slot && notice.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION);
+    assert(notice.payload.selected.slot == second.slot &&
+           notice.payload.selected.generation == second.generation);
+    empty(app);
+
+    cui_focus(app->ui, draft);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 152);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, steps, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_numeric_part_bounds(app, steps, 1, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, document, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_focused(app->ui) != draft);
+    empty(app);
+    step_width(app, 748);
+    assert(bounds(app, steps).width == 298 && state->viewport.w == 298);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, steps, &selected) == CUI_BRIDGE_OK);
+    assert(selected.slot == second.slot && selected.generation == second.generation);
+    empty(app);
+
+    assert(cui_bridge_set_stepper_wrapped_fill_v1(app, steps, 1, 0, 0, 0) == CUI_BRIDGE_OK);
+    step_width(app, 500);
+    assert(bounds(app, steps).width == 174 && state->viewport.w == 174);
+    assert(cui_bounds(app->ui, review).y > cui_bounds(app->ui, draft).y);
+    assert(cui_bridge_set_stepper_fill(app, steps, 0, 0, 220, 0) == CUI_BRIDGE_OK);
+    step_width(app, 600);
+    assert(bounds(app, steps).width == 220 && state->viewport.w == 228);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_time(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2667,6 +2757,7 @@ int main(void) {
     reading_reflows_beside_otp(false);
     reading_reflows_beside_otp(true);
     reading_reflows_beside_rating();
+    reading_shares_width_with_stepper();
     reading_reflows_beside_time();
     input_group_fits_workspace(false);
     input_group_fits_workspace(true);

@@ -741,6 +741,8 @@ Notification title and message also inherit box typography. Responsive cards
 wrap at their current width. In retained C, apply the same setter directly to
 the Notification to override its Row or Column ancestry. See
 `docs/NOTIFICATION_COMPOSITION.md#set-the-cards-typography-in-retained-c`.
+Input and Textarea fit the Notification slot width, with a positive width
+acting as a cap. See `docs/NOTIFICATION_COMPOSITION.md#edit-a-comment-inside-the-card`.
 Choose from nine named C weights, including Thin, Extra Light, Light, Extra
 Bold and Black. Use `cui_text_weight_number` for numeric ordering. Register
 the corresponding native face for each family, weight and style you use.

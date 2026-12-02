@@ -224,6 +224,15 @@ int main(int argc, char **argv) {
                                       "- Check the review date and assigned reviewer.\n"
                                       "- Share the report with the workspace.");
     check(cui_bridge_set_visual_size(app, checklist, -1, 84));
+    cui_bridge_node comment = child(app, notes, CUI_BRIDGE_TEXTAREA, "review-comment", NULL);
+    check(cui_bridge_set_detail_text(app, comment, "Write a review comment"));
+    const cui_bridge_textarea_layout_v1 comment_layout = {
+        .struct_size = sizeof comment_layout,
+        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+        .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+        .min_rows = 1,
+        .max_rows = 3};
+    check(cui_bridge_textarea_configure_layout_v1(app, comment, &comment_layout));
     cui_bridge_node details = child(app, body, CUI_BRIDGE_COLLAPSIBLE, "details", "Review details");
     cui_bridge_node checks = child(app, details, CUI_BRIDGE_GROUP_BOX, "checks", "Checks");
     cui_bridge_node summary = child(app, checks, CUI_BRIDGE_ALERT, "summary", "Checks passed");
@@ -304,6 +313,21 @@ int main(int argc, char **argv) {
     if (strstr(selected, "Before publishing") != selected || !strstr(selected, "assigned reviewer"))
         exit(1);
     puts("Selected the Markdown review checklist");
+    check(update_workspace(&view));
+    press(app, comment);
+    check(cui_bridge_queue_text(app, "Double-check the export format."));
+    check(cui_bridge_step(app, .016f));
+    cui_bridge_notification_v1 edited_comment;
+    check(cui_bridge_poll_value_notification_v1(app, sizeof edited_comment,
+                                                CUI_BRIDGE_VALUE_TEXT_V1, &edited_comment,
+                                                selected, sizeof selected, &required));
+    if (!same_node(edited_comment.node, comment) ||
+        edited_comment.payload_kind != CUI_BRIDGE_PAYLOAD_TEXT ||
+        strcmp(selected, "Double-check the export format.")) {
+        fprintf(stderr, "Expected the copied text Change for the review comment.\n");
+        exit(1);
+    }
+    puts(selected);
     press(app, notes);
     check(update_workspace(&view));
     check(cui_bridge_get_text(app, heading, heading_text, sizeof heading_text, &required));

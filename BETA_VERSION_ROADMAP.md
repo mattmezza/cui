@@ -61,6 +61,10 @@ qualification and release delivery still apply to that branch.
   keeps its typed Submit and separate addon Click. The Reports workspace
   applies a report title without opening a second surface.
   [Inline title editor](docs/NOTIFICATION_COMPOSITION.md#edit-a-title-in-retained-c)
+  Input and Textarea also shrink to the current card width. Textarea
+  reflows while editing and preserves its draft when the card closes or
+  the edit surface is too narrow to submit.
+  [Inline review comment](docs/NOTIFICATION_COMPOSITION.md#edit-a-comment-inside-the-card)
   Both slots can also mount the controlled SliderModel. Horizontal
   tracks fit the card, and accepted Single or Range updates keep it open.
   [Trim preview](docs/NOTIFICATION_COMPOSITION.md#edit-an-interval-in-retained-c)

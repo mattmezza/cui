@@ -2758,6 +2758,8 @@ enum { CUI_BRIDGE_NOTIFICATION_BODY_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1 =
  * viewport-bounded Calendar.
  * ColorPicker accepts the inline HSV control or a nonmodal palette popup.
  * Radio and RadioGroup use their ordinary value and selection events.
+ * Input and Textarea fit the current slot width. A positive configured
+ * width caps the field. Omission or dismissal preserves the edit model.
  * InputGroup fits the slot and keeps its ordinary text and addon events.
  * A positive visual width caps its width. A slot too narrow for the group
  * omits it. The edit and its Items survive closing the card.

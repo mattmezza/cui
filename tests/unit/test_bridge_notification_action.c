@@ -787,6 +787,105 @@ static void choice_key(cui_bridge_app *app, cui_bridge_key key) {
     assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, key, 0, 0) == CUI_BRIDGE_OK);
 }
 
+static void notification_edit_fields(uint32_t role) {
+    cui_bridge_app *app = create(8);
+    app->width = 390;
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "notice", "Draft review");
+    cui_bridge_node slot = add_slot(app, note, role, "review");
+    cui_bridge_node input = add(app, slot, CUI_BRIDGE_INPUT, "reviewer", "Reviewer");
+    cui_bridge_node area = add(app, slot, CUI_BRIDGE_TEXTAREA, "draft", "Review comment");
+    const char *draft = "Compare this review comment with the draft.";
+    assert(cui_bridge_set_text(app, area, draft) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    app->notifications->settings.reduced_motion = true;
+    step(app);
+    step(app);
+    const cui_id field_id = id(app, area), input_id = id(app, input), slot_id = id(app, slot);
+    const cui_rect original = cui_bounds(app->ui, field_id);
+    assert(original.w > 220 && original.w == cui_bounds(app->ui, slot_id).w);
+    assert(cui_bounds(app->ui, input_id).w == original.w);
+
+    const cui_bridge_input_layout_v1 single = {.struct_size = sizeof single,
+                                               .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                               .width = 120};
+    cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                            .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                            .width = 120,
+                                            .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                            .min_rows = 1,
+                                            .max_rows = 12};
+    assert(cui_bridge_input_configure_layout_v1(app, input, &single) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &layout) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, field_id).w == 120 && cui_bounds(app->ui, input_id).w == 120);
+    float capped_height = cui_bounds(app->ui, field_id).h;
+    tap(app, field_id, CUI_POINTER_TOUCH);
+    choice_key(app, CUI_BRIDGE_KEY_END);
+    assert(cui_bridge_queue_text(app, "!") == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_focused(app->ui) == field_id);
+    const cui_edit_state edited = cui_edit_get_state(app->nodes[area.slot].edit);
+    assert(edited.length == strlen(draft) + 1);
+    cui_bridge_notification_v1 event;
+    uint32_t required;
+    char text[128];
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_TEXT_V1,
+                                                &event, text, sizeof text, &required) ==
+           CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
+           event.node.slot == area.slot && strlen(text) == edited.length);
+    expect_empty(app);
+
+    app->width = 174;
+    step(app);
+    cui_rect fitted = cui_bounds(app->ui, field_id);
+    const cui_rect close = cui_bounds(app->ui, part(app, note, CUI_NOTIFICATION_PART_CLOSE));
+    assert(fitted.w > 40 && fitted.w < 120 && fitted.h > capped_height &&
+           fitted.w == cui_bounds(app->ui, input_id).w && fitted.x + fitted.w <= close.x);
+    assert(cui_focused(app->ui) == field_id);
+    expect_empty(app);
+
+    cui_text_input_state ime;
+    assert(cui_get_text_input_config(app->ui, &ime) && ime.owner == field_id);
+    assert(cui_queue_text_input_event_v1(
+        app->ui, ime.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = field_id}));
+    step(app);
+    assert(app->nodes[area.slot].textarea_state.composition->active);
+    const cui_event commit = {.type = CUI_EVENT_COMPOSITION_COMMIT,
+                              .composition_target = field_id,
+                              .text_data = "stale",
+                              .text_length = 5};
+    assert(cui_queue_text_input_event_v1(app->ui, ime.generation, commit));
+    app->width = 60;
+    step(app);
+    assert(cui_bounds(app->ui, field_id).w == 0 && cui_focused(app->ui) != field_id);
+    assert(!cui_queue_text_input_event_v1(app->ui, ime.generation, commit));
+    expect_empty(app);
+
+    app->width = 390;
+    layout.width = -1;
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &layout) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, field_id).w == original.w);
+    cui_focus(app->ui, field_id);
+    assert(cui_bridge_queue_text(app, " closing") == CUI_BRIDGE_OK);
+    app->notifications->settings.reduced_motion = false;
+    assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) != field_id);
+    expect_empty(app);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_edit_get_state(app->nodes[area.slot].edit).revision == edited.revision);
+    assert(cui_bounds(app->ui, field_id).w == original.w);
+    cui_bridge_destroy(app);
+}
+
 static void notification_input_group(uint32_t role) {
     assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_INPUT_GROUP));
     cui_bridge_app *app = create(12);
@@ -2708,6 +2807,8 @@ int main(void) {
     notification_slider(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, false);
     notification_input_group(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_input_group(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
+    notification_edit_fields(CUI_BRIDGE_NOTIFICATION_BODY_V1);
+    notification_edit_fields(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_radios(CUI_BRIDGE_NOTIFICATION_BODY_V1);
     notification_radios(CUI_BRIDGE_NOTIFICATION_ACTIONS_V1);
     notification_choices();

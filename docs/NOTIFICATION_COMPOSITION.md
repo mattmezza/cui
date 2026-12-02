@@ -10,8 +10,8 @@ The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
 shows a report visibility RadioGroup, a Review split button and an Archive
 Button. A details panel contains an information Alert, a three-star Rating,
 an inline title editor, an export format Select, a searchable reviewer Combobox
-and a localized
-DatePicker. The Actions column includes a Menu for additional report actions.
+and a localized DatePicker. The checklist also has an auto-growing review
+comment. The Actions column includes a Menu for additional report actions.
 The headless example chooses the audience, reviews and rates the draft, assigns
 a reviewer, applies a title, selects text from the Markdown checklist,
 chooses a review date, selects an action and verifies that the card closes. On an SDL-enabled build, run
@@ -75,6 +75,30 @@ An independent owner Close arrives after the existing exit phase. A disabled
 slot makes its children inert. A pointer click over an inert slot can still
 activate the card body. A child can also be disabled through its usual control
 API. In a timed card, focusing a slot control pauses the timer.
+
+## Edit a comment inside the card
+
+Place an Input or Textarea in either slot or a Column inside it. The field
+fills the available width with its default or grow setting. A positive
+configured width acts as an upper limit, so the field can still shrink on a
+narrow card. Textarea measures wrapping and auto-grow at its current width.
+
+```c
+const cui_bridge_textarea_layout_v1 layout = {
+    .struct_size = sizeof layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+    .min_rows = 1,
+    .max_rows = 3
+};
+cui_bridge_status status = cui_bridge_textarea_configure_layout_v1(app, comment, &layout);
+```
+
+Use the ordinary typed text Change poll to get the edited comment.
+The draft survives dismissal and temporarily omitting the field when its
+width is 2 logical pixels or less. Reopening retains the draft and starts
+with a fresh input session.
+[Reports workspace](../bindings/bridge/examples/notification_composition.c) · [Textarea options](TEXTAREA.md)
 
 ## Show a Markdown checklist in retained C
 

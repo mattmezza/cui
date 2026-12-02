@@ -14426,6 +14426,14 @@ static float bridge_notification_content_width(cui_bridge_app *app, float reques
     return requested > 0 ? fminf(requested, width) : width;
 }
 
+static bool bridge_fit_notification_edit(cui_bridge_app *app, float *width, bool *disabled) {
+    if (app->notification_slot_width <= 0)
+        return true;
+    *width = bridge_notification_content_width(app, *width);
+    *disabled |= !cui_frame_sequence(app->ui);
+    return *width > 2;
+}
+
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     const bool bounded = app->notification_slot_width > 0;
@@ -23470,23 +23478,29 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         const cui_bridge_node_record *pinned = bridge_sidebar_slot(app, node);
         if (pinned)
             options.width = bridge_sidebar_pinned_width(app, pinned, options.width);
-        bridge_render_input(app, node, &app->theme, cui_string(name), options);
+        if (bridge_fit_notification_edit(app, &options.width, &options.disabled))
+            bridge_render_input(app, node, &app->theme, cui_string(name), options);
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_options options = bridge_textarea_options(node);
-        cui_str label = cui_string(node->text);
-        cui_textarea_result result;
-        if (options.width < 0)
-            result = cui_textarea_reflow_v1(app->ui, node->id, &app->theme, label, node->edit,
-                                            &node->textarea_state, options,
-                                            (cui_component_text_handler){0})
-                         .control;
-        else
-            result = cui_textarea(app->ui, node->id, &app->theme, label, node->edit,
-                                  &node->textarea_state, options);
-        if (result.changed)
-            bridge_change(app, slot);
-        if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)
-            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        if (bridge_fit_notification_edit(app, &options.width, &options.disabled)) {
+            cui_str label = cui_string(node->text);
+            cui_textarea_result result;
+            if (options.width < 0)
+                result = cui_textarea_reflow_v1(app->ui, node->id, &app->theme, label, node->edit,
+                                                &node->textarea_state, options,
+                                                (cui_component_text_handler){0})
+                             .control;
+            else
+                result = cui_textarea(app->ui, node->id, &app->theme, label, node->edit,
+                                      &node->textarea_state, options);
+            if (result.changed)
+                bridge_change(app, slot);
+            if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)
+                app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        } else {
+            node->textarea_state.dragging = false;
+            node->textarea_state.focused = false;
+        }
     } else if (node->kind == CUI_BRIDGE_EDITOR) {
         cui_editor_options options = cui_editor_default();
         options.textarea.disabled = node->disabled;

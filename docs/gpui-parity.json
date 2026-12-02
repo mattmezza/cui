@@ -3459,6 +3459,16 @@
           "scope": "Immediate C inherits typography from the submitting box. Retained C restores the card's logical ancestry with per-field card and slot overrides. Responsive card copy wraps at the submitted width. The WASM preview checks scoped text and independent action and Close targets at desktop and mobile widths. The documented language builder setters target Rows and Columns."
         },
         {
+          "name": "retained Input and Textarea fit Notification slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md#edit-a-comment-inside-the-card"
+          ],
+          "scope": "Both slots use their current width for standalone edit fields. Explicit widths cap the field. Headless checks cover Textarea height on resize, focus, typed edits, stale composition when a field is omitted and draft retention across animated exit and reopening."
+        },
+        {
           "name": "retained app-wide responsive presentation and legacy provider compatibility",
           "status": "tested",
           "evidence": [

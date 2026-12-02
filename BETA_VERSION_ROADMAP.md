@@ -332,13 +332,15 @@ Current implementation focus is layout and typography. Focused C API
 regressions have dedicated coverage. The complete comparison against the
 frozen component baseline stays deferred.
 
-The local website redesign introduces a C-first homepage, browsable guides,
+The website redesign introduces a C-first homepage, browsable guides,
 self-hosted Geist fonts, updated share cards and a direct native starter download.
 The homepage shows the Northstar C/WASM app with theme-aware desktop and mobile
 captures and links to the live app and build guide. Headless Chromium verifies
 all 78 gallery routes, navigation, search, clipboard, themes and the starter
-download. GitHub Pages deployment remains pending.
-[Website verification](docs/validation/website-redesign-2026-12-02.md)
+download. The redesign and matching browser checks are on `main` and Pages
+is building that revision.
+[Website verification](docs/validation/website-redesign-2026-12-02.md) ·
+[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46909065142)
 
 Retained C can allocate a sidebar and content pane from their minimum widths
 and stack them without rebuilding the tree. The runnable workspace uses an
@@ -1074,7 +1076,7 @@ fell by 16.3 MiB. [Allocation measurements](docs/PERFORMANCE.md#retained-bridge-
 | [ ] | Language authoring | After accessibility, input and Linux reliability. Finish component, styling and event coverage in Python, JS/TS, Go and Rust with runnable authored UIs, callbacks and explicit omissions. |
 | [ ] | Package-manager delivery | Follow-up. Finish PyPI, npm and crates.io publication and clean install checks. Maintain verified Go module delivery and native dependency guidance. |
 | [ ] | Human and agent docs | Keep build/compiler/linker prerequisites, quickstarts, state/events, immediate/retained distinctions, language examples and professional app recipes reproducible. Update metadata and generated skill together; keep discovery concise. |
-| [ ] | Website and media | Keep gallery behavior, system/theme selection, search, copyable code, navigation scroll preservation, docs, version display, README media and OG coverage aligned with shipped APIs. Rendered docs and search summaries use CUI terminology with descriptive provenance links. |
+| [ ] | Website and media | Keep gallery behavior, system/theme selection, search, copyable code, navigation scroll preservation, docs, version display, README media and OG coverage aligned with shipped APIs. Rendered docs and search summaries use CUI terminology with descriptive provenance links. The redesigned website adds Geist, the Northstar app showcase, the current starter download and improved sharing metadata. [Website verification](docs/validation/website-redesign-2026-12-02.md) |
 | [ ] | CI, performance and resources | Eleven offline Chromium probes now fetch their local WASM as binary. The same-artifact Popover browser phase fell from 70.9 s to 2.1 s locally with all eight cases. Timestamp-preserving generators are integrated (`3088338a`) and verified across 1,170 files. Rust’s embedded CMake build honors Cargo NUM_JOBS with a one-job fallback. Portable hosted CI allows two test processes and bounded nested builds. The four-worker Ubuntu Release jobs passed in 875 s and 490 s. The two-worker alpha.12 baseline took 1,026 s. These measurements span different source revisions and runners. Alpha.7 recorded zero extra push runs across both release tags after the branch-only filter. Alpha.6 had six duplicate runs across those two tags. Installed-package CI exercises both Go variants and runs the shared Rust crate once. [Measurements](docs/PERFORMANCE.md#hosted-check-scheduling) |
 
 ### Next component slices

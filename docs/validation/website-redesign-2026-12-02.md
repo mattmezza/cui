@@ -7,14 +7,16 @@ metadata for all 78 component families.
 
 - `python scripts/build_web.py --output build/web --zig <cached Zig 0.16.0>`:
   passes, compiling actual C/WASM with `-Wall -Wextra -Wpedantic -Werror`.
-  Produces 803 shareable pages with the existing Pages base path and downloads.
+  The publication build on the alpha.21 base produces 722 shareable pages. The
+  development build produces 803. Both use the Pages base path and downloads.
   The system Zig is 0.17.0; the build correctly rejects it, so the pinned cached
   0.16.0 toolchain was used.
 - `python tests/test_sharing.py`: 6 tests pass, covering the complete route and
   canonical inventory, Open Graph/Twitter tags, image dimensions, no-JavaScript
   content, deterministic regeneration, home structured data and the shared
-  discovery links. Moving the full index to the homepage reduced the sum of
-  generated share-page HTML from 119,695,086 to 51,527,878 bytes uncompressed.
+  discovery links. Individual pages link to the full static index on the homepage.
+  Moving the index reduced the development build's generated share-page HTML
+  from 119,695,086 to 51,527,878 bytes uncompressed.
 - `uv run tests/web/test_website_redesign.py --directory build/web --chromium
   <cached Chromium 1228>/chrome-linux64/chrome --screenshots build/redesign-review`:
   passes in headless Chromium. It visits all 78 frozen component families and
@@ -29,13 +31,14 @@ metadata for all 78 component families.
   a regenerated resource index and a starter guide that leads with the current
   native source bundle.
 - `python scripts/test_local.py --build-dir build -- -R` for `native_bundle_contents`,
-  `composed_app_interactions` and `agent_skill_contract`: 3 checks pass.
+  `composed_app_interactions` and `agent_skill_contract`: 3 checks pass on the
+  development branch. The publication branch passed `native_bundle_contents`
+  and `agent_skill_contract`.
 - `node --check web/gallery.js`, Python compilation checks and `git diff --check`:
   pass.
 
-Preview screenshots are local build artifacts: `build/redesign-review/` contains
-`home-1440.png`, `home-390.png`, `home-dark.png`, `docs-desktop.png` and
-`gallery-desktop.png`.
+Pass `--screenshots build/redesign-review` to the browser check to capture the
+homepage at desktop and mobile widths, plus dark, docs and gallery previews.
 
 The browser ran headless. These checks cover website presentation, discoverability
 and gallery routing. Full component, binding and platform acceptance remain separate.

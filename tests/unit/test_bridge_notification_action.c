@@ -940,6 +940,22 @@ static void notification_scalar_slider(void) {
     cui_bridge_destroy(app);
 }
 
+static void check_edit_shadow(cui_bridge_app *app, cui_bridge_node node, uint8_t red,
+                              bool painted) {
+    const cui_rect bounds = cui_bounds(app->ui, id(app, node));
+    size_t matches = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (cmd->type != CUI_DRAW_DROP_SHADOW || cmd->shadow.layer.color.r != red)
+            continue;
+        const cui_rect rect = cmd->shadow.caster;
+        assert(rect.x == bounds.x && rect.y == bounds.y && rect.w == bounds.w &&
+               rect.h == bounds.h);
+        ++matches;
+    }
+    assert(matches == painted);
+}
+
 static void notification_input_group(uint32_t role) {
     assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_INPUT_GROUP));
     cui_bridge_app *app = create(12);
@@ -958,6 +974,18 @@ static void notification_input_group(uint32_t role) {
            CUI_BRIDGE_INVALID_STATE);
     assert(invalid.slot == 99 && invalid.generation == 100);
 
+    const cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
+    cui_bridge_box_shadows_v1 shadow = {
+        .struct_size = sizeof shadow, .schema_version = 1, .count = 1,
+        .layers = {{.offset_y = 1, .sigma = 1, .rgba = 0x810020ff}}};
+    assert(cui_bridge_set_target_box_shadows_v1(app, group, sizeof target, &target,
+                                                sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+    shadow.layers[0].rgba = 0x820020ff;
+    assert(cui_bridge_set_target_box_shadows_v1(app, save, sizeof target, &target,
+                                                sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+    step(app);
+    check_edit_shadow(app, group, 0x81, false);
+    check_edit_shadow(app, save, 0x82, false);
     assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
     step(app);
     step(app);
@@ -980,6 +1008,8 @@ static void notification_input_group(uint32_t role) {
     assert(input.y < addon.y + addon.h && addon.y < input.y + input.h);
     assert(addon.x + addon.w <= bounds.x + bounds.w + .01f &&
            bounds.x + bounds.w <= close.x);
+    check_edit_shadow(app, group, 0x81, true);
+    check_edit_shadow(app, save, 0x82, true);
     expect_empty(app);
 
     tap(app, field, CUI_POINTER_TOUCH);
@@ -1021,6 +1051,8 @@ static void notification_input_group(uint32_t role) {
     assert(cui_bridge_set_visual_size(app, group, 2, 0) == CUI_BRIDGE_OK);
     step(app);
     assert(!cui_bounds(app->ui, field).w && cui_focused(app->ui) != field);
+    check_edit_shadow(app, group, 0x81, false);
+    check_edit_shadow(app, save, 0x82, false);
     expect_empty(app);
     assert(cui_bridge_set_visual_size(app, group, 0, 0) == CUI_BRIDGE_OK);
     step(app);

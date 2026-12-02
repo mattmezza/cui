@@ -148,6 +148,20 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_visual_size(app, work.draft_title, -1, 0));
     check(cui_bridge_set_control_cursor_v1(app, work.draft_title, CUI_BRIDGE_CURSOR_TEXT_V1));
     check(cui_bridge_set_control_cursor_v1(app, work.reset_title, CUI_BRIDGE_CURSOR_POINTER_V1));
+    const cui_bridge_shadow_target_v1 field_shadow_target = {
+        sizeof field_shadow_target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
+    cui_bridge_box_shadows_v1 field_shadow;
+    check(cui_bridge_shadow_preset_v1(CUI_SHADOW_SM, 4, 4, 4, 4,
+                                     sizeof field_shadow, &field_shadow));
+    check(cui_bridge_set_target_box_shadows_v1(app, work.draft_title, sizeof field_shadow_target,
+                                               &field_shadow_target, sizeof field_shadow,
+                                               &field_shadow));
+    cui_bridge_box_shadows_v1 action_shadow = {
+        .struct_size = sizeof action_shadow, .schema_version = 1, .count = 1,
+        .layers = {{.offset_y = 1, .sigma = 1, .kind = CUI_BOX_SHADOW_INSET, .rgba = 0xffffff36}}};
+    check(cui_bridge_set_target_box_shadows_v1(app, work.reset_title, sizeof field_shadow_target,
+                                               &field_shadow_target, sizeof action_shadow,
+                                               &action_shadow));
     cui_bridge_node notes = create(app, main, CUI_BRIDGE_TEXTAREA, "notes",
                                   "Keep your notes here. Resize the window and continue editing "
                                   "in the same field as the navigation moves above the page.");

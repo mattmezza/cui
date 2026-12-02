@@ -225,7 +225,7 @@ static void part_roots(void) {
         cui_bridge_destroy(app);
     }
 }
-static void slider_shadow_caster(cui_draw_list list, cui_context *ui, cui_id part, uint8_t red,
+static void part_shadow_caster(cui_draw_list list, cui_context *ui, cui_id part, uint8_t red,
                                  bool painted) {
     cui_rect bounds = cui_bounds(ui, part);
     unsigned drops = 0, insets = 0;
@@ -239,6 +239,72 @@ static void slider_shadow_caster(cui_draw_list list, cui_context *ui, cui_id par
         insets += command->type == CUI_DRAW_INSET_SHADOW;
     }
     assert(drops == painted && insets == painted);
+}
+
+static void editing_root_shadows(void) {
+    cui_bridge_node parent, group, action, notes, number;
+    cui_bridge_app *app = create(CUI_BRIDGE_COLUMN, &parent);
+    assert(cui_bridge_set_visual_size(app, parent, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, parent, CUI_BRIDGE_INPUT_GROUP, "Draft", &group) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_ITEM, "Apply", &action) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Apply") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_step_status(app, action, CUI_INPUT_GROUP_INLINE_END) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, parent, CUI_BRIDGE_TEXTAREA, "Notes", &notes) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, parent, CUI_BRIDGE_NUMBER_INPUT, "Days", &number) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_node nodes[] = {group, action, notes, number};
+    const cui_id number_frame = cui_numeric_part_id(bridge_node(app, number)->id, 0);
+    const cui_bridge_shadow_target_v1 main = target(CUI_BRIDGE_SHADOW_MAIN);
+    const cui_bridge_shadow_target_v1 indicator = target(CUI_BRIDGE_SHADOW_INDICATOR);
+    const cui_id frames[] = {bridge_node(app, group)->id, bridge_node(app, action)->id,
+                              bridge_node(app, notes)->id, number_frame};
+    cui_bridge_shadow_target_info_v1 info;
+    for (unsigned i = 0; i < 4; ++i) {
+        assert(cui_bridge_shadow_target_query_v1(app, nodes[i], sizeof main, &main,
+                                                sizeof info, &info) == CUI_BRIDGE_OK);
+        assert(info.canonical_role == CUI_BRIDGE_SHADOW_ROOT &&
+               info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED |
+                              CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+        assert(cui_bridge_shadow_target_query_v1(app, nodes[i], sizeof indicator, &indicator,
+                                                sizeof info, &info) == CUI_BRIDGE_OK);
+        assert(!info.flags);
+        assert(!cui_bridge_box_shadows_supported_v1(bridge_node(app, nodes[i])->kind));
+        cui_bridge_box_shadows_v1 style = mixed();
+        style.layers[0].rgba = ((uint32_t)(0x90 + i) << 24) | 0x001234ff;
+        style.layers[1].rgba = style.layers[0].rgba ^ 0x00401000;
+        assert(cui_bridge_set_box_shadows_v1(app, nodes[i], sizeof style, &style) ==
+               CUI_BRIDGE_INVALID_ARGUMENT);
+        assert(set_part(app, nodes[i], CUI_BRIDGE_SHADOW_MAIN, &style) == CUI_BRIDGE_OK);
+        style.layers[0].rgba = 0;
+    }
+    const cui_draw_list painted = render(app, 0);
+    assert(cui_bounds(app->ui, number_frame).w > cui_bounds(app->ui, bridge_node(app, number)->id).w);
+    for (unsigned i = 0; i < 4; ++i)
+        part_shadow_caster(painted, app->ui, frames[i], (uint8_t)(0x90 + i), true);
+    const cui_draw_list inert = render(app, 1);
+    for (unsigned i = 0; i < 4; ++i)
+        part_shadow_caster(inert, app->ui, frames[i], (uint8_t)(0x90 + i), true);
+    const cui_draw_list measuring = render(app, 2);
+    for (unsigned i = 0; i < 4; ++i)
+        part_shadow_caster(measuring, app->ui, frames[i], (uint8_t)(0x90 + i), false);
+
+    app->width = 33;
+    const cui_draw_list collapsed = render(app, 0);
+    part_shadow_caster(collapsed, app->ui, frames[0], 0x90, false);
+    part_shadow_caster(collapsed, app->ui, frames[1], 0x91, false);
+    app->width = 310;
+    const cui_draw_list restored = render(app, 0);
+    assert(cui_bounds(app->ui, frames[0]).w == app->width - 32);
+    part_shadow_caster(restored, app->ui, frames[0], 0x90, true);
+    part_shadow_caster(restored, app->ui, frames[1], 0x91, true);
+    reset_part(app, action, CUI_BRIDGE_SHADOW_ROOT);
+    const cui_draw_list reset = render(app, 0);
+    part_shadow_caster(reset, app->ui, frames[0], 0x90, true);
+    part_shadow_caster(reset, app->ui, frames[1], 0x91, false);
+    cui_bridge_destroy(app);
 }
 
 static void typed_slider_shadows(void) {
@@ -303,7 +369,7 @@ static void typed_slider_shadows(void) {
            CUI_BRIDGE_INVALID_ARGUMENT);
     list = render(app, 0);
     for (size_t i = 0; i < sizeof parts / sizeof *parts; ++i)
-        slider_shadow_caster(list, app->ui, parts[i], (uint8_t)(0x20 + i), true);
+        part_shadow_caster(list, app->ui, parts[i], (uint8_t)(0x20 + i), true);
     assert(render_paint(renderer, &list));
     assert(memcmp(baseline, cui_software_pixels(renderer, NULL, NULL), pixel_bytes));
     size_t after_semantics;
@@ -316,27 +382,27 @@ static void typed_slider_shadows(void) {
     assert(cui_bridge_set_disabled(app, node, 1) == CUI_BRIDGE_OK);
     list = render(app, 0);
     for (size_t i = 0; i < sizeof parts / sizeof *parts; ++i)
-        slider_shadow_caster(list, app->ui, parts[i], (uint8_t)(0x20 + i), i < 3);
+        part_shadow_caster(list, app->ui, parts[i], (uint8_t)(0x20 + i), i < 3);
     assert(cui_bridge_set_disabled(app, node, 0) == CUI_BRIDGE_OK);
     const cui_bridge_slider_value_v1 single = {CUI_BRIDGE_SLIDER_SINGLE, 0, 0, 70};
     assert(cui_bridge_slider_model_configure_v1(app, node, sizeof config, &config, sizeof single,
                                                 &single) == CUI_BRIDGE_OK);
     list = render(app, 0);
-    slider_shadow_caster(list, app->ui, parts[3], 0x23, false);
-    slider_shadow_caster(list, app->ui, parts[4], 0x24, true);
+    part_shadow_caster(list, app->ui, parts[3], 0x23, false);
+    part_shadow_caster(list, app->ui, parts[4], 0x24, true);
     assert(cui_bridge_slider_model_configure_v1(app, node, sizeof config, &config, sizeof range,
                                                 &range) == CUI_BRIDGE_OK);
     list = render(app, 0);
-    slider_shadow_caster(list, app->ui, parts[3], 0x23, true);
+    part_shadow_caster(list, app->ui, parts[3], 0x23, true);
     assert(!shadows(render(app, 2), CUI_DRAW_DROP_SHADOW));
     assert(!shadows(render(app, 3), CUI_DRAW_DROP_SHADOW));
 
     reset_part(app, node, CUI_BRIDGE_SHADOW_TRACK);
     reset_part(app, node, CUI_BRIDGE_SHADOW_THUMB);
     list = render(app, 0);
-    slider_shadow_caster(list, app->ui, parts[1], 0x21, false);
-    slider_shadow_caster(list, app->ui, parts[2], 0x22, true);
-    slider_shadow_caster(list, app->ui, parts[4], 0x24, false);
+    part_shadow_caster(list, app->ui, parts[1], 0x21, false);
+    part_shadow_caster(list, app->ui, parts[2], 0x22, true);
+    part_shadow_caster(list, app->ui, parts[4], 0x24, false);
     reset_part(app, node, CUI_BRIDGE_SHADOW_FILL);
     reset_part(app, node, CUI_BRIDGE_SHADOW_START_THUMB);
     reset_part(app, node, CUI_BRIDGE_SHADOW_ROOT);
@@ -677,6 +743,7 @@ int main(void) {
     choice_parts(CUI_BRIDGE_COMBOBOX, true);
     part_roots();
     typed_slider_shadows();
+    editing_root_shadows();
     group_parts();
     old_root_topology_unchanged();
     whole_group64();

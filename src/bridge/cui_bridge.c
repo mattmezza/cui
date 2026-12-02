@@ -1892,11 +1892,27 @@ static bool bridge_choice_shadow_path(const cui_bridge_app *app,
     return true;
 }
 
+static bool bridge_edit_frame_shadow(const cui_bridge_app *app,
+                                     const cui_bridge_node_record *node) {
+    switch (node->kind) {
+    case CUI_BRIDGE_TEXTAREA:
+    case CUI_BRIDGE_INPUT_GROUP:
+        return true;
+    case CUI_BRIDGE_NUMBER_INPUT:
+        return !bridge_inside_settings(app, node);
+    case CUI_BRIDGE_ITEM:
+        return node->parent && app->nodes[node->parent].kind == CUI_BRIDGE_INPUT_GROUP;
+    default:
+        return false;
+    }
+}
+
 static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_record *node,
                                    uint32_t role) {
     if (role == CUI_BRIDGE_SHADOW_SEARCH && node->kind == CUI_BRIDGE_COMMAND)
         return role;
-    if (node->kind == CUI_BRIDGE_COMMAND || bridge_command_action_item(app, node))
+    if (node->kind == CUI_BRIDGE_COMMAND || bridge_command_action_item(app, node) ||
+        bridge_edit_frame_shadow(app, node))
         return role == CUI_BRIDGE_SHADOW_ROOT || role == CUI_BRIDGE_SHADOW_MAIN
                    ? CUI_BRIDGE_SHADOW_ROOT
                    : UINT32_MAX;
@@ -1973,7 +1989,8 @@ cui_bridge_status cui_bridge_shadow_target_query_v1(cui_bridge_app *app, cui_bri
         flags |= CUI_BRIDGE_SHADOW_NAMED_INDICATOR;
     if (role == CUI_BRIDGE_SHADOW_CARD || role == CUI_BRIDGE_SHADOW_POPUP ||
         role == CUI_BRIDGE_SHADOW_SEARCH ||
-        (role == CUI_BRIDGE_SHADOW_ROOT && bridge_command_action_item(app, node)) ||
+        (role == CUI_BRIDGE_SHADOW_ROOT &&
+         (bridge_command_action_item(app, node) || bridge_edit_frame_shadow(app, node))) ||
         (node->kind == CUI_BRIDGE_SLIDER_MODEL &&
          (role == CUI_BRIDGE_SHADOW_START_THUMB || role == CUI_BRIDGE_SHADOW_THUMB)))
         flags |= CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION;
@@ -2018,7 +2035,7 @@ cui_bridge_status cui_bridge_set_target_box_shadows_v1(cui_bridge_app *app, cui_
     if (role == CUI_BRIDGE_SHADOW_ROOT) {
         node->shadows = *style;
         if (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SLIDER_MODEL ||
-            bridge_command_action_item(app, node))
+            bridge_command_action_item(app, node) || bridge_edit_frame_shadow(app, node))
             cui_invalidate(app->ui);
         return CUI_BRIDGE_OK;
     }
@@ -2053,7 +2070,7 @@ cui_bridge_reset_target_box_shadows_v1(cui_bridge_app *app, cui_bridge_node hand
     if (role == CUI_BRIDGE_SHADOW_ROOT) {
         memset(&node->shadows, 0, sizeof(node->shadows));
         if (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SLIDER_MODEL ||
-            bridge_command_action_item(app, node))
+            bridge_command_action_item(app, node) || bridge_edit_frame_shadow(app, node))
             cui_invalidate(app->ui);
     } else if (node->part_shadows) {
         unsigned slot = bridge_target_slot(role);
@@ -14504,8 +14521,11 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
         bridge_change(app, slot);
     if (node->control_cursor)
         (void)cui_set_cursor(app->ui, field, (cui_cursor)(node->control_cursor - 1));
+    bridge_apply_target(app, node->id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
     for (size_t i = 0; i < count; ++i) {
-        bridge_apply_control_cursor(app->ui, &app->nodes[slots[i]]);
+        const cui_bridge_node_record *item = &app->nodes[slots[i]];
+        bridge_apply_control_cursor(app->ui, item);
+        bridge_apply_target(app, item->id, bridge_target_style(item, CUI_BRIDGE_SHADOW_ROOT));
         if (addons[i].id == result.activated_addon)
             bridge_click_simple(app, slots[i]);
     }
@@ -23517,6 +23537,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                 bridge_change(app, slot);
             if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
+            bridge_apply_target(app, node->id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
         } else {
             node->textarea_state.dragging = false;
             node->textarea_state.focused = false;
@@ -23563,6 +23584,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             bridge_change(app, slot);
         if (result.error != CUI_EDIT_OK)
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        bridge_apply_target(app, cui_numeric_part_id(node->id, 0),
+                            bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
         cui_progress_options options = {.design_size = (cui_design_size)node->size};
         bridge_progress_motion *motion = bridge_control_motion(app, slot);

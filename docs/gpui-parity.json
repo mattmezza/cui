@@ -7165,6 +7165,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained editing frame shadow",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "tests/unit/test_bridge_notification_action.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "Retained C independently targets the group frame and Item action. Headless C covers resized casters, alias reset, measurement-only omission, and clipped Body and Actions content in a Notification."
+        },
+        {
           "name": "Styled InputGroup action hover and pressed fills",
           "status": "tested",
           "evidence": [
@@ -7320,6 +7330,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained editing frame shadow",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "The retained C ROOT target follows the entire NumberInput frame, including step Buttons. Settings-owned fields use a separate presenter."
+        },
         {
           "name": "retained applied numeric callbacks in all five language builders",
           "status": "tested",
@@ -8215,6 +8234,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained editing frame shadow",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "The retained C ROOT target follows the Textarea frame and accepts copied drop and inset layers."
+        },
         {
           "name": "retained editing cursor override",
           "status": "tested",

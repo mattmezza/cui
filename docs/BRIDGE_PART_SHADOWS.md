@@ -2,12 +2,15 @@
 
 The target V1 API styles individual component surfaces. Use matching headers
 and runtime libraries and query the mounted node to check its supported roles.
-The legacy six-root `box_shadows` API keeps its original scope. See the
+The legacy `box_shadows` API keeps its existing allowlist. See the
 [review checkpoint](design/BRIDGE_PART_SHADOW_AUTHORING.md) for the initial contract.
 
 | Direct bridge node | ROOT | MAIN alias | Additional roles |
 | --- | --- | --- | --- |
 | Row, Column, Label, Button, Badge, Input | Existing root | ROOT | None |
+| Textarea and ordinary NumberInput | Full field frame, conditional | ROOT | None |
+| InputGroup | Shared field and action frame, conditional | ROOT | None |
+| Item immediately owned by InputGroup | Its action Button, conditional | ROOT | None |
 | Checkbox, individual Radio | Whole label row | INDICATOR | INDICATOR |
 | Switch | Whole label row | TRACK | TRACK, THUMB |
 | Slider | Framed label/control | TRACK | TRACK |
@@ -143,6 +146,31 @@ to see the options panel styling. Headless checks cover the dialog and its
 scrolling body, Tabs, Settings navigation and virtualization, and the keyed
 Select. Language-builder authoring and renderer-specific visual acceptance
 remain open for these targets.
+
+## Editing frames and inline actions
+
+Textarea, ordinary NumberInput and InputGroup use the same copied ROOT target.
+`MAIN` aliases it. On NumberInput the shadow follows the outer frame that
+includes the step Buttons. On InputGroup it follows the shared frame. Each
+InputGroup Item has a separate ROOT on its action Button. Its shadow clips
+to the group, so an inset is useful for giving an inline action emphasis.
+
+```c
+const cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
+cui_bridge_box_shadows_v1 shadow;
+cui_bridge_status status = cui_bridge_shadow_preset_v1(
+    CUI_SHADOW_SM, 4, 4, 4, 4, sizeof shadow, &shadow);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_target_box_shadows_v1(
+        app, draft_title, sizeof target, &target, sizeof shadow, &shadow);
+```
+
+Query each mounted node before using a provider of uncertain revision.
+Layers stay authored while a responsive pane or Notification omits the
+control, then follow its current bounds when it returns. Settings-owned
+NumberInput fields use a separate presenter whose frame stays outside
+this target API.
+[Runnable Projects workspace](../bindings/bridge/examples/responsive_workspace.c)
 
 ## Popover panel
 
@@ -310,7 +338,8 @@ bytes with four uint32 fields; layers/styles remain24/224 bytes. Query reports
 SUPPORTED and NAMED_INDICATOR flags and a canonical role. Unsupported known roles
 return supported=false; malformed descriptors or stale handles are errors.
 Query neither allocates nor reports current paint presence. CARD, POPUP,
-SEARCH, Command action Items and SliderModel thumb faces are conditional.
+SEARCH, Command action Items, editing frames and SliderModel thumb faces
+are conditional.
 
 Unvisited owners and measurement/layout-only work retain values without applying
 styles or reporting missing paint. Inert ancestry still paints. A mandatory part

@@ -187,6 +187,10 @@ qualification and release delivery still apply to that branch.
   actions, and unchanged activation on release. The WASM gallery check
   samples all three fills from the rendered canvas.
   [Editing cursors](docs/FORMS.md#set-cursors-for-the-field-and-actions)
+  Textarea, ordinary NumberInput, InputGroup and its Item actions share
+  conditional ROOT shadows. Headless checks cover the full NumberInput
+  frame, independent resetting and live omission inside Notifications.
+  [Editing frame shadows](docs/BRIDGE_PART_SHADOWS.md#editing-frames-and-inline-actions)
   Rating and ButtonGroup accept the shared size and cursor setters.
   Rating sizes Clear with its marks. A grouped Button can override the
   group cursor. The WASM choice previews expose the Core cursor hook.

@@ -3079,6 +3079,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * DropdownButton ROOT is the split box and POPUP is the main menu. CARD and
  * POPUP may be authored while closed. Command and its action Items expose
  * ROOT (also MAIN). Row shadows are painted only for submitted result rows.
+ * Textarea, InputGroup, its Item actions and ordinary NumberInput use
+ * conditional ROOT (also MAIN). NumberInput targets the full outer frame.
+ * NumberInput fields owned by Settings use its separate presenter.
  * See docs/BRIDGE_PART_SHADOWS.md. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_info_v1_size(void);

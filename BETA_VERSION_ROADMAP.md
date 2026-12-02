@@ -455,8 +455,9 @@ An ordinary definite Row distributes its remaining width equally among growing
 panes, Labels, TextViews, Settings and Charts beside fixed layout siblings and
 fitting label groups. Headless C verifies that a wrapping summary beside a
 document reflows on the resize frame and moves the controls below it.
-Tests also cover text and typography changes in a fitting sibling. Selection
-survives collapse and restore. The runnable workspace uses an intrinsic Quick tips
+Tests cover the space left by aligned and gradient fitting Labels when their
+multiline text and font size change. A font-backed test checks natural width
+and clipped no-wrap for tracked text. Selection survives collapse and restore. The runnable workspace uses an intrinsic Quick tips
 column that changes with account navigation. Other intrinsic controls and
 oversubscribed rows use the existing measurement fallback.
 [Shared row sizing](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)

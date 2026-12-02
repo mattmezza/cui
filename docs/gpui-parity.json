@@ -2892,13 +2892,14 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_text_alignment_source.c",
+            "tests/unit/test_contextual_wrap_source.c",
             "tests/unit/test_bridge_input_layout.c",
             "tests/unit/test_bridge_responsive_panes.c",
             "bindings/bridge/examples/responsive_workspace.c",
             "docs/TEXT_ALIGNMENT.md"
           ],
           "limitations": [
-            "Immediate styled Label and opt-in retained C alignment use this frame's final width. Headless tests cover sibling-dependent width, wrapping and clipping, including a growing Label sharing a row with a growing TextView. The high-level language builders retain ordinary Label layout."
+            "Immediate styled Label and opt-in retained C alignment use this frame's final width. Headless tests cover sibling-dependent width, wrapping and clipping, including a growing or fitting Label sharing a row with a growing TextView. A fitted multiline paragraph contributes its widest hard line, including with gradient paint or supported letter spacing. The high-level language builders retain ordinary Label layout."
           ]
         }
       ],
@@ -13884,7 +13885,7 @@
             "tests/unit/test_bridge_responsive_panes.c",
             "tests/web/test_site_extensions.py"
           ],
-          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow for two reading panes or a document next to a growing Label or fitting label group. Tests cover live edits to intrinsic sibling text and typography and selection preservation through collapse and restore. Selection and background highlights preserve shaped text runs. Document letter spacing and unresolved intrinsic widths remain open."
+          "scope": "Styled and retained C inherit the face and themed size, line height and foreground while preserving markup. A growing view uses a definite current column width or the width left by fixed layout siblings in a definite retained Row. Headless checks cover first-frame reflow for two reading panes or a document next to a growing Label or fitting label group. Tests cover live edits to plain, aligned and gradient intrinsic siblings and selection preservation through collapse and restore. Selection and background highlights preserve shaped text runs. Document letter spacing and unresolved intrinsic widths remain open."
         },
         {
           "name": "grapheme-aware wrapping, hit testing and selection",

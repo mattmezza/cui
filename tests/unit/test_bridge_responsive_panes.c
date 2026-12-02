@@ -451,7 +451,13 @@ static void reading_reflows_in_shared_row(void) {
     cui_bridge_destroy(app);
 }
 
-static void reading_reflows_beside_intrinsic_labels(bool nested) {
+typedef enum {
+    PLAIN_LABEL,
+    ALIGNED_LABEL,
+    GRADIENT_LABEL,
+} fitted_label_style;
+
+static void reading_reflows_beside_intrinsic_labels(bool nested, fitted_label_style style) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -489,6 +495,26 @@ static void reading_reflows_beside_intrinsic_labels(bool nested) {
         assert(cui_bridge_set_text(app, version, "Version") == CUI_BRIDGE_OK);
         assert(cui_bridge_set_text(app, number, "2") == CUI_BRIDGE_OK);
     }
+    if (style != PLAIN_LABEL) {
+        const cui_bridge_label_layout_v1 fit = {
+            .struct_size = sizeof fit,
+            .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+            .alignment = CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1,
+            .flags = style == ALIGNED_LABEL ? CUI_BRIDGE_LABEL_NO_WRAP_V1 : 0,
+        };
+        assert(cui_bridge_label_configure_layout_v1(app, status_label, &fit) == CUI_BRIDGE_OK);
+    }
+    if (style == GRADIENT_LABEL) {
+        const cui_bridge_text_gradient_v1 gradient = {
+            .struct_size = sizeof gradient,
+            .schema_version = CUI_BRIDGE_TEXT_GRADIENT_V1,
+            .anchor = CUI_BRIDGE_TEXT_GRADIENT_LINE_V1,
+            .x1 = 1,
+            .stop_count = 2,
+            .stops = {{0, 0x2457c5ff}, {1, 0x9a2d9bff}},
+        };
+        assert(cui_bridge_label_set_text_gradient_v1(app, status_label, &gradient) == CUI_BRIDGE_OK);
+    }
     assert(cui_bridge_set_visual_size(app, document, -1, 170) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, status_label, "Ready") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, document,
@@ -507,7 +533,10 @@ static void reading_reflows_beside_intrinsic_labels(bool nested) {
 
     type.font_size = 23.5f;
     assert(cui_bridge_set_text_defaults_v2(app, sidebar, &type) == CUI_BRIDGE_OK);
-    assert(cui_bridge_set_text(app, status_label, "Updating search index") == CUI_BRIDGE_OK);
+    const char *status_text = style == PLAIN_LABEL ? "Updating search index"
+                                                   : "Index\r\nUpdating search index\xe2\x80\xa8"
+                                                     "Queued";
+    assert(cui_bridge_set_text(app, status_label, status_text) == CUI_BRIDGE_OK);
     step_width(app, options.width);
     const cui_bridge_rect current = bounds(app, document), adjacent = bounds(app, sibling);
     const float current_width = options.width - 32 - 12 - adjacent.width;
@@ -1134,8 +1163,10 @@ int main(void) {
     reading_reflows_beside_fixed_pane(true, true);
     reading_reflows_in_shared_row();
     reading_reflows_beside_growing_label();
-    reading_reflows_beside_intrinsic_labels(false);
-    reading_reflows_beside_intrinsic_labels(true);
+    reading_reflows_beside_intrinsic_labels(false, PLAIN_LABEL);
+    reading_reflows_beside_intrinsic_labels(true, PLAIN_LABEL);
+    reading_reflows_beside_intrinsic_labels(false, ALIGNED_LABEL);
+    reading_reflows_beside_intrinsic_labels(true, GRADIENT_LABEL);
     fixed_group_and_growing_height();
     padded_workspace();
     responsive_inbox();

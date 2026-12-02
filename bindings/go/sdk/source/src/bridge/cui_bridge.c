@@ -23560,15 +23560,22 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
     if (node->kind == CUI_BRIDGE_LABEL) {
-        if (node->label_layout && node->label_layout->width > 0) {
-            *width = node->label_layout->width;
+        const cui_bridge_label_layout_v1 *layout = node->label_layout;
+        if (layout && layout->width != 0) {
+            if (layout->width < 0)
+                return false;
+            *width = layout->width;
             return true;
         }
-        if (node->label_layout || node->label_gradient)
-            return false;
         const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
-        return cui_core_preferred_text_width(app->ui, cui_string(node->text), size,
-                                             type.line_height, type.style, width);
+        const cui_str text = cui_string(node->text);
+        if (layout || node->label_gradient || type.style.letter_spacing != 0) {
+            const bool wrap = !layout || !(layout->flags & CUI_BRIDGE_LABEL_NO_WRAP_V1);
+            return cui_core_preferred_paragraph_width(app->ui, text, size, type.line_height,
+                                                       type.style, wrap, width);
+        }
+        return cui_core_preferred_text_width(app->ui, text, size, type.line_height, type.style,
+                                             width);
     }
     if (!bridge_responsive_container(node) || node->visual_width < 0)
         return false;

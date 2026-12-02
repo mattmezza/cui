@@ -1826,6 +1826,9 @@ cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
  * submit boxes, text or input. */
 bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
                                    cui_text_style, float *width);
+/* Widest hard line at the ordinary paragraph painter's natural width. */
+bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
+                                        cui_text_style, bool wrap, float *width);
 
 /* use_parent_width constrains the paragraph to its width-bearing box. */
 bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
@@ -12866,6 +12869,111 @@ static void cui_core_paragraph_lines_free(cui_core_paragraph_line *lines, size_t
             free(lines[i].clusters);
     free(lines);
 }
+typedef struct {
+    cui_str text;
+    size_t paragraph_start, paragraph_end, next_paragraph, next_line;
+    bool new_paragraph;
+} cui_core_paragraph_iterator;
+
+static size_t cui_core_paragraph_line_count(cui_str text) {
+    size_t offset = 0, count = 1;
+    uint32_t previous = 0;
+    while (offset < text.length) {
+        uint32_t cp;
+        if (!cui_core_text_scalar(text, &offset, &cp))
+            return 0;
+        if ((cui_core_hard_separator(cp) || cp == 0x2028) && !(cp == 10 && previous == 13))
+            ++count;
+        previous = cp;
+    }
+    return count;
+}
+
+/* Iterate only after counting and validating every UTF-8 scalar. */
+static cui_core_paragraph_line cui_core_next_paragraph_line(cui_core_paragraph_iterator *it) {
+    if (it->new_paragraph) {
+        it->paragraph_start = it->paragraph_end = it->next_line = it->next_paragraph;
+        while (it->next_paragraph < it->text.length) {
+            uint32_t cp;
+            (void)cui_core_text_scalar(it->text, &it->next_paragraph, &cp);
+            if (cui_core_hard_separator(cp)) {
+                if (cp == 13 && it->next_paragraph < it->text.length &&
+                    it->text.data[it->next_paragraph] == '\n')
+                    ++it->next_paragraph;
+                break;
+            }
+            it->paragraph_end = it->next_paragraph;
+        }
+        it->new_paragraph = false;
+    }
+    cui_core_paragraph_line line = {.paragraph_start = it->paragraph_start,
+                                    .paragraph_end = it->paragraph_end,
+                                    .line_start = it->next_line,
+                                    .line_end = it->paragraph_end};
+    while (it->next_line < it->paragraph_end) {
+        const size_t start = it->next_line;
+        uint32_t cp;
+        (void)cui_core_text_scalar(it->text, &it->next_line, &cp);
+        if (cp == 0x2028) {
+            line.line_end = start;
+            return line;
+        }
+    }
+    it->new_paragraph = true;
+    return line;
+}
+
+static cui_text_line_source cui_core_paragraph_source(cui_str text, cui_core_paragraph_line line) {
+    return (cui_text_line_source){{text.length ? text.data + line.paragraph_start : "",
+                                  line.paragraph_end - line.paragraph_start},
+                                 line.line_start - line.paragraph_start,
+                                 line.line_end - line.paragraph_start};
+}
+
+bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float size,
+                                        float line_height, cui_text_style style, bool wrap,
+                                        float *width) {
+    if (!cui_frame_is_submitting(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
+        !isfinite(size) || size <= 0 || !isfinite(line_height) || line_height < 0 ||
+        !cui_core_text_style_valid(style) || !cui_core_tracking_supported(ui, style))
+        return false;
+    const size_t count = cui_core_paragraph_line_count(text);
+    if (!count || count >= ui->config.max_elements)
+        return false;
+    float preferred = 0;
+    cui_core_paragraph_iterator iterator = {.text = text, .new_paragraph = true};
+    for (size_t i = 0; i < count; ++i) {
+        const cui_core_paragraph_line line = cui_core_next_paragraph_line(&iterator);
+        if (line.line_start == line.line_end)
+            continue;
+        float line_width = 0;
+        if (style.letter_spacing != 0) {
+            cui_text_geometry geometry = {0};
+            if (cui_get_text_geometry_line(ui, cui_core_paragraph_source(text, line), size, style,
+                                            &geometry) != CUI_TEXT_LAYOUT_OK)
+                return false;
+            line_width = geometry.width;
+            cui_release_text_geometry(&geometry);
+        } else if (wrap) {
+            cui_core_wrap_cluster *clusters = NULL;
+            size_t cluster_count = 0;
+            if (!cui_core_wrap_prepare(ui, cui_core_paragraph_source(text, line), size, style,
+                                       &clusters, &cluster_count))
+                return false;
+            for (size_t j = 0; j < cluster_count; ++j)
+                line_width += clusters[j].advance;
+            free(clusters);
+        } else {
+            const cui_str slice = {text.data + line.line_start, line.line_end - line.line_start};
+            if (!cui_core_preferred_text_width(ui, slice, size, line_height, style, &line_width))
+                return false;
+        }
+        preferred = fmaxf(preferred, line_width);
+    }
+    *width = preferred;
+    return true;
+}
+
 static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size, cui_color color,
                                        float line_height, cui_text_style style, bool wrap,
                                        const cui_text_color_span *colors, size_t count,
@@ -12877,15 +12985,10 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
         !cui_core_text_style_valid(style) || !cui_core_tracking_supported(ui, style) ||
         (!colors && count) || count > CUI_TEXT_COLOR_SPAN_MAX)
         return false;
-    size_t scan = 0, line_count = 1, boundary = 0;
-    uint32_t cp, previous_cp = 0;
-    while (scan < text.length) {
-        if (!cui_core_text_scalar(text, &scan, &cp))
-            return false;
-        if ((cui_core_hard_separator(cp) || cp == 0x2028) && !(cp == 10 && previous_cp == 13))
-            ++line_count;
-        previous_cp = cp;
-    }
+    const size_t line_count = cui_core_paragraph_line_count(text);
+    if (!line_count)
+        return false;
+    size_t boundary = 0;
     for (size_t i = 0; i < count; ++i) {
         if (colors[i].byte_start < boundary || colors[i].byte_start >= colors[i].byte_end ||
             colors[i].byte_end > text.length)
@@ -12913,48 +13016,18 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
         free(selected);
         return false;
     }
-    size_t n = 0, paragraph_start = 0;
-    do {
-        size_t paragraph_end = paragraph_start, next = paragraph_start;
-        while (next < text.length) {
-            size_t start = next;
-            (void)cui_core_text_scalar(text, &next, &cp);
-            if (cui_core_hard_separator(cp)) {
-                paragraph_end = start;
-                if (cp == 13 && next < text.length && text.data[next] == '\n')
-                    ++next;
-                break;
-            }
-            paragraph_end = next;
-        }
-        size_t line_start = paragraph_start, cursor = paragraph_start;
-        while (cursor < paragraph_end) {
-            size_t start = cursor;
-            (void)cui_core_text_scalar(text, &cursor, &cp);
-            if (cp == 0x2028) {
-                lines[n++] = (cui_core_paragraph_line){paragraph_start, paragraph_end, line_start,
-                                                       start,           NULL,          0};
-                line_start = cursor;
-            }
-        }
-        lines[n++] = (cui_core_paragraph_line){paragraph_start, paragraph_end, line_start,
-                                               paragraph_end,   NULL,          0};
-        if (next == text.length && paragraph_end == text.length)
-            break;
-        paragraph_start = next;
-    } while (paragraph_start <= text.length);
+    cui_core_paragraph_iterator iterator = {.text = text, .new_paragraph = true};
+    for (size_t i = 0; i < line_count; ++i)
+        lines[i] = cui_core_next_paragraph_line(&iterator);
     /* Conservative reservation validates bounded frame storage before any layout
      * submission. Each paragraph is shared across its U+2028 visual lines. */
     size_t required = 0;
-    for (size_t i = 0; i < n; ++i) {
+    for (size_t i = 0; i < line_count; ++i) {
         if ((wrap || style.letter_spacing != 0) && lines[i].line_end > lines[i].line_start) {
-            cui_text_line_source source = {{text.data + lines[i].paragraph_start,
-                                            lines[i].paragraph_end - lines[i].paragraph_start},
-                                           lines[i].line_start - lines[i].paragraph_start,
-                                           lines[i].line_end - lines[i].paragraph_start};
+            const cui_text_line_source source = cui_core_paragraph_source(text, lines[i]);
             if (!cui_core_wrap_prepare(ui, source, size, style, &lines[i].clusters,
                                        &lines[i].cluster_count)) {
-                cui_core_paragraph_lines_free(lines, n);
+                cui_core_paragraph_lines_free(lines, line_count);
                 free(selected);
                 return false;
             }
@@ -12965,7 +13038,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
             if (paragraph_bytes > SIZE_MAX - bytes) {
                 cui_core_capacity(ui, "paragraph size overflow", 0, bytes, paragraph_bytes,
                                   SIZE_MAX);
-                cui_core_paragraph_lines_free(lines, n);
+                cui_core_paragraph_lines_free(lines, line_count);
                 free(selected);
                 return false;
             }
@@ -12981,7 +13054,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
                                _Alignof(cui_core_wrap_cluster) - 1;
         if (cluster_bytes > SIZE_MAX - color_bytes) {
             cui_core_fail(ui, CUI_ERROR_CAPACITY);
-            cui_core_paragraph_lines_free(lines, n);
+            cui_core_paragraph_lines_free(lines, line_count);
             free(selected);
             return false;
         }
@@ -12990,7 +13063,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
             bytes + color_bytes > ui->config.frame_bytes - ui->string_used - required) {
             cui_core_capacity(ui, "paragraph frame storage", 0, ui->string_used + required, bytes,
                               ui->config.frame_bytes);
-            cui_core_paragraph_lines_free(lines, n);
+            cui_core_paragraph_lines_free(lines, line_count);
             free(selected);
             return false;
         }
@@ -13001,7 +13074,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
     bool special = size != floorf(size) || line_height != floorf(line_height) || style.weight ||
                    style.italic || style.monospace || style.family || style.letter_spacing;
     if (special && !cui_core_text_style_id(ui, size, line_height, style)) {
-        cui_core_paragraph_lines_free(lines, n);
+        cui_core_paragraph_lines_free(lines, line_count);
         free(selected);
         return false;
     }
@@ -13017,7 +13090,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
                             .width_percent = use_parent_width});
     uint32_t alignment_box = ui->depth ? ui->nodes[ui->node_stack[ui->depth - 1]].clay_id : 0;
     bool ok = true;
-    for (size_t i = 0; i < n; ++i) {
+    for (size_t i = 0; i < line_count; ++i) {
         cui_core_paragraph_line line = lines[i];
         if (line.line_start == line.line_end) {
             cui_begin_box(ui, 0, (cui_box){.height = empty_height, .fixed_height = true});
@@ -13033,10 +13106,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
                 selected[selected_count++] = (cui_text_color_span){
                     start - line.paragraph_start, end - line.paragraph_start, colors[j].color};
         }
-        cui_text_line_source source = {{text.length ? text.data + line.paragraph_start : "",
-                                        line.paragraph_end - line.paragraph_start},
-                                       line.line_start - line.paragraph_start,
-                                       line.line_end - line.paragraph_start};
+        const cui_text_line_source source = cui_core_paragraph_source(text, line);
         size_t before = ui->text_source_count;
         if (selected_count) {
             size_t padding =
@@ -13065,7 +13135,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
         }
     }
     cui_end_box(ui);
-    cui_core_paragraph_lines_free(lines, n);
+    cui_core_paragraph_lines_free(lines, line_count);
     free(selected);
     return ok;
 }

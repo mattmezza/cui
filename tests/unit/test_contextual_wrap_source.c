@@ -4,6 +4,7 @@
 #include <math.h>
 #include <string.h>
 #ifdef CUI_TEST_WRAP_RENDERER
+#include "../../src/core/cui_text_paint_internal.h"
 #include "cui/cui_choice.h"
 #include "cui/cui_software.h"
 #include "cui/cui_text.h"
@@ -187,6 +188,50 @@ static void failures(void) {
 static cui_size font_measure(void *user, cui_str text, float size, cui_text_style style) {
     return cui_font_measure_styled(user, text, size, style);
 }
+static void tracked_paragraph_width(cui_font *font) {
+    const uint32_t capabilities = cui_font_text_capabilities();
+    if (!(capabilities & CUI_TEXT_CAP_LETTER_SPACING))
+        return;
+    cui_context *ui = cui_create((cui_config){.measure_styled = font_measure,
+                                              .measure_user = font,
+                                              .text_geometry_line = cui_font_text_geometry_line,
+                                              .text_capabilities = capabilities,
+                                              .max_elements = 128});
+    assert(ui);
+    const cui_str paragraph = cui_string("AV AV AV AV\xe2\x80\xa8"
+                                         "AV\r\n");
+    const cui_text_style style = {.letter_spacing = 3};
+    for (int fitted = 0; fitted <= 1; ++fitted) {
+        assert(cui_begin_frame(ui, 300, 160, 0));
+        float natural;
+        assert(cui_core_preferred_paragraph_width(ui, paragraph, 18, 24, style, false, &natural));
+        assert(natural > 40);
+        cui_begin_box(ui, 1, (cui_box){.width = fitted ? 0 : 40, .clip = !fitted});
+        assert(cui_text_paragraph_colored_aligned(ui, paragraph, 18, (cui_color){0, 0, 0, 255},
+                                                  24, style, false, NULL, 0, CUI_TEXT_ALIGN_LEFT));
+        cui_end_box(ui);
+        cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_rect bounds = cui_bounds(ui, 1);
+        assert(fabsf(bounds.w - (fitted ? natural : 40)) < .05f && bounds.h == 72);
+        size_t found = 0;
+        for (size_t i = 0; i < list.count; ++i) {
+            const cui_draw_command *draw = &list.commands[i];
+            if (draw->type != CUI_DRAW_TEXT)
+                continue;
+            valid_draw(draw);
+            assert(draw->text_style.letter_spacing == style.letter_spacing && found < 2);
+            if (!found)
+                assert(draw->text_source.byte_start == 0 && draw->text_source.byte_end == 11 &&
+                       fabsf(draw->bounds.w - natural) < .05f);
+            else
+                assert(draw->text_source.byte_start == 14 && draw->text_source.byte_end == 16);
+            found++;
+        }
+        assert(found == 2);
+    }
+    cui_destroy(ui);
+}
 static void tracked_tabs(cui_font *font, cui_software *renderer) {
     const uint32_t capabilities = cui_font_text_capabilities();
     if (!(capabilities & CUI_TEXT_CAP_LETTER_SPACING))
@@ -308,6 +353,7 @@ static void renderer_snapshot(const char *path) {
     assert(!memcmp(snapshot, cui_software_pixels(renderer, NULL, NULL), (size_t)w * h * 4));
     free(snapshot);
     cui_destroy(ui);
+    tracked_paragraph_width(font);
     tracked_tabs(font, renderer);
     cui_software_destroy(renderer);
     cui_font_close(font);

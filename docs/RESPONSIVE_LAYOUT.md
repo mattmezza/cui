@@ -243,10 +243,12 @@ the retained root's size, and components control their own slot roots.
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
 widths before submitting its children. Growing Rows, Columns, Labels,
 TextViews, Settings and Charts share the remaining width equally. Fixed-width
-Rows, Columns and Labels contribute their declared widths. A plain Label
-without letter spacing contributes its natural width at the current typography.
-A fitting Row or Column can combine these children, including nested boxes
-with their own padding and typography.
+Rows, Columns and Labels contribute their declared widths. A fitting Label
+contributes its natural width at the current typography. With a configured
+paragraph or gradient, this is the width of its widest hard line before
+automatic wrapping. This also applies to letter spacing on a provider that
+supports it. A fitting Row or Column can combine these children, including
+nested boxes with their own padding and typography.
 
 ```c
 /* guide (TextView) and tips (Column) are direct children of guide_row. */
@@ -286,10 +288,9 @@ cui_bridge_set_visual_size(app, document, -1, 160);
 The Row can get a definite width from the viewport, a fixed size or a
 definite parent column. A growing pane with zero allocated width is omitted
 for the frame and keeps its state. Use the responsive pane policy above for
-uneven weights, per-pane minima or stacking. Other content-sized components,
-fitting Labels with custom flow or letter spacing, and rows that run out of
-room for intrinsic widths use ordinary layout and each component's measurement
-fallback.
+uneven weights, per-pane minima or stacking. Other content-sized components
+and rows that run out of room for intrinsic widths use ordinary layout and
+each component's measurement fallback.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. The

@@ -2,12 +2,14 @@
 #include "../base/cui_design_metrics.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_scroll_focus_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui/cui_draw_v2.h"
 #include "cui/cui_icon.h"
 #include "cui/cui_settings_events.h"
 #include "cui/cui_virtual.h"
 #include "cui_scroll_private.h"
 #include "cui_settings_appearance_internal.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +27,9 @@ typedef struct {
     float width, font_size;
     cui_settings_size size;
     cui_settings_variant variant;
+    cui_design_size design_size;
+    cui_text_defaults_v2 text_defaults;
+    uint64_t metrics_revision;
     bool valid;
 } settings_page_viewport;
 struct cui_settings_virtual {
@@ -103,6 +108,8 @@ typedef struct {
     cui_str query;
     float content_width, height;
     const cui_theme *control_theme;
+    cui_text_defaults_v2 text_defaults;
+    cui_control_label_type title_type, label_type, description_type;
     bool stacked;
     cui_settings_handler handler;
     cui_settings_event_result *events;
@@ -321,9 +328,16 @@ static bool reset_page(settings_frame *f, size_t page) {
     f->events->count_overflow |= result.count_overflow;
     return result.reset;
 }
-static void label(settings_frame *f, cui_str text, float font, cui_color color) {
-    if (text.length)
-        cui_text_with_line_height(f->ui, text, font, color, 20 * density(f));
+static void label(settings_frame *f, cui_str text, cui_control_label_type type, cui_color color) {
+    if (!text.length)
+        return;
+    if (f->text_defaults.fields) {
+        cui_text_paint paint = {.kind = CUI_TEXT_PAINT_SOLID, .color = color};
+        (void)cui_core_text_paragraph_painted(f->ui, text, type.size, type.line_height, type.style,
+                                              true, CUI_TEXT_ALIGN_LEFT, paint, true);
+    } else {
+        cui_text_with_line_height(f->ui, text, type.size, color, type.line_height);
+    }
 }
 /* Sidebar invokes this descriptor synchronously for matching row activations in
  * ascending input order. Lookup only: never register, reduce or consume again. */
@@ -723,9 +737,7 @@ static void render_description(settings_frame *f, const cui_setting_item *item,
         if (submitted)
             return;
     }
-    if (item->description.length)
-        cui_text_with_line_height(f->ui, item->description, font, f->theme->muted,
-                                  font * 1.618033988749895f);
+    label(f, item->description, f->description_type, f->theme->muted);
 }
 
 static void settings_omit_field(const cui_setting_item *item) {
@@ -761,8 +773,8 @@ static void render_group(settings_frame *f, size_t p, size_t g, bool stacked) {
                   (cui_box){.width = -1, .gap = (variant == CUI_SETTINGS_NORMAL ? 16 : 12) * d});
     if (group->title.length) {
         cui_begin_box(f->ui, part(f, p, g, 0, 21), (cui_box){.width = -1, .gap = 4 * d});
-        label(f, group->title, f->theme->font_size, f->theme->muted);
-        label(f, group->description, font, f->theme->muted);
+        label(f, group->title, f->title_type, f->theme->muted);
+        label(f, group->description, f->label_type, f->theme->muted);
         cui_end_box(f->ui);
     }
     cui_begin_box(f->ui, part(f, p, g, 0, 29), (cui_box){.width = -1, .gap = 8 * d});
@@ -801,7 +813,7 @@ static void render_group(settings_frame *f, size_t p, size_t g, bool stacked) {
             cui_begin_box(
                 f->ui, part(f, p, g, i, 25),
                 (cui_box){.width = -1, .max_width = render.vertical ? 0 : description_width});
-            label(f, item->title, font, f->theme->group_box_foreground);
+            label(f, item->title, f->label_type, f->theme->group_box_foreground);
             render_description(f, item, render, font, description_width);
             cui_end_box(f->ui);
             cui_begin_box(f->ui, part(f, p, g, i, 26),
@@ -849,14 +861,23 @@ static void settings_leave_page(settings_frame *f) {
     f->workspace->active_page = CUI_SETTINGS_NO_GROUP;
 }
 
+static bool settings_typography_matches(cui_text_defaults_v2 a, cui_text_defaults_v2 b) {
+    return a.fields == b.fields && a.font_size == b.font_size && a.line_height == b.line_height &&
+           cui_text_style_matches(a.style, b.style);
+}
+
 static bool settings_sync_viewport(settings_frame *f, size_t p, const uint64_t *keys, size_t count,
                                    bool new_query, float height, float *scroll) {
     settings_page_viewport *view = &f->workspace->pages[p];
     const cui_setting_page *page = &f->pages[p];
     bool replaced = view->groups != (uintptr_t)page->groups || view->count != page->count;
+    uint64_t metrics_revision = cui_text_metrics_revision(f->ui);
+    bool typography_changed = view->metrics_revision != metrics_revision ||
+                              !settings_typography_matches(view->text_defaults, f->text_defaults);
     bool remeasure = replaced || new_query || !view->valid || view->width != f->content_width ||
                      view->font_size != f->theme->font_size || view->size != f->options.size ||
-                     view->variant != f->options.variant;
+                     view->variant != f->options.variant ||
+                     view->design_size != f->options.design_size || typography_changed;
     cui_virtual_list *list = view->list;
     cui_virtual_anchor anchor =
         new_query || replaced ? (cui_virtual_anchor){0} : cui_virtual_capture_anchor(list, *scroll);
@@ -895,6 +916,9 @@ static bool settings_sync_viewport(settings_frame *f, size_t p, const uint64_t *
     view->font_size = f->theme->font_size;
     view->size = f->options.size;
     view->variant = f->options.variant;
+    view->design_size = f->options.design_size;
+    view->metrics_revision = metrics_revision;
+    view->text_defaults = f->text_defaults;
     view->valid = true;
     if (f->state->pending_group_scroll) {
         size_t position;
@@ -905,8 +929,14 @@ static bool settings_sync_viewport(settings_frame *f, size_t p, const uint64_t *
                 *scroll = (float)offset;
         }
         f->state->pending_group_scroll = false;
-    } else if (changed && anchor.valid)
+    } else if (changed && anchor.valid) {
+        size_t position;
+        /* An offset on the trailing edge would advance to the next group. */
+        if (typography_changed && cui_virtual_index(list, anchor.key, &position) &&
+            anchor.within >= cui_virtual_height(list, position))
+            anchor.within = 0;
         *scroll = (float)cui_virtual_restore_anchor(list, anchor, height);
+    }
     return true;
 }
 
@@ -994,7 +1024,11 @@ static void content(cui_context *ui, void *user) {
                             .border_edges = {.bottom = 1}});
     cui_begin_box(ui, part(f, p, 0, 0, 32),
                   (cui_box){.width = -1, .row = true, .gap = 4 * d, .align_y = CUI_ALIGN_CENTER});
-    label(f, page->title, f->theme->font_size, f->theme->text);
+    if (f->text_defaults.fields && page->title.length)
+        cui_begin_box(ui, 0, (cui_box){.width = -1, .clip = true});
+    label(f, page->title, f->title_type, f->theme->text);
+    if (f->text_defaults.fields && page->title.length)
+        cui_end_box(ui);
     cui_settings_render_options render = {.page = p,
                                           .size = f->options.size,
                                           .design_size = f->options.design_size,
@@ -1024,7 +1058,7 @@ static void content(cui_context *ui, void *user) {
         f->state->pages[p].reset_tooltip = (cui_hover_state){0};
     }
     cui_end_box(ui);
-    label(f, page->description, 14 * d, f->theme->muted);
+    label(f, page->description, f->label_type, f->theme->muted);
     cui_end_box(ui);
     cui_rect header = cui_bounds(ui, part(f, p, 0, 0, 31));
     float available = fmaxf(1, f->height - (header.h > 0 ? header.h : 52 * d));
@@ -1072,7 +1106,11 @@ static void content(cui_context *ui, void *user) {
         .wheel_step = 20 * d,
         .bar_thickness = 8 * d};
     float previous = state->scroll;
-    if (cui_scrollable_begin(ui, part(f, p, 0, 0, 35), f->theme, &scroll, options)) {
+    cui_id scroller = part(f, p, 0, 0, 35);
+    bool opened = virtualized
+                      ? cui_scroll_private_begin_virtual(ui, scroller, f->theme, &scroll, options)
+                      : cui_scrollable_begin(ui, scroller, f->theme, &scroll, options);
+    if (opened) {
         cui_virtual_view mounted = {0};
         if (f->internal_description) {
             const cui_rect previous_viewport = state->viewport;
@@ -1084,7 +1122,7 @@ static void content(cui_context *ui, void *user) {
                          fabsf(previous_viewport.h - available) > .5f,
             };
         }
-        cui_track_bounds(ui, part(f, p, 0, 0, 35), &state->viewport);
+        cui_track_bounds(ui, scroller, &state->viewport);
         cui_begin_box(ui, part(f, p, 0, 0, 36), (cui_box){.width = -1, .row = true});
         cui_track_bounds(ui, part(f, p, 0, 0, 36), &state->content);
         cui_begin_box(ui, part(f, p, 0, 0, 46), (cui_box){.width = 16 * d});
@@ -1107,7 +1145,7 @@ static void content(cui_context *ui, void *user) {
         cui_end_box(ui);
         if (virtualized) {
             float before_finish = scroll.y;
-            cui_scrollable_end_ex(ui, part(f, p, 0, 0, 35), f->theme, &scroll, options);
+            cui_scrollable_end_ex(ui, scroller, f->theme, &scroll, options);
             if (before_finish != scroll.y) {
                 cui_virtual_view updated =
                     cui_virtual_viewport(list, scroll.y, available, f->workspace->config.overscan);
@@ -1115,7 +1153,7 @@ static void content(cui_context *ui, void *user) {
                     cui_invalidate(ui);
             }
         } else {
-            cui_scrollable_end(ui, part(f, p, 0, 0, 35), f->theme, &scroll, options);
+            cui_scrollable_end(ui, scroller, f->theme, &scroll, options);
         }
     }
     state->scroll_state = scroll;
@@ -1171,6 +1209,16 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
     float maximum = options.sidebar_maximum > 0 ? options.sidebar_maximum : 360;
     if (maximum < minimum)
         return (cui_settings_result){.invalid = true};
+    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    defaults.fields &= ~CUI_TEXT_DEFAULT_COLOR;
+    defaults.color = (cui_color){0};
+    if (options.design_size) {
+        defaults.fields &= ~CUI_TEXT_DEFAULT_FONT_SIZE;
+        defaults.font_size = 0;
+    }
+    float title_size = defaults.font_size > 0 ? defaults.font_size : theme->font_size;
+    float label_size = 14 * (title_size / 16);
+    float line_height = 20 * (title_size / 16);
     settings_frame frame = {
         .ui = ui,
         .id = id,
@@ -1184,6 +1232,11 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
         .content_width = fmaxf(1, width - state->sidebar_width),
         .height = height,
         .control_theme = control_theme,
+        .text_defaults = defaults,
+        .title_type = cui_control_label_typography(ui, defaults, title_size, line_height, false),
+        .label_type = cui_control_label_typography(ui, defaults, label_size, line_height, false),
+        .description_type = cui_control_label_typography(ui, defaults, label_size,
+                                                         label_size * 1.618033988749895f, false),
         .handler = handler,
         .events = events,
         .content = content_options,

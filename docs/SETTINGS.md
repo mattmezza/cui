@@ -62,6 +62,36 @@ width on a follow-up frame. A retained C Settings node opts in with
 handles during resize so the selection, values and reset defaults stay owned by
 the same Settings instance.
 
+## Set typography for the preferences pane
+
+Set text defaults on an enclosing box in immediate C or on a parent Row or
+Column in retained C. The built-in page and group titles, field titles and
+plain descriptions use the scoped face, spacing and line height. Their text
+wraps to the available width. Page and group titles use the scoped font size.
+Field titles and descriptions use seven eighths of that size. An explicit
+Settings design size still chooses the base size. Role colors come from the
+theme, and navigation, field controls and supplied content use their own
+presentation.
+
+The preferences example sets this typography on the Column containing Settings. In immediate C,
+set the equivalent `cui_text_defaults_v2` with `cui_set_text_defaults_v2` on the
+open container before submitting Settings. [Example source](../bindings/bridge/examples/settings_choices.c)
+
+```c
+const cui_bridge_text_defaults_v2 typography = {
+    .struct_size = sizeof typography,
+    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+    .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+    .font_size = 18,
+    .line_height = 24,
+};
+check(cui_bridge_set_text_defaults_v2(p.app, root, &typography));
+```
+
+Build `bridge_settings_choices_example` with CMake and run it with
+`--native /path/to/font.ttf` to open the example, or run it without arguments
+to exercise it headlessly. [Native build steps](#add-a-dropdown-to-retained-settings)
+
 ## Virtualize a long Settings page
 
 Allocate one workspace alongside the usual page state. Set its page and group
@@ -100,8 +130,12 @@ used this frame. `cui_settings_virtual_memory_bytes` reports the allocated
 workspace size. Keep it alive through `cui_end_frame` and use it for one
 Settings instance. Call `cui_settings_virtual_invalidate_page` between frames
 after in-place group reordering or external changes to unmounted content.
-Current content width, group-array replacement and search changes trigger
-remeasurement automatically.
+Current content width, scoped typography, the context's font metrics revision,
+group-array replacement and search changes trigger remeasurement automatically.
+When typography changes, Settings keeps the first visible group where scroll
+limits allow. If its previous offset exceeds the new estimate, the group starts
+at the top of the viewport. Mounted groups take their current layout height
+while the scroll range converges as their measurements arrive.
 
 When groups leave the mounted window, Settings dismisses their built-in
 dropdowns without emitting field changes. The context retires omitted

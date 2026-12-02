@@ -281,13 +281,24 @@ static void grow_settings(void) {
     cui_bridge_node select = add(app, group, CUI_BRIDGE_SELECT, "Color scheme");
     cui_bridge_node light = add(app, select, CUI_BRIDGE_ITEM, "Light");
     cui_bridge_node dark = add(app, select, CUI_BRIDGE_ITEM, "Dark");
+    const char detail[] = "Apply this color scheme to all workspace windows and preferences.";
+    assert(cui_bridge_set_detail_text(app, select, detail) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 20,
+        .line_height = 28,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, root, &typography) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_selected(app, select, light) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, settings, -2, 500) == CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_set_visual_size(app, settings, -1, 500) == CUI_BRIDGE_OK);
     cui_id id = bridge_node(app, settings)->id;
     cui_id navigation = cui_settings_part_id(id, 0, 0, 0, 40);
-    const float widths[] = {840, 356, 840};
+    const float widths[] = {840, 315, 840};
     cui_bridge_node expected = light;
+    size_t wide_break = 0;
     for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
         app->width = widths[i]; /* Host viewport input, without opening a window. */
         step(app);
@@ -296,6 +307,24 @@ static void grow_settings(void) {
         assert(bounds(app, settings).width == width);
         cui_rect nav = cui_bounds(app->ui, navigation);
         assert((nav.w == width) == (i == 1));
+        size_t first_break = 0, end = 0;
+        for (size_t n = 0; n < submitted.count; n++) {
+            const cui_draw_command *draw = &submitted.commands[n];
+            cui_str paragraph = draw->text_source.paragraph;
+            if (draw->type == CUI_DRAW_TEXT && paragraph.length == sizeof detail - 1 &&
+                !memcmp(paragraph.data, detail, sizeof detail - 1)) {
+                assert(draw->font_size == 17.5f && draw->bounds.h == 28);
+                assert(draw->text_source.byte_start == end);
+                end = draw->text_source.byte_end;
+                if (!first_break)
+                    first_break = end;
+            }
+        }
+        assert(first_break && end == sizeof detail - 1);
+        if (i == 0)
+            wide_break = first_break;
+        else
+            assert(i == 1 ? first_break < wide_break : first_break == wide_break);
         expect_current(app, select, expected);
         empty(app);
         if (i == 1) {

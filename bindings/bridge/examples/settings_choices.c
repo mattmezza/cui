@@ -143,6 +143,14 @@ int main(int argc, char **argv) {
     check(status);
 
     cui_bridge_node root = add(p.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 18,
+        .line_height = 24,
+    };
+    check(cui_bridge_set_text_defaults_v2(p.app, root, &typography));
     cui_bridge_node settings = add(p.app, root, CUI_BRIDGE_SETTINGS, "Preferences");
     cui_bridge_node page = add(p.app, settings, CUI_BRIDGE_ITEM, "Editor");
     cui_bridge_node group = add(p.app, page, CUI_BRIDGE_ITEM, "Formatting");

@@ -1782,6 +1782,10 @@ For a retained C Settings dropdown, add a Select field with leaf Item options.
 Set the default with `cui_bridge_set_selected` before the first frame. Reset
 restores that handle. Enable typed SELECTION polling for the field.
 See `docs/SETTINGS.md#add-a-dropdown-to-retained-settings`.
+Set box text defaults for Settings content headings and plain descriptions.
+Explicit design sizes still choose the base size. Virtual groups remeasure
+when typography or font metrics change. See
+`docs/SETTINGS.md#set-typography-for-the-preferences-pane`.
 Use `cui_bridge_settings_description_create_v1` for a fitted Markdown TextView
 or passive retained content beside a field. Set plain detail for search
 and fallback. See `docs/SETTINGS.md#add-a-rich-description-in-retained-c`.

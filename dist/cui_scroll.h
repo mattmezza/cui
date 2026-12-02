@@ -551,6 +551,9 @@ bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
  * the viewport and content fill the current horizontal allocation. */
 bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
                                             cui_scroll_state *, cui_scroll_options);
+/* Keep the supplied scroll extent while fitting layout to the submitted children. */
+bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                      cui_scroll_options);
 /* Submit floating placeholders whose geometry is resolved with the viewport. */
 void cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
                                           const cui_theme *, cui_scroll_options, bool vertical,
@@ -580,8 +583,8 @@ static cui_scroll_options cui_scroll_measured(cui_context *ui, cui_id id, cui_sc
     return o;
 }
 static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_theme *t,
-                                        cui_scroll_state *s, cui_scroll_options o,
-                                        bool grow_width) {
+                                        cui_scroll_state *s, cui_scroll_options o, bool grow_width,
+                                        bool fit_content_height) {
     if (!ui || !id || !t || !s)
         return false;
     o = cui_scroll_resolve(t, o);
@@ -607,7 +610,7 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
                          ? 0
                          : fmaxf(g.viewport.width,
                                  cui_scroll_component_positive(o.content_width, g.viewport.width)),
-            .height = cui_scroll_auto_axis(o, true)
+            .height = fit_content_height || cui_scroll_auto_axis(o, true)
                           ? 0
                           : fmaxf(g.viewport.height, cui_scroll_component_positive(
                                                          o.content_height, g.viewport.height)),
@@ -617,11 +620,15 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
 }
 bool cui_scrollable_begin(cui_context *ui, cui_id id, const cui_theme *t, cui_scroll_state *s,
                           cui_scroll_options o) {
-    return cui_scrollable_begin_layout(ui, id, t, s, o, false);
+    return cui_scrollable_begin_layout(ui, id, t, s, o, false, false);
 }
 bool cui_scroll_private_begin_vertical_grow(cui_context *ui, cui_id id, const cui_theme *t,
                                             cui_scroll_state *s, cui_scroll_options o) {
-    return cui_scrollable_begin_layout(ui, id, t, s, o, true);
+    return cui_scrollable_begin_layout(ui, id, t, s, o, true, false);
+}
+bool cui_scroll_private_begin_virtual(cui_context *ui, cui_id id, const cui_theme *t,
+                                      cui_scroll_state *s, cui_scroll_options o) {
+    return cui_scrollable_begin_layout(ui, id, t, s, o, false, true);
 }
 static void cui_scrollbar_paint_boxes(cui_context *ui, cui_id bar, const cui_theme *t,
                                       cui_scroll_options o, bool enabled, float opacity,

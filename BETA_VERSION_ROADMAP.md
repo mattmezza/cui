@@ -356,6 +356,11 @@ A definite width caps the default label lane so values keep their room.
 Headless immediate and retained C verify resize, stable label identity and
 retained intrinsic height. The responsive workspace includes project details.
 [DescriptionList guide](docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
+Settings wraps built-in content headings and plain descriptions with the
+preferences pane's typography. Virtualized groups take their current layout
+height and remeasure when the scope or font metrics change. Headless checks
+cover the scroll anchor, named sizes and retained selection through resize.
+[Settings typography](docs/SETTINGS.md#set-typography-for-the-preferences-pane)
 Other compound fields and broader language authoring remain open.
 [Retained typography](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 [Scoped typography](docs/TYPOGRAPHY.md#share-typography-with-a-box) ·

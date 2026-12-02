@@ -1083,7 +1083,7 @@ Functions include `cui_settings_state_init`, `cui_settings`, `cui_settings_with_
 
 Additional event includes: `cui/cui_settings_events.h`.
 
-In retained C, use `cui_bridge_set_design_size` on the Settings owner to size its built-in controls. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size) · [Parent layout](SETTINGS.md#fit-settings-to-a-parent-layout)
+In retained C, use `cui_bridge_set_design_size` on the Settings owner to size its built-in controls. Set text defaults on the parent for built-in content headings and plain descriptions. Virtual groups remeasure when typography or font metrics change. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size) · [Parent layout](SETTINGS.md#fit-settings-to-a-parent-layout) · [Settings typography](SETTINGS.md#set-typography-for-the-preferences-pane)
 
 ## Sheet
 

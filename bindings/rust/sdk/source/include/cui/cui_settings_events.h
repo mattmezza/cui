@@ -131,7 +131,8 @@ cui_settings_virtual *cui_settings_virtual_create(cui_settings_virtual_config);
 void cui_settings_virtual_destroy(cui_settings_virtual *);
 size_t cui_settings_virtual_memory_bytes(const cui_settings_virtual *);
 /* Drop cached heights after in-place group replacement or external layout
- * changes. Call between frames. Use CUI_SETTINGS_NO_GROUP for all pages. */
+ * changes. Call between frames. Use CUI_SETTINGS_NO_GROUP for all pages.
+ * Width, scoped typography and font metrics revisions invalidate automatically. */
 void cui_settings_virtual_invalidate_page(cui_settings_virtual *, size_t page);
 /* Submit with variable-height groups and the same synchronous observers and
  * content slots. Counts and reset still cover all matching model groups.

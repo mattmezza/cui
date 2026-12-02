@@ -2,6 +2,7 @@
 #include "cui/cui_settings_events.h"
 #include <assert.h>
 #include <math.h>
+#include <string.h>
 
 enum { GROUPS = 64, ROOT = 49, DESTINATION = 40, RESET_GROUP = GROUPS - 1 };
 typedef struct {
@@ -16,6 +17,8 @@ typedef struct {
     cui_settings_page_state page_state;
     cui_settings_state state;
     cui_settings_options options;
+    cui_text_defaults_v2 typography;
+    cui_draw_list draw;
     cui_setting_group groups[GROUPS];
     cui_setting_item items[GROUPS];
     bool values[GROUPS];
@@ -100,11 +103,17 @@ static void destroy(settings_fixture *test) {
 static cui_settings_virtual_result frame(settings_fixture *test) {
     cui_theme theme = cui_theme_light();
     assert(cui_begin_frame(test->ui, 920, 600, .016f));
+    if (test->typography.fields) {
+        cui_begin_box(test->ui, 1, (cui_box){.width = 920});
+        assert(cui_set_text_defaults_v2(test->ui, test->typography));
+    }
     cui_settings_virtual_result result = cui_settings_virtualized(
         test->ui, ROOT, &theme, &test->page, 1, &test->state, test->options, test->workspace,
         (cui_settings_content){0},
         (cui_settings_handler){.on_boolean = observe_boolean, .user = test});
-    cui_end_frame(test->ui);
+    if (test->typography.fields)
+        cui_end_box(test->ui);
+    test->draw = cui_end_frame(test->ui);
     assert(cui_last_error(test->ui) == CUI_OK && !result.events.result.invalid);
     return result;
 }
@@ -206,6 +215,80 @@ static void test_capacity_fallback(void) {
     destroy(&test);
 }
 
+static size_t styled_lines(settings_fixture *test, const char *paragraph, float size,
+                           float first_y) {
+    size_t lines = 0;
+    size_t length = strlen(paragraph);
+    for (size_t i = 0; i < test->draw.count; i++) {
+        const cui_draw_command *draw = &test->draw.commands[i];
+        cui_str source = draw->text_source.paragraph;
+        if (draw->type == CUI_DRAW_TEXT && draw->bounds.x >= test->page_state.viewport.x &&
+            draw->bounds.y >= first_y && source.length == length &&
+            !memcmp(source.data, paragraph, length)) {
+            assert(fabsf(draw->font_size - size) < .01f && fabsf(draw->bounds.h - 34) < .01f);
+            assert(draw->text_style.family == 7 && draw->text_style.italic &&
+                   draw->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+            lines++;
+        }
+    }
+    return lines;
+}
+
+static void test_scoped_typography(void) {
+    static const char description[] =
+        "Review email notifications for every workspace before sharing the report.";
+    settings_fixture test;
+    setup(&test, GROUPS);
+    test.options.height = 550;
+    test.footers[DESTINATION].height = 140;
+    test.groups[DESTINATION].title = cui_string("Network");
+    test.items[DESTINATION].description = cui_string(description);
+    test.page.description = cui_string("Workspace preferences");
+    settle(&test);
+
+    test.page_state.scroll += 100;
+    settle(&test);
+    assert(fabsf(bounds(&test, DESTINATION, 20).y - test.page_state.viewport.y + 100) < 1);
+    test.typography = (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC,
+        .font_size = 22,
+        .line_height = 34,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+    };
+    assert(frame(&test).mounted_groups < 12);
+    settle(&test);
+    assert(fabsf(bounds(&test, DESTINATION, 20).y - test.page_state.viewport.y) < 1);
+    cui_rect reset = bounds(&test, 0, 34);
+    assert(reset.w > 0 && reset.x + reset.w <= test.state.bounds.w);
+    assert(styled_lines(&test, "Network", 22, test.page_state.viewport.y) == 1);
+    assert(styled_lines(&test, "Workspace preferences", 19.25f, 0) == 1);
+    size_t wide_lines = styled_lines(&test, description, 19.25f, test.page_state.viewport.y);
+    assert(wide_lines > 0);
+
+    test.options.width = 295;
+    settle(&test);
+    assert(styled_lines(&test, description, 19.25f, test.page_state.viewport.y) > wide_lines);
+    assert(fabsf(bounds(&test, DESTINATION, 20).y - test.page_state.viewport.y) < 1);
+
+    test.options.design_size = CUI_DESIGN_MD;
+    settle(&test);
+    cui_design_metrics medium;
+    assert(cui_design_measure(CUI_DESIGN_MD, 1, &medium));
+    assert(styled_lines(&test, "Network", medium.font_size, test.page_state.viewport.y) == 1);
+    assert(styled_lines(&test, description, medium.font_size * .875f, test.page_state.viewport.y) >
+           0);
+
+    test.page_state.scroll += 100;
+    settle(&test);
+    assert(fabsf(bounds(&test, DESTINATION, 20).y - test.page_state.viewport.y + 100) < 1);
+    cui_text_metrics_changed(test.ui);
+    settle(&test);
+    assert(fabsf(bounds(&test, DESTINATION, 20).y - test.page_state.viewport.y) < 1);
+    assert(!test.boolean_changes);
+    destroy(&test);
+}
+
 int main(void) {
     assert(!cui_settings_virtual_create((cui_settings_virtual_config){0}));
     assert(!cui_settings_virtual_create(
@@ -213,5 +296,6 @@ int main(void) {
     assert(cui_settings_virtual_memory_bytes(NULL) == 0);
     test_virtual_page();
     test_capacity_fallback();
+    test_scoped_typography();
     return 0;
 }

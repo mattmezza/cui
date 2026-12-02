@@ -18,13 +18,12 @@ use the checklists below to track acceptance and delivery.
 
 | Track | Current status |
 | --- | --- |
-| Public release | **v0.1.0-alpha.21**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.21) |
+| Public release | **v0.1.0-alpha.22**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.22) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Redesigned WASM gallery and docs at alpha.21. Public revision `4970382ab` serves a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
-| Candidate | **v0.1.0-alpha.22** brings the accumulated C component API and responsive typography work together with the redesigned gallery. Hosted qualification and publication are pending. [Changes](CHANGELOG.md#010-alpha22) |
+| Public website | Interactive WASM gallery and docs at alpha.22. The release deployment verified source `dcdb897e` and a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
 | Unreleased control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
-| Packages | Alpha.21 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
+| Packages | Alpha.22 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
 
 The [C event audit](docs/design/COMPONENT_EVENTS_REMAINING.md#exhaustive-disposition-7878)
 has a disposition for all 78 families: 52 additive typed facades, two existing
@@ -219,6 +218,10 @@ feature test does not establish complete component parity.
 - **Released / deployed:** verified published artifacts, tracked separately from source.
 
 ## Release wrap-up
+
+Alpha.22 ships the redesigned developer website, responsive workspace reflow,
+scoped typography, and retained C controls inside tables and dialogs. The
+release and gallery downloads serve the same tested Linux native starter. [Release evidence](docs/validation/alpha22-release.json)
 
 Alpha.21 ships virtualized Settings groups and per-state gradient fills for
 Buttons in immediate C, retained C and the WASM gallery. Retained C can opt

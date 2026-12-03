@@ -204,8 +204,21 @@ typedef enum {
     CUI_BRIDGE_SLIDER_MODEL = 81,     /* Additive controlled route; use versioned factory. */
     CUI_BRIDGE_BADGE_CONFIGURED = 82, /* Use the Badge V1 factory. */
     CUI_BRIDGE_BUTTON_GROUP = 83,
-    CUI_BRIDGE_DATE_TIME_PICKER = 84
+    CUI_BRIDGE_DATE_TIME_PICKER = 84,
+    CUI_BRIDGE_CLIPBOARD = 85
 } cui_bridge_kind;
+/* Use set_text for the accessible name and tooltip. Copy the value before
+ * returning, up to 64 KiB of UTF-8. Activation requires a configured value,
+ * which may be empty. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_clipboard_set_value_v1(cui_bridge_app *,
+                                                                   cui_bridge_node,
+                                                                   const char *value_utf8);
+/* Off by default. Capture the result of each attempted write in the collection
+ * FIFO. If capture overflows, step returns CAPACITY and the native write still
+ * takes effect according to the host result. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_clipboard_set_capture_v1(cui_bridge_app *,
+                                                                     cui_bridge_node,
+                                                                     uint32_t enabled);
 #define CUI_BRIDGE_INPUT_LAYOUT_V1 1u
 enum { CUI_BRIDGE_INPUT_READONLY_V1 = 1u << 0 };
 enum {
@@ -1868,6 +1881,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION 46u
 #define CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION 47u
 #define CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION 48u
+#define CUI_BRIDGE_PAYLOAD_CLIPBOARD 49u
+#define CUI_BRIDGE_COLLECTION_CLIPBOARD_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_CLIPBOARD)
 #define CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2                                           \
     (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION)
 #define CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2                                            \
@@ -2318,6 +2333,19 @@ typedef struct {
 typedef struct {
     cui_bridge_date_endpoint_v1 start, end;
 } cui_bridge_date_range_notice_v1;
+enum {
+    CUI_BRIDGE_CLIPBOARD_COPIED_V1 = 2,
+    CUI_BRIDGE_CLIPBOARD_DENIED_V1 = 3,
+    CUI_BRIDGE_CLIPBOARD_UNAVAILABLE_V1 = 4,
+    CUI_BRIDGE_CLIPBOARD_INVALID_VALUE_V1 = 5
+};
+/* A successful write emits COMMIT. Failure emits LIFECYCLE. Bytes counts the
+ * UTF-8 supplied to the writer and is zero when no payload reached it. The
+ * record carries no clipboard contents. Source and index require their
+ * CUI_BRIDGE_ACTIVATION_HAS_* flags. */
+typedef struct {
+    uint32_t status, bytes, source, flags, event_index;
+} cui_bridge_clipboard_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -2362,6 +2390,7 @@ typedef union {
     cui_bridge_message_scroll_notice_v1 message_scroll;
     cui_bridge_chart_activation_notice_v1 chart_activation;
     cui_bridge_chart_series_activation_notice_v1 chart_series_activation;
+    cui_bridge_clipboard_notice_v1 clipboard;
     cui_bridge_plot_activation_notice_v1 plot_activation;
     cui_bridge_plot_series_activation_notice_v1 plot_series_activation;
 } cui_bridge_notification_value_v1;
@@ -2794,6 +2823,7 @@ enum { CUI_BRIDGE_NOTIFICATION_BODY_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1 =
  * omits it. The edit and its Items survive closing the card.
  * TextView fits the slot with an optional positive visual width cap. Its
  * document, selection and scroll offset survive closing the card.
+ * Clipboard uses its usual copy result capture and leaves the card open.
  * See NOTIFICATION_COMPOSITION.md for descendant and layout rules. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t role, const char *key_utf8,
@@ -3051,7 +3081,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * typed view of offset changes and additionally delivers following-only changes when enabled.
  * CHART_ACTIVATION, CHART_SERIES_ACTIVATION, PLOT_ACTIVATION and
  * PLOT_SERIES_ACTIVATION yield optional ACTIVATE records with copied source
- * data. Older polls skip them.
+ * data. CLIPBOARD yields a COMMIT or LIFECYCLE result when enabled on the
+ * Clipboard node. Older polls skip these records.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v2(

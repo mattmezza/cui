@@ -62,7 +62,9 @@ before using the additions. A provider with only the slot factory has the
 original supported set above. Normal parent, factory and capacity checks
 still apply. Retained C can also mount SliderModel in either named slot.
 The current C provider also admits Menu, DropdownButton, Select, Combobox,
-DatePicker, DateTimePicker, ColorPicker, Radio, RadioGroup, TextView and InputGroup.
+DatePicker, DateTimePicker, ColorPicker, Radio, RadioGroup, TextView, InputGroup
+and Clipboard. Use the [Clipboard control](CLIPBOARD.md#copy-a-workspace-link-in-retained-c)
+to copy a share link or reference with feedback while the card stays open.
 Items under Menu, DropdownButton, Select, Combobox and InputGroup are leaves.
 RadioGroup Items can
 hold passive decorative content.

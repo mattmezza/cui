@@ -24,6 +24,7 @@ use the checklists below to track acceptance and delivery.
 | Unreleased control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.22 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
+| Clipboard | Immediate C and the gallery support dynamic text and synchronous or deferred completion. Retained C copies through the native host and reports typed results. The workspace share example updates its status from those results. Dedicated language builders remain open. [Clipboard guide](docs/CLIPBOARD.md) |
 
 The local Pages candidate adds a publication check for the exact WASM binary
 referenced by the deployed shell. [Gallery delivery](docs/WEB_GALLERY.md)
@@ -39,10 +40,6 @@ The verified workspace composition, nested overlay fixes, Chart axis fitting
 and Plot category axes are signed on the local integration branch. Hosted
 qualification and release delivery still apply to that branch.
 
-- **Clipboard.** Immediate C and the gallery have a reusable copy control
-  with dynamic text, typed completion events and confirmation for synchronous
-  and deferred providers. The retained builder and language wrappers remain
-  open. [Clipboard guide](docs/CLIPBOARD.md)
 - **Compound controls and overlays.** Finish child-slot support and dismissal
   and focus handoff in nested Dialog, Sheet, Popover and Notification content.
   Parent dismissal retires nested retained modals and Sheets, including

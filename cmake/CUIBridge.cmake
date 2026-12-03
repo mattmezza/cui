@@ -271,6 +271,10 @@ add_executable(bridge_notification_composition_example
 target_link_libraries(bridge_notification_composition_example PRIVATE cui_bridge)
 cui_warnings(bridge_notification_composition_example)
 add_test(NAME bridge_notification_composition_example COMMAND bridge_notification_composition_example)
+add_executable(bridge_clipboard_share_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/clipboard_share.c)
+target_link_libraries(bridge_clipboard_share_example PRIVATE cui_bridge)
+cui_warnings(bridge_clipboard_share_example)
 add_executable(bridge_password_input_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/password_input.c)
 target_link_libraries(bridge_password_input_example PRIVATE cui_bridge)

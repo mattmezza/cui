@@ -259,15 +259,15 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 ## Clipboard
 
-**Composition:** immediate frame submission. **Scope:** immediate copy control with a portable host interface.
+**Composition:** immediate frame submission. **Scope:** immediate and retained copy controls with a portable host interface.
 
-**State:** The app owns one zeroed state per control. A deferred provider owns its request bytes and resolves the matching ticket on the UI thread.
+**State:** Immediate C holds one zeroed state per control. A deferred provider owns its request bytes and resolves the matching ticket on the UI thread. Retained C owns a copy of the configured value.
 
-**Interaction:** Accepted pointer, keyboard and accessibility activation read the current value. A typed result reports success or failure and success briefly displays a checkmark. Pending writes suppress duplicate requests.
+**Interaction:** Accepted pointer, keyboard and accessibility activation read the current value. Success briefly displays a checkmark. Retained C can poll typed COMMIT or LIFECYCLE records with the copy outcome and byte count.
 
-**Usage:** Register the platform clipboard, then submit cui_clipboard with fixed or dynamic text. Use cui_base_clipboard for custom children. Retained C and dedicated binding wrappers remain open.
+**Usage:** Register the platform clipboard and submit cui_clipboard with fixed or dynamic text. Use cui_base_clipboard for custom children. In retained C, create a Clipboard node and set the value with cui_bridge_clipboard_set_value_v1. Dedicated binding wrappers remain open.
 
-API: `cui_base_clipboard`, `cui_clipboard`, `cui_clipboard_complete`, `cui_clipboard_cancel`, `cui_set_edit_clipboard`, `cui_sdl3_clipboard_interface`. [Public header](../include/cui/cui_clipboard.h) · [Clipboard guide](CLIPBOARD.md)
+API: `cui_base_clipboard`, `cui_clipboard`, `cui_clipboard_complete`, `cui_clipboard_cancel`, `cui_set_edit_clipboard`, `cui_sdl3_clipboard_interface`, `cui_bridge_clipboard_set_value_v1`, `cui_bridge_clipboard_set_capture_v1`, `cui_bridge_poll_collection_notification_v2`. [Immediate C header](../include/cui/cui_clipboard.h) · [Retained C header](../include/cui/cui_bridge.h) · [Clipboard guide](CLIPBOARD.md)
 
 ## Collapsible
 

@@ -1721,6 +1721,8 @@
       "tests": [
         "tests/unit/test_sdl3.c",
         "tests/unit/test_clipboard.c",
+        "tests/unit/test_bridge_clipboard.c",
+        "bindings/bridge/tests/test_bridge_components.c",
         "tests/web/test_touch_more.py"
       ],
       "status": "tested",
@@ -1730,7 +1732,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Immediate C supports fixed and dynamic text, typed synchronous or deferred completion, customizable named icons and timed copied feedback. Retained C and dedicated language binding wrappers remain open.",
+        "Immediate C supports fixed and dynamic text, typed synchronous or deferred completion, customizable named icons and timed copied feedback. Retained C uses a synchronous native clipboard service and the standard icon trigger. Dedicated language bindings remain open.",
         "Clipboard operating-system and permission behavior beyond the named SDL and Chromium checks remains unverified."
       ],
       "owner": "integrator",
@@ -1782,7 +1784,21 @@
             "tests/web/test_touch_more.py:clipboard_cases"
           ],
           "limitations": [
-            "Customized child content is assembled through the Base control. No retained Clipboard builder, cross-language wrapper or full upstream comparison is claimed."
+            "Custom children use the immediate Base control. Full upstream comparison remains open."
+          ]
+        },
+        {
+          "name": "Retained C Clipboard and typed results",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h:cui_bridge_clipboard_set_value_v1",
+            "docs/CLIPBOARD.md",
+            "bindings/bridge/examples/clipboard_share.c",
+            "tests/unit/test_bridge_clipboard.c",
+            "bindings/bridge/tests/test_bridge_components.c:test_clipboard"
+          ],
+          "limitations": [
+            "The retained control uses the native host clipboard and synchronous writes. Dedicated language bindings, custom retained children and deferred providers remain open."
           ]
         }
       ],

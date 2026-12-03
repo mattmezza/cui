@@ -3029,9 +3029,31 @@ static void test_clipboard(void) {
     assert(cui_bridge_clipboard_get(app, output, sizeof output, &length) == CUI_BRIDGE_OK);
     assert(length == 0 && output[0] == '\0');
 
-    cui_bridge_node root, picker;
+    cui_bridge_node root, picker, copy;
     assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
            CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_CLIPBOARD, "copy", &copy) == CUI_BRIDGE_OK);
+    assert(cui_bridge_clipboard_set_value_v1(app, copy, "Retained copied text") == CUI_BRIDGE_OK);
+    assert(cui_bridge_clipboard_set_capture_v1(app, copy, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect copy_bounds;
+    assert(cui_bridge_node_bounds(app, copy, &copy_bounds) == CUI_BRIDGE_OK);
+    float cx = copy_bounds.x + copy_bounds.width / 2, cy = copy_bounds.y + copy_bounds.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, cx, cy) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, cx, cy) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_text(app, "Retained copied text");
+    cui_bridge_collection_notification_v1 written;
+    uint32_t required_selection;
+    assert(cui_bridge_poll_collection_notification_v2(
+               app, sizeof(written), CUI_BRIDGE_COLLECTION_CLIPBOARD_V2, &written, output,
+               sizeof output, &length, NULL, 0, &required_selection, NULL) == CUI_BRIDGE_OK);
+    assert(written.notification.kind == CUI_BRIDGE_NOTIFY_COMMIT &&
+           written.notification.payload_kind == CUI_BRIDGE_PAYLOAD_CLIPBOARD &&
+           written.notification.payload.clipboard.status == CUI_BRIDGE_CLIPBOARD_COPIED_V1 &&
+           written.notification.payload.clipboard.bytes == strlen("Retained copied text") &&
+           !output[0]);
+    assert(cui_bridge_node_remove(app, copy) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DATE_PICKER, "date", &picker) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_date(app, picker, (cui_bridge_date){2024, 4, 1}) == CUI_BRIDGE_OK);

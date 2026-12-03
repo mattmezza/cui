@@ -792,8 +792,9 @@ For a copy button in immediate C, include `cui_clipboard.h`, retain a zeroed
 `cui_clipboard_state`, and use `cui_clipboard` with a fixed value or `get_value`.
 Register the context clipboard with `cui_set_edit_clipboard`. A deferred
 writer copies the UTF-8 first and resolves its ticket with
-`cui_clipboard_complete` on the UI thread. A retained builder and dedicated
-language wrappers remain open. See `docs/CLIPBOARD.md`.
+`cui_clipboard_complete` on the UI thread. Retained C uses `CUI_BRIDGE_CLIPBOARD`
+and can capture typed native results in the wide collection poll. Dedicated
+language builders remain open. See `docs/CLIPBOARD.md`.
 
 CUI's C API composes visible UI every frame; application data and explicit models
 persist. Language builders have their own retained authoring facade over this

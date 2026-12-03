@@ -105,6 +105,8 @@ class ComponentUsageTests(unittest.TestCase):
         self.assertEqual(index['Clipboard']['composition'], 'immediate frame submission')
         self.assertIn('cui_base_clipboard', index['Clipboard']['api_symbols'])
         self.assertIn('cui_sdl3_clipboard_interface', index['Clipboard']['api_symbols'])
+        self.assertIn('cui_bridge_clipboard_set_value_v1', index['Clipboard']['api_symbols'])
+        self.assertIn('include/cui/cui_bridge.h', index['Clipboard']['additional_public_headers'])
         self.assertIn('not an application widget tree', self.data['lifecycle'])
 
     def test_guide_covers_metadata_and_lifetimes(self):

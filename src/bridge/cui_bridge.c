@@ -1575,6 +1575,7 @@ uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
         return cui_bridge_slider_model_versions() & 1u;
     case CUI_BRIDGE_BUTTON:
     case CUI_BRIDGE_BUTTON_GROUP:
+    case CUI_BRIDGE_CLIPBOARD:
     case CUI_BRIDGE_CHECKBOX:
     case CUI_BRIDGE_SWITCH:
     case CUI_BRIDGE_TOGGLE:
@@ -2339,6 +2340,10 @@ failed:
     return NULL;
 }
 static void bridge_free_node_resources(cui_bridge_node_record *node) {
+    if (node->clipboard)
+        free(node->clipboard->value);
+    free(node->clipboard);
+    node->clipboard = NULL;
     free(node->popover);
     node->popover = NULL;
     free(node->popover_style);
@@ -3746,7 +3751,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         return CUI_BRIDGE_INVALID_STATE; /* Versioned factory supplies atomic config+pair. */
     if (!out_node || kind < CUI_BRIDGE_ROW ||
         (kind > CUI_BRIDGE_SETTINGS && kind != CUI_BRIDGE_BUTTON_GROUP &&
-         kind != CUI_BRIDGE_DATE_TIME_PICKER))
+         kind != CUI_BRIDGE_DATE_TIME_PICKER && kind != CUI_BRIDGE_CLIPBOARD))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bool root = parent.slot == 0 && parent.generation == 0;
     uint8_t description_mode =
@@ -4264,6 +4269,14 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
             return CUI_BRIDGE_OUT_OF_MEMORY;
         }
     }
+    if (kind == CUI_BRIDGE_CLIPBOARD) {
+        node->clipboard = calloc(1, sizeof(*node->clipboard));
+        if (!node->clipboard) {
+            bridge_free_node_resources(node);
+            *node = (cui_bridge_node_record){.generation = generation - 1};
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+    }
     if (dock_toolbar) {
         node->dock_toolbar_layout = calloc(1, sizeof *node->dock_toolbar_layout);
         if (!node->dock_toolbar_layout) {
@@ -4332,6 +4345,44 @@ cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui_bridge_node pa
                                          cui_bridge_kind kind, const char *key_utf8,
                                          cui_bridge_node *out_node) {
     return bridge_node_create(app, parent, kind, key_utf8, 0, out_node);
+}
+
+cui_bridge_status cui_bridge_clipboard_set_value_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    const char *value_utf8) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_CLIPBOARD)
+        return CUI_BRIDGE_INVALID_STATE;
+    size_t length;
+    status = bridge_utf8_limit(value_utf8, CUI_CLIPBOARD_MAX_BYTES, &length);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    char *value = malloc(length + 1);
+    if (!value)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    memcpy(value, value_utf8, length + 1);
+    if (!node->clipboard->value)
+        cui_invalidate(app->ui);
+    free(node->clipboard->value);
+    node->clipboard->value = value;
+    node->clipboard->value_length = length;
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_clipboard_set_capture_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_CLIPBOARD)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    node->clipboard->capture = enabled != 0;
+    return CUI_BRIDGE_OK;
 }
 
 cui_bridge_status cui_bridge_dock_panel_toolbar_create_v1(cui_bridge_app *app,
@@ -9230,12 +9281,12 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
     if (status != CUI_BRIDGE_OK)
         return status;
     if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_BUTTON_GROUP &&
-        node->kind != CUI_BRIDGE_RADIO && node->kind != CUI_BRIDGE_RATING &&
-        node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && node->kind != CUI_BRIDGE_SLIDER &&
-        node->kind != CUI_BRIDGE_SLIDER_MODEL && node->kind != CUI_BRIDGE_INPUT &&
-        node->kind != CUI_BRIDGE_TEXTAREA && node->kind != CUI_BRIDGE_INPUT_GROUP &&
-        !bridge_binary_control_kind(node->kind) && !bridge_bounded_popup_kind(node->kind) &&
-        !bridge_disclosure_trigger_node(app, node) &&
+        node->kind != CUI_BRIDGE_CLIPBOARD && node->kind != CUI_BRIDGE_RADIO &&
+        node->kind != CUI_BRIDGE_RATING && node->kind != CUI_BRIDGE_MESSAGE_SCROLLER &&
+        node->kind != CUI_BRIDGE_SLIDER && node->kind != CUI_BRIDGE_SLIDER_MODEL &&
+        node->kind != CUI_BRIDGE_INPUT && node->kind != CUI_BRIDGE_TEXTAREA &&
+        node->kind != CUI_BRIDGE_INPUT_GROUP && !bridge_binary_control_kind(node->kind) &&
+        !bridge_bounded_popup_kind(node->kind) && !bridge_disclosure_trigger_node(app, node) &&
         !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
           (app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP ||
            app->nodes[node->parent].kind == CUI_BRIDGE_INPUT_GROUP ||
@@ -10206,7 +10257,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
           node->kind != CUI_BRIDGE_SPEECH && node->kind != CUI_BRIDGE_QUESTIONNAIRE &&
           node->kind != CUI_BRIDGE_DOCK && node->kind != CUI_BRIDGE_BADGE_CONFIGURED &&
           node->kind != CUI_BRIDGE_ATTACHMENT && node->kind != CUI_BRIDGE_BUTTON_GROUP &&
-          node->kind != CUI_BRIDGE_MESSAGE)))
+          node->kind != CUI_BRIDGE_MESSAGE && node->kind != CUI_BRIDGE_CLIPBOARD)))
         return CUI_BRIDGE_INVALID_STATE;
     if (disabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -10231,7 +10282,8 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
         (node->settings_description &&
          app->nodes[node->settings_description].settings_description_content ==
              BRIDGE_SETTINGS_DESCRIPTION_LIVE) ||
-        node->kind == CUI_BRIDGE_COMMAND || node->in_dock_toolbar || bridge_in_message(node) ||
+        node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_CLIPBOARD ||
+        node->in_dock_toolbar || bridge_in_message(node) ||
         (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON && bridge_sidebar_slot(app, node)))
         cui_invalidate(app->ui);
     if (node->disabled && node->data_table) {
@@ -13348,6 +13400,7 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
             return CUI_BRIDGE_INVALID_STATE;
         break;
     case CUI_BRIDGE_BUTTON:
+    case CUI_BRIDGE_CLIPBOARD:
     case CUI_BRIDGE_AVATAR:
     case CUI_BRIDGE_STEPPER:
     case CUI_BRIDGE_PAGINATION:
@@ -14004,6 +14057,34 @@ bridge_copy_activation_evidence(uint64_t frame, const cui_component_event_metada
         evidence.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
     }
     return evidence;
+}
+
+_Static_assert(sizeof(cui_bridge_clipboard_notice_v1) <= sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_clipboard_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Clipboard result must preserve the V1 payload union");
+_Static_assert((int)CUI_CLIPBOARD_COPIED == (int)CUI_BRIDGE_CLIPBOARD_COPIED_V1 &&
+                   (int)CUI_CLIPBOARD_DENIED == (int)CUI_BRIDGE_CLIPBOARD_DENIED_V1 &&
+                   (int)CUI_CLIPBOARD_UNAVAILABLE == (int)CUI_BRIDGE_CLIPBOARD_UNAVAILABLE_V1 &&
+                   (int)CUI_CLIPBOARD_INVALID_VALUE == (int)CUI_BRIDGE_CLIPBOARD_INVALID_VALUE_V1,
+               "Clipboard result must preserve bridge status mapping");
+
+static void bridge_clipboard_result(void *user, const cui_clipboard_event *result) {
+    cui_bridge_node_record *node = user;
+    cui_bridge_app *app = node->owner;
+    uint64_t frame = cui_frame_sequence(app->ui);
+    const bridge_activation_evidence evidence =
+        bridge_copy_activation_evidence(frame, &result->event);
+    bridge_enqueue_event(app, node->own_slot, frame,
+                         result->status == CUI_CLIPBOARD_COPIED ? CUI_BRIDGE_EVENT_COMMIT
+                                                                : CUI_BRIDGE_EVENT_LIFECYCLE,
+                         (cui_bridge_event_payload){
+                             .payload_kind = CUI_BRIDGE_PAYLOAD_CLIPBOARD,
+                             .notification.clipboard = {.status = (uint32_t)result->status,
+                                                        .bytes = (uint32_t)result->bytes,
+                                                        .source = evidence.source,
+                                                        .flags = evidence.flags,
+                                                        .event_index = evidence.event_index}});
 }
 
 _Static_assert(sizeof(cui_bridge_disclosure_notice_v1) <= sizeof(cui_bridge_attachment_action_v1) &&
@@ -24125,6 +24206,22 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             bridge_change(app, slot);
         }
         bridge_apply_control_cursor(app->ui, node);
+    } else if (node->kind == CUI_BRIDGE_CLIPBOARD) {
+        const cui_str name = cui_string(node->text);
+        cui_clipboard(
+            app->ui, node->id, &app->theme, &node->clipboard->state,
+            (cui_clipboard_options){
+                .copy = {.value = {node->clipboard->value, node->clipboard->value_length},
+                         .accessibility_label = name,
+                         .platform = &app->edit_clipboard,
+                         .on_result = node->clipboard->capture ? bridge_clipboard_result : NULL,
+                         .user = node,
+                         .disabled = node->disabled || !node->clipboard->value},
+                .design_size = (cui_design_size)node->size,
+                .tooltip = name,
+                .tooltip_state = &node->hover_state,
+                .tooltip_options = {.viewport = {0, 0, app->width, app->height}}});
+        bridge_apply_control_cursor(app->ui, node);
     } else if (node->kind == CUI_BRIDGE_BUTTON_GROUP) {
         bridge_render_button_group(app, node, NULL, 0);
     } else {
@@ -25063,7 +25160,8 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION ||
            payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION ||
            payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION;
+           payload_kind == CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_CLIPBOARD;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -25300,7 +25398,7 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 |
     CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 | CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2 |
     CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 | CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2 |
-    CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2;
+    CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2 | CUI_BRIDGE_COLLECTION_CLIPBOARD_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

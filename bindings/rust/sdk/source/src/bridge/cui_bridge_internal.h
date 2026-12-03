@@ -5,6 +5,7 @@
 #include "cui/cui_button_styles.h"
 #include "cui/cui_carousel.h"
 #include "cui/cui_chart.h"
+#include "cui/cui_clipboard.h"
 #include "cui/cui_command_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_dock.h"
@@ -49,6 +50,12 @@ typedef struct bridge_radio_group_draw_v2 bridge_radio_group_draw_v2;
 typedef struct bridge_dock_owned bridge_dock_owned;
 typedef struct bridge_dock_toolbar_layout bridge_dock_toolbar_layout;
 typedef struct bridge_settings_owned bridge_settings_owned;
+typedef struct {
+    cui_clipboard_state state;
+    char *value;
+    size_t value_length;
+    bool capture;
+} bridge_clipboard_owned;
 typedef struct bridge_data_table_owned bridge_data_table_owned;
 typedef struct bridge_table_columns bridge_table_columns;
 typedef struct bridge_rating_configured bridge_rating_configured;
@@ -97,6 +104,7 @@ typedef struct {
     uint32_t parent, first_child, last_child, next_sibling;
     cui_id id;
     char *key, *text, *detail;
+    bridge_clipboard_owned *clipboard;
     bridge_kbd_owned *kbd;
     cui_bridge_kbd_style_v1 *kbd_style;
     float gap, custom_radius;

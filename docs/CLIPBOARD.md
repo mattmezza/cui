@@ -97,6 +97,42 @@ context once per frame. Native loops should use `cui_get_redraw_schedule` and
 include the time spent waiting in the next frame delta so the checkmark can
 expire while idle.
 
-Base and styled Clipboard are available as immediate C APIs. The gallery
-adapts them to browser permissions. A retained C builder and dedicated language
-binding wrappers remain open. Read clipboard contents through the host service.
+The gallery adapts the immediate C API to browser permissions. Read clipboard
+contents through the host service.
+
+## Copy a workspace link in retained C
+
+Create a `CUI_BRIDGE_CLIPBOARD` child in a Row, Column or supported slot, such
+as a Notification’s Actions. Set the accessible name and tooltip with
+`cui_bridge_set_text`, and give it the copy value with
+`cui_bridge_clipboard_set_value_v1`. The bridge owns that string and reads it
+on activation, so a model update can replace it between steps. Set the design
+size and cursor through the shared bridge setters. SDL supplies the clipboard
+on a native bridge app. The trigger becomes available once you set a value.
+An explicitly empty value clears the clipboard when the host accepts it.
+
+Enable `cui_bridge_clipboard_set_capture_v1` to observe results. Pass
+`CUI_BRIDGE_COLLECTION_CLIPBOARD_V2` to
+`cui_bridge_poll_collection_notification_v2` after the step. A successful
+write reports `CUI_BRIDGE_NOTIFY_COMMIT`, and a failure reports
+`CUI_BRIDGE_NOTIFY_LIFECYCLE`. The `clipboard` payload carries status, byte
+count and available input source and index. Its text is always empty. Older
+polls skip the Clipboard records. A removed node’s queued results are discarded.
+If the FIFO fills, the step returns `CUI_BRIDGE_CAPACITY`. The host write and
+its visual feedback still follow the clipboard provider’s result.
+
+The [workspace share example](../bindings/bridge/examples/clipboard_share.c)
+opens a native window and updates its status label from the typed result.
+Build the example from a source checkout with the
+[native prerequisites](NATIVE_APP_STARTER.md#prerequisites) and an SDL-enabled
+bridge. Pass a local font file when you launch it.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON -DCUI_BUILD_NATIVE=ON
+cmake --build build --target bridge_clipboard_share_example
+./build/bridge_clipboard_share_example /path/to/font.ttf
+```
+
+The immediate C API also supports custom artwork, a custom trigger body and
+deferred providers. Dedicated Python, JavaScript, TypeScript, Go and Rust
+Clipboard builders remain open.

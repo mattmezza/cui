@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Host-owned bridge: callbacks receive UTF-8 Uint8Array and UTF-8 byte offsets.
  * sync() must use the finalized Core focused configuration, never widget guesses.
- * The proxy is transient by default. A host may present a public single-line
+ * The proxy is transient by default. A host may present a public
  * committed value for assistive technology. Password proxies always stay transient. */
 export function createSecureInputBridge({parent, text, composition, key, focusLost,
                                         changed, id = 'cui-secure-input'}) {
@@ -150,7 +150,7 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
         create(config);
       }
       const element = current.element;
-      const publicText = config.type === 0 && config.purpose === 0 && !config.multiline
+      const publicText = config.type === 0 && config.purpose === 0
         ? config.publicText ?? null : null;
       if (publicText || current.publicText) {
         current.publicText = publicText;

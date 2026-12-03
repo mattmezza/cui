@@ -7058,6 +7058,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "bounded focused public text value",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_core.c",
+            "tests/unit/test_input.c",
+            "tests/web/test_ime.py",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy; unsupported formatted or token content and password types retain their existing paths."
+        },
+        {
           "name": "focused semantic name and validation state in the browser",
           "status": "tested",
           "evidence": [
@@ -7065,7 +7076,7 @@
             "tests/web/test_password_gallery.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Chromium AX exposes the focused field once with its CUI name. The editing proxy carries required and invalid state. Password modes keep committed values out of the proxy. Ordinary surrounding text remains open."
+          "scope": "Chromium AX exposes the focused field once with its CUI name. The editing proxy carries required and invalid state. Plain fields expose a bounded committed value and single selection. Hidden and revealed password modes keep committed values out of the proxy."
         },
         {
           "name": "retained editing row allocation",
@@ -8535,13 +8546,23 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "bounded focused public text value",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_core.c",
+            "tests/web/test_ime.py",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. Chromium verifies backward selection and native IME replacement across emoji and CRLF."
+        },
+        {
           "name": "focused semantic name in the browser",
           "status": "tested",
           "evidence": [
             "tests/web/test_ime.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Chromium AX exposes the named multiline editor once during IME and resize. The proxy holds transient input. Surrounding text remains open."
+          "scope": "Chromium AX exposes the named multiline editor once during IME and resize, with its bounded committed value and single selection. The browser normalizes CRLF for DOM offsets."
         },
         {
           "name": "retained editing row allocation",

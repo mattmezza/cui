@@ -1379,11 +1379,25 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
     return result;
 }
 
+static void cui_textarea_publish_value(cui_context *ui, cui_id id, cui_edit *edit) {
+    size_t count = 0;
+    (void)cui_edit_get_selections(edit, &count);
+    if (count > 1 || cui_edit_get_content(edit).token_count)
+        return;
+    const cui_edit_state selection = cui_edit_get_state(edit);
+    (void)cui_publish_text_input_value_v1(
+        ui, id,
+        (cui_text_input_value_v1){cui_edit_get_text(edit), selection.anchor, selection.cursor});
+}
+
 cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
                                       cui_textarea_state *state, cui_textarea_options options,
                                       cui_textarea_metrics metrics) {
-    return cui_base_textarea_in_viewport(ui, id, name, edit, state, options, metrics, (cui_size){0},
-                                         NULL);
+    cui_textarea_result result = cui_base_textarea_in_viewport(ui, id, name, edit, state, options,
+                                                               metrics, (cui_size){0}, NULL);
+    if (result.error == CUI_TEXTAREA_OK)
+        cui_textarea_publish_value(ui, id, edit);
+    return result;
 }
 
 cui_multiline_event_result cui_base_textarea_events_in_viewport(
@@ -1409,6 +1423,8 @@ cui_multiline_event_result cui_base_textarea_events_in_viewport(
         handler.callback(handler.user, &event);
         result.change_count = 1;
     }
+    if (result.control.error == CUI_TEXTAREA_OK)
+        cui_textarea_publish_value(ui, id, edit);
     return result;
 }
 

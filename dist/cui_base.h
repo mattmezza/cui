@@ -1228,6 +1228,14 @@ static cui_input_result cui_input_events_common(cui_context *ui, cui_id id, cui_
                                             ? CUI_TEXT_INPUT_PASSWORD_VISIBLE
                                             : CUI_TEXT_INPUT_TEXT,
                                 .purpose = options.content_type});
+    if (!secret && !list_query && options.format.kind == CUI_EDIT_FORMAT_NONE) {
+        size_t count = 0;
+        (void)cui_edit_get_selections(edit, &count);
+        if (count <= 1 && !cui_edit_get_content(edit).token_count)
+            (void)cui_publish_text_input_value_v1(
+                ui, id,
+                (cui_text_input_value_v1){cui_edit_get_text(edit), after.anchor, after.cursor});
+    }
     return result;
 }
 cui_input_result cui_base_input_ex(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,

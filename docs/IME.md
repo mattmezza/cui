@@ -187,7 +187,10 @@ owned allocation growth, idle reuse, scrolling, commit/Undo and model rebinding.
 it also checks the focused control's accessible name, required and invalid
 state, and read-only and blur/disabled cancellation. The gallery sends native
 proxy events through `cui_queue_text_input_event_v1` with the finalized owner
-and generation. [Browser focus semantics](ACCESSIBILITY.md#focused-browser-text-controls)
+and generation. Focused plain Input and Textarea seed the proxy from a bounded
+committed value. Chromium verifies backward UTF-16 selections around emoji,
+normalized Textarea line endings and replacement by native IME.
+[Focused public values](ACCESSIBILITY.md#read-the-focused-public-text-value-in-a-c-host)
 `tests/web/test_ime_additional.py` covers Numeric/OTP/Combobox through real CDP
 composition, Numeric Undo, masked OTP first-scalar commit, cancel and disable.
 Native headless Numeric/OTP tests cover filtering, trailing payload, callback

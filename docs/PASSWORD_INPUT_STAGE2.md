@@ -136,8 +136,8 @@ full screen-reader claim. CUI semantic value is zero for secret Inputs.
 `composition(kind, bytes, anchorByte, cursorByte, owner)`, `key(event,owner)`,
 `focusLost(owner)` and `changed()` callbacks. Call `sync` after finalized Core frames
 with `{owner,type,purpose,generation,multiline,label}` and logical caret rectangle.
-Use opaque stable owner/generation values without lossy conversions. The module
-never seeds the committed value into DOM. Hidden passwords use a password input,
+Use opaque stable owner/generation values without lossy conversions. Password
+proxies keep only transient data. Hidden passwords use a password input,
 revealed passwords use text input, and ordinary multiline uses textarea. Purpose
 selects current-password/new-password autocomplete. It disables spelling/correction,
 converts DOM UTF16 scalar endpoints to UTF8, suppresses the composition-end duplicate
@@ -145,7 +145,11 @@ input, and clears transient value/preedit on blur, generation rebind/reset/dispo
 Composing shortcuts yield to the browser IME. Native DOM selection represents the
 range the browser exposes; no claim of every platform's internal IME clause range.
 The module provides no async clipboard implementation or cross-platform virtual
-keyboard guarantee. The website Input preview exposes hidden, revealed, and new-password modes through this bridge. Its finalized owner and generation preserve all 64 bits across the WASM host boundary.
+keyboard guarantee. The website Input preview exposes hidden, revealed, and
+new-password modes through this bridge. Its finalized owner and generation
+preserve all 64 bits across the WASM host boundary. When switching to an
+ordinary field, the preview binds a separate editor. Hosts should keep the
+password purpose when revealing the same password model.
 
 The standalone fixture uses actual CUI Core/styled Input compiled to WASM, with
 real Chromium CDP imeSetComposition/insertText and actual canvas font measurement

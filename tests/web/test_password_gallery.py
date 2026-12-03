@@ -90,12 +90,16 @@ def main():
                 focus()
                 session.send('Input.insertText', {'text': 'x'})
                 page.wait_for_function('(n)=>cuiGallery.exports.gallery_input_selection(2)===n+1', arg=before)
+                # The gallery keeps plain and password editors separate when changing mode.
+                page.locator('#input-mode').select_option('0')
+                focus()
+                assert page.locator('#cui-ime-input').input_value() == 'Hello, CUI'
                 # A new finalized generation must replace secure proxy with an ordinary textarea.
                 page.evaluate('location.hash="Textarea"')
                 page.wait_for_function('cuiGallery.renderedComponent==="Textarea"')
                 focus()
                 assert page.locator('#cui-ime-input').evaluate('(node)=>node.tagName') == 'TEXTAREA'
-                assert page.locator('#cui-ime-input').input_value() == ''
+                assert page.locator('#cui-ime-input').input_value().startswith('First line of a project note.\n')
                 assert not errors, errors
                 page.close()
             browser.close()

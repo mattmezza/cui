@@ -3196,10 +3196,15 @@ double gallery_slider_part_bounds(unsigned part, unsigned field) {
     return field == 0 ? r.x : field == 1 ? r.y : field == 2 ? r.w : r.h;
 }
 static char input_buffer[512] = "Hello, CUI";
+static char password_buffer[512];
 static cui_edit *edit;
+static cui_edit *password_edit;
 static cui_input_state input_state;
 static char input_format_workspace[1024];
 static int input_mode;
+static cui_edit *gallery_input_model(void) {
+    return input_mode >= 4 && input_mode <= 6 ? password_edit : edit;
+}
 #ifdef CUI_GALLERY_REGEX
 static cui_regex input_regex;
 static cui_regex_session input_regex_session;
@@ -4559,12 +4564,18 @@ int gallery_init(void) {
                                  .measure = measure,
                                  .measure_styled = measure_styled,
                                  .font_metrics = measure_font_metrics});
-    if (ui)
+    if (ui) {
         cui_set_text_line_baseline_provider(ui, measure_line_baseline);
+        (void)cui_set_text_input_value_capacity_v1(ui, 4096);
+    }
     edit = cui_edit_create((cui_edit_config){.buffer = input_buffer,
                                              .capacity = sizeof(input_buffer),
                                              .history_bytes = 8192,
                                              .max_history_steps = 64});
+    password_edit = cui_edit_create((cui_edit_config){.buffer = password_buffer,
+                                                      .capacity = sizeof(password_buffer),
+                                                      .history_bytes = 8192,
+                                                      .max_history_steps = 64});
     form_name_edit = cui_edit_create((cui_edit_config){.buffer = form_name_buffer,
                                                        .capacity = sizeof(form_name_buffer),
                                                        .history_bytes = 2048,
@@ -4764,8 +4775,9 @@ int gallery_init(void) {
         return 0;
     if (!gallery_text_view_load())
         return 0;
-    bool initialized = ui && edit && group_edit && form_name_edit && form_email_edit && dock &&
-                       dock_view && query && number_state.edit && rebuilt == CUI_VIRTUAL_OK;
+    bool initialized = ui && edit && password_edit && group_edit && form_name_edit &&
+                       form_email_edit && dock && dock_view && query && number_state.edit &&
+                       rebuilt == CUI_VIRTUAL_OK;
     if (initialized)
         gallery_input_regex_init();
     return initialized;
@@ -4953,6 +4965,18 @@ unsigned gallery_text_config(unsigned field) {
     default:
         return 0;
     }
+}
+uintptr_t gallery_text_value(void) {
+    cui_text_input_value_v1 value;
+    if (!cui_get_text_input_value_v1(ui, &value))
+        return 0;
+    /* A single host call retrieves the wasm32 pointer, length and selection. */
+    static uint32_t fields[4];
+    fields[0] = (uint32_t)(uintptr_t)value.value.data;
+    fields[1] = (uint32_t)value.value.length;
+    fields[2] = (uint32_t)value.anchor;
+    fields[3] = (uint32_t)value.cursor;
+    return (uintptr_t)fields;
 }
 void gallery_composition_bytes(int phase, const char *text, size_t length, unsigned anchor,
                                unsigned cursor, unsigned owner_low, unsigned owner_high) {
@@ -6902,7 +6926,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                        : input_mode == 9 ? "Unicode name"
                        : input_mode >= 4 ? "Password"
                                          : "Display name"),
-            edit, &input_state,
+            gallery_input_model(), &input_state,
             (cui_input_options){
                 .disabled = disabled,
                 .masked = input_mode == 4 || input_mode == 6,
@@ -10960,7 +10984,7 @@ void gallery_input_mode(int mode) {
     input_mode = mode;
 }
 unsigned gallery_input_selection(unsigned field) {
-    cui_edit_state state = cui_edit_get_state(edit);
+    cui_edit_state state = cui_edit_get_state(gallery_input_model());
     return (unsigned)(field == 0 ? state.anchor : field == 2 ? state.length : state.cursor);
 }
 unsigned gallery_combobox_query_selection(unsigned endpoint) {

@@ -33,6 +33,31 @@ static cui_input_result base_frame(cui_context *ui, cui_edit *edit, cui_input_be
     assert(cui_last_error(ui) == CUI_OK);
     return result;
 }
+static void publish_public_value(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    char buffer[32] = "un café";
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    cui_input_behavior_state state = {0};
+    assert(ui && edit && cui_set_text_input_value_capacity_v1(ui, sizeof buffer));
+    base_frame(ui, edit, &state, (cui_base_input_options){0});
+    cui_focus(ui, 1);
+    assert(cui_edit_select(edit, 8, 3) == CUI_EDIT_OK);
+    base_frame(ui, edit, &state, (cui_base_input_options){0});
+    cui_text_input_value_v1 value;
+    assert(cui_get_text_input_value_v1(ui, &value));
+    assert(value.value.length == 8 && !memcmp(value.value.data, buffer, 8));
+    assert(value.anchor == 8 && value.cursor == 3);
+    base_frame(ui, edit, &state, (cui_base_input_options){.masked = true});
+    assert(!cui_get_text_input_value_v1(ui, &value));
+    base_frame(ui, edit, &state,
+               (cui_base_input_options){.content_type = CUI_TEXT_INPUT_PURPOSE_PASSWORD});
+    assert(!cui_get_text_input_value_v1(ui, &value));
+    base_frame(ui, edit, &state, (cui_base_input_options){.readonly = true});
+    assert(!cui_get_text_input_value_v1(ui, &value));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void override_keyboard_shortcut(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     char buffer[128] = "one two";
@@ -1054,6 +1079,7 @@ static void scoped_masked_input_typography(void) {
 }
 #endif
 int main(void) {
+    publish_public_value();
     override_keyboard_shortcut();
     single_event_reduction();
     token_pointer_selection();

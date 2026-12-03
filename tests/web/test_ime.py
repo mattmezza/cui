@@ -477,6 +477,42 @@ def check_textarea_details_scrollbar(page, no_wrap=False):
     assert wide[0:4] == wide_again[0:4] and wide[5] == wide_again[5], samples
 
 
+def check_public_value_selection(page, session, multiline):
+    proxy = page.locator('#cui-ime-input')
+    before = proxy.input_value()
+    page.keyboard.press('Control+a')
+    page.wait_for_function('''() => {
+        const field = document.activeElement;
+        return field.selectionStart === 0 && field.selectionEnd === field.value.length;
+    }''')
+    # Seed CRLF through CUI so the multiline DOM projection must normalize it.
+    value = 'A\r\n😀B' if multiline else '\ufeffA😀B'
+    page.evaluate('''text => {
+        const e = cuiGallery.exports, bytes = new TextEncoder().encode(text);
+        const start = e.malloc(bytes.length);
+        new Uint8Array(e.memory.buffer, start, bytes.length).set(bytes);
+        e.gallery_text(start, bytes.length);
+        e.free(start);
+        cuiGallery.render();
+    }''', value)
+    prefix = 'A\n' if multiline else '\ufeffA'
+    assert proxy.input_value() == prefix + '😀B'
+    page.keyboard.press('ArrowLeft')
+    page.keyboard.press('Shift+ArrowLeft')
+    page.wait_for_function('''start => {
+        const field = document.activeElement;
+        return field.selectionStart === start && field.selectionEnd === start + 2
+            && field.selectionDirection === 'backward';
+    }''', arg=len(prefix))
+    session.send('Input.imeSetComposition', {'text': 'é', 'selectionStart': 1, 'selectionEnd': 1})
+    session.send('Input.insertText', {'text': 'é'})
+    page.wait_for_function('value => document.activeElement.value === value', arg=prefix + 'éB')
+    page.keyboard.press('Control+z')
+    page.wait_for_function('value => document.activeElement.value === value', arg=prefix + '😀B')
+    page.keyboard.press('Control+z')
+    page.wait_for_function('value => document.activeElement.value === value', arg=before)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -550,6 +586,16 @@ def main():
                 session.send('Input.insertText',{'text':'😀é'})
                 page.wait_for_timeout(80)
                 assert length()==6,(story,'commit duplicated',length())
+                if story in ('Input', 'Textarea'):
+                    active = page.locator('#cui-ime-input')
+                    assert active.input_value() == '😀é', (story, active.input_value())
+                    assert active.evaluate('(node) => [node.selectionStart, node.selectionEnd]') == [3, 3]
+                    ax_value = next(node.get('value', {}).get('value')
+                                    for node in session.send('Accessibility.getFullAXTree')['nodes']
+                                    if node.get('role', {}).get('value') == 'textbox'
+                                    and any(p['name'] == 'focused' and p['value']['value']
+                                            for p in node.get('properties', [])))
+                    assert ax_value == '😀é', (story, ax_value)
                 page.keyboard.press('Control+z')
                 page.wait_for_timeout(80)
                 assert length()==before,(story,'undo did not restore',length(),before)
@@ -558,6 +604,8 @@ def main():
                 session.send('Input.imeSetComposition',{'text':'','selectionStart':0,'selectionEnd':0})
                 page.wait_for_timeout(50)
                 assert length()==before,(story,'cancel mutated document')
+                if story in ('Input', 'Textarea'):
+                    check_public_value_selection(page, session, multiline=story == 'Textarea')
                 if story == 'Input':
                     check_input_resize(page, session)
                 elif story == 'Textarea':

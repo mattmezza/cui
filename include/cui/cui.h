@@ -1331,6 +1331,22 @@ double cui_frame_time(cui_context *);
  * context recreation. No strings/model/platform pointers are retained. */
 bool cui_set_text_input_config(cui_context *, cui_id owner, cui_text_input_config);
 bool cui_get_text_input_config(const cui_context *, cui_text_input_state *);
+/* Full committed value and single selection of a focused public editor.
+ * Anchor and cursor are UTF-8 byte offsets. Empty values can be available. */
+typedef struct {
+    cui_str value;
+    size_t anchor, cursor;
+} cui_text_input_value_v1;
+/* Opt in between frames. Capacity is charged to resource_bytes. Zero releases
+ * storage. Failure leaves the previous reservation and frame error unchanged. */
+bool cui_set_text_input_value_capacity_v1(cui_context *, size_t bytes);
+/* Publish after submitting a focused, editable textbox. Copies the complete
+ * NUL-free UTF-8 value. Capacity or invalid data withdraws that owner's value
+ * without failing the frame. Secret and password owners are ineligible. */
+bool cui_publish_text_input_value_v1(cui_context *, cui_id owner, cui_text_input_value_v1);
+/* Returns the finalized public value. Borrow until the next frame, capacity
+ * change or context destruction. Failure leaves out unchanged. */
+bool cui_get_text_input_value_v1(const cui_context *, cui_text_input_value_v1 *out);
 /* Offer TEXT or a COMPOSITION event for the finalized text owner. Set
  * event.composition_target and pass that owner's generation. Returns false
  * for a stale or unavailable owner without queuing input. During dispatch,

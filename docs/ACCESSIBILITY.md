@@ -18,13 +18,48 @@ before taking down the dialog and returns keyboard focus to the canvas when
 CUI has a focused owner there.
 
 Direct text and composition events carry the finalized CUI input owner and
-generation. Ordinary textbox proxies still hold transient input only. The
-editable Combobox described below also presents its public committed query.
-Password proxies remain transient in hidden and revealed modes. Read-only
-fields keep their semantic mirror and have no editable proxy.
+generation. Focused plain Input and Textarea fields also present the committed
+value and single selection, including in composed forms. The editable Combobox
+described below presents its public committed query. Password proxies remain
+transient in hidden and revealed modes. Read-only fields keep their semantic
+mirror. The Input demo retains separate plain and password editing models
+when switching modes.
 Chromium tests exercise Input, Textarea, Editor, Questionnaire, Form field
-handoff, Password and the modal ColorPicker hex field. Native accessibility editing, full
-browser surrounding text and physical screen-reader checks remain open.
+handoff, Password and the modal ColorPicker hex field. Native accessibility
+editing, platform-driven selection changes and physical screen-reader checks
+remain open.
+
+### Read the focused public text value in a C host
+
+Reserve capacity once after creating the context and read the snapshot after
+each successful frame. The reservation is optional and uses the context's
+`resource_bytes`. The WASM gallery reserves 4096 bytes.
+
+```c
+/* During host setup. */
+bool text_value_enabled = cui_set_text_input_value_capacity_v1(ui, 4096);
+
+/* After cui_end_frame. */
+cui_text_input_value_v1 text;
+if (text_value_enabled && cui_get_text_input_value_v1(ui, &text)) {
+    /* Copy text.value for any longer-lived consumer. Its length, anchor
+       and cursor are UTF-8 byte counts. A backward selection has anchor > cursor. */
+}
+```
+
+Input and Textarea publish committed text and selection. A custom C textbox
+can call `cui_publish_text_input_value_v1` after submitting its focused
+editable field and processing edits. The snapshot follows the finalized
+focus, is owned by CUI and expires at the next frame, capacity change or
+context destruction. It excludes password types, protected fields and IME
+preedit. If the value is too large, the getter reports it as unavailable
+and the frame still renders. Formatted values, inline tokens, multiple
+selections and Editor use their existing semantic paths. No language-builder
+wrappers or AT-SPI text interfaces are added by this snapshot.
+
+The browser maps byte endpoints to DOM UTF-16 offsets and projects Textarea
+line endings as LF. CUI remains authoritative for edits and selection.
+[HTML text-control selection](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#textFieldSelection)
 
 ## Menu and listbox triggers
 

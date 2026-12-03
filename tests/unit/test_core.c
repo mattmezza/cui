@@ -1918,6 +1918,67 @@ static void test_bounds_tracking(void) {
     cui_destroy(ui);
 }
 
+static void test_focused_text_value(void) {
+    cui_context *ui = cui_create((cui_config){.resource_bytes = 32});
+    assert(ui && cui_set_text_input_value_capacity_v1(ui, 8));
+    assert(!cui_set_text_input_value_capacity_v1(ui, 33));
+    assert(cui_last_error(ui) == CUI_OK);
+    char text[] = "aéz";
+    cui_text_input_value_v1 value = {{text, sizeof text - 1}, 3, 1}, actual = {0};
+    begin(ui);
+    (void)cui_interact(ui, 100, CUI_ROLE_TEXTBOX, cui_string("Editor"), false, false, 0);
+    cui_focus(ui, 100);
+    assert(cui_publish_text_input_value_v1(ui, 100, value));
+    text[0] = 'x';
+    assert(!cui_get_text_input_value_v1(ui, &actual));
+    cui_end_frame(ui);
+    assert(cui_get_text_input_value_v1(ui, &actual));
+    assert(actual.value.length == 4 && !memcmp(actual.value.data, "aéz", 4));
+    assert(actual.anchor == 3 && actual.cursor == 1);
+
+    begin(ui);
+    (void)cui_interact(ui, 100, CUI_ROLE_TEXTBOX, cui_string("Editor"), false, false, 0);
+    assert(cui_publish_text_input_value_v1(ui, 100, value));
+    assert(!cui_publish_text_input_value_v1(
+        ui, 100, (cui_text_input_value_v1){{text, 4}, 2, 1})); /* Mid-scalar offset. */
+    assert(!cui_publish_text_input_value_v1(
+        ui, 100, (cui_text_input_value_v1){cui_string("123456789"), 9, 9}));
+    assert(!cui_publish_text_input_value_v1(ui, 100, (cui_text_input_value_v1){{"\xff", 1}, 0, 0}));
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && !cui_get_text_input_value_v1(ui, &actual));
+    assert(actual.anchor == 3 && actual.cursor == 1);
+
+    begin(ui);
+    (void)cui_interact(ui, 100, CUI_ROLE_TEXTBOX, cui_string("Editor"), false, false, 0);
+    assert(cui_publish_text_input_value_v1(ui, 100, value));
+    assert(cui_set_text_input_config(
+        ui, 100,
+        (cui_text_input_config){CUI_TEXT_INPUT_PASSWORD_VISIBLE, CUI_TEXT_INPUT_PURPOSE_PASSWORD}));
+    cui_end_frame(ui);
+    assert(!cui_get_text_input_value_v1(ui, &actual));
+
+    begin(ui);
+    (void)cui_interact(ui, 100, CUI_ROLE_TEXTBOX, cui_string("Editor"), false, false, 0);
+    assert(cui_set_text_input_config(
+        ui, 100,
+        (cui_text_input_config){CUI_TEXT_INPUT_PASSWORD_HIDDEN, CUI_TEXT_INPUT_PURPOSE_PASSWORD}));
+    assert(!cui_publish_text_input_value_v1(ui, 100, value));
+    cui_end_frame(ui);
+    assert(!cui_get_text_input_value_v1(ui, &actual));
+
+    begin(ui);
+    (void)cui_interact(ui, 100, CUI_ROLE_TEXTBOX, cui_string("Editor"), false, false, 0);
+    assert(cui_publish_text_input_value_v1(ui, 100, (cui_text_input_value_v1){0}));
+    cui_end_frame(ui);
+    assert(cui_get_text_input_value_v1(ui, &actual) && !actual.value.length);
+    begin(ui);
+    cui_end_frame(ui);
+    assert(!cui_get_text_input_value_v1(ui, &actual));
+    assert(cui_set_text_input_value_capacity_v1(ui, 0));
+    assert(cui_set_text_input_value_capacity_v1(ui, 32));
+    cui_destroy(ui);
+}
+
 static void test_ime_geometry_owner_transfer(void) {
     cui_context *ui = make();
     cui_rect retained = {0}, actual;
@@ -3908,6 +3969,7 @@ int main(void) {
     test_transient_clip_lifecycle();
     test_many_simultaneous_clips();
     test_bounds_tracking();
+    test_focused_text_value();
     test_ime_geometry_owner_transfer();
     test_menu_check_radio_roles();
     test_secondary_pointer();

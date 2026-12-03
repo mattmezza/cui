@@ -789,6 +789,7 @@ function typographyUsage(){
 }
 
 const decoder = new TextDecoder(), encoder = new TextEncoder();
+const publicTextDecoder = new TextDecoder('utf-8',{ignoreBOM:true});
 const textBaselineOffsets=new Map();
 function canvasFont(size,weight=0,italic=false,monospace=false,familyId=0){
  const family=canvasFamilies[familyId]||(monospace?monoFallback:'system-ui');
@@ -2897,7 +2898,18 @@ function orderedImeSemantics(segment){
   element.setAttribute('aria-invalid',String(Boolean(wasm.gallery_semantic(field,28))));
  };
 }
-function textboxImeSemantics(input,anchor){
+function publicImeText(pointer,length,anchor,cursor,multiline){
+ if(!pointer&&length)return;
+ const decode=bytes=>publicTextDecoder.decode(new Uint8Array(wasm.memory.buffer,pointer,bytes));
+ const text=decode(length);
+ if(!multiline&&/[\r\n]/.test(text))return;
+ const normalize=value=>multiline?value.replace(/\r\n?/g,'\n'):value;
+ const from=normalize(decode(Math.min(length,anchor))).length;
+ const to=normalize(decode(Math.min(length,cursor))).length;
+ return {value:normalize(text),start:Math.min(from,to),end:Math.max(from,to),
+  direction:from>to?'backward':'forward'};
+}
+function textboxImeSemantics(input,anchor,config){
  const combo=anchor.getAttribute('role')==='combobox';
  const decorate=element=>{
   element.dataset.cuiSemanticId=anchor.id;
@@ -2906,12 +2918,20 @@ function textboxImeSemantics(input,anchor){
    'aria-invalid','aria-controls','aria-activedescendant','aria-autocomplete','aria-haspopup','aria-expanded'])
    setSemanticIdRef(element,attribute,anchor.getAttribute(attribute));
  };
- if(!combo||selected.name!=='Combobox')return {anchor,decorate};
- const pointer=wasm.gallery_semantic_text_value(input), length=wasm.gallery_semantic_text_value_length(input);
- const selection=endpoint=>stringAt(pointer,Math.min(length,wasm.gallery_combobox_query_selection(endpoint))).length;
- const from=selection(0), to=selection(1);
- return {anchor,decorate,publicText:{value:stringAt(pointer,length),start:Math.min(from,to),
-   end:Math.max(from,to),direction:from>to?'backward':'forward'}};
+ let publicText;
+ if(config.type===0&&config.purpose===0){
+  if(combo&&selected.name==='Combobox'){
+   publicText=publicImeText(wasm.gallery_semantic_text_value(input),wasm.gallery_semantic_text_value_length(input),
+    wasm.gallery_combobox_query_selection(0),wasm.gallery_combobox_query_selection(1),false);
+  }else{
+   const snapshot=wasm.gallery_text_value();
+   if(snapshot){
+    const [pointer,length,selectionAnchor,selectionCursor]=new Uint32Array(wasm.memory.buffer,snapshot,4);
+    publicText=publicImeText(pointer,length,selectionAnchor,selectionCursor,config.multiline);
+   }
+  }
+ }
+ return {anchor,decorate,publicText};
 }
 function galleryImeConfig(){
  if(!wasm?.gallery_text_config(0))return null;
@@ -2941,7 +2961,7 @@ function syncImeTarget(config=galleryImeConfig()){
  const index=semanticIndex(config.id),mirror=semanticNodes.get(`cui-semantic-${config.id}`);
  const role=mirror?.getAttribute('role');
  const presentation=orderedTimeField()&&index>=0?{anchor:canvas,decorate:orderedImeSemantics(index)}:
-  role==='textbox'||role==='combobox'?textboxImeSemantics(index,mirror):{};
+  role==='textbox'||role==='combobox'?textboxImeSemantics(index,mirror,config):{};
  const rect=canvas.getBoundingClientRect();
  secureInput.sync({...config,label:'Canvas text input',...presentation},
   {x:rect.left+Math.max(0,wasm.gallery_ime_rect(0)),y:rect.top+Math.max(0,wasm.gallery_ime_rect(1)),h:wasm.gallery_ime_rect(3)});

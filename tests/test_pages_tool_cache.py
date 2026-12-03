@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline Pages cache contracts; no tools installed and no browsers launched."""
+import ast
 from pathlib import Path
 import re
 import subprocess
@@ -21,6 +22,22 @@ def steps(section):
 
 def named(section, name):
     return next(step for step in steps(section) if step.startswith('name: '+name+'\n'))
+
+
+def overrides_managed_chromium(source):
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr != 'add_argument' or not any(
+            isinstance(arg, ast.Constant) and arg.value == '--chromium' for arg in node.args
+        ):
+            continue
+        for option in node.keywords:
+            if option.arg == 'default' and (
+                not isinstance(option.value, ast.Constant) or option.value.value is not None
+            ):
+                return True
+    return False
 
 
 def validate(text):
@@ -95,6 +112,17 @@ def validate(text):
 class CacheTests(unittest.TestCase):
     def test_actual_workflow(self):
         self.assertEqual(validate(WORKFLOW.read_text()), [])
+
+    def test_browser_probes_use_the_managed_headless_shell(self):
+        probes = (ROOT / 'tests' / 'web').glob('test_*.py')
+        overrides = sorted(path.name for path in probes
+                           if overrides_managed_chromium(path.read_text(encoding='utf-8')))
+        self.assertEqual(overrides, [])
+
+    def test_rejects_host_specific_browser_defaults(self):
+        self.assertTrue(overrides_managed_chromium(
+            "parser.add_argument('--chromium', default=Path.home() / 'chromium')"))
+        self.assertFalse(overrides_managed_chromium("parser.add_argument('--chromium')"))
 
     def test_rejects_broad_or_unpinned_caches(self):
         source = WORKFLOW.read_text()

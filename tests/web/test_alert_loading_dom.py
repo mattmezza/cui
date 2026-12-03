@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--example', type=Path, required=True)
-    parser.add_argument('--chromium', type=Path, default=Path.home() / '.cache/ms-playwright/chromium-1208/chrome-linux64/chrome')
+    parser.add_argument('--chromium')
     args = parser.parse_args()
     frames = json.loads(subprocess.check_output([str(args.example.resolve())], text=True))
     source = (Path(__file__).resolve().parents[2] / 'web/gallery.js').read_text()
@@ -22,7 +22,7 @@ def main():
     # duplicating their implementation in a test-only DOM renderer.
     translator = source[source.index('const roles='):source.index('function fuzzyScore(')]
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, executable_path=str(args.chromium))
+        browser = p.chromium.launch(headless=True, executable_path=args.chromium)
         page = browser.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))

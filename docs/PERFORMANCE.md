@@ -296,6 +296,8 @@ Hosted shard timings still need measurement.
 
 Pages uses Playwright's pinned Chromium headless shell and bundled FFmpeg.
 The browser cache key includes the installation mode and Playwright version.
+Browser probes let Playwright select its installed executable. The optional
+`--chromium` argument lets developers test a different local binary.
 Each shard still installs the OS dependencies and runs against the same built
 gallery artifact. Deployment waits for every shard.
 

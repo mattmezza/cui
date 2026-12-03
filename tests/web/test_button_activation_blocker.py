@@ -45,7 +45,7 @@ def main():
     parser.add_argument('--zig', default='zig')
     parser.add_argument('--case', choices=['all', 'mouse', 'touch'], default='all')
     parser.add_argument('--source-root', type=Path, default=ROOT)
-    parser.add_argument('--chromium', default=str(Path.home()/'.cache/ms-playwright/chromium-1208/chrome-linux64/chrome'))
+    parser.add_argument('--chromium')
     args = parser.parse_args(); out = args.output.resolve(); out.mkdir(parents=True, exist_ok=True)
     assert subprocess.check_output([args.zig, 'version'], text=True).strip() == '0.16.0'
     source_root=args.source_root.resolve()

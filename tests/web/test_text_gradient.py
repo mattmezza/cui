@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--chromium',default=str(Path.home()/'.cache/ms-playwright/chromium-1208/chrome-linux64/chrome'))
+    parser.add_argument('--chromium')
     args=parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self,*_args):pass

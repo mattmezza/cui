@@ -20,7 +20,7 @@ HTML = HTML.replace("probe.frames++;", "canvas.style.cursor=e.group_stat(8,0)===
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, default=ROOT/'build/button-group-probe')
-    parser.add_argument('--chromium', default=str(Path.home()/'.cache/ms-playwright/chromium-1208/chrome-linux64/chrome'))
+    parser.add_argument('--chromium')
     args = parser.parse_args(); out = args.output.resolve(); out.mkdir(parents=True, exist_ok=True)
     assert subprocess.check_output(['zig', 'version'], text=True).strip() == '0.16.0'
     tree = ast.parse((ROOT/'scripts/build_web.py').read_text())

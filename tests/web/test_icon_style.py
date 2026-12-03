@@ -22,7 +22,7 @@ window.probe={e,draw(mode){if(!e.icon_style_frame(mode))throw Error('frame');
 probe.draw(0);
 </script>'''
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=ROOT/'build/icon-style-probe');p.add_argument('--chromium',default=str(Path.home()/'.cache/ms-playwright/chromium-1208/chrome-linux64/chrome'));a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=ROOT/'build/icon-style-probe');p.add_argument('--chromium');a=p.parse_args()
  out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
  assert subprocess.check_output(['zig','version'],text=True).strip()=='0.16.0'
  tree=ast.parse((ROOT/'scripts/build_web.py').read_text());sources=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='SOURCES' for t in n.targets))

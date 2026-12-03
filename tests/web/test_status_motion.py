@@ -221,7 +221,7 @@ def shimmer_first_frame(page):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory',type=Path,default=Path('build/web'))
-    parser.add_argument('--chromium',default=str(Path.home()/'.cache/ms-playwright/chromium-1208/chrome-linux64/chrome'))
+    parser.add_argument('--chromium')
     args=parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self,*args): pass

@@ -69,7 +69,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/unicode-wrap-core-probe')
     parser.add_argument('--core-root', type=Path, default=ROOT, help='Optional older Core/Clay tree for regression proof')
-    parser.add_argument('--chromium', default=str(Path.home() / '.cache/ms-playwright/chromium-1208/chrome-linux64/chrome'))
+    parser.add_argument('--chromium')
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)

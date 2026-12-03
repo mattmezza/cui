@@ -23197,8 +23197,8 @@ static bool bridge_date_picker_layout(cui_bridge_app *app, const cui_bridge_node
         parent->responsive_panes)
         return false;
     float clear_width;
-    if (!cui_button_preferred_width(app->ui, &app->theme, clear, (cui_design_size)node->size, type,
-                                    &clear_width))
+    if (!cui_button_preferred_width(app->ui, &app->theme, clear, (cui_design_size)node->size, false,
+                                    type, &clear_width))
         return false;
     box->fixed_width = true;
     box->row = parent->kind == CUI_BRIDGE_ROW;
@@ -24235,12 +24235,44 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     }
 }
 
+static bool bridge_measure_button_group_width(cui_bridge_app *app,
+                                              const cui_bridge_node_record *group,
+                                              cui_text_defaults_v2 type, float *width) {
+    const cui_bridge_button_group_shell_v1 *shell = group->button_group_shell;
+    if (shell && shell->segment_width > 0)
+        return false; /* The number of segments in each row depends on its allocation. */
+    const bool compact =
+        (group->button_group_style_flags & CUI_BRIDGE_BUTTON_GROUP_COMPACT_V1) != 0;
+    const cui_design_size group_size = (cui_design_size)group->size;
+    float extent = 0;
+    for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *segment = &app->nodes[slot];
+        const cui_design_size size =
+            group_size != CUI_DESIGN_INHERIT ? group_size : (cui_design_size)segment->size;
+        float segment_width;
+        if (!cui_button_preferred_width(app->ui, &app->theme, cui_string(segment->text), size,
+                                        compact, type, &segment_width))
+            return false;
+        extent =
+            group->button_group_vertical ? fmaxf(extent, segment_width) : extent + segment_width;
+    }
+    if (shell) {
+        extent += 2 * truncf(shell->padding);
+        if (shell->max_width > 0)
+            extent = fminf(extent, shell->max_width);
+    }
+    *width = extent;
+    return isfinite(extent);
+}
+
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
     const cui_design_size size = (cui_design_size)node->size;
     if (node->kind == CUI_BRIDGE_BUTTON)
-        return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text), size, type,
-                                          width);
+        return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text), size, false,
+                                          type, width);
+    if (node->kind == CUI_BRIDGE_BUTTON_GROUP)
+        return bridge_measure_button_group_width(app, node, type, width);
     if (node->kind == CUI_BRIDGE_RADIO && node->radio_paints) {
         const cui_radio_styles styles = {.instance = bridge_radio_option_paint,
                                          .user = (void *)node};

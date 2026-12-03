@@ -371,6 +371,11 @@ Styled Buttons, ButtonGroup segments and dialog actions use the enclosing
 font family, weight, tracking and line height to measure and center their
 labels. Explicit Button sizes keep precedence. Text changes preserve the
 existing Click and Change sequence. [Button guide](docs/BUTTON.md#share-typography-with-the-surrounding-ui)
+Ordinary retained ButtonGroups reserve their current caption widths and
+shell padding beside a growing pane. Headless C covers direct placement, a
+fitting tools Column, compact sizing under a scoped line height, and a
+single Click while the group switches to a vertical stack.
+[Joined actions beside a document](docs/BUTTON_GROUP.md#fit-joined-actions-beside-a-document)
 
 Styled List, Select, Combobox and flat Menu use scoped typography for built-in
 rows. The viewport and row height determine the popup row budget each frame.

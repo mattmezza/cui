@@ -312,6 +312,10 @@ paragraph or gradient, this is the width of its widest hard line before
 automatic wrapping. This also applies to letter spacing on a provider that
 supports it. A standard retained Button contributes the current label width
 and its horizontal padding. A named Button size controls those metrics.
+A nonwrapping ButtonGroup contributes the widths of its joined segments and
+its shell. Vertical groups use the widest segment. Compact groups include
+the minimum width set by each segment's current height.
+[Joined action example](BUTTON_GROUP.md#fit-joined-actions-beside-a-document)
 Standalone Badge and Tag labels also contribute their current text and insets.
 Use them beside a growing document to keep the resize and text wrapping in
 the same frame, even when a status label changes.

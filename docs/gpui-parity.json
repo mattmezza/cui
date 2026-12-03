@@ -1180,7 +1180,7 @@
           "scope": "Standalone Buttons, joined segments and Dialog actions use box typography. Headless C checks alignment, ellipsis and unchanged activation. Canvas checks dialog action face and alignment through resize. Full scoped typography is authored in C."
         },
         {
-          "name": "same-frame layout beside a fitted retained Button",
+          "name": "same-frame layout beside a fitted retained Button or ButtonGroup",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_responsive_panes.c",
@@ -1188,7 +1188,7 @@
             "bindings/bridge/examples/responsive_workspace.c",
             "docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane"
           ],
-          "scope": "A definite retained Row measures a standard Button's current label and horizontal padding, including inside a fitting padded Column. A growing TextView reflows at the remaining width and keeps selection and focus. Activation still emits one Click. Retained Dialog Footers reserve width for standalone Buttons beside wrapped ButtonGroups."
+          "scope": "A definite retained Row measures a standard Button's current label and horizontal padding, including inside a fitting padded Column. A growing TextView reflows at the remaining width and keeps selection and focus. Activation still emits one Click. Horizontal and vertical nonwrapping ButtonGroups contribute their current segments and shell, including compact groups with a scoped line height. Headless C checks a single queued Click while the group changes orientation. Retained Dialog Footers reserve width for standalone Buttons beside wrapped ButtonGroups."
         },
         {
           "name": "pointer press/release/capture",

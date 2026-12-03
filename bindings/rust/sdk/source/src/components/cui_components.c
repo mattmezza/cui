@@ -610,20 +610,38 @@ cui_button_resolve_label_metrics(cui_context *ui, const cui_theme *t, cui_button
     return (cui_button_label_metrics){type, padding, density};
 }
 
+static float cui_button_control_height(cui_button_options o, cui_design_metrics design,
+                                       float density) {
+    if (o.design_size != CUI_DESIGN_INHERIT)
+        return design.control_height;
+    return (o.size == CUI_CONTROL_XSMALL ? 20 : o.size == CUI_CONTROL_SMALL ? 24 : 32) * density;
+}
+
 bool cui_button_preferred_width(cui_context *ui, const cui_theme *t, cui_str label,
-                                cui_design_size size, cui_text_defaults_v2 defaults, float *width) {
+                                cui_design_size size, bool compact, cui_text_defaults_v2 defaults,
+                                float *width) {
     cui_design_metrics design;
     if (!ui || !t || !width || !cui_components_design(t, size, &design))
         return false;
-    const cui_button_label_metrics metrics = cui_button_resolve_label_metrics(
-        ui, t, (cui_button_options){.size = CUI_CONTROL_MEDIUM, .design_size = size}, design,
-        defaults);
+    const cui_button_options options = {
+        .size = CUI_CONTROL_MEDIUM, .design_size = size, .compact = compact};
+    const cui_button_label_metrics metrics =
+        cui_button_resolve_label_metrics(ui, t, options, design, defaults);
     const cui_control_label_type type = metrics.type;
-    float label_width;
-    if (!cui_core_preferred_wrapped_text_width(ui, label, type.size, type.line_height, type.style,
-                                               &label_width))
-        return false;
-    *width = label_width + 2 * metrics.padding;
+    if (compact) {
+        const cui_size natural =
+            label.length ? cui_measure_text_ex(ui, label, type.size, type.style) : (cui_size){0};
+        float height = cui_button_control_height(options, design, metrics.density);
+        if (label.length && (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+            height = fmaxf(height, fmaxf(natural.height, type.line_height));
+        *width = fmaxf(height, natural.width + 2 * metrics.padding);
+    } else {
+        float label_width;
+        if (!cui_core_preferred_wrapped_text_width(ui, label, type.size, type.line_height,
+                                                   type.style, &label_width))
+            return false;
+        *width = label_width + 2 * metrics.padding;
+    }
     return isfinite(*width);
 }
 
@@ -651,12 +669,8 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
                   : o.size == CUI_CONTROL_LARGE ? 24
                                                 : 16) *
                  density;
-    b.height = (o.size == CUI_CONTROL_XSMALL  ? 20
-                : o.size == CUI_CONTROL_SMALL ? 24
-                                              : 32) *
-               density;
+    b.height = cui_button_control_height(o, design, density);
     if (o.design_size != CUI_DESIGN_INHERIT) {
-        b.height = design.control_height;
         gap = design.gap;
         icon = design.indicator_size;
     }

@@ -849,6 +849,109 @@ static void reading_reflows_beside_button(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_button_group(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 400};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Reader");
+    const cui_bridge_node document = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node tools = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Tools") : root;
+    const cui_bridge_node group = add(app, tools, CUI_BRIDGE_BUTTON_GROUP, "Review actions");
+    const cui_bridge_node amend = add(app, group, CUI_BRIDGE_BUTTON, "Amend");
+    const cui_bridge_node publish = add(app, group, CUI_BRIDGE_BUTTON, "Publish");
+    const cui_bridge_node sibling = nested ? tools : group;
+    if (nested) {
+        const cui_bridge_container_layout_v1 insets = {
+            .struct_size = sizeof insets,
+            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+            .padding_left = 7,
+            .padding_right = 13,
+        };
+        assert(cui_bridge_set_container_layout_v1(app, tools, &insets) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_button_group_shell_v1 shell = {
+        .struct_size = sizeof shell,
+        .schema_version = 1,
+        .padding = 7.5f,
+    };
+    assert(cui_bridge_button_group_set_shell_v1(app, group, &shell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 11) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 180) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Workspace** notes explain how to publish the revised guide. "
+                               "Confirm the export settings with the team and record the release "
+                               "number in the project notes. Review the preview and attach a short "
+                               "summary for the reviewers.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, amend, "A") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, publish, "Publish") == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 scrollbar = {
+        .struct_size = sizeof scrollbar,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, document, &scrollbar) == CUI_BRIDGE_OK);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const float wide = options.width, narrow = 470;
+    step_width(app, wide);
+    const float initial_height = state->height;
+    const float initial_width = bounds(app, document).width;
+    assert(fabsf(state->width - initial_width) < .02f);
+    assert(fabsf(initial_width + bounds(app, sibling).width - (wide - 32 - 11)) < .02f);
+    assert(fabsf(bounds(app, group).width -
+                 (bounds(app, amend).width + bounds(app, publish).width + 14)) < .02f);
+    empty(app);
+
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 21.5f,
+        .line_height = 38,
+    };
+    const cui_bridge_button_group_style_v1 compact = {
+        .struct_size = sizeof compact,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_BUTTON_GROUP_COMPACT_V1,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, tools, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, publish, "Publish draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_style_v1(app, group, &compact) == CUI_BRIDGE_OK);
+    step_width(app, narrow);
+    const cui_bridge_rect draft = bounds(app, document), aside = bounds(app, sibling);
+    const cui_bridge_rect a = bounds(app, amend), p = bounds(app, publish);
+    assert(a.width == 38 && a.height == 38 && p.y == a.y);
+    assert(fabsf(draft.width + aside.width - (narrow - 32 - 11)) < .02f);
+    assert(fabsf(aside.x - (draft.x + draft.width + 11)) < .02f);
+    assert(fabsf(state->width - draft.width) < .02f);
+    assert(draft.width < initial_width && state->height > initial_height);
+    empty(app);
+
+    /* Activate using the previously presented bounds while the group changes
+     * from a horizontal row to a vertical stack. */
+    const float x = p.x + p.width / 2, y = p.y + p.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_configure_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1,
+                                                CUI_BRIDGE_BUTTON_FOCUS_LEGACY_V1) ==
+           CUI_BRIDGE_OK);
+    step_width(app, narrow);
+    assert(bounds(app, publish).y > bounds(app, amend).y);
+    const float reopened_width = bounds(app, document).width;
+    assert(reopened_width > draft.width);
+    assert(fabsf(reopened_width + bounds(app, sibling).width - (narrow - 32 - 11)) < .02f);
+    assert(fabsf(state->width - reopened_width) < .02f);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == publish.slot);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_status_labels(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3519,6 +3622,8 @@ int main(void) {
     reading_reflows_beside_intrinsic_labels(true, GRADIENT_LABEL);
     reading_reflows_beside_button(false);
     reading_reflows_beside_button(true);
+    reading_reflows_beside_button_group(false);
+    reading_reflows_beside_button_group(true);
     reading_reflows_beside_status_labels(false);
     reading_reflows_beside_status_labels(true);
     reading_reflows_beside_form_controls(false);

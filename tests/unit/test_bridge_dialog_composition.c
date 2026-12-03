@@ -1299,6 +1299,19 @@ static void test_wrapped_footer_actions(void) {
            bounds(app, more).y >= stacked_group.y + stacked_group.height + 9);
     assert(cui_focused(app->ui) == save_id);
     expect_empty(app);
+
+    /* The wrapping group can stay inline beside another, fitted group. */
+    const cui_bridge_node logs = make_node(app, footer, CUI_BRIDGE_BUTTON_GROUP, "Tools");
+    (void)make_node(app, logs, CUI_BRIDGE_BUTTON, "Log");
+    app->width = wide;
+    step(app);
+    const cui_bridge_rect fitted = bounds(app, logs), help_button = bounds(app, more);
+    const cui_bridge_rect arranged = bounds(app, group), arranged_note = bounds(app, status);
+    assert(arranged.x >= arranged_note.x + arranged_note.width + 9);
+    assert(fitted.x >= help_button.x + help_button.width + 9);
+    assert(cui_focused(app->ui) == save_id);
+    expect_empty(app);
+
     click(app, save);
     action_notice(app, save, dialog, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1,
                   CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);

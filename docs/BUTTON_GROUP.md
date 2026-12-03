@@ -392,6 +392,38 @@ example uses a wrapped outlined selector and applies its existing typed
 selection notifications. Shell authoring is available in C.
 [Retained schedule](../bindings/bridge/examples/button_group_style.c)
 
+## Fit joined actions beside a document
+
+Put an ordinary ButtonGroup and a growing TextView in the same definite Row.
+The group contributes its current label widths, compact sizing if enabled,
+and shell padding before the document wraps. A vertical group contributes
+its widest segment. This also works when the group is inside a fitting
+tools Column. A group configured to wrap its segments follows its own
+[allocated-width rules](#style-the-retained-group-shell).
+
+For example, add a growing `document` and these controls to a
+`review_row` in the [retained C workspace](RESPONSIVE_LAYOUT.md#reflow-an-editing-row).
+Here `check` checks each bridge result, as in the runnable workspace.
+
+```c
+check(cui_bridge_set_visual_size(app, review_row, -1, 0));
+check(cui_bridge_set_gap(app, review_row, 12));
+check(cui_bridge_set_visual_size(app, document, -1, 160));
+
+cui_bridge_node actions, preview, publish;
+check(cui_bridge_node_create(app, review_row, CUI_BRIDGE_BUTTON_GROUP,
+                             "Review actions", &actions));
+check(cui_bridge_node_create(app, actions, CUI_BRIDGE_BUTTON, "preview", &preview));
+check(cui_bridge_set_text(app, preview, "Preview"));
+check(cui_bridge_node_create(app, actions, CUI_BRIDGE_BUTTON, "publish", &publish));
+check(cui_bridge_set_text(app, publish, "Publish"));
+```
+
+Both action handles still deliver their ordinary Click. Changing the Publish
+caption or the surrounding type updates the text wrapping on that step.
+Use a [responsive pane policy](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit)
+when the action group and document should stack at narrow widths.
+
 ## Retained single and multiple selection in C
 
 Use `cui_bridge_button_group_set_selection_v1` to set the mode and the initial

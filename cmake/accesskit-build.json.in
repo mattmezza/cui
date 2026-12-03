@@ -1,5 +1,5 @@
 {
  "commit": "@ACCESSKIT_COMMIT@",
  "library_sha256": "@ACCESSKIT_LIBRARY_SHA256@",
- "atspi_popup_patch_sha256": "@ACCESSKIT_ATSPI_POPUP_PATCH_SHA256@"
+ "atspi_state_patch_sha256": "@ACCESSKIT_ATSPI_STATE_PATCH_SHA256@"
 }

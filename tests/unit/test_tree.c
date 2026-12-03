@@ -454,10 +454,18 @@ static void filter_labels(void) {
     assert(cui_tree_set_filter(m, (cui_str){too_long, sizeof too_long}) == CUI_TREE_CAPACITY);
     assert(!scene(ui, &theme, m, &state, &selected, options).expansion_changed);
     assert(selected == 7 && !expanded[1]);
-    assert(tree_semantic(ui, docs)->details.expanded && !tree_semantic(ui, docs_toggle));
+    const cui_semantic *branch = tree_semantic(ui, docs);
+    assert(branch && branch->details.expanded && !tree_semantic(ui, docs_toggle));
     const cui_semantic *sem = tree_semantic(ui, drafts);
     assert(sem && sem->details.parent == docs && sem->details.pos_in_set == 1 &&
            sem->details.set_size == 1);
+    size_t semantic_count;
+    const cui_semantic *snapshot = cui_semantics(ui, &semantic_count);
+    const cui_semantic *leaf = tree_semantic(ui, draft);
+    assert(leaf);
+    assert(cui_semantic_expandable_v1(ui, (size_t)(branch - snapshot)));
+    assert(cui_semantic_expandable_v1(ui, (size_t)(sem - snapshot)));
+    assert(!cui_semantic_expandable_v1(ui, (size_t)(leaf - snapshot)));
     assert(!cui_accessibility_action_supported(ui, cui_tree_row_id(10, 7),
                                                CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_queue_accessibility_action(ui, docs, CUI_ACCESSIBILITY_FOCUS));

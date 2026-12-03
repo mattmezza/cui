@@ -86,8 +86,10 @@
           "name": "keyboard focus and disclosure semantics",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_disclosure.c"
-          ]
+            "tests/unit/test_disclosure.c",
+            "tests/web/test_browser.py"
+          ],
+          "scope": "Accordion triggers publish explicit expansion state. The gallery reads it in both states and routes accessibility activation through the ordinary disclosure path."
         },
         {
           "name": "measured reversible reveal and inert exit with reduced motion",
@@ -1852,8 +1854,10 @@
           "name": "semantic expanded relation",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_disclosure.c"
-          ]
+            "tests/unit/test_disclosure.c",
+            "tests/web/test_browser.py"
+          ],
+          "scope": "Collapsible triggers publish explicit expansion state and a controlled panel ID. The gallery verifies both states and targeted activation."
         },
         {
           "name": "measured reversible reveal and inert exit with reduced motion",
@@ -11419,8 +11423,10 @@
           "name": "keyboard activation, semantics and composed callbacks",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_sidebar.c"
-          ]
+            "tests/unit/test_sidebar.c",
+            "tests/integration/test_bridge_accessibility.c"
+          ],
+          "scope": "The retained Linux client distinguishes Sidebar branches from leaves and verifies that the branch row and caret report expansion after the caret is activated."
         },
         {
           "name": "pinned sections, scrollbar gutter and reveal on new body focus",
@@ -12510,7 +12516,7 @@
             "tests/integration/test_bridge_accessibility.c",
             "docs/TREE_EVENTS.md"
           ],
-          "scope": "Base and styled Tree reveal a focused published row without selecting. Exact activation invokes the row or expands the targeted branch. Chromium verifies the semantic mirror; X11 AT-SPI verifies the retained row Click and typed delivery. Physical screen readers and other native adapters remain open."
+          "scope": "Base and styled Tree reveal a focused published row without selecting. Exact activation invokes the row or expands the targeted branch. Chromium and private X11 AT-SPI verify branch expansion and leaf omission. The Linux fixture also verifies retained row Click and typed expansion delivery. Physical screen readers and other native adapters remain open."
         },
         {
           "name": "independent headless reducers and actual themed rendering",

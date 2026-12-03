@@ -2842,12 +2842,14 @@ static void test_semantic_parent_query(void) {
     cui_destroy(ui);
 }
 static void test_semantic_popup(void) {
-    cui_context *ui = make();
+    cui_context *ui = cui_create((cui_config){.max_elements = 16, .resource_bytes = 16});
+    assert(ui);
     for (unsigned frame = 0; frame < 3; ++frame) {
         begin(ui);
         cui_begin_box(ui, 90, (cui_box){.layout_only = true, .width = 10, .height = 10});
         cui_interact(ui, 90, CUI_ROLE_BUTTON, cui_string("Discard"), false, false, 0);
         assert(!cui_set_semantic_popup_v1(ui, 90, CUI_SEMANTIC_POPUP_LISTBOX));
+        assert(!cui_set_semantic_expandable_v1(ui, 90, true));
         cui_end_box(ui);
         cui_begin_box(ui, 100, (cui_box){.width = 80, .height = 24});
         cui_interact(ui, 100, CUI_ROLE_BUTTON, cui_string("Options"), false, false, 0);
@@ -2855,9 +2857,14 @@ static void test_semantic_popup(void) {
                                  (cui_semantic_details){.controls = frame == 2 ? 100 : 101});
         assert(!cui_set_semantic_popup_v1(ui, 100, (cui_semantic_popup)99));
         assert(!cui_set_semantic_popup_v1(ui, 101, CUI_SEMANTIC_POPUP_MENU));
+        assert(!cui_set_semantic_expandable_v1(ui, 101, true));
         if (frame != 1)
             assert(cui_set_semantic_popup_v1(ui, 100, CUI_SEMANTIC_POPUP_LISTBOX));
+        assert(cui_set_semantic_expandable_v1(ui, 100, true));
+        if (frame != 1)
+            assert(cui_set_semantic_expandable_v1(ui, 100, false));
         assert(cui_semantic_popup_v1(ui, 0) == CUI_SEMANTIC_POPUP_NONE);
+        assert(!cui_semantic_expandable_v1(ui, 0));
         cui_end_box(ui);
         cui_end_frame(ui);
         size_t count;
@@ -2866,6 +2873,8 @@ static void test_semantic_popup(void) {
         assert(cui_semantic_popup_v1(ui, 0) ==
                (frame == 0 ? CUI_SEMANTIC_POPUP_LISTBOX : CUI_SEMANTIC_POPUP_NONE));
         assert(cui_semantic_popup_v1(ui, 1) == CUI_SEMANTIC_POPUP_NONE);
+        assert(cui_semantic_expandable_v1(ui, 0) == (frame != 2));
+        assert(!cui_semantic_expandable_v1(ui, 1));
     }
     cui_destroy(ui);
 
@@ -2876,10 +2885,13 @@ static void test_semantic_popup(void) {
     cui_interact(ui, 100, CUI_ROLE_LINK, cui_string("Actions"), false, false, 0);
     cui_set_semantic_details(ui, 100, (cui_semantic_details){.controls = 101});
     assert(!cui_set_semantic_popup_v1(ui, 100, CUI_SEMANTIC_POPUP_MENU));
+    assert(!cui_set_semantic_expandable_v1(ui, 100, true));
     assert(cui_set_semantic_popup_v1(ui, 100, CUI_SEMANTIC_POPUP_NONE));
+    assert(cui_set_semantic_expandable_v1(ui, 100, false));
     cui_end_box(ui);
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK && cui_semantic_popup_v1(ui, 0) == CUI_SEMANTIC_POPUP_NONE);
+    assert(!cui_semantic_expandable_v1(ui, 0));
     cui_destroy(ui);
 }
 static void test_semantic_active_option(void) {

@@ -16,6 +16,7 @@
 static const char checkbox_label[] = "Retained sync checkbox";
 static const char volume_thumb_label[] = "Volume end";
 static const char tree_leaf_label[] = "Retained notes row";
+static const char tree_child_label[] = "Retained index child";
 static const char table_header_label[] = "Retained file status";
 static const char table_cell_label[] = "Ready to publish";
 static const char table_control_label[] = "Watch the guide";
@@ -212,6 +213,18 @@ static void check_native_tree_selection(cui_bridge_app *app, cui_bridge_node tre
            selected[0].slot == first.slot && selected[0].generation == first.generation &&
            selected[1].slot == leaf.slot && selected[1].generation == leaf.generation);
     send_byte(output, 'y');
+    for (unsigned step = 0; step < 2; ++step) {
+        expect_byte(command, 'v');
+        const cui_bridge_notification_v1 expansion =
+            await_notification(app, CUI_BRIDGE_VALUE_TREE_V1);
+        assert(expansion.payload_kind == CUI_BRIDGE_PAYLOAD_TREE &&
+               expansion.payload.tree.reason == CUI_BRIDGE_TREE_EXPANSION_V1 &&
+               expansion.payload.tree.source == CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+               expansion.node.slot == first.slot && expansion.node.generation == first.generation &&
+               expansion.legacy.checked == (step == 0));
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        send_byte(output, 'v');
+    }
 }
 
 static void check_native_table_selection_set(cui_bridge_app *app, cui_bridge_node table,
@@ -354,10 +367,14 @@ static int provider(int command, int output) {
     assert(cui_bridge_slider_model_create_v1(app, root, "volume", sizeof layout, &layout,
                                              sizeof value, &value, &volume) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, volume, "Volume") == CUI_BRIDGE_OK);
-    cui_bridge_node tree, first, leaf;
+    cui_bridge_node tree, first, child, leaf;
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TREE, "files", &tree) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, tree, CUI_BRIDGE_ITEM, "index", &first) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, first, "Index") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, tree, CUI_BRIDGE_ITEM, "index-child", &child) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_step_status(app, child, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, child, tree_child_label) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, tree, CUI_BRIDGE_ITEM, "notes", &leaf) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, leaf, tree_leaf_label) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_selected(app, tree, first) == CUI_BRIDGE_OK);
@@ -553,11 +570,10 @@ static int provider(int command, int output) {
         send_byte(output, 'f');
     }
     expect_byte(command, 'v');
-    const cui_bridge_input_layout_v1 readonly_input = {
-        .struct_size = sizeof readonly_input,
-        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
-        .width = 250,
-        .flags = CUI_BRIDGE_INPUT_READONLY_V1};
+    const cui_bridge_input_layout_v1 readonly_input = {.struct_size = sizeof readonly_input,
+                                                       .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                       .width = 250,
+                                                       .flags = CUI_BRIDGE_INPUT_READONLY_V1};
     assert(cui_bridge_input_configure_layout_v1(app, input, &readonly_input) == CUI_BRIDGE_OK);
     assert(SDL_PeepEvents(&select_all, 1, SDL_ADDEVENT, 0, 0) == 1);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
@@ -605,12 +621,12 @@ static int provider(int command, int output) {
         expect_byte(command, 'l');
     }
     expect_byte(command, 'v');
-    const cui_bridge_textarea_layout_v1 readonly_notes = {
-        .struct_size = sizeof readonly_notes,
-        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
-        .width = 132,
-        .height = 100,
-        .flags = CUI_BRIDGE_TEXTAREA_READONLY_V1};
+    const cui_bridge_textarea_layout_v1 readonly_notes = {.struct_size = sizeof readonly_notes,
+                                                          .schema_version =
+                                                              CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                          .width = 132,
+                                                          .height = 100,
+                                                          .flags = CUI_BRIDGE_TEXTAREA_READONLY_V1};
     assert(cui_bridge_textarea_configure_layout_v1(app, notes, &readonly_notes) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, notes, wrapped_notes_value) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
@@ -719,9 +735,11 @@ static void check_sidebar_actions(AtspiAccessible *desktop, int command, int out
     AtspiAccessible *caret = find_named_role(sidebar, "Toggle submenu", 0, ATSPI_ROLE_PUSH_BUTTON);
     assert(home && branch && caret);
     assert(has_state(home, ATSPI_STATE_SELECTED));
+    assert(!has_state(home, ATSPI_STATE_EXPANDABLE));
+    assert(has_state(branch, ATSPI_STATE_EXPANDABLE) && !has_state(branch, ATSPI_STATE_EXPANDED));
+    assert(has_state(caret, ATSPI_STATE_EXPANDABLE) && !has_state(caret, ATSPI_STATE_EXPANDED));
     assert(!find_named(sidebar, sidebar_item_label, 0));
     click(caret);
-    g_object_unref(caret);
     send_byte(command, 'n');
     expect_byte(output, 'n');
 
@@ -730,6 +748,10 @@ static void check_sidebar_actions(AtspiAccessible *desktop, int command, int out
         find_named_role(sidebar, sidebar_disabled_label, 0, ATSPI_ROLE_TREE_ITEM);
     assert(item);
     assert(disabled);
+    assert(has_state(branch, ATSPI_STATE_EXPANDED) && has_state(caret, ATSPI_STATE_EXPANDED));
+    assert(!has_state(item, ATSPI_STATE_EXPANDABLE) &&
+           !has_state(disabled, ATSPI_STATE_EXPANDABLE));
+    g_object_unref(caret);
     assert(!has_state(disabled, ATSPI_STATE_SELECTABLE));
     AtspiAction *action = atspi_accessible_get_action_iface(disabled);
     if (action) {
@@ -866,6 +888,27 @@ int main(int argc, char **argv) {
     atspi_accessible_clear_cache_single(first);
     atspi_accessible_clear_cache_single(leaf);
     assert(has_state(first, ATSPI_STATE_SELECTED) && has_state(leaf, ATSPI_STATE_SELECTED));
+    assert(has_state(first, ATSPI_STATE_EXPANDABLE) && !has_state(first, ATSPI_STATE_EXPANDED));
+    assert(!has_state(first, ATSPI_STATE_HAS_POPUP) && !has_state(leaf, ATSPI_STATE_EXPANDABLE));
+    for (unsigned step = 0; step < 2; ++step) {
+        const bool opening = step == 0;
+        AtspiAccessible *caret =
+            find_named_role(first, opening ? "Expand" : "Collapse", 0, ATSPI_ROLE_PUSH_BUTTON);
+        assert(caret && has_state(caret, ATSPI_STATE_EXPANDABLE));
+        assert(has_state(caret, ATSPI_STATE_EXPANDED) != opening);
+        click(caret);
+        g_object_unref(caret);
+        send_byte(command[1], 'v');
+        expect_byte(output[0], 'v');
+        assert(has_state(first, ATSPI_STATE_EXPANDABLE));
+        assert(has_state(first, ATSPI_STATE_EXPANDED) == opening);
+        AtspiAccessible *child = find_named_role(first, tree_child_label, 0, ATSPI_ROLE_TREE_ITEM);
+        assert((child != NULL) == opening);
+        if (child) {
+            assert(!has_state(child, ATSPI_STATE_EXPANDABLE));
+            g_object_unref(child);
+        }
+    }
     g_object_unref(first);
     g_object_unref(tree);
     g_object_unref(leaf);
@@ -1085,8 +1128,8 @@ int main(int argc, char **argv) {
     send_byte(command[1], 'v');
     expect_byte(output[0], 'v');
     assert(has_state(input, ATSPI_STATE_READ_ONLY) && has_state(input, ATSPI_STATE_FOCUSED));
-    const char *readonly_value = getenv("CUI_TEST_HEBREW_FONT") ? bidi_input_value :
-                                                                mixed_script_value;
+    const char *readonly_value =
+        getenv("CUI_TEST_HEBREW_FONT") ? bidi_input_value : mixed_script_value;
     /* The pinned AT-SPI provider can retain the interface after actions are
      * withdrawn. Observe the final value and selection after requesting both. */
     (void)atspi_editable_text_set_text_contents(input_editable, "Replace me again", NULL);

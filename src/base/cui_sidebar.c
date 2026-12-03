@@ -290,11 +290,14 @@ static cui_sidebar_item_result cui_sidebar_item_common(cui_context *ui,
     details.selected = item->active;
     details.expanded = item->child_count && !collapsed && r.open;
     cui_set_semantic_details(ui, item->id, details);
-    if (item->child_count && !collapsed)
+    if (item->child_count && !collapsed) {
+        (void)cui_set_semantic_expandable_v1(ui, item->id, true);
         cui_set_semantic_details(
             ui, caret_id,
             (cui_semantic_details){.expanded = r.open,
                                    .controls = cui_sidebar_part_id(item->id, 1)});
+        (void)cui_set_semantic_expandable_v1(ui, caret_id, true);
+    }
     if (item->expanded)
         r.open = item->child_count && *item->expanded;
     if (r.expansion_changed || r.activated)
@@ -325,6 +328,7 @@ static bool cui_sidebar_toggle_common(cui_context *ui, cui_id id, cui_sidebar_to
     cui_interaction state =
         cui_interact(ui, id, CUI_ROLE_BUTTON, o.accessibility_label, o.disabled, false, 0);
     cui_set_semantic_details(ui, id, (cui_semantic_details){.expanded = !o.collapsed});
+    (void)cui_set_semantic_expandable_v1(ui, id, true);
     if (state.activated) {
         size_t count = 0;
         const cui_event *events = cui_frame_events(ui, &count);

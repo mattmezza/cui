@@ -30,6 +30,7 @@ typedef struct {
     uint64_t token, parent;
     cui_id active_option;
     cui_semantic_popup popup;
+    bool expandable;
     unsigned actions, column_span;
     bool modal;
 } record;
@@ -478,7 +479,7 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
             accesskit_node_set_has_popup(n, r->popup == CUI_SEMANTIC_POPUP_MENU
                                                 ? ACCESSKIT_HAS_POPUP_MENU
                                                 : ACCESSKIT_HAS_POPUP_LISTBOX);
-        if (d.expanded || v.role == CUI_ROLE_TREEITEM || r->popup != CUI_SEMANTIC_POPUP_NONE)
+        if (r->expandable)
             accesskit_node_set_expanded(n, d.expanded);
         if (v.role == CUI_ROLE_STATUS || v.role == CUI_ROLE_LOG)
             accesskit_node_set_live(n, ACCESSKIT_LIVE_POLITE);
@@ -929,8 +930,8 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
         return;
     const record *owner = find_id(next, cui_focused(ui));
     const size_t available = a->config.string_bytes - offset;
-    if (!owner || !available ||
-        input.value.length > FOCUSED_TEXT_LIMIT || input.value.length > (available - 1) / 2)
+    if (!owner || !available || input.value.length > FOCUSED_TEXT_LIMIT ||
+        input.value.length > (available - 1) / 2)
         return;
     const bool editable = !owner->semantic.details.readonly;
     cui_text_input_state editor = {0};
@@ -1196,6 +1197,7 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
         *r = (record){.semantic = sem[i],
                       .active_option = cui_semantic_active_option_v1(ui, i),
                       .popup = cui_semantic_popup_v1(ui, i),
+                      .expandable = cui_semantic_expandable_v1(ui, i),
                       .column_span = cui_semantic_column_span_v1(ui, i),
                       .modal = modal == CUI_SEMANTIC_MODAL_ROOT};
         r->semantic.name = copy_string(next, &offset, sem[i].name);

@@ -24,9 +24,9 @@ cmake --install build --prefix /your/local/prefix
 
 CMake imports the existing archive and verifies its SHA-256 against the build
 receipt. It also checks the pinned source archive, lockfile, extensions and
-private header. Rerun the builder to refresh a cache created before the popup
+private header. Rerun the builder to refresh a cache created before the current AT-SPI
 extension. The installed `share/cui/licenses/accesskit/accesskit-build.json`
-identifies the local binary and popup patch by checksum. This is a host-built
+identifies the local binary and state patch by checksum. This is a host-built
 Linux package; cross compilation is rejected. Native runtime tests additionally
 require SDL3/Freetype/HarfBuzz, libAT-SPI, DBus/gdbus and Xvfb. CMake reports when
 those tests are omitted, while the portable snapshot/action tests remain available.
@@ -37,7 +37,7 @@ harness rather than the installation/package entry point.
 Use `--cache PATH` and `-DACCESSKIT_CACHE=PATH` together for another private cache.
 Nothing installs globally. The script verifies the archive, every cached source
 file and Cargo.lock, and uses `cargo build --release --locked`. A private Cargo
-path override adds popup states to the locked `accesskit_atspi_common` crate.
+path override adds popup and disclosure states to the locked `accesskit_atspi_common` crate.
 The override keeps the locked dependency graph. The local extensions have
 checksums in `backends/accesskit/extension.json` and the cache's
 `cui-extension.json`. [Cargo path overrides](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html#paths-overrides)
@@ -119,10 +119,10 @@ descendant queues Sidebar Change followed by Item Click in the same frame,
 while focus stays on the previously focused row. The disabled descendant
 exposes neither Click nor Selectable.
 
-The pinned AccessKit AT-SPI adapter still reports Enabled and Sensitive for
-disabled tree items. It also omits an Expanded state for tree items, even
-when the descendants are visible. Those state mappings, Wayland and actual
-screen-reader announcements need separate acceptance.
+The client reads Expandable and Expanded on the branch row and its caret.
+Leaf rows omit both states. The pinned AccessKit AT-SPI adapter still reports
+Enabled and Sensitive for disabled tree items. Disabled state mapping, Wayland
+and physical screen-reader announcements need separate acceptance.
 
 ## Focused public text
 
@@ -366,8 +366,7 @@ The Linux AT-SPI client queries those states for Menu, the Link-style
 DropdownButton trigger, Select and Combobox. It also receives the Menu's
 Expanded state changes in open-then-close order. Open targets expose their own
 Menu or ListBox role. The HasPopup bit is generic, and the Linux adapter still
-omits a popup type attribute. Non-popup disclosures such as Tree branches
-still need native expansion state coverage.
+omits a popup type attribute.
 The adapter projects a Textbox with a listbox popup as AccessKit's editable
 Combobox. The independent Linux client verifies the Combobox role, mounted
 listbox relation, active suggestion and targeted selection. With focused-value
@@ -384,6 +383,15 @@ Primary provenance: [accesskit-c pin](https://github.com/AccessKit/accesskit-c/t
 [Unix adapter ownership](https://docs.rs/accesskit_unix/0.23.0/src/accesskit_unix/adapter.rs.html),
 [AT-SPI relationship mapping](https://docs.rs/accesskit_atspi_common/0.20.0/src/accesskit_atspi_common/node.rs.html),
 [SDL window bounds](https://wiki.libsdl.org/SDL3/SDL_GetWindowBordersSize).
+
+### Disclosure controls
+
+Tree branch rows and their caret buttons, Sidebar disclosures, and Accordion
+and Collapsible triggers publish explicit expansion state. AT-SPI exposes
+Expandable in both states and Expanded when the disclosure is open. The
+private X11 retained Tree fixture clicks the caret in both directions, checks
+the branch state, and verifies that the child appears and disappears. Leaf
+rows have no Expandable state. [Custom C disclosures](ACCESSIBILITY.md#disclosure-controls)
 
 ### Table column spans
 

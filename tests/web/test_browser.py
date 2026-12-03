@@ -35,6 +35,25 @@ def verify_disclosure_accessibility(page, component):
     assert page.evaluate('[2,3].map(f=>cuiGallery.exports.gallery_pointer_stats(f))') == current['before']
 
 
+def verify_tree_expansion(page):
+    page.evaluate('location.hash="Tree"')
+    page.wait_for_function('window.cuiGallery?.renderedComponent==="Tree"')
+    source = page.locator('#accessible [role=treeitem][aria-label="src"]')
+    leaf = page.locator('#accessible [role=treeitem][aria-label="core.c"]')
+    docs = page.locator('#accessible [role=treeitem][aria-label="docs"]')
+    assert source.get_attribute('aria-expanded') == 'true'
+    assert source.get_attribute('aria-haspopup') is None
+    assert leaf.get_attribute('aria-expanded') is None
+    assert docs.get_attribute('aria-expanded') == 'false'
+    for action, expanded in [('Collapse', 'false'), ('Expand', 'true')]:
+        caret = source.locator(f'button[aria-label="{action}"]')
+        caret.evaluate('button=>button.click()')
+        page.wait_for_function('''value=>document.querySelector(
+            '#accessible [role=treeitem][aria-label="src"]'
+        )?.getAttribute('aria-expanded') === value''', arg=expanded)
+        assert leaf.count() == (expanded == 'true')
+
+
 def verify_joined_accordion(page):
     page.evaluate('location.hash="Accordion"')
     page.wait_for_function('window.cuiGallery?.renderedComponent==="Accordion"')
@@ -1229,6 +1248,7 @@ def main():
                 verify_disclosure_heading_appearance(page)
                 verify_scoped_disclosure_headings(page)
                 verify_interactive_disclosure_headings(browser, f'http://127.0.0.1:{server.server_port}/cui/')
+                verify_tree_expansion(page)
                 print('Disclosure composition, styling and semantic activation passed.')
                 browser.close()
                 return
@@ -3637,6 +3657,7 @@ def main():
             page.evaluate('location.hash="Tree"')
             page.wait_for_function('cuiGallery.renderedComponent==="Tree"')
             assert page.locator('#accessible [role=treeitem]').count() == 5
+            verify_tree_expansion(page)
             click_semantic('src')
             page.keyboard.press('ArrowLeft')
             page.wait_for_function('document.querySelectorAll("#accessible [role=treeitem]").length===3')

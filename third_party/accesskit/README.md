@@ -13,11 +13,11 @@ The CUI-specific private lifetime extension is
 upstream ABI. Shared Rust handler ownership calls a C release callback after the
 last handler drops, including asynchronous adapter removal.
 
-The Linux build also applies `backends/accesskit/atspi_popup_states.rs` to
+The Linux build also applies `backends/accesskit/atspi_states.rs` to
 `accesskit_atspi_common` 0.20.0 in a private Cargo path override. The builder
 verifies the crate against Cargo.lock, applies the checksum-pinned source
 patch and records the resulting library checksum. The patch maps popup markers
-and expansion to AT-SPI state bits using the adapter's existing event diff.
+and explicit disclosure state to AT-SPI bits using the adapter's existing event diff.
 
 AccessKit is MIT OR Apache-2.0. The preserved LICENSE-MIT, LICENSE-APACHE and
 LICENSE.chromium contain the upstream notices. Cargo.lock pins transitive

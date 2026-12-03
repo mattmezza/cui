@@ -148,7 +148,9 @@ an activation snapshot. Custom submit-before-reduce scenes can also read Core
 accepted activation snapshots. Retained Tree exposes the same source through
 its existing selection, expansion and opt-in activation payloads. Headless
 Chromium exercises the gallery mirror, and the opt-in Linux SDL shared provider
-has independent X11 AT-SPI coverage for retained row Click. [Native setup](NATIVE_ACCESSIBILITY.md#retained-sdl-applications)
+has independent X11 AT-SPI coverage for retained row Click and both expansion
+directions. Branch rows publish their final expansion state, including branches
+opened by filtering. Leaves omit that state. [Native disclosure verification](NATIVE_ACCESSIBILITY.md#disclosure-controls)
 
 Move, rename, context-menu, async-load and rejectable expansion are separate
 owner operations. The retained C [subtree move](TREE.md#move-a-retained-c-subtree)

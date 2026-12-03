@@ -1365,6 +1365,8 @@ static void cui_tree_submit_common(cui_context *ui, cui_id id, cui_tree_model *m
                 .busy = expanded && cui_tree_branch_state_at(m, i) == CUI_TREE_BRANCH_LOADING,
                 .pointer_activatable = !o.disabled && !m->nodes[i].disabled,
                 .parent = parent == SIZE_MAX ? id : cui_tree_row_id(id, m->nodes[parent].key)});
+        if (cui_tree_is_branch(m, i))
+            (void)cui_set_semantic_expandable_v1(ui, row_id, true);
         cui_set_tab_stop(ui, row_id, key == s->cursor);
         if (cui_tree_has_toggle(m, i)) {
             cui_id toggle = cui_tree_toggle_id(id, key);
@@ -1373,6 +1375,7 @@ static void cui_tree_submit_common(cui_context *ui, cui_id id, cui_tree_model *m
                          o.disabled || m->nodes[i].disabled, false, 0);
             cui_set_semantic_details(
                 ui, toggle, (cui_semantic_details){.parent = row_id, .expanded = m->expanded[i]});
+            (void)cui_set_semantic_expandable_v1(ui, toggle, true);
             cui_set_tab_stop(ui, toggle, false);
         }
     }

@@ -2356,7 +2356,7 @@ function syncSemantics(){
   const f=n=>wasm.gallery_semantic(i,n),baseRole=roles[f(0)],modalState=f(40);
   if(f(17)&&(f(20)>0||f(21)>0))hasScrollablePanel=true;
   if(!baseRole||modalState===semanticModalBlocked)continue;
-  const popupKind=f(41);
+  const popupKind=f(41),expandable=Boolean(f(42));
   const editableCombo=baseRole==='textbox'&&popupKind===2;
   const role=editableCombo?'combobox':baseRole;
   const id=`cui-semantic-${wasm.gallery_semantic_id(i)}`;seen.add(id);
@@ -2367,7 +2367,6 @@ function syncSemantics(){
   const name=stringAt(wasm.gallery_semantic_name(i),wasm.gallery_semantic_length(i));
   const controls=wasm.gallery_semantic_controls(i);
   const accountTrigger=selected.name==='Popover'&&role==='button'&&name==='Open account card';
-  const disclosureTrigger=role==='button'&&controls!==0n&&['Accordion','Collapsible'].includes(selected.name);
   const popup=['','menu','listbox'][popupKind]||(accountTrigger?'dialog':'');
   const commandQuery=selected.name==='Command'&&role==='textbox'&&controls!==0n;
   if(role==='text')el.textContent=name;
@@ -2409,7 +2408,7 @@ function syncSemantics(){
   if(el.tagName==='BUTTON'){if(el.textContent!==name)el.textContent=name;el.disabled=Boolean(f(5));el.onclick=e=>{
    e.stopPropagation();
    if(!el.isConnected)return;
-   if(choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet||disclosureTrigger||popupKind||(accountTrigger&&$('popover-trigger').value==='1')){
+   if(choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet||expandable||(accountTrigger&&$('popover-trigger').value==='1')){
     if(wasm.gallery_accessibility_activate(i))requestFrame();
     return;
    }
@@ -2449,7 +2448,7 @@ function syncSemantics(){
   else el.removeAttribute('aria-valuetext');
   setSemanticIdRef(el,'aria-hidden',activeMirror?'true':null);
   if(popup)el.setAttribute('aria-haspopup',popup);else el.removeAttribute('aria-haspopup');
-  if(popup||disclosureTrigger||(role==='treeitem'&&f(10))||(selected.name==='DatePicker'&&role==='button'))el.setAttribute('aria-expanded',String(Boolean(f(10))));else el.removeAttribute('aria-expanded');
+  if(expandable||(selected.name==='DatePicker'&&role==='button'))el.setAttribute('aria-expanded',String(Boolean(f(10))));else el.removeAttribute('aria-expanded');
   const activeOption=baseRole==='textbox'||role==='group'?wasm.gallery_semantic_active_option(i):0n;
   entries.push({el,parent:`cui-semantic-${wasm.gallery_semantic_parent(i)}`,controls:`cui-semantic-${controls}`,labelledBy:`cui-semantic-${wasm.gallery_semantic_labelled_by(i)}`,activeOption:`cui-semantic-${activeOption}`});
  }
@@ -2478,7 +2477,6 @@ function syncSemantics(){
   if(seen.has(labelledBy))el.setAttribute('aria-labelledby',labelledBy);else el.removeAttribute('aria-labelledby');
   setSemanticIdRef(el,'aria-activedescendant',seen.has(activeOption)?activeOption:null);
  }
- for(const {el} of entries)if(el.getAttribute('role')==='treeitem'){const toggle=Array.from(el.children).find(child=>child.getAttribute('role')==='button'&&['Expand','Collapse'].includes(child.textContent));if(toggle)el.setAttribute('aria-expanded',String(toggle.textContent==='Collapse'));}
 }
 function fuzzyScore(value,query){
  const name=value.toLowerCase(),needle=query.trim().toLowerCase();if(!needle)return 0;

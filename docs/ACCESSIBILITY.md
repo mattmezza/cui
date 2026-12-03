@@ -167,6 +167,26 @@ when the first marker is assigned. Failed reservation leaves the frame valid.
 The raw marker has C accessors. Built-in retained components publish it through
 the same adapters without a binding-level setting.
 
+## Disclosure controls
+
+After submitting a custom disclosure with `cui_interact`, set its final
+`details.expanded` value with `cui_set_semantic_details` and mark it with
+`cui_set_semantic_expandable_v1(ui, trigger, true)`. Set `details.controls`
+when the trigger controls a separate panel with a stable ID. The marker can
+be set on a Button, Link, MenuItem or TreeItem, including a disabled trigger.
+Use the marker only for a real disclosure, so leaves and ordinary actions
+have no expansion state. The marker also leaves the control's input behavior
+unchanged.
+
+The marker lasts for one frame and shares the popup marker's one byte per
+configured element in `resource_bytes`. If storage is exhausted, the setter
+returns false and the frame remains valid. On a finalized snapshot,
+`cui_semantic_expandable_v1` reports whether `details.expanded` describes a
+disclosure or valid popup trigger. The browser exposes `aria-expanded` and Linux
+AT-SPI exposes Expandable and Expanded. The raw marker is a C API. Built-in
+retained controls already supply it for Tree, Sidebar, Accordion and
+Collapsible. [Linux verification](NATIVE_ACCESSIBILITY.md#disclosure-controls)
+
 ## Editable Combobox
 
 Combobox keeps keyboard focus on the query while the highlighted option moves.

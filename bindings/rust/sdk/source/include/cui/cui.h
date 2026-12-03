@@ -1010,6 +1010,15 @@ bool cui_set_semantic_popup_v1(cui_context *, cui_id trigger, cui_semantic_popup
 /* Read the marker by finalized semantic index. A closed popup need not be
  * submitted. None also means the snapshot, trigger or controls ID is absent. */
 cui_semantic_popup cui_semantic_popup_v1(const cui_context *, size_t semantic_index);
+/* Mark a submitted Button, Link, MenuItem or TreeItem as a disclosure even
+ * while collapsed. Set details.expanded to the final value for this frame.
+ * False clears the disclosure marker. Uses the same bounded resource storage
+ * as popup markers and returns false without failing the frame on exhaustion. */
+bool cui_set_semantic_expandable_v1(cui_context *, cui_id, bool expandable);
+/* True for a finalized disclosure or a valid popup trigger. Leaves, omitted
+ * entries and unavailable snapshots return false. Read details.expanded for
+ * the state of a returned expandable entry. */
+bool cui_semantic_expandable_v1(const cui_context *, size_t semantic_index);
 /* Propose an accessibility active option for a submitted textbox or focusable
  * Group whose controls ID names a ListBox. Zero clears it. Registered IDs are
  * frame-local. If optional storage exceeds resource_bytes or cannot be allocated,

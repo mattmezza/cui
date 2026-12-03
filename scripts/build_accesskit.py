@@ -29,11 +29,11 @@ def prepare_atspi_override(cache, lock, extension):
     package, = [item for item in packages if item['name'] == name]
     crate = f"{name}-{package['version']}"
     if crate != extension['atspi_common']:
-        raise RuntimeError('Pinned AT-SPI crate version differs from the popup extension')
-    patch = (ROOT / 'backends/accesskit/atspi_popup_states.rs').read_bytes()
+        raise RuntimeError('Pinned AT-SPI crate version differs from the state extension')
+    patch = (ROOT / 'backends/accesskit/atspi_states.rs').read_bytes()
     patch_hash = hashlib.sha256(patch).hexdigest()
-    if patch_hash != extension['atspi_popup_patch_sha256']:
-        raise RuntimeError('CUI AT-SPI popup extension checksum mismatch')
+    if patch_hash != extension['atspi_state_patch_sha256']:
+        raise RuntimeError('CUI AT-SPI state extension checksum mismatch')
 
     archive = cache / f'{crate}.crate'
     if not archive.exists():
@@ -58,7 +58,7 @@ def prepare_atspi_override(cache, lock, extension):
         original = source.extractfile(node_path).read()
         anchor = b'        if state.is_busy() {\n'
         if original.count(anchor) != 1:
-            raise RuntimeError('AT-SPI popup extension has no unique insertion point')
+            raise RuntimeError('AT-SPI state extension has no unique insertion point')
         patched = original.replace(anchor, patch + b'\n' + anchor)
         if not override.exists():
             with tempfile.TemporaryDirectory(dir=parent) as temp:

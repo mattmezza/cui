@@ -1011,6 +1011,15 @@ bool cui_set_semantic_popup_v1(cui_context *, cui_id trigger, cui_semantic_popup
 /* Read the marker by finalized semantic index. A closed popup need not be
  * submitted. None also means the snapshot, trigger or controls ID is absent. */
 cui_semantic_popup cui_semantic_popup_v1(const cui_context *, size_t semantic_index);
+/* Mark a submitted Button, Link, MenuItem or TreeItem as a disclosure even
+ * while collapsed. Set details.expanded to the final value for this frame.
+ * False clears the disclosure marker. Uses the same bounded resource storage
+ * as popup markers and returns false without failing the frame on exhaustion. */
+bool cui_set_semantic_expandable_v1(cui_context *, cui_id, bool expandable);
+/* True for a finalized disclosure or a valid popup trigger. Leaves, omitted
+ * entries and unavailable snapshots return false. Read details.expanded for
+ * the state of a returned expandable entry. */
+bool cui_semantic_expandable_v1(const cui_context *, size_t semantic_index);
 /* Propose an accessibility active option for a submitted textbox or focusable
  * Group whose controls ID names a ListBox. Zero clears it. Registered IDs are
  * frame-local. If optional storage exceeds resource_bytes or cannot be allocated,
@@ -9197,7 +9206,7 @@ struct cui_context {
     cui_str *semantic_text_values;
     unsigned *semantic_column_spans;
     cui_id *semantic_active_options;
-    uint8_t *semantic_popups;
+    uint8_t *semantic_control_flags;
     bool semantic_snapshot_ready, body_focus_revealed, frame_callback_borrowed;
     size_t semantic_count, previous_count;
     cui_core_hover_cache hover;
@@ -9895,7 +9904,7 @@ void cui_destroy(cui_context *ui) {
     free(ui->semantic_text_values);
     free(ui->semantic_column_spans);
     free(ui->semantic_active_options);
-    free(ui->semantic_popups);
+    free(ui->semantic_control_flags);
     free(ui->text_input_value_buffer);
     free(ui->text_input_lines);
     free(ui->text_input_rows);
@@ -10792,7 +10801,7 @@ bool cui_queue_accessibility_set_value_v1(cui_context *ui, cui_id id, uint32_t s
                                 &value->value, (cui_str){0});
 }
 static const cui_semantic *cui_core_text_input_semantic_ex(const cui_context *ui, cui_id owner,
-                                                         bool allow_readonly) {
+                                                           bool allow_readonly) {
     if (!owner || !ui->focus)
         return NULL;
     for (size_t i = 0; i < ui->semantic_count; i++) {
@@ -13776,8 +13785,8 @@ cui_interaction cui_interact(cui_context *ui, cui_id id, cui_role role, cui_str 
         ui->semantic_column_spans[ui->semantic_count] = 0;
     if (ui->semantic_active_options)
         ui->semantic_active_options[ui->semantic_count] = 0;
-    if (ui->semantic_popups)
-        ui->semantic_popups[ui->semantic_count] = 0;
+    if (ui->semantic_control_flags)
+        ui->semantic_control_flags[ui->semantic_count] = 0;
     ui->semantics[ui->semantic_count++] = (cui_semantic){.id = id,
                                                          .role = role,
                                                          .bounds = bounds,
@@ -16246,8 +16255,8 @@ cui_core_commands_done:
             ui->semantic_column_spans[visible] = ui->semantic_column_spans[i];
         if (ui->semantic_active_options)
             ui->semantic_active_options[visible] = ui->semantic_active_options[i];
-        if (ui->semantic_popups)
-            ui->semantic_popups[visible] = ui->semantic_popups[i];
+        if (ui->semantic_control_flags)
+            ui->semantic_control_flags[visible] = ui->semantic_control_flags[i];
         ui->semantics[visible] = ui->semantics[i];
         ui->semantic_scopes[visible] = ui->semantic_scopes[i];
         /* Distinct semantic IDs can resolve to this same painted node.
@@ -16535,16 +16544,34 @@ static bool cui_core_popup_role(const cui_semantic *node, cui_semantic_popup pop
             (role == CUI_ROLE_BUTTON || role == CUI_ROLE_LINK || role == CUI_ROLE_MENUITEM)) ||
            (popup == CUI_SEMANTIC_POPUP_LISTBOX && (role == CUI_ROLE_BUTTON || public_textbox));
 }
+enum { CUI_CORE_SEMANTIC_EXPANDABLE = 0x80, CUI_CORE_SEMANTIC_POPUP_MASK = 0x7f };
+
+static bool cui_core_semantic_control_ready(const cui_context *ui, size_t i) {
+    return ui && ui->semantic_snapshot_ready && !ui->in_frame && ui->error == CUI_OK &&
+           i < ui->semantic_count && ui->semantic_control_flags;
+}
+
 cui_semantic_popup cui_semantic_popup_v1(const cui_context *ui, size_t i) {
-    if (!ui || !ui->semantic_snapshot_ready || ui->in_frame || ui->error != CUI_OK ||
-        i >= ui->semantic_count || !ui->semantic_popups)
+    if (!cui_core_semantic_control_ready(ui, i))
         return CUI_SEMANTIC_POPUP_NONE;
     const cui_semantic *trigger = &ui->semantics[i];
-    const cui_semantic_popup popup = ui->semantic_popups[i];
+    const cui_semantic_popup popup = ui->semantic_control_flags[i] & CUI_CORE_SEMANTIC_POPUP_MASK;
     return trigger->details.controls && trigger->details.controls != trigger->id &&
                    cui_core_popup_role(trigger, popup)
                ? popup
                : CUI_SEMANTIC_POPUP_NONE;
+}
+static bool cui_core_expandable_role(cui_role role) {
+    return role == CUI_ROLE_BUTTON || role == CUI_ROLE_LINK || role == CUI_ROLE_MENUITEM ||
+           role == CUI_ROLE_TREEITEM;
+}
+
+bool cui_semantic_expandable_v1(const cui_context *ui, size_t i) {
+    if (!cui_core_semantic_control_ready(ui, i))
+        return false;
+    return ((ui->semantic_control_flags[i] & CUI_CORE_SEMANTIC_EXPANDABLE) &&
+            cui_core_expandable_role(ui->semantics[i].role)) ||
+           cui_semantic_popup_v1(ui, i) != CUI_SEMANTIC_POPUP_NONE;
 }
 static cui_id cui_core_semantic_parent_id(const cui_context *ui, size_t index) {
     if (ui->semantics[index].details.parent)
@@ -17635,22 +17662,34 @@ bool cui_set_semantic_active_option_v1(cui_context *ui, cui_id id, cui_id option
         ui->semantic_active_options[index] = option;
     return true;
 }
+static bool cui_core_semantic_set_control_flags(cui_context *ui, size_t i, uint8_t mask,
+                                                uint8_t flags) {
+    if (!ui->semantic_control_flags && flags) {
+        const size_t bytes = ui->config.max_elements * sizeof(*ui->semantic_control_flags);
+        if (bytes > ui->config.resource_bytes - ui->resource_bytes ||
+            !(ui->semantic_control_flags = calloc(1, bytes)))
+            return false;
+        ui->resource_bytes += bytes;
+    }
+    if (ui->semantic_control_flags)
+        ui->semantic_control_flags[i] = (ui->semantic_control_flags[i] & ~mask) | flags;
+    return true;
+}
 bool cui_set_semantic_popup_v1(cui_context *ui, cui_id id, cui_semantic_popup popup) {
     if (!id || !cui_core_active(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
         return false;
     const size_t i = cui_core_semantic_index(ui, id);
-    if (i >= ui->semantic_count || !cui_core_popup_role(&ui->semantics[i], popup))
+    return i < ui->semantic_count && cui_core_popup_role(&ui->semantics[i], popup) &&
+           cui_core_semantic_set_control_flags(ui, i, CUI_CORE_SEMANTIC_POPUP_MASK, (uint8_t)popup);
+}
+bool cui_set_semantic_expandable_v1(cui_context *ui, cui_id id, bool expandable) {
+    if (!id || !cui_core_active(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
         return false;
-    if (!ui->semantic_popups && popup != CUI_SEMANTIC_POPUP_NONE) {
-        const size_t bytes = ui->config.max_elements * sizeof(*ui->semantic_popups);
-        if (bytes > ui->config.resource_bytes - ui->resource_bytes ||
-            !(ui->semantic_popups = calloc(1, bytes)))
-            return false;
-        ui->resource_bytes += bytes;
-    }
-    if (ui->semantic_popups)
-        ui->semantic_popups[i] = (uint8_t)popup;
-    return true;
+    const size_t i = cui_core_semantic_index(ui, id);
+    return i < ui->semantic_count &&
+           (!expandable || cui_core_expandable_role(ui->semantics[i].role)) &&
+           cui_core_semantic_set_control_flags(ui, i, CUI_CORE_SEMANTIC_EXPANDABLE,
+                                               expandable ? CUI_CORE_SEMANTIC_EXPANDABLE : 0);
 }
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled) {
     if (ui && !id) {
@@ -17956,8 +17995,8 @@ bool cui_core_withdraw_focus_scope(cui_context *ui, cui_id scope) {
             ui->semantic_column_spans[retained] = ui->semantic_column_spans[i];
         if (ui->semantic_active_options)
             ui->semantic_active_options[retained] = ui->semantic_active_options[i];
-        if (ui->semantic_popups)
-            ui->semantic_popups[retained] = ui->semantic_popups[i];
+        if (ui->semantic_control_flags)
+            ui->semantic_control_flags[retained] = ui->semantic_control_flags[i];
         ui->semantics[retained] = ui->semantics[i];
         ui->semantic_scopes[retained] = ui->semantic_scopes[i];
         ui->semantic_nodes[retained] = ui->semantic_nodes[i];
@@ -18316,10 +18355,12 @@ static bool cui_core_text_input_line_starts(const cui_context *ui, const size_t 
     *count = ui->text_input_line_count;
     return true;
 }
-bool cui_get_text_input_line_starts_v1(const cui_context *ui, const size_t **starts, size_t *count) {
+bool cui_get_text_input_line_starts_v1(const cui_context *ui, const size_t **starts,
+                                       size_t *count) {
     return cui_core_text_input_line_starts(ui, starts, count, false);
 }
-bool cui_core_focused_text_line_starts(const cui_context *ui, const size_t **starts, size_t *count) {
+bool cui_core_focused_text_line_starts(const cui_context *ui, const size_t **starts,
+                                       size_t *count) {
     return cui_core_text_input_line_starts(ui, starts, count, true);
 }
 static bool cui_core_selection_boundary(cui_str value, size_t offset) {
@@ -18355,8 +18396,7 @@ bool cui_queue_accessibility_text_replace_v1(cui_context *ui, uint64_t generatio
     cui_text_input_state input;
     if (!owner || !cui_get_text_input_config(ui, &input) || owner != input.owner ||
         generation != input.generation || !ui->text_input_value_replaceable ||
-        !cui_get_text_input_value_v1(ui, &current) ||
-        (replacement.length && !replacement.data))
+        !cui_get_text_input_value_v1(ui, &current) || (replacement.length && !replacement.data))
         return false;
     const unsigned char *bytes = (const unsigned char *)replacement.data;
     for (size_t i = 0; i < replacement.length;) {

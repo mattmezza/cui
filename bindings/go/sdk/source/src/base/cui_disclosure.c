@@ -114,6 +114,7 @@ static cui_disclosure_event_result cui_collapsible_common(cui_context *ui, cui_i
     cui_set_semantic_details(
         ui, id,
         (cui_semantic_details){.expanded = *open, .controls = id ^ UINT64_C(0x1d8f322539deca61)});
+    (void)cui_set_semantic_expandable_v1(ui, id, true);
     (void)interaction;
     if (disabled)
         return result;
@@ -231,6 +232,7 @@ cui_accordion_common(cui_context *ui, cui_id target, const cui_disclosure_item *
             ui, items[i].id,
             (cui_semantic_details){.expanded = open[i],
                                    .controls = items[i].id ^ UINT64_C(0x1d8f322539deca61)});
+        (void)cui_set_semantic_expandable_v1(ui, items[i].id, true);
     }
     return result;
 }

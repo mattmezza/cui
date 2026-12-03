@@ -10726,6 +10726,8 @@ float gallery_semantic(unsigned i, unsigned field) {
         return (float)cui_semantic_modal_state_v1(ui, i);
     case 41:
         return (float)cui_semantic_popup_v1(ui, i);
+    case 42:
+        return cui_semantic_expandable_v1(ui, i);
     default:
         return 0;
     }

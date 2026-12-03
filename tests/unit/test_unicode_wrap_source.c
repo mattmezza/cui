@@ -193,12 +193,23 @@ static void bounded(void) {
     assert(cui_begin_frame(ui, 200, 15000, 0));
     cui_begin_box(ui, 1, (cui_box){.width = 20});
     measures = 0;
+    const cui_text_color_span span = {0, sizeof long_word, {7, 8, 9, 255}};
     assert(cui_text_paragraph_colored(ui, (cui_str){long_word, sizeof(long_word)}, 16,
-                                      (cui_color){0}, 20, (cui_text_style){0}, true, NULL, 0));
+                                      (cui_color){0}, 20, (cui_text_style){0}, true, &span, 1));
     cui_end_box(ui);
     list = cui_end_frame(ui);
     /* Measure each grapheme once and each final range at most once. */
     assert(list.count == 512 && measures <= sizeof long_word + list.count + 8);
+    const char *paragraph = list.commands[0].text_source.paragraph.data;
+    assert(!memcmp(paragraph, long_word, sizeof long_word));
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command *row = &list.commands[i];
+        assert(row->text_source.paragraph.data == paragraph);
+        assert(row->text_source.paragraph.length == sizeof long_word);
+        assert(row->text_source.byte_start == i * 2 && row->text_source.byte_end == i * 2 + 2);
+        assert(row->text_color_count == 1 && row->text_colors[0].byte_start == i * 2 &&
+               row->text_colors[0].byte_end == i * 2 + 2 && row->text_colors[0].color.r == 7);
+    }
     cui_destroy(ui);
 }
 static cui_rect painted_bounds;

@@ -26,6 +26,35 @@ Sleeping between frames depends on SDL's event-wait support. Physical macOS and
 Windows behavior remains to be measured.
 [Browser regression](../tests/web/test_ime.py) · [Host scheduling](CORE.md#redraw-scheduling)
 
+## Wrapped paragraph draw lists
+
+Core keeps the validated paragraph and each wrapped row's byte range. It uses
+those ranges directly when emitting draw commands for explicit paragraphs and
+contextual lines. Ordinary text can contain several hard paragraphs and still
+locates the enclosing paragraph during conversion.
+
+The headless Chromium fixture submits a 3,072-byte paragraph with one color span
+and fixed 10 px advances. Each configuration warms 10 frames and measures 41
+calls to `cui_end_frame` with `performance.now()`. Both builds use Zig 0.16.0,
+WASM `-O1`, the same fixture and host, and the same two-CPU affinity. Submission,
+browser font shaping, pixel rendering and presentation fall outside the timed
+interval. Values are p50 / p95 wall time in milliseconds for this workload.
+
+| Width | Rows | Before `51e59fbf0` | With validated ranges |
+| ---: | ---: | ---: | ---: |
+| 80 px | 384 | 6.10 / 10.40 | 0.20 / 0.30 |
+| 40 px | 768 | 12.20 / 12.40 | 0.40 / 1.20 |
+
+To reproduce with Zig 0.16.0 and the pinned Playwright browser available, run
+the probe against the current Core and the same fixture against the old Core.
+
+```sh
+mkdir -p build/paragraph-before
+git archive 51e59fbf0 src/core include third_party/clay | tar -x -C build/paragraph-before
+uv run tests/web/test_unicode_wrap_core.py --core-root build/paragraph-before --benchmark
+uv run tests/web/test_unicode_wrap_core.py --benchmark
+```
+
 ## Retained bridge startup allocations
 
 On Linux x86-64 the bridge node record fell from 73,440 to 6,848 bytes.

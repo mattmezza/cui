@@ -53,7 +53,8 @@ width, alignment and per-line gradients. Core subdivides a row at grapheme
 boundaries if the measured width exceeds the pane. Soft break positions remain
 approximate on these hosts. RTL and mixed text retain their complete original
 paragraph for contextual bidi shaping of every row. Row ranges remain contiguous
-logical original-byte ranges in source order.
+logical original-byte ranges in source order. Draw-list conversion reuses the
+validated paragraph and row offsets. [Reflow measurements](PERFORMANCE.md#wrapped-paragraph-draw-lists)
 This is a source-policy port with these explicit adaptations, not a claim of
 pixel parity across platform shapers or every GPUI style refinement.
 

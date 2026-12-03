@@ -9005,6 +9005,7 @@ typedef struct {
     float size, line_width;
     cui_text_wrap_mode wrap;
     bool measure_rows;
+    bool single_paragraph;
 } cui_core_text_source;
 typedef struct cui_core_scroll_layout_header cui_core_scroll_layout_header;
 typedef struct {
@@ -12950,7 +12951,8 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
                                .size = size,
                                .line_width = line_width,
                                .wrap = wrap,
-                               .measure_rows = preparation && preparation->measure_rows};
+                               .measure_rows = preparation && preparation->measure_rows,
+                               .single_paragraph = source != NULL};
     Clay__OpenTextElement((Clay_String){false, (int32_t)t.length, t.data}, config);
 }
 bool cui_text_context_line(cui_context *ui, cui_text_line_source source, float size,
@@ -15864,11 +15866,12 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
                 d.text_color_count = record->color_count;
                 d.text_source.byte_start += offset;
                 d.text_source.byte_end = d.text_source.byte_start + d.text.length;
-                /* Narrow an ordinary multi-paragraph submission to its original hard paragraph. */
+                /* Explicit sources are validated as one hard paragraph on submission.
+                 * Only ordinary text needs to find its paragraph in a larger string. */
                 size_t scan = 0, paragraph_start = 0,
                        paragraph_end = record->source.paragraph.length;
                 uint32_t cp;
-                while (scan < record->source.paragraph.length) {
+                while (!record->single_paragraph && scan < record->source.paragraph.length) {
                     size_t start = scan;
                     if (!cui_core_text_scalar(record->source.paragraph, &scan, &cp)) {
                         d.text_source = (cui_text_line_source){0};

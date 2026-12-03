@@ -7,6 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import shutil
+import statistics
 import subprocess
 import threading
 from playwright.sync_api import sync_playwright
@@ -86,6 +87,7 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'build/unicode-wrap-core-probe')
     parser.add_argument('--core-root', type=Path, default=ROOT, help='Optional older Core/Clay tree for regression proof')
     parser.add_argument('--chromium')
+    parser.add_argument('--benchmark', action='store_true', help='Time end_frame on a long paragraph')
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -94,7 +96,8 @@ def main():
     assert subprocess.check_output(['zig', 'version'], text=True).strip() == '0.16.0'
     exports = ['probe_init', 'probe_frame', 'probe_count', 'probe_text', 'probe_length',
                'probe_width', 'probe_split', 'probe_boundary', 'probe_row', 'probe_row_text',
-               'probe_row_paragraph', 'probe_span']
+               'probe_row_paragraph', 'probe_span', 'probe_submit_long_paragraph',
+               'probe_finish_long_paragraph']
     subprocess.run(['zig', 'cc', '-target', 'wasm32-wasi', '-mexec-model=reactor', '-std=c11', '-O1',
                     '-Wall', '-Wextra', '-Wpedantic', '-Werror', '-I', str(core / 'include'),
                     '-I', str(core / 'third_party/clay'), str(ROOT / 'tests/web/unicode_wrap_fixture.c'),
@@ -139,6 +142,24 @@ def main():
                 assert (len(value['rows']) == 1) == fits, value
                 verify(value, centered=True)
             assert not errors, errors
+            if args.benchmark:
+                for width, expected_rows in ((80, 384), (40, 768)):
+                    durations = page.evaluate('''([width,count]) => {
+                      const e=probe.e, durations=[];
+                      for(let i=0;i<51;i++){
+                        if(e.probe_submit_long_paragraph(width))throw Error('submit');
+                        const start=performance.now();
+                        const error=e.probe_finish_long_paragraph();
+                        const elapsed=performance.now()-start;
+                        if(error||e.probe_count()!==count||e.probe_row(count-1,1)!==3072 ||
+                           e.probe_span(count-1,0,1)!==3072)throw Error('frame');
+                        if(i>=10)durations.push(elapsed);
+                      }
+                      return durations;
+                    }''', [width, expected_rows])
+                    p50 = statistics.median(durations)
+                    p95 = statistics.quantiles(durations, n=100, method='inclusive')[94]
+                    print(f'{expected_rows} rows, end_frame wall time p50={p50:.2f} ms p95={p95:.2f} ms')
             browser.close()
     finally:
         server.shutdown()

@@ -440,6 +440,10 @@ Chromium verifies centered Geist runs that measure narrower or wider than the
 isolated graphemes. Soft break positions on measurement-only hosts use grapheme
 estimates and split again when a measured row exceeds the pane.
 [Wrapping and host measurement](docs/UNICODE_WRAP.md)
+Explicit paragraphs now reuse their validated source and row byte ranges during
+draw-list conversion. In the 768-row WASM workload, median `cui_end_frame` time
+fell from 12.20 ms to 0.40 ms. The measurement excludes submission and paint.
+[Wrapped paragraph measurements](docs/PERFORMANCE.md#wrapped-paragraph-draw-lists)
 
 Box-scoped C typography now lets child boxes override individual style
 fields. Ordinary and rich Labels and plain typed Kbd hints inherit family,

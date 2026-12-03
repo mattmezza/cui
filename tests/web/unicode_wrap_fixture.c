@@ -17,8 +17,11 @@ static const char *const cases[] = {
     "Arrow -> -> end"};
 static cui_str text;
 static size_t split;
+enum { PROBE_FIXED_ADVANCE_FAMILY = 2 };
 static cui_size measured(void *user, cui_str value, float size, cui_text_style style) {
     (void)user;
+    if (style.family == PROBE_FIXED_ADVANCE_FAMILY)
+        return (cui_size){(float)value.length * 10, 20};
     return (cui_size){canvas_width(value.data, value.length, size, style.family), size * 1.25f};
 }
 int probe_init(void) {
@@ -51,6 +54,23 @@ int probe_frame(unsigned sample, float width) {
     cui_end_box(ui);
     draw = cui_end_frame(ui);
     return !ok || cui_last_error(ui) != CUI_OK ? 3 : 0;
+}
+int probe_submit_long_paragraph(float width) {
+    static char paragraph[3072];
+    memset(paragraph, 'a', sizeof paragraph);
+    const cui_text_color_span span = {0, sizeof paragraph, {200, 10, 20, 255}};
+    if (!cui_begin_frame(ui, 200, 20000, 0))
+        return 1;
+    cui_begin_box(ui, 3, (cui_box){.width = width});
+    const bool ok = cui_text_paragraph_colored(
+        ui, (cui_str){paragraph, sizeof paragraph}, 16, (cui_color){0}, 20,
+        (cui_text_style){.family = PROBE_FIXED_ADVANCE_FAMILY}, true, &span, 1);
+    cui_end_box(ui);
+    return ok ? 0 : 2;
+}
+int probe_finish_long_paragraph(void) {
+    draw = cui_end_frame(ui);
+    return cui_last_error(ui) == CUI_OK ? 0 : 1;
 }
 unsigned probe_count(void) {
     return (unsigned)draw.count;

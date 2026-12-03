@@ -527,6 +527,11 @@ preferences pane's typography. Virtualized groups take their current layout
 height and remeasure when the scope or font metrics change. Headless checks
 cover the scroll anchor, named sizes and retained selection through resize.
 [Settings typography](docs/SETTINGS.md#set-typography-for-the-preferences-pane)
+Retained Settings uses the root Column's current inner width when set to fill,
+and its positive width contributes to a definite Row. Headless C covers the
+navigation breakpoint, same-frame TextView wrapping and stale option input
+when a fill pane closes at zero width.
+[Settings panel layout](docs/SETTINGS.md#fit-settings-to-a-parent-layout)
 Tree can fit a definite column on the current frame. Built-in file names
 use scoped typography and clip within their row while preserving the full
 accessible name. Headless C covers shrink, collapse, restored selection

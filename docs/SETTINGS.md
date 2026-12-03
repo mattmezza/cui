@@ -57,13 +57,20 @@ cui_end_box(ui);
 ```
 
 A retained C Settings node opts into fill width with
-`cui_bridge_set_visual_size(app, settings, -1, 480)`. In a definite retained Row
-with declared pane widths, it lays out its navigation and fields at its share
-of the remaining width in the current frame. Fixed Rows, Columns and Labels
-and fitting containers of ordinary Labels can supply sibling widths.
-An unresolved allocation uses the measured width on a follow-up
-frame. Keep the node and field handles during resize to preserve selection,
-values and reset defaults.
+`cui_bridge_set_visual_size(app, settings, -1, 480)`. Directly inside the root
+Column, it uses the current window width minus the root's horizontal padding.
+In a definite retained Row with measurable siblings, it uses its share of the
+remaining width. Both calculate the navigation and field layout on the current
+frame. When these allocations reach zero, the pane stays hidden until it has
+room again. Keep the node and field handles to preserve values and reset
+defaults during resize. An unresolved allocation uses measured geometry on a
+follow-up frame.
+
+A positive Settings width reserves space in a definite Row, including inside
+a fitting Column. For example, use `cui_bridge_set_visual_size(app, settings,
+360, 480)` beside a TextView with width `-1`. The TextView wraps at the
+remaining width, and Settings lays out its navigation and fields at 360
+logical pixels.
 [Shared row guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
 ## Mount Settings in a dialog

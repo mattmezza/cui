@@ -276,6 +276,14 @@ static void grow_settings(bool fixed_sibling) {
     assert(app);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
     const float gap = 12, row_content = config.width - 32 - gap;
+    if (!fixed_sibling) {
+        const cui_bridge_container_layout_v1 insets = {
+            .struct_size = sizeof insets,
+            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+            .padding_left = 22,
+            .padding_right = 14};
+        assert(cui_bridge_set_container_layout_v1(app, root, &insets) == CUI_BRIDGE_OK);
+    }
     cui_bridge_node parent = root;
     if (fixed_sibling) {
         parent = add(app, root, CUI_BRIDGE_ROW, "Settings and details");
@@ -318,11 +326,9 @@ static void grow_settings(bool fixed_sibling) {
                    CUI_BRIDGE_OK);
         } else {
             app->width = column_widths[i]; /* Host viewport input, without opening a window. */
-            width = app->width - 32;
+            width = app->width - 36;
         }
         step(app);
-        if (!fixed_sibling)
-            step(app);
         assert(bounds(app, settings).width == width);
         cui_rect nav = cui_bounds(app->ui, navigation);
         assert((nav.w == width) == (i == 1));
@@ -355,23 +361,58 @@ static void grow_settings(bool fixed_sibling) {
             expected = dark;
         }
     }
-    if (fixed_sibling) {
-        show(app, settings, select);
-        cui_bridge_rect previous_option = bounds(app, light);
+    show(app, settings, select);
+    const cui_bridge_rect previous_option = bounds(app, light);
+    if (fixed_sibling)
         assert(cui_bridge_set_visual_size(app, details, row_content, 100) == CUI_BRIDGE_OK);
-        click(app, previous_option);
-        cui_bridge_rect omitted;
-        assert(cui_bridge_node_bounds(app, settings, &omitted) == CUI_BRIDGE_INVALID_STATE);
-        expect_current(app, select, dark);
-        empty(app);
+    else
+        app->width = 36;
+    click(app, previous_option);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, settings, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    expect_current(app, select, dark);
+    empty(app);
 
+    if (fixed_sibling)
         assert(cui_bridge_set_visual_size(app, details, row_content - row_widths[0], 100) ==
                CUI_BRIDGE_OK);
-        click(app, previous_option);
-        assert(bounds(app, settings).width == row_widths[0]);
-        assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
-        expect_current(app, select, dark);
-        empty(app);
+    else
+        app->width = column_widths[0];
+    click(app, previous_option);
+    assert(bounds(app, settings).width == (fixed_sibling ? row_widths[0] : column_widths[0] - 36));
+    assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
+    expect_current(app, select, dark);
+    empty(app);
+
+    if (fixed_sibling) {
+        const cui_bridge_node document = add(app, details, CUI_BRIDGE_TEXT_VIEW, "Migration notes");
+        assert(cui_bridge_set_visual_size(app, details, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, document, -1, 160) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, document,
+                                   "Apply the workspace scheme first. It controls how the settings "
+                                   "panel and any open tools display. Review the changes before "
+                                   "sharing your workspace with the rest of the team.") ==
+               CUI_BRIDGE_OK);
+
+        const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+        const float widths[] = {420, 360};
+        for (unsigned pass = 0; pass < sizeof widths / sizeof widths[0]; ++pass) {
+            app->width = pass ? 660 : config.width;
+            const float width = widths[pass];
+            assert(cui_bridge_set_visual_size(app, settings, width, 500) == CUI_BRIDGE_OK);
+            step(app);
+            const cui_bridge_rect panel = bounds(app, settings), text = bounds(app, document);
+            const cui_rect nav = cui_bounds(app->ui, navigation);
+            assert(panel.width == width && (nav.w == width) == (pass != 0));
+            assert(text.x == panel.x + panel.width + gap);
+            assert(text.width == app->width - 32 - gap - panel.width);
+            const cui_scroll_options scroll = cui_scroll_resolve(
+                &app->theme,
+                (cui_scroll_options){.width = text.width, .height = 160, .vertical = true});
+            assert(state->width == cui_scroll_layout(scroll).viewport.width);
+            expect_current(app, select, dark);
+            empty(app);
+        }
     }
     cui_bridge_destroy(app);
 }

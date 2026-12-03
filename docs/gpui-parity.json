@@ -10665,9 +10665,9 @@
             "tests/unit/test_bridge_settings_select.c",
             "tests/web/test_responsive_gallery.py"
           ],
-          "scope": "Headless retained C verifies compact navigation and description rewrap on the first frame as a fixed sibling changes width. Selection survives collapse and stale option input.",
+          "scope": "Headless retained C verifies compact navigation and description rewrap on the first frame as the root Column or a definite Row changes width. The root test uses custom insets. Selection survives zero allocation and stale option input. Fixed-width Settings contributes its width before a growing TextView wraps.",
           "limitations": [
-            "Intrinsic sibling widths and multiple growers use measured geometry on a follow-up frame."
+            "Unresolved sibling widths use measured geometry on a follow-up frame."
           ]
         },
         {

@@ -491,8 +491,10 @@ Settings matches Unicode lowercase substrings in titles, descriptions and
 keywords. Search preserves query whitespace and also controls filtered reset.
 Use an item matcher for a custom policy. Set Settings width to `-1` in
 immediate C or with `cui_bridge_set_visual_size` in retained C to fill a
-parent. A resolvable column uses current width. Sibling-dependent widths
-settle from measured geometry. See `docs/SETTINGS.md`.
+parent. The retained root Column and definite Rows with measurable siblings
+provide current widths. A positive retained Settings width reserves space
+before a growing neighbor wraps. Unresolved allocations settle from measured
+geometry. See `docs/SETTINGS.md`.
 For shortcut hints, `cui_kbd_format_stroke` uppercases the first Unicode scalar,
 including expansions. Use `CUI_KBD_TEXT_CAPACITY` for a complete result. Hosts
 own shortcut bindings. Retained C and the five language builders support

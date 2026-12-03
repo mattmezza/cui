@@ -294,6 +294,10 @@ A retained Sidebar contributes its configured width in the expanded state,
 or 255 logical pixels at zero. Its collapsed icon rail contributes 48 pixels.
 A neighboring growing pane receives the new width when the rail changes.
 [Sidebar rail layout](SIDEBAR.md#lay-out-an-account-rail-beside-the-main-pane)
+A retained Settings pane with a positive width contributes that width.
+Settings with width `-1` uses its share of a definite Row or the inner width
+of the root Column to lay out its navigation and fields on the current frame.
+[Settings panel layout](SETTINGS.md#fit-settings-to-a-parent-layout)
 A fitting Label
 contributes its natural width at the current typography. With a configured
 paragraph or gradient, this is the width of its widest hard line before

@@ -21558,6 +21558,11 @@ static bool bridge_render_settings_description(cui_context *ui, cui_id id, const
 
 static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
                                    cui_bridge_node_record *node) {
+    const bool root_fill = node->visual_width == -1 && node->parent == app->root &&
+                           app->nodes[app->root].kind == CUI_BRIDGE_COLUMN;
+    const float root_width = root_fill ? bridge_root_inner_extent(app).width : 0;
+    if (root_fill && root_width <= 0)
+        return;
     bridge_settings_owned *owned = node->settings;
     if (!owned->initialized) {
         for (uint32_t i = 0; i < owned->field_count; i++) {
@@ -21702,10 +21707,15 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
     options.height = node->visual_height > 0 ? node->visual_height : app->height - 32;
     options.query = cui_string(owned->query);
     options.design_size = (cui_design_size)node->size;
+    /* The viewport gives the root Column a definite allocation. Keep Settings in grow mode. */
+    if (root_fill)
+        cui_begin_box(app->ui, 0, (cui_box){.width = root_width, .fixed_width = true});
     cui_settings_virtual_result viewport = cui_settings_virtualized_appearance_internal(
         app->ui, node->id, &app->theme, owned->pages, owned->page_count, &owned->state, options,
         owned->workspace, (cui_settings_content){.user = owned}, (cui_settings_handler){0},
         bridge_settings_backgrounds, bridge_render_settings_description);
+    if (root_fill)
+        cui_end_box(app->ui);
     cui_settings_result result = viewport.events.result;
     if (result.invalid || result.edit_error != CUI_EDIT_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
@@ -24156,6 +24166,9 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
                     bridge_table_proportional_widths(node->table_columns, columns, widths, width));
         }
         return true;
+    case CUI_BRIDGE_SETTINGS:
+        *width = node->visual_width;
+        return *width > 0;
     case CUI_BRIDGE_FORM:
         *width = bridge_authored_width(node, BRIDGE_FORM_DEFAULT_WIDTH);
         return true;

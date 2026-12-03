@@ -1054,6 +1054,14 @@ static void popover_link_scene(cui_context *ui, const cui_theme *theme, cui_surf
     cui_end_box(ui);
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
+    const cui_semantic *trigger = find_semantic(ui, 1);
+    if (trigger) {
+        const size_t index = (size_t)(trigger - cui_semantics(ui, NULL));
+        assert(cui_semantic_popup_v1(ui, index) == CUI_SEMANTIC_POPUP_DIALOG);
+        assert(cui_semantic_expandable_v1(ui, index));
+    } else {
+        assert(omit_trigger);
+    }
 }
 typedef enum {
     TRIGGER_READY,

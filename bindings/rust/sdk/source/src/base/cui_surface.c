@@ -777,6 +777,7 @@ bool cui_popover_link_trigger(cui_context *ui, const cui_surface_state *s, cui_i
     details.controls = linked ? s->overlay.id : 0;
     details.expanded = linked;
     cui_set_semantic_details(ui, trigger, details);
+    (void)cui_set_semantic_popup_v1(ui, trigger, CUI_SEMANTIC_POPUP_DIALOG);
     return true;
 }
 

@@ -8,6 +8,7 @@
 #include "cui/cui_command_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_hover_card_extended.h"
+#include "cui/cui_surface.h"
 #endif
 #include "cui/cui_sdl3.h"
 #include "cui_accessibility_test.h"
@@ -266,6 +267,28 @@ static void render_hover_card(cui_context *ui, cui_hover_state *state) {
     cui_end_box(ui);
 }
 
+static void render_popover(cui_context *ui, cui_surface_state *state) {
+    const cui_theme theme = cui_theme_light();
+    const cui_id trigger = 730;
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){20, 204, 280, 150});
+    if (cui_button(ui, trigger, &theme, cui_string("Open native account"), false))
+        cui_surface_open(ui, state, trigger);
+    cui_surface_options panel = {.viewport = {0, 0, WINDOW_WIDTH, WINDOW_HEIGHT},
+                                 .anchor = cui_bounds(ui, trigger),
+                                 .width = 200,
+                                 .height = 96,
+                                 .hide_close = true};
+    const bool admitted =
+        cui_surface_begin(ui, &theme, state, cui_string("Native account"), (cui_str){0}, panel);
+    if (admitted) {
+        if (cui_button(ui, 732, &theme, cui_string("Close native account"), false))
+            cui_surface_close(ui, state, CUI_SURFACE_ACCEPTED);
+        cui_surface_end(ui);
+    }
+    assert(cui_popover_link_trigger(ui, state, trigger, admitted));
+    cui_end_box(ui);
+}
+
 static void record_palette_activation(void *user, const cui_command_activation *event) {
     report *state = user;
     assert(event->value.section == 0 && event->value.row == 1);
@@ -335,8 +358,11 @@ static int provider(int commands, int output) {
     cui_command_state palette;
     cui_command_row results[3];
     assert(query && cui_command_init(&palette, results, 3, query));
-    bool show_palette = false, show_card = false;
+    bool show_palette = false;
+    char popup_view = 0;
     cui_hover_state card = {0};
+    cui_surface_state popover;
+    cui_surface_init(&popover, 731, CUI_SURFACE_POPOVER);
 #endif
     cui_slider_model_state_v1 slider;
     assert(cui_slider_model_state_init_v1(sizeof(slider), &slider));
@@ -351,8 +377,8 @@ static int provider(int commands, int output) {
 #ifdef CUI_A11Y_TEST_CHOICES
             if (cmd == 'p')
                 show_palette = true;
-            if (cmd == 'H')
-                show_card = true;
+            if (cmd == 'H' || cmd == 'O')
+                popup_view = cmd;
             if (cmd == 'u' && show_palette)
                 assert(cui_queue_event(ui,
                                        (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP}));
@@ -449,8 +475,10 @@ static int provider(int commands, int output) {
 #ifdef CUI_A11Y_TEST_CHOICES
         if (show_palette)
             render_palette(ui, &palette, &state);
-        else if (show_card)
+        else if (popup_view == 'H')
             render_hover_card(ui, &card);
+        else if (popup_view == 'O')
+            render_popover(ui, &popover);
         else
             render_choices(ui, &choices, &state);
 #endif
@@ -833,6 +861,20 @@ static void test_hover_card(AtspiAccessible *desktop, int commands) {
     g_object_unref(trigger);
 }
 
+static void test_popover(AtspiAccessible *desktop, int commands) {
+    assert(write(commands, "O", 1) == 1);
+    AtspiAccessible *trigger = wait_for_choice(desktop, "Open native account");
+    assert_popup(trigger, ATSPI_ROLE_DIALOG, false);
+    click(trigger);
+    AtspiAccessible *close = wait_for_choice(desktop, "Close native account");
+    assert_popup(trigger, ATSPI_ROLE_DIALOG, true);
+    click(close);
+    sleep_ms(150);
+    assert_popup(trigger, ATSPI_ROLE_DIALOG, false);
+    g_object_unref(close);
+    g_object_unref(trigger);
+}
+
 typedef struct {
     AtspiAccessible *option;
     unsigned gains;
@@ -1153,6 +1195,7 @@ int main(int argc, char **argv) {
     test_choice_controls(desktop, output[0]);
     test_combobox(desktop, command[1], output[0]);
     test_hover_card(desktop, command[1]);
+    test_popover(desktop, command[1]);
     test_command_palette(desktop, command[1], output[0]);
 #endif
     assert(write(command[1], "d", 1) == 1);

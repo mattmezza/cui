@@ -2414,7 +2414,7 @@
             "examples/hover_card_extended/main.c",
             "docs/HOVER_CARD_EXTENDED.md"
           ],
-          "scope": "Application supplies accepted trigger activation; separate bounded contact workspace requires matching primary outside down/up below8 logical pixels without consumption/cancellation/gesture takeover. Preserves legacy global Escape. Controls/expanded reflect actual admission in Core snapshots. Strict tap differs from raw upstream mouse-up-out; collapsed AccessKit state, live AT and foreign bindings remain unsupported."
+          "scope": "The application supplies accepted trigger activation. Separate bounded contact storage requires matching primary outside down and up below 8 logical pixels without consumption, cancellation or gesture takeover. Legacy global Escape is preserved. Controls and expansion reflect actual panel admission. Strict tap and raw primary release are separate policies. Foreign builders remain open."
         },
         {
           "name": "raw primary release dismissal",
@@ -5914,6 +5914,16 @@
             "docs/ACCESSIBILITY.md"
           ],
           "scope": "The focused browser input has the Hex color name and belongs to the modal semantic subtree. Closing it restores canvas focus for the CUI opener."
+        },
+        {
+          "name": "accessible palette dialog trigger",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_color_picker_popup.c",
+            "tests/web/test_color_entry_gallery.py",
+            "docs/ACCESSIBILITY.md#dialog-triggers"
+          ],
+          "scope": "The shared C presenter exposes the dialog popup kind, explicit expansion state and mounted relationship to hosts. Headless Chromium opens the closed trigger through its accessibility action and verifies that it is restored after the modal closes. The modal retains its isolation while open. Physical screen-reader acceptance remains open."
         },
         {
           "name": "retained widths in responsive Rows",
@@ -10361,13 +10371,15 @@
         },
         {
           "name": "focus and accessible relationship",
-          "status": "implemented",
+          "status": "tested",
           "evidence": [
             "tests/unit/test_surface.c",
+            "tests/unit/test_bridge_popover.c",
+            "tests/integration/test_accessibility_native.c",
             "tests/web/test_popover_anchor_gallery.py",
             "docs/POPOVER_ANCHORS.md"
           ],
-          "scope": "Headless and WASM cover optional current-frame controls/expanded, clearing the link on child close or omission, explicit focus entry, Escape return and opt-in outside pointer handoff. Headless Base and Styled verify legacy and modal restoration, consumed and vetoed input, synchronous close observation and result read without replay. Foreign builders and native assistive-technology acceptance remain open."
+          "scope": "Opt-in Base and Styled Popover triggers publish Dialog popup metadata even when collapsed. A configured retained Popover publishes the mounted link. WASM verifies expansion, targeted activation, omission, Escape return and outside pointer handoff. Private Linux AT-SPI opens the dialog, reads ControllerFor and closes it from a child. Direct authoring in the foreign builders and physical screen-reader acceptance remain open."
         },
         {
           "name": "secondary pointer trigger",

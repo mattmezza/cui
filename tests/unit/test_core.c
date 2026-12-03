@@ -2876,6 +2876,29 @@ static void test_semantic_popup(void) {
         assert(cui_semantic_expandable_v1(ui, 0) == (frame != 2));
         assert(!cui_semantic_expandable_v1(ui, 1));
     }
+    const struct {
+        cui_id controls;
+        bool expanded, published;
+    } dialogs[] = {{0, false, true}, {101, true, true}, {0, true, false}, {100, false, false}};
+    for (size_t j = 0; j < sizeof dialogs / sizeof *dialogs; ++j) {
+        begin(ui);
+        cui_begin_box(ui, 100, (cui_box){.width = 80, .height = 24});
+        cui_interact(ui, 100, CUI_ROLE_LINK, cui_string("More details"), false, false, 0);
+        cui_set_semantic_details(ui, 100,
+                                 (cui_semantic_details){.controls = dialogs[j].controls,
+                                                        .expanded = dialogs[j].expanded});
+        assert(cui_set_semantic_popup_v1(ui, 100, CUI_SEMANTIC_POPUP_DIALOG));
+        cui_end_box(ui);
+        cui_begin_box(ui, 102, (cui_box){.width = 80, .height = 24});
+        cui_interact(ui, 102, CUI_ROLE_TEXTBOX, cui_string("Search"), false, false, 0);
+        assert(!cui_set_semantic_popup_v1(ui, 102, CUI_SEMANTIC_POPUP_DIALOG));
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_semantic_popup_v1(ui, 0) ==
+               (dialogs[j].published ? CUI_SEMANTIC_POPUP_DIALOG : CUI_SEMANTIC_POPUP_NONE));
+        assert(cui_semantic_expandable_v1(ui, 0) == dialogs[j].published);
+        assert(cui_semantic_popup_v1(ui, 1) == CUI_SEMANTIC_POPUP_NONE);
+    }
     cui_destroy(ui);
 
     ui = cui_create((cui_config){.max_elements = 16, .resource_bytes = 15});

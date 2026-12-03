@@ -2366,8 +2366,7 @@ function syncSemantics(){
   if(role==='text')el.removeAttribute('role');else el.setAttribute('role',role);
   const name=stringAt(wasm.gallery_semantic_name(i),wasm.gallery_semantic_length(i));
   const controls=wasm.gallery_semantic_controls(i);
-  const accountTrigger=selected.name==='Popover'&&role==='button'&&name==='Open account card';
-  const popup=['','menu','listbox'][popupKind]||(accountTrigger?'dialog':'');
+  const popup=['','menu','listbox','dialog'][popupKind];
   const commandQuery=selected.name==='Command'&&role==='textbox'&&controls!==0n;
   if(role==='text')el.textContent=name;
   el.setAttribute('aria-label',name);
@@ -2408,8 +2407,11 @@ function syncSemantics(){
   if(el.tagName==='BUTTON'){if(el.textContent!==name)el.textContent=name;el.disabled=Boolean(f(5));el.onclick=e=>{
    e.stopPropagation();
    if(!el.isConnected)return;
-   if(choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet||expandable||(accountTrigger&&$('popover-trigger').value==='1')){
-    if(wasm.gallery_accessibility_activate(i))requestFrame();
+   if(choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet||expandable){
+    if(wasm.gallery_accessibility_activate(i)){
+     if(popup==='dialog')canvas.focus({preventScroll:true});
+     requestFrame();
+    }
     return;
    }
    wasm.gallery_event(1,f(1)+f(3)/2,f(2)+f(4)/2,0,0,0,0,1);

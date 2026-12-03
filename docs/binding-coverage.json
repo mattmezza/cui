@@ -730,7 +730,7 @@
       },
       "limitations": [
         "Retained C and all five language builders can poll for typed RGBA changes with the final packed RRGGBBAA value. Python, JavaScript, TypeScript and Rust also dispatch typed colors through on_color_change. Go uses OnColorChange.",
-        "Retained C additionally configures a copied RGBA popup palette, HSLA tabs and typed lifecycle and Commit. It also mounts compact palettes in Dock toolbars. Immediate and retained C share keyboard navigation and confirmation in the palette. Python, JavaScript, TypeScript, Go and Rust builders omit popup configuration and decoding."
+        "Retained C additionally configures a copied RGBA popup palette, HSLA tabs and typed lifecycle and Commit. It also mounts compact palettes in Dock toolbars. Immediate and retained C share keyboard navigation, confirmation and dialog trigger semantics in the palette. Python, JavaScript, TypeScript, Go and Rust builders omit popup configuration and decoding."
       ]
     },
     {
@@ -1090,7 +1090,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Matching retained providers retire nested surfaces on parent close and report that parent Close. Python, JavaScript, TypeScript, Go and Rust builders expose retained placement, arrow, dismissal and focus options plus an opt-in secondary-click toggle with a matching provider. Model-owned open state with typed synchronous dismissal is immediate C only. Retained C also supports queued dismissal requests with a separate owner close. With a matching provider, an open nonmodal Popover receives Escape while focus remains on its opener inside a modal. The language builders omit that flag and payload, the retained C panel paint and POPUP shadow setters, immediate geometry helpers and direct semantic-link control. Transitions remain unfinished. Source SDKs include the immediate C API."
+        "Matching retained providers retire nested surfaces on parent close and report that parent Close. Python, JavaScript, TypeScript, Go and Rust builders expose retained placement, arrow, dismissal and focus options plus an opt-in secondary-click toggle with a matching provider. Model-owned open state with typed synchronous dismissal is immediate C only. Retained C also supports queued dismissal requests with a separate owner close. With a matching provider, an open nonmodal Popover receives Escape while focus remains on its opener inside a modal. A configured retained Popover links its mounted dialog to its eligible anchor. The immediate link helper also reports the collapsed state. The language builders omit the routed-Escape flag and payload, the retained C panel paint and POPUP shadow setters, immediate geometry helpers and direct semantic-link control. Transitions remain unfinished. Source SDKs include the immediate C API."
       ]
     },
     {

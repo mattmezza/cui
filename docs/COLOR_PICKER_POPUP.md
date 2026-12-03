@@ -98,6 +98,10 @@ that result or `on_channels_change` to apply side effects once. A valid hex
 submission in the same frame takes precedence. Closing after a channel update
 leaves the latest applied value in place.
 
+The palette trigger announces a dialog popup. The modal palette owns the
+accessible scope while open and returns focus to its trigger when closed.
+[Dialog trigger contract](ACCESSIBILITY.md#dialog-triggers)
+
 ## Add a palette popup in retained C
 
 Create a `CUI_BRIDGE_COLOR_PICKER`, give it an accessible name with

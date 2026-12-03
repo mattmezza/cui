@@ -359,14 +359,16 @@ explicit cache refresh. Cache/screen-reader compatibility remains a limitation.
 
 ### Popup triggers
 
-Menu and listbox triggers supply popup type and current expansion state to
+Menu, listbox and dialog triggers supply popup type and current expansion state to
 AccessKit. CUI's pinned Linux build exposes HasPopup and Expandable while the
 trigger is present, plus Expanded and ControllerFor while its popup is open.
 The Linux AT-SPI client queries those states for Menu, the Link-style
 DropdownButton trigger, Select and Combobox. It also receives the Menu's
 Expanded state changes in open-then-close order. Open targets expose their own
-Menu or ListBox role. The HasPopup bit is generic, and the Linux adapter still
-omits a popup type attribute.
+Menu or ListBox role. The immediate Popover fixture opens a dialog from AT-SPI
+and closes it from a child action. It verifies HasPopup and Expandable while
+closed and Expanded with a Dialog ControllerFor target while open. The HasPopup
+bit is generic, and the Linux adapter still omits a popup type attribute.
 The adapter projects a Textbox with a listbox popup as AccessKit's editable
 Combobox. The independent Linux client verifies the Combobox role, mounted
 listbox relation, active suggestion and targeted selection. With focused-value

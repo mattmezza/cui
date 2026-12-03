@@ -375,7 +375,8 @@ typedef struct {
 typedef enum {
     CUI_SEMANTIC_POPUP_NONE = 0,
     CUI_SEMANTIC_POPUP_MENU,
-    CUI_SEMANTIC_POPUP_LISTBOX
+    CUI_SEMANTIC_POPUP_LISTBOX,
+    CUI_SEMANTIC_POPUP_DIALOG
 } cui_semantic_popup;
 typedef struct {
     cui_id id;
@@ -1000,15 +1001,15 @@ bool cui_set_semantic_column_span_v1(cui_context *, cui_id, unsigned span);
 /* Read a multi-column span by finalized semantic index. Zero means no
  * multi-column span, or the snapshot is unavailable. */
 unsigned cui_semantic_column_span_v1(const cui_context *, size_t semantic_index);
-/* Mark a submitted popup trigger. Menu accepts Button, Link and MenuItem.
- * ListBox accepts Button or a public single-line Textbox. Set details.controls
- * to the popup ID and details.expanded to its current state. This metadata is
- * frame-local.
+/* Mark a submitted popup trigger. Menu and Dialog accept Button, Link and
+ * MenuItem. ListBox accepts Button or a public single-line Textbox. Set
+ * details.controls to the popup ID and details.expanded to its current state.
+ * A collapsed Dialog trigger may leave controls zero. This metadata is frame-local.
  * None clears the marker. Storage uses resource_bytes. Allocation failure
  * returns false and leaves the frame usable. */
 bool cui_set_semantic_popup_v1(cui_context *, cui_id trigger, cui_semantic_popup);
 /* Read the marker by finalized semantic index. A closed popup need not be
- * submitted. None also means the snapshot, trigger or controls ID is absent. */
+ * submitted. A collapsed Dialog marker remains valid with controls zero. */
 cui_semantic_popup cui_semantic_popup_v1(const cui_context *, size_t semantic_index);
 /* Mark a submitted Button, Link, MenuItem or TreeItem as a disclosure even
  * while collapsed. Set details.expanded to the final value for this frame.

@@ -59,8 +59,13 @@ def main():
                     page.wait_for_function('document.activeElement?.id==="cui-ime-input" && cuiGallery.exports.gallery_text_config(0)')
                 page.keyboard.press('Control+a')
                 page.keyboard.type(text)
-            click('Accent color')
+            trigger = page.locator('#accessible button[aria-label="Accent color"]')
+            assert trigger.get_attribute('aria-haspopup') == 'dialog'
+            assert trigger.get_attribute('aria-expanded') == 'false'
+            assert trigger.get_attribute('aria-controls') is None
+            trigger.evaluate('(button) => button.click()')
             page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+            assert trigger.count() == 0
             proxy = page.locator('#accessible [aria-modal="true"] #cui-ime-input')
             proxy.wait_for()
             assert proxy.get_attribute('aria-label') == 'Hex color'
@@ -70,6 +75,7 @@ def main():
             painted('#00FF00')
             assert page.evaluate('cuiGallery.exports.gallery_modal()') == 0
             assert page.locator('#cui-ime-input').count() == 0
+            assert trigger.get_attribute('aria-expanded') == 'false'
             assert page.locator('#preview').evaluate('(node) => node === document.activeElement')
             click('Accent color')
             page.wait_for_function('cuiGallery.exports.gallery_modal()===1')

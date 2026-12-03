@@ -120,6 +120,9 @@ static cui_color_picker_popup_result frame(fixture *f) {
         const cui_semantic *trigger = node(f, TRIGGER);
         assert(trigger && trigger->details.expanded == r.open);
         assert((trigger->details.controls != 0) == r.open);
+        const size_t index = (size_t)(trigger - cui_semantics(f->ui, NULL));
+        assert(cui_semantic_popup_v1(f->ui, index) == CUI_SEMANTIC_POPUP_DIALOG);
+        assert(cui_semantic_expandable_v1(f->ui, index));
         assert((role(f, CUI_ROLE_TEXTBOX, 0) != 0) == r.open);
         if (r.open) {
             const cui_semantic *panel = node(f, trigger->details.controls);

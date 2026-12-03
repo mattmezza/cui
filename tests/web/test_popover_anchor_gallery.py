@@ -49,12 +49,26 @@ def check_nested_escape(audit):
 
     click('Open workspace dialog')
     wait_open(True, False)
+    trigger = page.locator('#accessible button[aria-label="Open account settings"]')
+    assert trigger.get_attribute('aria-haspopup') == 'dialog'
+    assert trigger.get_attribute('aria-expanded') == 'false'
+    assert trigger.get_attribute('aria-controls') is None
     click('Open account settings')
     wait_open(True, True)
+    panel = trigger.get_attribute('aria-controls')
+    assert panel and page.locator('#'+panel).get_attribute('aria-label') == 'Account settings'
+    assert trigger.get_attribute('aria-expanded') == 'true'
     assert audit.target('Open account settings', 1)['f'][7]
     page.keyboard.press('Escape')
     wait_open(True, False)
+    assert trigger.get_attribute('aria-expanded') == 'false'
+    assert trigger.get_attribute('aria-controls') is None
     assert audit.target('Open account settings', 1)['f'][7]
+    trigger.evaluate('(button) => button.click()')
+    wait_open(True, True)
+    assert trigger.get_attribute('aria-controls') == panel
+    page.keyboard.press('Escape')
+    wait_open(True, False)
     page.keyboard.press('Escape')
     wait_open(False, False)
     assert audit.target('Open workspace dialog', 1)['f'][7]
@@ -64,6 +78,7 @@ def check_nested_escape(audit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--chromium', type=Path, help='Path to a local Chromium executable')
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -72,7 +87,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            browser = pw.chromium.launch(headless=True, executable_path=args.chromium)
             for mobile, dpr in ((False, 1), (False, 2), (True, 2)):
                 context = browser.new_context(viewport={'width':360 if mobile else 1280,'height':1000},has_touch=mobile,device_scale_factor=dpr)
                 a = Audit.__new__(Audit)
@@ -238,7 +253,12 @@ def main():
                         color = next(c['color'] for c in data['commands'] if c['type']==0 and c['b']==panel)
                         assert pixels[0]==color and pixels[2]==color, (anchor,pixels,color,points)
                         if not a.page.locator('#popover-edge').is_checked():
-                            assert pixels[1]==color, (anchor,pixels,color,points)
+                            physical_base = base * dpr
+                            tolerance = int(abs(physical_base - round(physical_base)) > .001)
+                            assert pixels[1][3] == color[3] and all(
+                                abs(actual - expected) <= tolerance
+                                for actual, expected in zip(pixels[1][:3], color[:3])
+                            ), (anchor,pixels,color,points)
                     compile_usage(a.page.locator('#snippet').inner_text())
                     return data
                 for anchor in range(8):

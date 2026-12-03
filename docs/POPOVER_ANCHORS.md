@@ -125,10 +125,12 @@ details in the same frame. Other semantic details are preserved. The helper
 uses current submissions and leaves state, input and callbacks to the existing
 surface and child APIs. It works with Base or Styled composition.
 
-The gallery projects the expanded state and the live controlled dialog into
-its browser accessibility tree. Native screen-reader acceptance and foreign
-builder authoring remain open. Core's current expanded boolean alone does
-not identify an explicit collapsed state for all native adapters.
+Button, Link and MenuItem triggers also publish the Dialog popup marker in
+both states. The browser reads it as `aria-haspopup="dialog"` and
+`aria-expanded`. Linux exposes HasPopup and Expandable, plus Expanded and
+ControllerFor while mounted. Headless native tests open the panel and close
+it through a child action using AT-SPI. Physical screen-reader acceptance
+remains open. [Dialog trigger contract](ACCESSIBILITY.md#dialog-triggers)
 
 ## Right-click trigger
 
@@ -276,9 +278,10 @@ compiles the displayed snippets with strict C11 warnings, and reads actual Canva
 pixels for centered arrow joins, opacity, inert persistence and modal backdrop
 ordering. Fractional clamped Canvas rectangle edges can still antialias the join
 differently from mesh pixel-center coverage: a dark fill value 10 can read 9 at
-an adjacent join pixel. Clamped geometry is checked separately; exact centered
-join assertions retain exact values. This known raster difference is not claimed
-as GPUI pixel parity. Browser keyboard opening, Escape, and mouse/touch outside
+an adjacent join pixel. Clamped geometry is checked separately. At a fractional
+physical-pixel join, the test allows one RGB level and requires exact alpha.
+The arrow interior, panel interior and integer joins still require exact pixels.
+Browser keyboard opening, Escape, and mouse/touch outside
 dismissal cover the focus paths above. Native focus and accessibility depend on
 the host.
 
@@ -300,6 +303,11 @@ A nested retained Popover closes silently when its enclosing surface closes,
 including when dismissal requests are enabled. The parent restores focus.
 After the parent reopens, call `cui_bridge_set_open` or use a fresh configured
 trigger input to open the Popover again.
+
+The configured retained Popover publishes the dialog relationship while it
+is mounted with an eligible anchor. The application owns the opening action
+when closed. Use the immediate link helper if that trigger needs to publish
+its collapsed state every frame.
 
 ```python
 from cui_bridge import App, button, column, popover

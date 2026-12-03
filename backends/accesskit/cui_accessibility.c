@@ -475,10 +475,19 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
              (!d.readonly || d.selected)) ||
             (v.role == CUI_ROLE_COLUMNHEADER && d.selected))
             accesskit_node_set_selected(n, d.selected);
-        if (r->popup != CUI_SEMANTIC_POPUP_NONE)
-            accesskit_node_set_has_popup(n, r->popup == CUI_SEMANTIC_POPUP_MENU
-                                                ? ACCESSKIT_HAS_POPUP_MENU
-                                                : ACCESSKIT_HAS_POPUP_LISTBOX);
+        switch (r->popup) {
+        case CUI_SEMANTIC_POPUP_MENU:
+            accesskit_node_set_has_popup(n, ACCESSKIT_HAS_POPUP_MENU);
+            break;
+        case CUI_SEMANTIC_POPUP_LISTBOX:
+            accesskit_node_set_has_popup(n, ACCESSKIT_HAS_POPUP_LISTBOX);
+            break;
+        case CUI_SEMANTIC_POPUP_DIALOG:
+            accesskit_node_set_has_popup(n, ACCESSKIT_HAS_POPUP_DIALOG);
+            break;
+        case CUI_SEMANTIC_POPUP_NONE:
+            break;
+        }
         if (r->expandable)
             accesskit_node_set_expanded(n, d.expanded);
         if (v.role == CUI_ROLE_STATUS || v.role == CUI_ROLE_LOG)

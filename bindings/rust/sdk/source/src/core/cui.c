@@ -6086,7 +6086,7 @@ static bool cui_core_popup_role(const cui_semantic *node, cui_semantic_popup pop
     const bool public_textbox = role == CUI_ROLE_TEXTBOX && !node->details.secret &&
                                 !node->details.password && !node->details.multiline;
     return popup == CUI_SEMANTIC_POPUP_NONE ||
-           (popup == CUI_SEMANTIC_POPUP_MENU &&
+           ((popup == CUI_SEMANTIC_POPUP_MENU || popup == CUI_SEMANTIC_POPUP_DIALOG) &&
             (role == CUI_ROLE_BUTTON || role == CUI_ROLE_LINK || role == CUI_ROLE_MENUITEM)) ||
            (popup == CUI_SEMANTIC_POPUP_LISTBOX && (role == CUI_ROLE_BUTTON || public_textbox));
 }
@@ -6102,7 +6102,9 @@ cui_semantic_popup cui_semantic_popup_v1(const cui_context *ui, size_t i) {
         return CUI_SEMANTIC_POPUP_NONE;
     const cui_semantic *trigger = &ui->semantics[i];
     const cui_semantic_popup popup = ui->semantic_control_flags[i] & CUI_CORE_SEMANTIC_POPUP_MASK;
-    return trigger->details.controls && trigger->details.controls != trigger->id &&
+    const cui_id controls = trigger->details.controls;
+    const bool optional_relation = popup == CUI_SEMANTIC_POPUP_DIALOG && !trigger->details.expanded;
+    return controls != trigger->id && (controls || optional_relation) &&
                    cui_core_popup_role(trigger, popup)
                ? popup
                : CUI_SEMANTIC_POPUP_NONE;

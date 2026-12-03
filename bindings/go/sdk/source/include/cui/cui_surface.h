@@ -360,7 +360,8 @@ bool cui_popover_take_secondary_press(cui_context *, cui_id trigger);
 /* After submitting the trigger and optional panel, update the trigger's current
  * controls/expanded details. Pass the begin result for this frame, or false
  * when omitting the panel. Call when closed, too. Only an admitted panel opened
- * for this trigger is linked. Other semantic details are preserved. Returns false
+ * for this trigger is linked. Button, Link and MenuItem triggers also publish
+ * the Dialog popup marker in both states. Other semantic details are preserved. Returns false
  * for a missing trigger, invalid state/IDs or use outside active submission.
  * Does not move focus, consume input or dispatch callbacks. */
 bool cui_popover_link_trigger(cui_context *, const cui_surface_state *, cui_id trigger,

@@ -187,6 +187,10 @@ change remeasures automatically. Tap dismissal and its host limits are in
 `docs/HOVER_CARD_EXTENDED.md`.
 Combine tap-to-toggle with `relationship` to publish the trigger's collapsed or
 expanded state to the browser and Linux AT-SPI.
+Use `cui_popover_link_trigger` after submitting the trigger and optional panel
+to expose its dialog popup and expansion state. Call it when closed, too.
+The ColorPicker palette publishes the marker automatically. See
+`docs/ACCESSIBILITY.md#dialog-triggers`.
 Use `cui_begin_hover_card_present_v1` for a themed, bare or refined panel in
 immediate C. Set `anchored` and a `cui_popover_anchor` for clamped placement.
 See `docs/HOVER_CARD_EXTENDED.md#anchor-the-panel` for gaps and layout timing.

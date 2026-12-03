@@ -802,6 +802,7 @@ cui_color_picker_popup_result cui_color_picker_popup_private(cui_context *ui, cu
                              (cui_semantic_details){.expanded = result.open,
                                                     .controls = result.open ? panel_id : 0,
                                                     .cursor = CUI_CURSOR_POINTER});
+    (void)cui_set_semantic_popup_v1(ui, id, CUI_SEMANTIC_POPUP_DIALOG);
     if (result.value.present) {
         char hex[10];
         (void)cui_color_hsla_entry_private_format(result.value.color, round_bytes, hex);

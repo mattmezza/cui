@@ -167,6 +167,22 @@ when the first marker is assigned. Failed reservation leaves the frame valid.
 The raw marker has C accessors. Built-in retained components publish it through
 the same adapters without a binding-level setting.
 
+## Dialog triggers
+
+Use `CUI_SEMANTIC_POPUP_DIALOG` on a Button, Link or MenuItem that opens a
+dialog. Set `details.expanded` from the current frame and set `details.controls`
+to the dialog ID when mounted. A collapsed trigger can leave `controls` zero.
+The browser exposes `aria-haspopup="dialog"` and the popup's expansion state.
+Linux exposes the generic HasPopup and Expandable states. Both hosts link the
+trigger to the dialog while the dialog is present in their accessibility tree.
+
+Immediate Popover does this when you call `cui_popover_link_trigger`. The
+configured retained Popover links its anchor while the panel is mounted. The
+ColorPicker palette publishes the marker automatically. While its modal is
+open, the surrounding controls are outside the accessible modal scope.
+[Popover guide](POPOVER_ANCHORS.md#keyboard-focus-and-the-trigger) ·
+[Native popup evidence](NATIVE_ACCESSIBILITY.md#popup-triggers)
+
 ## Disclosure controls
 
 After submitting a custom disclosure with `cui_interact`, set its final

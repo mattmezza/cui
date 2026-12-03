@@ -73,17 +73,19 @@ static bool is_open(cui_bridge_app *app, cui_bridge_node popover) {
     return open != 0;
 }
 
-static void expect_link(cui_bridge_app *app, cui_bridge_node anchor, cui_id controls) {
+static cui_semantic_popup expect_link(cui_bridge_app *app, cui_bridge_node anchor,
+                                      cui_id controls) {
     size_t count;
     const cui_semantic *semantics = cui_semantics(app->ui, &count);
     for (size_t i = 0; i < count; ++i) {
         const cui_semantic *node = &semantics[i];
         if (node->id == app->nodes[anchor.slot].id) {
             assert(node->details.controls == controls && node->details.expanded == (controls != 0));
-            return;
+            return cui_semantic_popup_v1(app->ui, i);
         }
     }
     assert(false);
+    return CUI_SEMANTIC_POPUP_NONE;
 }
 
 static bool take_event(cui_bridge_app *app, cui_bridge_node node, cui_bridge_event_type kind,
@@ -165,7 +167,7 @@ static void test_options(void) {
     cui_bridge_rect trigger_rect = bounds(app, account), rect = bounds(app, panel);
     assert(rect.width == config.width && rect.height == config.height);
     assert(fabsf(rect.x - trigger_rect.x - trigger_rect.width - 13) < .1f);
-    expect_link(app, account, panel_id);
+    assert(expect_link(app, account, panel_id) == CUI_SEMANTIC_POPUP_DIALOG);
     assert(cui_focused(app->ui) == app->nodes[profile.slot].id);
     key(app, CUI_BRIDGE_KEY_ENTER);
     assert(take_event(app, profile, CUI_BRIDGE_EVENT_CLICK, 0));
@@ -183,7 +185,7 @@ static void test_options(void) {
 
     key(app, CUI_BRIDGE_KEY_ESCAPE);
     assert(!is_open(app, panel) && cui_focused(app->ui) == account_id);
-    expect_link(app, account, 0);
+    assert(expect_link(app, account, 0) == CUI_SEMANTIC_POPUP_NONE);
     assert(take_event(app, panel, CUI_BRIDGE_EVENT_CLOSE, CUI_SURFACE_CANCELLED));
     assert(cui_bridge_node_bounds(app, panel, &unavailable) == CUI_BRIDGE_INVALID_STATE);
 

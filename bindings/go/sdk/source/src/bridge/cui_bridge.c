@@ -2556,17 +2556,25 @@ cui_bridge_status cui_bridge_theme_preset_name(uint32_t index, char *out_utf8, u
     *out_length = (uint32_t)name.length;
     return CUI_BRIDGE_OK;
 }
-cui_bridge_status cui_bridge_set_theme_preset(cui_bridge_app *app, uint32_t index) {
-    if (!app || index >= cui_bridge_theme_preset_count())
-        return CUI_BRIDGE_INVALID_ARGUMENT;
+static cui_bridge_status bridge_select_theme_preset(cui_bridge_app *app, uint32_t index) {
     cui_theme theme;
     if (!cui_theme_preset_get(index, &theme))
         return CUI_BRIDGE_CORE_ERROR;
-    if (app->follow_system_theme && app->theme_preset_index != index)
+    if (!(app->active_system_accessibility & CUI_BRIDGE_SYSTEM_HIGH_CONTRAST))
+        app->theme = theme;
+    app->theme_preset_index = index;
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_set_theme_preset(cui_bridge_app *app, uint32_t index) {
+    if (!app || index >= cui_bridge_theme_preset_count())
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bool changed_followed_preset = app->follow_system_theme && app->theme_preset_index != index;
+    cui_bridge_status status = bridge_select_theme_preset(app, index);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (changed_followed_preset)
         cui_invalidate(app->ui);
     app->follow_system_theme = false;
-    app->theme = theme;
-    app->theme_preset_index = index;
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_get_theme_preset(const cui_bridge_app *app, uint32_t *out_index) {
@@ -2586,19 +2594,16 @@ static bool bridge_read_system_theme(cui_bridge_app *app, cui_platform_appearanc
 static cui_bridge_status bridge_apply_system_theme(cui_bridge_app *app,
                                                    cui_system_appearance appearance,
                                                    uint32_t light_preset, uint32_t dark_preset) {
-    bool dark =
-        appearance == CUI_SYSTEM_APPEARANCE_DARK || (appearance == CUI_SYSTEM_APPEARANCE_UNKNOWN &&
-                                                     app->follow_system_theme && app->theme.dark);
+    bool dark = appearance == CUI_SYSTEM_APPEARANCE_DARK ||
+                (appearance == CUI_SYSTEM_APPEARANCE_UNKNOWN && app->follow_system_theme &&
+                 cui_theme_preset_is_dark(app->theme_preset_index));
     uint32_t index = dark ? dark_preset : light_preset;
     if (app->theme_preset_index == index)
         return CUI_BRIDGE_OK;
-    cui_theme theme;
-    if (!cui_theme_preset_get(index, &theme))
-        return CUI_BRIDGE_CORE_ERROR;
-    app->theme = theme;
-    app->theme_preset_index = index;
-    cui_invalidate(app->ui);
-    return CUI_BRIDGE_OK;
+    cui_bridge_status status = bridge_select_theme_preset(app, index);
+    if (status == CUI_BRIDGE_OK)
+        cui_invalidate(app->ui);
+    return status;
 }
 
 cui_bridge_status cui_bridge_follow_system_theme_v1(cui_bridge_app *app, uint32_t light_preset,
@@ -2621,6 +2626,63 @@ cui_bridge_status cui_bridge_follow_system_theme_v1(cui_bridge_app *app, uint32_
     app->follow_system_theme = true;
     return CUI_BRIDGE_OK;
 }
+
+_Static_assert((int)CUI_BRIDGE_SYSTEM_HIGH_CONTRAST == (int)CUI_SYSTEM_PREFERENCE_HIGH_CONTRAST &&
+                   (int)CUI_BRIDGE_SYSTEM_REDUCED_MOTION ==
+                       (int)CUI_SYSTEM_PREFERENCE_REDUCED_MOTION,
+               "Platform and bridge accessibility flags must agree");
+
+static void bridge_refresh_system_accessibility(cui_bridge_app *app) {
+    uint32_t flags = app->system_accessibility_flags;
+    uint32_t active = app->active_system_accessibility & flags;
+    cui_platform_accessibility_preferences_v1 preferences;
+    if (flags && app->native_accessibility_preferences(app->native, &preferences)) {
+        uint32_t known = preferences.known & flags;
+        uint32_t values = (preferences.high_contrast ? CUI_BRIDGE_SYSTEM_HIGH_CONTRAST : 0u) |
+                          (preferences.reduced_motion ? CUI_BRIDGE_SYSTEM_REDUCED_MOTION : 0u);
+        active = (active & ~known) | (values & known);
+    }
+    uint32_t changed = app->active_system_accessibility ^ active;
+    app->active_system_accessibility = active;
+    if (changed & CUI_BRIDGE_SYSTEM_HIGH_CONTRAST) {
+        if (active & CUI_BRIDGE_SYSTEM_HIGH_CONTRAST)
+            app->theme = cui_theme_high_contrast();
+        else if (app->theme_preset_index == UINT32_MAX ||
+                 !cui_theme_preset_get(app->theme_preset_index, &app->theme))
+            app->theme = cui_theme_light();
+        cui_invalidate(app->ui);
+    }
+    if (changed & CUI_BRIDGE_SYSTEM_REDUCED_MOTION)
+        cui_set_reduced_motion(app->ui, (active & CUI_BRIDGE_SYSTEM_REDUCED_MOTION) != 0);
+}
+
+cui_bridge_status cui_bridge_follow_system_accessibility_v1(cui_bridge_app *app, uint32_t flags) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const uint32_t supported = CUI_BRIDGE_SYSTEM_HIGH_CONTRAST | CUI_BRIDGE_SYSTEM_REDUCED_MOTION;
+    if (flags & ~supported)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if ((flags != 0) != (app->system_accessibility_flags != 0) &&
+        (!app->native_accessibility_preferences || !app->native_observe_accessibility_preferences ||
+         !app->native_observe_accessibility_preferences(app->native, flags != 0)))
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    app->system_accessibility_flags = flags;
+    bridge_refresh_system_accessibility(app);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_get_active_system_accessibility_v1(cui_bridge_app *app,
+                                                                uint32_t *out) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    *out = app->active_system_accessibility;
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_responsive_notifications_v1(cui_bridge_app *app,
                                                              uint32_t enabled) {
     cui_bridge_status status = bridge_ready(app);
@@ -24822,6 +24884,7 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
         if (status != CUI_BRIDGE_OK)
             goto done;
     }
+    bridge_refresh_system_accessibility(app);
     if (app->native_draw_v2) {
         status = app->native_draw_v2_options(app, &native_options);
         if (status != CUI_BRIDGE_OK)

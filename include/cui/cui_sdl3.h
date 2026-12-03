@@ -51,11 +51,14 @@ void cui_sdl3_destroy(cui_sdl3 *backend);
  * SYSTEM_THEME means query/notification API support, not a known OS answer.
  * Null arguments leave output intact. */
 bool cui_sdl3_appearance(cui_sdl3 *backend, cui_platform_appearance *out);
-/* Owner thread. Enable the optional Linux settings observer until destruction.
+/* Owner thread. Enable the optional Linux settings observer.
  * Startup is asynchronous. Success means observation started, and a getter
  * result with known == 0 means no setting has been discovered. Unavailable
  * builds return false. Repeated enable calls reuse the existing observer. */
 bool cui_sdl3_observe_accessibility_preferences_v1(cui_sdl3 *backend);
+/* Owner thread. Stop the worker and discard its snapshot and pending wakes.
+ * Repeated stop calls succeed on supported builds. A later start has a new revision. */
+bool cui_sdl3_stop_observing_accessibility_preferences_v1(cui_sdl3 *backend);
 /* Copy the most recent observation. Unknown fields are false and must be
  * interpreted using the known mask. Failure leaves output unchanged. */
 bool cui_sdl3_accessibility_preferences_v1(cui_sdl3 *backend,

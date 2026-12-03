@@ -2202,6 +2202,12 @@ add_test(NAME regex_toolchain_guard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURREN
 
 if(CUI_BUILD_BRIDGE)
  include(cmake/CUIBridge.cmake)
+ if(TARGET test_sdl3_linux_preferences)
+  target_compile_definitions(test_sdl3_linux_preferences PRIVATE
+   CUI_TEST_RETAINED_SYSTEM_ACCESSIBILITY
+   CUI_TEST_FONT="${CMAKE_CURRENT_SOURCE_DIR}/third_party/inter/Inter-Regular.otf")
+  target_link_libraries(test_sdl3_linux_preferences PRIVATE cui_bridge)
+ endif()
 endif()
 add_executable(test_activation_snapshot tests/unit/test_activation_snapshot.c src/core/cui.c)
 target_include_directories(test_activation_snapshot PRIVATE include third_party/clay)

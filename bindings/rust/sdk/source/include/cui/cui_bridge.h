@@ -95,12 +95,26 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_get_theme_preset(const cui_bridge_ap
 /* Owner thread, between steps. Observe the SDL system color scheme and use the
  * supplied light and dark presets. An unknown scheme starts light and preserves
  * the previous direction while following. A successful set_theme_preset selects
- * an explicit override. The getter reports the currently applied preset.
+ * an explicit override. The getter reports the selected palette preset, which
+ * is also the active palette unless the app enables system high contrast.
  * Returns BACKEND_UNAVAILABLE on headless apps. Invalid pairs leave policy and
  * palette intact. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_follow_system_theme_v1(cui_bridge_app *,
                                                                    uint32_t light_preset,
                                                                    uint32_t dark_preset);
+enum { CUI_BRIDGE_SYSTEM_HIGH_CONTRAST = 1u << 0, CUI_BRIDGE_SYSTEM_REDUCED_MOTION = 1u << 1 };
+/* Owner thread, between steps. Follow the supplied preference bits on an SDL
+ * app built with the optional Linux settings observer. Use zero to turn off
+ * following and release the observer. Unknown settings keep the last applied
+ * value while following, initially off. High contrast temporarily uses the
+ * built-in high-contrast palette, independently of the selected preset and
+ * its light/dark policy. Reduced motion applies through the Core context.
+ * Unsupported nonzero requests and invalid masks leave the app unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_follow_system_accessibility_v1(cui_bridge_app *,
+                                                                           uint32_t flags);
+/* Copy the currently active preference bits. Failure leaves the output unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_get_active_system_accessibility_v1(cui_bridge_app *,
+                                                                               uint32_t *out);
 /* Clipboard calls must run on the SDL owner thread, outside a bridge step.
  * Headless apps report BACKEND_UNAVAILABLE. Reads copy before native storage expires. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_clipboard_set(cui_bridge_app *, const char *text_utf8);

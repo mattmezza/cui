@@ -415,6 +415,10 @@ struct cui_bridge_app {
     bool follow_system_theme;
     uint32_t system_light_preset, system_dark_preset;
     bool (*native_appearance)(void *native, cui_platform_appearance *);
+    uint32_t system_accessibility_flags, active_system_accessibility;
+    bool (*native_observe_accessibility_preferences)(void *native, bool enabled);
+    bool (*native_accessibility_preferences)(void *native,
+                                             cui_platform_accessibility_preferences_v1 *);
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

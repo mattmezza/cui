@@ -165,6 +165,17 @@ bool cui_sdl3_appearance(cui_sdl3 *s, cui_platform_appearance *out) {
     *out = s->appearance;
     return true;
 }
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+static void clear_accessibility_preferences(cui_sdl3 *s) {
+    cui_sdl3_linux_preferences_close(s->preferences);
+    s->preferences = NULL;
+    if (s->preferences_event) {
+        if (s->event_pending && s->pending_event.type == s->preferences_event)
+            s->event_pending = false;
+        SDL_FlushEvent(s->preferences_event);
+    }
+}
+#endif
 bool cui_sdl3_observe_accessibility_preferences_v1(cui_sdl3 *s) {
 #ifdef CUI_SDL3_LINUX_PREFERENCES
     if (!s || !SDL_IsMainThread() || sdl_v2_blocked(s) || s->quit)
@@ -177,6 +188,17 @@ bool cui_sdl3_observe_accessibility_preferences_v1(cui_sdl3 *s) {
         return false;
     s->preferences = cui_sdl3_linux_preferences_open(s->preferences_event);
     return s->preferences != NULL;
+#else
+    (void)s;
+    return false;
+#endif
+}
+bool cui_sdl3_stop_observing_accessibility_preferences_v1(cui_sdl3 *s) {
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+    if (!s || !SDL_IsMainThread() || sdl_v2_blocked(s))
+        return false;
+    clear_accessibility_preferences(s);
+    return true;
 #else
     (void)s;
     return false;
@@ -242,9 +264,7 @@ void cui_sdl3_destroy(cui_sdl3 *s) {
     if (!s)
         return;
 #ifdef CUI_SDL3_LINUX_PREFERENCES
-    cui_sdl3_linux_preferences_close(s->preferences);
-    if (s->preferences_event)
-        SDL_FlushEvent(s->preferences_event);
+    clear_accessibility_preferences(s);
 #endif
     cui_shadow_destroy(&s->shadows);
     for (size_t i = 0; i < GLYPH_CACHE_SLOTS; i++) {

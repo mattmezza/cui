@@ -35,6 +35,7 @@ int main(void) {
 #ifdef CUI_TEST_NO_LINUX_PREFERENCES
     cui_platform_accessibility_preferences_v1 preferences = {.revision = 42};
     assert(!cui_sdl3_observe_accessibility_preferences_v1(host));
+    assert(!cui_sdl3_stop_observing_accessibility_preferences_v1(host));
     assert(!cui_sdl3_accessibility_preferences_v1(host, &preferences) &&
            preferences.revision == 42);
 #endif

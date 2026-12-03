@@ -56,6 +56,13 @@ int main(void) {
     cui_bridge_node root;
     assert(cui_bridge_node_create(test.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root",
                                   &root) == CUI_BRIDGE_OK);
+#ifdef CUI_TEST_NO_LINUX_PREFERENCES
+    assert(cui_bridge_follow_system_accessibility_v1(test.app, CUI_BRIDGE_SYSTEM_HIGH_CONTRAST) ==
+           CUI_BRIDGE_BACKEND_UNAVAILABLE);
+    uint32_t active;
+    assert(cui_bridge_get_active_system_accessibility_v1(test.app, &active) == CUI_BRIDGE_OK &&
+           active == 0);
+#endif
     assert(cui_bridge_follow_system_theme_v1(test.app, test.light, test.dark) == CUI_BRIDGE_OK);
     expect_system_preset(&test);
     SDL_Event event = {.type = SDL_EVENT_SYSTEM_THEME_CHANGED};

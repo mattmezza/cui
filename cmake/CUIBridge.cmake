@@ -2027,6 +2027,19 @@ add_executable(test_bridge_system_theme ${CUI_BRIDGE_ROOT}/tests/unit/test_bridg
 target_link_libraries(test_bridge_system_theme PRIVATE cui)
 cui_warnings(test_bridge_system_theme)
 add_test(NAME bridge_system_theme COMMAND test_bridge_system_theme)
+if(TARGET cui_sdl3 AND CUI_BUILD_LINUX_PREFERENCES)
+ add_executable(bridge_system_preferences_example
+  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/system_preferences.c)
+ target_link_libraries(bridge_system_preferences_example PRIVATE cui_bridge)
+ cui_warnings(bridge_system_preferences_example)
+ if(CUI_DBUS_RUN_SESSION)
+  add_test(NAME bridge_system_preferences_example COMMAND "${CUI_DBUS_RUN_SESSION}" --
+   $<TARGET_FILE:bridge_system_preferences_example>
+   "${CUI_BRIDGE_ROOT}/third_party/inter/Inter-Regular.otf" --smoke)
+  set_tests_properties(bridge_system_preferences_example PROPERTIES TIMEOUT 15
+   ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+ endif()
+endif()
 if(TARGET cui_sdl3)
  add_executable(test_bridge_window_visibility_sdl ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_window_visibility_sdl.c)
  target_link_libraries(test_bridge_window_visibility_sdl PRIVATE cui_bridge cui_sdl3_dependency)
@@ -2035,6 +2048,9 @@ if(TARGET cui_sdl3)
   add_executable(test_bridge_system_theme_sdl
    ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_system_theme_sdl.c)
   target_link_libraries(test_bridge_system_theme_sdl PRIVATE cui_bridge cui_sdl3_dependency)
+  if(NOT CUI_BUILD_LINUX_PREFERENCES)
+   target_compile_definitions(test_bridge_system_theme_sdl PRIVATE CUI_TEST_NO_LINUX_PREFERENCES)
+  endif()
   cui_warnings(test_bridge_system_theme_sdl)
   add_test(NAME bridge_system_theme_sdl COMMAND ${CMAKE_COMMAND} -E env
    CUI_TEST_FONT=${CUI_TEST_FONT} $<TARGET_FILE:test_bridge_system_theme_sdl>)

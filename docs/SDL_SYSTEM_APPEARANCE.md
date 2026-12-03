@@ -98,13 +98,16 @@ numeric values carry no preference. A snapshot starts at revision 1 and
 increments on changes to knownness or values, saturating at `UINT64_MAX`.
 Treat the copy as the latest snapshot because several updates can occur between
 two polls. Getter failure leaves the output unchanged. On builds without the
-option both functions return `false`.
+option the observer calls return `false`.
 
 A changed snapshot queues an SDL wake event. The owning adapter's poll requests
 a redraw, including after `SDL_WaitEvent(NULL)` wakes. Use the same event-owning
 adapter to observe and poll, and distribute the copy to any other windows. The
-adapter cancels pending reads and stops the worker when destroyed. Portal
-restarts can be observed within the current session bus.
+adapter cancels pending reads and stops the worker at destruction or when
+`cui_sdl3_stop_observing_accessibility_preferences_v1` is called on the owner
+thread. Stopping discards the snapshot and pending wakes. A new observer starts
+with a fresh revision. Portal restarts can be observed within the current
+session bus.
 
 ## Compiled native consumer
 
@@ -184,18 +187,48 @@ cui_bridge_status apply_appearance(cui_bridge_app *app, enum appearance_choice c
 
 Both `cui_bridge_step` and `cui_bridge_run` apply the observed palette before
 building the frame. The app needs no extra timer, callback or poll. The existing
-`cui_bridge_get_theme_preset` returns the applied index, which the app can display
-alongside its own persisted appearance choice. A newly enabled Follow System uses
+`cui_bridge_get_theme_preset` returns the selected index, which the app can
+display alongside its persisted appearance choice. A newly enabled Follow System uses
 the light preset when SDL reports an unknown scheme. Once enabled, an unknown
 observation holds the current direction, including when updating the palette pair.
 A successful explicit palette selection cancels Follow System, including when
-selecting the currently applied index. Invalid pairs and unavailable observations
+selecting the current index. Invalid pairs and unavailable observations
 leave the app's configuration intact.
 
-Retained apps opt in. A headless bridge returns `CUI_BRIDGE_BACKEND_UNAVAILABLE`.
-Python, JavaScript, TypeScript, Go and Rust builders expose their existing manual
-palette choices. Contrast and motion observation are currently available to
-immediate-mode C applications using the Linux SDL adapter. The SDL event-owner
-and desktop support limits above also apply to the bridge. Tests exercise the
-policy with owned synthetic observations and run the actual SDL path with the
-dummy driver and software renderer.
+### Follow contrast and reduced motion
+
+On Linux, enable `CUI_BUILD_LINUX_PREFERENCES` and opt in on the owner thread
+between frames. The two flags work independently.
+
+```c
+cui_bridge_status status = cui_bridge_follow_system_accessibility_v1(
+    app, CUI_BRIDGE_SYSTEM_HIGH_CONTRAST | CUI_BRIDGE_SYSTEM_REDUCED_MOTION);
+```
+
+High contrast temporarily applies CUI's built-in high-contrast palette. Explicit
+preset changes and Follow System light/dark updates can continue while it is
+active. The latest selected preset resumes when high contrast clears.
+`cui_bridge_get_theme_preset` keeps reporting that selection. Reduced motion
+updates the Core context for controls that honor its motion preference.
+
+`cui_bridge_get_active_system_accessibility_v1` returns the bits currently
+applied. Each preference starts off while its setting is unknown, then keeps
+its last known value through a temporary portal outage. Pass zero to stop
+following both settings, restore the selected palette and release the observer.
+Unsupported nonzero requests return `CUI_BRIDGE_BACKEND_UNAVAILABLE`.
+The bridge applies updates before composition in both `cui_bridge_step` and
+`cui_bridge_run`.
+
+Build the retained example, then change the desktop settings while its window
+is open. Focus the name input to see the caret respond to reduced motion.
+
+```sh
+cmake -S . -B build -DCUI_BUILD_BRIDGE=ON -DCUI_BUILD_LINUX_PREFERENCES=ON
+cmake --build build --target bridge_system_preferences_example
+build/bridge_system_preferences_example third_party/inter/Inter-Regular.otf
+```
+
+Tests verify the C policy headlessly and use a private session bus with real
+SDL to check manual steps and the run loop. Physical desktop verification
+remains open. Python, JavaScript, TypeScript, Go and Rust builders expose manual
+palette choices. System preference opt-ins are C APIs.

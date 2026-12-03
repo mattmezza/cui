@@ -42,8 +42,11 @@ static void publish(cui_sdl3_linux_preferences *observer,
         observer->observed = candidate;
     }
     g_mutex_unlock(&observer->mutex);
-    if (changed && !g_cancellable_is_cancelled(observer->cancel))
-        (void)SDL_PushEvent(&(SDL_Event){.type = observer->wake_event});
+    if (changed && !g_cancellable_is_cancelled(observer->cancel)) {
+        /* Wake the owner without running application event watches on this worker. */
+        SDL_Event wake = {.common = {.type = observer->wake_event, .timestamp = SDL_GetTicksNS()}};
+        (void)SDL_PeepEvents(&wake, 1, SDL_ADDEVENT, 0, 0);
+    }
 }
 static void apply_setting(cui_platform_accessibility_preferences_v1 *candidate, const char *key,
                           GVariant *value) {

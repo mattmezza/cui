@@ -2429,10 +2429,13 @@ light and dark preset pair. An unknown system scheme starts light and keeps the
 current direction once following. `cui_bridge_set_theme_preset` selects an
 explicit override. For immediate C, observe `cui_sdl3_appearance` and apply
 your theme policy. See `docs/SDL_SYSTEM_APPEARANCE.md#retained-c-apps`.
-The five language builders expose manual presets. Immediate C Linux SDL builds
-can enable `CUI_BUILD_LINUX_PREFERENCES` and use the copied contrast and motion
-snapshot. Check each known bit and let the application apply its policy.
-See `docs/SDL_SYSTEM_APPEARANCE.md#linux-contrast-and-reduced-motion`.
+The five language builders expose manual presets. On Linux SDL, enable
+`CUI_BUILD_LINUX_PREFERENCES` to follow contrast and motion independently. For
+retained C, call `cui_bridge_follow_system_accessibility_v1` with the chosen
+flags, and pass zero to stop following. High contrast preserves the selected
+preset for restoration. For immediate C, check each known bit in the copied
+snapshot and apply the app's own policy.
+See `docs/SDL_SYSTEM_APPEARANCE.md` for both runnable examples.
 
 For app-owned SVG data, read `docs/BRIDGE_ICON_RESOURCES.md` and
 `include/cui/cui_bridge.h`. Working source adds

@@ -12034,7 +12034,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "38 pinned palettes, caller-owned bounded registry, transactional supported legacy/semantic imports, explicit host appearance/high-contrast/reduced-motion projection, semantic typography/shadow snapshots and native font-backed import rendering are tested. SDL system-theme queries, queued notifications and explicit overrides are tested. Optional Linux SDL portal contrast and reduced-motion observation has private-bus and example coverage. Physical OS setting changes and the retained contrast and motion integration remain open. Semantic font/spacing/shadow and motion snapshots require explicit consumer integration. Unsupported source gradients, syntax/highlight and nonrepresentable fields reject by default, or return an observable partial import when opted in. Registry name ordering uses ASCII case folding. See docs/THEME_REGISTRY_GUIDE.md and docs/THEME_PRESETS.md.",
+        "38 pinned palettes, caller-owned bounded registry, transactional supported legacy/semantic imports, explicit host appearance/high-contrast/reduced-motion projection, semantic typography/shadow snapshots and native font-backed import rendering are tested. SDL system-theme queries, queued notifications and explicit overrides are tested. Optional Linux SDL portal contrast and reduced-motion observation has immediate and retained C private-bus coverage. Physical OS setting changes and system preference APIs in the five language builders remain open. Semantic font/spacing/shadow and motion snapshots require explicit consumer integration. Unsupported source gradients, syntax/highlight and nonrepresentable fields reject by default, or return an observable partial import when opted in. Registry name ordering uses ASCII case folding. See docs/THEME_REGISTRY_GUIDE.md and docs/THEME_PRESETS.md.",
         "Bounded DROP/INSET/preset primitives and Theme sample are tested across all five consumers. The opt-in C ThemeSet registry v2 adds owned Skeleton colors. Popover/Notification/raised-Tab consumed shadows and broader source style/color contracts remain separately incomplete."
       ],
       "owner": "integrator",
@@ -12173,7 +12173,7 @@
             "bindings/bridge/tests/test_bridge_system_theme_sdl.c",
             "docs/SDL_SYSTEM_APPEARANCE.md"
           ],
-          "scope": "A light and dark preset pair follows the SDL observation through step and run. Unknown starts light and holds the latest direction while following. Explicit presets stop following. Headless tests cover policy transitions; SDL dummy validates the native entry points. Physical desktop delivery, contrast and reduced-motion observation remain open."
+          "scope": "A light and dark preset pair follows the SDL observation through step and run. Unknown starts light and holds the latest direction while following. Explicit presets stop following. Headless tests cover policy transitions; SDL dummy validates the native entry points. Physical desktop delivery remains open."
         },
         {
           "name": "Optional Linux portal contrast and reduced-motion observation",
@@ -12181,10 +12181,12 @@
           "evidence": [
             "tests/integration/test_sdl3_linux_preferences.c",
             "tests/integration/test_system_theme_app.c",
+            "tests/unit/test_bridge_system_theme.c",
             "examples/system_theme/main.c",
+            "bindings/bridge/examples/system_preferences.c",
             "docs/SDL_SYSTEM_APPEARANCE.md"
           ],
-          "scope": "Immediate C SDL with the opt-in GIO build. A private bus verifies initial discovery, per-field knownness, live wake and invalidation, portal loss, reconnection and teardown with an outstanding request. The native example applies the high-contrast palette and updates Core motion. Retained and physical desktop verification remain open."
+          "scope": "Immediate and retained C SDL with the opt-in GIO build. A private bus verifies initial discovery, per-field knownness, live wake, portal loss, reconnection and cleanup. Retained step and run apply the two preferences independently and restore the selected preset after high contrast. Physical desktop delivery and system preference APIs in the five language builders remain open."
         },
         {
           "name": "bounded mixed DROP and INSET shadow phases across all consumers",

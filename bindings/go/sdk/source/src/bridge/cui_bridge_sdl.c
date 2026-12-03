@@ -127,6 +127,18 @@ static bool bridge_sdl_appearance(void *user, cui_platform_appearance *appearanc
     bridge_native *native = user;
     return native && cui_sdl3_appearance(native->host, appearance);
 }
+static bool bridge_sdl_observe_accessibility_preferences(void *user, bool enabled) {
+    bridge_native *native = user;
+    if (!native)
+        return false;
+    return enabled ? cui_sdl3_observe_accessibility_preferences_v1(native->host)
+                   : cui_sdl3_stop_observing_accessibility_preferences_v1(native->host);
+}
+static bool bridge_sdl_accessibility_preferences(void *user,
+                                                 cui_platform_accessibility_preferences_v1 *out) {
+    bridge_native *native = user;
+    return native && cui_sdl3_accessibility_preferences_v1(native->host, out);
+}
 
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *title,
                                            const char *font_path, cui_config *config,
@@ -148,6 +160,8 @@ cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *titl
     app->native_draw_v2_options = bridge_sdl_draw_v2_options;
     app->native_draw_v2_render = bridge_sdl_draw_v2_render;
     app->native_appearance = bridge_sdl_appearance;
+    app->native_observe_accessibility_preferences = bridge_sdl_observe_accessibility_preferences;
+    app->native_accessibility_preferences = bridge_sdl_accessibility_preferences;
     app->edit_clipboard = cui_sdl3_clipboard_interface(native->host);
     app->register_font_face = bridge_sdl_register_font_face;
     if (bridge_set_font_placeholders(native, false))

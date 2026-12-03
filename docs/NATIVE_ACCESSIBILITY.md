@@ -8,8 +8,8 @@ client over D-Bus and covers the actions described here. Orca and physical
 screen-reader acceptance remain open.
 Windows/macOS adapters and Wayland screen extents are not implemented here.
 
-Immediate C apps can also opt in to Linux desktop contrast and reduced-motion
-settings. This uses the SDL adapter and GIO independently of AccessKit.
+Immediate and retained C apps can also opt in to Linux desktop contrast and
+reduced-motion settings. This uses the SDL adapter and GIO independently of AccessKit.
 [Linux desktop preferences](SDL_SYSTEM_APPEARANCE.md#linux-contrast-and-reduced-motion)
 
 ## Build and use

@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_sdl3.h"
+#ifdef CUI_TEST_RETAINED_SYSTEM_ACCESSIBILITY
+#include "cui/cui_bridge.h"
+#endif
 #include <SDL3/SDL.h>
 #include <assert.h>
 #include <gio/gio.h>
@@ -91,6 +94,87 @@ static void expect(cui_sdl3 *host, cui_context *ui, uint32_t known, bool contras
     assert(!"Expected a changed portal observation to wake the UI");
 }
 
+static bool watch_user_events(void *data, SDL_Event *event) {
+    (void)data;
+    if (event->type >= SDL_EVENT_USER)
+        assert(SDL_IsMainThread());
+    return true;
+}
+
+#ifdef CUI_TEST_RETAINED_SYSTEM_ACCESSIBILITY
+typedef struct {
+    GDBusConnection *bus;
+    cui_bridge_app *app;
+    bool sent;
+    Uint64 start;
+} retained_app;
+
+static uint32_t active_accessibility(cui_bridge_app *app) {
+    uint32_t active;
+    assert(cui_bridge_get_active_system_accessibility_v1(app, &active) == CUI_BRIDGE_OK);
+    return active;
+}
+static cui_bridge_status retained_frame(void *data) {
+    retained_app *test = data;
+    uint32_t active = active_accessibility(test->app);
+    if (!test->sent) {
+        assert(active == CUI_BRIDGE_SYSTEM_HIGH_CONTRAST);
+        emit(test->bus, appearance, "reduced-motion", g_variant_new_uint32(1));
+        test->sent = true;
+        return CUI_BRIDGE_OK;
+    }
+    if (active == (CUI_BRIDGE_SYSTEM_HIGH_CONTRAST | CUI_BRIDGE_SYSTEM_REDUCED_MOTION))
+        return CUI_BRIDGE_CLOSED;
+    return SDL_GetTicks() - test->start < 2000 ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
+}
+static void wait_retained(cui_bridge_app *app, uint32_t expected) {
+    const Uint64 start = SDL_GetTicks();
+    do {
+        while (g_main_context_iteration(NULL, FALSE)) {
+        }
+        (void)SDL_WaitEventTimeout(NULL, 10);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        if (active_accessibility(app) == expected)
+            return;
+    } while (SDL_GetTicks() - start < 2000);
+    assert(!"Expected a bridge step to apply the portal preference");
+}
+static void test_retained(GDBusConnection *bus) {
+    const uint32_t high = CUI_BRIDGE_SYSTEM_HIGH_CONTRAST;
+    const uint32_t motion = CUI_BRIDGE_SYSTEM_REDUCED_MOTION;
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .backend = CUI_BRIDGE_BACKEND_SDL,
+                                  .width = 160,
+                                  .height = 100,
+                                  .font_path_utf8 = CUI_TEST_FONT};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK && strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
+    cui_bridge_node root;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_theme_preset(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_follow_system_accessibility_v1(app, high | motion) == CUI_BRIDGE_OK);
+    wait_retained(app, high);
+    emit(bus, appearance, "reduced-motion", g_variant_new_uint32(1));
+    wait_retained(app, high | motion);
+    assert(cui_bridge_follow_system_accessibility_v1(app, high) == CUI_BRIDGE_OK);
+    assert(active_accessibility(app) == high);
+    assert(cui_bridge_follow_system_accessibility_v1(app, 0) == CUI_BRIDGE_OK);
+    assert(active_accessibility(app) == 0);
+    uint32_t selected;
+    assert(cui_bridge_get_theme_preset(app, &selected) == CUI_BRIDGE_OK && selected == 0);
+    assert(cui_bridge_follow_system_accessibility_v1(app, high | motion) == CUI_BRIDGE_OK);
+    wait_retained(app, high);
+
+    retained_app test = {.bus = bus, .app = app, .start = SDL_GetTicks()};
+    assert(cui_bridge_run(app, retained_frame, &test) == CUI_BRIDGE_CLOSED && test.sent);
+    assert(cui_bridge_follow_system_accessibility_v1(app, 0) == CUI_BRIDGE_CLOSED);
+    cui_bridge_destroy(app);
+}
+#endif
+
 int main(void) {
     assert(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     assert(SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE));
@@ -116,6 +200,7 @@ int main(void) {
     cui_sdl3 *host = cui_sdl3_create("portal settings", 120, 80, NULL);
     cui_context *ui = cui_create((cui_config){.width = 120, .height = 80});
     assert(host && ui && strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
+    assert(SDL_AddEventWatch(watch_user_events, NULL));
     assert(cui_sdl3_poll(host, ui) && cui_begin_frame(ui, 120, 80, 0));
     (void)cui_end_frame(ui);
     assert(!cui_needs_redraw(ui));
@@ -145,6 +230,16 @@ int main(void) {
     portal.contrast = 0;
     own_name(bus, true);
     expect(host, ui, CUI_SYSTEM_PREFERENCE_HIGH_CONTRAST, false, false, 6);
+    emit(bus, appearance, "contrast", g_variant_new_uint32(1));
+    assert(SDL_WaitEventTimeout(NULL, 2000));
+    assert(cui_sdl3_stop_observing_accessibility_preferences_v1(host));
+    assert(cui_sdl3_stop_observing_accessibility_preferences_v1(host));
+    assert(cui_sdl3_poll(host, ui) && !cui_needs_redraw(ui));
+    snapshot.revision = 99;
+    assert(!cui_sdl3_accessibility_preferences_v1(host, &snapshot) && snapshot.revision == 99);
+    assert(cui_sdl3_observe_accessibility_preferences_v1(host));
+    expect(host, ui, CUI_SYSTEM_PREFERENCE_HIGH_CONTRAST, false, false, 2);
+    SDL_RemoveEventWatch(watch_user_events, NULL);
     cui_destroy(ui);
     cui_sdl3_destroy(host);
 
@@ -168,6 +263,12 @@ int main(void) {
         assert(host && cui_sdl3_observe_accessibility_preferences_v1(host));
         cui_sdl3_destroy(host);
     }
+#ifdef CUI_TEST_RETAINED_SYSTEM_ACCESSIBILITY
+    portal = (fake_portal){.contrast = 1};
+    own_name(bus, true);
+    test_retained(bus);
+    own_name(bus, false);
+#endif
     assert(g_dbus_connection_unregister_object(bus, object));
     g_dbus_node_info_unref(info);
     g_object_unref(bus);

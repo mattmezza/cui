@@ -56,7 +56,7 @@ const standalone = {
     VirtualList: [virtualInboxUsage],
     Radio: [radioStyledUsage, radioControlledUsage],
     DataTable: [composedDataTableUsage, liveDataTableUsage, pagedDataTableUsage],
-    Tooltip: [0, 1, 2, 3, 4].map(tooltipUsage),
+    Tooltip: [0, 1, 2, 3, 4, 5].map(tooltipUsage),
     HoverCard: [0, 1, 2].flatMap(mode => [0, 1, 2, 3].map(preview => hoverCardUsage(mode, preview))),
     Icon: [iconTextDefaultsUsage('bell', false, false), iconTextDefaultsUsage('check', true, true)],
     Rating: [snippets.Rating, ratingUsage(14, false, true, true, false)],

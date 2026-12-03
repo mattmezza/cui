@@ -142,7 +142,40 @@ cui_end_box(ui);
 ```
 
 The gallery's **Larger type and shortcut** preview sets the scope after
-submitting the trigger. Retained C exposes the plain Tooltip presenter.
+submitting the trigger.
+
+### Fit centered text on a retained Tooltip
+
+The plain `cui_tooltip` also accepts box typography. With a scoped font
+setting, it fits the text up to 200 logical pixels by default and centers
+each wrapped row. Positive `width` or `height` in immediate C set that
+dimension explicitly. An intrinsic panel can request a follow-up frame if
+its measured height changes the placement near a viewport edge.
+
+For a retained Tooltip, set the scope on an enclosing Row or Column, or
+apply it directly to the Tooltip after anchoring it to a live trigger. The
+Tooltip's own fields override the corresponding inherited fields. A color
+field sets the text tint. Clear the local record with `NULL` to inherit again.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status style_hint(cui_bridge_app *app, cui_bridge_node tooltip) {
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 22,
+        .line_height = 30,
+    };
+    return cui_bridge_set_text_defaults_v2(app, tooltip, &type);
+}
+```
+
+The gallery's **Centered larger text** example shows the same presenter in
+immediate C. Shortcut and callback slots are available through the composed
+immediate C API.
 
 ## Coordinate Tooltips for a set of controls
 

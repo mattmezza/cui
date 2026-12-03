@@ -2433,7 +2433,7 @@ static cui_hover_state tooltip_state, card_state;
 static cui_tooltip_group_state_v1 tooltip_group;
 static int tooltip_preview;
 void gallery_tooltip_preview(int preview) {
-    int next = preview >= 0 && preview <= 4 ? preview : 0;
+    int next = preview >= 0 && preview <= 5 ? preview : 0;
     if ((next == 3) != (tooltip_preview == 3)) {
         tooltip_state = (cui_hover_state){0};
         tooltip_group = (cui_tooltip_group_state_v1){0};
@@ -8280,13 +8280,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             options.width = 0;
             cui_tooltip_presentation_v1 presentation = {
                 .text = cui_string("A real CUI floating tooltip")};
-            if (tooltip_preview)
+            if (tooltip_preview && tooltip_preview != 5)
                 presentation.shortcut = cui_string("Ctrl+K");
             if (tooltip_preview == 2) {
                 presentation.content = gallery_tooltip_content;
                 presentation.description = cui_string("Keyboard help for this workspace");
             }
-            const bool larger = tooltip_preview == 4;
+            const bool larger = tooltip_preview >= 4;
             if (larger) {
                 cui_begin_box(ui, 0, (cui_box){0});
                 cui_set_text_defaults_v2(
@@ -8297,8 +8297,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                .line_height = 30,
                                                .style = {.family = 2}});
             }
-            (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "tooltip"), &t, &tooltip_state,
-                                         options, presentation, (cui_hover_handler){0});
+            if (tooltip_preview == 5)
+                (void)cui_tooltip(ui, cui_id_from(ui, "tooltip"), &t, &tooltip_state,
+                                  presentation.text, options);
+            else
+                (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "tooltip"), &t, &tooltip_state,
+                                             options, presentation, (cui_hover_handler){0});
             if (larger)
                 cui_end_box(ui);
         } else {

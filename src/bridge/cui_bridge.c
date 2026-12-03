@@ -21,6 +21,7 @@
 #include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_dock_close_internal.h"
+#include "../components/cui_hover_card_internal.h"
 #include "../components/cui_icon_presentation_internal.h"
 #include "../components/cui_input_group_internal.h"
 #include "../components/cui_media_internal.h"
@@ -12726,7 +12727,7 @@ static void bridge_assign_text_defaults(cui_bridge_node_record *node, cui_text_d
 
 static bool bridge_text_scope_kind(const cui_bridge_node_record *node) {
     return node->kind == CUI_BRIDGE_ROW || node->kind == CUI_BRIDGE_COLUMN ||
-           node->kind == CUI_BRIDGE_NOTIFICATION;
+           node->kind == CUI_BRIDGE_NOTIFICATION || node->kind == CUI_BRIDGE_TOOLTIP;
 }
 
 cui_bridge_status cui_bridge_set_text_defaults_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -23700,7 +23701,10 @@ static void bridge_render_hover(cui_bridge_app *app, uint32_t slot, cui_bridge_n
     bool admitted = false, scoped = false;
     bridge_hover_card_owned *owned = node->hover_card;
     if (node->kind == CUI_BRIDGE_TOOLTIP) {
-        (void)cui_tooltip(ui, node->id, &app->theme, &node->hover_state, name, options);
+        const cui_text_defaults_v2 defaults =
+            cui_core_merge_text_defaults(cui_get_text_defaults_v2(ui), node->text_defaults);
+        (void)cui_content_tooltip(ui, node->id, &app->theme, &node->hover_state, name, options,
+                                  defaults);
     } else if (owned) {
         const cui_bridge_hover_card_config_v1 *config = &owned->config;
         options.dt = cui_frame_delta(ui);

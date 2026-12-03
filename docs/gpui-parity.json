@@ -5773,6 +5773,16 @@
           "scope": "Themed immediate C Tooltip with literal/custom body, centered shortcut row or narrow stack, trigger description and borrowed lifecycle observers. Headless C verifies scoped typography and reflow while open. Desktop headless WASM checks the single-trigger examples, including the larger shortcut preview, and compiles their copied code."
         },
         {
+          "name": "scoped text and centered rows in plain Tooltip",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/web/test_hover_card_release.py",
+            "docs/CONTENT.md"
+          ],
+          "scope": "Immediate and retained C plain Tooltip use scoped text settings. The bridge supports inherited and per-node fields and tests first-frame wrapping while open. Headless WASM verifies the centered, wrapped preview and its copyable C."
+        },
+        {
           "name": "retained withdrawal during parent Sheet exit",
           "status": "tested",
           "evidence": [

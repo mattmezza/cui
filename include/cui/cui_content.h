@@ -319,14 +319,18 @@ typedef struct {
     cui_popup_side side;
     float width, height, gap, dt, open_delay, close_delay;
     bool disabled;
-    /* HoverCard and cui_tooltip_present_v1: height<=0 fits children; positive max_height bounds the
-     * intrinsic panel. Changing content_revision explicitly requests a placement
-     * redraw. Ordinary child height changes are measured automatically. */
+    /* HoverCard, composed Tooltip and a plain Tooltip with scoped font geometry:
+     * height<=0 fits children; positive max_height bounds the intrinsic panel.
+     * Changing content_revision explicitly requests a placement redraw.
+     * Ordinary child height changes are measured automatically. */
     float max_height;
     uint64_t content_revision;
 } cui_hover_options;
 /* Trigger must already have been submitted. State is persistent/application-owned.
- * Explicit dimensions clip content, flip at viewport edges, and bound placement. */
+ * Explicit dimensions clip content, flip at viewport edges, and bound placement.
+ * Scoped font geometry fits and centers each wrapped row. With scoped font
+ * geometry, an implicit width fits text up to 200 logical pixels, and a
+ * nonpositive height fits the rows. A color-only scope changes the text tint. */
 /* On true, caller id names the emitted tooltip panel portal, independent of
  * options.trigger. On false no panel is guaranteed in the current frame. */
 bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *theme, cui_hover_state *state,

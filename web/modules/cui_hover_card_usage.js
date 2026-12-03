@@ -111,6 +111,7 @@ double draw_tooltips(cui_context *ui, const cui_theme *theme,
         (cui_tooltip_group_handler_v1){0}).next_wake_seconds;
 }
 `;
+ const scoped=mode===4||mode===5;
  return `#include "cui/cui_components.h"
 #include "cui/cui_hover_events.h"
 ${mode===2 ? `
@@ -127,19 +128,20 @@ void show_help(cui_context *ui, const cui_theme *theme, cui_hover_state *hover,
                cui_rect viewport, float dt, bool disabled) {
     cui_id trigger = cui_id_from(ui, "help-trigger");
     cui_button(ui, trigger, theme, cui_string("Hover or focus here"), disabled);
-    cui_tooltip_presentation_v1 content = {${mode===2 ?
-        '.content = draw_help,\n        .description = cui_string("Keyboard help for this workspace")' :
-        '.text = cui_string("A real CUI floating tooltip")'}${mode ?
-        ',\n        .shortcut = cui_string("Ctrl+K")' : ''}};
-${mode===4 ? `    cui_begin_box(ui, 0, (cui_box){0});
+    cui_hover_options options = {.trigger = trigger, .viewport = viewport, .side = CUI_POPUP_BELOW,
+        .gap = 8, .dt = dt, .open_delay = .25f, .close_delay = .1f, .disabled = disabled};
+${scoped ? `    cui_begin_box(ui, 0, (cui_box){0});
     cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
         .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_LINE_HEIGHT,
         .font_size = 24, .line_height = 30, .style = {.family = 2}});
-` : ''}    (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "help-tooltip"), theme, hover,
-        (cui_hover_options){.trigger = trigger, .viewport = viewport, .side = CUI_POPUP_BELOW,
-                            .gap = 8, .dt = dt, .open_delay = .25f, .close_delay = .1f,
-                            .disabled = disabled},
-        content, (cui_hover_handler){0});
-${mode===4 ? '    cui_end_box(ui);\n' : ''}}
+` : ''}${mode===5 ? `    (void)cui_tooltip(ui, cui_id_from(ui, "help-tooltip"), theme, hover,
+        cui_string("A real CUI floating tooltip"), options);
+` : `    cui_tooltip_presentation_v1 content = {${mode===2 ?
+        '.content = draw_help,\n        .description = cui_string("Keyboard help for this workspace")' :
+        '.text = cui_string("A real CUI floating tooltip")'}${mode ?
+        ',\n        .shortcut = cui_string("Ctrl+K")' : ''}};
+    (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "help-tooltip"), theme, hover,
+        options, content, (cui_hover_handler){0});
+`}${scoped ? '    cui_end_box(ui);\n' : ''}}
 `;
 }

@@ -752,6 +752,100 @@ static void expect_title_style(cui_color color, float size) {
     assert(false);
 }
 
+static size_t expect_tooltip_rows(cui_rect panel, cui_color ink, float line_height) {
+    size_t count = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *d = &submitted.commands[i];
+        if (d->type != CUI_DRAW_TEXT ||
+            (d->text.length == 4 &&
+             (memcmp(d->text.data, "Help", 4) == 0 || memcmp(d->text.data, "Next", 4) == 0)))
+            continue;
+        assert(d->font_size == 22 && d->text_style.family == 7 &&
+               d->text_style.weight == CUI_TEXT_WEIGHT_BOLD && d->bounds.h == line_height);
+        assert(!memcmp(&d->color, &ink, sizeof ink));
+        assert(d->bounds.x >= panel.x && d->bounds.x + d->bounds.w <= panel.x + panel.w);
+        assert(fabsf(d->bounds.x + d->bounds.w * .5f - panel.x - panel.w * .5f) < .05f);
+        ++count;
+    }
+    return count;
+}
+
+static void test_tooltip_typography(void) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Help");
+    const cui_bridge_node tooltip = make_node(app, root, CUI_BRIDGE_TOOLTIP, "Saved notes");
+    const cui_bridge_node next = make_node(app, root, CUI_BRIDGE_BUTTON, "Next");
+    const cui_id trigger_id = app->nodes[trigger.slot].id;
+    const cui_id tooltip_id = app->nodes[tooltip.slot].id;
+    assert(cui_bridge_set_anchor(app, tooltip, trigger) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    step(app);
+    cui_focus(app->ui, trigger_id);
+    step(app);
+    assert(next_event(app, tooltip, CUI_BRIDGE_EVENT_CHANGE).checked);
+    assert(cui_bounds(app->ui, tooltip_id).w == 200);
+
+    const cui_bridge_text_defaults_v2 root_type = {
+        .struct_size = sizeof root_type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = 7,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .font_size = 22,
+        .line_height = 28};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &root_type) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_rect inherited = cui_bounds(app->ui, tooltip_id);
+    assert(inherited.w < 200 && expect_tooltip_rows(inherited, app->theme.text, 28) == 1);
+    const float next_y = bounds(app, next).y;
+    expect_empty(app);
+
+    const char *message = "Read the notes beside the schedule";
+    const cui_bridge_text_defaults_v2 local = {.struct_size = sizeof local,
+                                               .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                               .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                                                         CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+                                               .line_height = 36,
+                                               .color_rgba = 0x345678ff};
+    assert(cui_bridge_set_text(app, tooltip, message) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(app, tooltip, &local) == CUI_BRIDGE_OK);
+    const cui_color ink = {0x34, 0x56, 0x78, 0xff};
+    step(app);
+    const cui_rect wide = cui_bounds(app->ui, tooltip_id);
+    const size_t wide_rows = expect_tooltip_rows(wide, ink, 36);
+    assert(wide_rows > 1 && wide.h > inherited.h);
+    assert(bounds(app, next).y == next_y);
+    app->width = 128;
+    step(app);
+    const cui_rect narrow = cui_bounds(app->ui, tooltip_id);
+    assert(narrow.x >= 0 && narrow.x + narrow.w <= app->width && narrow.w < wide.w);
+    assert(expect_tooltip_rows(narrow, ink, 36) > wide_rows && narrow.h > wide.h);
+    assert(is_open(app, tooltip) && cui_focused(app->ui) == trigger_id);
+    size_t semantic_count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &semantic_count);
+    bool described = false;
+    for (size_t i = 0; i < semantic_count; ++i)
+        if (semantics[i].id == trigger_id) {
+            const cui_str description = semantics[i].details.description;
+            described = description.length == strlen(message) &&
+                        !memcmp(description.data, message, description.length);
+        }
+    assert(described);
+    expect_empty(app);
+
+    assert(cui_bridge_set_text_defaults_v2(app, tooltip, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(expect_tooltip_rows(cui_bounds(app->ui, tooltip_id), app->theme.text, 28) > 1);
+    expect_empty(app);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    assert(!next_event(app, tooltip, CUI_BRIDGE_EVENT_CHANGE).checked);
+    assert(!is_open(app, tooltip) && cui_focused(app->ui) == trigger_id);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_modal_typography(cui_bridge_kind kind) {
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
@@ -2669,6 +2763,7 @@ static void test_responsive_dialog_body(cui_bridge_kind kind) {
 int main(void) {
     test_responsive_dialog_body(CUI_BRIDGE_DIALOG);
     test_responsive_dialog_body(CUI_BRIDGE_ALERT_DIALOG);
+    test_tooltip_typography();
     test_modal_typography(CUI_BRIDGE_DIALOG);
     test_modal_typography(CUI_BRIDGE_ALERT_DIALOG);
     test_sheet_typography();

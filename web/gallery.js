@@ -733,7 +733,7 @@ $('icon-size').after(iconLayoutControl);iconLayoutControl.addEventListener('chan
 
 for(const [id,label,choices] of [
  ['date-appearance','DatePicker trigger appearance',[['0','Outline'],['1','Minimal']]],
- ['tooltip-preview','Tooltip example',[['0','Text'],['1','Text and shortcut'],['2','Custom content'],['3','Managed group'],['4','Larger type and shortcut']]],
+ ['tooltip-preview','Tooltip example',[['0','Text'],['1','Text and shortcut'],['2','Custom content'],['3','Managed group'],['4','Larger type and shortcut'],['5','Centered larger text']]],
  ['hover-policy','HoverCard dismissal',[['0','Legacy hover/focus'],['1','Tap toggle · conservative outside tap'],['2','Tap toggle · outside release']]],
  ['hover-preview','HoverCard content',[['0','Compact profile'],['1','Wrapped bio'],['2','Near bottom edge'],['3','Profile action'],['4','Profile in a dialog']]],
  ['hover-appearance','HoverCard panel style',[['0','Legacy panel'],['1','Themed panel'],['2','Bare panel'],['3','Custom panel']]],

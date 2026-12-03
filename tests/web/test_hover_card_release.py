@@ -351,6 +351,21 @@ def main():
             }}''')
             assert 'CUI_TEXT_DEFAULT_LINE_HEIGHT' in page.locator('#snippet').inner_text()
             compile_usage(page.locator('#snippet').inner_text())
+            page.locator('#tooltip-preview').select_option('5')
+            page.wait_for_function(f'''()=>{{
+                const e=cuiGallery.exports;
+                const panel=({SEMANTIC_BOUNDS})("A real CUI floating tooltip");
+                if(!panel || panel[2]>200 || panel[3]<60) return false;
+                const rows=[];
+                for(let i=0;i<e.gallery_count();i++){{
+                    if(e.gallery_command(i,0)===2 && e.gallery_command_family(i)===2 &&
+                       e.gallery_command(i,11)===24) rows.push([1,2,3,4].map(k=>e.gallery_command(i,k)));
+                }}
+                return rows.length>1 && rows.every(([x,y,w,h])=> x>=panel[0] &&
+                    x+w<=panel[0]+panel[2] && Math.abs(x+w/2-panel[0]-panel[2]/2)<.1);
+            }}''')
+            assert 'cui_tooltip(' in page.locator('#snippet').inner_text()
+            compile_usage(page.locator('#snippet').inner_text())
             page.locator('#tooltip-preview').select_option('2')
             page.wait_for_function(f'''h=>({SEMANTIC_BOUNDS})("Keyboard help for this workspace")?.[3]>h''',
                                    arg=plain[3])

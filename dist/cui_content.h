@@ -320,14 +320,18 @@ typedef struct {
     cui_popup_side side;
     float width, height, gap, dt, open_delay, close_delay;
     bool disabled;
-    /* HoverCard and cui_tooltip_present_v1: height<=0 fits children; positive max_height bounds the
-     * intrinsic panel. Changing content_revision explicitly requests a placement
-     * redraw. Ordinary child height changes are measured automatically. */
+    /* HoverCard, composed Tooltip and a plain Tooltip with scoped font geometry:
+     * height<=0 fits children; positive max_height bounds the intrinsic panel.
+     * Changing content_revision explicitly requests a placement redraw.
+     * Ordinary child height changes are measured automatically. */
     float max_height;
     uint64_t content_revision;
 } cui_hover_options;
 /* Trigger must already have been submitted. State is persistent/application-owned.
- * Explicit dimensions clip content, flip at viewport edges, and bound placement. */
+ * Explicit dimensions clip content, flip at viewport edges, and bound placement.
+ * Scoped font geometry fits and centers each wrapped row. With scoped font
+ * geometry, an implicit width fits text up to 200 logical pixels, and a
+ * nonpositive height fits the rows. A color-only scope changes the text tint. */
 /* On true, caller id names the emitted tooltip panel portal, independent of
  * options.trigger. On false no panel is guaranteed in the current frame. */
 bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *theme, cui_hover_state *state,
@@ -704,6 +708,8 @@ typedef enum {
 
 bool cui_content_hover_escape(cui_context *, cui_id, const cui_event *, size_t,
                               cui_hover_card_scope);
+bool cui_content_tooltip(cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str,
+                         cui_hover_options, cui_text_defaults_v2);
 bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
                                         cui_str, cui_hover_options, bool, const cui_popover_style *,
                                         bool, const cui_hover_card_placement *,
@@ -1982,7 +1988,7 @@ typedef struct {
     float x, y, opacity;
 } cui_tooltip_visual;
 typedef struct {
-    bool card;
+    bool card, track_trigger;
     cui_hover_panel_measure *measure;
     const cui_popover_style *style;
     const cui_hover_card_placement *position;
@@ -2004,7 +2010,7 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
         return false;
     }
     cui_rect anchor = cui_bounds(ui, o.trigger);
-    bool track = position || visual;
+    bool track = position || visual || spec.track_trigger;
     uint64_t frame = track ? cui_frame_sequence(ui) : 0;
     bool intrinsic = measure && (!isfinite(o.height) || o.height <= 0);
     cui_hover_panel_measurement *measurement = NULL;
@@ -2150,16 +2156,63 @@ static void cui_hover_panel_track(cui_context *ui, const cui_hover_panel_measure
                                                       .payload_bytes = sizeof(*measure),
                                                       .command_budget = 1});
 }
-bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
-                 cui_str text, cui_hover_options options) {
+static bool cui_tooltip_scoped_panel(cui_context *ui, cui_id id, const cui_theme *theme,
+                                     cui_hover_state *state, cui_str text,
+                                     cui_hover_options options, cui_control_label_type type,
+                                     cui_color ink) {
+    const cui_popover_style panel = {.background = theme->surface,
+                                     .border = theme->border,
+                                     .border_width = 1,
+                                     .radius = theme->radius,
+                                     .padding = theme->padding};
+    if (!isfinite(options.width) || options.width <= 0) {
+        float text_width = 0;
+        const float maximum = 200;
+        const float padding = cui_hover_panel_padding(panel.padding, maximum);
+        if (cui_core_preferred_paragraph_width(ui, text, type.size, type.line_height, type.style,
+                                               true, &text_width))
+            options.width = fminf(maximum, fmaxf(1, ceilf(text_width) + 2 * padding));
+    }
+    cui_hover_panel_measure measure = {0};
+    const cui_hover_panel_spec spec = {.track_trigger = true, .measure = &measure, .style = &panel};
+    if (!cui_content_hover_panel(ui, id, theme, state, text, options, spec))
+        return false;
+    cui_begin_box(ui, cui_content_child(id, 17),
+                  (cui_box){.width = measure.content_width, .fixed_width = true});
+    if (text.length && measure.content_width > 0)
+        (void)cui_text_paragraph(ui, text,
+                                 (cui_text_paragraph_options){.font_size = type.size,
+                                                              .line_height = type.line_height,
+                                                              .style = type.style,
+                                                              .alignment = CUI_TEXT_ALIGN_CENTER,
+                                                              .paint.color = ink});
+    cui_hover_panel_track(ui, &measure);
+    cui_end_box(ui);
+    cui_end_box(ui);
+    return true;
+}
+bool cui_content_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
+                         cui_str text, cui_hover_options options, cui_text_defaults_v2 defaults) {
     if (!ui || !t || !state)
         return false;
     cui_content_hover_reduce(ui, id, state, options, false, CUI_HOVER_CARD_UNSCOPED);
+    if (!state->open)
+        return false;
+    const cui_color ink = (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : t->text;
+    if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        const cui_control_label_type type = cui_control_label_typography(
+            ui, defaults, cui_content_positive(t->font_size, 16), 0, true);
+        return cui_tooltip_scoped_panel(ui, id, t, state, text, options, type, ink);
+    }
     if (!cui_content_hover_panel(ui, id, t, state, text, options, (cui_hover_panel_spec){0}))
         return false;
-    cui_text(ui, text, t->font_size, t->text);
+    cui_text(ui, text, t->font_size, ink);
     cui_end_box(ui);
     return true;
+}
+bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
+                 cui_str text, cui_hover_options options) {
+    return cui_content_tooltip(ui, id, t, state, text, options, cui_get_text_defaults_v2(ui));
 }
 bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_theme *t,
                                         cui_hover_state *state, cui_str name,

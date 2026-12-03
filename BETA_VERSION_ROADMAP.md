@@ -910,6 +910,11 @@ its literal text and shortcut. Headless C checks a scope change while open,
 vertical centering and stacking at a narrower width. The WASM preview offers
 the larger type alongside the shortcut and copyable C.
 [Tooltip typography](docs/CONTENT.md#share-typography-with-the-tooltip)
+Plain Tooltip also fits and centers wrapped rows with scoped font settings
+in immediate and retained C. Headless bridge checks override and reset,
+current-width reflow, the original trigger description and one queued close.
+The WASM gallery checks centered rows with larger type.
+[Retained Tooltip typography](docs/CONTENT.md#fit-centered-text-on-a-retained-tooltip)
 GroupBox titles inherit scoped typography and foreground in immediate and
 retained C. A definite retained Row reserves a fixed or measurable GroupBox
 before reflowing an adjacent TextView. Headless C exercises resize with a

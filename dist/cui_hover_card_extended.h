@@ -144,6 +144,8 @@ typedef enum {
 
 bool cui_content_hover_escape(cui_context *, cui_id, const cui_event *, size_t,
                               cui_hover_card_scope);
+bool cui_content_tooltip(cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str,
+                         cui_hover_options, cui_text_defaults_v2);
 bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
                                         cui_str, cui_hover_options, bool, const cui_popover_style *,
                                         bool, const cui_hover_card_placement *,

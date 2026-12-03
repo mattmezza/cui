@@ -107,6 +107,40 @@ static void source_cases(void) {
     ROWS("אבגדה", 20, "אב", "גד", "ה");
     ROWS("a אב b", 30, "a א", "ב b");
 }
+static cui_size measure_kerned(void *user, cui_str text, float size) {
+    (void)user;
+    (void)size;
+    float width = (float)text.length * 10;
+    for (size_t i = 1; i < text.length; ++i)
+        if (text.data[i - 1] == 'A' && text.data[i] == 'V')
+            width -= 3;
+    return (cui_size){width, 12};
+}
+static void measured_run_alignment(void) {
+    cui_context *ui = cui_create(
+        (cui_config){.measure = measure_kerned, .max_elements = 128, .frame_bytes = 16384});
+    assert(ui);
+    const float widths[] = {47, 30, 47};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        const float width = widths[i];
+        assert(cui_begin_frame(ui, 80, 80, 0));
+        cui_begin_box(ui, 1, (cui_box){.width = width});
+        assert(cui_text_paragraph_colored_aligned(ui, cui_string("AV AV"), 16, (cui_color){0}, 20,
+                                                  (cui_text_style){0}, true, NULL, 0,
+                                                  CUI_TEXT_ALIGN_CENTER));
+        cui_end_box(ui);
+        cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(list.count == (width == 30 ? 2u : 1u));
+        assert(cui_bounds(ui, 1).h == list.count * 20);
+        for (size_t row = 0; row < list.count; ++row) {
+            const cui_draw_command *cmd = &list.commands[row];
+            const float expected = measure_kerned(NULL, cmd->text, 16).width;
+            assert(cmd->bounds.w == expected && cmd->bounds.x == (width - expected) * .5f);
+        }
+    }
+    cui_destroy(ui);
+}
 static void bounded(void) {
     cui_context *ui = cui_create(
         (cui_config){.measure_styled = measured, .max_elements = 16, .frame_bytes = 256});
@@ -163,7 +197,8 @@ static void bounded(void) {
                                       (cui_color){0}, 20, (cui_text_style){0}, true, NULL, 0));
     cui_end_box(ui);
     list = cui_end_frame(ui);
-    assert(list.count == 512 && measures < 1100);
+    /* Measure each grapheme once and each final range at most once. */
+    assert(list.count == 512 && measures <= sizeof long_word + list.count + 8);
     cui_destroy(ui);
 }
 static cui_rect painted_bounds;
@@ -335,6 +370,7 @@ static void rendered(const char *font_path, const char *rtl_path) {
 int main(int argc, char **argv) {
     conformance();
     source_cases();
+    measured_run_alignment();
     bounded();
     prepaint_layout();
     shaped_cluster();

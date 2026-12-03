@@ -2,7 +2,7 @@
 #include "../../src/core/cui_unicode_grapheme.h"
 #include "cui/cui.h"
 #include <string.h>
-extern float canvas_width(const char *, size_t, float)
+extern float canvas_width(const char *, size_t, float, uint32_t)
     __attribute__((import_module("env"), import_name("canvas_width")));
 static cui_context *ui;
 static cui_draw_list draw;
@@ -12,13 +12,14 @@ static const char *const cases[] = {
     "👩🏽‍🚀👨‍👩‍👧‍👦🇨🇭äé👩🏽‍🚀🇨🇭",
     "Alpha/beta!gamma—delta（日本語）終わり",
     "  alpha beta gamma    ",
-    "äää🇨🇭🇨🇭👨‍👩‍👧‍👦"};
+    "äää🇨🇭🇨🇭👨‍👩‍👧‍👦",
+    "AVAVAV office AVAVAV office",
+    "Arrow -> -> end"};
 static cui_str text;
 static size_t split;
 static cui_size measured(void *user, cui_str value, float size, cui_text_style style) {
     (void)user;
-    (void)style;
-    return (cui_size){canvas_width(value.data, value.length, size), size * 1.25f};
+    return (cui_size){canvas_width(value.data, value.length, size, style.family), size * 1.25f};
 }
 int probe_init(void) {
     ui = cui_create((cui_config){.measure_styled = measured,
@@ -40,8 +41,12 @@ int probe_frame(unsigned sample, float width) {
         return 2;
     cui_begin_box(ui, 1, (cui_box){.width = -1, .padding = 4});
     cui_begin_box(ui, 2, (cui_box){.width = -1});
-    bool ok = cui_text_paragraph_colored(ui, text, 16, (cui_color){0}, 20, (cui_text_style){0},
-                                         true, spans, 2);
+    const bool ok = sample >= 6
+                        ? cui_text_paragraph_colored_aligned(ui, text, 38, (cui_color){0}, 48,
+                                                             (cui_text_style){.family = 1}, true,
+                                                             spans, 2, CUI_TEXT_ALIGN_CENTER)
+                        : cui_text_paragraph_colored(ui, text, 16, (cui_color){0}, 20,
+                                                     (cui_text_style){0}, true, spans, 2);
     cui_end_box(ui);
     cui_end_box(ui);
     draw = cui_end_frame(ui);

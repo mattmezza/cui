@@ -434,6 +434,12 @@ The Theme preview offers the site's bundled Geist and Geist Mono faces.
 The gallery waits until each face is loaded before using it for measurement
 or paint. Copyable C reflects the selected family, weight, size, italic and
 paint mode. [Browser font preview](docs/TYPOGRAPHY.md#try-font-families-in-the-browser)
+Canvas paragraph reflow measures the full line before choosing to wrap, then
+uses each emitted row's measured advance for placement and gradients. Headless
+Chromium verifies centered Geist runs that measure narrower or wider than the
+isolated graphemes. Soft break positions on measurement-only hosts use grapheme
+estimates and split again when a measured row exceeds the pane.
+[Wrapping and host measurement](docs/UNICODE_WRAP.md)
 
 Box-scoped C typography now lets child boxes override individual style
 fields. Ordinary and rich Labels and plain typed Kbd hints inherit family,

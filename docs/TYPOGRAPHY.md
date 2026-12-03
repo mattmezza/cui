@@ -306,6 +306,11 @@ left-to-right base direction.
 Canvas shapes each visible line in isolation. Full paragraph shaping across
 line boundaries, contextual caret and selection geometry, and cluster letter
 spacing remain open for the browser renderer.
+For the paragraph APIs, Canvas measures an intact line as one run before wrapping.
+A soft-wrapped row's draw width, alignment and line gradient use that row's
+Canvas advance. Core estimates soft breaks from individual graphemes and splits
+an estimated row further if its measured width exceeds the pane.
+[Wrapping and host measurement](UNICODE_WRAP.md)
 [Unicode paragraph direction](https://www.unicode.org/reports/tr9/#P2) ·
 [Canvas text preparation](https://html.spec.whatwg.org/multipage/canvas.html#text-preparation-algorithm)
 

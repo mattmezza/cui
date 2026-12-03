@@ -868,6 +868,10 @@ With native letter spacing, an intact line keeps its full shaped width for
 alignment and gradients even when a narrow pane clips it. Use
 `CUI_TEXT_WRAP_NONE` for the same behavior in immediate C paragraphs. See
 `docs/LETTER_SPACING.md#shaping-and-negative-values`.
+Hosts with just a text measurement callback use whole-run advances for fitting
+and placing paragraph lines. Core estimates soft breaks from grapheme widths and
+splits a selected row again if its measured width exceeds the pane.
+See `docs/UNICODE_WRAP.md` for the Canvas scope.
 Use `cui_bridge_label_set_text_gradient_v1` for a retained C Label's linear
 glyph paint on a renderer that supports linear text paint. Supply two to eight copied
 RGBA stops on a normalized axis. Choose a text-block or per-line anchor.

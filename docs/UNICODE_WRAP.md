@@ -40,15 +40,20 @@ Existing `cui_config.text_geometry_line` supplies a full contextual shaped sessi
 Core queries the whole selected line's selection rectangles once, sorts them by
 original byte offset, and unions shaped-cluster boundaries with grapheme boundaries.
 Advances are copied into bounded frame storage and the session is released before
-layout publication. Untracked layout uses those stored advances. Tracked layout
-queries the provider when a soft break changes the contextual range.
-Native font callers can use `cui_font_text_geometry_line`.
-If contextual geometry is unavailable, Core measures each grapheme once through
-the existing styled measurement callback. That fallback preserves byte/cluster
-safety but cannot reproduce shaping interactions such as kerning or ligatures
-which a measurement-only host does not expose. RTL and mixed text retain their
-complete original paragraph for contextual bidi shaping of every row; row ranges
-remain contiguous logical original-byte ranges, not copied visual-order strings.
+layout publication. The full range uses the provider's reported advance.
+Untracked soft breaks use the stored cluster advances. Tracked layout queries
+the provider when a soft break changes the contextual range. Native font
+callers can use `cui_font_text_geometry_line`.
+
+Hosts that supply measurements alone, including the Canvas gallery, measure
+the whole explicit line for intrinsic width and for the decision to keep it
+intact. If a soft break is needed, Core estimates break positions from individual
+grapheme advances, then measures each selected row as a single run for draw
+width, alignment and per-line gradients. Core subdivides a row at grapheme
+boundaries if the measured width exceeds the pane. Soft break positions remain
+approximate on these hosts. RTL and mixed text retain their complete original
+paragraph for contextual bidi shaping of every row. Row ranges remain contiguous
+logical original-byte ranges in source order.
 This is a source-policy port with these explicit adaptations, not a claim of
 pixel parity across platform shapers or every GPUI style refinement.
 
@@ -97,9 +102,12 @@ Indic and Hangul. It checks exact original row bytes/spans, oversized atomic
 clusters, legacy/nowrap behavior, current-frame prepaint/bounds, shaped ligature
 cluster preservation, capacity recovery and linear measurement-call growth.
 `test_contextual_wrap_source` retains paragraph/Unicode-separator and copied software
-snapshot coverage. Defining `CUI_TEST_WRAP_RENDERER` additionally enables real-font
-raster tests; the Unicode test accepts a primary font path and optional owned RTL
-fallback font path. Sanitizer and WASI builds exercise the same portable code.
+snapshot coverage. The headless Chromium probe shapes the bundled Geist font and
+checks centered text through pane resizing, including joined runs that measure
+narrower or wider than their isolated graphemes. Defining `CUI_TEST_WRAP_RENDERER`
+additionally enables real-font raster tests. The Unicode test accepts a primary
+font path and optional RTL fallback font path. Sanitizer and WASI builds exercise
+the same portable code.
 
 ## GPUI runtime attribution
 

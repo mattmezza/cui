@@ -8988,7 +8988,8 @@ typedef struct {
 typedef struct {
     cui_core_wrap_cluster *clusters;
     size_t cluster_count;
-    float tracked_width;
+    float line_width;
+    bool measure_rows;
 } cui_core_text_preparation;
 typedef struct {
     cui_str submitted;
@@ -9001,8 +9002,9 @@ typedef struct {
     uint32_t alignment_box;
     cui_text_paint paint;
     cui_text_style style;
-    float size, tracked_width;
+    float size, line_width;
     cui_text_wrap_mode wrap;
+    bool measure_rows;
 } cui_core_text_source;
 typedef struct cui_core_scroll_layout_header cui_core_scroll_layout_header;
 typedef struct {
@@ -12577,6 +12579,13 @@ static int cui_core_wrap_rect_compare(const void *a, const void *b) {
         return left->byte_end < right->byte_end ? -1 : 1;
     return 0;
 }
+static float cui_core_measure_wrap_slice(cui_context *ui, cui_str text, float size,
+                                         cui_text_style style, float fallback) {
+    cui_size measured = cui_measure_text_ex(ui, text, size, style);
+    /* An unavailable host measurement returns zero in both dimensions. */
+    return measured.width > 0 || measured.height > 0 ? measured.width : fallback;
+}
+
 static bool cui_core_wrap_prepare(cui_context *ui, cui_text_line_source source, float size,
                                   cui_text_style style, cui_core_text_preparation *out) {
     size_t capacity = 0, offset = source.byte_start;
@@ -12598,8 +12607,10 @@ static bool cui_core_wrap_prepare(cui_context *ui, cui_text_line_source source, 
     cui_text_selection_rect *rects = NULL;
     size_t rect_count = 0;
     ++ui->measuring_depth;
-    bool shaped =
+    const bool contextual =
+        cui_has_text_geometry_line(ui) &&
         cui_get_text_geometry_line(ui, source, size, style, &geometry) == CUI_TEXT_LAYOUT_OK;
+    bool shaped = contextual;
     if (shaped) {
         shaped = geometry.ops->selection(geometry.session, source.byte_start, source.byte_end, NULL,
                                          0, &rect_count) == CUI_TEXT_LAYOUT_OK;
@@ -12680,7 +12691,17 @@ static bool cui_core_wrap_prepare(cui_context *ui, cui_text_line_source source, 
         clusters[n++] = (cui_core_wrap_cluster){offset, end, advance, character};
         offset = end;
     }
-    *out = (cui_core_text_preparation){clusters, n, style.letter_spacing != 0 ? geometry.width : 0};
+    const bool measure_rows = !contextual && (ui->config.measure_styled || ui->config.measure);
+    float width = contextual ? geometry.width : accumulated;
+    if (measure_rows && n > 1) {
+        cui_str slice = {source.paragraph.data + source.byte_start,
+                         source.byte_end - source.byte_start};
+        width = cui_core_measure_wrap_slice(ui, slice, size, style, accumulated);
+    }
+    *out = (cui_core_text_preparation){.clusters = clusters,
+                                       .cluster_count = n,
+                                       .line_width = width,
+                                       .measure_rows = measure_rows};
     free(rects);
     cui_release_text_geometry(&geometry);
     --ui->measuring_depth;
@@ -12709,9 +12730,9 @@ static const cui_core_text_source *cui_core_custom_wrap_record(cui_context *ui, 
  * its final gap and may change joining at the new boundary. */
 static float cui_core_wrap_width(cui_context *ui, const cui_core_text_source *record, size_t first,
                                  size_t last) {
+    if (first == 0 && last == record->wrap_cluster_count)
+        return record->line_width;
     if (record->style.letter_spacing != 0) {
-        if (first == 0 && last == record->wrap_cluster_count)
-            return record->tracked_width;
         cui_text_line_source source = record->source;
         source.byte_start = record->wrap_clusters[first].start;
         source.byte_end = record->wrap_clusters[last - 1].end;
@@ -12733,9 +12754,8 @@ static float cui_core_custom_text_min_width(Clay_String *text, Clay_Dimensions *
     const cui_core_text_source *record = cui_core_custom_wrap_record(user, text->chars);
     if (!record)
         return -1;
-    float width = cui_core_wrap_width(user, record, 0, record->wrap_cluster_count);
-    dimensions->width = width;
-    return record->wrap == CUI_TEXT_WRAP_NONE ? width : 0;
+    dimensions->width = record->line_width;
+    return record->wrap == CUI_TEXT_WRAP_NONE ? record->line_width : 0;
 }
 static bool cui_core_custom_wrap_emit(Clay_Context *context, Clay_LayoutElement *element,
                                       const cui_core_text_source *record, size_t first, size_t last,
@@ -12745,7 +12765,7 @@ static bool cui_core_custom_wrap_emit(Clay_Context *context, Clay_LayoutElement 
         ui->layout_failed = true;
         return false;
     }
-    const float width = cui_core_wrap_width(ui, record, first, last);
+    float width = cui_core_wrap_width(ui, record, first, last);
     if (ui->layout_failed)
         return false;
     Clay_String text = element->textElementData.text;
@@ -12754,6 +12774,17 @@ static bool cui_core_custom_wrap_emit(Clay_Context *context, Clay_LayoutElement 
         const size_t start = clusters[first].start - record->source.byte_start;
         const size_t end = clusters[last - 1].end - record->source.byte_start;
         text = (Clay_String){false, (int32_t)(end - start), record->submitted.data + start};
+        if (record->measure_rows && last - first > 1)
+            width = cui_core_measure_wrap_slice(ui, (cui_str){text.chars, end - start},
+                                                record->size, record->style, width);
+    }
+    if (record->measure_rows && record->wrap != CUI_TEXT_WRAP_NONE && last - first > 1 &&
+        width > element->dimensions.width) {
+        /* A joined run can be wider than the sum of isolated graphemes. Subdivide
+         * the estimated row, bounding recursion even for nonmonotonic advances. */
+        size_t middle = first + (last - first + 1) / 2;
+        return cui_core_custom_wrap_emit(context, element, record, first, middle, height, ui) &&
+               cui_core_custom_wrap_emit(context, element, record, middle, last, height, ui);
     }
     Clay__WrappedTextLine line = {{width, height}, text};
     Clay__WrappedTextLineArray_Add(&context->wrappedTextLines, line);
@@ -12779,7 +12810,9 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
             previous = c;
         }
         float next_x = x + clusters[i].advance;
-        float candidate_width = record->style.letter_spacing != 0
+        const bool whole_line =
+            record->measure_rows && last == 0 && i + 1 == record->wrap_cluster_count;
+        float candidate_width = (record->style.letter_spacing != 0 || whole_line)
                                     ? cui_core_wrap_width(ui, record, last, i + 1)
                                     : next_x - last_x;
         if (ui->layout_failed)
@@ -12804,10 +12837,9 @@ static bool cui_core_custom_text_wrap(Clay_Context *context, Clay_LayoutElement 
         cui_core_custom_wrap_record(ui, element->textElementData.text.chars);
     if (!record)
         return false;
-    /* Skip prefix shaping when the selected line already fits or wrapping is off. */
+    /* Check the complete shaped line before trying isolated-cluster advances. */
     const bool intact =
-        record->style.letter_spacing != 0 &&
-        (record->wrap == CUI_TEXT_WRAP_NONE || record->tracked_width <= element->dimensions.width);
+        record->wrap == CUI_TEXT_WRAP_NONE || record->line_width <= element->dimensions.width;
     const int32_t before = context->wrappedTextLines.length;
     const bool ok = intact ? cui_core_custom_wrap_emit(context, element, record, 0,
                                                        record->wrap_cluster_count, height, ui)
@@ -12830,11 +12862,11 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
         return;
     if (!cui_core_text_style_valid(text_style) || !cui_core_tracking_supported(ui, text_style))
         return;
-    float tracked_width = preparation ? preparation->tracked_width : 0;
+    float line_width = preparation ? preparation->line_width : 0;
     const size_t wrap_count = preparation ? preparation->cluster_count : 0;
     if (!preparation && text_style.letter_spacing != 0) {
         cui_text_line_source line = source ? *source : (cui_text_line_source){t, 0, t.length};
-        if (!cui_core_measure_tracked_line(ui, line, size, text_style, &tracked_width))
+        if (!cui_core_measure_tracked_line(ui, line, size, text_style, &line_width))
             return;
     }
     if (ui->overflow_depth || (ui->depth && !ui->opened[ui->depth - 1]))
@@ -12916,8 +12948,9 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
                                .wrap_cluster_count = wrap_count,
                                .style = text_style,
                                .size = size,
-                               .tracked_width = tracked_width,
-                               .wrap = wrap};
+                               .line_width = line_width,
+                               .wrap = wrap,
+                               .measure_rows = preparation && preparation->measure_rows};
     Clay__OpenTextElement((Clay_String){false, (int32_t)t.length, t.data}, config);
 }
 bool cui_text_context_line(cui_context *ui, cui_text_line_source source, float size,
@@ -13085,8 +13118,7 @@ bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float siz
             if (!cui_core_wrap_prepare(ui, cui_core_paragraph_source(text, line), size, style,
                                        &preparation))
                 return false;
-            for (size_t j = 0; j < preparation.cluster_count; ++j)
-                line_width += preparation.clusters[j].advance;
+            line_width = preparation.line_width;
             free(preparation.clusters);
         } else {
             const cui_str slice = {text.data + line.line_start, line.line_end - line.line_start};
@@ -13156,12 +13188,11 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
         if (lines[i].line_end > lines[i].line_start) {
             const cui_text_line_source source = cui_core_paragraph_source(text, lines[i]);
             cui_core_text_preparation *preparation = &lines[i].preparation;
-            const bool measured =
-                wrap != CUI_TEXT_WRAP_NONE
-                    ? cui_core_wrap_prepare(ui, source, size, style, preparation)
-                    : style.letter_spacing == 0 ||
-                          cui_core_measure_tracked_line(ui, source, size, style,
-                                                        &preparation->tracked_width);
+            const bool measured = wrap != CUI_TEXT_WRAP_NONE
+                                      ? cui_core_wrap_prepare(ui, source, size, style, preparation)
+                                      : style.letter_spacing == 0 ||
+                                            cui_core_measure_tracked_line(ui, source, size, style,
+                                                                          &preparation->line_width);
             if (!measured) {
                 cui_core_paragraph_lines_free(lines, line_count);
                 free(selected);

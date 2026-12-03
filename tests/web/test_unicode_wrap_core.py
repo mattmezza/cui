@@ -6,6 +6,7 @@ import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import shutil
 import subprocess
 import threading
 from playwright.sync_api import sync_playwright
@@ -15,11 +16,17 @@ HTML = '''<!doctype html><canvas></canvas><script>
 (async()=>{
  const module=await WebAssembly.compile(await(await fetch('probe.wasm')).arrayBuffer());
  const ctx=document.querySelector('canvas').getContext('2d'), decoder=new TextDecoder('utf-8',{fatal:true});
+ const geist=await new FontFace('Probe Geist','url(geist.woff2)').load();
+ document.fonts.add(geist);
  let e; let measures=0;
- function measure(text,size=16){ctx.font=`${size}px monospace`;ctx.fontKerning='none';return ctx.measureText(text).width;}
+ function measure(text,size=16,family=0){
+  ctx.font=`${size}px ${family?'"Probe Geist"':'monospace'}`;
+  ctx.fontKerning=family?'normal':'none';
+  return ctx.measureText(text).width;
+ }
  const imports={};for(const i of WebAssembly.Module.imports(module)){
-  (imports[i.module]??={})[i.name]=i.name==='canvas_width'?(ptr,length,size)=>{
-   ++measures;return measure(decoder.decode(new Uint8Array(e.memory.buffer,ptr,length)),size);
+  (imports[i.module]??={})[i.name]=i.name==='canvas_width'?(ptr,length,size,family)=>{
+   ++measures;return measure(decoder.decode(new Uint8Array(e.memory.buffer,ptr,length)),size,family);
   }:i.name==='proc_exit'?()=>{throw Error('WASI exit')}:()=>0;
  }
  e=new WebAssembly.Instance(module,imports).exports;e._initialize?.();
@@ -28,22 +35,25 @@ HTML = '''<!doctype html><canvas></canvas><script>
   if(e.probe_frame(sample,width))throw Error('frame');
   const bytes=new Uint8Array(e.memory.buffer,e.probe_text(),e.probe_length());
   const text=decoder.decode(bytes),encode=new TextEncoder();
+  const family=sample>=6?1:0,size=family?38:16;
   const segments=Array.from(new Intl.Segmenter('en',{granularity:'grapheme'}).segment(text));
   const boundaries=new Set(segments.map(s=>encode.encode(text.slice(0,s.index)).length));boundaries.add(bytes.length);
   const rows=Array.from({length:e.probe_count()},(_,i)=>{
    const f=Array.from({length:10},(_,field)=>e.probe_row(i,field));
    const line=decoder.decode(new Uint8Array(e.memory.buffer,e.probe_row_text(i),f[8]));
-   return {f,line,paragraph:decoder.decode(new Uint8Array(e.memory.buffer,e.probe_row_paragraph(i),f[7])),measured:measure(line),clusters:Array.from(new Intl.Segmenter('en',{granularity:'grapheme'}).segment(line)).length,
+   return {f,line,paragraph:decoder.decode(new Uint8Array(e.memory.buffer,e.probe_row_paragraph(i),f[7])),measured:measure(line,size,family),clusters:Array.from(new Intl.Segmenter('en',{granularity:'grapheme'}).segment(line)).length,
     valid:boundaries.has(f[0])&&boundaries.has(f[1])&&!!e.probe_boundary(f[0])&&!!e.probe_boundary(f[1]),
     spans:Array.from({length:f[6]},(_,j)=>Array.from({length:3},(_,field)=>e.probe_span(i,j,field)))};
   });
-  return {text,length:bytes.length,width:e.probe_width(),split:e.probe_split(),rows,measures};
+  const whole=measure(text,size,family);
+  const isolated=segments.reduce((sum,part)=>sum+measure(part.segment,size,family),0);
+  return {text,length:bytes.length,width:e.probe_width(),split:e.probe_split(),rows,measures,whole,isolated};
  }};
 })().catch(error=>{window.probeError=String(error);throw error;});
 </script>'''
 
 
-def verify(snapshot):
+def verify(snapshot, *, centered=False):
     rows = snapshot['rows']
     assert rows and snapshot['measures'] > 0, snapshot
     assert ''.join(row['line'] for row in rows) == snapshot['text'], snapshot
@@ -52,10 +62,16 @@ def verify(snapshot):
         start, end, x, y, width, height, _, paragraph_length, length, kind = row['f']
         assert kind == 2 and row['valid'] and row['paragraph'] == snapshot['text'], row
         assert start == offset and end - start == length and paragraph_length == snapshot['length'], row
-        assert x == 4 and y == 4 + index * 20 and height == 20, row
+        expected_x = 4 + (snapshot['width'] - row['measured']) / 2 if centered else 4
+        assert abs(x - expected_x) < .02, row
+        if centered:
+            assert abs(width - row['measured']) < .02 and height == 48, row
+            assert abs(y - (4.25 + index * 48)) < .02, row
+        else:
+            assert y == 4 + index * 20 and height == 20, row
+            assert row['measured'] <= width + .2, row
         if width > snapshot['width'] + .1:
             assert row['clusters'] == 1, (snapshot, row)
-        assert row['measured'] <= width + .2, row
         expected = []
         for a, b, red in ((0, snapshot['split'], 200), (snapshot['split'], snapshot['length'], 10)):
             if max(a, start) < min(b, end):
@@ -73,6 +89,7 @@ def main():
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / 'web/assets/fonts/geist.woff2', out / 'geist.woff2')
     core = args.core_root.resolve()
     assert subprocess.check_output(['zig', 'version'], text=True).strip() == '0.16.0'
     exports = ['probe_init', 'probe_frame', 'probe_count', 'probe_text', 'probe_length',
@@ -107,11 +124,25 @@ def main():
                     snapshots.append(value)
                 assert len(snapshots[1]['rows']) > len(snapshots[0]['rows']), snapshots
                 assert [r['line'] for r in snapshots[1]['rows']] == [r['line'] for r in snapshots[-1]['rows']], snapshots
+            kerned = page.evaluate('probe.snapshot(6, 1200)')
+            assert kerned['isolated'] - kerned['whole'] > 4, kerned
+            fitting_width = (kerned['whole'] + kerned['isolated']) / 2 + 8
+            for width, row_count in ((fitting_width, 1), (220, 4), (fitting_width, 1)):
+                value = page.evaluate('(width)=>probe.snapshot(6,width)', width)
+                assert len(value['rows']) == row_count, value
+                verify(value, centered=True)
+            arrows = page.evaluate('probe.snapshot(7, 1200)')
+            assert arrows['whole'] - arrows['isolated'] > 4, arrows
+            narrow = (arrows['whole'] + arrows['isolated']) / 2 + 8
+            for width, fits in ((arrows['whole'] + 10, True), (narrow, False), (45, False)):
+                value = page.evaluate('(width)=>probe.snapshot(7,width)', width)
+                assert (len(value['rows']) == 1) == fits, value
+                verify(value, centered=True)
             assert not errors, errors
             browser.close()
     finally:
         server.shutdown()
-    print('Core Unicode wrapping with real Canvas measurements PASS (six cases, six current widths)')
+    print('Core Unicode wrapping PASS with Canvas measurements and centered Geist text')
 
 
 if __name__ == '__main__':

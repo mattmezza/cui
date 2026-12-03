@@ -1526,8 +1526,13 @@ enum {
     BRIDGE_FORM_DEFAULT_WIDTH = 480,
     BRIDGE_SCROLLABLE_DEFAULT_WIDTH = 200,
     BRIDGE_TABLE_DEFAULT_WIDTH = 480,
+    BRIDGE_TEXT_VIEW_DEFAULT_WIDTH = 360,
     BRIDGE_TREE_DEFAULT_WIDTH = 240,
 };
+
+static float bridge_text_view_width(const cui_bridge_node_record *node) {
+    return node->visual_width != 0 ? node->visual_width : BRIDGE_TEXT_VIEW_DEFAULT_WIDTH;
+}
 
 static bool bridge_live_table_content_kind(uint32_t kind) {
     switch (kind) {
@@ -8153,15 +8158,15 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         !bridge_dock_toolbar_choice(node) && !pinned_popup && !table_command &&
         !description_command && !bridge_static_table_choice(app, node) && !layout && !pagination)
         return CUI_BRIDGE_INVALID_STATE;
-    bool fill_width = width == -1 &&
-                      (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-                       node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
-                       node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
-                       node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_TREE ||
-                       node->kind == CUI_BRIDGE_CHART || node->kind == CUI_BRIDGE_SLIDER ||
-                       node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
-                       node->kind == CUI_BRIDGE_SCROLLABLE || virtual_list || number || pagination ||
-                       node->dock || layout);
+    bool fill_width =
+        width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
+                        node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
+                        node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
+                        node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
+                        node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
+                        node->kind == CUI_BRIDGE_SLIDER || node->kind == CUI_BRIDGE_INPUT_GROUP ||
+                        node->kind == CUI_BRIDGE_PROGRESS || node->kind == CUI_BRIDGE_SCROLLABLE ||
+                        virtual_list || number || pagination || node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -23559,7 +23564,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         size_t anchor = state->anchor, cursor = state->cursor;
         cui_text_view_options options = cui_text_view_default();
         options.scrollbar_style = node->scrollbar_style;
-        options.width = node->visual_width != 0 ? node->visual_width : 360;
+        options.width = bridge_text_view_width(node);
         options.height = node->visual_height > 0 ? node->visual_height : 200;
         options.scrollable = true;
         options.disabled = node->disabled;
@@ -24067,6 +24072,8 @@ static float bridge_row_requested_width(const cui_bridge_app *app,
         return bridge_command_width(child);
     if (child->kind == CUI_BRIDGE_PROGRESS)
         return bridge_progress_requested_width(child);
+    if (child->kind == CUI_BRIDGE_TEXT_VIEW)
+        return bridge_text_view_width(child);
     if (child->kind == CUI_BRIDGE_SLIDER && child->visual_width == 0)
         return CUI_SCALAR_SLIDER_DEFAULT_WIDTH;
     if (child->kind == CUI_BRIDGE_SLIDER_MODEL && bridge_slider_fills_row(app, child))
@@ -24146,6 +24153,9 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     case CUI_BRIDGE_SCROLLABLE:
         *width = bridge_authored_width(node, BRIDGE_SCROLLABLE_DEFAULT_WIDTH);
         return true;
+    case CUI_BRIDGE_TEXT_VIEW:
+        *width = bridge_text_view_width(node);
+        return app->notification_slot_width <= 0;
     case CUI_BRIDGE_CHART:
         if (!node->chart || !node->chart->count)
             return cui_core_preferred_text_width(app->ui, cui_string("No data"),
@@ -24416,7 +24426,7 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     }
     /* Leave Clay free to shrink content-sized children when even their
      * preferred widths do not fit. */
-    if (remaining <= 0 && has_content_sized_sibling)
+    if (remaining < 0 && has_content_sized_sibling)
         return false;
     *width = fmaxf(0, remaining) / growers;
     return true;
@@ -24510,7 +24520,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                 bridge_render_layout(app, child, widths[pane]);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {
             bridge_render_node(app, child);
-        } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind)) {
+        } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind) ||
+                   (item->kind == CUI_BRIDGE_TEXT_VIEW && app->notification_slot_width <= 0)) {
             if (bridge_layout_kind(item->kind)) {
                 bridge_render_layout(app, child, share_width);
             } else if (item->kind == CUI_BRIDGE_LABEL) {

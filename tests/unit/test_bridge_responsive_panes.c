@@ -482,6 +482,93 @@ static void reading_reflows_beside_fixed_pane(bool nested, bool direct) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_fixed_document(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 850,
+                                        .height = 440,
+                                        .max_nodes = 24};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Compare revisions");
+    const cui_bridge_node draft = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node lane = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Reference lane") : row;
+    const cui_bridge_node reference = add(app, lane, CUI_BRIDGE_TEXT_VIEW, "Published");
+    assert(cui_bridge_set_visual_size(app, draft, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 10) == CUI_BRIDGE_OK);
+    if (nested) {
+        const cui_bridge_container_layout_v1 insets = {.struct_size = sizeof insets,
+                                                       .schema_version =
+                                                           CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                       .padding_left = 7,
+                                                       .padding_right = 9};
+        assert(cui_bridge_set_container_layout_v1(app, lane, &insets) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_text(
+               app, draft,
+               "Release notes and a proposed update for our workspace. Review all of the draft "
+               "changes alongside the published notes before sharing the new document.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, reference, "Published release notes.") == CUI_BRIDGE_OK);
+    const float padding = nested ? 16 : 0;
+    const float reserved = 32 + 10 + padding;
+    const cui_bridge_node sibling = nested ? lane : reference;
+    step_width(app, options.width);
+    const cui_bridge_node_record *draft_node = bridge_node(app, draft);
+    const cui_text_view_state *state = &draft_node->text_view->state;
+    const cui_bridge_rect wide = bounds(app, draft);
+    assert(wide.width == options.width - reserved - 360 && state->viewport.w == wide.width);
+    assert(bounds(app, sibling).x == wide.x + wide.width + 10);
+    assert(bounds(app, reference).width == 360);
+    const float wide_height = state->height;
+
+    assert(cui_bridge_set_visual_size(app, reference, 270, 180) == CUI_BRIDGE_OK);
+    step_width(app, reserved + 270 + 140);
+    const cui_bridge_rect narrow = bounds(app, draft);
+    assert(narrow.width == 140 && state->viewport.w == 140 && state->height > wide_height);
+    assert(bounds(app, sibling).x == narrow.x + 140 + 10);
+    assert(bounds(app, reference).width == 270);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, narrow.x + 1, narrow.y + 12) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, narrow.x + 54, narrow.y + 12) ==
+           CUI_BRIDGE_OK);
+    step_width(app, reserved + 270 + 140);
+    assert(state->selecting && state->dragged && state->anchor != state->cursor);
+    assert(cui_focused(app->ui) == draft_node->id);
+    const size_t anchor = state->anchor, cursor = state->cursor;
+    cui_bridge_event_ex event;
+    char copied[128];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, copied, sizeof copied, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == draft.slot);
+    empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, narrow.x + 110, narrow.y + 12) ==
+           CUI_BRIDGE_OK);
+    step_width(app, reserved + 270);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, draft, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(state->glyph_count == 0 && state->viewport.w == 0 && !state->selecting &&
+           !state->dragged);
+    assert(state->anchor == anchor && state->cursor == cursor &&
+           cui_focused(app->ui) != draft_node->id);
+    assert(bounds(app, reference).width == 270);
+    empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, narrow.x + 110, narrow.y + 12) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, reference, 0, 0) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, draft).width == wide.width && state->height == wide_height);
+    assert(bounds(app, reference).width == 360 && state->anchor == anchor &&
+           state->cursor == cursor);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_in_shared_row(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -1668,12 +1755,10 @@ static void workspace_document_follows_sidebar_width(bool nested) {
             uint32_t needed;
             assert(cui_bridge_poll_event_ex(app, &event, data, sizeof data, &needed) ==
                    CUI_BRIDGE_OK);
-            assert(event.type == CUI_BRIDGE_EVENT_CHANGE &&
-                   event.node.slot == sidebar.slot);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == sidebar.slot);
             assert(cui_bridge_poll_event_ex(app, &event, data, sizeof data, &needed) ==
                    CUI_BRIDGE_OK);
-            assert(event.type == CUI_BRIDGE_EVENT_CLICK &&
-                   event.node.slot == projects.slot);
+            assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == projects.slot);
         }
         if (pass >= 2) {
             cui_bridge_node selected;
@@ -1750,8 +1835,8 @@ static void reading_reflows_beside_color_picker(bool nested) {
         step_width(app, viewports[pass]);
         const cui_bridge_rect text = bounds(app, document), control = bounds(app, picker);
         assert(fabsf(control.width - expected[pass]) < .02f);
-        assert(fabsf(text.width + control.width + 10 + (nested ? 16 : 0) -
-                     (viewports[pass] - 32)) < .02f);
+        assert(fabsf(text.width + control.width + 10 + (nested ? 16 : 0) - (viewports[pass] - 32)) <
+               .02f);
         assert(fabsf(control.x - (text.x + text.width + 10 + (nested ? 7 : 0))) < .02f);
         assert(fabsf(state->viewport.w - text.width) < .02f);
         const cui_scroll_options scroll = cui_scroll_resolve(
@@ -1764,11 +1849,10 @@ static void reading_reflows_beside_color_picker(bool nested) {
             cui_bridge_notification_v1 notice;
             char data[32];
             uint32_t needed;
-            const uint32_t mask = CUI_BRIDGE_VALUE_COLOR_RGBA_V1 |
-                                  CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
-            assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice,
-                                                         data, sizeof data, &needed) ==
-                   CUI_BRIDGE_OK);
+            const uint32_t mask =
+                CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
+            assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice, data,
+                                                         sizeof data, &needed) == CUI_BRIDGE_OK);
             assert(notice.node.slot == picker.slot);
             if (pass == 1) {
                 assert(state->height > initial_height && cui_focused(app->ui) == red);
@@ -2215,8 +2299,7 @@ static void reading_shares_width_with_scrollable(bool nested) {
     assert(cui_bridge_set_visual_size(app, document, -1, 128) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, activity, -1, 36) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_scroll_extent(app, panel, 0, 480) == CUI_BRIDGE_OK);
-    const uint32_t axes =
-        CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1 | CUI_BRIDGE_SCROLLABLE_VERTICAL_V1;
+    const uint32_t axes = CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1 | CUI_BRIDGE_SCROLLABLE_VERTICAL_V1;
     assert(cui_bridge_scrollable_set_axes_v1(app, panel, axes) == CUI_BRIDGE_OK);
     const char copy[] = "Review the installation checklist and confirm each step before sharing "
                         "the current status with the rest of the workspace.";
@@ -2257,7 +2340,7 @@ static void reading_shares_width_with_scrollable(bool nested) {
     empty(app);
 
     const cui_rect thumb = cui_scrollbar_thumb_ex(scrollbar, 48, scrollbar.h, 480, true,
-                                                 app->theme.scrollbar.min_thumb);
+                                                  app->theme.scrollbar.min_thumb);
     const float x = thumb.x + thumb.w * .5f, y = thumb.y + thumb.h * .5f;
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
     step_width(app, 440);
@@ -3422,6 +3505,8 @@ int main(void) {
     reading_reflows_beside_fixed_pane(true, false);
     reading_reflows_beside_fixed_pane(false, true);
     reading_reflows_beside_fixed_pane(true, true);
+    reading_reflows_beside_fixed_document(false);
+    reading_reflows_beside_fixed_document(true);
     reading_reflows_in_shared_row();
     reading_shares_width_with_scrollable(false);
     reading_shares_width_with_scrollable(true);

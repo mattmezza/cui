@@ -126,6 +126,37 @@ width explicitly sizes the view. Unresolved intrinsic widths still use the
 TextView's existing measurement fallback.
 [Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
 
+### Compare a draft with a fixed reference
+
+For a side-by-side review, keep the published reference at a readable width
+and give the draft the rest of a definite Row. The following code configures
+an existing Row and its two TextView children.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status size_review(cui_bridge_app *app, cui_bridge_node row,
+                              cui_bridge_node draft, cui_bridge_node reference) {
+    cui_bridge_status status = cui_bridge_set_visual_size(app, row, -1, 0);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = cui_bridge_set_gap(app, row, 12);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = cui_bridge_set_visual_size(app, draft, -1, 240);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_set_visual_size(app, reference, 280, 240);
+}
+```
+
+The reference reserves its width before the draft wraps, including inside a
+fitting Column with padding. Changes to the reference width and window width
+take effect in the same step. A zero allocation for the draft hides its paint
+and semantics and ends a selection drag. The selected text remains available
+after the pane reopens. To keep both panes visible in narrow windows, use
+[stacking responsive panes](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit).
+
 ## Switch format while the view is open
 
 Use `cui_text_view_set_format` on an initialized C document to add a source

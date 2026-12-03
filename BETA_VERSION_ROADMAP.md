@@ -675,6 +675,11 @@ Immediate C Scrollable can resolve its definite Column width before mounting
 content. Headless C covers precise scroll and typed event delivery during
 resize, and the WASM gallery checks viewport and scrollbar geometry.
 [Immediate Scrollable](docs/SCROLL.md#fit-an-immediate-c-viewport-to-its-column)
+Fixed and default TextView widths are reserved before a growing document
+wraps in the same retained Row. Headless C verifies changes to the reference
+width and its padded Column, resize during a selection drag, and preservation
+of the selection after the collapsed pane reopens.
+[Document comparison](docs/TEXT_VIEW.md#compare-a-draft-with-a-fixed-reference)
 Rows also reserve the default and explicit widths of ordinary Slider, the
 fixed horizontal SliderModel length, and the vertical SliderModel's width.
 Headless C covers direct and nested layouts and one keyboard Change during

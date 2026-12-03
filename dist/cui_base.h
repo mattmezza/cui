@@ -255,6 +255,10 @@ typedef struct {
 /* Built-in public editors also publish their focused read-only presentation.
  * The public editable-value and IME APIs still require an editable owner. */
 bool cui_core_publish_focused_text(cui_context *, cui_id owner, cui_text_input_value_v1);
+/* Publish a query that accepts caret/selection requests, or withdraw it with
+ * NULL. The control owns whole-value replacement and suggestion ordering. */
+bool cui_core_publish_query_text(cui_context *, cui_id owner, const cui_text_input_value_v1 *);
+bool cui_core_focused_text_can_replace(const cui_context *);
 bool cui_core_get_focused_text(const cui_context *, cui_text_input_value_v1 *);
 bool cui_core_focused_text_line_starts(const cui_context *, const size_t **starts, size_t *count);
 
@@ -325,6 +329,8 @@ size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str
  * navigation to their result list. Public delegation options remain explicit. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
                                            cui_input_behavior_state *, cui_base_input_options);
+/* Publish query text after any synchronous choice handler has run. */
+void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -993,7 +999,7 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
         (void)cui_consume_event(ui, i);
         if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
             !options.masked && options.content_type == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED &&
-            options.format.kind == CUI_EDIT_FORMAT_NONE && !list_query &&
+            options.format.kind == CUI_EDIT_FORMAT_NONE &&
             (!state->composition || !state->composition->active) &&
             cui_edit_apply_host_selection(edit, event)) {
             state->dragging = false;

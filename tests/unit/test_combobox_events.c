@@ -15,7 +15,7 @@ static cui_choice_item items[] = {{10, {"First", 5}, false},
                        scratch[3];
 static cui_selection_change copies[32];
 static size_t calls;
-static bool redirect, consume;
+static bool redirect, consume, rewrite_query;
 static void changed(void *user, const cui_selection_change *change) {
     assert(user == &calls && calls < 32 && change->event.target == 2);
     assert(change->event.kind == CUI_COMPONENT_EVENT_CHANGE && change->value == selected);
@@ -23,6 +23,9 @@ static void changed(void *user, const cui_selection_change *change) {
     copies[calls++] = *change;
     if (redirect)
         selected = 30;
+    if (rewrite_query)
+        assert(cui_edit_replace_range(query, 0, cui_edit_get_state(query).length,
+                                      cui_string("owner query")) == CUI_EDIT_OK);
     if (consume) {
         size_t count;
         (void)cui_frame_events(ui, &count);
@@ -72,7 +75,7 @@ static void setup(void) {
     cui_choice_popup_init(&popup, 700);
     selected = 0;
     calls = 0;
-    redirect = consume = false;
+    redirect = consume = rewrite_query = false;
 }
 static void teardown(void) {
     cui_edit_destroy(query);
@@ -300,6 +303,7 @@ int main(void) {
         teardown();
     }
     setup();
+    assert(cui_set_text_input_value_capacity_v1(ui, sizeof text));
     frame(true, true, false, false, 3, false);
     cui_focus(ui, 2);
     key(CUI_KEY_DOWN);
@@ -308,12 +312,18 @@ int main(void) {
     assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_FOCUS));
     cui_combobox_event_result result = frame(true, true, false, false, 3, false);
     assert(!result.events.change_count && !selected && popup.list.active == 30);
+    rewrite_query = true;
     assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
     result = frame(true, true, false, false, 3, false);
     assert(result.events.change_count == 1 && selected == 10 && !popup.overlay.open);
     assert(copies[calls - 1].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     assert(copies[calls - 1].item == 10 &&
            !(copies[calls - 1].event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    cui_text_input_value_v1 view;
+    assert(cui_get_text_input_value_v1(ui, &view) && view.value.length == 11 &&
+           memcmp(view.value.data, "owner query", 11) == 0 && view.cursor == 11);
+    rewrite_query = false;
+    assert(cui_edit_replace_range(query, 0, 11, (cui_str){0}) == CUI_EDIT_OK);
     cui_focus(ui, 2);
     key(CUI_KEY_DOWN);
     frame(true, true, false, false, 3, false);

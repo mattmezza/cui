@@ -171,6 +171,10 @@ of the committed selection. The relation disappears when the popup closes, the
 query loses focus, or no eligible suggestion is visible. Both selection modes
 publish one accessible listbox per popup. The native C snapshot keeps the
 Textbox role and adds the popup marker and copied committed query value.
+Hosts that reserve focused text storage can also read the query and selection
+and request caret or selection changes through the focused editor. Linux
+AT-SPI uses that path for both selection modes. Whole-value replacement and
+query character extents remain open. [Native Combobox](NATIVE_ACCESSIBILITY.md)
 
 The WASM gallery exposes the focused DOM input as a Combobox with list
 autocomplete. It carries the committed query and selection between native

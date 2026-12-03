@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_choice.h"
 #include "../core/cui_layout_bounds_internal.h"
+#include "../core/cui_text_input_internal.h"
 #include "../core/cui_virtual_capture_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_list_events.h"
@@ -1120,16 +1121,27 @@ static bool cui_choice_contains(cui_str label, cui_str query, bool ascii_query) 
     return (label.data && !ascii_query && cui_search_contains_ascii_folded_bytes(label, query)) ||
            cui_search_contains(label, query, ascii_query);
 }
-static void cui_combobox_semantic_query(cui_context *ui, cui_id input, cui_edit *query,
-                                        const cui_choice_popup *state, cui_edit_result error) {
+void cui_base_combobox_publish_value(cui_context *ui, cui_id input, const cui_edit *query) {
     const cui_str text = cui_edit_get_text(query);
+    (void)cui_set_semantic_text_value_v1(ui, input, text);
+    size_t selections;
+    (void)cui_edit_get_selections(query, &selections);
+    if (selections <= 1 && !cui_edit_get_content(query).token_count) {
+        cui_edit_state edit = cui_edit_get_state(query);
+        const cui_text_input_value_v1 snapshot = {text, edit.anchor, edit.cursor};
+        (void)cui_core_publish_query_text(ui, input, &snapshot);
+    } else
+        (void)cui_core_publish_query_text(ui, input, NULL);
+}
+static void cui_combobox_semantic_query(cui_context *ui, cui_id input, const cui_edit *query,
+                                        const cui_choice_popup *state, cui_edit_result error) {
     cui_set_semantic_details(ui, input,
                              (cui_semantic_details){.expanded = state->overlay.open,
                                                     .controls = state->overlay.id,
-                                                    .description = text,
+                                                    .description = cui_edit_get_text(query),
                                                     .invalid = error != CUI_EDIT_OK});
     (void)cui_set_semantic_popup_v1(ui, input, CUI_SEMANTIC_POPUP_LISTBOX);
-    (void)cui_set_semantic_text_value_v1(ui, input, text);
+    cui_base_combobox_publish_value(ui, input, query);
     if (state->overlay.open)
         (void)cui_set_semantic_active_option_v1(ui, input, state->list.active);
 }

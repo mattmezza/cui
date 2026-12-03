@@ -16,6 +16,10 @@ typedef struct {
 /* Built-in public editors also publish their focused read-only presentation.
  * The public editable-value and IME APIs still require an editable owner. */
 bool cui_core_publish_focused_text(cui_context *, cui_id owner, cui_text_input_value_v1);
+/* Publish a query that accepts caret/selection requests, or withdraw it with
+ * NULL. The control owns whole-value replacement and suggestion ordering. */
+bool cui_core_publish_query_text(cui_context *, cui_id owner, const cui_text_input_value_v1 *);
+bool cui_core_focused_text_can_replace(const cui_context *);
 bool cui_core_get_focused_text(const cui_context *, cui_text_input_value_v1 *);
 bool cui_core_focused_text_line_starts(const cui_context *, const size_t **starts, size_t *count);
 

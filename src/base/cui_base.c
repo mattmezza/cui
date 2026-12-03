@@ -663,7 +663,7 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
         (void)cui_consume_event(ui, i);
         if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
             !options.masked && options.content_type == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED &&
-            options.format.kind == CUI_EDIT_FORMAT_NONE && !list_query &&
+            options.format.kind == CUI_EDIT_FORMAT_NONE &&
             (!state->composition || !state->composition->active) &&
             cui_edit_apply_host_selection(edit, event)) {
             state->dragging = false;

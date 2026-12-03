@@ -327,7 +327,7 @@ struct cui_context {
     uint64_t text_input_value_focus_generation;
     cui_core_text_input_row *text_input_rows;
     size_t text_input_row_count, text_input_row_capacity;
-    bool text_input_exhausted;
+    bool text_input_exhausted, text_input_value_replaceable;
     cui_id text_geometry_ime_owner;
     cui_rect text_geometry_ime_bounds;
     float text_geometry_ime_height;
@@ -7689,14 +7689,18 @@ static bool cui_core_public_text_input(const cui_semantic *s) {
             (s->details.text_input_config.type == CUI_TEXT_INPUT_TEXT &&
              s->details.text_input_config.purpose == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED));
 }
-static bool cui_core_publish_text_value(cui_context *ui, cui_id owner, cui_text_input_value_v1 input,
-                                        bool allow_readonly) {
+static bool cui_core_publish_text_value(cui_context *ui, cui_id owner,
+                                        const cui_text_input_value_v1 *snapshot,
+                                        bool allow_readonly, bool replaceable) {
     if (!ui || !ui->in_frame || !owner || owner != ui->focus || !ui->text_input_value_capacity ||
         !cui_core_mutation(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
         return false;
     ui->text_input_value_owner = 0;
     ui->text_input_row_count = 0;
     ui->text_input_line_count = 0;
+    if (!snapshot)
+        return false;
+    cui_text_input_value_v1 input = *snapshot;
     const cui_str value = input.value;
     if (value.length > ui->text_input_value_capacity || input.anchor > value.length ||
         input.cursor > value.length || (value.length && !value.data) ||
@@ -7717,13 +7721,18 @@ static bool cui_core_publish_text_value(cui_context *ui, cui_id owner, cui_text_
     ui->text_input_value = input;
     ui->text_input_value_owner = owner;
     ui->text_input_value_focus_generation = ui->focus_generation;
+    ui->text_input_value_replaceable = replaceable;
     return true;
 }
 bool cui_publish_text_input_value_v1(cui_context *ui, cui_id owner, cui_text_input_value_v1 input) {
-    return cui_core_publish_text_value(ui, owner, input, false);
+    return cui_core_publish_text_value(ui, owner, &input, false, true);
 }
 bool cui_core_publish_focused_text(cui_context *ui, cui_id owner, cui_text_input_value_v1 input) {
-    return cui_core_publish_text_value(ui, owner, input, true);
+    return cui_core_publish_text_value(ui, owner, &input, true, true);
+}
+bool cui_core_publish_query_text(cui_context *ui, cui_id owner,
+                                 const cui_text_input_value_v1 *snapshot) {
+    return cui_core_publish_text_value(ui, owner, snapshot, false, false);
 }
 bool cui_core_get_focused_text(const cui_context *ui, cui_text_input_value_v1 *out) {
     if (!ui || !out || ui->in_frame || !ui->semantic_snapshot_ready || ui->error != CUI_OK ||
@@ -7738,6 +7747,10 @@ bool cui_get_text_input_value_v1(const cui_context *ui, cui_text_input_value_v1 
     cui_text_input_state state;
     return cui_get_text_input_config(ui, &state) && state.owner == ui->text_input_value_owner &&
            cui_core_get_focused_text(ui, out);
+}
+bool cui_core_focused_text_can_replace(const cui_context *ui) {
+    cui_text_input_value_v1 input;
+    return ui && ui->text_input_value_replaceable && cui_get_text_input_value_v1(ui, &input);
 }
 void cui_core_track_text_input_row(cui_context *ui, cui_id owner, cui_core_text_input_row row) {
     const size_t projection_limit = 4096;
@@ -7896,7 +7909,8 @@ bool cui_queue_accessibility_text_replace_v1(cui_context *ui, uint64_t generatio
     cui_text_input_value_v1 current;
     cui_text_input_state input;
     if (!owner || !cui_get_text_input_config(ui, &input) || owner != input.owner ||
-        generation != input.generation || !cui_get_text_input_value_v1(ui, &current) ||
+        generation != input.generation || !ui->text_input_value_replaceable ||
+        !cui_get_text_input_value_v1(ui, &current) ||
         (replacement.length && !replacement.data))
         return false;
     const unsigned char *bytes = (const unsigned char *)replacement.data;

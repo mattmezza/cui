@@ -333,6 +333,9 @@ static int provider(int commands, int output) {
             if (cmd == 'o')
                 assert(cui_queue_event(
                     ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
+            if (cmd == 'g')
+                assert(cui_edit_replace_range(choices.combo_query, 0, 2,
+                                               cui_string("ap👩‍💻")) == CUI_EDIT_OK);
 #endif
             if (cmd == 'h')
                 hold = true;
@@ -752,20 +755,51 @@ static void test_combobox(AtspiAccessible *desktop, int commands, int output) {
     assert(description && !error && !strcmp(description, "ap"));
     g_free(description);
     assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, false);
+    assert_no_native_text(combo);
     focus_choice(combo);
     sleep_ms(150);
     assert(latest(output).focus == COMBOBOX);
+    assert_native_text(combo, "ap", 2, 2, 2);
+    AtspiText *query = atspi_accessible_get_text_iface(combo);
+    assert(query && atspi_text_set_caret_offset(query, 1, &error) && !error);
+    sleep_ms(150);
+    assert_native_text(combo, "ap", 1, 1, 1);
+    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, false);
     assert(write(commands, "o", 1) == 1);
     AtspiAccessible *second = wait_for_choice(desktop, "Apricot suggestion");
     assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, true);
     assert(native_option_has_state(second, ATSPI_STATE_FOCUSED));
     assert(!native_option_has_state(second, ATSPI_STATE_SELECTED));
     assert(latest(output).focus == COMBOBOX);
+    assert(atspi_text_add_selection(query, 0, 2, &error) && !error);
+    sleep_ms(150);
+    assert_native_text(combo, "ap", 2, 0, 2);
+    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, true);
+    assert(native_option_has_state(second, ATSPI_STATE_FOCUSED));
+    AtspiEditableText *editable = atspi_accessible_get_editable_text_iface(combo);
+    if (editable) {
+        (void)atspi_editable_text_set_text_contents(editable, "ignored", NULL);
+        g_object_unref(editable);
+        sleep_ms(150);
+        assert_native_text(combo, "ap", 2, 0, 2);
+    }
     click(second);
     sleep_ms(150);
     report state = latest(output);
     assert(state.focus == COMBOBOX && state.selected_suggestion == SUGGESTION_SECOND);
     assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, false);
+    assert(write(commands, "g", 1) == 1);
+    sleep_ms(150);
+    assert_native_text(combo, "ap👩‍💻", 5, 5, 5);
+    assert(atspi_text_add_selection(query, 2, 5, &error) && !error);
+    sleep_ms(150);
+    assert_native_text(combo, "ap👩‍💻", 5, 2, 5);
+    AtspiAccessible *checkbox = wait_for_choice(desktop, "Native checkbox");
+    focus_choice(checkbox);
+    sleep_ms(150);
+    assert_no_native_text(combo);
+    g_object_unref(checkbox);
+    g_object_unref(query);
     g_object_unref(second);
     g_object_unref(combo);
 }

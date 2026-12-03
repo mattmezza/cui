@@ -2969,10 +2969,11 @@ function textboxTargetSemantics(input,anchor,config){
  };
  let publicText=config.publicText;
  if(!config.readonly&&config.type===0&&config.purpose===0){
-  if(combo&&selected.name==='Combobox'){
+  publicText=projectedText(wasm.gallery_text_value(),config.multiline,true);
+  if(!publicText&&combo&&selected.name==='Combobox'){
    publicText=publicImeText(wasm.gallery_semantic_text_value(input),wasm.gallery_semantic_text_value_length(input),
     wasm.gallery_combobox_query_selection(0),wasm.gallery_combobox_query_selection(1),false);
-  }else publicText=projectedText(wasm.gallery_text_value(),config.multiline,!combo);
+  }
  }
  return {anchor,decorate,publicText};
 }

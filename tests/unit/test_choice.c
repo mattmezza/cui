@@ -4794,6 +4794,44 @@ static void test_combobox_arrow_open(void) {
     cui_edit_destroy(query);
     cui_destroy(ui);
 }
+static void test_combobox_host_selection(void) {
+    for (unsigned mode = 3; mode <= 4; ++mode) {
+        cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
+        cui_choice_popup popup;
+        cui_choice_popup_init(&popup, 9800);
+        char buffer[32] = "One";
+        cui_edit *query =
+            cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+        cui_id selected = 0;
+        bool chosen[3] = {0};
+        assert(ui && query && cui_set_text_input_value_capacity_v1(ui, sizeof buffer));
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        cui_text_input_value_v1 view;
+        assert(!cui_get_text_input_value_v1(ui, &view));
+        cui_focus(ui, 2);
+        key(ui, CUI_KEY_DOWN);
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(popup.overlay.open && popup.list.active == 10);
+        cui_text_input_state owner;
+        assert(cui_get_text_input_config(ui, &owner) && owner.owner == 2);
+        assert(cui_get_text_input_value_v1(ui, &view) && view.cursor == 3 && view.anchor == 3);
+        assert(!cui_queue_accessibility_text_replace_v1(ui, owner.generation, 2, cui_string("No")));
+        assert(!cui_queue_text_input_selection_v1(ui, owner.generation ^ 1, 2, 3, 1));
+        assert(cui_queue_text_input_selection_v1(ui, owner.generation, 2, 3, 1));
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(cui_get_text_input_value_v1(ui, &view) && view.anchor == 3 && view.cursor == 1 &&
+               view.value.length == 3 && memcmp(view.value.data, "One", 3) == 0);
+        assert(popup.overlay.open && popup.list.active == 10 && !selected && !chosen[0]);
+
+        assert(cui_queue_text_input_selection_v1(ui, owner.generation, 2, 0, 0));
+        assert(cui_edit_replace_range(query, 0, 3, cui_string("Aé")) == CUI_EDIT_OK);
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(cui_get_text_input_value_v1(ui, &view) && view.anchor == 3 && view.cursor == 3);
+        assert(!cui_queue_text_input_selection_v1(ui, owner.generation, 2, 2, 2));
+        cui_edit_destroy(query);
+        cui_destroy(ui);
+    }
+}
 static void test_combobox_editing_shortcuts(void) {
     for (unsigned mode = 3; mode <= 4; mode++) {
         cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
@@ -5281,6 +5319,7 @@ int main(void) {
     test_choice_trailing_checks();
     test_choice_row_typography();
     test_combobox_arrow_open();
+    test_combobox_host_selection();
     test_combobox_editing_shortcuts();
     test_menu_check_glyphs();
     test_dropdown_reference_metrics();

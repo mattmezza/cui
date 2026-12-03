@@ -183,7 +183,7 @@ boundaries or exhausted row storage fall back to logical lines. If those lines
 also exceed capacity, a grapheme exceeds 255 UTF-8 bytes, or a selection endpoint
 falls inside a grapheme, the field keeps its semantics and withdraws Text. Losing field or window focus, entering a password mode, removing the
 field or rejecting a snapshot also withdraws the value. IME preedit, formatted
-values, inline tokens, multiple selections and Combobox are
+values, inline tokens and multiple selections are
 outside this projection. The plain single-selection Editor path shares the
 Textarea model.
 
@@ -206,8 +206,9 @@ AccessKit. All pending replacements together can hold 4097 bytes, including
 terminators, within the normal action count limit. The editor processes the
 request in input order and applies its own acceptance and capacity checks.
 A stale request, rejected value or protected editor keeps its current text.
-Read the next snapshot to observe the result. AT-SPI insertion, range deletion
-and clipboard actions remain open.
+Read the next snapshot to observe the result. The pinned Unix adapter leaves
+AT-SPI insertion, range deletion and clipboard methods unsupported.
+[Pinned EditableText implementation](https://github.com/AccessKit/accesskit/commit/df0a19bab9125026ce2c2f6ac0f464909626563d)
 
 ## Modal navigation
 
@@ -362,9 +363,15 @@ The Linux AT-SPI client test observes ControllerFor appear and disappear as
 Menu and DropdownButton open and close, including the Link-style split trigger.
 The adapter projects a Textbox with a listbox popup as AccessKit's editable
 Combobox. The independent Linux client verifies the Combobox role, mounted
-listbox relation, active suggestion and targeted selection. The public query
-is available in the semantic snapshot and as an AT-SPI description. Native
-editable text and selection range interfaces remain open.
+listbox relation, active suggestion and targeted selection. With focused-value
+storage enabled, AT-SPI Text supplies the committed query, Unicode offsets,
+caret and single selection for plain single- and multi-choice Comboboxes.
+`SetCaretOffset` and selection requests use the same editor queue and stale
+value checks as Input. They leave the popup and committed option selection
+alone. The public query remains available in the semantic snapshot and as an
+description. Query character extents and whole-value replacement remain open.
+The pinned bridge may acknowledge a SetTextContents request before CUI drops
+it. Query text ranges are withdrawn when focus leaves the field.
 
 Primary provenance: [accesskit-c pin](https://github.com/AccessKit/accesskit-c/tree/0824c4a1e3a4d13ce5582df20e394fba49485a15),
 [Unix adapter ownership](https://docs.rs/accesskit_unix/0.23.0/src/accesskit_unix/adapter.rs.html),

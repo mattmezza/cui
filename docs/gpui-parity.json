@@ -6094,10 +6094,13 @@
         "tests/unit/test_choice.c",
         "tests/unit/test_bridge_selection_notifications.c",
         "tests/web/test_browser.py",
-        "tests/unit/test_bridge_choice_sizes.c"
+        "tests/unit/test_bridge_choice_sizes.c",
+        "tests/integration/test_accessibility_native.c",
+        "tests/web/test_ime_additional.py"
       ],
       "status": "tested",
       "platforms": {
+        "linux_x11": "tested_partial",
         "headless": "tested_partial",
         "wasm_browser": "tested_partial"
       },
@@ -6117,7 +6120,18 @@
             "tests/web/test_choice_panel_width.py",
             "tests/web/test_ime_additional.py"
           ],
-          "scope": "Single and multiple Combobox use one accessible ListBox per popup. Core exposes the public query, expansion and active option independently of committed selection. Chromium checks the actual focused DOM input, modal ownership, filtering, empty results and composition. An independent Linux AT-SPI client checks the Combobox role, active option and targeted choice. Native text editing, ranges and expansion announcements still need work."
+          "scope": "Single and multiple Combobox use one accessible ListBox per popup. Core exposes the public query, expansion and active option independently of committed selection. Chromium checks the actual focused DOM input, modal ownership, filtering, empty results and composition. An independent Linux AT-SPI client checks the Combobox role, active option and targeted choice."
+        },
+        {
+          "name": "focused query text, caret and selection in native and browser hosts",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/integration/test_accessibility_native.c",
+            "tests/web/test_ime_additional.py",
+            "docs/NATIVE_ACCESSIBILITY.md"
+          ],
+          "scope": "Focused plain Combobox queries publish committed text and a single selection in both choice modes. Linux AT-SPI verifies Unicode offsets, caret and selection while the suggestion stays active, and withdrawal on blur. The browser sends a backward DOM selection to CUI. Core rejects stale byte snapshots and whole-value replacement on query fields. Character extents and Linux expansion announcements remain open."
         },
         {
           "name": "custom pointer cursors on triggers and items",

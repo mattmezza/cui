@@ -84,6 +84,15 @@ def main():
                     page.wait_for_function('document.activeElement.value === "aép"')
                     page.keyboard.press('Control+z')
                     page.wait_for_function('document.activeElement.value === "ap"')
+                    proxy.evaluate("(field) => field.setSelectionRange(0, 1, 'backward')")
+                    page.wait_for_function('''() => {
+                        const e = cuiGallery.exports, address = e.gallery_text_value();
+                        if (!address) return false;
+                        const value = new Uint32Array(e.memory.buffer, address, 4);
+                        return value[1] === 2 && value[2] === 1 && value[3] === 0;
+                    }''')
+                    check(proxy.evaluate('(field) => field.selectionDirection') == 'backward',
+                          story, 'DOM selection reaches the query model')
                 # Cancel a different preedit; preserve the committed value.
                 session.send('Input.imeSetComposition', {'text': '9', 'selectionStart': 1, 'selectionEnd': 1})
                 page.wait_for_timeout(50)

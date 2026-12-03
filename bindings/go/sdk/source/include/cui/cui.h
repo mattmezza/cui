@@ -1380,6 +1380,7 @@ bool cui_queue_text_input_selection_v1(cui_context *, uint64_t generation, cui_i
                                        size_t anchor, size_t cursor);
 /* Request an undoable replacement of the entire focused public value. Copies
  * the current committed bytes and proposed NUL-free UTF-8 into the input queue.
+ * Built-in Combobox query snapshots support selection requests only.
  * A successful enqueue does not imply acceptance. The editor checks the
  * expected value and applies its ordinary edit rules at dispatch. */
 bool cui_queue_accessibility_text_replace_v1(cui_context *, uint64_t generation, cui_id owner,

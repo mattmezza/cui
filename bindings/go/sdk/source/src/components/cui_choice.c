@@ -2,6 +2,7 @@
 #include "cui/cui_dropdown_button_styles.h"
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_design_metrics.h"
+#include "../base/cui_input_list_query_internal.h"
 #include "../base/cui_tabs_reorder_internal.h"
 #include "../core/cui_text_paint_internal.h"
 #include "../core/cui_virtual_capture_internal.h"
@@ -1761,7 +1762,7 @@ static cui_combobox_result cui_combobox_render(
                                  (cui_semantic_details){.controls = state->overlay.id,
                                                         .description = text,
                                                         .invalid = result.error != CUI_EDIT_OK});
-        (void)cui_set_semantic_text_value_v1(ui, input, text);
+        cui_base_combobox_publish_value(ui, input, query);
         (void)cui_set_semantic_active_option_v1(ui, input, 0);
         result.changed = old != *selected;
         return result;
@@ -2027,7 +2028,10 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
                                 capacity, selected, state, options.disabled);
     cui_choice_paint_query(ui, input, theme, name, query, state, options.disabled, result.error,
                            options.design_size, (cui_size){0});
-    result.changed |= cui_choice_chips(ui, input, theme, items, count, selected, options.disabled);
+    if (cui_choice_chips(ui, input, theme, items, count, selected, options.disabled)) {
+        result.changed = true;
+        cui_base_combobox_publish_value(ui, input, query);
+    }
     if (!state->overlay.open)
         return result;
     cui_control_label_type label;

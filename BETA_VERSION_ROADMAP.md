@@ -358,6 +358,11 @@ StatusBar and TitleBar labels inherit box typography in immediate C, retained
 C and the gallery. The status row follows the current bar allocation and wraps
 at narrower widths. Scoped window titles clip to the title lane and keep the
 native control slots in place. [Chrome typography](docs/CHROME.md#share-typography-with-window-and-status-chrome)
+Dock shares the font scope across grouped tabs, built-in labels beside custom
+titles and single-pane headers in immediate C. Retained C uses the scope in
+its tab strip. A single-pane title shortens during resize and keeps its full
+accessible name and Close control.
+[Dock typography](docs/DOCK.md#share-typography-with-panel-titles)
 Sheet ends a resize gesture when the current limits collapse. The saved
 thickness returns when space and constraints allow it. Base and Styled C
 cover mouse, touch and keyboard. Styled Sheet also supports direct value

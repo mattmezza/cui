@@ -3,6 +3,8 @@
 #include "cui/cui_components.h"
 #include "cui/cui_resizable.h"
 #include "cui_dock_close_internal.h"
+#include "cui_text_defaults_internal.h"
+#include "cui_text_overflow_internal.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -705,7 +707,7 @@ static void dock_render_menu(dock_scene *s, dock_cache *cache, cui_dock_node_inf
 typedef struct {
     dock_scene *scene;
     cui_id *selected;
-    float suffix_width, height;
+    float suffix_width, height, label_width;
     const cui_dock_title_style *style;
 } dock_title_context;
 static void dock_title_body(cui_context *ui, const cui_choice_item *item, size_t index,
@@ -732,7 +734,34 @@ static void dock_title_body(cui_context *ui, const cui_choice_item *item, size_t
             ink = context->style->foreground;
         if (item->disabled)
             ink = s->theme->muted;
-        cui_text(ui, item->label, metrics.font_size, ink);
+        const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+        if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR)) {
+            cui_text(ui, item->label, metrics.font_size, ink);
+            return;
+        }
+        const cui_control_label_type type =
+            cui_control_label_typography(ui, defaults, metrics.font_size, 0, true);
+        if (context->label_width == 0)
+            return;
+        if (context->label_width > 0) {
+            const cui_text_ellipsis_options options = {.width = context->label_width,
+                                                       .font_size = type.size,
+                                                       .color = ink,
+                                                       .text_style = type.style};
+            if (cui_measure_text_ex(ui, item->label, type.size, type.style).width > options.width &&
+                cui_text_ellipsis_passive(ui, item->id ^ UINT64_C(0xc89334e9cb212ec5), item->label,
+                                          options, type.line_height))
+                return;
+        } else {
+            /* Match the inner lane of a normal tab when a neighbor has custom content. */
+            cui_begin_box(
+                ui, 0,
+                (cui_box){.max_height = context->height * metrics.inner_height / metrics.height,
+                          .clip = true});
+        }
+        cui_text_line(ui, item->label, type.size, ink, type.line_height, type.style);
+        if (context->label_width < 0)
+            cui_end_box(ui);
     }
 }
 static void dock_title_tail(cui_context *ui, void *user) {
@@ -783,6 +812,7 @@ static void dock_simple_title(dock_scene *s, cui_dock_node_info info, dock_title
     cui_set_semantic_details(
         s->ui, title, (cui_semantic_details){.focusable = true, .pointer_activatable = true});
     float body = fmaxf(0, width - leading - suffix - close_width);
+    context->label_width = body;
     cui_begin_box(s->ui, title,
                   (cui_box){.width = body,
                             .max_width = body,
@@ -886,6 +916,7 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
                                         .selected = &selected,
                                         .suffix_width = suffix_width,
                                         .height = s->options.tab_height,
+                                        .label_width = -1,
                                         .style = simple && initial ? initial->title_style : NULL};
     bool changed = false;
     if (simple) {

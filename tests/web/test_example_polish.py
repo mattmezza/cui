@@ -93,6 +93,20 @@ def main():
             assert 'Alex Morgan' in text() and 'A composable floating card.' in text()
             assert 30 < semantic('Profile details')['b'][3] < 100
 
+            story('Dock')
+            initial = semantic('Panel 1')['b']
+            page.locator('#chrome-typography').check()
+            wait_chrome_type('Panel 1')
+            assert semantic('Panel 1')['b'][2] > initial[2]
+            assert semantic('Panel 1')['b'][3] == initial[3]
+            page.locator('#dock-title-mode').check()
+            click('Toggle Explorer')
+            wait_chrome_type('Explorer')
+            assert semantic('Explorer')['b'][3] == 30
+            assert '.panel_style = CUI_DOCK_PANEL_AUTO' in page.locator('#snippet').text_content()
+            click('Panel 2')
+            wait_text('Active panel: 2')
+
             story('StatusBar')
             base_status = semantic('Editor status')['b'][3]
             page.locator('#chrome-typography').check()
@@ -346,7 +360,7 @@ def main():
             wait_text('Actions invoked: 1')
             wait_focused('Actions')
             browser.close()
-            print('PASS: HoverCard, window actions, Toolbar Find, rich and localized Settings, Combobox, Tree and Menu input')
+            print('PASS: Dock and chrome typography, HoverCard, window actions, Toolbar Find, and Settings, Combobox, Tree and Menu input')
     finally:
         server.shutdown()
         server.server_close()

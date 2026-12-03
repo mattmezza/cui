@@ -25,6 +25,7 @@ static bool policy(void *user, const cui_dock_request *request) {
     return request->operation != deny_operation;
 }
 static cui_dock_view_options options;
+static const cui_text_defaults_v2 *title_defaults;
 static void content(cui_context *ctx, uint64_t key, void *user) {
     (void)user;
     unsigned index = key == UINT64_MAX ? 4 : (unsigned)key;
@@ -54,7 +55,13 @@ static void event(void *user, cui_dock_event kind, uint64_t key, cui_dock_node n
 static void frame(void) {
     cui_theme theme = cui_theme_light();
     assert(cui_begin_frame(ui, 640, 480, .016f));
+    if (title_defaults) {
+        cui_begin_box(ui, 0, (cui_box){.width = -1});
+        assert(cui_set_text_defaults_v2(ui, *title_defaults));
+    }
     result = cui_dock_view_render(ui, workspace, &theme, model, view, panels, 5, options);
+    if (title_defaults)
+        cui_end_box(ui);
     cui_draw_list commands = cui_end_frame(ui);
     last_draw = commands;
     assert(result.error == expected_error && cui_last_error(ui) == CUI_OK && commands.count > 0);
@@ -1477,6 +1484,88 @@ static void test_title_palette(void) {
     options.panel_style = CUI_DOCK_PANEL_TAB_BAR;
     options.hide_menu = false;
 }
+static const cui_draw_command *title_text(const char *text) {
+    for (size_t i = 0; i < last_draw.count; i++) {
+        const cui_draw_command *cmd = &last_draw.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == strlen(text) &&
+            !memcmp(cmd->text.data, text, cmd->text.length))
+            return cmd;
+    }
+    return NULL;
+}
+
+static void test_title_typography(void) {
+    cui_dock_destroy(model);
+    model = cui_dock_create((cui_dock_config){0});
+    cui_dock_node root = cui_dock_root(model);
+    assert(model && cui_dock_insert(model, root, 0, 0) == CUI_DOCK_OK);
+    const cui_dock_view_options old_options = options;
+    const cui_dock_panel old_panel = panels[0];
+    const cui_dock_panel old_second = panels[1];
+    const char *title = "Workspace history and revisions";
+    panels[0].title = cui_string(title);
+    const cui_dock_title_style palette = {{17, 31, 47, 255}, {231, 173, 119, 255}};
+    panels[0].title_style = &palette;
+    options.panel_style = CUI_DOCK_PANEL_AUTO;
+    options.hide_menu = true;
+    options.width = 560;
+    const cui_id tab = cui_dock_tab_id(workspace, 0), close = cui_dock_close_id(workspace, 0);
+    frame();
+    cui_rect close_before = cui_bounds(ui, close);
+    const float body_y = cui_bounds(ui, 800).y;
+    const cui_draw_command *label = title_text(title);
+    assert(label && label->font_size == 14 && label->text_style.family == 0);
+    const cui_text_defaults_v2 scope = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC,
+        .style = {.family = 5, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+        .font_size = 20,
+        .line_height = 28};
+    title_defaults = &scope;
+    frame();
+    label = title_text(title);
+    assert(label && label->font_size == 20 && label->text_style.family == 5 &&
+           label->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD && label->text_style.italic &&
+           label->bounds.h == 28);
+    assert(title_color_count(palette.foreground, CUI_DRAW_TEXT) == 1);
+    assert(cui_bounds(ui, tab).h == 30 && cui_bounds(ui, 800).y == body_y);
+    cui_rect close_after = cui_bounds(ui, close);
+    assert(close_after.x == close_before.x && close_after.y == close_before.y &&
+           close_after.w == close_before.w && close_after.h == close_before.h);
+    options.width = 144;
+    frame();
+    assert(!title_text(title));
+    label = title_text("…");
+    assert(label && label->font_size == 20 &&
+           label->bounds.x + label->bounds.w <= cui_bounds(ui, close).x + .01f);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    size_t i = 0;
+    while (i < count && semantics[i].id != tab)
+        ++i;
+    assert(i < count && semantics[i].name.length == strlen(title) &&
+           !memcmp(semantics[i].name.data, title, semantics[i].name.length));
+    options.width = 560;
+    frame();
+    assert(title_text(title));
+    assert(cui_dock_insert(model, root, 1, 1) == CUI_DOCK_OK);
+    panels[1].title_render = custom_title;
+    panels[1].title_width = 60;
+    panels[1].user = &title_calls;
+    const unsigned calls = title_calls[1];
+    frame();
+    label = title_text(title);
+    assert(title_calls[1] == calls + 1 && label && label->font_size == 20 &&
+           label->text_style.family == 5 && label->bounds.h == 28);
+    assert(semantic_role(tab) == CUI_ROLE_TAB && cui_bounds(ui, tab).h == options.tab_height);
+    panels[1] = old_second;
+    frame();
+    label = title_text(title);
+    assert(label && label->font_size == 20 && label->text_style.family == 5);
+    title_defaults = NULL;
+    options = old_options;
+    panels[0] = old_panel;
+}
 static void test_title_modes_padding(void) {
     cui_dock_destroy(model);
     model = cui_dock_create((cui_dock_config){0});
@@ -2878,6 +2967,7 @@ int main(void) {
     test_title_composition();
     test_title_modes_padding();
     test_title_palette();
+    test_title_typography();
     test_pinned_root_scene();
     test_schema_scene();
     test_area_schema_scene();

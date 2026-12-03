@@ -474,7 +474,7 @@ static bool checked, enabled = true, toggled;
 static int description_columns = 3, description_vertical, description_plain, description_size;
 static cui_scroll_state description_preview_scroll;
 static int status_right = 1, status_custom;
-static bool chrome_typography;
+static bool chrome_typography, dock_auto_titles;
 static void gallery_chrome_text_scope(cui_context *ui) {
     (void)cui_set_text_defaults_v2(
         ui,
@@ -8523,6 +8523,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         dock_disabled = disabled != 0;
         cui_dock_view_options view_options = cui_dock_view_options_default();
         view_options.width = width - 48;
+        view_options.panel_style = dock_auto_titles ? CUI_DOCK_PANEL_AUTO : CUI_DOCK_PANEL_TAB_BAR;
         view_options.height = 180;
         view_options.disabled = disabled != 0;
         view_options.now_seconds = host_seconds;
@@ -8548,11 +8549,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                                  .view = dock_edge_views[i],
                                                                  .panels = registry,
                                                                  .panel_count = 12};
+        if (chrome_typography) {
+            cui_begin_box(ui, 0, (cui_box){.width = view_options.width});
+            gallery_chrome_text_scope(ui);
+        }
         cui_dock_workspace_render(ui, cui_id_from(ui, "dock-workspace"), &t, dock_workspace,
                                   workspace_regions,
                                   (cui_dock_workspace_options){.view = view_options,
                                                                .on_transfer = gallery_dock_transfer,
                                                                .collapsible_bottom = true});
+        if (chrome_typography)
+            cui_end_box(ui);
         cui_dock_geometry regions[16];
         size_t count = 0;
         bool fits;
@@ -10424,6 +10431,9 @@ void gallery_status_options(int right, int custom) {
 }
 void gallery_chrome_typography(int enabled) {
     chrome_typography = enabled != 0;
+}
+void gallery_dock_title_mode(int automatic) {
+    dock_auto_titles = automatic != 0;
 }
 void gallery_date_locale(int locale) {
     date_locale = locale >= -1 && locale <= CUI_DATE_LOCALE_JA ? locale : -1;

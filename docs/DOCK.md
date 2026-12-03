@@ -570,6 +570,52 @@ panel.user = &theme;
 
 Headless tests verify real custom text/clip commands, unchanged semantic names, active-only suffix ownership and immediate selection routing, clickable suffix controls, disabled/collapsed gates, 160px pane allocation/hit isolation, stable key behavior after restore and atomic descriptor rejection. Per-title chrome colors remain separate audited work; modes and padding are described below.
 
+### Share typography with panel titles
+
+Set text defaults on the box containing Dock. Its plain tab labels and Auto
+mode's single-panel title inherit the family, weight, italic, monospace, font
+size and line height. Tracking requires a font provider that supports it.
+Plain labels beside custom titles inherit the same settings. Titles keep the
+theme's active, hover and disabled colors. An explicit simple-title palette
+supplies the enabled title color.
+
+With scoped typography, the single-panel title fits its current lane.
+A long name shortens with a grapheme-safe ellipsis before the Close button or
+a title suffix. Its full name remains available to assistive technology.
+The Auto header remains 30 logical pixels tall. Tab strips use the existing
+`tab_height` option. Custom title and suffix callbacks still own their
+content and use their declared widths.
+
+```c
+#include "cui/cui_dock.h"
+
+cui_dock_view_result draw_revision_workspace(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_dock *dock,
+    cui_dock_view *view, const cui_dock_panel *panels, size_t count,
+    float width, float height, uint32_t heading_family) {
+    cui_begin_box(ui, 0, (cui_box){.width = width});
+    cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = {.family = heading_family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+        .font_size = 20, .line_height = 28,
+    });
+    cui_dock_view_options options = cui_dock_view_options_default();
+    options.width = width;
+    options.height = height;
+    options.panel_style = CUI_DOCK_PANEL_AUTO;
+    cui_dock_view_result result =
+        cui_dock_view_render(ui, id, theme, dock, view, panels, count, options);
+    cui_end_box(ui);
+    return result;
+}
+```
+
+In retained C, call `cui_bridge_set_text_defaults_v2` on the containing Row
+or Column to style its tab strip. Auto title mode is an immediate C option.
+In the gallery, enable **Shared typography** and **Auto panel titles**, then
+click **Toggle Explorer** to compare its single-panel title with the grouped tabs.
+
 ## Auto title mode and panel-owned chrome
 
 Set `view_options.panel_style = CUI_DOCK_PANEL_AUTO` to choose a 30 logical-pixel simple title when a group contains one panel. It retains the panel's semantic name, stable title key, focus/drag source, custom title/suffix callbacks and SVG close control. When groups merge to hold multiple panels they automatically return to real tabs. `CUI_DOCK_PANEL_TAB_BAR` (zero) preserves the original always-tabs presentation. A simple title clips long content; it does not replace it with a synthesized shortened semantic name.

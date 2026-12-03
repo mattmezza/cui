@@ -1105,7 +1105,34 @@ static void test_measured_fill(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_title_typography(void) {
+    workspace w = mount(16);
+    cui_bridge_app *app = w.app;
+    const cui_rect legacy = cui_bounds(app->ui, w.draft_tab);
+    const cui_bridge_text_defaults_v2 scope = {.struct_size = sizeof scope,
+                                               .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                               .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                         CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                                               .font_size = 24,
+                                               .line_height = 28};
+    assert(cui_bridge_set_text_defaults_v2(app, w.root, &scope) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_rect styled = cui_bounds(app->ui, w.draft_tab);
+    assert(styled.w > legacy.w && styled.h == legacy.h);
+
+    assert(cui_bridge_node_remove(app, w.issues) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_rect single = cui_bounds(app->ui, w.draft_tab);
+    assert(single.w == styled.w && single.h == styled.h);
+    click(app, w.draft_close);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    request(&w, w.draft, CUI_BRIDGE_DOCK_CLOSE_ICON_V1, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1,
+            0, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    test_title_typography();
     test_close_requests();
     test_panel_controls();
     test_suppression_and_capacity();

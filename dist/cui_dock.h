@@ -2768,6 +2768,130 @@ cui_dock_view_result cui_dock_view_render_close_internal(cui_context *, cui_id, 
 
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
+}
+
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_control_label_type;
+
+static inline float cui_control_label_line_extent(cui_context *ui, cui_control_label_type type) {
+    if (type.line_height > 0)
+        return type.line_height;
+    cui_font_metrics metrics;
+    return cui_measure_font_metrics(ui, type.size, type.style, &metrics)
+               ? metrics.line_height
+               : cui_measure_text_ex(ui, cui_string("Mg"), type.size, type.style).height;
+}
+
+static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
+                                                                  cui_text_defaults_v2 defaults,
+                                                                  float size, float line_height,
+                                                                  bool inherit_size) {
+    if (inherit_size && defaults.font_size > 0) {
+        if (size > 0)
+            line_height *= defaults.font_size / size;
+        size = defaults.font_size;
+    }
+    return (cui_control_label_type){.size = size,
+                                    .line_height = cui_text_default_line_height(
+                                        ui, defaults, size, defaults.style, line_height),
+                                    .style = defaults.style};
+}
+
+static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
+                                                                        float size) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, size, 0, true);
+}
+
+static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, float size,
+                                                cui_color tint, cui_control_label_type type) {
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, tint, type.line_height, type.style);
+    else
+        cui_text(ui, text, size, tint);
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_OVERFLOW_INTERNAL_H
+#define CUI_TEXT_OVERFLOW_INTERNAL_H
+
+
+/* The surrounding component supplies the clip and owns the accessible name. */
+bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                               float line_height);
+bool cui_text_ellipsis_passive_painted(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                                       float line_height, cui_text_paint);
+
+typedef float (*cui_ellipsis_measure_fn)(void *, cui_str);
+typedef struct {
+    size_t prefix;
+    float prefix_width, tail_width;
+    bool show_tail;
+} cui_ellipsis_fit;
+
+static inline cui_ellipsis_fit cui_text_fit_ellipsis(cui_str text, float width, float natural_width,
+                                                     cui_str tail, cui_ellipsis_measure_fn measure,
+                                                     void *user) {
+    if (natural_width <= width)
+        return (cui_ellipsis_fit){.prefix = text.length, .prefix_width = natural_width};
+    float tail_width = measure(user, tail);
+    if (tail_width > width)
+        return (cui_ellipsis_fit){0};
+    cui_ellipsis_fit result = {.tail_width = tail_width, .show_tail = true};
+    cui_grapheme_iterator iterator;
+    if (!cui_grapheme_iterator_init(&iterator, text))
+        return result;
+    size_t next;
+    while ((next = cui_grapheme_iterator_next(&iterator)) > result.prefix && next < text.length) {
+        float prefix_width = measure(user, (cui_str){text.data, next});
+        if (prefix_width + tail_width > width)
+            break;
+        result.prefix = next;
+        result.prefix_width = prefix_width;
+    }
+    return result;
+}
+#endif
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -3470,7 +3594,7 @@ static void dock_render_menu(dock_scene *s, dock_cache *cache, cui_dock_node_inf
 typedef struct {
     dock_scene *scene;
     cui_id *selected;
-    float suffix_width, height;
+    float suffix_width, height, label_width;
     const cui_dock_title_style *style;
 } dock_title_context;
 static void dock_title_body(cui_context *ui, const cui_choice_item *item, size_t index,
@@ -3497,7 +3621,34 @@ static void dock_title_body(cui_context *ui, const cui_choice_item *item, size_t
             ink = context->style->foreground;
         if (item->disabled)
             ink = s->theme->muted;
-        cui_text(ui, item->label, metrics.font_size, ink);
+        const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+        if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR)) {
+            cui_text(ui, item->label, metrics.font_size, ink);
+            return;
+        }
+        const cui_control_label_type type =
+            cui_control_label_typography(ui, defaults, metrics.font_size, 0, true);
+        if (context->label_width == 0)
+            return;
+        if (context->label_width > 0) {
+            const cui_text_ellipsis_options options = {.width = context->label_width,
+                                                       .font_size = type.size,
+                                                       .color = ink,
+                                                       .text_style = type.style};
+            if (cui_measure_text_ex(ui, item->label, type.size, type.style).width > options.width &&
+                cui_text_ellipsis_passive(ui, item->id ^ UINT64_C(0xc89334e9cb212ec5), item->label,
+                                          options, type.line_height))
+                return;
+        } else {
+            /* Match the inner lane of a normal tab when a neighbor has custom content. */
+            cui_begin_box(
+                ui, 0,
+                (cui_box){.max_height = context->height * metrics.inner_height / metrics.height,
+                          .clip = true});
+        }
+        cui_text_line(ui, item->label, type.size, ink, type.line_height, type.style);
+        if (context->label_width < 0)
+            cui_end_box(ui);
     }
 }
 static void dock_title_tail(cui_context *ui, void *user) {
@@ -3548,6 +3699,7 @@ static void dock_simple_title(dock_scene *s, cui_dock_node_info info, dock_title
     cui_set_semantic_details(
         s->ui, title, (cui_semantic_details){.focusable = true, .pointer_activatable = true});
     float body = fmaxf(0, width - leading - suffix - close_width);
+    context->label_width = body;
     cui_begin_box(s->ui, title,
                   (cui_box){.width = body,
                             .max_width = body,
@@ -3651,6 +3803,7 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
                                         .selected = &selected,
                                         .suffix_width = suffix_width,
                                         .height = s->options.tab_height,
+                                        .label_width = -1,
                                         .style = simple && initial ? initial->title_style : NULL};
     bool changed = false;
     if (simple) {

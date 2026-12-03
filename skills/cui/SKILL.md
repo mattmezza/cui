@@ -926,6 +926,10 @@ See `docs/TYPOGRAPHY.md#choose-a-font-weight`.
 Built-in Tabs labels use box typography for drawing, truncation and scroll
 range. Named sizes keep their label size. See
 `docs/CHOICE.md#share-typography-with-a-tab-strip`.
+Dock also uses the scope for built-in titles in groups and single panels.
+A scoped single-panel title shortens within its lane while the Close button
+and full semantic name stay available. See
+`docs/DOCK.md#share-typography-with-panel-titles`.
 Register an actual condensed font under a separate family ID. A retained
 static Table's built-in cells and caption inherit the enclosing face and
 line height. Rows fit one line plus the default insets. Named Table sizes

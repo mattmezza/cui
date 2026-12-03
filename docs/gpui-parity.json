@@ -10126,6 +10126,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "Scoped Dock title typography",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dock_styled.c",
+            "tests/unit/test_bridge_dock_close.c",
+            "tests/web/test_example_polish.py",
+            "docs/DOCK.md#share-typography-with-panel-titles"
+          ],
+          "scope": "Immediate C inherits typography for built-in grouped and single-panel titles, including a built-in label beside a custom renderer. Retained C inherits the scope in its tab strip. Scoped single-panel names shorten at current width without changing the semantic name or Close slot. Header height and title colors stay owner-controlled."
+        },
+        {
           "name": "nested splits and tab groups",
           "status": "tested",
           "evidence": [

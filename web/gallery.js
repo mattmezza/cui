@@ -1993,6 +1993,7 @@ function render(){
  wasm.gallery_description_options(Number($('description-columns').value),Number($('description-vertical').checked),Number($('description-plain').checked),Number($('description-size').value));
  wasm.gallery_status_options(Number($('status-right').checked),Number($('status-custom').checked));
  wasm.gallery_chrome_typography(Number($('chrome-typography').checked));
+ wasm.gallery_dock_title_mode(Number($('dock-title-mode').checked));
  $('resizable-vertical-control').hidden=selected.name!=='Resizable'||$('resizable-nested').checked;
  wasm.gallery_resizable_nested_options(Number($('resizable-nested').checked));
  wasm.gallery_stepper_options(...stepperValues());
@@ -2304,9 +2305,11 @@ cui_end_box(ui);`:content;
  if(selected.name==='Command')$('snippet').textContent=$('command-surface-style').checked?'__CUI_COMMAND_SURFACE__':$('command-large-text').checked?'__CUI_COMMAND_TEXT_DEFAULTS__':$('command-details').checked?'__CUI_COMMAND_PANES__':$('command-modal').checked?'__CUI_COMMAND_OWNER__':snippets.Command;
  if(selected.name==='Message')$('snippet').textContent=$('message-large-type').checked?'__CUI_MESSAGE_TYPOGRAPHY__':snippets.Message;
  if(selected.name==='Toolbar')$('snippet').textContent=$('toolbar-serif').checked?'__CUI_TOOLBAR_TYPOGRAPHY__':snippets.Toolbar;
- if(['StatusBar','TitleBar'].includes(selected.name))
-  $('snippet').textContent=$('chrome-typography').checked?
-   scopedTypographyUsage(snippets[selected.name],20,28):snippets[selected.name];
+ if(['Dock','StatusBar','TitleBar'].includes(selected.name)){
+  const usage=selected.name==='Dock'&&$('dock-title-mode').checked?
+   snippets.Dock.replace('.tab_height = 32', '.panel_style = CUI_DOCK_PANEL_AUTO, .tab_height = 32'):snippets[selected.name];
+  $('snippet').textContent=$('chrome-typography').checked?scopedTypographyUsage(usage,20,28):usage;
+ }
  if(selected.name==='Sidebar')$('snippet').textContent=$('sidebar-large-text').checked?'__CUI_SIDEBAR_TYPOGRAPHY__':snippets.Sidebar;
  if(selected.name==='TextView')$('snippet').textContent=$('text-view-reading-type').checked?'__CUI_TEXT_VIEW_READING_PANE__':snippets.TextView;
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
@@ -2874,8 +2877,10 @@ function selectComponent(){
  $('description-columns').value='3';$('description-size').value='0';$('description-vertical').checked=false;$('description-plain').checked=false;
  for(const id of ['status-right-control','status-custom-control'])$(id).hidden=selected.name!=='StatusBar';
  $('status-right').checked=true;$('status-custom').checked=false;
- $('chrome-typography-control').hidden=!['StatusBar','TitleBar'].includes(selected.name);
+ $('chrome-typography-control').hidden=!['Dock','StatusBar','TitleBar'].includes(selected.name);
  $('chrome-typography').checked=false;
+ $('dock-title-mode-control').hidden=selected.name!=='Dock';
+ $('dock-title-mode').checked=false;
  for(const id of ['resizable-nested-control','resizable-vertical-control','resizable-disabled-control'])$(id).hidden=selected.name!=='Resizable';
  $('date-locale').hidden=!['Calendar','DatePicker'].includes(selected.name);$('date-locale').value='-1';
  $('date-typography-control').hidden=$('date-locale').hidden;$('date-typography').checked=false;
@@ -3364,7 +3369,7 @@ $('palette-menu').addEventListener('keydown',event=>{
 });
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.palette-picker'))closePalette();});
 for(const id of ['image-state','image-fit','image-grayscale','image-opacity','attachment-status','attachment-vertical','attachment-composed','carousel-visible'])$(id).addEventListener('change',requestFrame);
-for(const id of ['description-columns','description-size','description-vertical','description-plain','status-right','status-custom','chrome-typography','resizable-nested','resizable-vertical','resizable-disabled','icon-choice','icon-size','icon-rotate','icon-color'])$(id).addEventListener('change',requestFrame);
+for(const id of ['description-columns','description-size','description-vertical','description-plain','status-right','status-custom','chrome-typography','dock-title-mode','resizable-nested','resizable-vertical','resizable-disabled','icon-choice','icon-size','icon-rotate','icon-color'])$(id).addEventListener('change',requestFrame);
 for(const id of ['toolbar-size','toolbar-grouped','toolbar-input','toolbar-serif'])$(id).addEventListener('change',requestFrame);
 for(const id of ['title-decoration','title-close','title-fullscreen'])$(id).addEventListener('change',requestFrame);
 for(const id of ['motion-duration','motion-stagger','motion-easing','questionnaire-size','questionnaire-shortcuts','questionnaire-numbers','questionnaire-custom','speech-size','speech-unavailable','chart-kind','chart-curve','chart-dots','chart-labels','chart-value-axis','chart-large-axis','chart-series-legend','chart-animate','chart-custom-rows','chart-tooltip-appearance','text-view-format','text-view-scroll','text-view-fade','text-view-reading-type','settings-size','settings-variant','carousel-axis','carousel-loop','command-modal','command-loading','command-filterable','command-details','command-large-text','command-surface-style','sidebar-mode','sidebar-side','sidebar-collapsed','sidebar-large-text','textarea-rows','textarea-grow','textarea-readonly','textarea-nowrap'])$(id).addEventListener('change',requestFrame);

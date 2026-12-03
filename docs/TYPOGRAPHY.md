@@ -254,6 +254,10 @@ height. Named control sizes set label size, while state colors come from
 the control. A styled Toggle can grow to fit a wrapped label.
 [Choice scope example](CONTROLS.md#share-typography-across-choice-controls)
 
+Dock uses the scope for plain titles across the tab strip and single-panel
+headers. Shortened single-panel labels keep their full accessible names.
+[Dock title example](DOCK.md#share-typography-with-panel-titles)
+
 Built-in List, Select, Combobox and flat Menu rows use the box's typography.
 Select and Menu triggers and multi-selection chips share the face and line
 height. An open popup recomputes how many rows fit from the current viewport.

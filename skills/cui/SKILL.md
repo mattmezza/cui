@@ -912,7 +912,9 @@ provider reserves the value buffer automatically. AT-SPI SetTextContents uses
 `cui_queue_accessibility_text_replace_v1` for undoable whole-value edits through
 the normal editor rules. C hosts can use
 `cui_queue_accessibility_text_replace_range_v1` for atomic insertion, deletion
-or replacement at UTF-8 grapheme boundaries. AT-SPI range editing remains open.
+or replacement at UTF-8 grapheme boundaries. The optional Linux provider uses
+this queue for AT-SPI InsertText and DeleteText on focused plain fields.
+AT-SPI clipboard actions remain open.
 `cui_get_text_input_line_starts_v1` returns Textarea's
 resolved visual row starts for native AT-SPI line queries. AT-SPI word queries
 use the editor's Unicode segmentation, including across wrapped and long lines.

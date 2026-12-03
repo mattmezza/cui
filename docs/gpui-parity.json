@@ -7131,7 +7131,7 @@
             "tests/web/test_ime.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. They can queue atomic range edits with grapheme validation, stale-value rejection, undo and an accessibility Change. Password, formatted and token content retain their existing paths. AT-SPI range actions remain open."
+          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. They can queue atomic range edits with grapheme validation, stale-value rejection, undo and an accessibility Change. Password, formatted and token content retain their existing paths. AT-SPI range edits use the same C host queue."
         },
         {
           "name": "focused text and selection on Linux AT-SPI",
@@ -7141,7 +7141,7 @@
             "tests/integration/test_bridge_accessibility.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. The AT-SPI client queries Unicode word ranges. Styled Input exposes native character extents, range extents and point queries from the aligned and scrolled shaped text when the renderer provides a distinct shaped cluster per grapheme. Linux AT-SPI tests cover mixed scripts and direction changes while preserving logical selection offsets. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. The native client replaces Unicode and empty values through SetTextContents and verifies stale and oversized requests leave the text intact. Headless C checks validation, undo and the transition into password mode. The retained Input also publishes its read-only value and current keyboard selection and rejects a replacement queued before the read-only frame."
+          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. The AT-SPI client queries Unicode word ranges. Styled Input exposes native character extents, range extents and point queries from the aligned and scrolled shaped text when the renderer provides a distinct shaped cluster per grapheme. Linux AT-SPI tests cover mixed scripts and direction changes while preserving logical selection offsets. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. The native client replaces Unicode and empty values through SetTextContents and verifies stale and oversized requests leave the text intact. Private X11 verifies native insertion and deletion, combining-mark boundaries, stale edits and read-only rejection. Headless C checks validation, undo and the transition into password mode. The retained Input also publishes its read-only value and current keyboard selection and rejects a replacement queued before the read-only frame."
         },
         {
           "name": "focused semantic name and validation state in the browser",
@@ -8630,7 +8630,7 @@
             "tests/web/test_ime.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. They can queue atomic range edits across lines with validation of grapheme boundaries and single-step undo. AT-SPI range actions remain open. Chromium verifies backward selection and native IME replacement across emoji and CRLF. Chromium exposes the normalized read-only Textarea value once and verifies keyboard selection, protection against DOM edits and retirement when leaving the gallery."
+          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. They can queue atomic range edits across lines with validation of grapheme boundaries and single-step undo. AT-SPI range edits use the same C host queue. Chromium verifies backward selection and native IME replacement across emoji and CRLF. Chromium exposes the normalized read-only Textarea value once and verifies keyboard selection, protection against DOM edits and retirement when leaving the gallery."
         },
         {
           "name": "focused text and selection on Linux AT-SPI",
@@ -8641,7 +8641,7 @@
             "tests/unit/test_textarea.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline, an empty value and setting the selection across retained Textarea lines. Headless C verifies caret reveal and rejection after earlier edits. The retained native client replaces the entire value through SetTextContents and verifies CRLF and trailing-newline preservation. Native line queries follow resolved soft rows on the resize frame and keep character offsets stable. Logical lines are the fallback for unavailable visual rows. Linux AT-SPI word queries use Unicode segmentation across visual wraps and long runs, preserving line queries and selection offsets. Native character and range extents and point queries follow visible shaped rows across wrapping, resize and scroll on rows with distinct shaped clusters per grapheme, including a mixed-script row scrolled into view. Text stays available for rows without geometry. Other editing operations remain open. Read-only Textarea retains its committed text and resolved visual rows while focused and withdraws Text on blur."
+          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline, an empty value and setting the selection across retained Textarea lines. Headless C verifies caret reveal and rejection after earlier edits. The retained native client replaces the entire value through SetTextContents and verifies CRLF and trailing-newline preservation. Native line queries follow resolved soft rows on the resize frame and keep character offsets stable. Logical lines are the fallback for unavailable visual rows. Linux AT-SPI word queries use Unicode segmentation across visual wraps and long runs, preserving line queries and selection offsets. Native character and range extents and point queries follow visible shaped rows across wrapping, resize and scroll on rows with distinct shaped clusters per grapheme, including a mixed-script row scrolled into view. Text stays available for rows without geometry. The Linux client deletes across native text runs and verifies the resulting caret. AT-SPI clipboard methods remain open. Read-only Textarea retains its committed text and resolved visual rows while focused and withdraws Text on blur."
         },
         {
           "name": "focused semantic name in the browser",

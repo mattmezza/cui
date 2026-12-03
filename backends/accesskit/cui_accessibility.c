@@ -20,9 +20,10 @@ uint64_t cui_accessibility_test_released(void) {
 }
 #endif
 
-/* Private extension built from cui_lifetime.rs; the normal upstream ABI stays intact. */
-extern accesskit_unix_adapter *cui_accesskit_unix_adapter_new_owned(
-    accesskit_activation_handler_callback, accesskit_action_handler_callback,
+/* Private extension built from cui_lifetime.rs. */
+typedef void (*range_handler)(uint64_t, accesskit_text_selection, const char *, size_t, void *);
+extern accesskit_unix_adapter *cui_accesskit_unix_adapter_new_owned_v2(
+    accesskit_activation_handler_callback, accesskit_action_handler_callback, range_handler,
     accesskit_deactivation_handler_callback, void *, void (*)(void *));
 typedef struct {
     cui_semantic semantic;
@@ -63,6 +64,7 @@ typedef struct {
     uint64_t text_run;
     size_t anchor, cursor;
     cui_str replacement; /* Owned when data is present, including an empty replacement. */
+    bool replace_range;
 } request;
 static const struct {
     cui_accessibility_action core;
@@ -393,8 +395,10 @@ static void add_focused_text(const focused_text *text, accesskit_tree_update *tr
     accesskit_node_set_text_selection(owner, text->selection);
     if (text->editable)
         accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_TEXT_SELECTION);
-    if (text->replaceable)
+    if (text->replaceable) {
         accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_VALUE);
+        accesskit_node_add_action(owner, ACCESSKIT_ACTION_REPLACE_SELECTED_TEXT);
+    }
 }
 static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
     cui_accessibility *a = opaque;
@@ -558,7 +562,12 @@ static accesskit_tree_update *make_tree_update(void *opaque) {
     return make_tree_snapshot(opaque, true);
 }
 static void request_text_selection(cui_accessibility *, uint64_t, accesskit_text_selection);
-static void request_text_replacement(cui_accessibility *, uint64_t, const char *);
+static void request_text_replacement(cui_accessibility *, uint64_t, const char *, size_t,
+                                     const accesskit_text_selection *);
+static void action_replace_range(uint64_t token, accesskit_text_selection range, const char *value,
+                                 size_t length, void *opaque) {
+    request_text_replacement(opaque, token, value, length, &range);
+}
 static void action(accesskit_action_request *r, void *opaque) {
     cui_accessibility *a = opaque;
     if (r->action == ACCESSKIT_ACTION_SET_TEXT_SELECTION && r->data.has_value &&
@@ -569,7 +578,7 @@ static void action(accesskit_action_request *r, void *opaque) {
     }
     if (r->action == ACCESSKIT_ACTION_SET_VALUE && r->data.has_value &&
         r->data.value.tag == ACCESSKIT_ACTION_DATA_VALUE) {
-        request_text_replacement(a, r->target_node, r->data.value.value);
+        request_text_replacement(a, r->target_node, r->data.value.value, 0, NULL);
         accesskit_action_request_free(r);
         return;
     }
@@ -638,7 +647,8 @@ static cui_accessibility *create(cui_accessibility_config c, bool numeric) {
         return NULL;
     }
     atomic_fetch_add_explicit(&a->references, 1, memory_order_relaxed);
-    a->adapter = cui_accesskit_unix_adapter_new_owned(make_tree, action, deactivate, a, release);
+    a->adapter = cui_accesskit_unix_adapter_new_owned_v2(make_tree, action, action_replace_range,
+                                                         deactivate, a, release);
     return a;
 }
 cui_accessibility *cui_accessibility_create(cui_accessibility_config c) {
@@ -1328,25 +1338,30 @@ static void request_text_selection(cui_accessibility *a, uint64_t token,
         (void)enqueue_request(a, q, 0);
     mtx_unlock(&a->mutex);
 }
-static void request_text_replacement(cui_accessibility *a, uint64_t token, const char *value) {
+static void request_text_replacement(cui_accessibility *a, uint64_t token, const char *value,
+                                     size_t length, const accesskit_text_selection *range) {
     mtx_lock(&a->mutex);
     const focused_text *text = &a->banks[a->live].text;
-    if (a->closed || !text->replaceable || !text->first_run || text->owner != token || !value) {
+    request q = {.token = token, .text_run = text->first_run, .replace_range = range != NULL};
+    if (a->closed || !text->replaceable || !q.text_run || text->owner != token || !value ||
+        (range && (!text_position_offset(text, range->anchor, &q.anchor) ||
+                   !text_position_offset(text, range->focus, &q.cursor) || q.anchor > q.cursor))) {
         ++a->stats.rejected;
     } else {
         size_t limit = FOCUSED_TEXT_LIMIT + 1 - a->replacement_bytes;
-        size_t length = 0;
-        while (length < limit && value[length])
-            ++length;
-        if (length == limit || a->count == a->config.max_actions) {
+        if (!range)
+            while (length < limit && value[length])
+                ++length;
+        if (length >= limit || a->count == a->config.max_actions) {
             ++a->stats.overflow;
             a->stats.status = CUI_A11Y_CAPACITY;
         } else {
             char *copy = malloc(length + 1);
             if (copy) {
-                memcpy(copy, value, length + 1);
-                request q = {
-                    .token = token, .text_run = text->first_run, .replacement = {copy, length}};
+                if (length)
+                    memcpy(copy, value, length);
+                copy[length] = '\0';
+                q.replacement = (cui_str){copy, length};
                 if (enqueue_request(a, q, 0))
                     a->replacement_bytes += length + 1;
                 else
@@ -1412,7 +1427,10 @@ size_t cui_accessibility_drain(cui_accessibility *a, cui_context *ui) {
                          same_string(value.value, s->text.value);
             bool queued = false;
             if (valid) {
-                if (q.replacement.data)
+                if (q.replace_range)
+                    queued = cui_queue_accessibility_text_replace_range_v1(
+                        ui, editor.generation, editor.owner, q.anchor, q.cursor, q.replacement);
+                else if (q.replacement.data)
                     queued = cui_queue_accessibility_text_replace_v1(ui, editor.generation,
                                                                      editor.owner, q.replacement);
                 else

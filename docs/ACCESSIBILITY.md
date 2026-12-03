@@ -159,10 +159,11 @@ if (cui_get_text_input_config(ui, &editor) && cui_get_text_input_value_v1(ui, &v
 Use half-open UTF-8 byte ranges at grapheme boundaries. Equal offsets insert
 and an empty replacement deletes. The queue also charges one separator byte
 against `event_text_bytes`. A successful edit places the caret after the
-replacement, advancing over any joined grapheme. It can be undone as a single edit. Identical replacements leave
-the selection as it was. Input reports one accessibility Change for each
-accepted mutation. Textarea uses its existing frame result. The range function
-is for C host integration. AT-SPI and the browser gallery do not call it yet.
+replacement, advancing over any joined grapheme. An editor with history records the change
+as a single undo step. Identical replacements leave the selection as it was. Input reports one
+accessibility Change for each accepted mutation. Textarea uses its existing
+frame result. The Linux adapter uses this API for AT-SPI insert and delete.
+[Native text editing](NATIVE_ACCESSIBILITY.md#focused-public-text)
 
 ## Menu and listbox triggers
 

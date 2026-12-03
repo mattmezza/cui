@@ -62,7 +62,9 @@ configure_file("${CUI_ROOT}/cmake/accessibility.pc.in" cui-accessibility.pc @ONL
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cui-accessibility.pc" DESTINATION lib/pkgconfig)
 install(DIRECTORY "${CUI_ROOT}/third_party/accesskit/" DESTINATION share/cui/licenses/accesskit FILES_MATCHING PATTERN "LICENSE*" PATTERN "pin.json" PATTERN "README.md")
 install(FILES "${CMAKE_CURRENT_LIST_DIR}/extension.json" "${CMAKE_CURRENT_LIST_DIR}/atspi_states.rs"
- "${CMAKE_CURRENT_BINARY_DIR}/accesskit-build.json" DESTINATION share/cui/licenses/accesskit)
+ "${CMAKE_CURRENT_LIST_DIR}/atspi_text_ranges.rs" "${CMAKE_CURRENT_LIST_DIR}/atspi_editable_text.rs"
+ "${CMAKE_CURRENT_LIST_DIR}/cui_lifetime.rs" "${CMAKE_CURRENT_BINARY_DIR}/accesskit-build.json"
+ DESTINATION share/cui/licenses/accesskit)
 
 add_test(NAME accessibility_package COMMAND "${Python3_EXECUTABLE}" "${CUI_ROOT}/tests/packaging/test_accessibility_package.py" --build "${CMAKE_BINARY_DIR}")
 set_tests_properties(accessibility_package PROPERTIES TIMEOUT 120)

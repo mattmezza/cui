@@ -22,18 +22,20 @@ def write_changed(path, data):
             staged.replace(path)
 
 
-def prepare_atspi_override(cache, lock, extension):
+def verified_patch(extension, filename, key):
+    patch = (ROOT / 'backends/accesskit' / filename).read_bytes()
+    if hashlib.sha256(patch).hexdigest() != extension[key]:
+        raise RuntimeError('CUI AccessKit extension checksum mismatch: ' + filename)
+    return patch
+
+
+def prepare_override(cache, packages, crate, relative_path, patches, edit):
     """Apply a source-only Cargo path override with the locked dependency graph."""
-    name = 'accesskit_atspi_common'
-    packages = tomllib.loads(lock.read_text())['package']
-    package, = [item for item in packages if item['name'] == name]
-    crate = f"{name}-{package['version']}"
-    if crate != extension['atspi_common']:
-        raise RuntimeError('Pinned AT-SPI crate version differs from the state extension')
-    patch = (ROOT / 'backends/accesskit/atspi_states.rs').read_bytes()
-    patch_hash = hashlib.sha256(patch).hexdigest()
-    if patch_hash != extension['atspi_state_patch_sha256']:
-        raise RuntimeError('CUI AT-SPI state extension checksum mismatch')
+    name, version = crate.rsplit('-', 1)
+    package = packages.get(name)
+    if not package or package['version'] != version:
+        raise RuntimeError('Pinned AccessKit crate version differs: ' + crate)
+    patch_hash = hashlib.sha256(b'\0'.join(patches)).hexdigest()
 
     archive = cache / f'{crate}.crate'
     if not archive.exists():
@@ -54,20 +56,13 @@ def prepare_atspi_override(cache, lock, extension):
     parent.mkdir(parents=True, exist_ok=True)
     override = parent / crate
     with tarfile.open(archive) as source:
-        node_path = f'{crate}/src/node.rs'
-        original = source.extractfile(node_path).read()
-        anchor = (b'        if state.is_read_only_supported() && state.is_read_only_or_disabled() {\n'
-                  b'            atspi_state.insert(State::ReadOnly);\n'
-                  b'        } else {\n'
-                  b'            atspi_state.insert(State::Enabled | State::Sensitive);\n'
-                  b'        }\n')
-        if original.count(anchor) != 1:
-            raise RuntimeError('AT-SPI state extension has no unique replacement point')
-        patched = original.replace(anchor, patch)
+        source_path = f'{crate}/{relative_path}'
+        original = source.extractfile(source_path).read()
+        patched = edit(original, *patches)
         if not override.exists():
             with tempfile.TemporaryDirectory(dir=parent) as temp:
                 source.extractall(temp, filter='data')
-                (Path(temp) / crate / 'src/node.rs').write_bytes(patched)
+                (Path(temp) / source_path).write_bytes(patched)
                 try:
                     (Path(temp) / crate).rename(override)
                 except OSError:
@@ -76,10 +71,28 @@ def prepare_atspi_override(cache, lock, extension):
         for member in source.getmembers():
             if member.isfile():
                 actual = (parent / member.name).read_bytes()
-                expected = patched if member.name == node_path else source.extractfile(member).read()
+                expected = patched if member.name == source_path else source.extractfile(member).read()
                 if actual != expected:
-                    raise RuntimeError('Cached AT-SPI crate source differs: ' + member.name)
+                    raise RuntimeError('Cached AccessKit crate source differs: ' + member.name)
     return override
+
+
+def patch_atspi_node(original, states, ranges):
+    anchor = (b'        if state.is_read_only_supported() && state.is_read_only_or_disabled() {\n'
+              b'            atspi_state.insert(State::ReadOnly);\n'
+              b'        } else {\n'
+              b'            atspi_state.insert(State::Enabled | State::Sensitive);\n'
+              b'        }\n')
+    if original.count(anchor) != 1:
+        raise RuntimeError('AT-SPI state extension has no unique replacement point')
+    return original.replace(anchor, states) + b'\n' + ranges
+
+
+def patch_editable_interface(original, patch):
+    anchor = b'#[interface(name = "org.a11y.atspi.EditableText")]\n'
+    if original.count(anchor) != 1:
+        raise RuntimeError('AT-SPI EditableText extension has no unique replacement point')
+    return original.split(anchor, 1)[0] + patch
 
 
 def main():
@@ -127,10 +140,19 @@ def main():
         raise RuntimeError('CUI ownership shim checksum mismatch')
     write_changed(source / 'src/lib.rs', original + b'\nmod cui_lifetime;\n')
     write_changed(source / 'src/cui_lifetime.rs', shim)
-    atspi_override = prepare_atspi_override(cache, lock, extension)
+    packages = {item['name']: item for item in tomllib.loads(lock.read_text())['package']}
+    states = verified_patch(extension, 'atspi_states.rs', 'atspi_state_patch_sha256')
+    ranges = verified_patch(extension, 'atspi_text_ranges.rs', 'atspi_text_ranges_sha256')
+    editable = verified_patch(extension, 'atspi_editable_text.rs', 'atspi_editable_text_sha256')
+    overrides = [
+        prepare_override(cache, packages, extension['atspi_common'], 'src/node.rs',
+                         (states, ranges), patch_atspi_node),
+        prepare_override(cache, packages, extension['accesskit_unix'],
+                         'src/atspi/interfaces/editable_text.rs', (editable,), patch_editable_interface),
+    ]
     env = dict(os.environ)
     env['CARGO_HOME'] = str(cache / 'cargo')
-    subprocess.run(['cargo', '--config', 'paths=' + json.dumps([str(atspi_override)]),
+    subprocess.run(['cargo', '--config', 'paths=' + json.dumps([str(path) for path in overrides]),
                     'build', '--release', '--locked', '--manifest-path',
                     str(source / 'Cargo.toml'), '--target-dir', str(cache / 'target')],
                    env=env, check=True)

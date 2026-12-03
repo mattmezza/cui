@@ -835,7 +835,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange. Atomic accessibility range requests are a C host API. Language builders do not expose the host queue."
+        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange. The optional Linux provider uses the C host queue for native insert and delete. The language builders do not expose the host queue."
       ],
       "omissions": [
         "The shared cursor override for this editor is available through retained C. Language builders omit the setter.",
@@ -971,7 +971,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange. Atomic accessibility range requests are a C host API. Language builders do not expose the host queue."
+        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange. The optional Linux provider uses the C host queue for native insert and delete. The language builders do not expose the host queue."
       ],
       "omissions": [
         "The shared cursor override for this editor is available through retained C. Language builders omit the setter.",

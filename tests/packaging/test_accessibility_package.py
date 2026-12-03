@@ -39,10 +39,15 @@ def main():
         assert receipt["commit"] == pin["commit"]
         assert receipt["library_sha256"] == hashlib.sha256((relocated / "lib/libaccesskit.a").read_bytes()).hexdigest()
         assert (notices / "extension.json").read_bytes() == (ROOT / "backends/accesskit/extension.json").read_bytes()
-        patch = (notices / "atspi_states.rs").read_bytes()
-        assert patch == (ROOT / "backends/accesskit/atspi_states.rs").read_bytes()
         extension = json.loads((notices / "extension.json").read_text())
-        assert receipt["atspi_state_patch_sha256"] == extension["atspi_state_patch_sha256"] == hashlib.sha256(patch).hexdigest()
+        for filename, key in (("atspi_states.rs", "atspi_state_patch_sha256"),
+                              ("atspi_text_ranges.rs", "atspi_text_ranges_sha256"),
+                              ("atspi_editable_text.rs", "atspi_editable_text_sha256"),
+                              ("cui_lifetime.rs", "shim_sha256")):
+            patch = (notices / filename).read_bytes()
+            assert patch == (ROOT / "backends/accesskit" / filename).read_bytes(), filename
+            assert extension[key] == hashlib.sha256(patch).hexdigest(), filename
+            assert receipt[key] == extension[key], filename
         symbols = run(["nm", "-g", "--defined-only", str(relocated / "lib/libcui_accessibility.a")])
         assert "cui_accessibility_test_" not in symbols
         consumer = work / "consumer"

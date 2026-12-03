@@ -1,5 +1,8 @@
 {
  "commit": "@ACCESSKIT_COMMIT@",
  "library_sha256": "@ACCESSKIT_LIBRARY_SHA256@",
- "atspi_state_patch_sha256": "@ACCESSKIT_ATSPI_STATE_PATCH_SHA256@"
+ "shim_sha256": "@ACCESSKIT_SHIM_SHA256@",
+ "atspi_state_patch_sha256": "@ACCESSKIT_ATSPI_STATE_PATCH_SHA256@",
+ "atspi_text_ranges_sha256": "@ACCESSKIT_ATSPI_TEXT_RANGES_SHA256@",
+ "atspi_editable_text_sha256": "@ACCESSKIT_ATSPI_EDITABLE_TEXT_SHA256@"
 }

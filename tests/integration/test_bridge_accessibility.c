@@ -569,6 +569,21 @@ static int provider(int command, int output) {
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'f');
     }
+    for (unsigned pass = 0; pass < 4; ++pass) {
+        expect_byte(command, 'k');
+        if (pass == 0)
+            assert(cui_bridge_set_text(app, input, "Aq́zz") == CUI_BRIDGE_OK);
+        if (pass == 3)
+            assert(cui_bridge_set_text(app, input,
+                                       hebrew_font ? bidi_input_value : mixed_script_value) ==
+                   CUI_BRIDGE_OK);
+        cui_bridge_status step = cui_bridge_step(app, 0);
+        if (step != CUI_BRIDGE_OK)
+            fprintf(stderr, "AT-SPI Input range pass %u failed with bridge status %d\n", pass,
+                    step);
+        assert(step == CUI_BRIDGE_OK);
+        send_byte(output, 'k');
+    }
     expect_byte(command, 'v');
     const cui_bridge_input_layout_v1 readonly_input = {.struct_size = sizeof readonly_input,
                                                        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
@@ -620,6 +635,9 @@ static int provider(int command, int output) {
         send_byte(output, 'l');
         expect_byte(command, 'l');
     }
+    expect_byte(command, 'k');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'k');
     expect_byte(command, 'v');
     const cui_bridge_textarea_layout_v1 readonly_notes = {.struct_size = sizeof readonly_notes,
                                                           .schema_version =
@@ -684,6 +702,18 @@ static AtspiAccessible *find_named_role(AtspiAccessible *root, const char *name,
 
 static AtspiAccessible *find_named(AtspiAccessible *root, const char *name, unsigned depth) {
     return find_named_role(root, name, depth, ATSPI_ROLE_INVALID);
+}
+
+static void check_text_and_caret(AtspiText *text, const char *expected, gint caret) {
+    GError *error = NULL;
+    char *value = atspi_text_get_text(text, 0, -1, &error);
+    if (error || !value || strcmp(value, expected))
+        fprintf(stderr, "AT-SPI text expected '%s', got '%s' (%s)\n", expected, value ? value : "",
+                error ? error->message : "no transport error");
+    assert(!error && value && strcmp(value, expected) == 0);
+    g_free(value);
+    assert(atspi_text_get_caret_offset(text, &error) == caret && !error);
+    assert(atspi_text_get_n_selections(text, &error) == 0 && !error);
 }
 
 static bool has_state(AtspiAccessible *node, AtspiStateType state) {
@@ -1125,6 +1155,29 @@ int main(int argc, char **argv) {
         expect_byte(output[0], 'f');
         assert(atspi_text_get_caret_offset(input_text, NULL) == 6);
     }
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    assert(!atspi_editable_text_insert_text(input_editable, 2, "x", 1, NULL));
+    assert(!atspi_editable_text_insert_text(input_editable, 3, "é", 1, NULL));
+    assert(!atspi_editable_text_delete_text(input_editable, 5, 1, NULL));
+    assert(!atspi_editable_text_delete_text(input_editable, 0, 7, NULL));
+    assert(!atspi_editable_text_insert_text(input_editable, 1, oversized, -1, NULL));
+    assert(atspi_editable_text_insert_text(input_editable, 3, "é:more", 3, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(input_text, "Aq́é:zz", 5);
+    assert(atspi_editable_text_delete_text(input_editable, 1, 3, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(input_text, "Aé:zz", 1);
+    assert(atspi_editable_text_delete_text(input_editable, 1, 3, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, getenv("CUI_TEST_HEBREW_FONT") ? bidi_input_value
+                                                                     : mixed_script_value) == 0);
+    g_free(current);
+    assert(atspi_editable_text_insert_text(input_editable, 0, "Blocked", -1, NULL));
     /* A native replacement queued while editing must be rejected on the frame
      * that switches the field to read-only. Its keyboard selection still works. */
     assert(atspi_editable_text_set_text_contents(input_editable, "Replace me", NULL));
@@ -1136,6 +1189,7 @@ int main(int argc, char **argv) {
     /* The pinned AT-SPI provider can retain the interface after actions are
      * withdrawn. Observe the final value and selection after requesting both. */
     (void)atspi_editable_text_set_text_contents(input_editable, "Replace me again", NULL);
+    assert(!atspi_editable_text_insert_text(input_editable, 0, "Blocked", -1, NULL));
     (void)atspi_text_set_caret_offset(input_text, 1, NULL);
     send_byte(command[1], 'v');
     expect_byte(output[0], 'v');
@@ -1278,6 +1332,12 @@ int main(int argc, char **argv) {
     check_character_point(notes_text, unwrapped_end - 1,
                           text_character_bounds(notes_text, unwrapped_end - 1));
     send_byte(command[1], 'l');
+    notes_editable = atspi_accessible_get_editable_text_iface(notes);
+    assert(notes_editable && atspi_editable_text_delete_text(notes_editable, 1, 5, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(notes_text, "Owo\nThree\nFour\nFive\nSix\nSeven\nEight Δέλτα", 1);
+    g_object_unref(notes_editable);
     send_byte(command[1], 'v');
     expect_byte(output[0], 'v');
     assert(has_state(notes, ATSPI_STATE_READ_ONLY) && has_state(notes, ATSPI_STATE_FOCUSED));

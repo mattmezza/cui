@@ -26,7 +26,7 @@ CMake imports the existing archive and verifies its SHA-256 against the build
 receipt. It also checks the pinned source archive, lockfile, extensions and
 private header. Rerun the builder to refresh a cache created before the current AT-SPI
 extension. The installed `share/cui/licenses/accesskit/accesskit-build.json`
-identifies the local binary and state patch by checksum. This is a host-built
+identifies the local binary, ownership shim and AT-SPI patches by checksum. This is a host-built
 Linux package; cross compilation is rejected. Native runtime tests additionally
 require SDL3/Freetype/HarfBuzz, libAT-SPI, DBus/gdbus and Xvfb. CMake reports when
 those tests are omitted, while the portable snapshot/action tests remain available.
@@ -200,17 +200,28 @@ old run IDs. The editor applies a selection only if the committed bytes
 still match at that point in the input order. While IME composition is active,
 the existing selection stays with the editor. A transport acknowledgement only
 confirms submission. Read the next snapshot to observe the applied selection.
-AT-SPI `EditableText.SetTextContents` requests an undoable replacement of the
-entire committed value. The adapter copies the request before returning to
+AT-SPI `EditableText.SetTextContents` requests a replacement of the entire
+committed value. The adapter copies the request before returning to
 AccessKit. All pending replacements together can hold 4097 bytes, including
 terminators, within the normal action count limit. The editor processes the
 request in input order and applies its own acceptance and capacity checks.
 A stale request, rejected value or protected editor keeps its current text.
-Read the next snapshot to observe the result. C hosts can submit
-[range edits](ACCESSIBILITY.md#request-a-selection-from-a-c-host) through the
-portable input queue. AT-SPI insertion, range deletion and clipboard methods
-remain unsupported by the pinned Unix adapter.
-[Pinned EditableText implementation](https://github.com/AccessKit/accesskit/commit/df0a19bab9125026ce2c2f6ac0f464909626563d)
+Read the next snapshot to observe the result.
+
+AT-SPI `EditableText.InsertText` and `DeleteText` use the same ordered queue
+for focused plain Input and Textarea. Pass Unicode scalar offsets at grapheme
+boundaries. InsertText takes a UTF-8 byte count and rejects a count that cuts a
+scalar in half. A count of `-1` inserts the whole string. DeleteText removes the
+half-open range without using the clipboard. Both operations use CUI's
+[atomic range edit](ACCESSIBILITY.md#request-a-selection-from-a-c-host), placing
+the caret at the edit. Editors with history record the mutation as one undo step.
+The default retained Input and Textarea history budget fits fewer than two
+snapshots, so those fields currently have no undo history. The transport carries both end points
+along with the copied replacement. Stale run IDs, invalid ranges and fields
+that become read-only or lose focus cannot apply an edit. Acknowledgement
+confirms submission. Clipboard methods and composed query replacements remain
+open.
+[AT-SPI InsertText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.insert_text.html) · [AT-SPI DeleteText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.delete_text.html)
 
 ## Modal navigation
 
@@ -485,6 +496,11 @@ verifies that a request for a replaced value cannot change the new selection,
 then selects across lines in a retained Textarea.
 It also verifies read-only Input and Textarea text, including wrapped rows,
 selection and the rejection of a replacement queued before the read-only frame.
+The independent client inserts a truncated UTF-8 string, deletes a combining-mark
+grapheme, and deletes a range crossing Textarea rows. It checks the resulting
+caret, invalid UTF-8 byte counts and split graphemes, stale ranges and requests
+queued before a transition to read-only. Portable C tests verify single-step undo
+in editors configured with sufficient history.
 The fixture confirms that a native Slider Value request
 leaves the value untouched until the owner accepts it. The client observes
 withdrawal and pending-action cancellation on hide, republication on show

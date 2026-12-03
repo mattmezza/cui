@@ -832,8 +832,11 @@ cover mixed directions within a painted span. Same-line dragging selects
 between logical edges, and a source range can paint separate visual highlights.
 Headless C with a real font covers emphasis, monospace code, negative tracking,
 selection highlights, right-to-left and mixed-direction hits and dragging, and
-reflow that splits a ligature. Browser tracking, bidi across styled spans and
-lines, and foreground paint splits remain open.
+reflow that splits a ligature. Native syntax colors and streaming fades retain
+one shaped run per eligible visual span. Headless C verifies identical glyph
+coverage under syntax colors, fade across an appended word, and reduced motion.
+Browser tracking, Canvas color and fade splits, and bidi across styled spans
+and lines remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 TextView shares a baseline across body and code fonts when the host supplies
 exact line baselines. Headless native tests cover FreeType fallback, and

@@ -304,6 +304,131 @@ static void text_view_ligature(cui_context *ui, cui_text_view_state *view, const
                                                .y = view->viewport.y + b.y + 2}));
     }
 }
+static const cui_draw_command *sole_view_text(cui_draw_list list) {
+    const cui_draw_command *text = NULL;
+    for (size_t i = 0; i < list.count; ++i)
+        if (list.commands[i].type == CUI_DRAW_TEXT) {
+            assert(!text);
+            text = &list.commands[i];
+        }
+    assert(text);
+    valid_draw(text);
+    return text;
+}
+
+static bool syntax_color(cui_str code, cui_str language, size_t byte, cui_color *color,
+                         void *user) {
+    size_t *visited = user;
+    const size_t offsets[] = {0, 1, 2, 4, 5};
+    assert(code.length >= 6 && !memcmp(code.data, "AV\xc3\xa9VA", 6));
+    assert(language.length == 1 && language.data[0] == 'c');
+    assert(*visited < sizeof offsets / sizeof offsets[0] && byte == offsets[(*visited)++]);
+    *color = (cui_color){240, 10, 50, 255};
+    return byte >= 1 && byte < 4;
+}
+
+static bool alternating_color(cui_str code, cui_str language, size_t byte, cui_color *color,
+                              void *user) {
+    (void)code;
+    (void)language;
+    (void)user;
+    *color = (cui_color){240, 10, 50, 255};
+    return (byte & 1u) != 0;
+}
+
+static void text_view_colored_runs(cui_context *ui, cui_text_view_state *view,
+                                   const cui_theme *theme, cui_software *renderer) {
+    cui_text_view_options o = cui_text_view_default();
+    o.width = 180;
+    o.custom_style = true;
+    o.style = cui_text_view_style_default();
+    o.style.font_size = 24;
+    o.style.line_height = 31;
+    assert(cui_text_view_set_text(view, cui_string("```c\nAV\xc3\xa9VA\n```")) == CUI_TEXT_VIEW_OK);
+
+    /* The rasterized glyph mask must stay byte-for-byte identical when colors change. */
+    unsigned w, h;
+    const unsigned char *pixels = cui_software_pixels(renderer, &w, &h);
+    unsigned char *plain = malloc((size_t)w * h * 4);
+    assert(plain);
+    size_t visited = 0;
+    for (unsigned colored = 0; colored < 2; ++colored) {
+        o.highlighter = colored ? syntax_color : NULL;
+        o.highlighter_user = &visited;
+        assert(cui_begin_frame(ui, 200, 100, 0));
+        assert(cui_text_view(ui, 2, theme, view, o));
+        const cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_draw_command *draw = sole_view_text(list);
+        assert(draw->text.length == 6 && !memcmp(draw->text.data, "AV\xc3\xa9VA", 6));
+        assert(draw->text_color_count == (colored ? 2 : 0));
+        if (colored) {
+            assert(visited == 5);
+            const cui_text_color_span color = draw->text_colors[0];
+            assert(color.byte_start == 1 && color.byte_end == 4 && color.color.r == 240);
+            assert(draw->text_colors[1].byte_start == 4 && draw->text_colors[1].byte_end == 6);
+            assert(draw->text_colors[1].color.r == o.style.foreground.r);
+        }
+        const cui_draw_list glyphs = {draw, 1, list.width, list.height};
+        assert(cui_software_render(renderer, &glyphs, (cui_color){0}));
+        pixels = cui_software_pixels(renderer, &w, &h);
+        if (!colored)
+            memcpy(plain, pixels, (size_t)w * h * 4);
+        else {
+            assert(memcmp(plain, pixels, (size_t)w * h * 4));
+            for (size_t i = 3; i < (size_t)w * h * 4; i += 4)
+                assert(pixels[i] == plain[i]);
+        }
+    }
+    free(plain);
+
+    /* Exceed the stack scratch and inspect all frame-owned spans after submission. */
+    assert(cui_text_view_set_text(view, cui_string("```\n"
+                                                   "0123456789012345678901234567890123456789\n"
+                                                   "```")) == CUI_TEXT_VIEW_OK);
+    o.width = 800;
+    o.highlighter = alternating_color;
+    assert(cui_begin_frame(ui, 800, 100, 0));
+    assert(cui_text_view(ui, 2, theme, view, o));
+    const cui_draw_command *draw = sole_view_text(cui_end_frame(ui));
+    assert(cui_last_error(ui) == CUI_OK && draw->text_color_count == 39);
+    for (size_t i = 0; i < draw->text_color_count; ++i) {
+        assert(draw->text_colors[i].byte_start == i + 1 && draw->text_colors[i].byte_end == i + 2);
+        assert(draw->text_colors[i].color.r == (i & 1u ? o.style.foreground.r : 240));
+    }
+
+    /* Continue a word across a streaming update. Some fonts join the old f and new fi. */
+    o.highlighter = NULL;
+    o.width = 180;
+    o.stream_fade = true;
+    o.custom_motion = true;
+    o.motion = (cui_text_view_motion){.duration = 1, .easing = CUI_TEXT_VIEW_FADE_LINEAR};
+    assert(cui_text_view_set_text(view, cui_string("of")) == CUI_TEXT_VIEW_OK);
+    assert(cui_begin_frame(ui, 200, 100, 0));
+    assert(cui_text_view(ui, 2, theme, view, o));
+    (void)cui_end_frame(ui);
+    assert(cui_text_view_set_text(view, cui_string("office")) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_advance(view, .5f));
+    assert(cui_text_view_stream_opacity(view, 1) == 1);
+    assert(cui_text_view_stream_opacity(view, 2) == .5f);
+    assert(cui_begin_frame(ui, 200, 100, 0));
+    assert(cui_text_view(ui, 2, theme, view, o));
+    const cui_draw_list faded = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    draw = sole_view_text(faded);
+    assert(draw->text.length == 6 && !memcmp(draw->text.data, "office", 6));
+    assert(draw->text_color_count == 1 && draw->color.a == 255);
+    assert(draw->text_colors[0].byte_start == view->workspace.glyphs[1].text.end);
+    assert(draw->text_colors[0].byte_end == 6 && draw->text_colors[0].color.a == 127);
+    assert(cui_software_render(renderer, &faded, (cui_color){0}));
+
+    o.reduced_motion = true;
+    assert(cui_begin_frame(ui, 200, 100, 0));
+    assert(cui_text_view(ui, 2, theme, view, o));
+    draw = sole_view_text(cui_end_frame(ui));
+    assert(cui_last_error(ui) == CUI_OK && !draw->text_color_count && draw->color.a == 255);
+}
+
 static void tracked_text_view(cui_font *font, cui_software *renderer) {
     const uint32_t capabilities = cui_font_text_capabilities();
     if (!(capabilities & CUI_TEXT_CAP_LETTER_SPACING))
@@ -393,6 +518,8 @@ static void tracked_text_view(cui_font *font, cui_software *renderer) {
         assert(cui_software_render(renderer, &list, (cui_color){0, 0, 0, 255}));
     }
     text_view_ligature(ui, &view, &theme);
+    assert(capabilities & CUI_TEXT_CAP_COLOR_SPANS);
+    text_view_colored_runs(ui, &view, &theme, renderer);
     cui_destroy(ui);
 }
 static void tracked_tabs(cui_font *font, cui_software *renderer) {

@@ -688,7 +688,11 @@ typedef cui_text_layout_status (*cui_text_geometry_fn)(void *, cui_str, float, c
                                                        cui_text_geometry *);
 typedef cui_text_layout_status (*cui_text_geometry_line_fn)(void *, cui_text_line_source, float,
                                                             cui_text_style, cui_text_geometry *);
-enum { CUI_TEXT_CAP_LETTER_SPACING = 1u << 0 };
+enum {
+    CUI_TEXT_CAP_LETTER_SPACING = 1u << 0,
+    /* Paint contextual color spans on the same shaped line used for geometry. */
+    CUI_TEXT_CAP_COLOR_SPANS = 1u << 1
+};
 typedef struct {
     float width, height;
     size_t max_elements, max_commands, frame_bytes;

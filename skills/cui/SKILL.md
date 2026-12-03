@@ -1753,6 +1753,11 @@ provider. The styled view uses shaped geometry for pointer hits and selection
 highlights within a painted span. A same-line drag within one mixed-direction
 span selects between logical UTF-8 edges and paints each visual fragment.
 `CUI_TEXT_VIEW_GLYPH_RTL` identifies cells whose first byte is on the right.
+Native hosts that advertise `CUI_TEXT_CAP_COLOR_SPANS` preserve shaping in
+TextView through syntax foreground changes and streaming fades. Each cell uses
+its first rendered byte. Canvas still splits paint. Immediate C exposes the
+highlighter and streaming controls. Retained builders expose document text
+and format.
 Paragraph-wide bidi across styled spans and browser tracking remain open.
 See `docs/TEXT_VIEW.md`.
 A definite containing column gives same-frame wrapping during resize. For

@@ -225,9 +225,8 @@ mixed-direction shaped span.
 
 Left and Right step by grapheme in source order, including with Shift. When a
 resize splits a ligature during a drag, the anchor follows the nearer edge into
-the new layout. Shaping across separately styled spans, drag affinity across
-lines and text runs split by foreground changes or streaming fades remain
-limited. Explicit range APIs use rendered UTF-8 byte offsets.
+the new layout. Shaping across separately styled spans and drag affinity across
+lines remain limited. Explicit range APIs use rendered UTF-8 byte offsets.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard
@@ -251,7 +250,31 @@ real controls. Code actions overlay the top right with 8px insets and a fitting
 opaque background, after document text paints. They do not enlarge code blocks.
 Table actions occupy a full-width footer separated by 4px. Callback heights are
 explicit; callbacks must not end the owning container. Interactive action controls
-keep their own pointer gestures and do not start document selection. The optional code highlighter supplies foreground colors per code byte.
+keep their own pointer gestures and do not start document selection.
+
+### Syntax colors and streaming on shaped lines
+
+The immediate C `highlighter` looks up a foreground color by rendered code
+byte. Return false to use the normal foreground. The code and language slices
+are borrowed during the lookup. The highlighter and TextView streaming
+controls are available in immediate C. Retained C and the language builders
+can set document text and format.
+
+With native HarfBuzz and Bidi and a matching bundled renderer, syntax colors and
+streaming opacity preserve shaping within each formatting span on a visual
+line. A hit cell that combines a ligature or grapheme takes the color and fade
+from its first rendered byte. Pointer hits, selection and copy still follow the
+laid-out cells and retain their usual UTF-8 offsets.
+
+Configure styled measurement and contextual geometry with
+`cui_font_text_capabilities()` as shown in the [letter spacing guide](LETTER_SPACING.md#configure-the-provider).
+Custom hosts should set `CUI_TEXT_CAP_COLOR_SPANS` only when their renderer can
+paint `cui_draw_command.text_colors` on the same shaped line used for geometry.
+Canvas and other hosts without that capability still split runs at color or
+fade boundaries. A line with more than 4,096 bytes within one formatting span
+also uses split paint. Temporary scratch is capped at 4,096 span records per
+submission. If scratch allocation fails, shaped paint remains available for
+runs of up to 32 bytes.
 
 Scrollable views compose the real Scroll component, including scrollbars and
 consumed-event handling. Reveal requests retain only the latest range, expire

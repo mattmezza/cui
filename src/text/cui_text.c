@@ -424,7 +424,7 @@ bool cui_font_get_metrics(void *font, float size, cui_text_style style, cui_font
 }
 uint32_t cui_font_text_capabilities(void) {
 #ifdef CUI_TEXT_BIDI
-    return CUI_TEXT_CAP_LETTER_SPACING;
+    return CUI_TEXT_CAP_LETTER_SPACING | CUI_TEXT_CAP_COLOR_SPANS;
 #else
     return 0;
 #endif

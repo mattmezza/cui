@@ -285,6 +285,8 @@ typedef struct {
     void (*table_actions)(cui_context *, cui_id actions_id, const cui_theme *,
                           const cui_text_view_state *, unsigned table, void *);
     void *actions_user;
+    /* Foreground lookup for a rendered code byte. On a colored shaped line the first
+     * byte of each hit cell supplies its color. Return false for the default foreground. */
     bool (*highlighter)(cui_str code, cui_str language, size_t code_byte, cui_color *foreground,
                         void *);
     void *highlighter_user;

@@ -76,7 +76,8 @@ bool cui_font_set_missing_glyph_policy(cui_font *, cui_font_missing_glyph_policy
 /* Selected-face metrics suitable for cui_config.font_metrics. Failure preserves out. */
 bool cui_font_get_metrics(void *font, float size, cui_text_style style, cui_font_metrics *out);
 cui_size cui_font_measure(void *font, cui_str text, float size);
-/* Capability bits for cui_config.text_capabilities; tracking requires Bidi build. */
+/* Tracking and contextual color spans require Bidi. Use these bits in
+ * cui_config.text_capabilities when the renderer implements the same contract. */
 uint32_t cui_font_text_capabilities(void);
 cui_size cui_font_measure_styled(void *font, cui_str text, float size, cui_text_style style);
 /* Matches native FreeType paint, including the face ascent used by fallback shaping. */

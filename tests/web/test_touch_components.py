@@ -26,14 +26,14 @@ SNAPSHOT = '''()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.f
 
 
 class Audit:
-    def __init__(self, browser, url):
-        self.page = browser.new_page(viewport={'width': 1280, 'height': 900}, has_touch=True)
+    def __init__(self, browser, url, *, component='Button', viewport=None):
+        self.page = browser.new_page(viewport=viewport or {'width': 1280, 'height': 900}, has_touch=True)
         self.page.set_default_timeout(3000)
         self.errors = []
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
-        self.page.goto(url + '/#Button', timeout=15000)
-        self.page.wait_for_function('window.cuiGallery && cuiGallery.renderedComponent==="Button"',
-                                    timeout=15000)
+        self.page.goto(f'{url}/#{component}', timeout=15000)
+        self.page.wait_for_function('(name)=>window.cuiGallery?.renderedComponent===name',
+                                    arg=component, timeout=15000)
         self.page.emulate_media(reduced_motion='reduce')
         self.session = self.page.context.new_cdp_session(self.page)
         self.active_touch = False

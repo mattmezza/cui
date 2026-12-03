@@ -35,8 +35,8 @@ def validate(text):
             errors.append('pinned installation must always run')
     if 'timeout-minutes: 20' not in named(browser, 'Install pinned build and browser tools'):
         errors.append('browser tool installation must have a bounded timeout')
-    if 'uv run --with playwright==1.58.0 playwright install --with-deps chromium' not in browser:
-        errors.append('browser and OS dependency installation must always run')
+    if 'uv run --with playwright==1.58.0 playwright install --with-deps --only-shell chromium' not in browser:
+        errors.append('pinned headless shell and OS dependency installation must always run')
     if 'cache-hit' in text or 'continue-on-error' in text:
         errors.append('cache must not bypass installation or checks')
     caches = [step for section in (build, browser) for step in steps(section) if 'uses: actions/cache@' in step]
@@ -47,7 +47,7 @@ def validate(text):
             'build/regex-toolchain/channel.toml', 'build/regex-toolchain/host.tar.xz',
             'build/regex-toolchain/wasi.tar.xz'],
         'Cache pinned browser Python dependencies': ['~/.cache/uv'],
-        'Cache pinned Chromium downloads': ['~/.cache/ms-playwright'],
+        'Cache pinned Chromium headless shell downloads': ['~/.cache/ms-playwright'],
     }
     for step in caches:
         name = step.splitlines()[0].removeprefix('name: ')
@@ -64,9 +64,9 @@ def validate(text):
         if name == 'Cache pinned regex toolchain archives':
             if "hashFiles('backends/regex/pin.json')" not in step or 'restore-keys:' in step:
                 errors.append('Rust archive key must match checksum pins exactly')
-        if name == 'Cache pinned Chromium downloads':
-            if 'playwright1.58.0' not in step or 'restore-keys:' in step:
-                errors.append('Chromium cache must match Playwright version exactly')
+        if name == 'Cache pinned Chromium headless shell downloads':
+            if 'pages-chromium-shell-' not in step or 'playwright1.58.0' not in step or 'restore-keys:' in step:
+                errors.append('Chromium cache must match the headless shell and Playwright version exactly')
         if name == 'Cache pinned browser Python dependencies':
             prefix = 'pages-uv-${{ runner.os }}-${{ runner.arch }}-py3.12-uv0.10.8-pw1.58.0-shard${{ matrix.shard }}-'
             if prefix+"${{ hashFiles('tests/**/*.py') }}" not in step or '            '+prefix+'\n' not in step:
@@ -77,7 +77,7 @@ def validate(text):
     for section, cache_name, consumer_name in (
         (build, 'Cache pinned regex toolchain archives', 'Prepare checksum-verified private optional regex toolchain'),
         (browser, 'Cache pinned browser Python dependencies', 'Install pinned build and browser tools'),
-        (browser, 'Cache pinned Chromium downloads', 'Install pinned build and browser tools'),
+        (browser, 'Cache pinned Chromium headless shell downloads', 'Install pinned build and browser tools'),
     ):
         if section.index('name: '+cache_name) > section.index('name: '+consumer_name):
             errors.append('cache restored after its consumer')
@@ -103,6 +103,7 @@ class CacheTests(unittest.TestCase):
             ('build/regex-toolchain/host.tar.xz', 'build/regex-toolchain'),
             ('path: ~/.cache/uv', 'path: ~/.cache'),
             ('playwright1.58.0', 'playwright-latest'),
+            ('pages-chromium-shell-', 'pages-chromium-'),
             ("hashFiles('backends/regex/pin.json')", "hashFiles('README.md')"),
             ('-py3.12-uv0.10.8-pw1.58.0-shard${{ matrix.shard }}-', '-shared-'),
         ):
@@ -114,7 +115,8 @@ class CacheTests(unittest.TestCase):
         for before, after in (
             ('run: python scripts/prepare_regex_toolchain.py', "if: steps.cache.outputs.cache-hit != 'true'\n        run: python scripts/prepare_regex_toolchain.py"),
             ('python -m pip install uv==0.10.8', 'python -m pip install uv==latest'),
-            ('playwright install --with-deps chromium', 'playwright install chromium'),
+            ('playwright install --with-deps --only-shell chromium', 'playwright install --only-shell chromium'),
+            ('playwright install --with-deps --only-shell chromium', 'playwright install --with-deps chromium'),
             ('needs: [build, browser-checks]', 'needs: build'),
         ):
             with self.subTest(after=after):

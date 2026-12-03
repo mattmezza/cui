@@ -37,9 +37,8 @@ def run(browser, url, output):
         for vertical in (False, True):
             for compact in (False, True):
                 for touch in (False, True):
-                    a=Audit(browser,url)
-                    a.page.set_viewport_size({'width':width,'height':1080})
-                    a.route('Resizable')
+                    a=Audit(browser,url,component='Resizable',
+                            viewport={'width':width,'height':1080})
                     a.configure('resizable-vertical',vertical)
                     a.configure('density',int(compact))
                     before=panes(a)

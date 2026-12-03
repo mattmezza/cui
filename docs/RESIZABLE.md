@@ -88,9 +88,21 @@ constraints/proportions and emits one completion. This is a portable snapshot
 boundary, not an implicit filesystem or JSON service.
 
 Pane IDs have passive Group semantics, with an optional `accessibility_label`.
-Handles are focusable Separators with the controlled pane ID, current size,
-reachable range, visual divider orientation and resize cursor hint. Native/browser
-cursor adapters are supplied by core. Horizontal handles accept Left/Right;
+Handles are focusable Separators with the controlled pane ID, logical position,
+reachable range, visual divider orientation and resize cursor hint. Position is
+the sum of visible pane sizes before the divider, in logical pixels. A resize
+can move several panes. The reported limits account for the space that can
+actually transfer between them under their current constraints. Read
+`state.slots[index].size` when you need one pane's size. Two-pane groups report
+the same position as the leading pane's size.
+
+Styled groups refresh earlier dividers after a later divider adjusts their
+panes. When laying out several Base handles yourself, call
+`cui_base_resize_handle_refresh_semantics` on earlier submitted handles after
+all input reductions that could affect them. The refresh reads the slot model.
+It updates the semantic position and limits without invoking callbacks.
+
+Core supplies native and browser cursor hints. Horizontal handles accept Left/Right;
 Vertical handles accept Up/Down. The step defaults to ten pixels; Shift multiplies
 it by ten. Home collapses preceding panes as far as constraints permit; End grows
 the controlled pane as far as it can borrow. These keyboard alternatives are a C

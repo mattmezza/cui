@@ -337,8 +337,9 @@ separate follow-ups.
 
 Current implementation focus is accessibility and input. Resizable respects
 consumed pointer input. A consumed release ends the gesture at the last
-applied pane size. Keyboard resizing is available, and direct assistive
-value adjustment for dividers remains open. [Resizable guide](docs/RESIZABLE.md)
+applied pane size. Every divider reports its position and reachable limits
+after panes redistribute. Keyboard resizing is available, and direct
+assistive value adjustment remains open. [Resizable guide](docs/RESIZABLE.md)
 Focused C API, layout and typography regressions have dedicated coverage. The
 complete comparison against the frozen component baseline stays deferred.
 

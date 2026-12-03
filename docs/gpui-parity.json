@@ -10762,10 +10762,11 @@
           ]
         },
         {
-          "name": "semantic separator and persistence",
+          "name": "semantic divider offset, reachable limits and persistence",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_resizable.c"
+            "tests/unit/test_resizable.c",
+            "tests/web/test_resizable_nested_gallery.py"
           ]
         },
         {

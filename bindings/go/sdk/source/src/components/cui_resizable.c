@@ -185,18 +185,26 @@ cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_
     cui_begin_box(ui, id, group);
     cui_track_bounds(ui, id, &state->bounds);
     /* Resolve all input before painting panels so callbacks see/paint current sizes. */
+    size_t refresh_before = 0;
     for (size_t i = 0; i < count; i++) {
         if (state->slots[i].hidden)
             continue;
         size_t next = i + 1;
         while (next < count && state->slots[next].hidden)
             next++;
-        if (next < count)
-            cui_base_resize_handle_observe(ui, cui_resizable_handle_id(id, panels[i].id), state, i,
-                                           o.disabled || panels[next].box.inert ||
-                                               panels[next].box.layout_only,
-                                           o.key_step, handler);
+        if (next >= count)
+            continue;
+        cui_resize_result result = cui_base_resize_handle_observe(
+            ui, cui_resizable_handle_id(id, panels[i].id), state, i,
+            o.disabled || panels[next].box.inert || panels[next].box.layout_only, o.key_step,
+            handler);
+        if (result.changed)
+            refresh_before = i;
     }
+    for (size_t i = 0; i < refresh_before; i++)
+        if (!state->slots[i].hidden)
+            cui_base_resize_handle_refresh_semantics(ui, cui_resizable_handle_id(id, panels[i].id),
+                                                     state, i);
 
     size_t preceding = count;
     for (size_t i = 0; i < count; i++) {

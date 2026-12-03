@@ -345,6 +345,58 @@ cui_id cui_resizable_handle_id(cui_id group, cui_id panel) {
     x ^= x >> 31;
     return x ? x : 1;
 }
+
+typedef struct {
+    double position, minimum, maximum;
+} cui_resizable_range;
+
+static cui_resizable_range cui_resizable_handle_range(const cui_resizable_state *s, size_t index) {
+    double position = 0, leading_shrink = 0, trailing_shrink = 0, trailing_growth = 0;
+    for (size_t i = 0; i < s->count; i++) {
+        const cui_resizable_slot *slot = &s->slots[i];
+        if (slot->hidden)
+            continue;
+        double shrink = fmax(0, (double)slot->size - slot->minimum);
+        if (i <= index) {
+            position += slot->size;
+            leading_shrink += shrink;
+        } else {
+            trailing_shrink += shrink;
+            trailing_growth += fmax(0, (double)slot->maximum - slot->size);
+        }
+    }
+    const cui_resizable_slot *leading = &s->slots[index];
+    const double leading_growth = fmax(0, (double)leading->maximum - leading->size);
+    return (cui_resizable_range){.position = position,
+                                 .minimum =
+                                     fmax(0, position - fmin(leading_shrink, trailing_growth)),
+                                 .maximum = position + fmin(leading_growth, trailing_shrink)};
+}
+
+static void cui_resizable_publish_range(cui_context *ui, cui_id id, const cui_resizable_state *s,
+                                        size_t index, cui_semantic_details details) {
+    cui_resizable_range range = cui_resizable_handle_range(s, index);
+    details.minimum = (float)fmin(range.minimum, FLT_MAX);
+    details.maximum = (float)fmin(range.maximum, FLT_MAX);
+    cui_update_semantic(ui, id, false, (float)fmin(range.position, FLT_MAX));
+    cui_set_semantic_details(ui, id, details);
+}
+
+void cui_base_resize_handle_refresh_semantics(cui_context *ui, cui_id id,
+                                              const cui_resizable_state *s, size_t index) {
+    if (!cui_frame_paint_enabled(ui) || !id || !cui_resizable_valid(s) || index >= s->count ||
+        s->slots[index].hidden || cui_resizable_next(s, index) >= s->count)
+        return;
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; i++)
+        if (nodes[i].id == id && nodes[i].role == CUI_ROLE_SEPARATOR &&
+            nodes[i].details.controls == s->slots[index].id) {
+            cui_resizable_publish_range(ui, id, s, index, nodes[i].details);
+            break;
+        }
+}
+
 static cui_resize_event cui_resize_event_copy(const cui_context *ui, cui_id id,
                                               const cui_resizable_state *state, size_t index,
                                               size_t event_index, const cui_event *input,
@@ -417,8 +469,7 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
     cui_resizable_slot *slot = &s->slots[index];
     size_t before_count = 0;
     cui_semantics(ui, &before_count);
-    cui_interact(ui, id, CUI_ROLE_SEPARATOR, cui_string("Resize panels"), disabled, false,
-                 slot->size);
+    cui_interact(ui, id, CUI_ROLE_SEPARATOR, cui_string("Resize panels"), disabled, false, 0);
     size_t after_count = 0;
     const cui_semantic *submitted = cui_semantics(ui, &after_count);
     if (after_count != before_count + 1 || submitted[after_count - 1].id != id) {
@@ -430,22 +481,15 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
         return result;
     }
     disabled |= !cui_pointer_scope_allowed(ui, id);
-    double grow_available = 0;
-    for (size_t j = cui_resizable_next(s, index); j < s->count; j++)
-        if (!s->slots[j].hidden)
-            grow_available += fmaxf(0, s->slots[j].size - s->slots[j].minimum);
-    float reachable_maximum = (float)fmin(slot->maximum, slot->size + grow_available);
-    cui_set_semantic_details(
-        ui, id,
+    cui_resizable_publish_range(
+        ui, id, s, index,
         (cui_semantic_details){
             .focusable = true,
             .orientation = s->axis == CUI_RESIZABLE_HORIZONTAL ? CUI_ORIENTATION_VERTICAL
                                                                : CUI_ORIENTATION_HORIZONTAL,
             .cursor = s->axis == CUI_RESIZABLE_HORIZONTAL ? CUI_CURSOR_RESIZE_HORIZONTAL
                                                           : CUI_CURSOR_RESIZE_VERTICAL,
-            .controls = slot->id,
-            .minimum = slot->minimum,
-            .maximum = reachable_maximum});
+            .controls = slot->id});
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     bool active = s->active_handle == id;
@@ -544,7 +588,8 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
                        ? (s->dragging ? CUI_RESIZE_DRAGGING : CUI_RESIZE_PRESSED)
                        : (!disabled && cui_hovered(ui, id) ? CUI_RESIZE_HOVERED : CUI_RESIZE_IDLE);
     slot->phase = result.phase;
-    cui_update_semantic(ui, id, false, slot->size);
+    if (result.changed)
+        cui_base_resize_handle_refresh_semantics(ui, id, s, index);
     return result;
 }
 

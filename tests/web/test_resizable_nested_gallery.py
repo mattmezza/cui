@@ -37,6 +37,15 @@ def main():
                     return a.target('Resize panels', 40, lambda s: (s['f'][3] > s['f'][4]) == inner)
                 def panel(name):
                     return a.target(name)['f'][1:5]
+                def assert_divider_range(inner, minimum, maximum):
+                    target = handle(inner)
+                    divider = a.page.locator(f"#cui-semantic-{target['id']}")
+                    pane = panel('Code panel' if inner else 'Explorer panel')
+                    now = pane[3 if inner else 2]
+                    assert divider.get_attribute('role') == 'separator'
+                    assert divider.get_attribute('aria-orientation') == ('horizontal' if inner else 'vertical')
+                    for attr, value in (('valuenow', now), ('valuemin', minimum), ('valuemax', maximum)):
+                        assert abs(float(divider.get_attribute(f'aria-{attr}')) - value) < 1
                 def geometry():
                     return [panel(name) for name in ('Explorer panel', 'Workspace panel', 'Code panel', 'Console panel')]
                 def rendered_text():
@@ -76,6 +85,9 @@ def main():
                 a.configure('resizable-nested', True)
                 assert a.page.locator('#resizable-vertical-control').is_hidden()
                 assert len([s for s in a.snapshot() if s['f'][0] == 40]) == 2
+                outer_maximum = min(300, panel('Explorer panel')[2] + panel('Workspace panel')[2] - 80)
+                assert_divider_range(False, 80, outer_maximum)
+                assert_divider_range(True, 100, 240)
                 compile_usage(a.page.locator('#snippet').inner_text())
                 assert not any('divider committed' in text for text in a.texts())
                 start = begin(True)
@@ -122,8 +134,10 @@ def main():
                 assert expected in rendered_text(), (touch, dpr, expected, rendered_text())
                 a.page.keyboard.press('Home'); a.page.wait_for_timeout(80)
                 assert abs(panel('Code panel')[3] - 100) < 1
+                assert_divider_range(True, 100, 240)
                 a.page.keyboard.press('End'); a.page.wait_for_timeout(80)
                 assert abs(panel('Code panel')[3] - 240) < 1
+                assert_divider_range(True, 100, 240)
                 focus(False); before = geometry()
                 a.page.keyboard.press('ArrowLeft'); a.page.wait_for_timeout(100)
                 assert abs(geometry()[0][2] - before[0][2] + 10) < 1

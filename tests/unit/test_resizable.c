@@ -495,6 +495,10 @@ static void test_observed_cascade(void) {
            CUI_RESIZABLE_OK);
     resize_trace trace = {0};
     observed_base_frame(ui, &state, 2, false, false, false, &trace);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    assert(count == 1 && nodes[0].value == 240 && nodes[0].details.minimum == 200 &&
+           nodes[0].details.maximum == 300);
     cui_focus(ui, 101);
     observed_key(ui, CUI_KEY_LEFT, CUI_MOD_SHIFT);
     cui_resize_result result = observed_base_frame(ui, &state, 2, false, false, false, &trace);
@@ -502,10 +506,49 @@ static void test_observed_cascade(void) {
     assert(slots[0].size == 100 && slots[2].size == 100 && slots[3].size == 200);
     assert(trace.events[0].leading_panel == 12 && trace.events[0].trailing_panel == 13 &&
            trace.events[0].previous_position == 240 && trace.events[0].position == 200);
+    nodes = cui_semantics(ui, &count);
+    assert(count == 1 && nodes[0].value == 200 && nodes[0].details.minimum == 200 &&
+           nodes[0].details.maximum == 300);
     cui_destroy(ui);
 }
 
 #ifndef CUI_RESIZABLE_BASE_ONLY
+static void test_styled_divider_ranges(void) {
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 160});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    cui_resizable_state state;
+    cui_resizable_slot slots[3];
+    assert(cui_resizable_state_init(&state, slots, 3));
+    const cui_resizable_panel panels[] = {
+        {.id = 10, .has_initial_size = true, .initial_size = 140},
+        {.id = 11, .has_initial_size = true, .initial_size = 100},
+        {.id = 12, .custom_range = true, .minimum = 100, .maximum = 170}};
+    const cui_id first = cui_resizable_handle_id(100, 10);
+    const cui_id second = cui_resizable_handle_id(100, 11);
+    const cui_resizable_options options = {.extent = 400, .cross_size = 160};
+    for (unsigned frame = 0; frame < 2; frame++) {
+        if (frame == 1) {
+            cui_focus(ui, second);
+            observed_key(ui, CUI_KEY_HOME, 0);
+        }
+        assert(cui_begin_frame(ui, 400, 160, .016f));
+        assert(cui_resizable(ui, 100, &theme, &state, panels, 3, options) == CUI_RESIZABLE_OK);
+        (void)cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        assert(count == 6 && nodes[1].id == first && nodes[2].id == second);
+        assert(nodes[1].value == (frame ? 130 : 140) && nodes[1].details.minimum == 100 &&
+               nodes[1].details.maximum == 200);
+        assert(nodes[2].value == (frame ? 230 : 240) && nodes[2].details.minimum == 230 &&
+               nodes[2].details.maximum == 300);
+        near(cui_bounds(ui, first).x + 4, nodes[1].value);
+        near(cui_bounds(ui, second).x + 4, nodes[2].value);
+    }
+    cui_destroy(ui);
+}
+
 static bool declined(cui_context *ui, cui_id id, cui_resizable_axis axis, cui_resize_phase phase,
                      cui_rect band, double length, double opacity, void *user) {
     (void)ui;
@@ -946,6 +989,7 @@ int main(void) {
     test_consumed_resize_input();
     test_observed_cascade();
 #ifndef CUI_RESIZABLE_BASE_ONLY
+    test_styled_divider_ranges();
     test_edge_appearance();
     test_responsive_actual_panels();
     test_padded_panels();

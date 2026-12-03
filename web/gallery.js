@@ -2437,7 +2437,11 @@ function syncSemantics(){
   if(['treeitem','radio','checkbox','option'].includes(role)){if(f(31))el.setAttribute('aria-posinset',String(f(31)));else el.removeAttribute('aria-posinset');if(f(32))el.setAttribute('aria-setsize',String(f(32)));else el.removeAttribute('aria-setsize');}
   if(role==='tab'||role==='option'||role==='treeitem')el.setAttribute('aria-selected',String(Boolean(f(11))));
   if(f(16))el.setAttribute('aria-orientation',f(16)===2?'vertical':'horizontal');else el.removeAttribute('aria-orientation');
-  if(role==='separator'&&f(13)>f(12)){el.setAttribute('aria-valuenow',String(f(8)));el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));}
+  if(role==='separator'){
+   for(const [attribute,field] of [['aria-valuenow',8],['aria-valuemin',12],['aria-valuemax',13]]){
+    if(f(33)||f(13)>f(12))el.setAttribute(attribute,String(f(field)));else el.removeAttribute(attribute);
+   }
+  }
   for(const [field,attribute] of [[22,'aria-rowindex'],[23,'aria-colindex'],[24,'aria-rowcount'],[25,'aria-colcount']]){if(f(field)||(field>=24&&['grid','table'].includes(role)))el.setAttribute(attribute,String(f(field)));else el.removeAttribute(attribute);}
   const columnSpan=['cell','gridcell','columnheader','rowheader'].includes(role)?f(39):0;
   if(columnSpan>1)el.setAttribute('aria-colspan',String(columnSpan));else el.removeAttribute('aria-colspan');

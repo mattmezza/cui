@@ -86,6 +86,12 @@ typedef struct {
  * the drag without completion, preserving sizes already applied. */
 cui_resize_result cui_base_resize_handle(cui_context *, cui_id, cui_resizable_state *,
                                          size_t preceding_index, bool disabled, float key_step);
+/* Refresh a submitted divider's logical position and reachable limits from the
+ * current slot sizes without handling input. For custom Base groups, call after
+ * all handle reductions if another divider can change this position or range.
+ * Styled groups do this automatically. */
+void cui_base_resize_handle_refresh_semantics(cui_context *, cui_id, const cui_resizable_state *,
+                                              size_t preceding_index);
 /* Applied divider offsets in logical pixels from the first visible pane.
  * CHANGE includes a previous position. COMMIT contains only the final position.
  * Pointer samples and key/modifiers come from the delivered input event. */

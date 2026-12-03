@@ -79,8 +79,9 @@ authority, C examples, binding limitations and generated consumer resources.
 
 ## Follow-up proposal for assistive value adjustment
 
-This proposal has no implementation yet. The current Separator semantic
-reports the size of its immediate leading pane. In a three-pane group,
+The position and range correction is implemented. Numeric input admission and
+the Linux adapter work below remain proposed. The original Separator semantic
+reported the size of its immediate leading pane. In a three-pane group,
 shrinking the second divider can shrink the first pane while the second
 pane stays at its minimum. The divider moves, the copied Change record
 reports the move, and the accessibility value stays unchanged. Earlier
@@ -136,8 +137,9 @@ value. Reporting individual pane sizes would lose cascaded movement. A new
 global dispatch phase would change callback order and is unnecessary because
 the current divider submits a semantic before reducing input.
 
-1. Correct the position and reachable range, with portable tests for
-   multiple dividers and Chromium checks for the projected Separator.
+1. Implemented. The position and reachable range use the same units as copied
+   resize events. Portable tests exercise multiple dividers, and Chromium
+   checks the projected Separator.
 2. Add explicit Core numeric admission and the immediate C consumer. Verify
    batched value requests, input consumption, clamp and no-op behavior,
    current scope, orientation and pointer ownership. Preserve legacy tests.

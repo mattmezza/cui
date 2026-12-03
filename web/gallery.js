@@ -2182,12 +2182,12 @@ function render(){
   ctx.restore();
   ctx.setTransform(scale,0,0,scale,0,0);
  }
- // Retire the focused proxy before removing its dialog from the semantic tree.
- const mountComboboxProxy=selected.name==='Combobox'&&wasm.gallery_text_config(0);
- if(!mountComboboxProxy)syncImeTarget();
+ // Release the old input before reconciling a scope that may remove its DOM parent.
+ const imeConfig=galleryImeConfig();
+ if(secureInput.element&&!secureInput.matchesSession(imeConfig))releaseImeTarget();
  canvas.style.cursor=['default','pointer','text','ew-resize','ns-resize','move','not-allowed','crosshair','grab','grabbing','zoom-in','zoom-out','wait','help'][wasm.gallery_cursor()]||'default';
  syncSemantics();
- if(mountComboboxProxy)syncImeTarget();
+ if(imeConfig)syncImeTarget(imeConfig);
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.drain();
  if(selected.name==='Button'||selected.name==='Input'){
   const mode=Number($(selected.name==='Button'?'button-collection':'input-mode').value);
@@ -2369,7 +2369,7 @@ function syncSemantics(){
   if(role==='text')el.textContent=name;
   el.setAttribute('aria-label',name);
   const orderedFocus=f(0)===timeInputRole||role==='spinbutton';
-  const activeMirror=(role==='spinbutton'||commandQuery||editableCombo)&&secureInput.element?.dataset.cuiSemanticId===id;
+  const activeMirror=secureInput.element?.dataset.cuiSemanticId===id;
   const choiceRow=(role==='tab'||role==='option')&&f(34)||role.startsWith('menuitem');
   const componentLink=['DropdownButton','TextView'].includes(selected.name)&&role==='link';
   const treeControl=['Tree','Sidebar','Settings'].includes(selected.name)&&(role==='treeitem'||role==='button');
@@ -2385,7 +2385,7 @@ function syncSemantics(){
     }
    };
    el.onkeydown=null;
-  }else if(!orderedFocus&&!trappedSheet&&f(33)&&el.tagName!=='BUTTON'){el.tabIndex=-1;el.setAttribute('aria-disabled',String(Boolean(f(5))));el.onfocus=()=>{if(!f(5)){wasm.gallery_focus(i);requestFrame();}};el.onkeydown=e=>{const key=keyIdentity(e.key);if(key&&!f(5)){e.preventDefault();wasm.gallery_keyboard_event(3,key,mods(e),Number(e.repeat),Number(e.isComposing),Number(role==='textbox'&&plainCharacterInput(e)));requestFrame();}};}else{if(el.tagName!=='BUTTON')el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
+  }else if(!activeMirror&&!orderedFocus&&!trappedSheet&&f(33)&&el.tagName!=='BUTTON'){el.tabIndex=-1;el.setAttribute('aria-disabled',String(Boolean(f(5))));el.onfocus=()=>{if(!f(5)){wasm.gallery_focus(i);requestFrame();}};el.onkeydown=e=>{const key=keyIdentity(e.key);if(key&&!f(5)){e.preventDefault();wasm.gallery_keyboard_event(3,key,mods(e),Number(e.repeat),Number(e.isComposing),Number(role==='textbox'&&plainCharacterInput(e)));requestFrame();}};}else{if(el.tagName!=='BUTTON')el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
   const description=f(0)===timeInputRole?semanticTextValue(i):
    stringAt(wasm.gallery_semantic_description(i),wasm.gallery_semantic_description_length(i));
   if(description)el.setAttribute('aria-description',description);else el.removeAttribute('aria-description');
@@ -2859,19 +2859,14 @@ function withUtf8(bytes, callback){
  finally {if(pointer)wasm.free(pointer);}
 }
 const secureInput=createSecureInputBridge({parent:document.body,id:'cui-ime-input',
- text:(bytes,owner,generation,anchor)=>withUtf8(bytes,(pointer,length)=>{
-  if(anchor)queueOwnedInput(-1,pointer,length,0,0,owner,generation);
-  else wasm.gallery_text(pointer,length);
+ text:(bytes,owner,generation)=>withUtf8(bytes,(pointer,length)=>{
+  queueOwnedInput(-1,pointer,length,0,0,owner,generation);
  }),
- composition:(kind,bytes,anchor,cursor,owner,generation,mount)=>{
+ composition:(kind,bytes,anchor,cursor,owner,generation)=>{
   composing=kind==='start'||kind==='update';
   const phase={start:0,update:1,commit:2,cancel:3}[kind];
   withUtf8(bytes,(pointer,length)=>{
-   if(mount)queueOwnedInput(phase,pointer,length,anchor,cursor,owner,generation);
-   else{
-    const [high,low]=owner.split(':').map(Number);
-    wasm.gallery_composition_bytes(phase,pointer,length,anchor,cursor,low,high);
-   }
+   queueOwnedInput(phase,pointer,length,anchor,cursor,owner,generation);
   });
  },
  key:event=>{handleCanvasKey(event,3);return event.defaultPrevented;},
@@ -2884,14 +2879,14 @@ function queueOwnedInput(phase,pointer,length,anchor,cursor,owner,generation){
  const [generationHigh,generationLow]=generation.split(':').map(Number);
  wasm.gallery_owned_text(phase,pointer,length,anchor,cursor,low,high,generationLow,generationHigh);
 }
-function orderedImeSemantics(owner){
- let segment=-1,field=-1;
+function semanticIndex(id){
  for(let i=0;i<wasm.gallery_semantic_count();i++)
-  if(BigInt.asUintN(64,wasm.gallery_semantic_id(i))===owner){segment=i;break;}
- if(segment<0)return;
+  if(wasm.gallery_semantic_id(i)===id)return i;
+ return -1;
+}
+function orderedImeSemantics(segment){
  const parent=wasm.gallery_semantic_parent(segment);
- for(let i=0;i<wasm.gallery_semantic_count();i++)
-  if(wasm.gallery_semantic_id(i)===parent){field=i;break;}
+ const field=semanticIndex(parent);
  if(field<0)return;
  const label=i=>stringAt(wasm.gallery_semantic_name(i),wasm.gallery_semantic_length(i));
  return element=>{
@@ -2902,75 +2897,56 @@ function orderedImeSemantics(owner){
   element.setAttribute('aria-invalid',String(Boolean(wasm.gallery_semantic(field,28))));
  };
 }
-function queryImeSemantics(owner){
- let input=-1, list=0n;
- const count=wasm.gallery_semantic_count();
- for(let i=0;i<count;i++){
-  if(wasm.gallery_semantic(i,0)===6&&BigInt.asUintN(64,wasm.gallery_semantic_id(i))===owner){
-   input=i;
-   list=wasm.gallery_semantic_controls(i);
-   break;
-  }
- }
- if(input<0)return;
- let controls=null;
- for(let i=0;list&&i<count;i++)
-  if(wasm.gallery_semantic(i,0)===13&&wasm.gallery_semantic_id(i)===list){
-   controls=`cui-semantic-${list}`;
-   break;
-  }
- const active=wasm.gallery_semantic_active_option(input);
- const id=`cui-semantic-${wasm.gallery_semantic_id(input)}`;
- const combo=wasm.gallery_semantic(input,41)===2;
- const anchor=combo?semanticNodes.get(id):null;
+function textboxImeSemantics(input,anchor){
+ const combo=anchor.getAttribute('role')==='combobox';
  const decorate=element=>{
-  element.dataset.cuiSemanticId=id;
-  const label=stringAt(wasm.gallery_semantic_name(input),wasm.gallery_semantic_length(input));
-  element.setAttribute('aria-label',label);
-  setSemanticIdRef(element,'aria-controls',controls);
-  setSemanticIdRef(element,'aria-activedescendant',active?`cui-semantic-${active}`:null);
-  if(combo){
-   element.setAttribute('role','combobox');
-   element.setAttribute('aria-autocomplete','list');
-   element.setAttribute('aria-haspopup','listbox');
-   element.setAttribute('aria-expanded',String(Boolean(wasm.gallery_semantic(input,10))));
-   element.setAttribute('aria-invalid',String(Boolean(wasm.gallery_semantic(input,28))));
-  }
+  element.dataset.cuiSemanticId=anchor.id;
+  setSemanticIdRef(element,'role',combo?'combobox':null);
+  for(const attribute of ['aria-label','aria-labelledby','aria-description','aria-required',
+   'aria-invalid','aria-controls','aria-activedescendant','aria-autocomplete','aria-haspopup','aria-expanded'])
+   setSemanticIdRef(element,attribute,anchor.getAttribute(attribute));
  };
- if(!anchor)return {decorate};
+ if(!combo||selected.name!=='Combobox')return {anchor,decorate};
  const pointer=wasm.gallery_semantic_text_value(input), length=wasm.gallery_semantic_text_value_length(input);
  const selection=endpoint=>stringAt(pointer,Math.min(length,wasm.gallery_combobox_query_selection(endpoint))).length;
  const from=selection(0), to=selection(1);
  return {anchor,decorate,publicText:{value:stringAt(pointer,length),start:Math.min(from,to),
    end:Math.max(from,to),direction:from>to?'backward':'forward'}};
 }
-function syncImeTarget(){
- if(!wasm?.gallery_text_config)return;
- const ordered=orderedTimeField(), proxyFocused=document.activeElement===secureInput.element;
- const previousMirror=semanticNodes.get(secureInput.element?.dataset.cuiSemanticId);
- if((document.activeElement!==canvas&&!proxyFocused)||!wasm.gallery_text_config(0)){
-  // A focused non-text CUI control still receives keyboard input through the canvas.
-  let returnToCanvas=ordered;
-  if(proxyFocused&&!returnToCanvas)for(let i=0;i<wasm.gallery_semantic_count();i++){
-   if(wasm.gallery_semantic(i,7)){returnToCanvas=true;break;}
-  }
-  secureInput.reset();composing=false;
-  if(previousMirror?.getAttribute('role')==='combobox')previousMirror.removeAttribute('aria-hidden');
-  if(proxyFocused&&returnToCanvas)canvas.focus({preventScroll:true});
+function galleryImeConfig(){
+ if(!wasm?.gallery_text_config(0))return null;
+ const f=n=>wasm.gallery_text_config(n)>>>0;
+ return {owner:`${f(2)}:${f(1)}`,generation:`${f(4)}:${f(3)}`,
+  id:BigInt.asIntN(64,(BigInt(f(2))<<32n)|BigInt(f(1))),type:f(5),purpose:f(6),multiline:!!f(7)};
+}
+function releaseImeTarget(){
+ const element=secureInput.element;
+ if(!element)return;
+ // Keep keyboard navigation on the canvas when the focused CUI owner changes.
+ let returnToCanvas=orderedTimeField();
+ const proxyFocused=document.activeElement===element;
+ if(proxyFocused&&!returnToCanvas)for(let i=0;i<wasm.gallery_semantic_count();i++){
+  if(wasm.gallery_semantic(i,7)){returnToCanvas=true;break;}
+ }
+ const mirror=semanticNodes.get(element.dataset.cuiSemanticId);
+ secureInput.reset();composing=false;
+ if(mirror)mirror.removeAttribute('aria-hidden');
+ if(proxyFocused&&returnToCanvas)canvas.focus({preventScroll:true});
+}
+function syncImeTarget(config=galleryImeConfig()){
+ if(!config||(document.activeElement!==canvas&&document.activeElement!==secureInput.element)){
+  releaseImeTarget();
   return;
  }
- const f=n=>wasm.gallery_text_config(n)>>>0;
+ const index=semanticIndex(config.id),mirror=semanticNodes.get(`cui-semantic-${config.id}`);
+ const role=mirror?.getAttribute('role');
+ const presentation=orderedTimeField()&&index>=0?{anchor:canvas,decorate:orderedImeSemantics(index)}:
+  role==='textbox'||role==='combobox'?textboxImeSemantics(index,mirror):{};
  const rect=canvas.getBoundingClientRect();
- const owner=(BigInt(f(2))<<32n)|BigInt(f(1));
- const presentation=ordered?{anchor:canvas,decorate:orderedImeSemantics(owner)}:
-  ['Command','Combobox'].includes(selected?.name)?queryImeSemantics(owner):undefined;
- secureInput.sync({owner:`${f(2)}:${f(1)}`,generation:`${f(4)}:${f(3)}`,
-  type:f(5),purpose:f(6),multiline:!!f(7),label:'Canvas text input',...presentation},
+ secureInput.sync({...config,label:'Canvas text input',...presentation},
   {x:rect.left+Math.max(0,wasm.gallery_ime_rect(0)),y:rect.top+Math.max(0,wasm.gallery_ime_rect(1)),h:wasm.gallery_ime_rect(3)});
  const imeTarget=secureInput.element;
- if(previousMirror!==presentation?.anchor&&previousMirror?.getAttribute('role')==='combobox')
-  previousMirror.removeAttribute('aria-hidden');
- if(presentation?.publicText)setSemanticIdRef(presentation.anchor,'aria-hidden','true');
+ if(mirror&&imeTarget?.dataset.cuiSemanticId===mirror.id)setSemanticIdRef(mirror,'aria-hidden','true');
  if(imeTarget&&!boundImeTargets.has(imeTarget)){
   boundImeTargets.add(imeTarget);imeTarget.tabIndex=-1;imeTarget.style.pointerEvents='none';
   imeTarget.addEventListener('keyup',event=>{
@@ -3076,7 +3052,7 @@ canvas.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')pointerPre
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('click',()=>{suppressCompatibilityMouse=false;});
 canvas.parentElement.addEventListener('scroll',()=>{
- if(['TimeField','NumberInput','OtpInput','Combobox'].includes(selected?.name))syncImeTarget();
+ if(secureInput.element)syncImeTarget();
 },{passive:true});
 function cancelPageTouches(){for(const [id,t] of pageTouches)if(!t.owned)wasm?.gallery_touch(7,0,0,id,1);pageTouches.clear();requestFrame();}
 window.addEventListener('blur',()=>{cancelPageTouches();pointerFocusLoss();secureInput.reset();composing=false;wasm?.gallery_focus(0xffffffff);requestFrame();});window.addEventListener('hashchange',cancelPageTouches);

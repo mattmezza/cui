@@ -184,7 +184,10 @@ failure, large caller buffers, cancellation, external drift, single undo and
 multiple-selection rejection. Large-document tests cover more than 200000 bytes,
 owned allocation growth, idle reuse, scrolling, commit/Undo and model rebinding. `tests/web/test_ime.py` uses Chromium CDP native
 `Input.imeSetComposition` and `Input.insertText` for all four text consumers;
-it also checks read-only and blur/disabled cancellation.
+it also checks the focused control's accessible name, required and invalid
+state, and read-only and blur/disabled cancellation. The gallery sends native
+proxy events through `cui_queue_text_input_event_v1` with the finalized owner
+and generation. [Browser focus semantics](ACCESSIBILITY.md#focused-browser-text-controls)
 `tests/web/test_ime_additional.py` covers Numeric/OTP/Combobox through real CDP
 composition, Numeric Undo, masked OTP first-scalar commit, cancel and disable.
 Native headless Numeric/OTP tests cover filtering, trailing payload, callback

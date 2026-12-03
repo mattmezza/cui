@@ -160,6 +160,10 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
       config.decorate?.(element);
       if (document.activeElement !== element) element.focus({preventScroll: true});
     },
+    matchesSession(config) {
+      return !!config && current?.owner === config.owner &&
+        current.generation === config.generation;
+    },
     reset, dispose() { reset(); disposed = true; },
     get element() { return current?.element ?? null; }
   };

@@ -6,6 +6,26 @@ The browser gallery projects these snapshots into DOM controls for focus and ass
 
 An optional Linux AccessKit adapter publishes native snapshots to AT-SPI for immediate C hosts and retained SDL applications built with the optional shared provider. Independent tests use an AT-SPI client on a private X11 display. Native Windows UIA, macOS AX and mobile accessibility bridges remain open. Real screen-reader, contrast, text scaling, reduced-motion and touch-target acceptance are separate v1.0 gates. [Retained setup](NATIVE_ACCESSIBILITY.md#retained-sdl-applications) · [Platform evidence](PLATFORM_MATRIX.md) · [v1 readiness](V1_READINESS.md)
 
+## Focused browser text controls
+
+While the browser gallery is editing a textbox, the actual focused DOM input
+uses the finalized CUI name, description, label relationship, required state
+and invalid state. The focused proxy sits beside the field's semantic mirror
+and inherits its modal scope. The gallery hides the mirror from assistive
+technology while the proxy represents it. Leaving the field restores the
+mirror. If a dialog closes during an edit, the gallery retires the proxy
+before taking down the dialog and returns keyboard focus to the canvas when
+CUI has a focused owner there.
+
+Direct text and composition events carry the finalized CUI input owner and
+generation. Ordinary textbox proxies still hold transient input only. The
+editable Combobox described below also presents its public committed query.
+Password proxies remain transient in hidden and revealed modes. Read-only
+fields keep their semantic mirror and have no editable proxy.
+Chromium tests exercise Input, Textarea, Editor, Questionnaire, Form field
+handoff, Password and the modal ColorPicker hex field. Native accessibility editing, full
+browser surrounding text and physical screen-reader checks remain open.
+
 ## Menu and listbox triggers
 
 Menu and DropdownButton expose a menu popup on the trigger and on rows that

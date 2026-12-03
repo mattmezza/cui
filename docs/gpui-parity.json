@@ -5879,6 +5879,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scoped browser focus for the modal hex field",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_color_entry_gallery.py",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "scope": "The focused browser input has the Hex color name and belongs to the modal semantic subtree. Closing it restores canvas focus for the CUI opener."
+        },
+        {
           "name": "retained widths in responsive Rows",
           "status": "tested",
           "evidence": [
@@ -6716,6 +6725,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "focused semantic name in the browser",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_ime.py",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "scope": "Chromium AX exposes the focused editor with its CUI name once while IME preedit, commit, cancellation and Undo continue through the focused proxy."
+        },
+        {
           "name": "retained applied text callbacks in all five language builders",
           "status": "tested",
           "evidence": [
@@ -6875,6 +6893,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "browser text focus handoff between fields",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_ime.py",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "scope": "Tab transfers the focused browser proxy from Name to Work email, restores the previous semantic mirror, and ignores a late DOM input event from the retired proxy."
+        },
+        {
           "name": "retained row reflow beside a fixed view",
           "status": "tested",
           "evidence": [
@@ -7030,6 +7057,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "focused semantic name and validation state in the browser",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_ime.py",
+            "tests/web/test_password_gallery.py",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "scope": "Chromium AX exposes the focused field once with its CUI name. The editing proxy carries required and invalid state. Password modes keep committed values out of the proxy. Ordinary surrounding text remains open."
+        },
         {
           "name": "retained editing row allocation",
           "status": "tested",
@@ -7839,6 +7876,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "focused semantic name on the browser answer field",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_ime.py",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "scope": "Chromium AX exposes the current field once with its CUI name while native browser composition still commits through the questionnaire."
+        },
+        {
           "name": "step and answer models",
           "status": "tested",
           "evidence": [
@@ -8488,6 +8534,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "focused semantic name in the browser",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_ime.py",
+            "docs/ACCESSIBILITY.md"
+          ],
+          "scope": "Chromium AX exposes the named multiline editor once during IME and resize. The proxy holds transient input. Surrounding text remains open."
+        },
         {
           "name": "retained editing row allocation",
           "status": "tested",

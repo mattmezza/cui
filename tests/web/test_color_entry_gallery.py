@@ -61,11 +61,16 @@ def main():
                 page.keyboard.type(text)
             click('Accent color')
             page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+            proxy = page.locator('#accessible [aria-modal="true"] #cui-ime-input')
+            proxy.wait_for()
+            assert proxy.get_attribute('aria-label') == 'Hex color'
             replace('#00FF00')
             page.keyboard.press('Enter')
             painted('Accent commits: 1')
             painted('#00FF00')
             assert page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+            assert page.locator('#cui-ime-input').count() == 0
+            assert page.locator('#preview').evaluate('(node) => node === document.activeElement')
             click('Accent color')
             page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
             page.wait_for_function('document.activeElement?.id==="cui-ime-input" && cuiGallery.exports.gallery_text_config(0)')

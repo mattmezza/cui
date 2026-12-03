@@ -517,6 +517,26 @@ def main():
                 assert box, story
                 page.mouse.click(box['x'],box['y'])
                 page.wait_for_function('document.activeElement.id==="cui-ime-input"')
+                mirror = page.locator('#accessible [role="textbox"]').first
+                name = mirror.get_attribute('aria-label')
+                assert name and name != 'Canvas text input', story
+                if story in ('Input', 'Textarea'):
+                    assert name == {'Input': 'Display name', 'Textarea': 'Project notes'}[story]
+                focused = []
+                named = []
+                for node in session.send('Accessibility.getFullAXTree')['nodes']:
+                    if node.get('role', {}).get('value') != 'textbox':
+                        continue
+                    label = node.get('name', {}).get('value')
+                    if any(p['name'] == 'focused' and p['value']['value']
+                           for p in node.get('properties', [])):
+                        focused.append(label)
+                    if label == name:
+                        named.append(node)
+                assert focused == [name] and len(named) == 1, (story, focused, named)
+                assert mirror.get_attribute('aria-hidden') == 'true', story
+                assert page.locator('#cui-ime-input').evaluate(
+                    '(e, id) => e.previousElementSibling?.id === id', mirror.get_attribute('id'))
                 page.keyboard.press('Control+a')
                 length=lambda:page.evaluate('''()=>{const e=cuiGallery.exports;for(let i=0;i<e.gallery_semantic_count();i++)
                     if(e.gallery_semantic(i,0)===6&&e.gallery_semantic(i,7))return e.gallery_semantic(i,8);}''')
@@ -548,14 +568,57 @@ def main():
                     check_textarea_details_scrollbar(page)
                     check_textarea_details_scrollbar(page, no_wrap=True)
             check_input_group_typography(page)
+            page.evaluate('location.hash="Form"')
+            page.wait_for_function('cuiGallery.renderedComponent==="Form"')
+            page.locator('#preview').scroll_into_view_if_needed()
+            field = page.evaluate('''() => {
+                const e = cuiGallery.exports, r = document.querySelector('canvas').getBoundingClientRect();
+                for (let i=0; i<e.gallery_semantic_count(); i++)
+                    if (e.gallery_semantic(i,0)===6)
+                        return [r.left+e.gallery_semantic(i,1)+8, r.top+e.gallery_semantic(i,2)+8];
+            }''')
+            page.mouse.click(*field)
+            page.wait_for_function('document.activeElement.id==="cui-ime-input" && document.activeElement.ariaLabel==="Name"')
+            page.evaluate('window.previousFieldProxy = document.activeElement')
+            page.keyboard.press('Tab')
+            page.wait_for_function('document.activeElement.id==="cui-ime-input" && document.activeElement.ariaLabel==="Work email"')
+            assert page.locator('#accessible [role="textbox"][aria-label="Name"]').get_attribute('aria-hidden') is None
+            assert page.locator('#accessible [role="textbox"][aria-label="Work email"]').get_attribute('aria-hidden') == 'true'
+            assert page.evaluate('''() => {
+                const e = cuiGallery.exports;
+                const lengths = () => Array.from({length: e.gallery_semantic_count()}, (_,i) => i)
+                    .filter(i => e.gallery_semantic(i,0)===6).map(i => e.gallery_semantic(i,8));
+                const before = lengths();
+                const previous = window.previousFieldProxy;
+                if (previous.isConnected) throw Error('Previous textbox proxy is still mounted');
+                previous.dispatchEvent(new InputEvent('input', {data:'late'}));
+                cuiGallery.render();
+                return String(lengths()) === String(before);
+            }''')
+            page.keyboard.press('Control+a')
+            page.wait_for_function('document.activeElement.ariaLabel==="Work email"')
+            session.send('Input.insertText', {'text': 'cui@example.com'})
+            page.wait_for_function('''() => {
+                const e = cuiGallery.exports;
+                for (let i=0; i<e.gallery_semantic_count(); i++)
+                    if (e.gallery_semantic(i,0)===6 && e.gallery_semantic(i,7))
+                        return e.gallery_semantic(i,8)===15;
+            }''')
             page.evaluate('location.hash="Input"')
             page.wait_for_function('cuiGallery.renderedComponent==="Input"')
-            page.wait_for_timeout(100)
-            page.locator('#input-mode').select_option('1')
             page.wait_for_timeout(100)
             box=page.evaluate("""()=>{const e=cuiGallery.exports,r=document.querySelector('canvas').getBoundingClientRect();
                 for(let i=0;i<e.gallery_semantic_count();i++)if(e.gallery_semantic(i,0)===6)
                     return {x:r.left+e.gallery_semantic(i,1)+8,y:r.top+e.gallery_semantic(i,2)+8};}""")
+            page.locator('#input-mode').select_option('2')
+            page.wait_for_selector('#accessible [role="textbox"][aria-invalid="true"]', state='attached')
+            page.mouse.click(box['x'],box['y'])
+            page.wait_for_function('document.activeElement.id==="cui-ime-input"')
+            proxy = page.locator('#cui-ime-input')
+            assert proxy.get_attribute('aria-required') == 'true'
+            assert proxy.get_attribute('aria-invalid') == 'true'
+            page.locator('#input-mode').select_option('1')
+            page.wait_for_selector('#accessible [role="textbox"][aria-readonly="true"]', state='attached')
             page.mouse.click(box['x'],box['y'])
             page.wait_for_function('document.activeElement.id==="preview"&&cuiGallery.exports.gallery_text_config(0)===0')
             assert page.locator('#cui-ime-input').count() == 0
@@ -587,6 +650,7 @@ def main():
     finally:
         server.shutdown()
     print('Native browser IME preedit/commit/cancel/undo passed for Input, Textarea, Editor and Questionnaire.')
+    print('Chromium exposed the focused field once and retired the Form proxy on Tab.')
     print('Idle Input repainted at each blink edge and reset promptly after editing.')
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')
     print('Input Group shared scoped typography and rendered distinct hover and press fills.')

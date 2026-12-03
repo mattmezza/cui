@@ -52,6 +52,8 @@ def main():
                     proxy = page.locator('#cui-ime-input')
                     assert proxy.get_attribute('type') == kind
                     assert proxy.get_attribute('autocomplete') == purpose
+                    assert proxy.get_attribute('aria-label') == 'Password'
+                    assert page.locator('#accessible [aria-label="Password"][aria-hidden="true"]').count() == 1
                     assert proxy.input_value() == ''
                     page.keyboard.press('Control+a')
                     session.send('Input.insertText', {'text': 's😀écret'})

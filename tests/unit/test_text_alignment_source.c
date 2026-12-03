@@ -253,6 +253,55 @@ static void text_paint_order(void) {
     assert(expected == 5);
     cui_destroy(ui);
 }
+static void gradient_line_boxes(void) {
+    cui_context *ui = create(16384);
+    assert(ui);
+    const cui_text_gradient_stop stops[] = {{0, {200, 0, 0, 255}}, {1, {0, 0, 200, 255}}};
+    const float line_heights[] = {0, 8, 40, 39.5f};
+    for (size_t mode = 0; mode < sizeof line_heights / sizeof *line_heights; ++mode) {
+        const float height = line_heights[mode];
+        const float pitch = height > 0 ? height : 12;
+        for (unsigned frame = 0; frame < 8; ++frame) {
+            const bool styled = (frame & 1) != 0;
+            const bool wrap = (frame & 2) != 0;
+            const bool block = (frame & 4) != 0;
+            const float width = wrap ? 50 : 140;
+            assert(cui_begin_frame(ui, 200, 200, 0));
+            cui_begin_box(ui, 1, (cui_box){.width = width, .padding = 5});
+            assert(cui_text_paragraph(
+                ui, cui_string("AA BB\n\nZ"),
+                (cui_text_paragraph_options){
+                    .font_size = 16,
+                    .line_height = height,
+                    .style = {.italic = styled},
+                    .alignment = CUI_TEXT_ALIGN_CENTER,
+                    .wrap = wrap ? CUI_TEXT_WRAP_WORDS : CUI_TEXT_WRAP_NONE,
+                    .paint = {.kind = CUI_TEXT_PAINT_LINEAR,
+                              .x0 = .25f,
+                              .x1 = .25f,
+                              .y1 = 1,
+                              .anchor = block ? CUI_TEXT_ANCHOR_BLOCK : CUI_TEXT_ANCHOR_LINE,
+                              .stops = stops,
+                              .stop_count = 2}}));
+            cui_end_box(ui);
+            const cui_draw_list list = cui_end_frame(ui);
+            assert(cui_last_error(ui) == CUI_OK && list.count == (wrap ? 3u : 2u));
+            near(cui_bounds(ui, 1).h, (list.count + 1) * pitch + 10);
+            for (size_t row = 0; row < list.count; ++row) {
+                const cui_draw_command *command = &list.commands[row];
+                const float top = 5 + (row + (row == list.count - 1)) * pitch;
+                const float x =
+                    block ? 5 + (width - 10) * .25f : command->bounds.x + command->bounds.w * .25f;
+                near(command->bounds.y, top + (pitch - 12) * .5f);
+                near(command->text_paint.x0, x);
+                near(command->text_paint.x1, x);
+                near(command->text_paint.y0, block ? 5 : top);
+                near(command->text_paint.y1, block ? 5 + (list.count + 1) * pitch : top + pitch);
+            }
+        }
+    }
+    cui_destroy(ui);
+}
 int main(void) {
     for (int a = CUI_TEXT_ALIGN_LEFT; a <= CUI_TEXT_ALIGN_RIGHT; ++a) {
         rows((cui_text_align)a, true, false);
@@ -265,5 +314,6 @@ int main(void) {
     oversized();
     label();
     text_paint_order();
+    gradient_line_boxes();
     return 0;
 }

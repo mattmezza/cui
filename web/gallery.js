@@ -748,7 +748,8 @@ const textPaintControl=document.createElement('select');
 textPaintControl.id='text-paint';textPaintControl.setAttribute('aria-label','Typography paint');
 textPaintControl.hidden=true;
 for(const [value,label] of [['0','Solid text'],['1','Linear gradient paragraph'],['2','Linear gradient heading'],
-                           ['3','Mixed Arabic and English'],['4','Mixed Arabic and English gradient']]){
+                           ['3','Mixed Arabic and English'],['4','Mixed Arabic and English gradient'],
+                           ['5','Vertical gradient per line']]){
  const option=document.createElement('option');option.value=value;option.textContent=label;textPaintControl.append(option);
 }
 $('text-weight').after(textPaintControl);
@@ -1925,8 +1926,8 @@ function render(){
   wasm.gallery_rating_options($('rating-shape').value==='1',$('rating-half').checked,$('rating-preview').checked);
  }
  if(designScale>=7&&['DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech'].includes(selected.name))height=Math.max(height,designHeights[designScale]*(selected.name==='Questionnaire'?8:4)+140);
- const mixedTypography=selected.name==='Theme'&&Number(textPaintControl.value)>=3;
- if(!mixedTypography)canvas.style.height=`${height}px`;
+ const flowTypography=selected.name==='Theme'&&Number(textPaintControl.value)>=3;
+ if(!flowTypography)canvas.style.height=`${height}px`;
  ctx.setTransform(dpr,0,0,dpr,0,0);
  wasm.gallery_scrollbar_options(Number($('scrollbar-policy').value),Number($('scrollbar-width').value),Number($('scrollbar-radius').value),Number($('scrollbar-track').checked));
  const indexedTable=selected.name==='DataTable'&&$('table-mode').value==='7';
@@ -2081,7 +2082,7 @@ function render(){
  ctx.setTransform(scale,0,0,scale,0,0);
  if(!wasm.gallery_frame(story,theme,Number($('disabled').checked),width,height))throw Error(`CUI layout failed (error ${wasm.gallery_error()})`);
  if(wasm.gallery_draw_version()!==(backgroundFrame?CUI_DRAW_V2:1))throw Error('Unexpected CUI draw version');
- if(mixedTypography){
+ if(flowTypography){
   height=Math.max(height,Math.ceil(wasm.gallery_typography_bottom()+24));
   canvas.style.height=`${height}px`;
   physicalHeight=Math.round(height*scale);

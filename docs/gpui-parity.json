@@ -11722,7 +11722,17 @@
             "tests/web/test_gradient_gallery.py",
             "docs/TEXT_GRADIENT.md"
           ],
-          "scope": "CUI extension. Immediate C fits the heading beside a sibling in the current frame and maintains the accessible name. The visible prefix and ellipsis share copied paint stops and one axis. Headless Chromium verifies actual gradient pixels, truncation and restoration in Theme at desktop and mobile widths. GPU text gradients stay unsupported."
+          "scope": "CUI extension. Immediate C fits the heading beside a sibling in the current frame and maintains the accessible name. The visible prefix and ellipsis share copied paint stops and one axis. Headless Chromium verifies actual gradient pixels, truncation and restoration in Theme at desktop and mobile widths."
+        },
+        {
+          "name": "Vertical gradient per visual line",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_alignment_source.c",
+            "tests/web/test_gradient_gallery.py",
+            "docs/TEXT_GRADIENT.md"
+          ],
+          "scope": "CUI extension. Per-line paint uses the aligned layout row and includes extra leading. Headless C covers automatic, integer and fractional heights, blank rows and wrapping. Headless Chromium checks the Theme preview with default and Geist fonts at DPR 1 and 2 and copies the matching C usage."
         },
         {
           "name": "Canvas paragraph direction in solid and gradient text",

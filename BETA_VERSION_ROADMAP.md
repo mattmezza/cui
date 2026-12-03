@@ -505,6 +505,10 @@ Headless C verifies block and per-line anchoring at the resolved width,
 including clipped text. The software Draw V2 fixture checks both colors within
 one glyph and a return to solid ink. SDL exercises both draw-list versions.
 [Retained Label gradient](docs/LABEL.md#paint-a-retained-heading-with-a-gradient)
+Vertical line gradients use the full row height, including extra leading. Native
+C checks automatic, integer and fractional heights across resize. The Theme
+gallery previews and copies this setup with default and bundled faces.
+[Gradient coordinates](docs/TEXT_GRADIENT.md#coordinates-and-interpolation)
 Immediate C can paint an ellipsized heading with a gradient in the same frame
 that a sibling constrains its width. The prefix and ellipsis share one color
 field and keep the full semantic heading. The Theme gallery demonstrates both

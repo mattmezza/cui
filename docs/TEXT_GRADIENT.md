@@ -87,10 +87,16 @@ Use (0,0) to (1,0) for rightward paint, (0,0) to (0,1) for downward paint, or
 (0,0) to (1,1) for a diagonal. Reversing endpoints reverses the direction.
 `CUI_TEXT_ANCHOR_BLOCK` uses the complete paragraph layout container, including
 hard breaks and empty rows. Every visual row receives the same resolved axis.
-`CUI_TEXT_ANCHOR_LINE` restarts the axis in each visual row's advance box, after
-alignment. Ink overhang can extend beyond that box. Anchors use layout line boxes,
-not glyph ink bounds. Draw commands contain resolved global logical coordinates.
+`CUI_TEXT_ANCHOR_LINE` restarts the axis in each aligned visual row. The line
+box uses the row's advance width and layout line height. Extra leading stays
+inside the gradient field while glyphs keep their vertically centered draw
+origin. Ink can extend beyond the line box. Draw commands contain resolved
+global logical coordinates.
 A resolved axis collapsed by an empty layout dimension samples its final stop.
+
+Choose **Vertical gradient per line** in the Theme gallery to see the ramp
+restart when a paragraph wraps. The usage panel copies the selected family,
+size and line height along with the downward axis.
 
 Stop positions are finite, nondecreasing values in [0, 1]. Outside the first or
 last stop, extend that stop's color. Equal positions make a hard edge: the last

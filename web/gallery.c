@@ -246,13 +246,14 @@ static float typography_size = 24;
 static int typography_weight;
 static bool typography_italic;
 static int typography_paint_mode;
+static const char typography_title[] = "WiiW: Build with CUI";
 static const char typography_mixed_text[] =
     u8"\u0645\u0631\u0627\u062C\u0639\u0629 CUI release notes and workspace settings"
     u8"\u2028(123) ??\n\u2067\u0645\u0631\u0627\u062C\u0639\u0629\u2069 Release"
     u8"\u2028(456) ??";
 void gallery_typography_options(uint32_t family, float size, int weight, int italic,
                                 int paint_mode) {
-    typography_paint_mode = paint_mode >= 0 && paint_mode <= 4 ? paint_mode : 0;
+    typography_paint_mode = paint_mode >= 0 && paint_mode <= 5 ? paint_mode : 0;
     typography_family = family;
     typography_size = isfinite(size) && size >= 8 && size <= 128 ? size : 24;
     typography_weight =
@@ -5169,8 +5170,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         return 0;
     /* Keep every possible sample line in the layout viewport, even at 128px
      * on a phone. The host sizes the actual canvas to the final box bounds. */
-    if (story == 11 && typography_paint_mode >= 3)
-        height += sizeof(typography_mixed_text) * typography_size * 1.25f;
+    if (story == 11 && typography_paint_mode >= 3) {
+        const bool line_gradient = typography_paint_mode == 5;
+        height += line_gradient ? sizeof typography_title * typography_size * 1.75f
+                                : sizeof typography_mixed_text * typography_size * 1.25f;
+    }
     cui_theme t = gallery_selected_theme(theme, compact_density);
     if (design_radius >= CUI_RADIUS_NONE && design_radius <= CUI_RADIUS_FULL)
         t.radius = t.radius_lg = cui_radius((cui_radius_size)design_radius, 1);
@@ -7593,10 +7597,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         gallery_effect_preview(&t, width);
         cui_label(ui, &t, cui_string("Typography: host-mapped family, size, weight and italic"));
-        const bool mixed_direction = typography_paint_mode >= 3;
+        const bool flow_typography = typography_paint_mode >= 3;
+        const bool line_gradient = typography_paint_mode == 5;
         cui_begin_box(ui, cui_id_from(ui, "typography-sample"),
                       (cui_box){.width = width - 48,
-                                .height = mixed_direction ? 0 : typography_size * 1.5f,
+                                .height = flow_typography ? 0 : typography_size * 1.5f,
                                 .row = typography_paint_mode == 2,
                                 .gap = 10,
                                 .clip = true});
@@ -7606,18 +7611,25 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         const cui_text_gradient_stop stops[] = {{0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}}};
         const cui_text_paint gradient = {
             .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2};
-        if (mixed_direction) {
-            const cui_text_paint paint =
-                typography_paint_mode == 4 ? gradient : (cui_text_paint){.color = t.text};
-            cui_text_paragraph(ui, cui_string(typography_mixed_text),
-                               (cui_text_paragraph_options){.font_size = typography_size,
-                                                            .line_height = typography_size * 1.25f,
-                                                            .style = typography_style,
-                                                            .wrap = CUI_TEXT_WRAP_WORDS,
-                                                            .alignment = CUI_TEXT_ALIGN_LEFT,
-                                                            .paint = paint});
+        if (flow_typography) {
+            cui_text_paint paint = gradient;
+            if (line_gradient) {
+                paint.x1 = 0;
+                paint.y1 = 1;
+                paint.anchor = CUI_TEXT_ANCHOR_LINE;
+            } else if (typography_paint_mode == 3)
+                paint = (cui_text_paint){.color = t.text};
+            cui_text_paragraph(
+                ui, cui_string(line_gradient ? typography_title : typography_mixed_text),
+                (cui_text_paragraph_options){
+                    .font_size = typography_size,
+                    .line_height = typography_size * (line_gradient ? 1.75f : 1.25f),
+                    .style = typography_style,
+                    .wrap = CUI_TEXT_WRAP_WORDS,
+                    .alignment = line_gradient ? CUI_TEXT_ALIGN_CENTER : CUI_TEXT_ALIGN_LEFT,
+                    .paint = paint});
         } else if (typography_paint_mode != 0) {
-            const cui_str title = cui_string("WiiW: Build with CUI");
+            const cui_str title = cui_string(typography_title);
             if (typography_paint_mode == 2) {
                 const cui_text_ellipsis_options label = {
                     .width = -1, .font_size = typography_size, .text_style = typography_style};
@@ -7644,7 +7656,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                         .font_size = typography_size,
                         .line_height = typography_size * 1.25f,
                         .style = typography_style});
-            cui_label(ui, &t, cui_string("WiiW: Build with CUI"));
+            cui_label(ui, &t, cui_string(typography_title));
         }
         cui_end_box(ui);
 

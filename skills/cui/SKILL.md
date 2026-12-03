@@ -875,7 +875,7 @@ Wrapped rows keep the validated paragraph and original byte offsets. See
 `docs/UNICODE_WRAP.md` for the Canvas scope.
 Use `cui_bridge_label_set_text_gradient_v1` for a retained C Label's linear
 glyph paint on a renderer that supports linear text paint. Supply two to eight copied
-RGBA stops on a normalized axis. Choose a text-block or per-line anchor.
+RGBA stops on a normalized axis. A per-line anchor uses the row's full line height.
 Pass `NULL` to restore the solid foreground.
 
 Input, Textarea and Editor default to Ctrl/Command+A, Ctrl/Alt+Left/Right word

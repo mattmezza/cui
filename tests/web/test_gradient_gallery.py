@@ -158,11 +158,14 @@ def check_glyph_pixels(page, paint, width, dpr):
         const left = Math.floor(x * scale), top = Math.floor(y * scale);
         const width = Math.ceil(40 * scale), rows = Math.ceil(height * scale);
         const pixels = ctx.getImageData(left, top, width, rows).data;
+        const dx = c.axis[2] - c.axis[0], dy = c.axis[3] - c.axis[1];
         const colors = [];
         for (let py = 0; py < rows; py++) {
             for (let px = 0; px < width; px++) {
                 const at = (py * width + px) * 4;
-                const fraction = ((left + px + .5) / scale - c.axis[0]) / (c.axis[2] - c.axis[0]);
+                const x = (left + px + .5) / scale - c.axis[0];
+                const y = (top + py + .5) / scale - c.axis[1];
+                const fraction = (x * dx + y * dy) / (dx * dx + dy * dy);
                 const t = Math.max(0, Math.min(1, fraction));
                 const expected = [244 - 214 * t, 40 + 50 * t, 90 + 160 * t].map(Math.round);
                 if (expected.every((value, channel) => Math.abs(pixels[at + channel] - value) <= 2))
@@ -189,6 +192,34 @@ def check_heading(page, width, dpr):
     assert abs(heading[-1]['rect'][0] + heading[-1]['rect'][2] - heading[0]['axis'][2]) < .1
     assert heading[0]['axis'][2] < draft['rect'][0]
     check_glyph_pixels(page, heading[0], width, dpr)
+
+
+def check_vertical_lines(page, width, dpr):
+    page.locator('#text-size').select_option('48')
+    page.locator('#text-paint').select_option('5')
+    for family in [0, 4]:
+        page.wait_for_function('id => !document.querySelector(`#text-family option[value="${id}"]`).disabled', arg=family)
+        page.locator('#text-family').select_option(str(family))
+        page.wait_for_function('id => (' + PAINTS + ')().some(c=>c.kind===1&&c.family===id&&c.axis[3]>c.axis[1])', arg=family)
+        lines = [c for c in page.evaluate(PAINTS) if c['kind'] == 1]
+        assert (len(lines) > 1) == (width == 390), lines
+        assert ''.join(c['text'] for c in lines) == 'WiiW: Build with CUI'
+        height = page.locator('#preview').evaluate('(element) => element.clientHeight')
+        center = lines[0]['rect'][0] + lines[0]['rect'][2] / 2
+        for index, line in enumerate(lines):
+            x, y, advance, pitch = line['rect']
+            x0, y0, x1, y1 = line['axis']
+            assert abs(x + advance / 2 - center) < .1
+            assert abs(x0 - x) < .1 and x1 == x0
+            assert abs(y0 - (y - 12)) < .1 and abs(y1 - y0 - pitch) < .1, line
+            assert pitch == 84 and y1 <= height
+            assert abs(y0 - lines[0]['axis'][1] - index * pitch) < .1
+        check_glyph_pixels(page, lines[0], width, dpr)
+    page.locator('#copy-snippet').click()
+    page.wait_for_function('window.copiedCode?.includes("CUI_TEXT_ANCHOR_LINE")')
+    code = page.evaluate('window.copiedCode')
+    assert '.y1 = 1' in code and '.line_height = 84' in code
+    page.locator('#text-family').select_option('0')
 
 
 def main():
@@ -254,6 +285,7 @@ def main():
                                 ')().some(c=>c.kind===1&&c.text==="…")===expected',
                                 arg=target == 390)
                             check_heading(page, target, dpr)
+                    check_vertical_lines(page, width, dpr)
                     check_mixed_direction(page, width, dpr)
                     if width == 390 and dpr == 1:
                         check_large_mixed_text(page)
@@ -267,7 +299,7 @@ def main():
                     assert not errors,errors
                     context.close()
             browser.close()
-        print('PASS WASM gradient and paragraph-direction pixels at DPR 1/2, 128px type at 320px width, bundled fonts, copied API and guide')
+        print('PASS WASM gradient line anchors and paragraph-direction pixels at DPR 1/2, 128px type at 320px width, bundled fonts, copied API and guide')
     finally:
         if server:
             release_font.set()

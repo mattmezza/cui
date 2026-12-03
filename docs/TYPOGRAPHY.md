@@ -363,7 +363,8 @@ and drawing, including gradient text. Each family becomes selectable after
 its font loads. Both files provide normal faces across the weight scale. The
 browser synthesizes italic when requested.
 
-The usage panel copies the current family, size, weight, italic setting and
+Choose **Vertical gradient per line** to restart a downward ramp at each wrapped
+row. The usage panel copies the current family, size, weight, italic setting and
 paint mode into C. The family numbers used in the gallery belong to its host.
 Register the corresponding faces under IDs of your choice for native use and
 use those IDs in the copied code.

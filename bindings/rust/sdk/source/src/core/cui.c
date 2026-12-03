@@ -161,7 +161,7 @@ typedef struct {
     uint32_t alignment_box;
     cui_text_paint paint;
     cui_text_style style;
-    float size, line_width;
+    float size, line_width, gradient_line_offset;
     cui_text_wrap_mode wrap;
     bool measure_rows;
     bool single_paragraph;
@@ -3736,7 +3736,14 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
 static bool cui_core_custom_text_wrap(Clay_Context *context, Clay_LayoutElement *element,
                                       float height, void *user) {
     cui_context *ui = user;
-    const cui_core_text_source *record = element->textConfig.userData;
+    cui_core_text_source *record = element->textConfig.userData;
+    if (record && element->textConfig.lineHeight > 0 &&
+        record->paint.kind == CUI_TEXT_PAINT_LINEAR &&
+        record->paint.anchor == CUI_TEXT_ANCHOR_LINE) {
+        /* Clay shifts the draw origin to center ink in a line with explicit height. */
+        record->gradient_line_offset =
+            (height - element->textElementData.preferredDimensions.height) * .5f;
+    }
     if (!cui_core_uses_custom_wrap(record))
         return false;
     /* Check the complete shaped line before trying isolated-cluster advances. */
@@ -5518,6 +5525,7 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
                 d.text_paint = record->paint;
                 if (d.text_paint.kind == CUI_TEXT_PAINT_LINEAR) {
                     cui_rect anchor = d.bounds;
+                    anchor.y -= record->gradient_line_offset;
                     if (record->paint.anchor == CUI_TEXT_ANCHOR_BLOCK) {
                         Clay_ElementData box =
                             Clay_GetElementData((Clay_ElementId){.id = record->alignment_box});

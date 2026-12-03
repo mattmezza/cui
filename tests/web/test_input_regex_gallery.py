@@ -55,6 +55,7 @@ def headless(directory, available):
                     # The WASI probe has no clipboard service.
                     'clipboard_text': unavailable,
                     'clipboard_write': unavailable,
+                    'clipboard_start': unavailable,
                 }
                 for imported in module.imports:
                     if imported.module == 'host':

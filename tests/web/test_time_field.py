@@ -10,7 +10,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def hold_frame_delivery(page):
@@ -285,9 +285,6 @@ def ordered_value_preview(page):
                                '?.getAttribute("aria-valuenow")===String(value)', arg=[
             element.evaluate('(node)=>"#"+node.id'), value])
 
-    def after_frame(previous):
-        page.wait_for_function('previous=>cuiGallery.frame>previous', arg=previous)
-
     original_focus = page.evaluate('document.activeElement.id')
     replace(hour, 13.6)
     confirmed(hour, 14)
@@ -328,19 +325,16 @@ def ordered_value_preview(page):
     assert proxy.get_attribute('aria-label') == 'Start time, Hour'
     assert ordered_segment(page, 'Start time', 'Minute')['value'] == 37
 
-    frame = page.evaluate('cuiGallery.frame')
     retired = end_minute.element_handle()
     page.locator('#disabled').check()
-    after_frame(frame)
-    assert end_minute.get_attribute('aria-disabled') == 'true'
+    expect(end_minute).to_have_attribute('aria-disabled', 'true')
     assert end_minute.evaluate('(node)=>node.tagName') == 'DIV'
     assert not retired.evaluate('(node)=>node.isConnected')
     replace(retired, 3)
     retired.dispose()
-    frame = page.evaluate('cuiGallery.frame')
     page.locator('#disabled').uncheck()
-    after_frame(frame)
-    assert end_minute.input_value() == '59'
+    expect(end_minute).to_have_attribute('aria-disabled', 'false')
+    expect(end_minute).to_have_value('59')
 
 
 def main():

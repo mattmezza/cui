@@ -19,8 +19,9 @@ def focus_field(audit, name=None, readonly=False):
     audit.page.mouse.click(point['x'], point['y'])
     audit.page.wait_for_function(
         'i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=field['i'])
-    target = 'preview' if readonly else 'cui-ime-input'
+    target = 'cui-readonly-input' if readonly else 'cui-ime-input'
     audit.page.wait_for_function('id=>document.activeElement.id===id', arg=target)
+    assert audit.page.locator(f'#{target}').evaluate('field=>field.readOnly') == readonly
 
 
 def read_clipboard(page):

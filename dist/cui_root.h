@@ -536,6 +536,9 @@ bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
 /* Apply an exact focus request when publishing this frame's geometry. */
 void cui_core_request_submitted_focus(cui_context *, cui_id target);
+/* Restore focus to a submitted trigger if focus belonged to the previous
+ * subtree and that focus is lost when this frame is published. */
+void cui_core_request_subtree_focus_fallback(cui_context *, cui_id subtree, cui_id trigger);
 /* Remove current scope semantics without transferring focus. */
 bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
 /* Retire previously routed input before either of the two scopes submits. */

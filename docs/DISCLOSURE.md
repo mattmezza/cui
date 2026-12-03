@@ -23,6 +23,11 @@ children.
 Children of collapsed panels are omitted from rendering and focus order.
 Collapsible uses the same callback shape with index zero.
 
+When a styled panel collapses and its focused child leaves the focus order, CUI
+returns focus to the panel's enabled, visible trigger. Focus already moved to
+another control, including an explicit focus request, takes precedence. This
+also applies to retained disclosures and to the start of an animated collapse.
+
 Accordion supports single or multiple expanded sections, optional collapse of the
 last expanded section, group and individual disabled states, and optional borders.
 Click, Enter and released Space activate a trigger. Up/Down wrap among enabled
@@ -323,8 +328,9 @@ remain inside the reveal viewport. Header and controlled expanded semantics chan
 immediately; the return value still reports only controlled state changes.
 
 Headless tests exercise actual pointer/keyboard expansion, measured initial hidden
-content, intermediate height, reversal, closing paint with immediate focus/event
-withdrawal, dynamic content size, reduced motion and bounded Accordion storage.
+content, intermediate height, reversal, closing paint with immediate event
+withdrawal and focus restoration, dynamic content size, reduced motion and
+bounded Accordion storage.
 Styled panels use `theme.spring_control` response/damping/epsilon/travel. Natural
 frequency is TAU/response, as in the reference. A zero response or false travel
 snaps even at zero dt. Damping below one may overshoot; the retained spring value

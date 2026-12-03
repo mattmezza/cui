@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../core/cui_focus_entry_internal.h"
 #include "cui/cui_disclosure_events.h"
 #include "cui/cui_icon.h"
 #include "cui_text_defaults_internal.h"
@@ -375,9 +376,11 @@ static void cui_disclosure_panel(cui_context *ui, cui_id trigger, cui_id parent,
                                  float response, cui_spring_settings settings, bool reduced_motion,
                                  size_t index, cui_disclosure_panel_fn panel, void *user,
                                  bool fill_width) {
+    cui_id panel_id = trigger ^ UINT64_C(0x1d8f322539deca61);
+    if (!open)
+        cui_core_request_subtree_focus_fallback(ui, panel_id, trigger);
     if (!panel || (!open && !motion))
         return;
-    cui_id panel_id = trigger ^ UINT64_C(0x1d8f322539deca61);
     if (motion) {
         if (motion->id != trigger) {
             *motion = (cui_disclosure_motion){.id = trigger};

@@ -1865,6 +1865,9 @@ bool cui_core_restore_after_trap(cui_context *, cui_id scope, cui_id trigger);
 bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
 /* Apply an exact focus request when publishing this frame's geometry. */
 void cui_core_request_submitted_focus(cui_context *, cui_id target);
+/* Restore focus to a submitted trigger if focus belonged to the previous
+ * subtree and that focus is lost when this frame is published. */
+void cui_core_request_subtree_focus_fallback(cui_context *, cui_id subtree, cui_id trigger);
 /* Remove current scope semantics without transferring focus. */
 bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
 /* Retire previously routed input before either of the two scopes submits. */
@@ -9405,6 +9408,9 @@ struct cui_context {
     bool in_frame, focus_visible, dirty;
     cui_text_defaults_v2 text_defaults[CUI_CORE_STACK_MAX];
     cui_id submitted_focus_request;
+    cui_id subtree_focus_source, subtree_focus_fallback;
+    cui_id previous_focus_lookup;
+    size_t previous_focus_lookup_index;
 };
 #if defined(__cplusplus)
 static thread_local cui_context *cui_core_paint_context;
@@ -11847,6 +11853,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     if (!++ui->frame_sequence)
         ++ui->frame_sequence;
     ui->submitted_focus_request = 0;
+    ui->subtree_focus_source = ui->subtree_focus_fallback = ui->previous_focus_lookup = 0;
     ui->dirty = false;
     ui->edit_caret.redraw_delay = 0;
     return true;
@@ -16420,7 +16427,7 @@ cui_core_commands_done:
         }
     }
     bool retained = false, captured = false, space = false, viewport_captured = false;
-    cui_id requested_focus = 0;
+    cui_id requested_focus = 0, fallback_focus = 0;
     for (size_t i = 0; i < ui->semantic_count; i++) {
         cui_semantic *s = &ui->semantics[i];
         Clay_ElementData d = Clay_GetElementData((Clay_ElementId){.id = cui_core_folded(s->id)});
@@ -16458,12 +16465,17 @@ cui_core_commands_done:
             node == SIZE_MAX ? 0
                              : ((uint64_t)ui->nodes[node].paint_root << 32) | (uint64_t)(node + 1);
         if (cui_core_focusable(s)) {
-            if (s->id == ui->submitted_focus_request && clipped.w > 0 && clipped.h > 0 &&
-                clipped.x < ui->config.width && clipped.x + clipped.w > 0 &&
-                clipped.y < ui->config.height && clipped.y + clipped.h > 0 &&
+            if ((s->id == ui->submitted_focus_request || s->id == ui->subtree_focus_fallback) &&
+                clipped.w > 0 && clipped.h > 0 && clipped.x < ui->config.width &&
+                clipped.x + clipped.w > 0 && clipped.y < ui->config.height &&
+                clipped.y + clipped.h > 0 &&
                 cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
-                                        ui->top_focus_trap))
-                requested_focus = s->id;
+                                        ui->top_focus_trap)) {
+                if (s->id == ui->submitted_focus_request)
+                    requested_focus = s->id;
+                else
+                    fallback_focus = s->id;
+            }
             retained |= s->id == ui->focus;
             if (cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
                                         ui->top_focus_trap)) {
@@ -16479,6 +16491,8 @@ cui_core_commands_done:
             viewport_captured = true;
         s->focused = s->id == ui->focus && !s->disabled;
     }
+    if (!requested_focus && !retained && ui->focus == ui->subtree_focus_source)
+        requested_focus = fallback_focus;
     if (requested_focus && ui->error == CUI_OK) {
         if (ui->focus != requested_focus || !ui->focus_visible)
             ui->dirty = true;
@@ -16915,6 +16929,31 @@ void cui_focus(cui_context *ui, cui_id id) {
 void cui_core_request_submitted_focus(cui_context *ui, cui_id target) {
     if (cui_frame_sequence(ui) && cui_core_mutation(ui))
         ui->submitted_focus_request = target;
+}
+void cui_core_request_subtree_focus_fallback(cui_context *ui, cui_id subtree, cui_id trigger) {
+    if (!subtree || !trigger || !cui_frame_input_snapshot_ready(ui) ||
+        !cui_frame_paint_enabled(ui) || !ui->focus || ui->focus == trigger || cui_core_inert(ui) ||
+        !cui_core_mutation(ui))
+        return;
+    /* Several panels can be collapsed on one frame. Look up the focused
+     * semantic once for each distinct focus value. */
+    if (ui->previous_focus_lookup != ui->focus) {
+        ui->previous_focus_lookup = ui->focus;
+        size_t i = 0;
+        while (i < ui->previous_count && ui->previous[i].id != ui->focus)
+            ++i;
+        ui->previous_focus_lookup_index = i;
+    }
+    if (ui->previous_focus_lookup_index == ui->previous_count)
+        return;
+    for (size_t i = ui->previous_parents[ui->previous_focus_lookup_index]; i < ui->previous_count;
+         i = ui->previous_parents[i]) {
+        if (ui->previous[i].id == subtree) {
+            ui->subtree_focus_source = ui->focus;
+            ui->subtree_focus_fallback = trigger;
+            break;
+        }
+    }
 }
 const cui_event *cui_frame_events(cui_context *ui, size_t *count) {
     if (count)

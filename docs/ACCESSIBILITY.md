@@ -253,7 +253,14 @@ returns false and the frame remains valid. On a finalized snapshot,
 disclosure or valid popup trigger. The browser exposes `aria-expanded` and Linux
 AT-SPI exposes Expandable and Expanded. The raw marker is a C API. Built-in
 retained controls already supply it for Tree, Sidebar, Accordion and
-Collapsible. [Linux verification](NATIVE_ACCESSIBILITY.md#disclosure-controls)
+Collapsible.
+
+When a styled Accordion or Collapsible closes with focus inside its panel,
+CUI restores focus to the enabled, visible trigger if the child leaves the
+focus order. A focus transfer that has already taken place is preserved. The
+WASM gallery routes accessible focus and activation through these controls and
+withdraws the collapsed panel from its accessibility tree at the start of exit.
+[Linux verification](NATIVE_ACCESSIBILITY.md#disclosure-controls)
 
 ## Editable Combobox
 

@@ -33,6 +33,41 @@ def verify_disclosure_accessibility(page, component):
     page.wait_for_function('''expected=>expected.every(([id,value])=>
         document.getElementById(id)?.getAttribute('aria-expanded')===value)''', arg=current['expected'])
     assert page.evaluate('[2,3].map(f=>cuiGallery.exports.gallery_pointer_stats(f))') == current['before']
+    verify_disclosure_focus_return(page, names[0])
+
+
+def verify_disclosure_focus_return(page, name):
+    mode = page.locator('#disclosure-mode')
+    previous_mode = mode.input_value()
+    mode.select_option('1')
+    trigger = page.locator(f'#accessible button[aria-label="{name}"]')
+    if trigger.get_attribute('aria-expanded') == 'false':
+        trigger.evaluate('node=>node.click()')
+    panel_id = page.wait_for_function('''name=>{
+        const trigger=document.querySelector(`#accessible button[aria-label="${name}"]`);
+        return trigger?.getAttribute('aria-expanded')==='true' &&
+               trigger?.getAttribute('aria-controls');
+    }''', arg=name).json_value()
+    panel = page.locator(f'#{panel_id}')
+    assert panel.get_attribute('role') == 'group'
+    assert panel.get_attribute('aria-labelledby') == trigger.get_attribute('id')
+    action = panel.get_by_role('button', name='Apply panel')
+    action_id = action.get_attribute('id')
+    has_focus = '''id=>{
+        const e=cuiGallery.exports;
+        for(let i=0;i<e.gallery_semantic_count();i++)
+            if(`cui-semantic-${e.gallery_semantic_id(i)}`===id)
+                return e.gallery_semantic(i,7)===1;
+        return false;
+    }'''
+    action.focus()
+    page.wait_for_function(has_focus, arg=action_id)
+    trigger.evaluate('node=>node.click()')
+    panel.wait_for(state='detached')
+    page.wait_for_function(has_focus, arg=trigger.get_attribute('id'))
+    assert trigger.get_attribute('aria-expanded') == 'false'
+    assert trigger.get_attribute('aria-controls') is None
+    mode.select_option(previous_mode)
 
 
 def verify_tree_expansion(page):

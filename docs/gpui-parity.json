@@ -87,9 +87,10 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_disclosure.c",
+            "tests/integration/test_bridge_accessibility.c",
             "tests/web/test_browser.py"
           ],
-          "scope": "Accordion triggers publish explicit expansion state. The gallery reads it in both states and routes accessibility activation through the ordinary disclosure path."
+          "scope": "Accordion triggers publish explicit expansion state. Styled C restores lost panel focus to an eligible trigger on collapse and preserves focus already moved. Private Linux AT-SPI and Chromium verify focus transfer and panel withdrawal. Physical screen-reader acceptance remains open."
         },
         {
           "name": "measured reversible reveal and inert exit with reduced motion",
@@ -1855,9 +1856,10 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_disclosure.c",
+            "tests/integration/test_bridge_accessibility.c",
             "tests/web/test_browser.py"
           ],
-          "scope": "Collapsible triggers publish explicit expansion state and a controlled panel ID. The gallery verifies both states and targeted activation."
+          "scope": "Collapsible triggers publish explicit expansion state and a controlled panel ID. Styled C restores lost panel focus to an eligible trigger at collapse, including animated exit. Private Linux AT-SPI and Chromium verify focus transfer and panel withdrawal. Physical screen-reader acceptance remains open."
         },
         {
           "name": "measured reversible reveal and inert exit with reduced motion",

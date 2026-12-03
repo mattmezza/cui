@@ -200,7 +200,7 @@ static void test_measured_reveal(void) {
     open = false;
     draw = animated_scene(ui, &open, &motion, false, .016f);
     assert(motion.progress > 0 && motion.progress < 1);
-    assert(!has_semantic(ui, 801) && cui_focused(ui) == 0);
+    assert(!has_semantic(ui, 801) && cui_focused(ui) == 800);
     bool closing_paint = false;
     for (size_t i = 0; i < draw.count; i++)
         closing_paint |= draw.commands[i].type == CUI_DRAW_RECT && draw.commands[i].color.r == 3 &&
@@ -258,6 +258,51 @@ static void test_accordion_reveal_storage(void) {
     options.reduced_motion = true;
     scene(ui, options, &theme);
     assert(motion[0].progress == 0);
+    cui_destroy(ui);
+}
+static void test_accordion_focus_fallback(void) {
+    cui_context *ui = cui_create((cui_config){.width = 640, .height = 480});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_accordion_options options = {.collapsible = true};
+    opened[0] = true;
+    opened[1] = opened[2] = false;
+    assert(!scene(ui, options, &theme));
+    cui_focus(ui, 100);
+    assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(scene(ui, options, &theme));
+    assert(!opened[0] && opened[2] && !has_semantic(ui, 100) && cui_focused(ui) == 10);
+
+    /* Collapsing a disabled header cannot put focus on that header. */
+    opened[2] = false;
+    opened[1] = true;
+    assert(!scene(ui, options, &theme) && has_semantic(ui, 101));
+    cui_focus(ui, 101);
+    opened[1] = false;
+    assert(!scene(ui, options, &theme) && cui_focused(ui) == 0);
+
+    /* The app may keep rendering the focused control elsewhere. */
+    opened[0] = true;
+    assert(!scene(ui, options, &theme) && has_semantic(ui, 100));
+    cui_focus(ui, 100);
+    opened[0] = false;
+    assert(cui_begin_frame(ui, 640, 480, 0));
+    (void)cui_accordion(ui, 1, &theme, items, 3, opened, options, panel, NULL);
+    (void)cui_button(ui, 100, &theme, cui_string("Moved out of panel"), false);
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && cui_focused(ui) == 100);
+
+    /* An explicit focus move during the closing frame also wins. */
+    opened[0] = true;
+    assert(!scene(ui, options, &theme));
+    cui_focus(ui, 100);
+    opened[0] = false;
+    assert(cui_begin_frame(ui, 640, 480, 0));
+    (void)cui_accordion(ui, 1, &theme, items, 3, opened, options, panel, NULL);
+    (void)cui_button(ui, 200, &theme, cui_string("Focus here"), false);
+    cui_focus(ui, 200);
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && cui_focused(ui) == 200);
     cui_destroy(ui);
 }
 static void test_configured_disclosure_springs(void) {
@@ -916,6 +961,7 @@ int main(void) {
     test_measured_reveal();
     test_configured_disclosure_springs();
     test_accordion_reveal_storage();
+    test_accordion_focus_fallback();
     test_custom_disclosure_headers();
     test_disclosure_box_overrides();
     for (size_t i = 0; i < 3; i++)
@@ -968,7 +1014,7 @@ int main(void) {
     cui_focus(ui, 100);
     opened[0] = false;
     scene(ui, options, &themes[0]);
-    assert(cui_focused(ui) == 0); /* hidden content cannot remain focused */
+    assert(cui_focused(ui) == 10); /* hidden content returns focus to its trigger */
     bool open = false;
     assert(cui_begin_frame(ui, 640, 480, .016f));
     cui_collapsible(ui, 200, &themes[0], cui_string("More"), &open, false, panel, NULL);

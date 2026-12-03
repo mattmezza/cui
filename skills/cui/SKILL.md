@@ -95,7 +95,9 @@ Retained C can copy those states with `cui_bridge_disclosure_set_title_state_v1`
 For language builders, probe `supports_disclosure_title_state`
 (`SupportsDisclosureTitleState` in Go) independently. Use
 `DisclosureTitleStyle` for copied interaction typography and color.
-See `docs/DISCLOSURE.md` and the runnable workspace preferences examples.
+Closing a styled or retained panel returns lost child focus to its enabled,
+visible trigger and preserves any focus transfer already made. See
+`docs/DISCLOSURE.md` and the runnable workspace preferences examples.
 For retained Accordion and Collapsible sizes, SVG indicators and trigger
 styles, probe `supports_disclosure_presentation` (`SupportsDisclosurePresentation`
 in Go), then copy a `DisclosureConfig`. Read queued `checked` events after

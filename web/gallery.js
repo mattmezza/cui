@@ -2377,9 +2377,10 @@ function syncSemantics(){
   const componentLink=['DropdownButton','TextView'].includes(selected.name)&&role==='link';
   const treeControl=['Tree','Sidebar','Settings'].includes(selected.name)&&(role==='treeitem'||role==='button');
   const settingsField=selected.name==='Settings'&&['switch','checkbox'].includes(role);
+  const disclosureControl=selected.name==='Accordion'||selected.name==='Collapsible';
   const tableControl=(selected.name==='DataTable'&&['grid','columnheader','rowheader','gridcell'].includes(role))||
    (selected.name==='Table'&&role==='button');
-  if(((orderedFocus||commandQuery||editableCombo||readonlyTextbox)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet)&&f(38)){
+  if(((orderedFocus||commandQuery||editableCombo||readonlyTextbox)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||disclosureControl||tableControl||trappedSheet)&&f(38)){
    el.tabIndex=-1;
    el.onfocus=()=>{
     if(el.isConnected&&wasm.gallery_accessibility_focus(i)){

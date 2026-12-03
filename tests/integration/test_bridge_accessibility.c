@@ -24,6 +24,8 @@ static const char sidebar_home_label[] = "Sidebar overview";
 static const char sidebar_branch_label[] = "Sidebar projects";
 static const char sidebar_item_label[] = "Sidebar activity";
 static const char sidebar_disabled_label[] = "Sidebar archived";
+static const char *const disclosure_titles[] = {"Workspace metadata", "Advanced notes"};
+static const char *const disclosure_actions[] = {"Update metadata", "Edit advanced notes"};
 static const char input_label[] = "Retained contact name";
 static const char input_value[] = "Renée Doe";
 static const char mixed_script_value[] = "Name Δέλτα";
@@ -327,6 +329,47 @@ static void check_native_sidebar(cui_bridge_app *app, cui_bridge_node root, int 
     send_byte(output, 'n');
 }
 
+static void check_native_disclosures(cui_bridge_app *app, cui_bridge_node root, int command,
+                                     int output) {
+    for (size_t i = 0; i < 2; ++i) {
+        cui_bridge_node owner, trigger, body;
+        assert(cui_bridge_node_create(app, root,
+                                      i == 0 ? CUI_BRIDGE_ACCORDION : CUI_BRIDGE_COLLAPSIBLE,
+                                      disclosure_titles[i], &owner) == CUI_BRIDGE_OK);
+        trigger = owner;
+        if (i == 0)
+            assert(cui_bridge_node_create(app, owner, CUI_BRIDGE_ITEM, "metadata-section",
+                                          &trigger) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, trigger, disclosure_titles[i]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_node_create(app, trigger, CUI_BRIDGE_BUTTON, disclosure_actions[i],
+                                      &body) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, body, disclosure_actions[i]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        send_byte(output, 'A');
+        expect_byte(command, 'A');
+        const cui_bridge_notification_v1 event =
+            await_notification(app, CUI_BRIDGE_VALUE_DISCLOSURE_V1);
+        assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+               event.payload_kind == CUI_BRIDGE_PAYLOAD_DISCLOSURE &&
+               event.node.slot == trigger.slot && event.node.generation == trigger.generation &&
+               !event.payload.disclosure.previous && event.payload.disclosure.expanded &&
+               event.payload.disclosure.source == CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+        send_byte(output, 'B');
+        expect_byte(command, 'B');
+        for (int attempt = 0; !SDL_HasEvents(SDL_EVENT_USER, SDL_EVENT_LAST) && attempt < 100;
+             ++attempt)
+            SDL_Delay(10);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        send_byte(output, 'C');
+        expect_byte(command, 'C');
+        assert(cui_bridge_set_open(app, trigger, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        send_byte(output, 'D');
+        expect_byte(command, 'D');
+        assert(cui_bridge_node_remove(app, owner) == CUI_BRIDGE_OK);
+    }
+}
+
 static int provider(int command, int output) {
     assert(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"));
     assert(SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software"));
@@ -510,6 +553,7 @@ static int provider(int command, int output) {
            row == keys[1] && column == 2);
     send_byte(output, 'w');
     assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
+    check_native_disclosures(app, root, command, output);
     check_native_sidebar(app, root, command, output);
     cui_bridge_node input;
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, input_label, &input) ==
@@ -787,6 +831,39 @@ static void click(AtspiAccessible *node) {
     g_object_unref(action);
 }
 
+static void check_disclosure_focus(AtspiAccessible *desktop, int command, int output) {
+    for (size_t i = 0; i < 2; ++i) {
+        expect_byte(output, 'A');
+        AtspiAccessible *trigger =
+            find_named_role(desktop, disclosure_titles[i], 0, ATSPI_ROLE_PUSH_BUTTON);
+        assert(trigger && has_state(trigger, ATSPI_STATE_EXPANDABLE) &&
+               !has_state(trigger, ATSPI_STATE_EXPANDED) &&
+               !has_state(trigger, ATSPI_STATE_HAS_POPUP));
+        assert(!find_named(desktop, disclosure_actions[i], 0));
+        click(trigger);
+        send_byte(command, 'A');
+        expect_byte(output, 'B');
+        assert(has_state(trigger, ATSPI_STATE_EXPANDED));
+        AtspiAccessible *child = find_named(desktop, disclosure_actions[i], 0);
+        assert(child);
+        AtspiComponent *component = atspi_accessible_get_component_iface(child);
+        assert(component && atspi_component_grab_focus(component, NULL));
+        g_object_unref(component);
+        send_byte(command, 'B');
+        expect_byte(output, 'C');
+        assert(has_state(child, ATSPI_STATE_FOCUSED));
+        g_object_unref(child);
+        send_byte(command, 'C');
+        expect_byte(output, 'D');
+        assert(has_state(trigger, ATSPI_STATE_EXPANDABLE) &&
+               !has_state(trigger, ATSPI_STATE_EXPANDED) &&
+               has_state(trigger, ATSPI_STATE_FOCUSED));
+        assert(!find_named(desktop, disclosure_actions[i], 0));
+        g_object_unref(trigger);
+        send_byte(command, 'D');
+    }
+}
+
 static void check_sidebar_actions(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, 'n');
     AtspiAccessible *sidebar = find_named(desktop, "Sidebar", 0);
@@ -1020,6 +1097,7 @@ int main(int argc, char **argv) {
     assert(has_state(watch, ATSPI_STATE_CHECKED));
     g_object_unref(watch);
     g_object_unref(guide);
+    check_disclosure_focus(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);
     expect_byte(output[0], 'f');
     AtspiAccessible *input = find_named(desktop, input_label, 0);

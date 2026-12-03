@@ -437,7 +437,11 @@ private X11 retained Tree fixture clicks the caret in both directions, checks
 the branch state, and verifies that the child appears and disappears. Leaf
 rows have no Expandable state. A separate immediate C fixture activates the
 HoverCard trigger with AT-SPI and verifies Expandable, Expanded and
-ControllerFor across open and close. [Custom C disclosures](ACCESSIBILITY.md#disclosure-controls)
+ControllerFor across open and close. The retained X11 fixture opens an
+Accordion item and a Collapsible from AT-SPI, places focus on a panel button,
+then closes the panel from C and verifies that the button disappears and the
+trigger regains focus. Physical screen-reader announcements remain to be
+verified. [Custom C disclosures](ACCESSIBILITY.md#disclosure-controls)
 
 ### Table column spans
 

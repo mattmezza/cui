@@ -4635,7 +4635,7 @@
             "tests/integration/test_bridge_accessibility.c",
             "tests/web/test_rating_gallery.py"
           ],
-          "scope": "Core accepts increment, decrement and Set Value for editable Rating. AT-SPI Set Value snaps to the configured step in immediate and retained C, keeps focus in place and preserves existing Change aggregation. The WASM gallery publishes the numeric range and exposes keyboard adjustment."
+          "scope": "Core accepts increment, decrement and Set Value for editable Rating. AT-SPI Set Value snaps to the configured step in immediate and retained C, keeps focus in place and preserves existing Change aggregation. The WASM gallery accepts direct native range input in stars. Headless Chromium verifies half-step snapping, disabled rejection and the existing keyboard and touch paths. Physical assistive technology remains open."
         },
         {
           "name": "retained Rating shared size and cursor",
@@ -8588,8 +8588,18 @@
             "tests/integration/test_bridge_accessibility.c"
           ],
           "limitations": [
-            "Linux X11 private AT-SPI clients exercised Set Value, immediate-owner rejection, retained receipt acceptance and passive read-only state. Increment and Decrement are covered through the C mailbox. Default binding packages, browser, other OS adapters and physical screen readers remain open."
+            "Linux X11 private AT-SPI clients exercised Set Value, immediate-owner rejection, retained receipt acceptance and passive read-only state. Increment and Decrement are covered through the C mailbox. Default binding packages, other OS adapters and physical screen readers remain open."
           ]
+        },
+        {
+          "name": "browser direct numeric adjustment for typed Slider",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_base_slider_model.c",
+            "tests/web/test_typed_slider_gallery.py",
+            "docs/CORE_NUMERIC_ACCESSIBILITY.md#browser-gallery-transport"
+          ],
+          "scope": "C publishes the configured orientation on each thumb. HTML ranges send the published linear fractions to CUI. Headless Chromium checks independent targets, snapping, crossing constraints and owner rejection at desktop and mobile widths. Physical browser screen-reader acceptance remains open."
         },
         {
           "name": "disabled/theme variants",

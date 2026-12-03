@@ -2266,6 +2266,11 @@ Slider roles do not opt in automatically. Snapshot readiness certifies completed
 Core semantics only; not rendering, native numeric AT delivery or owner acceptance.
 No new host/model/bridge/Python/JS/TS/Go/Rust numeric authoring is implied.
 
+The browser gallery uses native range controls for Slider semantics with a
+Set Value capability. Read `docs/CORE_NUMERIC_ACCESSIBILITY.md` for host units
+and owner confirmation. Headless Chromium checks the DOM boundary for Sheet,
+typed Slider and Rating. Physical assistive-technology acceptance stays open.
+
 For the C-only typed Slider value, domain and math helpers, read
 `docs/SLIDER_MODEL_VALUES.md` and `include/cui/cui_slider_model.h`. Single/Range
 records and initialized state own their data; proposals require explicit owner

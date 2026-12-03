@@ -349,6 +349,10 @@ adjustment through the optional Linux AT-SPI path. The WASM gallery projects
 an HTML range for the same action. Headless Chromium verifies its accessible
 value and DOM input. Physical screen-reader acceptance remains open.
 [Sheet guide](docs/SURFACES.md#resize-a-sheet-with-assistive-technology)
+The WASM gallery accepts direct numeric input for Slider semantics whose C
+reducers opt into Set Value. Headless Chromium checks typed thumb proposals,
+owner rejection, range crossing, and whole and half-step Rating behavior.
+[Browser numeric input](docs/CORE_NUMERIC_ACCESSIBILITY.md#browser-gallery-transport)
 Focused C API, layout and typography regressions have dedicated coverage. The
 complete comparison against the frozen component baseline stays deferred.
 

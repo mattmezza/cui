@@ -4,8 +4,8 @@ The additive declarations in `include/cui/cui.h` provide explicit numeric consum
 capabilities, typed SET_VALUE queueing and current-semantic input claims. For a
 consumer see the [typed Slider model](STYLED_SLIDER_MODEL.md). For Linux AT-SPI
 transport see [the optional native adapter](NATIVE_ACCESSIBILITY.md#numeric-slider-actions).
-Browser semantic transport, foreign host opt-in and physical assistive-technology
-acceptance remain open.
+For browser examples see [the gallery transport](#browser-gallery-transport).
+Foreign host opt-in and physical assistive-technology acceptance remain open.
 
 ## Registration and completed authority
 
@@ -85,6 +85,25 @@ Typed payloads are stored by original queued-event origin; actual touch-cancel
 insertions/reordering do not attach a value to the wrong dispatch index. Synthetic
 inputs have no typed value. Copies returned by claim survive frame/context lifetime.
 New frames clear payload presence; stale/omitted/disabled inputs never replay.
+
+## Browser gallery transport
+
+The gallery projects Slider semantics with a current Set Value action as native
+HTML range controls. A DOM input event queues the value for the current CUI ID.
+The browser then reads the applied value back from a completed CUI frame. A
+rejected proposal returns the range to the last confirmed value. Set Value
+leaves focus in place. Keyboard focus on a range still goes through the canvas
+and CUI's existing keyboard handling. A capability withdrawn by a disabled
+control or fixed Sheet stops accepting DOM requests.
+
+The range uses each reducer's published units. Ordinary Slider uses application
+units, Rating uses stars, Sheet uses logical pixels, and the typed Slider's
+thumbs use independent linear fractions from zero to one. CUI applies snapping,
+thumb ordering and owner decisions. Headless Chromium verifies the DOM input
+boundary, including rejection and range crossing. Browser pane dividers and
+scrollbars retain their Separator and Scrollbar roles and support keyboard
+adjustment. Their direct browser value setters and physical screen-reader
+acceptance remain open.
 
 ## Memory, ABI and verification scope
 

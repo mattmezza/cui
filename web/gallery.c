@@ -5067,8 +5067,8 @@ int gallery_accessibility_focus(unsigned index) {
            cui_accessibility_action_supported(ui, semantics[index].id, CUI_ACCESSIBILITY_FOCUS) &&
            cui_queue_accessibility_action(ui, semantics[index].id, CUI_ACCESSIBILITY_FOCUS);
 }
-/* The native range mirror represents a surface's adjustable thickness. Other
- * roles keep their own browser keyboard and semantic contracts. */
+/* HTML range has an implicit Slider role. Keep separators and scrollbars in
+ * their own roles, and offer platform value edits only when the reducer does. */
 typedef enum {
     GALLERY_RANGE_NONE,
     GALLERY_RANGE_DISABLED,
@@ -5078,14 +5078,17 @@ static gallery_range_mode gallery_accessibility_range(unsigned index) {
     if (index >= semantic_count)
         return GALLERY_RANGE_NONE;
     const cui_semantic *s = &semantics[index];
-    if (s->role != CUI_ROLE_SLIDER || !s->details.controls ||
-        s->details.controls != s->details.parent || !isfinite(s->details.minimum) ||
+    if (s->role != CUI_ROLE_SLIDER || !isfinite(s->details.minimum) ||
         !isfinite(s->details.maximum) || !isfinite(s->value) || s->value < s->details.minimum ||
         s->value > s->details.maximum)
         return GALLERY_RANGE_NONE;
-    return cui_accessibility_action_supported(ui, s->id, CUI_ACCESSIBILITY_SET_VALUE)
-               ? GALLERY_RANGE_EDITABLE
-               : GALLERY_RANGE_DISABLED;
+    if (cui_accessibility_action_supported(ui, s->id, CUI_ACCESSIBILITY_SET_VALUE))
+        return GALLERY_RANGE_EDITABLE;
+    /* A managed Sheet can temporarily lose its adjustable viewport. Keep the
+     * same DOM identity and report the unavailable range while it is fixed. */
+    if (s->disabled || (s->details.controls && s->details.controls == s->details.parent))
+        return GALLERY_RANGE_DISABLED;
+    return GALLERY_RANGE_NONE;
 }
 int gallery_accessibility_set_value(unsigned index, cui_id expected, double value) {
     if (index >= semantic_count || semantics[index].id != expected || !isfinite(value) ||

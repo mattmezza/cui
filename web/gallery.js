@@ -2361,8 +2361,8 @@ function syncManagedRange(element,index,id,writable){
  if(Math.fround(element.valueAsNumber)!==confirmed)element.value=String(confirmed);
  element.disabled=!writable;
  element.oninput=()=>{
-  if(!element.isConnected||semanticStory!==selected?.name||element.disabled)return;
-  if(wasm.gallery_accessibility_set_value(index,id,element.valueAsNumber))requestFrame();
+  if(!element.isConnected||semanticStory!==selected?.name)return;
+  if(writable&&wasm.gallery_accessibility_set_value(index,id,element.valueAsNumber))requestFrame();
   else element.value=String(confirmed);
  };
 }
@@ -2505,6 +2505,12 @@ function syncSemantics(){
  const byId=new Map(entries.map(entry=>[entry.el.id,entry]));
  const depth=(entry,visited=new Set())=>{if(visited.has(entry.el.id))return 0;visited.add(entry.el.id);const parent=byId.get(entry.parent);return parent?1+depth(parent,visited):0;};
  entries.sort((a,b)=>depth(a)-depth(b));
+ // A native range is a leaf. Rating marks keep their own actionable mirrors
+ // beside the range under the nearest ancestor that can contain children.
+ for(const entry of entries){
+  const parent=byId.get(entry.parent);
+  if(parent?.el.dataset.rangeIdentity!==undefined)entry.parent=parent.parent;
+ }
  const positions=new Map();
  for(const {el,parent,controls,labelledBy,activeOption} of entries){
   const container=seen.has(parent)?semanticNodes.get(parent):root;

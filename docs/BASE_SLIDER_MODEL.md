@@ -12,7 +12,9 @@ The [Rust bridge subset](RUST_SLIDER_MODEL.md) adds owned copied requests and
 a restricted callback context; Linux dynamic and matching bundled-static checks
 passed on 1.99.1, with MSRV 1.85.1 pending. The
 [optional Linux adapter](NATIVE_ACCESSIBILITY.md#numeric-slider-actions) forwards
-AT-SPI Value requests to typed Slider thumbs.
+AT-SPI Value requests to typed Slider thumbs. Each thumb reports the configured
+orientation to hosts. The [WASM gallery](CORE_NUMERIC_ACCESSIBILITY.md#browser-gallery-transport)
+uses the same numeric request path for native range input.
 
 The complete, independently runnable C11 example is
 [`examples/slider_model_controlled.c`](../examples/slider_model_controlled.c).

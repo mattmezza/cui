@@ -160,6 +160,12 @@ static void geometry(void) {
             painted(d, 100, 142, 4, 16, 16);
         }
         assert(semantic(ui, part(CUI_SLIDER_MODEL_END_THUMB))->role == CUI_ROLE_SLIDER);
+        cui_orientation orientation =
+            mode == 2 ? CUI_ORIENTATION_VERTICAL : CUI_ORIENTATION_HORIZONTAL;
+        assert(semantic(ui, part(CUI_SLIDER_MODEL_END_THUMB))->details.orientation == orientation);
+        if (mode)
+            assert(semantic(ui, part(CUI_SLIDER_MODEL_START_THUMB))->details.orientation ==
+                   orientation);
         assert(semantic(ui, OWNER)->role == CUI_ROLE_GROUP);
         assert(!cui_accessibility_action_supported(ui, OWNER, CUI_ACCESSIBILITY_ACTIVATE));
         assert(cui_accessibility_action_supported(ui, part(CUI_SLIDER_MODEL_END_THUMB),

@@ -475,6 +475,9 @@ static bool cui_slider_ui_register(cui_context *ui, const cui_id ids[5],
         cui_set_semantic_details(
             ui, id,
             (cui_semantic_details){.parent = ids[0],
+                                   .orientation = o.orientation == CUI_SLIDER_MODEL_VERTICAL
+                                                      ? CUI_ORIENTATION_VERTICAL
+                                                      : CUI_ORIENTATION_HORIZONTAL,
                                    .minimum = 0,
                                    .maximum = 1,
                                    .readonly = readonly || o.domain.minimum == o.domain.maximum,

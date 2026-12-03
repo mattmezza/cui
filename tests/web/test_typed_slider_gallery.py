@@ -15,6 +15,39 @@ from test_questionnaire_progress_gallery import compile_usage
 from test_control_surface_shadow_gallery import SHADOWS, BASELINE, PIXEL_DIFF
 
 
+def verify_direct_values(page, config):
+    config('scale', 0)
+    config('axis', 1)
+    config('kind', 1)
+    proxies = page.locator('#accessible')
+    start = proxies.get_by_role('slider', name='Selection start')
+    end = proxies.get_by_role('slider', name='Selection end')
+    assert start.get_attribute('aria-orientation') == end.get_attribute('aria-orientation') == 'vertical'
+    assert start.input_value() == '0.25' and end.input_value() == '0.75'
+
+    edit = "(e,value)=>{e.value=String(value);e.dispatchEvent(new Event('input',{bubbles:true}));}"
+    pointer = '[2,3].map(f=>cuiGallery.exports.gallery_pointer_stats(f))'
+    before = page.evaluate(pointer)
+    start.evaluate(edit, .345)
+    page.wait_for_function('cuiGallery.exports.gallery_slider_stats(0)===35')
+    page.wait_for_function('id=>Math.round(document.getElementById(id).valueAsNumber*100)===35',
+                           arg=start.get_attribute('id'))
+    assert end.input_value() == '0.75'
+
+    config('accept', 0)
+    end.evaluate(edit, .668)
+    page.wait_for_function('cuiGallery.exports.gallery_slider_stats(5)===67')
+    page.wait_for_function('id=>document.getElementById(id).valueAsNumber===.75',
+                           arg=end.get_attribute('id'))
+    assert page.evaluate('cuiGallery.exports.gallery_slider_stats(1)') == 75
+    config('accept', 1)
+    end.evaluate(edit, .2)
+    page.wait_for_function('cuiGallery.exports.gallery_slider_stats(1)===35')
+    page.wait_for_function('id=>Math.round(document.getElementById(id).valueAsNumber*100)===35',
+                           arg=end.get_attribute('id'))
+    assert page.evaluate(pointer) == before
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
@@ -192,6 +225,7 @@ def main():
                 page.set_viewport_size({'width': 760 if width == 1280 else 430, 'height': 1000})
                 page.wait_for_timeout(150)
                 assert page.evaluate('cuiGallery.exports.gallery_slider_part_bounds(1,2)') != wide
+                verify_direct_values(page, config)
                 clean()
                 context.close()
             browser.close()
@@ -199,7 +233,7 @@ def main():
         server.shutdown()
     if args.report:
         args.report.write_text(json.dumps({'status': 'passed', 'cases': cases}, indent=2) + '\n')
-    print('PASS typed Slider actual owner acceptance, full pairs, pixels, mouse/touch/keys and passive idle')
+    print('PASS typed Slider owner acceptance, pixels, pointer/keys, browser value requests and idle')
 
 
 if __name__ == '__main__':

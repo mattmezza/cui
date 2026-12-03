@@ -57,9 +57,9 @@ def controls(page):
     canvas = page.locator('#preview')
     canvas.scroll_into_view_if_needed()
     slider = page.locator('#accessible').get_by_role('slider', name='Rate your experience')
-    expect(slider).to_have_attribute('aria-valuemin', '0')
-    expect(slider).to_have_attribute('aria-valuemax', '5')
-    expect(slider).to_have_attribute('aria-valuenow', '3')
+    expect(slider).to_have_attribute('min', '0')
+    expect(slider).to_have_attribute('max', '5')
+    expect(slider).to_have_value('3')
     return canvas, slider
 
 
@@ -80,23 +80,34 @@ def desktop(page):
     hovered = probe(page)['paints']
     assert len(hovered) == 8
     assert len({tuple(mark['tint']) for mark in hovered}) == 1
-    expect(slider).to_have_attribute('aria-valuenow', '3')
+    expect(slider).to_have_value('3')
     wait_after(page, lambda: page.mouse.move(0, 0))
     assert probe(page)['paints'] == initial
 
     canvas.focus()
     page.keyboard.press('Tab')
     page.keyboard.press('ArrowRight')
-    expect(slider).to_have_attribute('aria-valuenow', '4')
+    expect(slider).to_have_value('4')
     wait_after(page, lambda: page.mouse.click(*point(page, canvas, 3)))
-    expect(slider).to_have_attribute('aria-valuenow', '2')
+    expect(slider).to_have_value('2')
     assert len(probe(page)['paints']) == 7
     wait_after(page, lambda: page.locator('#rating-half').check())
     wait_after(page, lambda: page.mouse.click(*point(page, canvas, 4, .25)))
-    expect(slider).to_have_attribute('aria-valuenow', '3.5')
+    expect(slider).to_have_value('3.5')
     assert any(mark['width'] < mark['height'] * .55 for mark in probe(page)['paints'])
     page.keyboard.press('ArrowRight')
-    expect(slider).to_have_attribute('aria-valuenow', '4')
+    expect(slider).to_have_value('4')
+
+    # The native range stays a leaf. The individual marks keep valid DOM nodes.
+    proxies = page.locator('#accessible')
+    mark = proxies.get_by_role('button', name='3 of 5')
+    mark_id = mark.get_attribute('id')
+    assert slider.evaluate('(e,id)=>e.parentNode===document.getElementById(id).parentNode', mark_id)
+    before = page.evaluate('[2,3].map(f=>cuiGallery.exports.gallery_pointer_stats(f))')
+    slider.evaluate("e=>{e.value='2.8';e.dispatchEvent(new Event('input',{bubbles:true}));}")
+    expect(slider).to_have_value('3')
+    assert len(probe(page)['paints']) == 8
+    assert page.evaluate('[2,3].map(f=>cuiGallery.exports.gallery_pointer_stats(f))') == before
 
     stars = {mark['revision'] for mark in probe(page)['paints']}
     page.locator('#rating-shape').select_option('1')
@@ -119,12 +130,14 @@ def touch(page):
     canvas, slider = controls(page)
     wait_after(page, lambda: page.locator('#design-size').select_option('14'))
     wait_after(page, lambda: page.touchscreen.tap(*point(page, canvas, 4)))
-    expect(slider).to_have_attribute('aria-valuenow', '4')
+    expect(slider).to_have_value('4')
     assert len({tuple(mark['tint']) for mark in probe(page)['paints']}) == 2
     wait_after(page, lambda: page.locator('#disabled').check())
     expect(slider).to_be_disabled()
     wait_after(page, lambda: page.touchscreen.tap(*point(page, canvas, 5)))
-    expect(slider).to_have_attribute('aria-valuenow', '4')
+    expect(slider).to_have_value('4')
+    slider.evaluate("e=>{e.value='0';e.dispatchEvent(new Event('input',{bubbles:true}));}")
+    expect(slider).to_have_value('4')
 
 
 def main():

@@ -3468,7 +3468,8 @@ def main():
                     assert abs(bounds[1] + bounds[3] - canvas_height) < 1
                 handle_name = 'Sheet width' if edge < 2 else 'Sheet height'
                 handle = semantic_index(handle_name)
-                assert page.locator('#accessible [role=slider]').get_attribute('aria-orientation') == ('horizontal' if edge < 2 else 'vertical')
+                handle_mirror = page.locator('#accessible').get_by_role('slider', name=handle_name)
+                assert handle_mirror.get_attribute('aria-orientation') == ('horizontal' if edge < 2 else 'vertical')
                 click_semantic(handle_name)
                 page.keyboard.press('End')
                 page.wait_for_function('(i)=>cuiGallery.exports.gallery_semantic(i,8)===cuiGallery.exports.gallery_semantic(i,13)', arg=handle)
@@ -4249,13 +4250,13 @@ def main():
             # Typed Single has a Group before its thumb; assert the actual
             # controlled owner and rendered slider, rather than a semantic index.
             initial = page.evaluate('cuiGallery.exports.gallery_slider_stats(1)')
-            thumb = page.locator('#accessible [role=slider][aria-label="Selection end"]')
-            rendered = float(thumb.get_attribute('aria-valuenow'))
+            thumb = page.locator('#accessible').get_by_role('slider', name='Selection end')
+            rendered = float(thumb.input_value())
             page.keyboard.press('ArrowRight')
             page.wait_for_function("""([owner, painted]) => {
-                const thumb = document.querySelector('#accessible [role=slider][aria-label="Selection end"]');
+                const thumb = document.querySelector('#accessible input[type=range][aria-label="Selection end"]');
                 return cuiGallery.exports.gallery_slider_stats(1) === owner + 1 && thumb &&
-                    Number(thumb.getAttribute('aria-valuenow')) > painted;
+                    thumb.valueAsNumber > painted;
             }""", arg=[initial, rendered])
             page.evaluate('location.hash="Input"')
             page.wait_for_function('document.querySelector("#name").textContent==="Input" && cuiGallery.renderedComponent==="Input"')

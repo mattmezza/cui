@@ -570,6 +570,13 @@ static void test_shared_paint(void) {
     cui_bridge_destroy(app);
 }
 
+static bool toggle_button(cui_bridge_app *app, cui_bridge_node node) {
+    size_t count;
+    const cui_semantic *entries = cui_semantics(app->ui, &count);
+    const cui_semantic *entry = semantic(app, node);
+    return entry && cui_semantic_toggle_button_v1(app->ui, (size_t)(entry - entries));
+}
+
 static void test_selection(void) {
     cui_bridge_app *app = create(12);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
@@ -588,6 +595,8 @@ static void test_selection(void) {
     app->theme.buttons[CUI_THEME_BUTTON_PRIMARY].active = selected_fill;
 
     expect_selection(app, group, action, NULL, 0);
+    step(app);
+    assert(semantic(app, day) && !toggle_button(app, day) && !toggle_button(app, week));
     assert(cui_bridge_button_group_set_selection_v1(app, group, single, &day, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_button_group_set_selection_v1(app, group, multiple, &outside, 1) ==
            CUI_BRIDGE_INVALID_STATE);
@@ -604,6 +613,8 @@ static void test_selection(void) {
     expect_selection(app, group, single, &day, 1);
     step(app);
     assert(semantic(app, day)->checked && !semantic(app, week)->checked);
+    assert(toggle_button(app, day) && toggle_button(app, week) && toggle_button(app, month));
+    assert(!toggle_button(app, outside));
     assert(has_fill(bounds(app, day), selected_fill));
     assert(!semantic(app, group)->details.pointer_activatable);
     expect_empty(app);
@@ -690,6 +701,9 @@ static void test_selection(void) {
     assert(legacy.type == CUI_BRIDGE_EVENT_CHANGE && same(legacy.node, group) &&
            same(legacy.selected, day) && legacy.value == 1);
     expect_empty(app);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, action, NULL, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(semantic(app, week) && !toggle_button(app, week));
     click(app, week);
     step(app);
     assert(cui_bridge_node_remove(app, group) == CUI_BRIDGE_OK);

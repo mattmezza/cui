@@ -64,9 +64,11 @@ static void assert_checked(cui_context *ui, model *m) {
     size_t n;
     const cui_semantic *s = cui_semantics(ui, &n);
     for (size_t i = 0; i < n; i++)
-        if (s[i].id >= 10 && s[i].id <= 12)
+        if (s[i].id >= 10 && s[i].id <= 12) {
+            assert(cui_semantic_toggle_button_v1(ui, i));
             assert(s[i].checked == m->selected[s[i].id - 10] &&
                    s[i].value == (m->selected[s[i].id - 10] ? 1 : 0));
+        }
 }
 int main(void) {
     cui_button_group_workspace *w = calloc(1, sizeof *w);

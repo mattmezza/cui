@@ -22,6 +22,8 @@ static cui_component_action_result boolean_events(cui_context *ui, cui_id id, cu
     result.submitted = true;
     bool radio = role == CUI_ROLE_RADIO;
     (void)cui_interact(ui, id, role, name, options.disabled, value, radio && value ? 1 : 0);
+    if (role == CUI_ROLE_BUTTON)
+        (void)cui_set_semantic_toggle_button_v1(ui, id, true);
     details.no_pointer_focus = options.no_pointer_focus;
     details.pointer_activatable = options.no_pointer_focus;
     cui_set_semantic_details(ui, id, details);

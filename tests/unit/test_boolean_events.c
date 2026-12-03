@@ -79,6 +79,10 @@ static cui_component_action_result scene(owner *o, configuration c, bool *parent
     cui_end_box(ui);
     (void)cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        assert(cui_semantic_toggle_button_v1(ui, i) == (c.toggle && nodes[i].id == 10));
     return result;
 }
 static owner create(configuration c) {

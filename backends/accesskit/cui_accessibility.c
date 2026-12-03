@@ -32,7 +32,7 @@ typedef struct {
     uint64_t token, parent;
     cui_id active_option;
     cui_semantic_popup popup;
-    bool expandable;
+    bool expandable, toggle_button;
     unsigned actions, column_span;
     bool modal;
 } record;
@@ -473,8 +473,9 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
             accesskit_node_set_multiselectable(n);
         if (d.invalid)
             accesskit_node_set_invalid(n, ACCESSKIT_INVALID_TRUE);
-        if (v.role == CUI_ROLE_CHECKBOX || v.role == CUI_ROLE_SWITCH || v.role == CUI_ROLE_RADIO ||
-            v.role == CUI_ROLE_MENUITEMCHECKBOX || v.role == CUI_ROLE_MENUITEMRADIO)
+        if (r->toggle_button || v.role == CUI_ROLE_CHECKBOX || v.role == CUI_ROLE_SWITCH ||
+            v.role == CUI_ROLE_RADIO || v.role == CUI_ROLE_MENUITEMCHECKBOX ||
+            v.role == CUI_ROLE_MENUITEMRADIO)
             accesskit_node_set_toggled(n, v.checked ? ACCESSKIT_TOGGLED_TRUE
                                                     : ACCESSKIT_TOGGLED_FALSE);
         if (v.role == CUI_ROLE_OPTION || v.role == CUI_ROLE_TAB || v.role == CUI_ROLE_TREEITEM ||
@@ -1087,10 +1088,11 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
         cui_semantic_details d = u.details, e = v.details;
         if (x.token != y.token || x.parent != y.parent || x.active_option != y.active_option ||
             x.modal != y.modal || x.popup != y.popup || x.actions != y.actions ||
-            x.column_span != y.column_span || u.role != v.role || u.disabled != v.disabled ||
-            u.checked != v.checked || u.focused != v.focused || u.value != v.value ||
-            !same_rect(u.bounds, v.bounds) || !same_string(u.name, v.name) ||
-            !same_string(d.description, e.description) || !same_string(x.text_value, y.text_value))
+            x.toggle_button != y.toggle_button || x.column_span != y.column_span ||
+            u.role != v.role || u.disabled != v.disabled || u.checked != v.checked ||
+            u.focused != v.focused || u.value != v.value || !same_rect(u.bounds, v.bounds) ||
+            !same_string(u.name, v.name) || !same_string(d.description, e.description) ||
+            !same_string(x.text_value, y.text_value))
             return false;
 #define EQ(field)                                                                                  \
     if (d.field != e.field)                                                                        \
@@ -1249,6 +1251,7 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
                       .active_option = cui_semantic_active_option_v1(ui, i),
                       .popup = cui_semantic_popup_v1(ui, i),
                       .expandable = cui_semantic_expandable_v1(ui, i),
+                      .toggle_button = cui_semantic_toggle_button_v1(ui, i),
                       .column_span = cui_semantic_column_span_v1(ui, i),
                       .modal = modal == CUI_SEMANTIC_MODAL_ROOT};
         r->semantic.name = copy_string(next, &offset, sem[i].name);

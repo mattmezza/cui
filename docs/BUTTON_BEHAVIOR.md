@@ -42,10 +42,13 @@ user data, geometry, colors, and nested semantics.
 that same activation: use one action path, rather than handling both as separate
 actions. `on_hover` reports interactive hover edges when a caller-owned state
 is supplied. Disabled/loading controls ignore activation and hover callbacks.
-`selected` remains presentation-only, with stable semantic value zero;
-`toggle_semantics` plus `toggled` explicitly supplies checked/value metadata.
-Browser or accessibility adapters must map that metadata appropriately; this
-change does not add a generic browser `aria-pressed` mapping.
+`selected` controls paint. With `toggle_semantics` enabled, the caller-owned
+`toggled` value supplies the pressed state for the Button role. The browser
+gallery exposes `aria-pressed="true"` or `"false"`, and Linux AT-SPI exposes a
+toggle-button role and its Pressed state. With `toggle_semantics` disabled,
+the button has ordinary action semantics. The Link variant keeps its Link
+role and publishes the legacy checked/value fields when requested.
+[Custom controls](ACCESSIBILITY.md#toggle-buttons)
 
 Pointer focus defaults remain compatible. `prevent_pointer_focus` opts into
 pointer activation/capture without replacing current keyboard focus, using

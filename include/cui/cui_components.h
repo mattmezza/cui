@@ -142,8 +142,9 @@ typedef struct {
      * skip_tab controls eligibility independently, including index -1. */
     bool custom_tab_index;
     int tab_index;
-    bool toggle_semantics,
-        toggled; /* Explicit checked/value metadata; selected remains paint-only. */
+    /* Expose toggled as the checked value and, for Button roles, as pressed state.
+     * Selected remains paint-only. The caller owns toggled. */
+    bool toggle_semantics, toggled;
     bool custom_cursor;
     cui_cursor cursor; /* Applied with Core cursor-only setter; zero defaults unchanged. */
     bool custom_corners, custom_border_edges;

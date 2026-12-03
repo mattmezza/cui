@@ -44,6 +44,11 @@ static const cui_semantic *button(void) {
     assert(false);
     return NULL;
 }
+static bool toggle_button(void) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    return cui_semantic_toggle_button_v1(ui, (size_t)(button() - nodes));
+}
 static void key(cui_key key) {
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = key}));
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_UP, .key = key}));
@@ -152,11 +157,21 @@ int main(void) {
     options.toggle_semantics = true;
     options.toggled = true;
     frame();
-    assert(button()->checked && button()->value == 1);
+    assert(button()->checked && button()->value == 1 && toggle_button());
+    options.toggled = false;
+    options.loading = true;
+    frame();
+    assert(button()->disabled && !button()->checked && toggle_button());
+    options.loading = false;
+    options.variant = CUI_BUTTON_LINK;
+    options.toggled = true;
+    frame();
+    assert(button()->role == CUI_ROLE_LINK && button()->checked && !toggle_button());
+    options.variant = CUI_BUTTON_PRIMARY;
     options.toggle_semantics = false;
     options.selected = true;
     frame();
-    assert(!button()->checked && button()->value == 0);
+    assert(!button()->checked && button()->value == 0 && !toggle_button());
     options.selected = false;
     options.prevent_pointer_focus = false;
     frame();

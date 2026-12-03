@@ -611,6 +611,7 @@ static bool cui_base_toggle_group_common(cui_context *ui, const cui_choice_item 
     for (size_t i = 0; i < count; ++i) {
         cui_interact(ui, items[i].id, CUI_ROLE_BUTTON, items[i].label,
                      options.disabled || items[i].disabled, selected[i], selected[i]);
+        (void)cui_set_semantic_toggle_button_v1(ui, items[i].id, true);
     }
     size_t event_count = 0, cursor = count;
     const cui_event *events = cui_frame_events(ui, &event_count);
@@ -2158,8 +2159,11 @@ cui_dropdown_button_result cui_choice_dropdown_submit(
             (cui_semantic_details){.description = cui_string("Loading"), .busy = true});
     if (metadata && action_id) {
         cui_dropdown_part_metadata(ui, action_id, &metadata->action);
-        if (metadata->toggle_semantics)
+        if (metadata->toggle_semantics) {
             cui_update_semantic(ui, action_id, metadata->toggled, metadata->toggled ? 1 : 0);
+            if (role == CUI_ROLE_BUTTON)
+                (void)cui_set_semantic_toggle_button_v1(ui, action_id, true);
+        }
     }
     /* Passive accepted-evidence enumeration after the original registration.
      * No second Button reducer, semantic update, or aggregate reconstruction. */

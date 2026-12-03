@@ -33,6 +33,9 @@ def check_link_accessibility(a):
     trigger = mirror.get_by_role('link', name='Autres exports', exact=True)
     assert action.get_attribute('aria-haspopup') is None
     assert action.get_attribute('aria-expanded') is None
+    a.configure('dropdown-toggle', '2')
+    assert action.get_attribute('aria-pressed') is None
+    assert trigger.get_attribute('aria-pressed') is None
     assert_popup_trigger(a.page, trigger, False)
     before = a.page.evaluate('cuiGallery.exports.gallery_clicks()')
     action.evaluate('e=>e.click()')
@@ -144,6 +147,17 @@ def main():
                 a.configure('dropdown-order', '2')
                 assert a.target('Exporter le projet', 1)['f'][9] == 2
                 assert a.target('Autres exports', 1)['f'][9] == -2
+                mirror = a.page.locator('#accessible')
+                action = mirror.get_by_role('button', name='Exporter le projet', exact=True)
+                trigger = mirror.get_by_role('button', name='Autres exports', exact=True)
+                assert action.get_attribute('aria-pressed') is None
+                a.configure('dropdown-toggle', '1')
+                assert action.get_attribute('aria-pressed') == 'false'
+                a.configure('dropdown-toggle', '2')
+                assert action.get_attribute('aria-pressed') == 'true'
+                assert trigger.get_attribute('aria-pressed') is None
+                a.configure('dropdown-toggle', '0')
+                assert action.get_attribute('aria-pressed') is None
                 a.configure('dropdown-toggle', '2')
                 assert a.target('Exporter le projet', 1)['f'][6:9:2] == [1, 1]
                 assert a.target('Autres exports', 1)['f'][6] == 0
@@ -190,7 +204,19 @@ def main():
                 a.configure('dropdown-halves', '0'); a.configure('dropdown-names', '2')
                 assert len([s for s in a.snapshot() if s['f'][0] == 1 and s['name'] == '']) == 2
                 compile_usage(a.page.locator('#snippet').inner_text())
+                a.route('Toggle')
+                a.configure('toggle-selection', '1')
+                pin = mirror.get_by_role('button', name='Pin this item', exact=True)
+                bold = mirror.get_by_role('button', name='Bold', exact=True)
+                for button in (pin, bold):
+                    previous = button.get_attribute('aria-pressed')
+                    assert previous in ('true', 'false')
+                    button.evaluate('e=>e.click()')
+                    a.page.wait_for_function(
+                        "([id,state])=>document.getElementById(id).getAttribute('aria-pressed')===state",
+                        arg=[button.get_attribute('id'), 'false' if previous == 'true' else 'true'])
                 a.route('Button')
+                assert mirror.locator('[aria-pressed]').count() == 0
                 for key in ('names', 'order', 'skip', 'toggle'):
                     assert a.page.locator('#dropdown-' + key).is_hidden()
                 a.route('DropdownButton')

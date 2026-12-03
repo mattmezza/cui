@@ -500,6 +500,8 @@ static bool cui_base_binary(cui_context *ui, cui_id id, cui_str name, bool *valu
     if (!value)
         return false;
     cui_interaction s = cui_interact(ui, id, role, name, disabled, *value, 0);
+    if (role == CUI_ROLE_BUTTON)
+        (void)cui_set_semantic_toggle_button_v1(ui, id, true);
     if (disabled || !s.activated)
         return false;
     *value = !*value;

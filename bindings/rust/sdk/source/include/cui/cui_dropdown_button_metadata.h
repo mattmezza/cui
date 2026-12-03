@@ -26,11 +26,11 @@ typedef struct {
  * Signed native-int ordering and skip_tab are independent. Dynamic routing uses
  * existing previous-frame eligibility/focus rules, never retroactive rerouting.
  * Action checked/value follows existing Button toggle_semantics convention,
- * independently of selected paint. It does not change the model. No optional
- * toggled-presence/pressed-button AT facade is provided: Core/adapters cannot
- * currently express that source contract. Trigger finishes unchecked (existing
- * open-menu callbacks still see its transient checked state); existing
- * busy/expanded/controls metadata survives. Metadata applies after each original
+ * independently of selected paint. A Button action also exposes this as
+ * optional pressed state. A Link action keeps its Link role. The caller owns
+ * the value. Trigger finishes unchecked (existing open-menu callbacks still
+ * see its transient checked state). Busy, expanded and controls metadata
+ * remain available. Metadata applies after each original
  * registration, before existing action/menu handlers; no end-frame deferral.
  * Include cui_dropdown_button_styles.h to construct the optional paint record.
  * No retained callbacks, new dispatcher, role override or binding facade. */

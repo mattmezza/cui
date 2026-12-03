@@ -1001,8 +1001,8 @@ static void cui_button_metadata(cui_context *ui, cui_id id, const cui_theme *t, 
     bool inert = o.disabled || o.loading;
     if (o.variant == CUI_BUTTON_LINK)
         (void)cui_set_semantic_role(ui, id, CUI_ROLE_LINK);
-    cui_update_semantic(ui, id, o.toggle_semantics && o.toggled,
-                        o.toggle_semantics && o.toggled ? 1 : 0);
+    if (o.toggle_semantics && o.variant != CUI_BUTTON_LINK)
+        (void)cui_set_semantic_toggle_button_v1(ui, id, true);
     cui_set_semantic_details(
         ui, id,
         (cui_semantic_details){.description = o.loading ? cui_string("Loading") : (cui_str){0},
@@ -1357,7 +1357,6 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
         o->outline |= options.outline;
         o->disabled |= options.behavior.disabled;
         o->selected = o->toggled = selected[i];
-        o->toggle_semantics = true;
         if (!cui_button_group_style_valid(*o) ||
             !cui_components_design(t, o->design_size, &metrics))
             return false;

@@ -143,8 +143,9 @@ typedef struct {
      * skip_tab controls eligibility independently, including index -1. */
     bool custom_tab_index;
     int tab_index;
-    bool toggle_semantics,
-        toggled; /* Explicit checked/value metadata; selected remains paint-only. */
+    /* Expose toggled as the checked value and, for Button roles, as pressed state.
+     * Selected remains paint-only. The caller owns toggled. */
+    bool toggle_semantics, toggled;
     bool custom_cursor;
     cui_cursor cursor; /* Applied with Core cursor-only setter; zero defaults unchanged. */
     bool custom_corners, custom_border_edges;
@@ -2865,8 +2866,8 @@ static void cui_button_metadata(cui_context *ui, cui_id id, const cui_theme *t, 
     bool inert = o.disabled || o.loading;
     if (o.variant == CUI_BUTTON_LINK)
         (void)cui_set_semantic_role(ui, id, CUI_ROLE_LINK);
-    cui_update_semantic(ui, id, o.toggle_semantics && o.toggled,
-                        o.toggle_semantics && o.toggled ? 1 : 0);
+    if (o.toggle_semantics && o.variant != CUI_BUTTON_LINK)
+        (void)cui_set_semantic_toggle_button_v1(ui, id, true);
     cui_set_semantic_details(
         ui, id,
         (cui_semantic_details){.description = o.loading ? cui_string("Loading") : (cui_str){0},
@@ -3221,7 +3222,6 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
         o->outline |= options.outline;
         o->disabled |= options.behavior.disabled;
         o->selected = o->toggled = selected[i];
-        o->toggle_semantics = true;
         if (!cui_button_group_style_valid(*o) ||
             !cui_components_design(t, o->design_size, &metrics))
             return false;

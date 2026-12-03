@@ -6357,7 +6357,13 @@ static bool cui_core_popup_role(const cui_semantic *node, cui_semantic_popup pop
             (role == CUI_ROLE_BUTTON || role == CUI_ROLE_LINK || role == CUI_ROLE_MENUITEM)) ||
            (popup == CUI_SEMANTIC_POPUP_LISTBOX && (role == CUI_ROLE_BUTTON || public_textbox));
 }
-enum { CUI_CORE_SEMANTIC_EXPANDABLE = 0x80, CUI_CORE_SEMANTIC_POPUP_MASK = 0x7f };
+enum {
+    CUI_CORE_SEMANTIC_POPUP_MASK = 0x03,
+    CUI_CORE_SEMANTIC_TOGGLE_BUTTON = 0x40,
+    CUI_CORE_SEMANTIC_EXPANDABLE = 0x80
+};
+_Static_assert((int)CUI_SEMANTIC_POPUP_DIALOG <= CUI_CORE_SEMANTIC_POPUP_MASK,
+               "semantic popup values must fit the control flags");
 
 static bool cui_core_semantic_control_ready(const cui_context *ui, size_t i) {
     return ui && ui->semantic_snapshot_ready && !ui->in_frame && ui->error == CUI_OK &&
@@ -6387,6 +6393,10 @@ bool cui_semantic_expandable_v1(const cui_context *ui, size_t i) {
     return ((ui->semantic_control_flags[i] & CUI_CORE_SEMANTIC_EXPANDABLE) &&
             cui_core_expandable_role(ui->semantics[i].role)) ||
            cui_semantic_popup_v1(ui, i) != CUI_SEMANTIC_POPUP_NONE;
+}
+bool cui_semantic_toggle_button_v1(const cui_context *ui, size_t i) {
+    return cui_core_semantic_control_ready(ui, i) && ui->semantics[i].role == CUI_ROLE_BUTTON &&
+           (ui->semantic_control_flags[i] & CUI_CORE_SEMANTIC_TOGGLE_BUTTON);
 }
 static cui_id cui_core_semantic_parent_id(const cui_context *ui, size_t index) {
     if (ui->semantics[index].details.parent)
@@ -7530,6 +7540,14 @@ bool cui_set_semantic_expandable_v1(cui_context *ui, cui_id id, bool expandable)
            (!expandable || cui_core_expandable_role(ui->semantics[i].role)) &&
            cui_core_semantic_set_control_flags(ui, i, CUI_CORE_SEMANTIC_EXPANDABLE,
                                                expandable ? CUI_CORE_SEMANTIC_EXPANDABLE : 0);
+}
+bool cui_set_semantic_toggle_button_v1(cui_context *ui, cui_id id, bool toggle_button) {
+    if (!id || !cui_core_active(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
+        return false;
+    const size_t i = cui_core_semantic_index(ui, id);
+    return i < ui->semantic_count && (!toggle_button || ui->semantics[i].role == CUI_ROLE_BUTTON) &&
+           cui_core_semantic_set_control_flags(ui, i, CUI_CORE_SEMANTIC_TOGGLE_BUTTON,
+                                               toggle_button ? CUI_CORE_SEMANTIC_TOGGLE_BUTTON : 0);
 }
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled) {
     if (ui && !id) {

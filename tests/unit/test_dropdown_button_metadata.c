@@ -26,6 +26,14 @@ static cui_semantic node(cui_id id) {
             return s[i];
     return (cui_semantic){0};
 }
+static bool toggle_button(cui_id id) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].id == id)
+            return cui_semantic_toggle_button_v1(ui, i);
+    return false;
+}
 static bool name_is(cui_id id, const char *text) {
     cui_str s = node(id).name;
     return s.length == strlen(text) && (!s.length || !memcmp(s.data, text, s.length));
@@ -145,6 +153,7 @@ static void routed(void) {
     frame(&m, o, false, h, &r);
     CHECK(r.valid && name_is(2, "Enregistrer") && name_is(3, "Autres") && node(2).checked &&
           !node(3).checked);
+    CHECK(toggle_button(2) && !toggle_button(3));
     for (unsigned mode = 0; mode < 5; mode++) {
         m = metadata();
         mutate = &m;
@@ -196,7 +205,7 @@ static void routed(void) {
     CHECK(name_is(3, "Autres"));
     o.action_loading = true;
     frame(&m, o, false, h, &r);
-    CHECK(node(2).disabled && node(2).details.busy && node(2).checked);
+    CHECK(node(2).disabled && node(2).details.busy && node(2).checked && toggle_button(2));
     CHECK(!cui_queue_accessibility_action(ui, 2, CUI_ACCESSIBILITY_ACTIVATE));
     cui_clear_error(ui);
     o.action_loading = false;
@@ -205,9 +214,15 @@ static void routed(void) {
     frame(&m, o, false, h, &r);
     CHECK(!node(2).checked && node(2).value == 0);
     m.toggle_semantics = true;
+    CHECK(!toggle_button(2) && !toggle_button(3));
     m.toggled = false;
     frame(&m, o, false, h, &r);
-    CHECK(!node(2).checked && node(2).value == 0);
+    CHECK(!node(2).checked && node(2).value == 0 && toggle_button(2));
+    o.variant = CUI_DROPDOWN_BUTTON_LINK;
+    m.toggled = true;
+    frame(&m, o, false, h, &r);
+    CHECK(node(2).role == CUI_ROLE_LINK && node(2).checked && !toggle_button(2));
+    CHECK(node(3).role == CUI_ROLE_LINK && !toggle_button(3));
     cui_destroy(ui);
 }
 static void names_and_invalid(void) {

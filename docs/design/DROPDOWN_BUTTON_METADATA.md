@@ -96,5 +96,6 @@ previous-frame routing/focus-generation rules; no retroactive rerouting is added
 - Register and regenerate SDK/dist/skill only for the bounded shipped API. No web,
   workflow, Editor, Button implementation, Core, AccessKit or role changes.
 
-Full source toggled presence/pressed-button AT output remains a separate required
-Core/adapter design, not a completed or permanently exempted feature.
+The subsequent [Core and adapter contract](../ACCESSIBILITY.md#toggle-buttons)
+covers optional pressed state for actions with the Button role. This checkpoint
+describes the earlier metadata-forwarding slice.

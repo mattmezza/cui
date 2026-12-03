@@ -156,6 +156,8 @@ cui_interaction cui_base_button_group_item(cui_context *ui, cui_button_group_wor
     bool inert = w->options.disabled || item.disabled || item.loading;
     cui_interaction result = cui_interact(ui, item.id, item.role, item.label, inert,
                                           w->selected[index], w->selected[index] ? 1 : 0);
+    if (w->options.on_change && item.role == CUI_ROLE_BUTTON)
+        (void)cui_set_semantic_toggle_button_v1(ui, item.id, true);
     cui_set_semantic_details(
         ui, item.id,
         (cui_semantic_details){.busy = item.loading,

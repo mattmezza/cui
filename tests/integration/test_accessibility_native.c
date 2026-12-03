@@ -385,6 +385,7 @@ static int provider(int commands, int output) {
     cui_core_ordered_input departure = {
         .root = DEPARTURE, .step = time_step, .user = &segment, .focus_child = time_focus_child};
     bool running = true, disabled = false, present = true, hold = false;
+    bool toggle_button = false, pressed = false;
     char text_mode = 'a', dialog_mode = 'C';
     for (unsigned frame = 0; running && frame < 3000; ++frame) {
         char cmd;
@@ -406,6 +407,8 @@ static int provider(int commands, int output) {
 #endif
             if (cmd == 'h')
                 hold = true;
+            if (cmd == 'Y' || cmd == 'Z')
+                toggle_button = cmd == 'Y';
             if (strchr("abeijlstvx", cmd))
                 text_mode = cmd;
             if (strchr("CMNPS", cmd))
@@ -436,6 +439,10 @@ static int provider(int commands, int output) {
         if (present)
             node(ui, 42, CUI_ROLE_BUTTON, frame_label, (cui_rect){20, 30, 100, 30}, disabled, NULL,
                  &state.clicks);
+        node(ui, 790, CUI_ROLE_BUTTON, "Pressable action", (cui_rect){170, 30, 130, 30}, false,
+             toggle_button ? &pressed : NULL, NULL);
+        if (toggle_button)
+            assert(cui_set_semantic_toggle_button_v1(ui, 790, true));
         node(ui, 43, CUI_ROLE_CHECKBOX, "Native checkbox", (cui_rect){20, 75, 130, 30}, false,
              &state.checked, NULL);
         node(ui, 44, CUI_ROLE_LABEL, "Native label", (cui_rect){170, 75, 100, 30}, false, NULL,
@@ -1206,6 +1213,34 @@ static void test_modal_visibility(AtspiAccessible *desktop, int commands, int ou
     assert(background);
     g_object_unref(background);
 }
+static void wait_toggle_button(AtspiAccessible *button, AtspiRole role, bool pressed) {
+    GError *error = NULL;
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        atspi_accessible_clear_cache_single(button);
+        const AtspiRole current = atspi_accessible_get_role(button, &error);
+        assert(!error);
+        if (current == role && native_has_state(button, ATSPI_STATE_PRESSED) == pressed)
+            return;
+        sleep_ms(20);
+    }
+    assert(false && "AT-SPI did not publish the expected Button role and pressed state");
+}
+
+static void test_toggle_button(AtspiAccessible *desktop, int commands) {
+    AtspiAccessible *button = find(desktop, "Pressable action", 0);
+    assert(button);
+    wait_toggle_button(button, ATSPI_ROLE_PUSH_BUTTON, false);
+    assert(write(commands, "Y", 1) == 1);
+    wait_toggle_button(button, ATSPI_ROLE_TOGGLE_BUTTON, false);
+    click(button);
+    wait_toggle_button(button, ATSPI_ROLE_TOGGLE_BUTTON, true);
+    click(button);
+    wait_toggle_button(button, ATSPI_ROLE_TOGGLE_BUTTON, false);
+    assert(write(commands, "Z", 1) == 1);
+    wait_toggle_button(button, ATSPI_ROLE_PUSH_BUTTON, false);
+    g_object_unref(button);
+}
+
 int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "--provider") == 0)
         return provider(atoi(argv[2]), atoi(argv[3]));
@@ -1336,6 +1371,7 @@ int main(int argc, char **argv) {
     g_object_unref(minute_component);
     g_object_unref(minute);
     g_object_unref(time);
+    test_toggle_button(desktop, command[1]);
     test_focused_text(desktop, command[1], output[0]);
 #ifdef CUI_A11Y_TEST_CHOICES
     test_choice_controls(desktop, output[0]);

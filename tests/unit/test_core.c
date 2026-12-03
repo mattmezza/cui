@@ -2917,6 +2917,58 @@ static void test_semantic_popup(void) {
     assert(!cui_semantic_expandable_v1(ui, 0));
     cui_destroy(ui);
 }
+static void test_semantic_toggle_button(void) {
+    for (size_t bytes = 15; bytes <= 16; ++bytes) {
+        cui_context *ui = cui_create((cui_config){.max_elements = 16, .resource_bytes = bytes});
+        assert(ui && !cui_semantic_toggle_button_v1(ui, 0));
+        const bool available = bytes == 16;
+        for (unsigned frame = 0; frame < 5; ++frame) {
+            begin(ui);
+            cui_begin_box(ui, 99, (cui_box){.inert = true, .width = 10, .height = 10});
+            cui_interact(ui, 99, CUI_ROLE_BUTTON, cui_string("Inert"), false, false, 0);
+            assert(!cui_set_semantic_toggle_button_v1(ui, 99, true));
+            cui_end_box(ui);
+            cui_begin_box(ui, 100, (cui_box){.width = 80, .height = 24});
+            const bool disabled = frame == 1;
+            const bool pressed = frame == 1 || frame == 2;
+            cui_interact(ui, 100, CUI_ROLE_BUTTON, cui_string("Primary"), disabled, pressed, 0);
+            cui_set_semantic_details(ui, 100, (cui_semantic_details){.controls = 102});
+            if (frame != 2) {
+                assert(cui_set_semantic_toggle_button_v1(ui, 100, true) == available);
+                if (frame == 3)
+                    assert(cui_set_semantic_toggle_button_v1(ui, 100, false));
+                if (frame == 4)
+                    assert(cui_set_semantic_role(ui, 100, CUI_ROLE_LINK));
+            }
+            assert(cui_set_semantic_popup_v1(ui, 100, CUI_SEMANTIC_POPUP_MENU) == available);
+            assert(!cui_semantic_toggle_button_v1(ui, 0));
+            cui_end_box(ui);
+            cui_begin_box(ui, 101, (cui_box){.width = 80, .height = 24});
+            cui_interact(ui, 101, CUI_ROLE_CHECKBOX, cui_string("Ordinary"), false, true, 0);
+            assert(!cui_set_semantic_toggle_button_v1(ui, 101, true));
+            assert(!cui_set_semantic_toggle_button_v1(ui, 102, true));
+            cui_end_box(ui);
+            cui_end_frame(ui);
+            if (cui_last_error(ui) != CUI_OK) {
+                cui_diagnostic detail = {0};
+                (void)cui_first_diagnostic(ui, &detail);
+                fprintf(stderr, "toggle case budget=%zu frame=%u error=%d operation=%s\n", bytes,
+                        frame, cui_last_error(ui), detail.operation);
+            }
+            assert(cui_last_error(ui) == CUI_OK);
+            size_t count;
+            const cui_semantic *nodes = cui_semantics(ui, &count);
+            assert(count == 2 && nodes[0].id == 100 && nodes[1].id == 101);
+            assert(nodes[0].checked == pressed && nodes[0].disabled == disabled);
+            assert(cui_semantic_toggle_button_v1(ui, 0) == (available && frame < 2));
+            assert(!cui_semantic_toggle_button_v1(ui, 1) && !cui_semantic_toggle_button_v1(ui, 2));
+            assert(cui_semantic_popup_v1(ui, 0) ==
+                   (available ? CUI_SEMANTIC_POPUP_MENU : CUI_SEMANTIC_POPUP_NONE));
+            assert(cui_semantic_expandable_v1(ui, 0) == available);
+        }
+        cui_destroy(ui);
+    }
+}
 static void test_semantic_active_option(void) {
     cui_context *ui = make();
     const struct {
@@ -3969,6 +4021,7 @@ int main(void) {
     test_semantic_parent_query();
     test_semantic_active_option();
     test_semantic_popup();
+    test_semantic_toggle_button();
     test_touch_extreme_coordinates();
     test_touch_device_identity();
     test_touch_handoff_order();

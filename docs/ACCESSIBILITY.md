@@ -185,6 +185,29 @@ The successful call queues a request against those exact committed bytes.
 The editor can reject it if the value or focus changes before dispatch.
 [Clipboard provider setup](INPUT.md#set-the-default-clipboard-in-immediate-c)
 
+## Toggle buttons
+
+Toggle and ToggleGroup publish an explicit pressed state. Button and the
+primary half of DropdownButton opt in with `toggle_semantics` and take the
+value from `toggled`. A selected paint style, a held pointer and an expanded
+popup are separate states. Disabled and loading toggle buttons retain their
+pressed value.
+
+For a custom C Button, submit its real state as `checked` to `cui_interact`
+and call `cui_set_semantic_toggle_button_v1` in the same frame. If the
+application changes its value during submission, use `cui_update_semantic`
+to publish the final value. The setter changes presence only. It returns
+false for an invalid target or unavailable optional storage and leaves the
+frame usable. Registered flags share a one-byte-per-element index with popup
+and disclosure metadata. The finalized `cui_semantic_toggle_button_v1`
+query distinguishes an unpressed toggle with `checked == false` from an
+ordinary action.
+
+The gallery uses `aria-pressed` and the optional Linux AccessKit provider
+exposes the AT-SPI ToggleButton role and Pressed state. Link roles keep Link
+semantics. Checkbox, Radio and Switch continue to expose their own checked
+states.
+
 ## Menu and listbox triggers
 
 Menu and DropdownButton expose a menu popup on the trigger and on rows that

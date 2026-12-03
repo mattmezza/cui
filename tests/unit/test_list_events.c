@@ -419,6 +419,15 @@ static cui_choice_items_event_result toggle_frame(fixture *f, bool styled, bool 
     cui_end_box(f->ui);
     f->draw = cui_end_frame(f->ui);
     assert(cui_last_error(f->ui) == CUI_OK);
+    size_t count, toggles = 0;
+    const cui_semantic *nodes = cui_semantics(f->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (cui_semantic_toggle_button_v1(f->ui, i)) {
+            assert(nodes[i].id == 10 || nodes[i].id == 20 || nodes[i].id == 30);
+            assert(nodes[i].checked == f->values[nodes[i].id / 10 - 1]);
+            toggles++;
+        }
+    assert(toggles == (passive ? 0 : 3));
     return r;
 }
 static void toggles(bool styled) {

@@ -1200,6 +1200,19 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "optional pressed state on buttons and selectable button groups",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_core.c",
+            "tests/unit/test_button_group_base.c",
+            "tests/unit/test_bridge_button_group.c",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "limitations": [
+            "Selected paint and default action buttons do not opt in."
+          ]
+        },
+        {
           "name": "scoped typography in built-in Button labels",
           "status": "tested",
           "evidence": [
@@ -1964,11 +1977,22 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Split actions, bounded opt-in Button paint refinements, custom names and independent signed tab ordering/eligibility are covered. Optional toggled presence and pressed-button AT adapter mapping still require Core/adapter work; checked/value alone does not close that gap. Source theme-token equality, arbitrary styles and language-builder refinements remain incomplete; no full family parity is claimed."
+        "Split actions, bounded opt-in Button paint refinements, custom names and independent signed tab ordering/eligibility are covered. The Button-role action exposes optional pressed state to Chromium and Linux AT-SPI. Link styling keeps its Link role. Source theme-token equality, arbitrary styles and language-builder refinements remain incomplete; no full family parity is claimed."
       ],
       "owner": "compound-controls",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "optional pressed state on the primary action",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dropdown_button_metadata.c",
+            "tests/web/test_dropdown_metadata_gallery.py"
+          ],
+          "limitations": [
+            "Button-role primary actions only. The trigger publishes popup state. Link roles remain links."
+          ]
+        },
         {
           "name": "accessible split trigger and nested popup state",
           "status": "tested",
@@ -2098,7 +2122,7 @@
             "tests/web/test_dropdown_metadata_gallery.py"
           ],
           "limitations": [
-            "Action checked/value convention only; no optional toggled presence or binding facade."
+            "Immediate C metadata authoring. The primary Button action exposes pressed state. The Link variant keeps Link semantics."
           ]
         },
         {
@@ -5454,6 +5478,19 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "pressed state in finalized snapshots and accessibility adapters",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_boolean_events.c",
+            "tests/unit/test_list_events.c",
+            "tests/web/test_dropdown_metadata_gallery.py",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "limitations": [
+            "Physical screen-reader acceptance remains open."
+          ]
+        },
         {
           "name": "controlled pressed state",
           "status": "tested",

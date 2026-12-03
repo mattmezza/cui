@@ -370,6 +370,11 @@ request stays in order with its original copied scalar.
 
 ## Mapping and limits
 
+A Button with the optional toggle marker maps to the AT-SPI ToggleButton role.
+Its checked value maps to Pressed. Unmarked buttons use the ordinary PushButton
+role. The private AT-SPI test checks both role transitions and activation-driven
+changes while the same CUI ID stays mounted. [C authoring](ACCESSIBILITY.md#toggle-buttons)
+
 All current CUI roles map explicitly to AccessKit roles. Generic containers can be
 flattened by the platform. The tree includes parent/child order, names and copied
 descriptions, checked/selected/expanded/disabled/readonly/required/busy/invalid

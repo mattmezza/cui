@@ -345,6 +345,13 @@ Read these with `read PATH --source CUI_SOURCE`:
 | Package/release provenance | `docs/PACKAGING.md`, `docs/RELEASING.md` |
 | Platform prerequisites and evidence | `docs/DEPENDENCIES.md`, `docs/PLATFORM_MATRIX.md`, `docs/V1_READINESS.md` |
 
+For a custom Button, publish `checked` and call
+`cui_set_semantic_toggle_button_v1` during submission. Read
+`cui_semantic_toggle_button_v1` from the finalized semantic list to distinguish
+an ordinary action from a toggle that is off. Toggle and ToggleGroup publish
+pressed state automatically. The gallery and optional Linux AT-SPI provider
+expose it for the Button role. See `docs/ACCESSIBILITY.md#toggle-buttons`.
+
 Linux AT-SPI reads shaped character bounds in a focused styled Combobox query.
 See `docs/NATIVE_ACCESSIBILITY.md#popup-triggers` for support and limits.
 
@@ -1086,7 +1093,10 @@ Restore legacy Change with Python `None`, JS/TS `null`,
 Go `SetMenuCommandHandler(nil)`, or Rust `clear_menu_command_handler`.
 Keep the DropdownButton primary action in its ordinary Click handler.
 A closing command collapses the trigger in that frame's completed accessibility
-snapshot. See `docs/DROPDOWN_BUTTON_METADATA.md`.
+snapshot. Use `toggle_semantics` and `toggled` on the immediate C primary
+action to expose its pressed state as a Button. The trigger retains popup
+semantics, and the Link variant keeps its Link role.
+See `docs/DROPDOWN_BUTTON_METADATA.md`.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
 Retained C Command uses `CUI_BRIDGE_VALUE_COMMAND_V1` for query, selection

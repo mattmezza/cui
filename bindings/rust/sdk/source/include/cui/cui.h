@@ -1042,6 +1042,14 @@ bool cui_set_semantic_expandable_v1(cui_context *, cui_id, bool expandable);
  * entries and unavailable snapshots return false. Read details.expanded for
  * the state of a returned expandable entry. */
 bool cui_semantic_expandable_v1(const cui_context *, size_t semantic_index);
+/* Mark a submitted Button as a toggle button. Its checked field supplies the
+ * pressed value, including false. Clear the marker with false. This metadata
+ * is frame-local and shares bounded storage with popup and disclosure markers.
+ * Exhaustion returns false without failing the frame. */
+bool cui_set_semantic_toggle_button_v1(cui_context *, cui_id, bool toggle_button);
+/* Read marker presence by finalized semantic index. Non-Button nodes and
+ * unavailable snapshots return false. Read checked for the pressed value. */
+bool cui_semantic_toggle_button_v1(const cui_context *, size_t semantic_index);
 /* Propose an accessibility active option for a submitted textbox or focusable
  * Group whose controls ID names a ListBox. Zero clears it. Registered IDs are
  * frame-local. If optional storage exceeds resource_bytes or cannot be allocated,

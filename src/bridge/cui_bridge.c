@@ -22274,6 +22274,7 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
             options.custom_cursor = true;
             options.cursor = (cui_cursor)(group->control_cursor - 1);
         }
+        options.toggle_semantics = group->button_group_mode != CUI_BRIDGE_BUTTON_GROUP_ACTION_V1;
         options.on_click_event = bridge_button_group_click;
         options.action_user = &bindings[index];
         workspace->group.items[index] = (cui_button_group_styled_item){

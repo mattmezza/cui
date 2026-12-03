@@ -12226,13 +12226,14 @@
           "status": "tested",
           "evidence": [
             "tests/integration/test_sdl3_linux_preferences.c",
+            "tests/test_sdl_v1_reference.py",
             "tests/integration/test_system_theme_app.c",
             "tests/unit/test_bridge_system_theme.c",
             "examples/system_theme/main.c",
             "bindings/bridge/examples/system_preferences.c",
             "docs/SDL_SYSTEM_APPEARANCE.md"
           ],
-          "scope": "Immediate and retained C SDL with the opt-in GIO build. A private bus verifies initial discovery, per-field knownness, live wake, portal loss, reconnection and cleanup. Retained step and run apply the two preferences independently and restore the selected preset after high contrast. Physical desktop delivery and system preference APIs in the five language builders remain open."
+          "scope": "Immediate and retained C SDL with the opt-in GIO build. A private bus verifies initial discovery, per-field knownness, live wake, portal loss, reconnection, pending-wake cleanup and reuse of the window's wake event on restart. The V1 SDL host layout check also passes. Retained step and run apply the two preferences independently and restore the selected preset after high contrast. Physical desktop delivery and system preference APIs in the five language builders remain open."
         },
         {
           "name": "bounded mixed DROP and INSET shadow phases across all consumers",

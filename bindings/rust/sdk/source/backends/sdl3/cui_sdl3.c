@@ -41,10 +41,6 @@ struct cui_sdl3 {
     cui_shadow_cache shadows;
     bool shadow_frame;
     cui_platform_appearance appearance;
-#ifdef CUI_SDL3_LINUX_PREFERENCES
-    cui_sdl3_linux_preferences *preferences;
-    uint32_t preferences_event;
-#endif
     SDL_Window *window;
     SDL_Renderer *renderer;
     cui_font *font;
@@ -166,13 +162,35 @@ bool cui_sdl3_appearance(cui_sdl3 *s, cui_platform_appearance *out) {
     return true;
 }
 #ifdef CUI_SDL3_LINUX_PREFERENCES
+typedef struct {
+    cui_sdl3_linux_preferences *observer;
+    uint32_t wake_event;
+} sdl_accessibility_preferences;
+
+/* The window owns this optional state. Keep the original SDL host layout. */
+static const char accessibility_preferences_property[] = "cui.sdl3.accessibility_preferences";
+
+static sdl_accessibility_preferences *get_accessibility_preferences(const cui_sdl3 *s) {
+    return s->window ? SDL_GetPointerProperty(SDL_GetWindowProperties(s->window),
+                                              accessibility_preferences_property, NULL)
+                     : NULL;
+}
+static void SDLCALL free_accessibility_preferences(void *unused, void *value) {
+    (void)unused;
+    sdl_accessibility_preferences *preferences = value;
+    cui_sdl3_linux_preferences_close(preferences->observer);
+    free(preferences);
+}
 static void clear_accessibility_preferences(cui_sdl3 *s) {
-    cui_sdl3_linux_preferences_close(s->preferences);
-    s->preferences = NULL;
-    if (s->preferences_event) {
-        if (s->event_pending && s->pending_event.type == s->preferences_event)
+    sdl_accessibility_preferences *preferences = get_accessibility_preferences(s);
+    if (!preferences)
+        return;
+    cui_sdl3_linux_preferences_close(preferences->observer);
+    preferences->observer = NULL;
+    if (preferences->wake_event) {
+        if (s->event_pending && s->pending_event.type == preferences->wake_event)
             s->event_pending = false;
-        SDL_FlushEvent(s->preferences_event);
+        SDL_FlushEvent(preferences->wake_event);
     }
 }
 #endif
@@ -180,14 +198,25 @@ bool cui_sdl3_observe_accessibility_preferences_v1(cui_sdl3 *s) {
 #ifdef CUI_SDL3_LINUX_PREFERENCES
     if (!s || !SDL_IsMainThread() || sdl_v2_blocked(s) || s->quit)
         return false;
-    if (s->preferences)
+    sdl_accessibility_preferences *preferences = get_accessibility_preferences(s);
+    if (!preferences) {
+        SDL_PropertiesID props = SDL_GetWindowProperties(s->window);
+        if (!props)
+            return false;
+        preferences = calloc(1, sizeof(*preferences));
+        if (!preferences ||
+            !SDL_SetPointerPropertyWithCleanup(props, accessibility_preferences_property,
+                                               preferences, free_accessibility_preferences, NULL))
+            return false;
+    }
+    if (preferences->observer)
         return true;
-    if (!s->preferences_event)
-        s->preferences_event = SDL_RegisterEvents(1);
-    if (!s->preferences_event)
+    if (!preferences->wake_event)
+        preferences->wake_event = SDL_RegisterEvents(1);
+    if (!preferences->wake_event)
         return false;
-    s->preferences = cui_sdl3_linux_preferences_open(s->preferences_event);
-    return s->preferences != NULL;
+    preferences->observer = cui_sdl3_linux_preferences_open(preferences->wake_event);
+    return preferences->observer != NULL;
 #else
     (void)s;
     return false;
@@ -207,9 +236,12 @@ bool cui_sdl3_stop_observing_accessibility_preferences_v1(cui_sdl3 *s) {
 bool cui_sdl3_accessibility_preferences_v1(cui_sdl3 *s,
                                            cui_platform_accessibility_preferences_v1 *out) {
 #ifdef CUI_SDL3_LINUX_PREFERENCES
-    if (!s || !out || !SDL_IsMainThread() || sdl_v2_blocked(s) || !s->preferences)
+    if (!s || !out || !SDL_IsMainThread() || sdl_v2_blocked(s))
         return false;
-    cui_sdl3_linux_preferences_get(s->preferences, out);
+    const sdl_accessibility_preferences *preferences = get_accessibility_preferences(s);
+    if (!preferences || !preferences->observer)
+        return false;
+    cui_sdl3_linux_preferences_get(preferences->observer, out);
     return true;
 #else
     (void)s;
@@ -431,6 +463,11 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
         SDL_Rect area = {(int)caret.x, (int)caret.y, (int)ceilf(caret.w), (int)ceilf(caret.h)};
         (void)SDL_SetTextInputArea(s->window, &area, 0);
     }
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+    const sdl_accessibility_preferences *preferences = get_accessibility_preferences(s);
+    const uint32_t preferences_event =
+        preferences && preferences->observer ? preferences->wake_event : 0;
+#endif
     SDL_Event e;
     while (provided || (pump && (s->event_pending || SDL_PollEvent(&e)))) {
         if (provided) {
@@ -441,7 +478,7 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
             s->event_pending = false;
         }
 #ifdef CUI_SDL3_LINUX_PREFERENCES
-        if (s->preferences && e.type == s->preferences_event) {
+        if (preferences_event && e.type == preferences_event) {
             cui_invalidate(ui);
             continue;
         }

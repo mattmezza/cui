@@ -105,9 +105,11 @@ a redraw, including after `SDL_WaitEvent(NULL)` wakes. Use the same event-owning
 adapter to observe and poll, and distribute the copy to any other windows. The
 adapter cancels pending reads and stops the worker at destruction or when
 `cui_sdl3_stop_observing_accessibility_preferences_v1` is called on the owner
-thread. Stopping discards the snapshot and pending wakes. A new observer starts
-with a fresh revision. Portal restarts can be observed within the current
-session bus.
+thread. Stopping discards the snapshot and pending wakes. Restarting reuses the
+window's wake event and starts a fresh revision. The window owns the optional
+observer state from the first start attempt until destruction. The SDL host
+keeps its V1 layout. Portal restarts can be observed within the current session
+bus.
 
 ## Compiled native consumer
 

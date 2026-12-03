@@ -9,7 +9,7 @@ acceptance remain open.
 
 ## Registration and completed authority
 
-A painted custom Slider semantic explicitly calls
+A painted custom Slider or Scrollbar semantic explicitly calls
 `cui_set_accessibility_numeric_actions(ui,id,mask)` after setting semantic details.
 Only INCREMENT/DECREMENT/SET_VALUE capability bits are supported. Registration is
 per current frame/semantic, not inferred from role. Disabled, readonly and modal
@@ -20,9 +20,11 @@ storage retained until context destruction. Capacity failure leaves registration
 and queues unchanged and reports CUI_ERROR_CAPACITY.
 
 `cui_accessibility_action_supported` remains an outside-frame completed-snapshot
-query. A legacy Slider that never registers has no numeric actions. Re-register
+query. A control that never registers has no numeric actions. Re-register
 every successful frame; omission/revocation does not inherit an old capability.
 Capability does not imply a value will change at a bound or that owner accepts it.
+The shared Scrollbar reducer registers a visible, enabled bar with overflow.
+[Scrollbar behavior](SCROLL.md#adjust-a-scrollbar-with-assistive-technology)
 
 `cui_accessibility_numeric_snapshot_ready` reports only valid completed Core
 semantics: false initially/in-frame/after invalidating failed begin/end, true after
@@ -64,9 +66,11 @@ sticky errors must be handled; only actual capacity failures justify retry.
 
 During painted submission, after current semantics/details/registration, inspect
 actual frame inputs and call `cui_claim_accessibility_numeric_input_v1` with exact
-output size. It rechecks target, previous/current Slider role/capability, enabled/
-readonly/modal eligibility and unconsumed input. Success returns owned v1 action/
-target/flags/value and consumes once. Failure preserves output and consumption.
+output size. It rechecks that the previous and current target have the same
+supported role, that both publish the capability, and that the target is enabled,
+writable and eligible in the modal scope. It checks that the input is unconsumed.
+Success returns an owned v1 action, target, flags and value and consumes the input
+once. Failure preserves output and consumption.
 Input consumption is independent of owner acceptance. No focus change, pointer
 capture, activation identity, keyboard event or fabricated source is produced.
 Freeze frame/index and ACCESSIBILITY metadata before invoking a mutable external

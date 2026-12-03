@@ -61,7 +61,7 @@ TypeScript, Go and Rust.
 | Rating | `cui_rating`, `cui_rating_present` | Value, maximum, queued change and disabled. Opt in to half steps, shared sizing, color and SVG masks. | Maximum 10. [Retained C example](#configure-a-retained-rating-from-c). |
 | Stepper | `cui_stepper`, `cui_stepper_visual_navigation`, `cui_stepper_present` | Selected Item, status, aggregate change, disabled, shared size and copied RGBA Item icons. Choose fixed connectors, Fill, Wrapped Fill or Centered Fill with an explicit axis. | Up to 64 Items. Visual selection paints on the next submission. Synchronous controlled requests and custom indicator palettes use the immediate C API. |
 | DescriptionList | `cui_description_list` | Item label/value pairs | Up to 64 Items, default columns |
-| Scrollable | `cui_scrollable_begin/end_ex` | child tree, viewport/extents, wheel change | Vertical viewport with [per-node scrollbar style](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport). |
+| Scrollable | `cui_scrollable_begin/end_ex` | Child tree, viewport and extents, axis choice, vertical offset changes, disable scrolling | [Per-node scrollbar style](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport) and [Linux AT-SPI value adjustment](SCROLL.md#adjust-a-scrollbar-with-assistive-technology). |
 | StatusBar | `cui_status_bar` | Item labels in left/center/right regions | Set Item step status to 0/1/2 for region |
 | Toolbar | `cui_toolbar` | Item child controls, inherited disabled state | Up to 64 Items; child controls own actions |
 | TitleBar | `cui_title_bar` | Item text labels, retained title state | No native window host controls |

@@ -385,9 +385,19 @@ styled Combobox options, enabled Tabs and enabled Tree rows opt into Activate.
 Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
 actions. [Focused public text](#focused-public-text) supports reading the value.
-Editable fields support changing the selection and replacing the entire value. Document-wide ranges
-and scroll accessibility actions remain open.
+Editable fields support changing the selection and replacing the entire value.
+Document-wide ranges and direct actions on scroll containers remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
+
+### Scrollbar value
+
+Visible, enabled bars that use the shared Scrollbar reducer expose an AT-SPI
+Value in logical pixels, from zero to the current maximum offset. A private X11
+test sets a fractional position on a retained Scrollable, verifies the reported
+offset and its Change notification, and checks that disabling the owner retires
+the adjustment. Focus stays in place. Custom hosts can enable this transport
+with `cui_accessibility_create_with_options_v1` and its numeric-values flag.
+[Scrollbar behavior](SCROLL.md#adjust-a-scrollbar-with-assistive-technology)
 
 Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
 `relation_set` does not export LabelledBy. The tree stores labelled-by references,

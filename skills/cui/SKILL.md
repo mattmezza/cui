@@ -1521,6 +1521,8 @@ native traffic lights, and borderless windows use client controls. Read
 `docs/CHROME.md` for available actions.
 DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
+Linux AT-SPI can adjust an enabled Scrollable bar in logical pixels. See
+`docs/SCROLL.md#adjust-a-scrollbar-with-assistive-technology`.
 
 For a responsive retained C DataTable, pass width `-1` with
 `cui_bridge_set_visual_size` to fit a definite Column or share a definite Row.

@@ -10202,10 +10202,11 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
           node->kind != CUI_BRIDGE_TEXT_VIEW && node->kind != CUI_BRIDGE_EDITOR &&
           node->kind != CUI_BRIDGE_CHART && node->kind != CUI_BRIDGE_DATA_TABLE &&
           node->kind != CUI_BRIDGE_COMMAND && node->kind != CUI_BRIDGE_VIRTUAL_LIST &&
-          node->kind != CUI_BRIDGE_SIDEBAR && node->kind != CUI_BRIDGE_SPEECH &&
-          node->kind != CUI_BRIDGE_QUESTIONNAIRE && node->kind != CUI_BRIDGE_DOCK &&
-          node->kind != CUI_BRIDGE_BADGE_CONFIGURED && node->kind != CUI_BRIDGE_ATTACHMENT &&
-          node->kind != CUI_BRIDGE_BUTTON_GROUP && node->kind != CUI_BRIDGE_MESSAGE)))
+          node->kind != CUI_BRIDGE_SIDEBAR && node->kind != CUI_BRIDGE_SCROLLABLE &&
+          node->kind != CUI_BRIDGE_SPEECH && node->kind != CUI_BRIDGE_QUESTIONNAIRE &&
+          node->kind != CUI_BRIDGE_DOCK && node->kind != CUI_BRIDGE_BADGE_CONFIGURED &&
+          node->kind != CUI_BRIDGE_ATTACHMENT && node->kind != CUI_BRIDGE_BUTTON_GROUP &&
+          node->kind != CUI_BRIDGE_MESSAGE)))
         return CUI_BRIDGE_INVALID_STATE;
     if (disabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -10221,9 +10222,10 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
     bridge_command_invalidate_model(app, node);
     if (node->kind == CUI_BRIDGE_ATTACHMENT || node->attachment_role || node->dialog_slot_role ||
         node->notification_slot_role || node->sidebar_slot_role || node->sheet_slot ||
-        node->kind == CUI_BRIDGE_SIDEBAR || node->dialog || node->data_table ||
-        bridge_data_table_choice(app, node) || bridge_data_table_choice_item(app, node) ||
-        bridge_table_cell_picker(app, node) || node->dock || app->nodes[node->parent].dock ||
+        node->kind == CUI_BRIDGE_SIDEBAR || node->kind == CUI_BRIDGE_SCROLLABLE || node->dialog ||
+        node->data_table || bridge_data_table_choice(app, node) ||
+        bridge_data_table_choice_item(app, node) || bridge_table_cell_picker(app, node) ||
+        node->dock || app->nodes[node->parent].dock ||
         node->table_content == BRIDGE_TABLE_CONTENT_LIVE || node->in_command_slot ||
         node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
         (node->settings_description &&
@@ -23677,6 +23679,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             .content_width = horizontal ? content_width : fminf(content_width, 32768),
             .content_height = content_height,
             .horizontal = horizontal,
+            .disabled = node->disabled,
             .vertical =
                 !node->scroll_axes || (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1) != 0,
             .scrollbar_style = node->scrollbar_style};

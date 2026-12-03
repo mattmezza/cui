@@ -21,7 +21,7 @@ static void node(cui_context *ui, cui_id id, cui_role role, uint32_t mask, bool 
     (void)cui_interact(ui, id, role, cui_string("Numeric"), disabled, false, .25f);
     cui_set_semantic_details(
         ui, id, (cui_semantic_details){.minimum = 0, .maximum = 1, .readonly = readonly});
-    if (role == CUI_ROLE_SLIDER && !layout_only)
+    if ((role == CUI_ROLE_SLIDER || role == CUI_ROLE_SCROLLBAR) && !layout_only)
         if (!cui_set_accessibility_numeric_actions(ui, id, mask)) {
             fprintf(
                 stderr, "registration failed phase=%s id=%llu error=%d disabled=%d readonly=%d\n",
@@ -186,6 +186,25 @@ static void scroll(cui_context *ui) {
     cui_begin_box(ui, 71, (cui_box){.width = 200, .height = 160});
     cui_end_box(ui);
 }
+static void replaced_numeric_role(void) {
+    cui_context *ui = make();
+    begin(ui);
+    node(ui, 10, CUI_ROLE_SLIDER, 7, false, false, false);
+    finish(ui);
+    set(ui, 10, .5);
+    begin(ui);
+    node(ui, 10, CUI_ROLE_SCROLLBAR, 7, false, false, false);
+    cui_accessibility_numeric_input_v1 out;
+    assert(!cui_claim_accessibility_numeric_input_v1(ui, 10, 0, sizeof(out), &out));
+    assert(!cui_event_consumed(ui, 0));
+    finish(ui);
+    set(ui, 10, .75);
+    begin(ui);
+    node(ui, 10, CUI_ROLE_SCROLLBAR, 7, false, false, false);
+    assert(claim(ui, 10, 0).value == .75);
+    finish(ui);
+    cui_destroy(ui);
+}
 static void origin_and_compaction(void) {
     cui_context *ui = make();
     begin(ui);
@@ -347,6 +366,8 @@ int main(void) {
     invalid_and_capacity();
     test_phase = "gating";
     gating();
+    test_phase = "replaced_numeric_role";
+    replaced_numeric_role();
     test_phase = "origin_and_compaction";
     origin_and_compaction();
     test_phase = "modal";

@@ -43,6 +43,24 @@ def check_fitted_width(a):
     a.page.set_viewport_size(viewport)
 
 
+def check_accessible_scrollbar(a):
+    a.route('Scrollable')
+    a.configure('scrollbar-policy', 1)
+    bar = a.page.locator('#accessible [role=scrollbar][aria-label="Vertical scroll"]')
+    assert bar.get_attribute('aria-valuemin') == '0'
+    maximum = bar.get_attribute('aria-valuemax')
+    assert float(maximum) > 0
+    bar.press('End')
+    a.page.wait_for_function('''max => document.querySelector(
+        '#accessible [role=scrollbar][aria-label="Vertical scroll"]'
+    )?.getAttribute('aria-valuenow') === max''', arg=maximum)
+    assert a.value(a.target('Scrollable content', 9), 19) == float(maximum)
+    bar.press('Home')
+    a.page.wait_for_function('''() => document.querySelector(
+        '#accessible [role=scrollbar][aria-label="Vertical scroll"]'
+    )?.getAttribute('aria-valuenow') === '0' ''')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -61,6 +79,7 @@ def main():
             browser = playwright.chromium.launch(**options)
             a = Audit(browser, f'http://127.0.0.1:{server.server_port}')
             check_fitted_width(a)
+            check_accessible_scrollbar(a)
             for family in ('Button', 'Checkbox', 'Avatar', 'Alert', 'Pagination', 'Message', 'Toolbar'):
                 a.route(family)
                 check_controls(a)

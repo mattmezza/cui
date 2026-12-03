@@ -10930,6 +10930,18 @@
           ]
         },
         {
+          "name": "accessible scrollbar position",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_scroll.c",
+            "tests/unit/test_accessibility_numeric.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "tests/web/test_scrollbar_appearance.py",
+            "docs/SCROLL.md#adjust-a-scrollbar-with-assistive-technology"
+          ],
+          "scope": "The shared Scrollbar reducer accepts focus-independent typed offsets and steps for both axes. The Linux AT-SPI fixture adjusts a retained Scrollable and observes its offset and Change. Chromium exercises keyboard movement and the accessible range. Direct actions on scroll containers and physical screen-reader checks remain open."
+        },
+        {
           "name": "keyboard and coordinate hit testing",
           "status": "tested",
           "evidence": [

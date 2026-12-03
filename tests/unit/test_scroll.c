@@ -6,6 +6,7 @@
 #include "cui/cui_resizable.h"
 #endif
 #include <assert.h>
+#include <float.h>
 #include <math.h>
 static cui_draw_list scene(cui_context *ui, const cui_theme *theme, cui_scroll_state *s,
                            cui_scroll_options o) {
@@ -169,6 +170,62 @@ static void consumed_wheel(void) {
     cui_base_scrollable(ui, 1, &state, options);
     cui_end_frame(ui);
     assert(state.y == 0);
+    cui_destroy(ui);
+}
+
+static void numeric_scrollbar_actions(void) {
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 300});
+    assert(ui);
+    const cui_theme theme = {0};
+    cui_scroll_state state = {0};
+    cui_scroll_options options = {.width = 200,
+                                  .height = 120,
+                                  .content_width = 400,
+                                  .content_height = 400,
+                                  .horizontal = true,
+                                  .vertical = true,
+                                  .wheel_step = 25};
+    const cui_id vertical = cui_scrollbar_id(1, true), horizontal = cui_scrollbar_id(1, false);
+    scene(ui, &theme, &state, options);
+    cui_focus(ui, 100);
+    assert(cui_accessibility_action_supported(ui, vertical, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(cui_accessibility_action_supported(ui, horizontal, CUI_ACCESSIBILITY_INCREMENT));
+    assert(!cui_accessibility_action_supported(ui, vertical, CUI_ACCESSIBILITY_ACTIVATE));
+    cui_accessibility_set_value_v1 request = {.version = 1, .value = 51.5};
+    assert(cui_queue_accessibility_set_value_v1(ui, vertical, sizeof(request), &request));
+    assert(cui_queue_accessibility_action(ui, vertical, CUI_ACCESSIBILITY_DECREMENT));
+    assert(cui_queue_accessibility_action(ui, horizontal, CUI_ACCESSIBILITY_INCREMENT));
+    scene(ui, &theme, &state, options);
+    assert(state.x == 25 && state.y == 26.5f && cui_focused(ui) == 100);
+    const cui_rect row = cui_bounds(ui, 102);
+    assert(row.x == -25 && row.y == 53.5f);
+    assert(!state.dragging_x && !state.dragging_y);
+
+    request.value = DBL_MAX;
+    assert(cui_queue_accessibility_set_value_v1(ui, vertical, sizeof(request), &request));
+    request.value = -DBL_MAX;
+    assert(cui_queue_accessibility_set_value_v1(ui, horizontal, sizeof(request), &request));
+    scene(ui, &theme, &state, options);
+    assert(state.y == 290 && state.x == 0);
+
+    assert(cui_queue_accessibility_action(ui, vertical, CUI_ACCESSIBILITY_DECREMENT));
+    options.disabled = true;
+    scene(ui, &theme, &state, options);
+    assert(state.y == 290);
+    assert(!cui_accessibility_action_supported(ui, vertical, CUI_ACCESSIBILITY_DECREMENT));
+    options.disabled = false;
+    scene(ui, &theme, &state, options);
+    assert(state.y == 290); /* Dropped requests never replay. */
+    assert(cui_queue_accessibility_action(ui, vertical, CUI_ACCESSIBILITY_DECREMENT));
+    options.hide_scrollbars = true;
+    scene(ui, &theme, &state, options);
+    assert(state.y == 280); /* The gutter is gone and the viewport is taller. */
+    assert(!cui_accessibility_action_supported(ui, vertical, CUI_ACCESSIBILITY_SET_VALUE));
+    options.hide_scrollbars = false;
+    options.content_width = options.content_height = 10;
+    scene(ui, &theme, &state, options);
+    assert(state.x == 0 && state.y == 0);
+    assert(!cui_accessibility_action_supported(ui, horizontal, CUI_ACCESSIBILITY_INCREMENT));
     cui_destroy(ui);
 }
 
@@ -855,6 +912,7 @@ int main(void) {
     hidden_tracks();
     deferred_scroll();
     consumed_wheel();
+    numeric_scrollbar_actions();
     behavior();
     return 0;
 }

@@ -1585,9 +1585,12 @@ static uint32_t cui_core_numeric_bit(cui_accessibility_action action) {
         return 0;
     }
 }
+static bool cui_core_numeric_role(cui_role role) {
+    return role == CUI_ROLE_SLIDER || role == CUI_ROLE_SCROLLBAR;
+}
 static bool cui_core_numeric_eligible(const cui_semantic *s, uint32_t mask,
                                       cui_accessibility_action action) {
-    return s->role == CUI_ROLE_SLIDER && !s->disabled && !s->details.readonly &&
+    return cui_core_numeric_role(s->role) && !s->disabled && !s->details.readonly &&
            (mask & cui_core_numeric_bit(action)) != 0;
 }
 bool cui_accessibility_numeric_snapshot_ready(const cui_context *ui) {
@@ -1616,7 +1619,7 @@ bool cui_set_accessibility_numeric_actions(cui_context *ui, cui_id id, uint32_t 
     for (size_t i = 0; i < ui->semantic_count; ++i) {
         if (ui->semantics[i].id != id)
             continue;
-        if (ui->semantics[i].role != CUI_ROLE_SLIDER)
+        if (!cui_core_numeric_role(ui->semantics[i].role))
             break;
         size_t node = ui->semantic_nodes[i];
         if (node != SIZE_MAX && (ui->nodes[node].inert || ui->nodes[node].layout_only))
@@ -1645,16 +1648,16 @@ static bool cui_core_numeric_current(const cui_context *ui, cui_id id,
                                      cui_accessibility_action action) {
     if (!ui->numeric || !ui->numeric_snapshot_ready || ui->error != CUI_OK)
         return false;
-    bool previous = false;
+    const cui_semantic *previous = NULL;
     for (size_t p = 0; p < ui->previous_count; ++p)
         if (ui->previous[p].id == id && cui_core_previous_allowed(ui, p) &&
             cui_core_numeric_eligible(&ui->previous[p],
                                       ui->numeric->masks[ui->config.max_elements + p], action))
-            previous = true;
+            previous = &ui->previous[p];
     if (!previous)
         return false;
     for (size_t n = 0; n < ui->semantic_count; ++n)
-        if (ui->semantics[n].id == id &&
+        if (ui->semantics[n].id == id && ui->semantics[n].role == previous->role &&
             cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[n], ui->top_modal) &&
             cui_core_numeric_eligible(&ui->semantics[n], ui->numeric->masks[n], action))
             return true;

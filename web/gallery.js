@@ -2362,7 +2362,7 @@ function syncSemantics(){
   const id=`cui-semantic-${wasm.gallery_semantic_id(i)}`;seen.add(id);
   if(modalState===semanticModalRoot)modalRoot=id;
   let el=semanticNodes.get(id);
-  if(!el){el=document.createElement(interactiveRoles.includes(f(0))&&!['treeitem','columnheader','combobox'].includes(role)?'button':'div');el.id=id;if(el.tagName==='BUTTON'){el.type='button';el.tabIndex=-1;}semanticNodes.set(id,el);}
+  if(!el){el=document.createElement(interactiveRoles.includes(f(0))&&!['treeitem','columnheader','combobox','scrollbar'].includes(role)?'button':'div');el.id=id;if(el.tagName==='BUTTON'){el.type='button';el.tabIndex=-1;}semanticNodes.set(id,el);}
   if(role==='text')el.removeAttribute('role');else el.setAttribute('role',role);
   const name=stringAt(wasm.gallery_semantic_name(i),wasm.gallery_semantic_length(i));
   const controls=wasm.gallery_semantic_controls(i);
@@ -2378,9 +2378,10 @@ function syncSemantics(){
   const treeControl=['Tree','Sidebar','Settings'].includes(selected.name)&&(role==='treeitem'||role==='button');
   const settingsField=selected.name==='Settings'&&['switch','checkbox'].includes(role);
   const disclosureControl=selected.name==='Accordion'||selected.name==='Collapsible';
+  const scrollbar=role==='scrollbar';
   const tableControl=(selected.name==='DataTable'&&['grid','columnheader','rowheader','gridcell'].includes(role))||
    (selected.name==='Table'&&role==='button');
-  if(((orderedFocus||commandQuery||editableCombo||readonlyTextbox)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||disclosureControl||tableControl||trappedSheet)&&f(38)){
+  if(((orderedFocus||commandQuery||editableCombo||readonlyTextbox)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||disclosureControl||tableControl||trappedSheet||scrollbar)&&f(38)){
    el.tabIndex=-1;
    el.onfocus=()=>{
     if(el.isConnected&&wasm.gallery_accessibility_focus(i)){
@@ -2445,6 +2446,7 @@ function syncSemantics(){
   if(editableCombo){el.setAttribute('aria-autocomplete','list');el.setAttribute('aria-disabled',String(Boolean(f(5))));el.setAttribute('aria-invalid',String(Boolean(f(28))));}
   if(role==='progressbar'){el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));if(f(14))el.removeAttribute('aria-valuenow');else el.setAttribute('aria-valuenow',String(f(8)));}
   if(role==='slider'||role==='scrollbar'){el.setAttribute('aria-valuenow',String(f(8)));el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));}
+  if(scrollbar)el.setAttribute('aria-disabled',String(Boolean(f(5))));
   if(role==='spinbutton'){
    syncSpinbutton(el,i);
   }else if(role==='slider'&&selected.name==='VideoPlayer'&&name==='Volume')el.setAttribute('aria-valuetext',description);

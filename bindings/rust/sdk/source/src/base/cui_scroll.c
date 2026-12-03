@@ -111,6 +111,7 @@ static bool cui_scrollbar_reduce(cui_context *ui, cui_id root, cui_scroll_state 
     float *grab = vertical ? &s->grab_y : &s->grab_x;
     float maximum = vertical ? geometry.maximum_y : geometry.maximum_x;
     float viewport = vertical ? geometry.viewport.height : geometry.viewport.width;
+    float step = cui_scroll_positive(o.wheel_step, 48);
     bool disabled = o.disabled || maximum <= 0 || !visible;
     float before = *value;
     if (!visible) {
@@ -121,6 +122,11 @@ static bool cui_scrollbar_reduce(cui_context *ui, cui_id root, cui_scroll_state 
     cui_interact(ui, id, CUI_ROLE_SCROLLBAR,
                  vertical ? cui_string("Vertical scroll") : cui_string("Horizontal scroll"),
                  disabled, false, *value);
+    if (!disabled)
+        (void)cui_set_accessibility_numeric_actions(ui, id,
+                                                    CUI_ACCESSIBILITY_NUMERIC_INCREMENT |
+                                                        CUI_ACCESSIBILITY_NUMERIC_DECREMENT |
+                                                        CUI_ACCESSIBILITY_NUMERIC_SET_VALUE);
     cui_rect bounds = cui_bounds(ui, id);
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
@@ -132,6 +138,17 @@ static bool cui_scrollbar_reduce(cui_context *ui, cui_id root, cui_scroll_state 
             *dragging = false;
         if (disabled || cui_event_target(ui, i) != id)
             continue;
+        if (e.type == CUI_EVENT_ACCESSIBILITY_ACTION) {
+            cui_accessibility_numeric_input_v1 input;
+            if (cui_claim_accessibility_numeric_input_v1(ui, id, i, sizeof(input), &input)) {
+                double next = input.value;
+                if (input.action != CUI_ACCESSIBILITY_SET_VALUE)
+                    next = (double)*value +
+                           (input.action == CUI_ACCESSIBILITY_INCREMENT ? step : -step);
+                *value = (float)fmin(fmax(0, next), maximum);
+            }
+            continue;
+        }
         if ((e.type == CUI_EVENT_POINTER_DOWN || e.type == CUI_EVENT_POINTER_UP) &&
             e.pointer_button != CUI_POINTER_PRIMARY)
             continue;
@@ -153,7 +170,6 @@ static bool cui_scrollbar_reduce(cui_context *ui, cui_id root, cui_scroll_state 
                    track_length > thumb_length) {
             *value = (pointer - track_start - *grab) / (track_length - thumb_length) * maximum;
         } else if (e.type == CUI_EVENT_KEY_DOWN) {
-            float step = cui_scroll_positive(o.wheel_step, 48);
             if (e.key == CUI_KEY_HOME)
                 *value = 0;
             else if (e.key == CUI_KEY_END)

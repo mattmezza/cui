@@ -370,6 +370,35 @@ static void check_native_disclosures(cui_bridge_app *app, cui_bridge_node root, 
     }
 }
 
+static void check_native_scrollbar(cui_bridge_app *app, cui_bridge_node root, int command,
+                                   int output) {
+    cui_bridge_node pane, child;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_SCROLLABLE, "Report pane", &pane) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, pane, 200, 100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, pane, 180, 400) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, pane, CUI_BRIDGE_BUTTON, "Report entry", &child) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, child, "Report entry") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'E');
+    expect_byte(command, 'E');
+    const cui_bridge_notification_v1 changed = await_notification(app, 0);
+    assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE && changed.node.slot == pane.slot &&
+           changed.node.generation == pane.generation);
+    double offset;
+    assert(cui_bridge_get_value(app, pane, &offset) == CUI_BRIDGE_OK && offset == 137.5);
+    send_byte(output, 'F');
+    expect_byte(command, 'F');
+    assert(cui_bridge_set_disabled(app, pane, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'G');
+    expect_byte(command, 'G');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_value(app, pane, &offset) == CUI_BRIDGE_OK && offset == 137.5);
+    assert(cui_bridge_node_remove(app, pane) == CUI_BRIDGE_OK);
+}
+
 static int provider(int command, int output) {
     assert(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"));
     assert(SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software"));
@@ -554,6 +583,7 @@ static int provider(int command, int output) {
     send_byte(output, 'w');
     assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
     check_native_disclosures(app, root, command, output);
+    check_native_scrollbar(app, root, command, output);
     check_native_sidebar(app, root, command, output);
     cui_bridge_node input;
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, input_label, &input) ==
@@ -864,6 +894,31 @@ static void check_disclosure_focus(AtspiAccessible *desktop, int command, int ou
     }
 }
 
+static void check_scrollbar_value(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, 'E');
+    AtspiAccessible *pane = find_named(desktop, "Scrollable content", 0);
+    assert(pane);
+    AtspiAccessible *bar = find_named_role(pane, "Vertical scroll", 0, ATSPI_ROLE_SCROLL_BAR);
+    assert(bar && has_state(bar, ATSPI_STATE_VERTICAL) && has_state(bar, ATSPI_STATE_ENABLED));
+    AtspiValue *value = atspi_accessible_get_value_iface(bar);
+    assert(value && atspi_value_get_minimum_value(value, NULL) == 0 &&
+           atspi_value_get_maximum_value(value, NULL) == 300 &&
+           atspi_value_get_current_value(value, NULL) == 0);
+    assert(atspi_value_set_current_value(value, 137.5, NULL));
+    send_byte(command, 'E');
+    expect_byte(output, 'F');
+    assert(atspi_value_get_current_value(value, NULL) == 137.5);
+    assert(!has_state(bar, ATSPI_STATE_FOCUSED));
+    send_byte(command, 'F');
+    expect_byte(output, 'G');
+    assert(!has_state(bar, ATSPI_STATE_ENABLED));
+    (void)atspi_value_set_current_value(value, 25, NULL);
+    send_byte(command, 'G');
+    g_object_unref(value);
+    g_object_unref(bar);
+    g_object_unref(pane);
+}
+
 static void check_sidebar_actions(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, 'n');
     AtspiAccessible *sidebar = find_named(desktop, "Sidebar", 0);
@@ -1098,6 +1153,7 @@ int main(int argc, char **argv) {
     g_object_unref(watch);
     g_object_unref(guide);
     check_disclosure_focus(desktop, command[1], output[0]);
+    check_scrollbar_value(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);
     expect_byte(output[0], 'f');
     AtspiAccessible *input = find_named(desktop, input_label, 0);

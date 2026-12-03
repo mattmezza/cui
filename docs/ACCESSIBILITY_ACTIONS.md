@@ -31,6 +31,11 @@ validation, and unrelated pointer/key/text fields are discarded. No OS callback
 may call these APIs concurrently; a future native adapter must copy requests and
 drain them on the main thread.
 
+Numeric value requests use a typed payload. An enabled scrollbar using the
+shared reducer accepts these requests without moving focus or simulating wheel
+input. [C numeric input](CORE_NUMERIC_ACCESSIBILITY.md) ·
+[Scrollbar behavior](SCROLL.md#adjust-a-scrollbar-with-assistive-technology)
+
 The focused public editor uses a separate typed selection request. It copies the
 committed value and leaves document mutation and activation separate.
 [C text selection requests](ACCESSIBILITY.md#request-a-selection-from-a-c-host)

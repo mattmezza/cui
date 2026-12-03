@@ -6,6 +6,22 @@ Wheel events route to the innermost eligible clipped semantic scroll region unde
 
 `hide_scrollbars` keeps the full viewport available without drawing tracks. `axis_lock` routes each event by its dominant axis (ties are vertical). `trap_horizontal` consumes horizontal-dominant movement even at the horizontal boundary, matching embedded table masks. Optional `gesture_lock` retains the initial precise-scroll axis across frames by stable semantic ID: a 28 ms quiet interval or an explicit gesture boundary starts a new gesture; a sufficiently strong perpendicular turn releases the lock. Ordinary line wheels remain unchanged. The persistent lock is disabled on WebAssembly to match the pinned upstream behavior. Routing filters only eligible, visible owners and supplies the filtered event to child/parent reducers consistently. Removing or disabling the owner clears its retained state.
 
+## Adjust a scrollbar with assistive technology
+
+An enabled scrollbar using the shared Base reducer accepts typed position
+requests for its own axis in logical pixels. Its range is zero to the current
+content extent minus the viewport extent. Increment and decrement use
+`wheel_step`, which defaults to 48 logical pixels. CUI clamps a requested
+position and leaves focus, pointer capture and activation unchanged. A hidden,
+disabled or non-overflowing bar cannot be adjusted this way.
+
+Linux AT-SPI can read the range and set the position through the optional SDL
+accessibility adapter. Retained Scrollable reports a vertical move through its
+existing offset and Change event. Use `cui_bridge_set_disabled` on the viewport
+to suspend scrolling while keeping its offset. In the WASM gallery, the
+accessible scrollbar supports keyboard movement and reports the position.
+For custom hosts, see [the C numeric input contract](CORE_NUMERIC_ACCESSIBILITY.md).
+
 Scrollbars expose their controlled value, range, orientation and related content. Arrow keys step, PageUp/PageDown move one viewport, and Home/End select an endpoint. Clicking a track pages toward the click; captured thumb dragging preserves the initial grab offset across frames. Secondary-button events do not change primary dragging. Disabled scrolling preserves the caller's current offsets after clamping; callers independently control the disabled state of their children.
 
 `tests/unit/test_scroll.c` exercises both axes, wheel routing, translated row geometry and clipped hits, scrollbar keyboard and captured dragging, semantics, all four themes, invalid offsets and small content. A separate base-only executable links only core and the scroll reducer. Bare layout fixtures emit their own clip commands; a behavior-only frame proves the reducer paints nothing. Core tests independently cover nested boundary routing and higher-portal blocking.

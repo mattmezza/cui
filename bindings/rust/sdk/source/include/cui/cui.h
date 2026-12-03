@@ -715,8 +715,8 @@ bool cui_queue_event(cui_context *ui, cui_event event);
  * lifecycle/capacity failure leaves the queue and interaction state unchanged. */
 bool cui_accessibility_action_supported(const cui_context *, cui_id, cui_accessibility_action);
 bool cui_queue_accessibility_action(cui_context *, cui_id, cui_accessibility_action);
-/* Explicit numeric consumer opt-in, per current painted Slider semantic. Never
- * inferred for legacy controls. Zero mask before opt-in allocates nothing; the
+/* Explicit numeric consumer opt-in for a current painted Slider or Scrollbar.
+ * Zero mask before opt-in allocates nothing; the
  * first valid nonzero mask lazily allocates bounded context-owned storage.
  * Unknown bits/missing ID/wrong role/lifecycle reject unchanged; allocation
  * failure reports CAPACITY. Disabled/readonly/modal eligibility still gates it. */

@@ -2359,6 +2359,7 @@ function syncSemantics(){
   const controls=wasm.gallery_semantic_controls(i);
   const accountTrigger=selected.name==='Popover'&&role==='button'&&name==='Open account card';
   const disclosureTrigger=role==='button'&&controls!==0n&&['Accordion','Collapsible'].includes(selected.name);
+  const popup=['','menu','listbox'][f(41)]||(accountTrigger?'dialog':'');
   const commandQuery=selected.name==='Command'&&role==='textbox'&&controls!==0n;
   if(role==='text')el.textContent=name;
   el.setAttribute('aria-label',name);
@@ -2389,7 +2390,7 @@ function syncSemantics(){
   }
   if(el.tagName==='BUTTON'){if(el.textContent!==name)el.textContent=name;el.disabled=Boolean(f(5));el.onclick=e=>{
    e.stopPropagation();
-   if(choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet||disclosureTrigger||(accountTrigger&&$('popover-trigger').value==='1')){
+   if(choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet||disclosureTrigger||f(41)||(accountTrigger&&$('popover-trigger').value==='1')){
     if(el.isConnected&&wasm.gallery_accessibility_activate(i))requestFrame();
     return;
    }
@@ -2429,8 +2430,8 @@ function syncSemantics(){
   }else if(role==='slider'&&selected.name==='VideoPlayer'&&name==='Volume')el.setAttribute('aria-valuetext',description);
   else el.removeAttribute('aria-valuetext');
   if(activeMirror)el.setAttribute('aria-hidden','true');else el.removeAttribute('aria-hidden');
-  if(accountTrigger)el.setAttribute('aria-haspopup','dialog');else el.removeAttribute('aria-haspopup');
-  if(accountTrigger||disclosureTrigger||(role==='treeitem'&&f(10))||((selected.name==='Select'||selected.name==='Menu'||selected.name==='DatePicker')&&f(0)===1))el.setAttribute('aria-expanded',String(Boolean(f(10))));else el.removeAttribute('aria-expanded');
+  if(popup)el.setAttribute('aria-haspopup',popup);else el.removeAttribute('aria-haspopup');
+  if(popup||disclosureTrigger||(role==='treeitem'&&f(10))||(selected.name==='DatePicker'&&role==='button'))el.setAttribute('aria-expanded',String(Boolean(f(10))));else el.removeAttribute('aria-expanded');
   const activeOption=role==='textbox'||role==='group'?wasm.gallery_semantic_active_option(i):0n;
   entries.push({el,parent:`cui-semantic-${wasm.gallery_semantic_parent(i)}`,controls:`cui-semantic-${controls}`,labelledBy:`cui-semantic-${wasm.gallery_semantic_labelled_by(i)}`,activeOption:`cui-semantic-${activeOption}`});
  }

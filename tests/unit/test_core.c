@@ -2780,6 +2780,47 @@ static void test_semantic_parent_query(void) {
     }
     cui_destroy(ui);
 }
+static void test_semantic_popup(void) {
+    cui_context *ui = make();
+    for (unsigned frame = 0; frame < 3; ++frame) {
+        begin(ui);
+        cui_begin_box(ui, 90, (cui_box){.layout_only = true, .width = 10, .height = 10});
+        cui_interact(ui, 90, CUI_ROLE_BUTTON, cui_string("Discard"), false, false, 0);
+        assert(!cui_set_semantic_popup_v1(ui, 90, CUI_SEMANTIC_POPUP_LISTBOX));
+        cui_end_box(ui);
+        cui_begin_box(ui, 100, (cui_box){.width = 80, .height = 24});
+        cui_interact(ui, 100, CUI_ROLE_BUTTON, cui_string("Options"), false, false, 0);
+        cui_set_semantic_details(ui, 100,
+                                 (cui_semantic_details){.controls = frame == 2 ? 100 : 101});
+        assert(!cui_set_semantic_popup_v1(ui, 100, (cui_semantic_popup)99));
+        assert(!cui_set_semantic_popup_v1(ui, 101, CUI_SEMANTIC_POPUP_MENU));
+        if (frame != 1)
+            assert(cui_set_semantic_popup_v1(ui, 100, CUI_SEMANTIC_POPUP_LISTBOX));
+        assert(cui_semantic_popup_v1(ui, 0) == CUI_SEMANTIC_POPUP_NONE);
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        assert(count == 1 && nodes[0].id == 100 && !nodes[0].details.expanded);
+        assert(cui_semantic_popup_v1(ui, 0) ==
+               (frame == 0 ? CUI_SEMANTIC_POPUP_LISTBOX : CUI_SEMANTIC_POPUP_NONE));
+        assert(cui_semantic_popup_v1(ui, 1) == CUI_SEMANTIC_POPUP_NONE);
+    }
+    cui_destroy(ui);
+
+    ui = cui_create((cui_config){.max_elements = 16, .resource_bytes = 15});
+    assert(ui);
+    begin(ui);
+    cui_begin_box(ui, 100, (cui_box){.width = 80, .height = 24});
+    cui_interact(ui, 100, CUI_ROLE_LINK, cui_string("Actions"), false, false, 0);
+    cui_set_semantic_details(ui, 100, (cui_semantic_details){.controls = 101});
+    assert(!cui_set_semantic_popup_v1(ui, 100, CUI_SEMANTIC_POPUP_MENU));
+    assert(cui_set_semantic_popup_v1(ui, 100, CUI_SEMANTIC_POPUP_NONE));
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && cui_semantic_popup_v1(ui, 0) == CUI_SEMANTIC_POPUP_NONE);
+    cui_destroy(ui);
+}
 static void test_semantic_active_option(void) {
     cui_context *ui = make();
     const struct {
@@ -3831,6 +3872,7 @@ int main(void) {
     test_painted_semantic_parent_alias_order();
     test_semantic_parent_query();
     test_semantic_active_option();
+    test_semantic_popup();
     test_touch_extreme_coordinates();
     test_touch_device_identity();
     test_touch_handoff_order();

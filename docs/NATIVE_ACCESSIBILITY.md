@@ -249,6 +249,12 @@ but an AT-SPI LabelledBy claim would be false. Installed libAT-SPI 2.62.1 also
 warns about AccessKit's cache signal signatures; direct query/actions pass after
 explicit cache refresh. Cache/screen-reader compatibility remains a limitation.
 
+Menu and listbox triggers supply popup type and current expansion state to
+AccessKit. The pinned AT-SPI backend exposes the relation to the mounted popup.
+Its state and attribute mappings omit the popup type and expansion fields.
+The Linux AT-SPI client test observes ControllerFor appear and disappear as
+Menu and DropdownButton open and close, including the Link-style split trigger.
+
 Primary provenance: [accesskit-c pin](https://github.com/AccessKit/accesskit-c/tree/0824c4a1e3a4d13ce5582df20e394fba49485a15),
 [Unix adapter ownership](https://docs.rs/accesskit_unix/0.23.0/src/accesskit_unix/adapter.rs.html),
 [AT-SPI relationship mapping](https://docs.rs/accesskit_atspi_common/0.20.0/src/accesskit_atspi_common/node.rs.html),

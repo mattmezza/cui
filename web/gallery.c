@@ -10678,6 +10678,8 @@ float gallery_semantic(unsigned i, unsigned field) {
         if (s->id == root_sheet_surface.overlay.id)
             return root_sheet_surface.overlay.modal;
         return s->id == root_activity_surface.overlay.id && root_activity_surface.overlay.modal;
+    case 41:
+        return (float)cui_semantic_popup_v1(ui, i);
     default:
         return 0;
     }

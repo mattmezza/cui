@@ -366,6 +366,11 @@ typedef struct {
      * Zero preserves the existing Enter-down and Space-up behavior. */
     bool release_key_activation;
 } cui_semantic_details;
+typedef enum {
+    CUI_SEMANTIC_POPUP_NONE = 0,
+    CUI_SEMANTIC_POPUP_MENU,
+    CUI_SEMANTIC_POPUP_LISTBOX
+} cui_semantic_popup;
 typedef struct {
     cui_id id;
     cui_role role;
@@ -989,6 +994,15 @@ bool cui_set_semantic_column_span_v1(cui_context *, cui_id, unsigned span);
 /* Read a multi-column span by finalized semantic index. Zero means no
  * multi-column span, or the snapshot is unavailable. */
 unsigned cui_semantic_column_span_v1(const cui_context *, size_t semantic_index);
+/* Mark a submitted popup trigger. Menu accepts Button, Link and MenuItem.
+ * ListBox accepts Button. Set details.controls to the popup ID and
+ * details.expanded to its current state. This metadata is frame-local.
+ * None clears the marker. Storage uses resource_bytes. Allocation failure
+ * returns false and leaves the frame usable. */
+bool cui_set_semantic_popup_v1(cui_context *, cui_id trigger, cui_semantic_popup);
+/* Read the marker by finalized semantic index. A closed popup need not be
+ * submitted. None also means the snapshot, trigger or controls ID is absent. */
+cui_semantic_popup cui_semantic_popup_v1(const cui_context *, size_t semantic_index);
 /* Propose an accessibility active option for a submitted textbox or focusable
  * Group whose controls ID names a ListBox. Zero clears it. Registered IDs are
  * frame-local. If optional storage exceeds resource_bytes or cannot be allocated,

@@ -1944,6 +1944,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "accessible split trigger and nested popup state",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_dropdown_metadata_gallery.py",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "scope": "The WASM gallery exposes menu type, collapsed and expanded states, and the mounted menu relation for the split trigger and submenu rows. Primary actions and command rows retain action semantics. The Linux client verifies the mounted relation and actions for the Link variant."
+        },
+        {
           "name": "custom pointer cursors on triggers and items",
           "status": "tested",
           "evidence": [
@@ -7903,6 +7912,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "accessible listbox popup trigger",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_dropdown_metadata_gallery.py",
+            "tests/unit/test_core.c"
+          ],
+          "scope": "Single and multiple Select mark their button as a listbox trigger. A headless browser verifies the single Select trigger before opening, with a mounted listbox, and after choosing an option. Core verifies the optional marker, frame lifetime and capacity behavior."
+        },
+        {
           "name": "custom pointer cursors on triggers and items",
           "status": "tested",
           "evidence": [
@@ -9865,6 +9883,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "accessible menu triggers and submenu state",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_menu_events.c",
+            "tests/web/test_dropdown_metadata_gallery.py",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "scope": "Headless C verifies collapsed and expanded state on the trigger and styled submenu rows. Chromium verifies an actual gallery Menu, and a Linux AT-SPI client verifies the mounted popup relationship. The pinned Linux backend omits popup type and expansion state."
+        },
         {
           "name": "custom pointer cursors on triggers and items",
           "status": "tested",

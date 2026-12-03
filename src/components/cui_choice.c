@@ -1509,6 +1509,8 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
                                     .description = display,
                                     .blocks_pointer_activation = fitted && options.disabled};
     cui_set_semantic_details(ui, trigger, details);
+    cui_set_semantic_popup_v1(ui, trigger,
+                              menu ? CUI_SEMANTIC_POPUP_MENU : CUI_SEMANTIC_POPUP_LISTBOX);
     if (fitted)
         cui_choice_sized_trigger(ui, trigger, &trigger_theme, display, options.disabled,
                                  trigger_size, options.design_size);
@@ -1912,6 +1914,7 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
         return false;
     cui_base_choice_popup_trigger(ui, trigger, name, options.disabled, items, count, preferred,
                                   state);
+    cui_set_semantic_popup_v1(ui, trigger, CUI_SEMANTIC_POPUP_LISTBOX);
     cui_begin_box(ui, trigger ^ UINT64_C(0x471d50d3bf973ac9), (cui_box){.gap = theme->gap});
     cui_choice_item trigger_item = {trigger, placeholder, options.disabled};
     if (selected_count)

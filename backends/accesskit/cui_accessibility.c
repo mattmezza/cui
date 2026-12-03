@@ -26,6 +26,7 @@ typedef struct {
     cui_str text_value;
     uint64_t token, parent;
     cui_id active_option;
+    cui_semantic_popup popup;
     unsigned actions, column_span;
 } record;
 typedef struct {
@@ -305,7 +306,11 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
              (!d.readonly || d.selected)) ||
             (v.role == CUI_ROLE_COLUMNHEADER && d.selected))
             accesskit_node_set_selected(n, d.selected);
-        if (d.expanded || v.role == CUI_ROLE_TREEITEM)
+        if (r->popup != CUI_SEMANTIC_POPUP_NONE)
+            accesskit_node_set_has_popup(n, r->popup == CUI_SEMANTIC_POPUP_MENU
+                                                ? ACCESSKIT_HAS_POPUP_MENU
+                                                : ACCESSKIT_HAS_POPUP_LISTBOX);
+        if (d.expanded || v.role == CUI_ROLE_TREEITEM || r->popup != CUI_SEMANTIC_POPUP_NONE)
             accesskit_node_set_expanded(n, d.expanded);
         if (v.role == CUI_ROLE_STATUS || v.role == CUI_ROLE_LOG)
             accesskit_node_set_live(n, ACCESSKIT_LIVE_POLITE);
@@ -526,10 +531,11 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
         cui_semantic u = x.semantic, v = y.semantic;
         cui_semantic_details d = u.details, e = v.details;
         if (x.token != y.token || x.parent != y.parent || x.active_option != y.active_option ||
-            x.actions != y.actions || x.column_span != y.column_span || u.role != v.role ||
-            u.disabled != v.disabled || u.checked != v.checked || u.focused != v.focused ||
-            u.value != v.value || !same_rect(u.bounds, v.bounds) || !same_string(u.name, v.name) ||
-            !same_string(d.description, e.description) || !same_string(x.text_value, y.text_value))
+            x.popup != y.popup || x.actions != y.actions || x.column_span != y.column_span ||
+            u.role != v.role || u.disabled != v.disabled || u.checked != v.checked ||
+            u.focused != v.focused || u.value != v.value || !same_rect(u.bounds, v.bounds) ||
+            !same_string(u.name, v.name) || !same_string(d.description, e.description) ||
+            !same_string(x.text_value, y.text_value))
             return false;
 #define EQ(field)                                                                                  \
     if (d.field != e.field)                                                                        \
@@ -648,6 +654,7 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
         record *r = &next->nodes[i], *previous = find_id(old, sem[i].id);
         *r = (record){.semantic = sem[i],
                       .active_option = cui_semantic_active_option_v1(ui, i),
+                      .popup = cui_semantic_popup_v1(ui, i),
                       .column_span = cui_semantic_column_span_v1(ui, i)};
         r->semantic.name = copy_string(next, &offset, sem[i].name);
         r->semantic.details.description = copy_string(next, &offset, sem[i].details.description);

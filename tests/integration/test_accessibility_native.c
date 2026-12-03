@@ -425,6 +425,25 @@ static void focus_choice(AtspiAccessible *choice) {
     g_object_unref(component);
 }
 
+static void assert_menu_relation(AtspiAccessible *trigger, bool expanded) {
+    GError *error = NULL;
+    GArray *relations = atspi_accessible_get_relation_set(trigger, &error);
+    assert(relations && !error);
+    size_t matches = 0;
+    for (unsigned i = 0; i < relations->len; ++i) {
+        AtspiRelation *relation = g_array_index(relations, AtspiRelation *, i);
+        if (atspi_relation_get_relation_type(relation) != ATSPI_RELATION_CONTROLLER_FOR)
+            continue;
+        assert(atspi_relation_get_n_targets(relation) == 1);
+        AtspiAccessible *target = atspi_relation_get_target(relation, 0);
+        assert(target && atspi_accessible_get_role(target, &error) == ATSPI_ROLE_MENU && !error);
+        g_object_unref(target);
+        matches++;
+    }
+    assert(matches == (expanded ? 1u : 0u));
+    g_array_unref(relations);
+}
+
 static void test_choice_controls(AtspiAccessible *desktop, int output) {
     AtspiAccessible *select = wait_for_choice(desktop, "Native options");
     click(select);
@@ -450,8 +469,10 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     g_object_unref(select);
 
     AtspiAccessible *menu = wait_for_choice(desktop, "Native commands");
+    assert_menu_relation(menu, false);
     click(menu);
     AtspiAccessible *command = wait_for_choice(desktop, "Second command");
+    assert_menu_relation(menu, true);
     sleep_ms(150);
     state = latest(output);
     assert(state.focus == COMMAND_FIRST && state.commands == 0);
@@ -469,6 +490,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     state = latest(output);
     assert(state.focus == MENU && state.commands == 1 && state.menu_command == COMMAND_SECOND);
     assert(state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert_menu_relation(menu, false);
     g_object_unref(command);
     g_object_unref(menu);
 
@@ -476,12 +498,15 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     AtspiAccessible *trigger = wait_for_choice(desktop, "Export formats");
     assert(atspi_accessible_get_role(action, &error) == ATSPI_ROLE_LINK && !error);
     assert(atspi_accessible_get_role(trigger, &error) == ATSPI_ROLE_LINK && !error);
+    assert_menu_relation(action, false);
+    assert_menu_relation(trigger, false);
     click(action);
     sleep_ms(150);
     state = latest(output);
     assert(state.primary_actions == 1 && state.commands == 1);
     click(trigger);
     AtspiAccessible *format = wait_for_choice(desktop, "Export JSON");
+    assert_menu_relation(trigger, true);
     sleep_ms(150);
     state = latest(output);
     assert(state.primary_actions == 1 && state.commands == 1);
@@ -491,6 +516,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(state.focus == DROPDOWN_TRIGGER && state.primary_actions == 1 && state.commands == 2);
     assert(state.menu_command == DROPDOWN_COMMAND &&
            state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert_menu_relation(trigger, false);
     g_object_unref(format);
     g_object_unref(trigger);
     g_object_unref(action);

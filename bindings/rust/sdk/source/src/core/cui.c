@@ -249,6 +249,7 @@ struct cui_context {
     cui_str *semantic_text_values;
     unsigned *semantic_column_spans;
     cui_id *semantic_active_options;
+    uint8_t *semantic_popups;
     bool semantic_snapshot_ready, body_focus_revealed, frame_callback_borrowed;
     size_t semantic_count, previous_count;
     cui_core_hover_cache hover;
@@ -937,6 +938,7 @@ void cui_destroy(cui_context *ui) {
     free(ui->semantic_text_values);
     free(ui->semantic_column_spans);
     free(ui->semantic_active_options);
+    free(ui->semantic_popups);
     free(ui->previous);
     free(ui->box_ids);
     free(ui->activations);
@@ -4518,6 +4520,8 @@ cui_interaction cui_interact(cui_context *ui, cui_id id, cui_role role, cui_str 
         ui->semantic_column_spans[ui->semantic_count] = 0;
     if (ui->semantic_active_options)
         ui->semantic_active_options[ui->semantic_count] = 0;
+    if (ui->semantic_popups)
+        ui->semantic_popups[ui->semantic_count] = 0;
     ui->semantics[ui->semantic_count++] = (cui_semantic){.id = id,
                                                          .role = role,
                                                          .bounds = bounds,
@@ -5744,6 +5748,8 @@ cui_core_commands_done:
             ui->semantic_column_spans[visible] = ui->semantic_column_spans[i];
         if (ui->semantic_active_options)
             ui->semantic_active_options[visible] = ui->semantic_active_options[i];
+        if (ui->semantic_popups)
+            ui->semantic_popups[visible] = ui->semantic_popups[i];
         ui->semantics[visible] = ui->semantics[i];
         ui->semantic_scopes[visible] = ui->semantic_scopes[i];
         /* Distinct semantic IDs can resolve to this same painted node.
@@ -6020,6 +6026,23 @@ static size_t cui_core_semantic_index(const cui_context *ui, cui_id id) {
         if (ui->semantics[i].id == id)
             return i;
     return SIZE_MAX;
+}
+static bool cui_core_popup_role(cui_role role, cui_semantic_popup popup) {
+    return popup == CUI_SEMANTIC_POPUP_NONE ||
+           (popup == CUI_SEMANTIC_POPUP_MENU &&
+            (role == CUI_ROLE_BUTTON || role == CUI_ROLE_LINK || role == CUI_ROLE_MENUITEM)) ||
+           (popup == CUI_SEMANTIC_POPUP_LISTBOX && role == CUI_ROLE_BUTTON);
+}
+cui_semantic_popup cui_semantic_popup_v1(const cui_context *ui, size_t i) {
+    if (!ui || !ui->semantic_snapshot_ready || ui->in_frame || ui->error != CUI_OK ||
+        i >= ui->semantic_count || !ui->semantic_popups)
+        return CUI_SEMANTIC_POPUP_NONE;
+    const cui_semantic *trigger = &ui->semantics[i];
+    const cui_semantic_popup popup = ui->semantic_popups[i];
+    return trigger->details.controls && trigger->details.controls != trigger->id &&
+                   cui_core_popup_role(trigger->role, popup)
+               ? popup
+               : CUI_SEMANTIC_POPUP_NONE;
 }
 static cui_id cui_core_semantic_parent_id(const cui_context *ui, size_t index) {
     if (ui->semantics[index].details.parent)
@@ -7096,6 +7119,23 @@ bool cui_set_semantic_active_option_v1(cui_context *ui, cui_id id, cui_id option
         ui->semantic_active_options[index] = option;
     return true;
 }
+bool cui_set_semantic_popup_v1(cui_context *ui, cui_id id, cui_semantic_popup popup) {
+    if (!id || !cui_core_active(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
+        return false;
+    const size_t i = cui_core_semantic_index(ui, id);
+    if (i >= ui->semantic_count || !cui_core_popup_role(ui->semantics[i].role, popup))
+        return false;
+    if (!ui->semantic_popups && popup != CUI_SEMANTIC_POPUP_NONE) {
+        const size_t bytes = ui->config.max_elements * sizeof(*ui->semantic_popups);
+        if (bytes > ui->config.resource_bytes - ui->resource_bytes ||
+            !(ui->semantic_popups = calloc(1, bytes)))
+            return false;
+        ui->resource_bytes += bytes;
+    }
+    if (ui->semantic_popups)
+        ui->semantic_popups[i] = (uint8_t)popup;
+    return true;
+}
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled) {
     if (ui && !id) {
         cui_core_detail(ui, CUI_ERROR_INVALID_ACTION, CUI_DIAGNOSTIC_ZERO_ID, __func__, id, 0, 0,
@@ -7400,6 +7440,8 @@ bool cui_core_withdraw_focus_scope(cui_context *ui, cui_id scope) {
             ui->semantic_column_spans[retained] = ui->semantic_column_spans[i];
         if (ui->semantic_active_options)
             ui->semantic_active_options[retained] = ui->semantic_active_options[i];
+        if (ui->semantic_popups)
+            ui->semantic_popups[retained] = ui->semantic_popups[i];
         ui->semantics[retained] = ui->semantics[i];
         ui->semantic_scopes[retained] = ui->semantic_scopes[i];
         ui->semantic_nodes[retained] = ui->semantic_nodes[i];

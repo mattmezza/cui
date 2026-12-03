@@ -2831,6 +2831,11 @@ bool cui_base_list(cui_context *ui, const cui_choice_item *items, size_t count, 
                                           (cui_selection_handler){0}, NULL);
 }
 
+static void cui_choice_popup_details(cui_context *ui, cui_id trigger, const cui_overlay *overlay) {
+    cui_set_semantic_details(
+        ui, trigger, (cui_semantic_details){.expanded = overlay->open, .controls = overlay->id});
+}
+
 static void cui_choice_popup_trigger(cui_context *ui, cui_id trigger, cui_str name, bool disabled,
                                      const cui_choice_item *items, size_t count, cui_id selected,
                                      cui_choice_popup *state, cui_role role) {
@@ -2875,9 +2880,7 @@ static void cui_choice_popup_trigger(cui_context *ui, cui_id trigger, cui_str na
         }
     }
     cui_update_semantic(ui, trigger, state->overlay.open, 0);
-    cui_set_semantic_details(
-        ui, trigger,
-        (cui_semantic_details){.expanded = state->overlay.open, .controls = state->overlay.id});
+    cui_choice_popup_details(ui, trigger, &state->overlay);
 }
 
 void cui_base_choice_popup_trigger(cui_context *ui, cui_id trigger, cui_str name, bool disabled,
@@ -3280,6 +3283,8 @@ void cui_base_menu_entry(cui_context *ui, const cui_menu_entry *entry, bool disa
                                                ? entry->id ^ UINT64_C(0x4b64d23e91a738c1)
                                                : 0,
                                .description = entry->shortcut});
+    if (entry->kind == CUI_MENU_SUBMENU)
+        cui_set_semantic_popup_v1(ui, entry->id, CUI_SEMANTIC_POPUP_MENU);
 }
 static float cui_menu_retained_row_height(const cui_menu_tree_state *state,
                                           const cui_menu_entry *entry) {
@@ -3437,6 +3442,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
         cui_choice_popup temporary = {.overlay = state->overlay, .list = state->levels[0]};
         cui_choice_popup_trigger(ui, trigger, name, disabled, NULL, 0, 0, &temporary, trigger_role);
         state->overlay = temporary.overlay;
+        cui_set_semantic_popup_v1(ui, trigger, CUI_SEMANTIC_POPUP_MENU);
     }
     cui_dropdown_part_metadata(ui, trigger, metadata);
     if (!state->overlay.open) {
@@ -3738,8 +3744,11 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                     observed->command_count++;
                 handler.on_activate(handler.user, &command);
             }
-            if (exit_after_command)
+            if (exit_after_command) {
+                if (!state->contextual)
+                    cui_choice_popup_details(ui, trigger, &state->overlay);
                 return true;
+            }
             continue;
         }
         if (cui_search_is_typeahead(&events[e])) {
@@ -3779,6 +3788,8 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
             }
         }
     }
+    if (!state->contextual && !state->overlay.open)
+        cui_choice_popup_details(ui, trigger, &state->overlay);
     return activated_any;
 }
 
@@ -5756,6 +5767,8 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
                                     .description = display,
                                     .blocks_pointer_activation = fitted && options.disabled};
     cui_set_semantic_details(ui, trigger, details);
+    cui_set_semantic_popup_v1(ui, trigger,
+                              menu ? CUI_SEMANTIC_POPUP_MENU : CUI_SEMANTIC_POPUP_LISTBOX);
     if (fitted)
         cui_choice_sized_trigger(ui, trigger, &trigger_theme, display, options.disabled,
                                  trigger_size, options.design_size);
@@ -6159,6 +6172,7 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
         return false;
     cui_base_choice_popup_trigger(ui, trigger, name, options.disabled, items, count, preferred,
                                   state);
+    cui_set_semantic_popup_v1(ui, trigger, CUI_SEMANTIC_POPUP_LISTBOX);
     cui_begin_box(ui, trigger ^ UINT64_C(0x471d50d3bf973ac9), (cui_box){.gap = theme->gap});
     cui_choice_item trigger_item = {trigger, placeholder, options.disabled};
     if (selected_count)

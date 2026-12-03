@@ -13,6 +13,17 @@ from test_touch_components import Audit
 from test_questionnaire_progress_gallery import compile_usage
 
 
+def assert_popup_trigger(page, trigger, expanded, kind='menu'):
+    assert trigger.get_attribute('aria-haspopup') == kind
+    assert trigger.get_attribute('aria-expanded') == str(expanded).lower()
+    controls = trigger.get_attribute('aria-controls')
+    if expanded:
+        assert controls
+        assert page.locator(f'#{controls}').get_attribute('role') == kind
+    else:
+        assert controls is None
+
+
 def check_link_accessibility(a):
     a.configure('dropdown-names', '1')
     a.configure('dropdown-variant', '9')
@@ -20,11 +31,15 @@ def check_link_accessibility(a):
     mirror = a.page.locator('#accessible')
     action = mirror.get_by_role('link', name='Exporter le projet', exact=True)
     trigger = mirror.get_by_role('link', name='Autres exports', exact=True)
+    assert action.get_attribute('aria-haspopup') is None
+    assert action.get_attribute('aria-expanded') is None
+    assert_popup_trigger(a.page, trigger, False)
     before = a.page.evaluate('cuiGallery.exports.gallery_clicks()')
     action.evaluate('e=>e.click()')
     a.page.wait_for_function('n=>cuiGallery.exports.gallery_clicks()===n', arg=before + 1)
     trigger.evaluate('e=>e.click()')
     a.page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+    assert_popup_trigger(a.page, trigger, True)
 
     export = mirror.get_by_role('menuitem', name='Export', exact=True)
     if not export.count():
@@ -35,6 +50,7 @@ def check_link_accessibility(a):
         a.page.mouse.move(point['x'], point['y'])
         a.page.mouse.wheel(0, 32)
     export.wait_for(state='attached', timeout=3000)
+    assert_popup_trigger(a.page, export, False)
     focused = a.target('Export', 16)
     assert not focused['f'][7]
     export.evaluate('e=>e.focus()')
@@ -47,15 +63,42 @@ def check_link_accessibility(a):
     export.evaluate('e=>e.click()')
     child = mirror.get_by_role('menuitem', name='JSON', exact=True)
     child.wait_for(state='attached')
+    assert_popup_trigger(a.page, export, True)
+    assert child.get_attribute('aria-haspopup') is None
+    assert child.get_attribute('aria-expanded') is None
+    a.page.keyboard.press('Escape')
+    child.wait_for(state='detached')
+    assert_popup_trigger(a.page, export, False)
+    assert_popup_trigger(a.page, trigger, True)
+    export.evaluate('e=>e.click()')
+    child.wait_for(state='attached')
     child.evaluate('e=>e.click()')
     a.page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
+    assert_popup_trigger(a.page, trigger, False)
     assert 'Actions invoked: 1' in a.texts()
     assert a.page.evaluate('cuiGallery.exports.gallery_clicks()') == before + 1
+
+
+def check_choice_triggers(a):
+    mirror = a.page.locator('#accessible')
+    for component, name, kind, row_role in (('Menu', 'Actions', 'menu', 'menuitem'),
+                                            ('Select', 'Delivery', 'listbox', 'option')):
+        a.route(component)
+        trigger = mirror.get_by_role('button', name=name, exact=True)
+        assert_popup_trigger(a.page, trigger, False, kind)
+        trigger.evaluate('e=>e.click()')
+        row = mirror.get_by_role(row_role, name='Priority', exact=True)
+        row.wait_for(state='attached')
+        assert_popup_trigger(a.page, trigger, True, kind)
+        row.evaluate('e=>e.click()')
+        row.wait_for(state='detached')
+        assert_popup_trigger(a.page, trigger, False, kind)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
+    parser.add_argument('--chromium', type=Path)
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -64,7 +107,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            browser = pw.chromium.launch(headless=True, executable_path=args.chromium)
             for mobile, dpr in ((False, 1), (False, 2), (True, 2)):
                 context = browser.new_context(viewport={'width': 390 if mobile else 1280, 'height': 1000}, has_touch=mobile, device_scale_factor=dpr)
                 a = Audit.__new__(Audit)
@@ -156,6 +199,7 @@ def main():
                 assert a.target('Export workspace', 1)['f'][6] == 0
                 if not mobile and dpr == 1:
                     check_link_accessibility(a)
+                    check_choice_triggers(a)
                 assert a.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                 assert not a.errors, a.errors
                 print(f'PASS Dropdown metadata mobile={mobile} DPR={dpr}')

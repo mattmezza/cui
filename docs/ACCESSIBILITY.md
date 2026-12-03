@@ -6,6 +6,27 @@ The browser gallery projects these snapshots into DOM controls for focus and ass
 
 An optional Linux AccessKit adapter publishes native snapshots to AT-SPI for immediate C hosts and retained SDL applications built with the optional shared provider. Independent tests use an AT-SPI client on a private X11 display. Native Windows UIA, macOS AX and mobile accessibility bridges remain open. Real screen-reader, contrast, text scaling, reduced-motion and touch-target acceptance are separate v1.0 gates. [Retained setup](NATIVE_ACCESSIBILITY.md#retained-sdl-applications) · [Platform evidence](PLATFORM_MATRIX.md) · [v1 readiness](V1_READINESS.md)
 
+## Menu and listbox triggers
+
+Menu and DropdownButton expose a menu popup on the trigger and on rows that
+open submenus. The primary split-button action and ordinary menu commands keep
+their own action semantics. Single- and multi-select expose a listbox popup.
+The WASM gallery publishes `aria-haspopup` and `aria-expanded`, including while
+closed, and links `aria-controls` when the target is present. See the [WAI-ARIA
+menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) and
+[submenu pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/).
+
+Custom C controls can call `cui_set_semantic_popup_v1` after `cui_interact`.
+Use `CUI_SEMANTIC_POPUP_MENU` for a Button, Link or MenuItem, or
+`CUI_SEMANTIC_POPUP_LISTBOX` for a Button. Set `cui_semantic_details.controls`
+to the stable popup ID on every submission and set `expanded` to the final
+state for that frame. The popup itself only needs submission while open.
+Read `cui_semantic_popup_v1(ui, index)` alongside a finalized `cui_semantics`
+entry. Core reserves one byte per configured element from `resource_bytes`
+when the first marker is assigned. Failed reservation leaves the frame valid.
+The raw marker has C accessors. Built-in retained components publish it through
+the same adapters without a binding-level setting.
+
 ## Active options
 
 Custom C widgets can call `cui_set_semantic_active_option_v1(ui, owner, option)`

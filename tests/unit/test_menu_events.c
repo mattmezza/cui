@@ -97,6 +97,26 @@ static cui_menu_command_result frame(bool styled, bool observer, bool disabled, 
     }
     cui_end_box(ui);
     cui_draw_list draw = cui_end_frame(ui);
+    size_t semantic_count = 0;
+    const cui_semantic *nodes = cui_semantics(ui, &semantic_count);
+    bool saw_trigger = false, saw_submenu = false;
+    for (size_t i = 0; i < semantic_count; i++) {
+        const cui_semantic *node = &nodes[i];
+        const cui_semantic_popup popup = cui_semantic_popup_v1(ui, i);
+        if (node->id == 2) {
+            saw_trigger = true;
+            assert(popup == CUI_SEMANTIC_POPUP_MENU && node->details.controls == 700);
+            assert(node->details.expanded == menu.overlay.open);
+        } else if (node->id == SUBMENU_ID) {
+            saw_submenu = true;
+            assert(popup == CUI_SEMANTIC_POPUP_MENU && node->details.controls);
+            assert(node->details.expanded == (styled && menu.depth > 1));
+        } else {
+            assert(popup == CUI_SEMANTIC_POPUP_NONE);
+        }
+    }
+    assert(saw_trigger == !passive);
+    assert(saw_submenu == (!passive && menu.overlay.open));
     if (styled && menu.overlay.open && radio == 7) {
         bool radio_glyph = false, submenu_glyph = false;
         cui_rect radio_bounds = cui_bounds(ui, RADIO_ID), sub_bounds = cui_bounds(ui, SUBMENU_ID);

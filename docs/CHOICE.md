@@ -245,7 +245,13 @@ A flat empty popup renders an explicit empty state and remains dismissible.
 
 For long lists, only a bounded window of options is submitted and painted. Arrow
 navigation, Home/End and typeahead bring the active item into that window in the
-same frame. Wheel events inside the list or popup move this window in row units,
+same frame. With focus on an option, plain PageUp and PageDown move the focus
+and window by the visible row count, skip disabled options and stop at the
+ends. Combobox moves its active suggestion and keeps focus on the query. The
+page size comes from its last painted popup, or from `visible_rows` when a Base
+caller supplies the viewport. Paging leaves the committed value unchanged
+and works with hidden scrollbars. The List gallery has a Bounded list example.
+Wheel events inside the list or popup move this window in row units,
 carry fractional deltas across frames, clamp at both ends and respect modal scope
 ancestry. Scrollable listbox semantics expose physical row-height offsets and
 maximum offsets, preserving selected-set and label relationships. The core routes

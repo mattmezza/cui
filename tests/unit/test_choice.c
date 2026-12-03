@@ -1329,6 +1329,57 @@ static void test_choice_scrolling(void) {
     }
 }
 
+static void test_choice_keyboard_paging(void) {
+    scroll_items[4].disabled = true;
+    scroll_items[11].disabled = true;
+    const cui_key keys[] = {CUI_KEY_PAGEDOWN, CUI_KEY_PAGEDOWN, CUI_KEY_PAGEDOWN,
+                            CUI_KEY_PAGEDOWN, CUI_KEY_PAGEUP,   CUI_KEY_PAGEUP};
+    const unsigned active[] = {5, 9, 10, 10, 6, 1};
+    const size_t begin[] = {4, 8, 8, 8, 4, 0};
+    for (unsigned mode = 0; mode < 6; mode++) {
+        cui_context *ui = choice_create((cui_config){.width = 640, .height = 540});
+        char text[32] = "";
+        cui_edit *query =
+            cui_edit_create((cui_edit_config){.buffer = text, .capacity = sizeof(text)});
+        assert(ui && query);
+        cui_choice_popup state;
+        cui_choice_popup_init(&state, 800);
+        cui_id value = 1000;
+        bool chosen[12] = {false};
+        assert(!scroll_choices_scene(ui, mode, query, &state, &value, chosen, false));
+        if (mode >= 2) {
+            click(ui, 2);
+            assert(!scroll_choices_scene(ui, mode, query, &state, &value, chosen, false));
+        } else
+            cui_focus(ui, 1000);
+        assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                               .key = CUI_KEY_PAGEDOWN,
+                                               .modifiers = CUI_MOD_CTRL}));
+        assert(!scroll_choices_scene(ui, mode, query, &state, &value, chosen, false));
+        assert(state.list.active == 1000 && state.list.first_visible == 0 &&
+               !cui_event_consumed(ui, 0));
+        for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
+            key(ui, keys[i]);
+            assert(!scroll_choices_scene(ui, mode, query, &state, &value, chosen, false));
+            assert(state.list.active == 1000 + active[i] && state.list.first_visible == begin[i] &&
+                   cui_event_consumed(ui, 0));
+            assert(cui_focused(ui) == (mode >= 4 ? 2 : 1000 + active[i]));
+            assert(value == 1000 && !chosen[active[i]] && cui_edit_get_text(query).length == 0);
+        }
+        key(ui, CUI_KEY_PAGEDOWN);
+        key(ui, CUI_KEY_ENTER);
+        assert(scroll_choices_scene(ui, mode, query, &state, &value, chosen, false));
+        if (mode == 1 || mode == 3 || mode == 5)
+            assert(chosen[5]);
+        else
+            assert(value == 1005);
+        cui_edit_destroy(query);
+        cui_destroy(ui);
+    }
+    scroll_items[4].disabled = false;
+    scroll_items[11].disabled = false;
+}
+
 static void test_list_scroll_modal_guard(void) {
     for (unsigned nested = 0; nested < 2; nested++) {
         cui_context *ui = choice_create((cui_config){.width = 640, .height = 540});
@@ -5477,6 +5528,7 @@ int main(void) {
     test_base_option_set();
     test_custom_choice_rows();
     test_choice_scrolling();
+    test_choice_keyboard_paging();
     test_list_scroll_modal_guard();
     test_scroll_activation_order();
     test_custom_tabs();

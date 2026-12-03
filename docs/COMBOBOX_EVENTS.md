@@ -37,6 +37,9 @@ An observer may update the external selection; later events and final painting/r
 Styled popup options support targeted accessibility focus and activation.
 Focus moves the option cursor and activation commits the enabled option.
 The Base query reducer does not publish option nodes.
+Plain PageUp and PageDown can move the highlighted suggestion and the
+bounded result window. `.legacy.scrolled` reports window movement.
+Paging keeps the query focused and emits no selection CHANGE.
 
 Dismissing suggestions with Escape leaves the committed value unchanged and
 emits no selection CHANGE. The Styled list can own Escape while the query

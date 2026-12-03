@@ -2055,7 +2055,9 @@ function render(){
  const today=new Date();wasm.gallery_calendar_today(today.getFullYear(),today.getMonth()+1,today.getDate());
  wasm.gallery_density(density);
  const choiceTypography=$('choice-typography').checked;
+ const listBounded=selected.name==='List'&&$('list-bounded').checked;
  wasm.gallery_choice_typography(Number(choiceTypography));
+ wasm.gallery_list_bounded(Number(listBounded));
  wasm.gallery_selection_mode(Number($('selection-mode').value));
  wasm.gallery_combobox_dialog(Number(choiceDialog&&selected.name==='Combobox'));
  wasm.gallery_select_dialog(Number(choiceDialog&&selected.name==='Select'));
@@ -2280,6 +2282,8 @@ function render(){
  else if(['Select','Combobox','List'].includes(selected.name)){
   const name=selected.name,multiple=$('selection-mode').value==='1';
   let body=snippets[name];
+  if(listBounded)body='options.visible_count = 4;\noptions.visible_begin = state.first_visible;\n'+
+      body.replace('items, 3','items, count');
   if(multiple){
    body=body.replace(`cui_${name.toLowerCase()}(`,`cui_${name.toLowerCase()}_multi(`)
             .replace('&selection','selected');
@@ -2803,6 +2807,7 @@ function selectComponent(){
  $('choice-typography-control').hidden=!['List','Select','Combobox','DropdownButton'].includes(selected.name);
  $('choice-typography').checked=false;
  $('combobox-dialog-control').hidden=!['Select','Combobox'].includes(selected.name);$('combobox-dialog').checked=false;
+ $('list-bounded-control').hidden=selected.name!=='List';$('list-bounded').checked=false;
  $('selection-mode').hidden=!['List','Select','Combobox','DataTable'].includes(selected.name);$('selection-mode').value='0';
  $('disabled').checked=false;document.body.classList.remove('menu-open');navigation();requestFrame();
 }
@@ -3207,6 +3212,7 @@ for(const id of ['motion-duration','motion-stagger','motion-easing','questionnai
 for(const id of ['button-collection','control-size','choice-required','choice-invalid','choice-skip-tab','radio-mode','radio-accept','radio-tab-order','radio-styled-cards','switch-side','switch-color','toggle-variant','toggle-segmented','toggle-selection'])$(id).addEventListener('change',requestFrame);
 for(const id of ['design-size','design-radius','design-spacing'])$(id).addEventListener('change',requestFrame);
 $('checkbox-state').addEventListener('change',()=>{wasm.gallery_checkbox_state(Number($('checkbox-state').value));requestFrame();});
+$('list-bounded').addEventListener('change',requestFrame);
 $('selection-mode').addEventListener('change',requestFrame);
 $('menu-kind').addEventListener('change',requestFrame);
 $('input-mode').addEventListener('change',requestFrame);

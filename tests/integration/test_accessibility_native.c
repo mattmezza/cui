@@ -216,6 +216,8 @@ static void render_choices(cui_context *ui, choice_controls *choices, report *st
         .viewport = {0, 0, WINDOW_WIDTH, WINDOW_HEIGHT}, .width = 190, .dt = .01f};
     cui_choice_popup_options select_popup = popup;
     select_popup.max_height = 100;
+    const cui_scrollbar_style hidden = {.visibility = CUI_SCROLLBAR_HIDDEN};
+    select_popup.scrollbar_style = &hidden;
     const cui_choice_item options[] = {{OPTION_FIRST, {"First option", 12}, false},
                                        {OPTION_SECOND, {"Second option", 13}, false},
                                        {OPTION_THIRD, {"Third option", 12}, true},
@@ -413,6 +415,10 @@ static int provider(int commands, int output) {
             if (cmd == 'o')
                 assert(cui_queue_event(
                     ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
+            if (cmd == 'K' || cmd == 'L')
+                assert(cui_queue_event(
+                    ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                    .key = cmd == 'K' ? CUI_KEY_PAGEDOWN : CUI_KEY_PAGEUP}));
             if (cmd == 'g')
                 assert(cui_edit_replace_range(choices.combo_query, 0, 2,
                                               cui_string("ap👩‍💻")) == CUI_EDIT_OK);
@@ -860,22 +866,40 @@ static void test_disclosure_marker(AtspiAccessible *button, int commands) {
     assert(atspi_event_listener_deregister(listener, event, &error) && !error);
     g_object_unref(listener);
 }
-static void test_choice_controls(AtspiAccessible *desktop, int output) {
+static void assert_option_position(AtspiAccessible *option, const char *position) {
+    GError *error = NULL;
+    GHashTable *attributes = atspi_accessible_get_attributes(option, &error);
+    assert(attributes && !error);
+    assert(g_strcmp0(g_hash_table_lookup(attributes, "posinset"), position) == 0);
+    assert(g_strcmp0(g_hash_table_lookup(attributes, "setsize"), "5") == 0);
+    g_hash_table_unref(attributes);
+}
+
+static void test_choice_controls(AtspiAccessible *desktop, int commands_fd, int output) {
     AtspiAccessible *select = wait_for_choice(desktop, "Native options");
     assert_popup(select, ATSPI_ROLE_LIST_BOX, false);
     click(select);
     AtspiAccessible *second = wait_for_choice(desktop, "Second option");
     assert_popup(select, ATSPI_ROLE_LIST_BOX, true);
     assert(!find(desktop, "Fifth option", 0));
-    GError *position_error = NULL;
-    GHashTable *attributes = atspi_accessible_get_attributes(second, &position_error);
-    assert(attributes && !position_error);
-    assert(g_strcmp0(g_hash_table_lookup(attributes, "posinset"), "2") == 0);
-    assert(g_strcmp0(g_hash_table_lookup(attributes, "setsize"), "5") == 0);
-    g_hash_table_unref(attributes);
+    assert_option_position(second, "2");
     focus_choice(second);
     sleep_ms(150);
     report state = latest(output);
+    assert(state.focus == OPTION_SECOND && state.selected_option == OPTION_FIRST);
+    assert(write(commands_fd, "K", 1) == 1);
+    AtspiAccessible *fifth = wait_for_choice(desktop, "Fifth option");
+    assert_option_position(fifth, "5");
+    assert(native_has_state(fifth, ATSPI_STATE_FOCUSED));
+    assert(!find(desktop, "Second option", 0));
+    state = latest(output);
+    assert(state.focus == OPTION_FIFTH && state.selected_option == OPTION_FIRST);
+    g_object_unref(fifth);
+    g_object_unref(second);
+
+    assert(write(commands_fd, "L", 1) == 1);
+    second = wait_for_choice(desktop, "Second option");
+    state = latest(output);
     assert(state.focus == OPTION_SECOND && state.selected_option == OPTION_FIRST);
     AtspiAccessible *first = wait_for_choice(desktop, "First option");
     click(first);
@@ -1445,7 +1469,7 @@ int main(int argc, char **argv) {
     test_focused_text(desktop, command[1], output[0]);
 #ifdef CUI_A11Y_TEST_CHOICES
     test_disclosure_marker(button, command[1]);
-    test_choice_controls(desktop, output[0]);
+    test_choice_controls(desktop, command[1], output[0]);
     test_combobox(desktop, command[1], output[0]);
     test_hover_card(desktop, command[1]);
     test_popover(desktop, command[1]);

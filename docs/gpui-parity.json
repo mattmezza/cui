@@ -6175,7 +6175,7 @@
             "tests/unit/test_choice.c",
             "tests/web/test_choice_panel_width.py"
           ],
-          "scope": "Headless C checks ordinal and count in bounded and filtered single- and multiple-selection results. Chromium checks that a single filtered match has position 1 of 1."
+          "scope": "Headless C checks ordinal and count in bounded and filtered single- and multiple-selection results. PageUp and PageDown move the active suggestion while the query retains focus. Chromium checks that a single filtered match has position 1 of 1."
         },
         {
           "name": "keyboard editing with a context clipboard provider",
@@ -8219,7 +8219,7 @@
             "tests/web/test_choice_panel_width.py",
             "tests/integration/test_accessibility_native.c"
           ],
-          "scope": "Immediate single- and multiple-selection popups retain logical positions and the full count. Chromium checks the browser attributes. Private X11 AT-SPI reads 2 of 5 from a bounded popup."
+          "scope": "Immediate single- and multiple-selection popups retain logical positions and the full count. Chromium checks the browser attributes. Private X11 AT-SPI reads 2 of 5, follows PageDown to 5 of 5 and verifies that selection stays put."
         },
         {
           "name": "accessible listbox popup trigger",
@@ -10125,7 +10125,7 @@
             "tests/unit/test_choice.c",
             "tests/web/test_choice_panel_width.py"
           ],
-          "scope": "Headless C checks Base and styled single- and multiple-selection windows, including a disabled option. Chromium verifies the browser option attributes."
+          "scope": "Headless C checks Base and styled single- and multiple-selection windows, including a disabled option. Chromium verifies position metadata, focus and independent selection while paging a bounded List with hidden scrollbars."
         },
         {
           "name": "SDL3 keyboard typeahead outside an editor",

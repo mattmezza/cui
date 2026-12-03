@@ -200,6 +200,34 @@ def combobox(audit, touch):
     assert props['activedescendant']['relatedNodes'][0]['idref'] == option.get_attribute('id')
 
 
+def list_keyboard_pages(audit, touch):
+    audit.route('List')
+    page = audit.page
+    expect(page.locator('#scrollbar-policy')).to_be_hidden()
+    audit.configure('list-bounded', True)
+    expect(page.locator('#scrollbar-policy')).to_be_visible()
+    audit.configure('scrollbar-policy', 2)  # Hidden
+    mirror = page.locator('#accessible')
+    expect(mirror.get_by_role('scrollbar')).to_have_count(0)
+    standard = mirror.get_by_role('option', name='Standard', exact=True)
+    weekend = mirror.get_by_role('option', name='Weekend', exact=True)
+    expect(weekend).to_have_count(0)
+    press(audit, audit.target('Standard', 14), touch)
+    expect(standard).to_have_attribute('aria-selected', 'true')
+    page.keyboard.press('PageDown')
+    expect(standard).to_have_count(0)
+    expect(weekend).to_have_attribute('aria-posinset', '5')
+    expect(weekend).to_have_attribute('aria-setsize', '12')
+    expect(weekend).to_have_attribute('aria-selected', 'false')
+    assert audit.target('Weekend', 14)['f'][7]
+    page.keyboard.press('PageUp')
+    expect(standard).to_have_attribute('aria-selected', 'true')
+    assert audit.target('Standard', 14)['f'][7]
+    audit.configure('list-bounded', False)
+    expect(page.locator('#scrollbar-policy')).to_be_hidden()
+    audit.configure('scrollbar-policy', 0)
+
+
 def choice_scoped_rows(audit, touch):
     page = audit.page
     examples = [('List', None, 'Standard', 'Priority'),
@@ -1282,7 +1310,7 @@ def main():
                         audit.page.context.close()
                         continue
                     if not args.tabs_only:
-                        checks = (select, combobox, combobox_in_dialog, choice_scoped_rows)
+                        checks = (select, combobox, combobox_in_dialog, choice_scoped_rows, list_keyboard_pages)
                         if not args.choices_only:
                             checks += (command,)
                         for check in checks:

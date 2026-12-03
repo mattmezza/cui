@@ -1216,6 +1216,8 @@ subsets keep their compatibility checks and documented limitations.
    List, Select and Combobox publish logical option positions in bounded and
    filtered lists. Headless Chromium checks the ARIA attributes. Private
    X11 checks the count and position reported by AT-SPI for a bounded Select.
+   PageUp and PageDown reveal more options while preserving the committed
+   selection. The gallery's bounded List demonstrates paging with a hidden bar.
    [Choice accessibility](docs/ACCESSIBILITY.md#choice-option-positions)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.

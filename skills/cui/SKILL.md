@@ -1080,6 +1080,8 @@ See `docs/CHOICE.md#share-typography-with-built-in-option-labels` for the C code
 Mounted List, Select and Combobox options expose one-based positions and
 logical set sizes. Combobox uses the filtered matches. When composing a
 Base List, put the total on the enclosing Listbox for Linux AT-SPI.
+PageUp and PageDown move the active option through a bounded List, Select
+or Combobox without committing a choice. Hidden scrollbars still allow paging.
 List, Select and Menu typeahead matches UTF-8 label prefixes. SDL3 provides
 printable keys from the keyboard layout when no text-input session is active.
 Enter confirms the choice or invokes the command. See `docs/CHOICE.md` for the

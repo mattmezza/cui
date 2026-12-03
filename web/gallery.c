@@ -2746,9 +2746,9 @@ static bool gallery_begin_ordered_time(float width, float height, bool disabled)
     return cui_begin_time_field_frame_v1(ui, width, height, host_dt, fields, 2) == CUI_TIME_TEXT_OK;
 }
 
-enum { GALLERY_COMBOBOX_ITEM_COUNT = 5 };
-static bool multiple_mode, combo_in_dialog, select_in_dialog, choice_typography;
-static bool multi_selected[GALLERY_COMBOBOX_ITEM_COUNT];
+enum { GALLERY_COMBOBOX_ITEM_COUNT = 5, GALLERY_LIST_ITEM_COUNT = 12 };
+static bool multiple_mode, combo_in_dialog, select_in_dialog, choice_typography, list_bounded;
+static bool multi_selected[GALLERY_LIST_ITEM_COUNT];
 static cui_color chosen_color = {35, 102, 80, 255};
 static cui_color_state color_state;
 static cui_color_picker_popup_state color_popup;
@@ -9465,9 +9465,25 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         const bool nested = story == 31 && select_in_dialog;
         if (nested && !gallery_choice_dialog_begin(ui, &t, viewport, dialog_width, true, disabled))
             break;
-        cui_choice_item items[3] = {{cui_id_from(ui, "choice-a"), cui_string("Standard"), false},
-                                    {cui_id_from(ui, "choice-b"), cui_string("Priority"), false},
-                                    {cui_id_from(ui, "choice-c"), cui_string("Unavailable"), true}};
+        cui_choice_item items[GALLERY_LIST_ITEM_COUNT] = {
+            {cui_id_from(ui, "choice-a"), cui_string("Standard"), false},
+            {cui_id_from(ui, "choice-b"), cui_string("Priority"), false},
+            {cui_id_from(ui, "choice-c"), cui_string("Unavailable"), true}};
+        size_t count = 3;
+        if (story == 30 && list_bounded) {
+            static const char *const additional[] = {
+                "Economy", "Weekend",  "Overnight", "Morning", "Evening",
+                "Two-day", "Same-day", "Pickup",    "Courier",
+            };
+            for (size_t i = 0; i < sizeof additional / sizeof *additional; i++)
+                items[count++] = (cui_choice_item){cui_id_from(ui, additional[i]),
+                                                   cui_string(additional[i]), false};
+        }
+        cui_list_options list_options = {.disabled = disabled,
+                                         .dt = host_dt,
+                                         .design_size = design_size,
+                                         .visible_begin = list_state.first_visible,
+                                         .visible_count = list_bounded ? 4 : 0};
         cui_choice_popup_options options = {.disabled = disabled,
                                             .viewport = viewport,
                                             .width = width > 360 ? 280 : width - 48,
@@ -9479,13 +9495,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         if (choice_typography)
             gallery_choice_type_begin();
         if (story == 30 && multiple_mode)
-            cui_list_multi(ui, cui_id_from(ui, "list"), &t, items, 3, multi_selected, &list_state,
-                           (cui_list_options){
-                               .disabled = disabled, .dt = host_dt, .design_size = design_size});
+            cui_list_multi(ui, cui_id_from(ui, "list"), &t, items, count, multi_selected,
+                           &list_state, list_options);
         else if (story == 30)
-            cui_list(ui, cui_id_from(ui, "list"), &t, items, 3, &list_selection, &list_state,
-                     (cui_list_options){
-                         .disabled = disabled, .dt = host_dt, .design_size = design_size});
+            cui_list(ui, cui_id_from(ui, "list"), &t, items, count, &list_selection, &list_state,
+                     list_options);
         else if (story == 31 && multiple_mode)
             cui_select_multi(ui, cui_id_from(ui, "select"), &t, cui_string("Delivery"),
                              cui_string("Select services"), items, 3, multi_selected, &select_popup,
@@ -9501,7 +9515,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             cui_end_box(ui);
         if (story == 31) {
             gallery_apply_control_cursor(cui_id_from(ui, "select"));
-            for (size_t i = 0; i < sizeof items / sizeof *items; ++i)
+            for (size_t i = 0; i < count; ++i)
                 gallery_apply_control_cursor(items[i].id);
         }
         if (story == 32) {
@@ -11097,6 +11111,10 @@ void gallery_clipboard_result(int okay, const char *text, size_t length) {
 
 void gallery_density(int compact) {
     compact_density = compact != 0;
+}
+
+void gallery_list_bounded(int enabled) {
+    list_bounded = enabled != 0;
 }
 
 void gallery_choice_typography(int enabled) {

@@ -295,7 +295,9 @@ withdraws the collapsed panel from its accessibility tree at the start of exit.
 Mounted List, Select and Combobox options report a one-based position and
 the logical set size, including disabled options. Bounded lists keep these
 values when the visible window moves. Combobox positions follow the current
-filtered results. Browser options expose these values through `aria-posinset`
+filtered results. PageUp and PageDown move through a bounded list without a
+scrollbar or a selection change. Browser options expose their logical
+positions through `aria-posinset`
 and `aria-setsize`. [Choice API and Base authoring](CHOICE.md) ·
 [Linux verification](NATIVE_ACCESSIBILITY.md#choice-option-positions)
 

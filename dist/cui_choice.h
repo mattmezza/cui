@@ -1943,6 +1943,41 @@ static size_t cui_choice_navigate(const cui_choice_item *items, size_t count, si
     }
     return count;
 }
+static bool cui_choice_page_key(cui_event event, size_t rows, size_t count) {
+    return rows && rows < count && event.type == CUI_EVENT_KEY_DOWN && !event.modifiers &&
+           !event.ime_composing && !event.prefer_character_input &&
+           (event.key == CUI_KEY_PAGEUP || event.key == CUI_KEY_PAGEDOWN);
+}
+
+static size_t cui_choice_page(const cui_choice_item *items, size_t count, size_t from, size_t rows,
+                              bool up, size_t *begin) {
+    const size_t edge = up ? 0 : count - 1;
+    const size_t remaining = up ? from : edge - from;
+    const size_t step = rows < remaining ? rows : remaining;
+    const size_t target = up ? from - step : from + step;
+    size_t next = target;
+    while (next != edge && items[next].disabled)
+        next = up ? next - 1 : next + 1;
+    if (items[next].disabled) {
+        /* Search back from the target. The original option is enabled. */
+        next = target;
+        while (items[next].disabled)
+            next = up ? next + 1 : next - 1;
+    }
+
+    const size_t maximum = count - rows;
+    if (*begin > maximum)
+        *begin = maximum;
+    size_t window_remaining = up ? *begin : maximum - *begin;
+    size_t window_step = rows < window_remaining ? rows : window_remaining;
+    *begin = up ? *begin - window_step : *begin + window_step;
+    if (next < *begin)
+        *begin = next;
+    else if (next - *begin >= rows)
+        *begin = next + 1 - rows;
+    return next;
+}
+
 bool cui_tab_scroll_reveal(cui_tab_scroll_state *state, float start, float extent, float viewport) {
     if (!state || !isfinite(start) || !isfinite(extent) || !isfinite(viewport) || start < 0 ||
         extent < 0 || viewport <= 0 || !isfinite(start + extent) || !isfinite(state->maximum) ||
@@ -2646,7 +2681,7 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
     size_t window_begin = options.visible_count ? options.visible_begin : 0;
     if (window_begin > count - window_length)
         window_begin = count - window_length;
-    bool scrolled = options.window_changed, explicit_row_focus = false;
+    bool scrolled = options.window_changed, explicit_row_focus = false, paged = false;
     for (size_t e = 0; e < event_count && !options.disabled; ++e) {
         if (cui_event_consumed(ui, e))
             continue;
@@ -2787,8 +2822,17 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
                     break;
                 }
             }
-        } else if (events[e].type == CUI_EVENT_KEY_DOWN) {
-            size_t next = cui_choice_navigate(items, count, from, events[e].key, true);
+        } else if (event.type == CUI_EVENT_KEY_DOWN) {
+            size_t next;
+            if (!options.menu && cui_choice_page_key(event, window_length, count)) {
+                size_t before = window_begin;
+                next = cui_choice_page(items, count, from, window_length,
+                                       event.key == CUI_KEY_PAGEUP, &window_begin);
+                scrolled |= window_begin != before;
+                paged = true;
+                cui_consume_event(ui, e);
+            } else
+                next = cui_choice_navigate(items, count, from, event.key, true);
             if (next != count) {
                 state->active = items[next].id;
                 cui_focus(ui, state->active);
@@ -2821,7 +2865,7 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
             }
     }
     state->first_visible = begin;
-    bool pointer_moved = false, keyboard_used = explicit_row_focus;
+    bool pointer_moved = false, keyboard_used = explicit_row_focus || paged;
     for (size_t e = 0; e < event_count; ++e) {
         if (cui_event_consumed(ui, e))
             continue;
@@ -3085,9 +3129,16 @@ static cui_combobox_result cui_choice_reduce_combobox(
         }
         if (cui_event_target(ui, e) != input || events[e].type != CUI_EVENT_KEY_DOWN)
             continue;
-        size_t next = active == matched
-                          ? matched
-                          : cui_choice_navigate(filtered, matched, active, events[e].key, true);
+        size_t next = matched;
+        if (active != matched) {
+            if (cui_choice_page_key(events[e], state->visible_rows, matched)) {
+                size_t before = state->list.first_visible;
+                next = cui_choice_page(filtered, matched, active, state->visible_rows,
+                                       events[e].key == CUI_KEY_PAGEUP, &state->list.first_visible);
+                result.scrolled |= state->list.first_visible != before;
+            } else
+                next = cui_choice_navigate(filtered, matched, active, events[e].key, true);
+        }
         if (next != matched) {
             active = next;
             state->list.active = filtered[active].id;

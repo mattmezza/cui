@@ -488,6 +488,10 @@ direct fixed-height Row in immediate C. Percentage and grow widths also work
 beside sibling panes. Use pixel extents in retained C. Composed Dialog and
 AlertDialog reveal newly focused Body controls without moving the Footer. See
 `docs/SIDEBAR.md#put-a-sidebar-inside-a-composed-dialog`.
+A named retained Dialog or AlertDialog Body accepts responsive panes.
+Give its direct Rows or Columns minima and grow weights with
+`cui_bridge_set_responsive_panes_v1`. The Body uses the current panel width
+after insets. See `docs/DIALOG_COMPOSITION.md#stack-body-panes-when-the-dialog-narrows`.
 For multiple visible Carousel slides, use `cui_carousel_with_basis` and pass
 one fraction per slide. Terminal snaps within rounding precision share one stop.
 In the retained C bridge, set the fraction on each

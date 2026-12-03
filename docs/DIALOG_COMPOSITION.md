@@ -451,6 +451,55 @@ A named Body can host a sized retained Settings pane, including its live
 description controls. Closing the dialog retires an open description popup
 without changing its value. See [Settings in a dialog](SETTINGS.md#mount-settings-in-a-dialog).
 
+### Stack Body panes when the dialog narrows
+
+In an ordinary retained C layout, create two Columns in the named Body of a
+composed Dialog or AlertDialog. Put a TextView in the reading Column and
+buttons or other controls in the actions Column. Set their minima and give the
+reading pane the extra width.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status fit_review(cui_bridge_app *app, cui_bridge_node body,
+                             cui_bridge_node reading, cui_bridge_node actions,
+                             cui_bridge_node report) {
+    cui_bridge_status status = cui_bridge_set_visual_size(app, report, -1, 160);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = cui_bridge_set_gap(app, body, 12);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = reading, .minimum = 280, .grow = 1},
+        {.pane = actions, .minimum = 150},
+    };
+    return cui_bridge_set_responsive_panes_v1(app, body, panes, 2);
+}
+```
+
+At 442 logical units of inner width or more, the actions pane stays 150
+units wide. Below that, both panes fill the width and stack in child order.
+The breakpoint uses the current dialog width after panel, slot and any
+extra Body container padding. Use `cui_bridge_set_container_layout_v1`
+for extra padding inside the styled slot. Ordinary direct Dialog children
+share the scrolling Body and sit outside this pane layout.
+Component-managed lineages such as Command slot content retain their own
+layout restrictions.
+
+The report wraps in the same frame. Its selection and the focused control
+keep their identity as the panes move. The Footer stays outside the
+scrolling content. Clear the policy with `NULL, 0` to restore the Body's
+ordinary Column layout. To keep that Column at the available width, call
+`cui_bridge_set_visual_size(app, body, -1, 0)`.
+
+The [runnable C example](../bindings/bridge/examples/dialog_panel.c) uses
+the same policy for preferences and explanatory text. Build it with
+`cmake --build build --target bridge_dialog_panel_example` and run
+`./build/bridge_dialog_panel_example --native third_party/inter/Inter-Regular.otf`.
+Python, JavaScript, TypeScript, Go and Rust offer named slots. Their builders
+currently omit the pane-policy setter.
+
 ### Place a choice or menu in the Footer
 
 Add Select, Combobox, Menu or DropdownButton to the Footer as an ordinary

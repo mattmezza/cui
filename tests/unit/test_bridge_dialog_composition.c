@@ -2569,7 +2569,106 @@ static void test_parent_close_retires_command_slot_surface(uint32_t role) {
     cui_bridge_destroy(app);
 }
 
+static void test_responsive_dialog_body(cui_bridge_kind kind) {
+    cui_bridge_app *app = create_app(0);
+    const cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node opener = make_node(app, root, CUI_BRIDGE_BUTTON, "Open review");
+    const cui_bridge_node dialog = make_node(app, root, kind, "Report review");
+    const cui_bridge_dialog_config_v1 placement = {
+        .flags = CUI_BRIDGE_DIALOG_CENTERED_V1, .width = 620, .height = 420, .margin = 16};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof placement, &placement) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer");
+    const cui_bridge_node close = make_node(app, footer, CUI_BRIDGE_BUTTON, "Done");
+    assert(cui_bridge_dialog_set_action_v1(app, close, CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_node body = make_slot(app, dialog, CUI_BRIDGE_DIALOG_BODY_V1, "body");
+    const cui_bridge_node reading = make_node(app, body, CUI_BRIDGE_COLUMN, "Reading");
+    const cui_bridge_node actions = make_node(app, body, CUI_BRIDGE_COLUMN, "Actions");
+    const cui_bridge_node report = make_node(app, reading, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node preview = make_node(app, actions, CUI_BRIDGE_BUTTON, "Preview");
+    assert(cui_bridge_set_visual_size(app, report, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, report,
+                               "The draft still needs a second review. Compare the latest forecast "
+                               "with the notes from the last meeting before publishing.") ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 body_padding = {
+        .struct_size = sizeof body_padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 6,
+        .padding_right = 8,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, body, &body_padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_container_layout_v1(app, footer, &body_padding) ==
+           CUI_BRIDGE_INVALID_STATE);
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = reading, .minimum = 280, .grow = 1},
+        {.pane = actions, .minimum = 150},
+    };
+    assert(cui_bridge_set_gap(app, body, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_responsive_panes_v1(app, body, panes, 2) == CUI_BRIDGE_OK);
+    cui_bridge_node invalid;
+    assert(cui_bridge_node_create(app, body, CUI_BRIDGE_BUTTON, "Invalid direct pane", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+
+    step(app);
+    const cui_id opener_id = bridge_node(app, opener)->id;
+    cui_focus(app->ui, opener_id);
+    set_open(app, dialog, true);
+    const cui_bridge_rect wide = bounds(app, body);
+    const cui_bridge_rect left = bounds(app, reading), right = bounds(app, actions);
+    assert(left.x == wide.x + 6 && left.y == right.y);
+    assert(left.width == wide.width - 6 - 8 - 12 - 150 && right.width == 150);
+    assert(right.x == left.x + left.width + 12);
+    const float footer_y = bounds(app, close).y;
+    cui_text_view_state *view = &app->nodes[report.slot].text_view->state;
+    assert(view->viewport.w == left.width);
+    const float initial_height = view->height;
+    assert(cui_text_view_select(view, 0, 3));
+    expect_empty(app);
+
+    app->width = 390;
+    const cui_id preview_id = bridge_node(app, preview)->id;
+    cui_focus(app->ui, preview_id);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    const cui_bridge_rect narrow = bounds(app, body);
+    const cui_bridge_rect top = bounds(app, reading), bottom = bounds(app, actions);
+    assert(top.x == narrow.x + 6 && bottom.x == top.x && bottom.y == top.y + top.height + 12);
+    assert(top.width == narrow.width - 6 - 8 && bottom.width == top.width);
+    assert(view->viewport.w == top.width && view->height > initial_height);
+    assert(bounds(app, close).y == footer_y);
+    const cui_str selected = cui_text_view_selected_text(view);
+    assert(selected.length == 3 && !memcmp(selected.data, "The", 3));
+    assert(cui_focused(app->ui) == preview_id && is_open(app, dialog));
+    (void)next_event(app, preview, CUI_BRIDGE_EVENT_CLICK);
+    expect_empty(app);
+
+    app->width = 720;
+    step(app);
+    assert(bounds(app, reading).width == left.width && bounds(app, actions).x == right.x);
+    assert(view->height == initial_height && cui_focused(app->ui) == preview_id);
+    expect_empty(app);
+
+    assert(cui_bridge_set_responsive_panes_v1(app, body, NULL, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, body, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, reading, -1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect reset = bounds(app, reading);
+    assert(reset.width == wide.width - 6 - 8 && view->viewport.w == reset.width);
+    assert(bounds(app, actions).y == reset.y + reset.height + 12);
+    assert(cui_focused(app->ui) == preview_id);
+    expect_empty(app);
+
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    (void)expect_close(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED);
+    assert(cui_focused(app->ui) == opener_id);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    test_responsive_dialog_body(CUI_BRIDGE_DIALOG);
+    test_responsive_dialog_body(CUI_BRIDGE_ALERT_DIALOG);
     test_modal_typography(CUI_BRIDGE_DIALOG);
     test_modal_typography(CUI_BRIDGE_ALERT_DIALOG);
     test_sheet_typography();

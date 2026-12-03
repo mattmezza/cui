@@ -3964,7 +3964,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * these controls supply known widths.
  * When content-sized siblings fit, their current widths are measured before
  * submission. Growing panes with zero allocated width are omitted.
- * Component-owned slot roots use their component's sizing policy.
+ * The named Body of a composed Dialog or AlertDialog also accepts layout
+ * sizes. Width -1 follows the current panel width after the slot insets.
+ * Other component-owned slot roots use their component's sizing policy.
  * Command, Form, Settings, TextView, Table and DataTable accept width -1. TextView
  * reflows in the current frame inside a definite-width column, such as a
  * responsive pane.
@@ -4542,8 +4544,9 @@ typedef struct {
     uint32_t align_x, align_y;
     float padding_left, padding_right, padding_top, padding_bottom;
 } cui_bridge_container_layout_v1;
-/* Ordinary retained Rows and Columns, including the root. Align on the
- * physical axes. Padding is finite 0..4096 logical units per side and is
+/* Ordinary retained Rows and Columns, including the root, and the named Body
+ * of a composed Dialog or AlertDialog in ordinary retained layout. Align on
+ * the physical axes. Padding is finite 0..4096 logical units per side and is
  * truncated to whole units. A supplied record replaces all four sides,
  * including zero. NULL restores start alignment and the usual padding
  * (16 on the root, zero elsewhere). Responsive panes fit the inner width.
@@ -4615,8 +4618,9 @@ typedef struct {
     cui_bridge_node pane;
     float minimum, grow;
 } cui_bridge_responsive_pane_v1;
-/* Opt an ordinary Row or Column into width-based layout. Direct children are
- * Rows or Columns. Copy up to 32 hints for unique, live direct children.
+/* Opt an ordinary Row, Column or named Dialog/AlertDialog Body into
+ * width-based layout. Direct children are ordinary Rows or Columns. Copy
+ * up to 32 hints for unique, live direct children.
  * Unlisted and newly mounted panes default to minimum 0 and grow 1. A
  * grow weight of zero keeps a pane fixed at its minimum in a row. Use the
  * existing gap. Panes stack at the container's inner width when their minima

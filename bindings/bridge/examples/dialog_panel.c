@@ -167,8 +167,24 @@ int main(int argc, char **argv) {
     cui_bridge_node body;
     require(
         cui_bridge_dialog_slot_create_v1(app, s.dialog, CUI_BRIDGE_DIALOG_BODY_V1, "body", &body));
-    s.summaries = add(app, body, CUI_BRIDGE_CHECKBOX, "summaries", "Email activity summaries");
-    s.discard_dialog = add(app, body, CUI_BRIDGE_DIALOG, "confirm-discard", "Discard changes?");
+    cui_bridge_node preferences = add(app, body, CUI_BRIDGE_COLUMN, "preferences", NULL);
+    cui_bridge_node help = add(app, body, CUI_BRIDGE_COLUMN, "help", NULL);
+    s.summaries =
+        add(app, preferences, CUI_BRIDGE_CHECKBOX, "summaries", "Email activity summaries");
+    cui_bridge_node hint = add(app, help, CUI_BRIDGE_LABEL, "explanation",
+                               "Get a weekly digest of workspace changes.");
+    const cui_bridge_label_layout_v1 hint_layout = {.struct_size = sizeof hint_layout,
+                                                    .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+                                                    .width = -1};
+    require(cui_bridge_label_configure_layout_v1(app, hint, &hint_layout));
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = preferences, .minimum = 180, .grow = 1},
+        {.pane = help, .minimum = 116},
+    };
+    require(cui_bridge_set_gap(app, body, 12));
+    require(cui_bridge_set_responsive_panes_v1(app, body, panes, 2));
+    s.discard_dialog =
+        add(app, preferences, CUI_BRIDGE_DIALOG, "confirm-discard", "Discard changes?");
     require(cui_bridge_set_detail_text(app, s.discard_dialog,
                                        "The workspace keeps its previously saved preferences."));
     const cui_bridge_dialog_config_v1 confirmation = {

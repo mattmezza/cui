@@ -1485,23 +1485,26 @@
     ]
   },
   "retained_responsive_panes_v1": {
-    "scope": "Optional width-based layout for ordinary retained C Rows and Columns. The bridge copies direct pane width hints and preserves the same component model and event FIFO across reflow. Containers support per-edge padding and physical alignment. Responsive panes fit the inner width. An ordinary non-root container accepts fit, grow and fixed sizes. A growing container inside a definite column forwards the current inner width during submission. A definite ordinary row resolves one growing layout child when its other layout children have fixed widths.",
+    "scope": "Optional width-based layout for ordinary retained C Rows and Columns and the named Body of a composed Dialog or AlertDialog in an ordinary retained layout. The bridge copies direct pane width hints and preserves the same component model and event FIFO across reflow. Containers support per-edge padding and physical alignment. Responsive panes fit the inner width. An ordinary non-root container accepts fit, grow and fixed sizes. A growing container inside a definite column forwards the current inner width during submission. A definite ordinary row resolves one growing layout child when its other layout children have fixed widths.",
     "symbols": [
       "cui_bridge_set_responsive_panes_v1",
       "cui_bridge_set_visual_size",
       "cui_bridge_set_container_layout_v1"
     ],
     "languages": [],
-    "omissions": "Language builders keep their existing Row and Column APIs. Component-managed slots keep their own placement rules.",
+    "omissions": "No language builder exposes the pane-policy setter. Other component-managed slots and restricted lineages keep their own placement rules.",
     "docs": [
       "docs/RESPONSIVE_LAYOUT.md",
+      "docs/DIALOG_COMPOSITION.md",
       "docs/TEXTAREA.md",
       "docs/TEXT_VIEW.md"
     ],
     "tests": [
       "tests/unit/test_bridge_responsive_panes.c",
+      "tests/unit/test_bridge_dialog_composition.c",
       "tests/unit/test_bridge_dock_close.c",
-      "bindings/bridge/examples/responsive_workspace.c"
+      "bindings/bridge/examples/responsive_workspace.c",
+      "bindings/bridge/examples/dialog_panel.c"
     ]
   },
   "part_shadow_authoring_v1": {

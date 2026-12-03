@@ -187,7 +187,9 @@ the root Column, in a pane with an explicit allocation, or in another column
 whose inner width is already definite. When the surrounding layout still needs
 intrinsic measurement, the group stacks at its intrinsic width. Use ordinary
 Rows and Columns for the group and its direct panes. Component-managed slots
-govern their own layout.
+govern their own layout. The named Body of a retained Dialog or AlertDialog
+can use this policy at the dialog's current inner width.
+[Responsive dialog Body](DIALOG_COMPOSITION.md#stack-body-panes-when-the-dialog-narrows)
 
 The setter copies the hints for up to 32 panes. Unlisted panes and new children
 start at zero minimum with grow weight one. Clear the policy with

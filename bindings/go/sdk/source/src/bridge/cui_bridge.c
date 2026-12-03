@@ -1489,9 +1489,10 @@ static bool bridge_layout_kind(cui_bridge_kind kind) {
 
 static bool bridge_responsive_container(const cui_bridge_node_record *node) {
     return bridge_layout_kind(node->kind) && !node->attachment_role && !node->carousel_slot_role &&
-           !node->dialog_slot_role && !node->message_slot_role && !node->notification_slot_role &&
-           !node->sheet_slot && !node->sidebar_slot_role && !node->table_content &&
-           !node->in_command_slot && !node->in_dock_toolbar && !node->in_passive_item_content &&
+           (!node->dialog_slot_role || node->dialog_slot_role == CUI_BRIDGE_DIALOG_BODY_V1) &&
+           !node->message_slot_role && !node->notification_slot_role && !node->sheet_slot &&
+           !node->sidebar_slot_role && !node->table_content && !node->in_command_slot &&
+           !node->in_dock_toolbar && !node->in_passive_item_content &&
            !node->settings_description_content;
 }
 

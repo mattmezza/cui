@@ -852,6 +852,12 @@ Dialog Body. Headless C verifies popup dismissal and focus restoration.
 Attached pane wrappers follow their parent's solved height in the same frame
 without contributing to the scroll range.
 [Settings in a dialog](docs/SETTINGS.md#mount-settings-in-a-dialog)
+The named Body in a retained Dialog or AlertDialog can place panes side by
+side and stack them at their combined minimum width. Headless C verifies
+same-frame text wrapping, stable focus and selection, one Button activation
+while resizing, fixed Footer placement and opener focus restoration.
+The native preferences example uses the same policy.
+[Responsive dialog Body](docs/DIALOG_COMPOSITION.md#stack-body-panes-when-the-dialog-narrows)
 Custom Command results use zero available width in the current frame when
 padding fills a definite column. Headless C verifies collapse and restore
 without selection or confirmation events.

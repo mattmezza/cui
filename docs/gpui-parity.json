@@ -230,6 +230,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "responsive retained Body panes",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md#stack-body-panes-when-the-dialog-narrows"
+          ],
+          "scope": "The named Body uses the current dialog width to choose between a Row and a stacked Column. Headless C verifies wrapping, selection, one focused Button click during resize, a fixed Footer and opener focus restoration."
+        },
+        {
           "name": "scrolling body reveals mounted controls via ScrollTo",
           "status": "tested",
           "evidence": [
@@ -9734,6 +9743,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "responsive retained Body panes",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/dialog_panel.c",
+            "docs/DIALOG_COMPOSITION.md#stack-body-panes-when-the-dialog-narrows"
+          ],
+          "scope": "The named Body uses the current dialog width to choose between a Row and a stacked Column. Headless C verifies wrapping, selection, one focused Button click during resize, a fixed Footer and opener focus restoration. The runnable preferences dialog uses the same breakpoint policy."
+        },
         {
           "name": "scrolling body reveals mounted controls via ScrollTo",
           "status": "tested",

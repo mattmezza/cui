@@ -76,3 +76,77 @@ lifetime, result equivalence, cancellation and omission, mouse/touch and keys,
 disabled and inert paths. Show the copied events in the WASM gallery and
 verify real drag, keyboard and nested capture there. Update the header
 authority, C examples, binding limitations and generated consumer resources.
+
+## Follow-up proposal for assistive value adjustment
+
+This proposal has no implementation yet. The current Separator semantic
+reports the size of its immediate leading pane. In a three-pane group,
+shrinking the second divider can shrink the first pane while the second
+pane stays at its minimum. The divider moves, the copied Change record
+reports the move, and the accessibility value stays unchanged. Earlier
+dividers can also publish before a later divider redistributes their panes.
+
+Use the divider offset in logical pixels from the start of the visible panes,
+the same units already published by the copied resize event. Derive the
+minimum by subtracting the smaller of leading-side shrink room and
+trailing-side growth room. Derive the maximum by adding the smaller of
+the adjacent leading pane's growth room and the trailing-side shrink room.
+These limits follow the existing asymmetric redistribution rules. Exclude
+hidden panes. Refresh all Styled divider values and limits after the group's
+input reduction so they match the rendered layout. Custom Base consumers
+composing more than one divider need a way to refresh after all of their
+reducers have run. Hold direct adjustment until automatic first measurement
+has settled.
+
+For example, a 400-pixel group with sizes 140, 100 and 160 and 100-pixel
+minima has a second divider at 240. Its minimum is 200 and its maximum is 300
+when all pane maxima permit those moves. A request for 220 shrinks the first
+pane to 120. The second pane stays at 100 and the trailing pane grows to 180.
+
+Changing the numeric meaning in the semantic snapshot is observable for
+groups with more than two visible panes. The rollout must document that
+applications can keep reading `state.slots[index].size` for an individual
+pane. Public state layouts, function signatures, observer payload units,
+pointer and keyboard behavior and legacy callback timing stay as described
+above.
+
+The consumer should opt into Set Value on the existing focusable Separator
+role. Use Core's existing bounded numeric request and its previous/current
+semantic admission. A plain separator has no numeric action. Check current
+enabled, inert and modal rules, and reject a request when the divider's
+declared axis differs from the receipt's prior semantic orientation. A
+divider ID follows its stable leading pane. A new trailing pane in the same
+axis participates according to current constraints. A divider already owned
+by pointer capture keeps its current gesture. Process admitted requests at
+the existing point in its ordered input loop, without moving focus or
+creating pointer, key or activation evidence.
+
+A finite admitted request uses the current constraints, preserving fractional
+logical pixels. The existing model applies the delta and remains the sole
+owner. Emit the legacy completion inline, then Change for an effective move
+and Commit for an accepted request, including a constrained no-op. Copies
+identify the actual accessibility source and frame input index. The existing
+queue's consumption admits a request once and says nothing about whether its
+value changed. The legacy result aggregates changes and completions. Handler,
+userdata, mutation and teardown rules remain the same.
+
+Keep the already supported keyboard path across hosts. Routing a synthetic key
+would change focus or input evidence and cannot express a fractional absolute
+value. Reporting individual pane sizes would lose cascaded movement. A new
+global dispatch phase would change callback order and is unnecessary because
+the current divider submits a semantic before reducing input.
+
+1. Correct the position and reachable range, with portable tests for
+   multiple dividers and Chromium checks for the projected Separator.
+2. Add explicit Core numeric admission and the immediate C consumer. Verify
+   batched value requests, input consumption, clamp and no-op behavior,
+   current scope, orientation and pointer ownership. Preserve legacy tests.
+3. Map the value to Linux AccessKit and verify it through private-session
+   AT-SPI. The pinned Unix adapter selects the AT-SPI Value interface from the
+   presence of a numeric value and can forward the scalar through Set Value.
+   Keep the browser mirror on its native keyboard route. Retained and foreign
+   language builders have no dedicated Resizable authoring or direct
+   adjustment API in this proposal.
+
+The browser projection follows the
+[WAI-ARIA window splitter pattern](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/).

@@ -1226,6 +1226,10 @@ subsets keep their compatibility checks and documented limitations.
    Ordinary Slider accepts AT-SPI Set Value in its application units. Private
    X11 checks step rounding and one existing scalar Change in a retained C app.
    [Slider accessibility](docs/NATIVE_ACCESSIBILITY.md#scalar-slider-values)
+   Sheet resize recovers from consumed mouse or touch releases and from omitted
+   frames, preserving the last applied thickness. Native Set Value for the Sheet
+   handle still needs current-scope admission before its ordered resize reduction.
+   [Sheet guide](docs/SURFACES.md)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.
    Broader platform acceptance follows. Preserve the existing macOS Retina

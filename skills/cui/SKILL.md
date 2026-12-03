@@ -1905,6 +1905,9 @@ entry point still accepts its original descriptor. Keep descriptor storage
 live through the Root frame that observes close. The Sheet gallery demonstrates
 the trapped-focus inspector. See
 `docs/ROOT.md#mount-a-composed-sheet`.
+Sheet resize preserves the last applied thickness when it loses pointer
+capture. A consumed release ends the drag without using its coordinates.
+See `docs/SURFACES.md`.
 Use `cui_root_sheet_replace_composed_v2` from Root's next application-content
 pass to replace a mounted Sheet with a separate closed Sheet. This preserves
 the original opener and synchronously completes the old Sheet's close.

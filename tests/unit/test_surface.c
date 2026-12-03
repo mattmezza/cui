@@ -1510,6 +1510,79 @@ static void resize_sheets(void) {
             cui_destroy(ui);
         }
 }
+
+static void sheet_resize_capture_loss(void) {
+#ifdef CUI_SURFACE_BASE_ONLY
+    const cui_theme theme = {0};
+#else
+    const cui_theme theme = cui_theme_light();
+#endif
+    for (unsigned touch = 0; touch < 2; ++touch) {
+        cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+        assert(ui);
+        cui_surface_state sheet;
+        cui_surface_init(&sheet, 100, CUI_SURFACE_SHEET);
+        const cui_surface_options options = {
+            .viewport = {0, 0, 600, 400}, .width = 300, .edge = CUI_SHEET_LEFT};
+        const cui_id resize = cui_surface_part_id(100, 5);
+        cui_surface_open(ui, &sheet, 1);
+        scene(ui, &theme, &sheet, options, false);
+        const cui_rect handle = cui_bounds(ui, resize);
+        const cui_event press = {.type = CUI_EVENT_POINTER_DOWN,
+                                 .x = handle.x + handle.w / 2,
+                                 .y = handle.y + handle.h / 2,
+                                 .pointer_type = touch ? CUI_POINTER_TOUCH : CUI_POINTER_MOUSE,
+                                 .pointer_id = touch ? 7 : 0};
+        assert(cui_queue_event(ui, press));
+        scene(ui, &theme, &sheet, options, false);
+        assert(sheet.resizing && cui_focused(ui) == resize);
+        cui_event move = press;
+        move.type = CUI_EVENT_POINTER_MOVE;
+        move.x += 40;
+        assert(cui_queue_event(ui, move));
+        scene(ui, &theme, &sheet, options, false);
+        assert(sheet.resizing && sheet.sheet_size == 340);
+
+        cui_event release = move;
+        release.type = CUI_EVENT_POINTER_UP;
+        release.x += 25;
+        assert(cui_queue_event(ui, release));
+        key(ui, CUI_KEY_SPACE);
+        consume_first = true;
+        scene(ui, &theme, &sheet, options, false);
+        consume_first = false;
+        assert(cui_pressed(ui, resize)); /* Space can hold the handle's visual pressed state. */
+        assert(!sheet.resizing && sheet.sheet_size == 340 && sheet.overlay.open);
+        assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_UP, .key = CUI_KEY_SPACE}));
+        scene(ui, &theme, &sheet, options, false);
+        assert(!cui_pressed(ui, resize));
+
+        move.type = CUI_EVENT_POINTER_DOWN;
+        cui_event next_move = move;
+        next_move.type = CUI_EVENT_POINTER_MOVE;
+        next_move.x -= 30;
+        cui_event next_release = next_move;
+        next_release.type = CUI_EVENT_POINTER_UP;
+        next_release.x -= 10;
+        assert(cui_queue_event(ui, move));
+        assert(cui_queue_event(ui, next_move));
+        assert(cui_queue_event(ui, next_release));
+        scene(ui, &theme, &sheet, options, false);
+        assert(!sheet.resizing && sheet.sheet_size == 300 && cui_bounds(ui, 100).w == 300);
+
+        assert(cui_queue_event(ui, press));
+        scene(ui, &theme, &sheet, options, false);
+        assert(sheet.resizing);
+        /* Stop submitting the open Sheet for one frame. Core retires capture
+         * without a release for the Sheet's reducer to observe. */
+        assert(cui_begin_frame(ui, 600, 400, .016f));
+        cui_end_frame(ui);
+        assert(!cui_pressed(ui, resize));
+        scene(ui, &theme, &sheet, options, false);
+        assert(!sheet.resizing && sheet.sheet_size == 300 && sheet.overlay.open);
+        cui_destroy(ui);
+    }
+}
 typedef struct {
     cui_context *ui;
     cui_surface_state *surface;
@@ -2348,6 +2421,7 @@ int main(void) {
     popover_link_and_focus();
     sheet_events();
     resize_sheets();
+    sheet_resize_capture_loss();
     nested_surfaces();
     nested_popover_pointer();
     nested_escape_routing();

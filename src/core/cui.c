@@ -7595,6 +7595,10 @@ bool cui_pressed(cui_context *ui, cui_id id) {
     return ui && id && !cui_core_inert(ui) && (ui->capture == id || ui->space_capture == id);
 }
 
+bool cui_core_has_pointer_capture(const cui_context *ui, cui_id id) {
+    return id && cui_frame_sequence(ui) && ui->capture == id;
+}
+
 /* Indexed previous-frame pointer-region admission. No event mutation. */
 static bool cui_core_event_hover_eligible(const cui_context *ui, size_t index) {
     if (!cui_core_previous_allowed(ui, index))

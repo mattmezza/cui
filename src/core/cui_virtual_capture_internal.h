@@ -7,6 +7,7 @@
 bool cui_core_keep_virtual_capture(cui_context *, cui_id row, cui_id viewport,
                                    const cui_pointer_activation_sample *, cui_cursor);
 bool cui_core_virtual_capture_position(cui_context *, cui_id row, float *x, float *y);
+bool cui_core_has_pointer_capture(const cui_context *, cui_id);
 /* Coordinates of the same contact that owns this live pointer capture. */
 bool cui_core_capture_position(cui_context *, cui_id, float *x, float *y);
 bool cui_core_captured_pointer(cui_context *, cui_id row, const cui_pointer_activation_sample *,

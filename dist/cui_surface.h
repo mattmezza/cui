@@ -439,6 +439,25 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_VIRTUAL_CAPTURE_INTERNAL_H
+#define CUI_VIRTUAL_CAPTURE_INTERNAL_H
+
+/* Renew the original row capture while its owning viewport remains submitted. */
+bool cui_core_keep_virtual_capture(cui_context *, cui_id row, cui_id viewport,
+                                   const cui_pointer_activation_sample *, cui_cursor);
+bool cui_core_virtual_capture_position(cui_context *, cui_id row, float *x, float *y);
+bool cui_core_has_pointer_capture(const cui_context *, cui_id);
+/* Coordinates of the same contact that owns this live pointer capture. */
+bool cui_core_capture_position(cui_context *, cui_id, float *x, float *y);
+bool cui_core_captured_pointer(cui_context *, cui_id row, const cui_pointer_activation_sample *,
+                               float *x, float *y);
+bool cui_core_pointer_over(cui_context *, cui_id, float x, float y, cui_rect *clip);
+cui_id cui_core_previous_child_at(cui_context *, cui_id owner, cui_role, float x, float y);
+bool cui_core_completed_hit(cui_context *, cui_id, cui_role);
+size_t cui_core_dispatch_capacity(void);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_DIALOG_INTERNAL_H
 #define CUI_DIALOG_INTERNAL_H
 
@@ -884,6 +903,11 @@ static void cui_surface_resize_event(cui_context *ui, cui_surface_state *s, cui_
     if (o.no_sheet_resize || s->kind != CUI_SURFACE_SHEET ||
         cui_event_target(ui, i) != cui_surface_part_id(s->overlay.id, 5))
         return;
+    if (cui_event_consumed(ui, i)) {
+        if (e.type == CUI_EVENT_POINTER_UP && e.pointer_button == CUI_POINTER_PRIMARY)
+            s->resizing = false;
+        return;
+    }
     bool vertical = cui_surface_vertical_sheet(o);
     float pointer = vertical ? e.y : e.x;
     float minimum, maximum;
@@ -1070,11 +1094,11 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
     if (control && (!dispatch || !cui_pointer_scope_allowed(ui, s->overlay.id)))
         return false;
     for (size_t i = 0; i < count && s->overlay.open && !s->sheet_closing; ++i) {
-        if (cui_event_consumed(ui, i))
-            continue;
         cui_event e = events[i];
         if (!s->sheet_motion_enabled || s->sheet_progress >= 1)
             cui_surface_resize_event(ui, s, o, e, i);
+        if (cui_event_consumed(ui, i))
+            continue;
         if (!composed && e.type == CUI_EVENT_SCROLL && isfinite(e.dy) &&
             cui_event_target(ui, i) == cui_surface_part_id(s->overlay.id, 6)) {
             s->body_scroll = fminf(s->body_maximum,
@@ -1131,6 +1155,11 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
                 cui_surface_close_observed(ui, s, reason, out, &evidence);
         }
     }
+    /* Core has finished routing the batch. Apply earlier admitted moves
+     * before reconciling the remaining drag with the final pointer capture. */
+    if (s->resizing && cui_frame_sequence(ui) &&
+        !cui_core_has_pointer_capture(ui, cui_surface_part_id(s->overlay.id, 5)))
+        s->resizing = false;
     return !s->overlay.open;
 }
 bool cui_base_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o) {

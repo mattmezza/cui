@@ -25,6 +25,9 @@ every successful frame; omission/revocation does not inherit an old capability.
 Capability does not imply a value will change at a bound or that owner accepts it.
 The shared Scrollbar reducer registers a visible, enabled bar with overflow.
 [Scrollbar behavior](SCROLL.md#adjust-a-scrollbar-with-assistive-technology)
+The ordinary Slider registers an enabled, nonzero range in its own value units.
+Rating registers its available range in stars while it is editable.
+[Slider values](NATIVE_ACCESSIBILITY.md#scalar-slider-values) · [Rating](NUMERIC.md#rating)
 
 `cui_accessibility_numeric_snapshot_ready` reports only valid completed Core
 semantics: false initially/in-frame/after invalidating failed begin/end, true after

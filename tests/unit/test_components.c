@@ -6,6 +6,7 @@
 #include "cui/cui_status.h"
 #include "cui/cui_textarea.h"
 #include <assert.h>
+#include <float.h>
 #include <math.h>
 #include <string.h>
 static void test_theme_list_tokens(void) {
@@ -1160,6 +1161,79 @@ static void test_slider_semantics(void) {
     assert(count == 1 && semantics[0].value == 50 && value == 50);
     cui_destroy(ui);
 }
+
+static bool scalar_slider_frame(cui_context *ui, bool styled, float *value, float maximum,
+                                bool disabled) {
+    const cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(ui, 400, 200, 0));
+    const bool changed =
+        styled ? cui_slider(ui, 901, &theme, cui_string("Level"), value, -10, maximum, 5, disabled)
+               : cui_base_slider(ui, 901, cui_string("Level"), value, -10, maximum, 5, disabled);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return changed;
+}
+
+static void queue_scalar_slider_value(cui_context *ui, double value) {
+    const cui_accessibility_set_value_v1 input = {.version = 1, .value = value};
+    assert(cui_queue_accessibility_set_value_v1(ui, 901, sizeof input, &input));
+}
+
+static void test_scalar_slider_accessibility(bool styled) {
+    cui_context *ui = cui_create((cui_config){0});
+    assert(ui);
+    float value = 20;
+    assert(!scalar_slider_frame(ui, styled, &value, 52, false));
+    assert(cui_accessibility_action_supported(ui, 901, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(cui_accessibility_action_supported(ui, 901, CUI_ACCESSIBILITY_DECREMENT));
+    const cui_id focus_before = cui_focused(ui);
+    queue_scalar_slider_value(ui, 28.3);
+    assert(scalar_slider_frame(ui, styled, &value, 52, false) && value == 30);
+    assert(cui_event_consumed(ui, 0) && cui_focused(ui) == focus_before);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    assert(count == 1 && nodes[0].value == 30 && nodes[0].details.minimum == -10 &&
+           nodes[0].details.maximum == 52);
+    queue_scalar_slider_value(ui, 30.1);
+    assert(!scalar_slider_frame(ui, styled, &value, 52, false) && cui_event_consumed(ui, 0));
+
+    cui_focus(ui, 901);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_HOME}));
+    queue_scalar_slider_value(ui, 28.3);
+    assert(cui_queue_accessibility_action(ui, 901, CUI_ACCESSIBILITY_INCREMENT));
+    assert(scalar_slider_frame(ui, styled, &value, 52, false) && value == 35);
+    assert(cui_event_consumed(ui, 1) && cui_event_consumed(ui, 2));
+    queue_scalar_slider_value(ui, DBL_MAX);
+    assert(scalar_slider_frame(ui, styled, &value, 52, false) && value == 52);
+    queue_scalar_slider_value(ui, -DBL_MAX);
+    assert(scalar_slider_frame(ui, styled, &value, 52, false) && value == -10);
+
+    queue_scalar_slider_value(ui, 0);
+    assert(!scalar_slider_frame(ui, styled, &value, 52, true) && value == -10);
+    assert(!cui_accessibility_action_supported(ui, 901, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(!scalar_slider_frame(ui, styled, &value, 52, false));
+    queue_scalar_slider_value(ui, 20);
+    assert(!scalar_slider_frame(ui, styled, &value, -10, false) && value == -10);
+    assert(!cui_accessibility_action_supported(ui, 901, CUI_ACCESSIBILITY_SET_VALUE));
+
+    value = 10;
+    assert(cui_begin_frame(ui, 400, 200, 0));
+    assert(!cui_base_slider(ui, 901, cui_string("Level"), &value, 0, 50, 0, false));
+    cui_end_frame(ui);
+    assert(cui_queue_accessibility_action(ui, 901, CUI_ACCESSIBILITY_DECREMENT));
+    assert(cui_begin_frame(ui, 400, 200, 0));
+    assert(cui_base_slider(ui, 901, cui_string("Level"), &value, 0, 50, 0, false) && value == 9.5f);
+    cui_end_frame(ui);
+    assert(cui_event_consumed(ui, 0));
+
+    queue_scalar_slider_value(ui, 20);
+    assert(cui_begin_frame(ui, 400, 200, 0));
+    cui_end_frame(ui);
+    assert(!cui_accessibility_action_supported(ui, 901, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(!scalar_slider_frame(ui, styled, &value, 52, false) && value == 9.5f);
+    cui_destroy(ui);
+}
+
 static void test_sized_slider(void) {
     cui_context *ui = cui_create((cui_config){0});
     assert(ui);
@@ -1850,6 +1924,8 @@ int main(void) {
     test_progress_source_style();
     test_progress_circle();
     test_slider_semantics();
+    test_scalar_slider_accessibility(false);
+    test_scalar_slider_accessibility(true);
     test_sized_slider();
     test_progress_motion();
     test_progress_backgrounds();

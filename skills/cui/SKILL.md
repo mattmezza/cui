@@ -379,8 +379,10 @@ variable overrides an explicit Cargo-selected count.
 Configure a real font and assets for the selected host. Keep measuring and
 painting font configuration consistent; arrange fallback/shaping for the scripts
 actually displayed. Read the exact text APIs before implementing font families.
-For native typed Slider accessibility on Linux, read the Numeric Slider actions
+For native Slider accessibility on Linux, read the Numeric Slider actions
 section of `docs/NATIVE_ACCESSIBILITY.md` and `include/cui/cui_accessibility.h`.
+The ordinary Slider uses application units and reports its existing applied
+Change. Typed SliderModel publishes fractions and asks the owner to accept.
 The Linux adapter and WASM gallery expose the active modal dialog's scope.
 Custom C hosts can read `cui_semantic_modal_state_v1` after the frame.
 See `docs/ACCESSIBILITY.md#read-modal-scope-in-a-c-host`.

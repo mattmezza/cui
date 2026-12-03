@@ -1223,6 +1223,9 @@ subsets keep their compatibility checks and documented limitations.
    and retained paths, step rounding, unchanged focus, and existing Change
    delivery. Physical screen-reader acceptance is still pending.
    [Rating accessibility](docs/NATIVE_ACCESSIBILITY.md#rating-value)
+   Ordinary Slider accepts AT-SPI Set Value in its application units. Private
+   X11 checks step rounding and one existing scalar Change in a retained C app.
+   [Slider accessibility](docs/NATIVE_ACCESSIBILITY.md#scalar-slider-values)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.
    Broader platform acceptance follows. Preserve the existing macOS Retina

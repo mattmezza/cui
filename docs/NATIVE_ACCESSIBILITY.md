@@ -381,6 +381,21 @@ Core queue capacity, acknowledge its Core error with `cui_clear_error` before
 starting the frame, publish that completed frame, then drain again. The remaining
 request stays in order with its original copied scalar.
 
+### Scalar Slider values
+
+`cui_base_slider`, `cui_slider`, `cui_slider_ex` and an ordinary retained
+Slider expose their actual minimum, maximum and value in the application's
+units. With numeric mode enabled, AT-SPI SetCurrentValue clamps the requested
+value and snaps it to the configured step. The exact maximum stays reachable
+when it falls between steps. Core Increment and Decrement use one configured
+step or one hundredth of the range for a continuous slider.
+
+Adjustments update the caller's float during submission, keep focus in place,
+and use the existing return value or retained scalar Change. Disabled and
+fixed-range sliders stop offering numeric edit actions. The typed Slider model
+uses the fractional values and owner-approved requests described above.
+[Ordinary Slider example](DESIGN_SIZES.md#size-an-ordinary-slider)
+
 ## Mapping and limits
 
 A Button with the optional toggle marker maps to the AT-SPI ToggleButton role.

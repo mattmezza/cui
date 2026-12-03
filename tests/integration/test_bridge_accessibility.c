@@ -15,7 +15,14 @@
 
 static const char checkbox_label[] = "Retained sync checkbox";
 static const char volume_thumb_label[] = "Volume end";
-static const char rating_label[] = "Retained article rating";
+static const struct {
+    const char *label;
+    cui_bridge_kind kind;
+    double minimum, maximum, step, initial, requested, applied;
+} scalar_controls[] = {
+    {"Retained article rating", CUI_BRIDGE_RATING, 0, 5, .5, 2.5, 3.74, 3.5},
+    {"Retained level slider", CUI_BRIDGE_SLIDER, -10, 52, 5, 20, 28.3, 30},
+};
 static const char tree_leaf_label[] = "Retained notes row";
 static const char tree_child_label[] = "Retained index child";
 static const char table_header_label[] = "Retained file status";
@@ -402,36 +409,46 @@ static void check_native_disclosures(cui_bridge_app *app, cui_bridge_node root, 
     }
 }
 
-static void check_native_rating(cui_bridge_app *app, cui_bridge_node root, int command,
-                                int output) {
-    cui_bridge_node rating;
-    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_RATING, rating_label, &rating) ==
-           CUI_BRIDGE_OK);
-    assert(cui_bridge_set_text(app, rating, rating_label) == CUI_BRIDGE_OK);
-    const cui_bridge_rating_config_v1 options = {.struct_size = sizeof options,
-                                                 .schema_version = 1,
-                                                 .flags = CUI_BRIDGE_RATING_HALF_STEPS_V1};
-    assert(cui_bridge_rating_configure_v1(app, rating, &options) == CUI_BRIDGE_OK);
-    assert(cui_bridge_set_value(app, rating, 2.5) == CUI_BRIDGE_OK);
-    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
-    send_byte(output, 'R');
-    expect_byte(command, 'R');
+static void check_native_scalar_controls(cui_bridge_app *app, cui_bridge_node root, int command,
+                                         int output) {
+    for (size_t i = 0; i < sizeof scalar_controls / sizeof *scalar_controls; ++i) {
+        const cui_bridge_kind kind = scalar_controls[i].kind;
+        cui_bridge_node control;
+        assert(cui_bridge_node_create(app, root, kind, scalar_controls[i].label, &control) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, control, scalar_controls[i].label) == CUI_BRIDGE_OK);
+        if (kind == CUI_BRIDGE_RATING) {
+            const cui_bridge_rating_config_v1 options = {.struct_size = sizeof options,
+                                                         .schema_version = 1,
+                                                         .flags = CUI_BRIDGE_RATING_HALF_STEPS_V1};
+            assert(cui_bridge_rating_configure_v1(app, control, &options) == CUI_BRIDGE_OK);
+        } else {
+            assert(cui_bridge_set_range(app, control, scalar_controls[i].minimum,
+                                        scalar_controls[i].maximum,
+                                        scalar_controls[i].step) == CUI_BRIDGE_OK);
+        }
+        assert(cui_bridge_set_value(app, control, scalar_controls[i].initial) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        send_byte(output, 'R');
+        expect_byte(command, 'R');
 
-    cui_bridge_notification_v1 changed = await_notification(app, CUI_BRIDGE_VALUE_SCALAR_V1);
-    assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE && changed.node_kind == CUI_BRIDGE_RATING &&
-           changed.node.slot == rating.slot && changed.node.generation == rating.generation &&
-           changed.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
-           changed.payload.scalar_value == 3.5 && changed.legacy.value == 3.5);
-    double value;
-    assert(cui_bridge_get_value(app, rating, &value) == CUI_BRIDGE_OK && value == 3.5);
-    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
-    char text[1];
-    uint32_t required;
-    assert(cui_bridge_poll_notification_v1(app, sizeof changed, &changed, text, sizeof text,
-                                           &required) == CUI_BRIDGE_EMPTY);
-    send_byte(output, 'S');
-    expect_byte(command, 'S');
-    assert(cui_bridge_node_remove(app, rating) == CUI_BRIDGE_OK);
+        const double applied = scalar_controls[i].applied;
+        cui_bridge_notification_v1 changed = await_notification(app, CUI_BRIDGE_VALUE_SCALAR_V1);
+        assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE && changed.node_kind == kind &&
+               changed.node.slot == control.slot && changed.node.generation == control.generation &&
+               changed.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
+               changed.payload.scalar_value == applied && changed.legacy.value == applied);
+        double value;
+        assert(cui_bridge_get_value(app, control, &value) == CUI_BRIDGE_OK && value == applied);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        char text[1];
+        uint32_t required;
+        assert(cui_bridge_poll_notification_v1(app, sizeof changed, &changed, text, sizeof text,
+                                               &required) == CUI_BRIDGE_EMPTY);
+        send_byte(output, 'S');
+        expect_byte(command, 'S');
+        assert(cui_bridge_node_remove(app, control) == CUI_BRIDGE_OK);
+    }
 }
 
 static void check_native_scrollbar(cui_bridge_app *app, cui_bridge_node root, int command,
@@ -811,7 +828,7 @@ static int provider(int command, int output) {
            row == keys[1] && column == 2);
     send_byte(output, 'w');
     assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
-    check_native_rating(app, root, command, output);
+    check_native_scalar_controls(app, root, command, output);
     check_native_disclosures(app, root, command, output);
     check_native_scrollbar(app, root, command, output);
     check_native_scroll_reveal(app, root, command, output);
@@ -1128,22 +1145,26 @@ static void check_disclosure_focus(AtspiAccessible *desktop, int command, int ou
     }
 }
 
-static void check_rating_value(AtspiAccessible *desktop, int command, int output) {
-    expect_byte(output, 'R');
-    AtspiAccessible *rating = find_named_role(desktop, rating_label, 0, ATSPI_ROLE_SLIDER);
-    assert(rating && has_state(rating, ATSPI_STATE_ENABLED));
-    AtspiValue *value = atspi_accessible_get_value_iface(rating);
-    assert(value && atspi_value_get_minimum_value(value, NULL) == 0 &&
-           atspi_value_get_maximum_value(value, NULL) == 5 &&
-           atspi_value_get_current_value(value, NULL) == 2.5);
-    assert(atspi_value_set_current_value(value, 3.74, NULL));
-    send_byte(command, 'R');
-    expect_byte(output, 'S');
-    assert(atspi_value_get_current_value(value, NULL) == 3.5);
-    assert(!has_state(rating, ATSPI_STATE_FOCUSED));
-    send_byte(command, 'S');
-    g_object_unref(value);
-    g_object_unref(rating);
+static void check_scalar_values(AtspiAccessible *desktop, int command, int output) {
+    for (size_t i = 0; i < sizeof scalar_controls / sizeof *scalar_controls; ++i) {
+        expect_byte(output, 'R');
+        AtspiAccessible *control =
+            find_named_role(desktop, scalar_controls[i].label, 0, ATSPI_ROLE_SLIDER);
+        assert(control && has_state(control, ATSPI_STATE_ENABLED));
+        assert(!has_state(control, ATSPI_STATE_READ_ONLY));
+        AtspiValue *value = atspi_accessible_get_value_iface(control);
+        assert(value && atspi_value_get_minimum_value(value, NULL) == scalar_controls[i].minimum &&
+               atspi_value_get_maximum_value(value, NULL) == scalar_controls[i].maximum &&
+               atspi_value_get_current_value(value, NULL) == scalar_controls[i].initial);
+        assert(atspi_value_set_current_value(value, scalar_controls[i].requested, NULL));
+        send_byte(command, 'R');
+        expect_byte(output, 'S');
+        assert(atspi_value_get_current_value(value, NULL) == scalar_controls[i].applied);
+        assert(!has_state(control, ATSPI_STATE_FOCUSED));
+        send_byte(command, 'S');
+        g_object_unref(value);
+        g_object_unref(control);
+    }
 }
 
 static void check_scrollbar_value(AtspiAccessible *desktop, int command, int output) {
@@ -1565,7 +1586,7 @@ int main(int argc, char **argv) {
     assert(has_state(watch, ATSPI_STATE_CHECKED));
     g_object_unref(watch);
     g_object_unref(guide);
-    check_rating_value(desktop, command[1], output[0]);
+    check_scalar_values(desktop, command[1], output[0]);
     check_disclosure_focus(desktop, command[1], output[0]);
     check_scrollbar_value(desktop, command[1], output[0]);
     check_scroll_reveal(desktop, command[1], output[0]);

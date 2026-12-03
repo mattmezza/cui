@@ -125,6 +125,11 @@ the Slider beside a fitting Label in a definite Row. In a Notification
 slot its width follows the card, with an optional positive width cap.
 Edits use the existing typed scalar Change. [Runnable workspace](../bindings/bridge/examples/responsive_workspace.c)
 
+With native numeric accessibility enabled, assistive technology can set the
+ordinary Slider using the same units as `minimum` and `maximum`. An applied
+change updates the float and returns true. Retained Change carries the applied
+value. [Native setup](NATIVE_ACCESSIBILITY.md#scalar-slider-values)
+
 Use the shared retained setter for the controlled SliderModel as well. The
 track and thumbs scale across both axes, as in the WASM Slider gallery.
 `CUI_BRIDGE_SIZE_INHERIT` restores the model's configured `rem`.

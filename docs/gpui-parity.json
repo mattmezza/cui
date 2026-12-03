@@ -8445,6 +8445,7 @@
         "tests/unit/test_components.c",
         "tests/unit/test_styled_slider_model.c",
         "tests/unit/test_bridge_part_shadows.c",
+        "tests/integration/test_bridge_accessibility.c",
         "tests/integration/test_bridge_draw_v2.c",
         "tests/web/test_control_surface_shadow_gallery.py",
         "tests/web/test_typed_slider_gallery.py",
@@ -8462,6 +8463,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "ordinary Slider numeric accessibility in application units",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_components.c",
+            "tests/integration/test_bridge_accessibility.c"
+          ],
+          "scope": "Immediate Base and Styled scalar Slider accept ordered Core numeric input in the published range, with step rounding, independent focus and the existing changed result. Private Linux X11 exercises AT-SPI Set Value on a retained scalar Slider and checks its applied Change. Physical assistive technology remains open."
+        },
         {
           "name": "shared scalar Slider size and responsive width",
           "status": "tested",

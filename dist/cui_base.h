@@ -622,6 +622,11 @@ bool cui_base_scalar_slider(cui_context *ui, cui_id id, cui_id track, cui_str na
     cui_set_semantic_details(ui, id, (cui_semantic_details){.minimum = min, .maximum = max});
     if (disabled)
         return false;
+    if (id && max > min && cui_frame_sequence(ui))
+        (void)cui_set_accessibility_numeric_actions(ui, id,
+                                                    CUI_ACCESSIBILITY_NUMERIC_INCREMENT |
+                                                        CUI_ACCESSIBILITY_NUMERIC_DECREMENT |
+                                                        CUI_ACCESSIBILITY_NUMERIC_SET_VALUE);
     cui_rect b = cui_bounds(ui, track ? track : id);
     if (track && b.w <= 0)
         b = cui_bounds(ui, id);
@@ -635,6 +640,24 @@ bool cui_base_scalar_slider(cui_context *ui, cui_id id, cui_id track, cui_str na
             continue;
         if (cui_event_target(ui, i) != id)
             continue;
+        if (e.type == CUI_EVENT_ACCESSIBILITY_ACTION) {
+            cui_accessibility_numeric_input_v1 input;
+            if (cui_claim_accessibility_numeric_input_v1(ui, id, i, sizeof input, &input)) {
+                const bool stepped = step > 0 && isfinite(step);
+                const double increment = stepped ? step : ((double)max - min) / 100;
+                double candidate =
+                    input.action == CUI_ACCESSIBILITY_SET_VALUE
+                        ? input.value
+                        : next + (input.action == CUI_ACCESSIBILITY_INCREMENT ? increment
+                                                                              : -increment);
+                /* The native request is a finite double, even for a float Slider. */
+                candidate = fmax(min, fmin(max, candidate));
+                if (stepped && candidate != max)
+                    candidate = min + round((candidate - min) / step) * step;
+                next = (float)fmax(min, fmin(max, candidate));
+            }
+            continue;
+        }
         if (e.type == CUI_EVENT_POINTER_DOWN)
             dragging = true;
         if (dragging &&

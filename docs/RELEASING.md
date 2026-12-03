@@ -1,3 +1,23 @@
+# Published prerelease v0.1.0-alpha.23
+
+CUI v0.1.0-alpha.23 was published on 2026-12-03 from
+`0f4dee60341203de38b8242fe446d05e7c05334b`. It includes the native starter,
+source archive, static Linux C libraries, and Python, npm, Go and Rust packages.
+[GitHub release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.23)
+
+Hosted CI, native callbacks and all three headless browser shards passed for
+this revision. The native starter and relocated C libraries passed in private
+Xvfb. Clean installations verified the exact Python, JavaScript, TypeScript,
+Go and Rust artifacts. All 11 GitHub draft downloads matched the staged files.
+The public gallery passed a fresh headless test of all 78 component routes.
+The gallery and GitHub serve matching starter archives. The public Go proxy
+matched all 866 tested source files.
+[Release evidence](validation/alpha23-release.json)
+
+The Python wheel version is `0.1.0a23`. The Python and npm native builds were
+tested on Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
+acceptance and PyPI, npm and crates.io publication remain open.
+
 # Published prerelease v0.1.0-alpha.22
 
 CUI v0.1.0-alpha.22 was published on 2026-12-02 from

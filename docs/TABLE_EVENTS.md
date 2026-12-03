@@ -44,9 +44,9 @@ A non-NULL `on_selection` with `multiple_selection=true` returns `valid=false`,
 There is no silent primary-only multi observation. Nil selection/sort-only handlers
 still support legacy multi reduction, including accepted progress before errors.
 The separate set-observation API below supports complete multi selection. Column
-movement/resize and activation/context are covered below; mode requests remain
-a separate slice, while viewport/load remain aggregate result observations. Existing bridge V1 table notifications remain aggregate post-step snapshots; native multiplicity and
-64-bit keys here do not imply binding parity.
+movement, resize, action, context and row-mode requests are covered below.
+V2 completion observers report final ranges and load-more requests. The retained
+bridge has its own copied post-step notifications and paging API.
 
 
 ## Multi-selection snapshots
@@ -191,11 +191,89 @@ the selection observer consuming the interaction currently being reduced.
 Both payloads are pointer-free and copyable beyond the callback/frame/context.
 Handler/user and active resources retain the borrowed lifetimes and mutation/
 reentrancy/destruction restrictions above. Record intent and defer teardown.
-Read viewport/load observations from
-`control` after submission: they remain completion aggregates, not per-input
-callbacks or a networking API. The bridge offers separate copied queue records
-for opted-in cell, column and row header interactions.
+These entry points also report viewport and paging aggregates in `control`.
+The bridge offers separate copied queue records for opted-in cell, column and row
+header interactions.
 [Retained DataTable](BRIDGE_COMPONENTS.md#observe-each-datatable-interaction-in-c)
+
+## Observe visible ranges and paging requests
+
+Use `cui_table_reduce_events_v2` for a drawing-free reducer,
+`cui_base_data_table_events_v2` for default semantics, or
+`cui_data_table_events_v2` for a styled table. The styled entry point accepts
+optional `cui_data_table_parts_v1` before the existing label and render callbacks.
+The two V2 completion callbacks share `interactions.user` with input observers.
+Use `interactions.on_selection` for scalar changes, or `on_selection_set` and
+`selection_workspace` for exact multi-selection changes. The same preflight
+rules apply to the workspace. Released handler and result layouts are unchanged.
+
+```c
+#include <cui/cui_table_events.h>
+
+typedef struct {
+    bool pending;
+    cui_table_load_more_request next;
+} paging_state;
+
+static void queue_page(void *user, const cui_table_load_more_request *request) {
+    paging_state *state = user;
+    if (!state->pending) {
+        state->next = *request;
+        state->pending = true;
+    }
+}
+
+cui_table_event_result_v2 draw_paged_table(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_table_model *model,
+    cui_table_state *state, cui_table_options options, bool more_rows,
+    paging_state *paging) {
+    options.load_more = more_rows;
+    options.load_more_threshold = 2;
+    return cui_data_table_events_v2(ui, id, theme, model, state, options,
+        NULL, NULL, NULL, NULL, (cui_table_event_handler_v2){
+            .interactions.user = paging,
+            .on_load_more = queue_page,
+        });
+}
+```
+
+`on_visible_range_change` reports a CHANGE when the logical row window or the
+scrolling column window changes, including first submission. It reports both
+half-open ranges and their change flags, without overscan. `fixed_columns`
+counts the pinned prefix separately. A pixel offset change within the same
+ranges does not trigger a callback. Logical row indices apply to dense and
+windowed data, including unloaded positions. A disabled or loading table still
+computes a logical range. Those indices can describe rows currently represented
+by placeholders.
+
+`on_load_more` reports a REQUEST only when dense paging is enabled, the active
+submission reaches the configured threshold, and the table is enabled and ready.
+The request copies the final visible row window and current row count. Leaving
+the threshold, changing the row count, or submitting with load-more disabled
+rearms the existing latch. Use the window API to fetch missing ranges for a
+sparse model. Keep an app-owned in-flight record for deduplication, cancellation
+and stale responses. Start work outside submission and apply a confirmed result
+on the UI thread before the next draw. The Paged inbox uses this callback to
+schedule an offline timer. [Paging guide](TABLE.md#request-another-page)
+
+Each callback can run once per active submission. Input observers run first,
+then the final range CHANGE and load-more REQUEST, before semantics and paint.
+A frame may contain several input events that yield one range observation.
+Metadata includes the table ID and genuine frame sequence. Index, source and
+activation are absent because geometry can combine input, a resize and a model
+update. There is no veto return. Delivery does not consume input or prevent a
+platform default. Both payloads copy by value and allocate no memory.
+
+Omitted tables emit nothing. Inert and layout-only passes preserve the history
+of opted-in completion observers for the next active submission. The range
+result remains readable during those passes. A passive pass with an opted-in
+load-more callback leaves its request flag clear. With nil completion callbacks,
+the original bookkeeping applies. `visible_range_notified` and
+`load_more_notified` record delivery. `events.control` also reports the aggregates.
+Use one path for each side effect. Reading the result never causes delivery.
+Handler/user and model resources follow the same lifetimes and mutation rules as
+other table observers. Retained C and the five language builders keep their
+existing copied paging snapshots and do not expose these synchronous callbacks.
 
 ## Input inside a retained keyed body cell
 

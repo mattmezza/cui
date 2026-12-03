@@ -1281,7 +1281,8 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                                                 const cui_table_event_handler *handler,
                                                 cui_table_event_result *events,
                                                 const cui_table_set_event_handler *set_handler,
-                                                cui_table_selection_workspace workspace) {
+                                                cui_table_selection_workspace workspace,
+                                                const cui_table_event_handler_v2 *completion) {
     cui_table_result out = {0};
     if (!ui || !m || !s || !m->columns ||
         (o.selection_mode != CUI_TABLE_SELECT_ROW && o.selection_mode != CUI_TABLE_SELECT_COLUMN &&
@@ -1794,17 +1795,22 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
                                   s->column_begin != out.columns.begin ||
                                   s->column_end != out.columns.end;
     bool near = !m->windowed && m->count - out.rows.end <= o.load_more_threshold;
-    if (!near || s->previous_row_count != m->count || !o.load_more)
-        s->load_pending = false;
-    out.load_more = o.load_more && !o.disabled && !o.loading && near && !s->load_pending;
-    if (out.load_more)
-        s->load_pending = true;
-    s->viewport_initialized = true;
-    s->visible_begin = out.rows.begin;
-    s->visible_end = out.rows.end;
-    s->column_begin = out.columns.begin;
-    s->column_end = out.columns.end;
-    s->previous_row_count = m->count;
+    /* A passive preview must not take a completion edge from its active owner. */
+    if (frame || !completion || !completion->on_load_more) {
+        if (!near || s->previous_row_count != m->count || !o.load_more)
+            s->load_pending = false;
+        out.load_more = o.load_more && !o.disabled && !o.loading && near && !s->load_pending;
+        if (out.load_more)
+            s->load_pending = true;
+        s->previous_row_count = m->count;
+    }
+    if (frame || !completion || !completion->on_visible_range_change) {
+        s->viewport_initialized = true;
+        s->visible_begin = out.rows.begin;
+        s->visible_end = out.rows.end;
+        s->column_begin = out.columns.begin;
+        s->column_end = out.columns.end;
+    }
     out.selection_changed =
         oldrow != s->row || oldcol != s->column ||
         (o.multiple_selection && (oldcount != s->selection_count || oldhash != selection_hash(s)));
@@ -1813,7 +1819,7 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
 cui_table_result cui_table_reduce(cui_context *ui, cui_id id, cui_table_model *model,
                                   cui_table_state *state, cui_table_options options) {
     return cui_table_reduce_common(ui, id, model, state, options, NULL, NULL, NULL,
-                                   (cui_table_selection_workspace){0});
+                                   (cui_table_selection_workspace){0}, NULL);
 }
 cui_table_event_result cui_table_reduce_events(cui_context *ui, cui_id id, cui_table_model *model,
                                                cui_table_state *state, cui_table_options options,
@@ -1824,7 +1830,7 @@ cui_table_event_result cui_table_reduce_events(cui_context *ui, cui_id id, cui_t
         return result;
     }
     result.control = cui_table_reduce_common(ui, id, model, state, options, &handler, &result, NULL,
-                                             (cui_table_selection_workspace){0});
+                                             (cui_table_selection_workspace){0}, NULL);
     return result;
 }
 /* Checked half-open integer intervals; never relationally compare C pointers. */
@@ -1849,9 +1855,11 @@ static bool cui_table_memory(const void *pointer, size_t count, size_t size, siz
 static bool cui_table_memory_overlaps(cui_table_memory_range a, cui_table_memory_range b) {
     return a.begin < a.end && b.begin < b.end && a.begin < b.end && b.begin < a.end;
 }
-static cui_table_set_preflight cui_table_set_preflight_check(
-    cui_context *ui, cui_id id, const cui_table_model *m, const cui_table_state *s,
-    cui_table_options o, cui_table_selection_workspace w, cui_table_set_event_handler handler) {
+static cui_table_set_preflight
+cui_table_set_preflight_check(cui_context *ui, cui_id id, const cui_table_model *m,
+                              const cui_table_state *s, cui_table_options o,
+                              cui_table_selection_workspace w,
+                              cui_table_selection_set_change_fn on_set) {
     if (!ui || !id || !m || !s || !m->columns ||
         (o.selection_mode != CUI_TABLE_SELECT_ROW && o.selection_mode != CUI_TABLE_SELECT_COLUMN &&
          o.selection_mode != CUI_TABLE_SELECT_CELL) ||
@@ -1863,9 +1871,9 @@ static cui_table_set_preflight cui_table_set_preflight_check(
         (o.multiple_selection &&
          ((!s->selection && s->selection_capacity) || s->selection_capacity > 4096 ||
           s->selection_count > s->selection_capacity)) ||
-        (handler.on_selection && !o.multiple_selection))
+        (on_set && !o.multiple_selection))
         return CUI_TABLE_SET_PREFLIGHT_INVALID;
-    if (!handler.on_selection)
+    if (!on_set)
         return CUI_TABLE_SET_PREFLIGHT_OK;
     cui_table_memory_range scratch[2], owned[5];
     if (w.capacity > 4096 ||
@@ -1899,8 +1907,8 @@ cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id i
                                                        cui_table_selection_workspace workspace,
                                                        cui_table_set_event_handler handler) {
     cui_table_set_event_result result = {0};
-    result.preflight =
-        cui_table_set_preflight_check(ui, id, model, state, options, workspace, handler);
+    result.preflight = cui_table_set_preflight_check(ui, id, model, state, options, workspace,
+                                                     handler.on_selection);
     if (result.preflight != CUI_TABLE_SET_PREFLIGHT_OK) {
         result.events.control.error = CUI_TABLE_INVALID;
         return result;
@@ -1914,9 +1922,69 @@ cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id i
                                       .user = handler.user};
     result.events.control =
         cui_table_reduce_common(ui, id, model, state, options, &scalar, &result.events,
-                                handler.on_selection ? &handler : NULL, workspace);
+                                handler.on_selection ? &handler : NULL, workspace, NULL);
     return result;
 }
+
+cui_table_set_preflight
+cui_table_events_preflight_v2_internal(cui_context *ui, cui_id id, const cui_table_model *model,
+                                       const cui_table_state *state, cui_table_options options,
+                                       const cui_table_event_handler_v2 *handler) {
+    if (handler->interactions.on_selection &&
+        (options.multiple_selection || handler->on_selection_set))
+        return CUI_TABLE_SET_PREFLIGHT_INVALID;
+    return cui_table_set_preflight_check(ui, id, model, state, options,
+                                         handler->selection_workspace, handler->on_selection_set);
+}
+
+cui_table_event_result_v2 cui_table_reduce_events_v2(cui_context *ui, cui_id id,
+                                                     cui_table_model *model, cui_table_state *state,
+                                                     cui_table_options options,
+                                                     cui_table_event_handler_v2 handler) {
+    cui_table_event_result_v2 result = {0};
+    result.preflight =
+        cui_table_events_preflight_v2_internal(ui, id, model, state, options, &handler);
+    if (result.preflight != CUI_TABLE_SET_PREFLIGHT_OK) {
+        result.events.control.error = CUI_TABLE_INVALID;
+        return result;
+    }
+    const cui_table_set_event_handler set = {.on_selection = handler.on_selection_set,
+                                             .user = handler.interactions.user};
+    result.events.control = cui_table_reduce_common(
+        ui, id, model, state, options, &handler.interactions, &result.events,
+        handler.on_selection_set ? &set : NULL, handler.selection_workspace, &handler);
+    const uint64_t frame = cui_frame_sequence(ui);
+    if (!frame || !result.events.valid)
+        return result;
+    const cui_table_result *control = &result.events.control;
+    if (handler.on_visible_range_change &&
+        (control->visible_rows_changed || control->visible_columns_changed)) {
+        cui_table_visible_range_change change = {.rows = control->rows,
+                                                 .columns = control->columns,
+                                                 .row_count = model->count,
+                                                 .fixed_columns = cui_table_fixed_columns(model),
+                                                 .rows_changed = control->visible_rows_changed,
+                                                 .columns_changed =
+                                                     control->visible_columns_changed};
+        (void)cui_component_event_init(&change.event, CUI_COMPONENT_EVENT_CHANGE, id,
+                                       CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+        change.event.flags = CUI_COMPONENT_EVENT_HAS_FRAME;
+        change.event.frame_sequence = frame;
+        result.visible_range_notified = true;
+        handler.on_visible_range_change(handler.interactions.user, &change);
+    }
+    if (handler.on_load_more && control->load_more) {
+        cui_table_load_more_request request = {.rows = control->rows, .row_count = model->count};
+        (void)cui_component_event_init(&request.event, CUI_COMPONENT_EVENT_REQUEST, id,
+                                       CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+        request.event.flags = CUI_COMPONENT_EVENT_HAS_FRAME;
+        request.event.frame_sequence = frame;
+        result.load_more_notified = true;
+        handler.on_load_more(handler.interactions.user, &request);
+    }
+    return result;
+}
+
 void cui_table_submit_root_internal(cui_context *ui, cui_id id, cui_table_model *m,
                                     cui_table_state *s, cui_table_options o, unsigned extra_rows,
                                     unsigned extra_cols) {
@@ -2165,6 +2233,22 @@ cui_table_set_event_result cui_base_data_table_set_events(cui_context *ui, cui_i
                                                           cui_table_set_event_handler handler) {
     cui_table_set_event_result result =
         cui_table_reduce_set_events(ui, id, model, state, options, workspace, handler);
+    if (result.events.control.error == CUI_TABLE_OK ||
+        result.events.control.error == CUI_TABLE_CAPACITY) {
+        cui_table_submit_root(ui, id, model, state, options);
+        cui_table_submit_header(ui, id, model, state, options);
+        cui_table_submit_body(ui, id, model, state, options, NULL, NULL);
+    }
+    return result;
+}
+
+cui_table_event_result_v2 cui_base_data_table_events_v2(cui_context *ui, cui_id id,
+                                                        cui_table_model *model,
+                                                        cui_table_state *state,
+                                                        cui_table_options options,
+                                                        cui_table_event_handler_v2 handler) {
+    cui_table_event_result_v2 result =
+        cui_table_reduce_events_v2(ui, id, model, state, options, handler);
     if (result.events.control.error == CUI_TABLE_OK ||
         result.events.control.error == CUI_TABLE_CAPACITY) {
         cui_table_submit_root(ui, id, model, state, options);

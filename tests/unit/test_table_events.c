@@ -19,6 +19,9 @@ typedef struct {
     cui_table_context_request contexts[32];
     size_t activation_calls, context_calls;
     bool observe_actions, consume_selection, observe_mode;
+    cui_table_visible_range_change range;
+    cui_table_load_more_request load;
+    size_t range_calls, load_calls;
     cui_table_mode_request modes[32];
     size_t mode_calls;
     cui_id mode_focus[32];
@@ -1877,8 +1880,197 @@ static void mode_requests(unsigned mode, bool sets) {
         finish(&b.f);
     }
 }
+static void visible_range_changed(void *user, const cui_table_visible_range_change *change) {
+    fixture *f = user;
+    assert(!f->render_started && change->event.kind == CUI_COMPONENT_EVENT_CHANGE);
+    assert(change->event.target == 90 && change->event.flags == CUI_COMPONENT_EVENT_HAS_FRAME);
+    assert(change->event.frame_sequence == cui_frame_sequence(f->ui));
+    assert(change->rows_changed || change->columns_changed);
+    assert(f->state.visible_begin == change->rows.begin &&
+           f->state.visible_end == change->rows.end);
+    assert(f->state.column_begin == change->columns.begin &&
+           f->state.column_end == change->columns.end);
+    f->range = *change;
+    ++f->range_calls;
+    f->trace[f->trace_length++] = 'V';
+}
+
+static void load_more_requested(void *user, const cui_table_load_more_request *request) {
+    fixture *f = user;
+    assert(!f->render_started && request->event.kind == CUI_COMPONENT_EVENT_REQUEST);
+    assert(request->event.target == 90 && request->event.flags == CUI_COMPONENT_EVENT_HAS_FRAME);
+    assert(request->event.frame_sequence == cui_frame_sequence(f->ui));
+    assert(request->row_count == cui_table_rows(f->model) && f->state.load_pending);
+    assert(request->rows.begin == f->state.visible_begin &&
+           request->rows.end == f->state.visible_end);
+    f->load = *request;
+    ++f->load_calls;
+    f->trace[f->trace_length++] = 'L';
+}
+
+static cui_table_event_result_v2 completion_frame(fixture *f, unsigned mode, unsigned passive,
+                                                  cui_table_options o,
+                                                  cui_table_event_handler_v2 handler) {
+    assert(cui_begin_frame(f->ui, 600, 300, .016f));
+    f->render_started = false;
+    f->trace_length = 0;
+    cui_begin_box(
+        f->ui, 900,
+        (cui_box){.width = 500, .height = 250, .inert = passive == 1, .layout_only = passive == 2});
+    cui_table_event_result_v2 result;
+    if (mode == 2) {
+        cui_theme theme = cui_theme_light();
+        result = cui_data_table_events_v2(f->ui, 90, &theme, f->model, &f->state, o, NULL, label,
+                                          NULL, f, handler);
+    } else if (mode == 1)
+        result = cui_base_data_table_events_v2(f->ui, 90, f->model, &f->state, o, handler);
+    else {
+        result = cui_table_reduce_events_v2(f->ui, 90, f->model, &f->state, o, handler);
+        if (result.events.valid) {
+            cui_table_submit_root(f->ui, 90, f->model, &f->state, o);
+            cui_table_submit_header(f->ui, 90, f->model, &f->state, o);
+            cui_table_submit_body(f->ui, 90, f->model, &f->state, o, NULL, NULL);
+        }
+    }
+    cui_end_box(f->ui);
+    f->draw = cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK);
+    return result;
+}
+
+static void completion_interactions(unsigned mode) {
+    fixture f;
+    init(&f);
+    cui_table_options o = options();
+    o.height = 32;
+    o.width = 150;
+    o.overscan = 2;
+    o.column_overscan = 2;
+    o.selection_mode = CUI_TABLE_SELECT_ROW;
+    o.load_more = true;
+    const cui_table_event_handler_v2 handler = {
+        .interactions = {.on_selection = selection_changed, .user = &f},
+        .on_visible_range_change = visible_range_changed,
+        .on_load_more = load_more_requested};
+    cui_table_event_result_v2 result = completion_frame(&f, 2, 0, o, handler);
+    assert(result.preflight == CUI_TABLE_SET_PREFLIGHT_OK && result.visible_range_notified);
+    assert(!result.load_more_notified && !result.events.control.load_more && !f.load_calls);
+    assert(f.range.rows.begin == 0 && f.range.rows.end == 1 && f.range.row_count == 2);
+    assert(f.range.columns.begin == 0 && f.range.columns.end == 1 && !f.range.fixed_columns);
+    assert(f.trace_length == 1 && f.trace[0] == 'V');
+
+    cui_focus(f.ui, cui_table_cell_id(90, 1, COL_A));
+    key(&f, CUI_KEY_END);
+    key(&f, CUI_KEY_HOME);
+    key(&f, CUI_KEY_END);
+    o.width = 300;
+    result = completion_frame(&f, mode, 0, o, handler);
+    assert(result.events.selection_count == 3 && result.visible_range_notified &&
+           result.load_more_notified);
+    assert(result.events.control.load_more && result.events.control.visible_rows_changed &&
+           result.events.control.visible_columns_changed);
+    assert(f.trace_length == 5 && !memcmp(f.trace, "SSSVL", 5));
+    assert(f.range.rows_changed && f.range.columns_changed && f.range.columns.end == 2);
+    assert(f.load.rows.begin == 1 && f.load.rows.end == 2 && f.load.row_count == 2);
+    assert(f.load.event.frame_sequence == f.range.event.frame_sequence &&
+           f.selections[0].event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD &&
+           f.selections[0].value.row == 2 && f.selections[1].value.row == 1 &&
+           f.selections[2].value.row == 2);
+
+    /* Reading the control result did not repeat the callback, and omission
+     * does not retain the borrowed handler or replay the load request. */
+    assert(f.load_calls == 1);
+    assert(cui_begin_frame(f.ui, 600, 300, .016f));
+    (void)cui_end_frame(f.ui);
+    result = completion_frame(&f, mode, 0, o, handler);
+    assert(!result.visible_range_notified && !result.load_more_notified && f.load_calls == 1);
+    f.state.scroll_y = 0;
+    result = completion_frame(&f, mode, 0, o, handler);
+    assert(result.visible_range_notified && !result.load_more_notified);
+    f.state.scroll_y = 32;
+    result = completion_frame(&f, mode, 0, o, handler);
+    assert(result.load_more_notified && f.load_calls == 2);
+    finish(&f);
+    assert(f.load.rows.begin == 1 && f.range.row_count == 2);
+}
+
+static void completion_policies(unsigned mode) {
+    fixture f;
+    init(&f);
+    cui_table_options o = options();
+    o.load_more = true;
+    const cui_table_event_handler_v2 handler = {.interactions.user = &f,
+                                                .on_visible_range_change = visible_range_changed,
+                                                .on_load_more = load_more_requested};
+    for (unsigned passive = 1; passive < 3; passive++) {
+        cui_table_event_result_v2 r = completion_frame(&f, mode, passive, o, handler);
+        assert(!r.events.submitted && !r.visible_range_notified && !r.load_more_notified);
+        assert(!r.events.control.load_more && !f.state.load_pending &&
+               !f.state.viewport_initialized);
+    }
+    o.loading = true;
+    cui_table_event_result_v2 r = completion_frame(&f, mode, 0, o, handler);
+    assert(r.events.submitted && r.visible_range_notified && !r.load_more_notified &&
+           !r.events.control.load_more);
+    o.loading = false;
+    o.disabled = true;
+    o.width = 150;
+    r = completion_frame(&f, mode, 0, o, handler);
+    assert(r.visible_range_notified && f.range.columns_changed && !f.range.rows_changed &&
+           !r.load_more_notified);
+    o.disabled = false;
+    r = completion_frame(&f, mode, 0, o, handler);
+    assert(!r.visible_range_notified && r.load_more_notified && f.load_calls == 1);
+    f.columns[0].fixed_left = true;
+    const cui_table_row_window_v1 window = {f.rows, 120, 30, 2};
+    assert(cui_table_bind_window_v1(f.model, window, f.columns, 2) == CUI_TABLE_OK);
+    f.first_row = 30;
+    f.state.scroll_y = 30 * o.row_height;
+    o.load_more_threshold = window.logical_count;
+    r = completion_frame(&f, mode, 0, o, handler);
+    assert(r.visible_range_notified && !r.load_more_notified && !r.events.control.load_more &&
+           f.range.rows.begin == 30 && f.range.row_count == 120 && f.range.fixed_columns == 1 &&
+           f.range.columns.begin == 1);
+    finish(&f);
+}
+
+static void completion_set_preflight(unsigned mode) {
+    set_fixture sets;
+    set_init(&sets);
+    fixture *f = &sets.f;
+    cui_table_options o = options();
+    o.multiple_selection = true;
+    o.load_more = true;
+    cui_table_event_handler_v2 handler = {
+        .interactions = {.on_selection = selection_changed, .user = &sets},
+        .on_selection_set = set_changed,
+        .on_visible_range_change = visible_range_changed,
+        .on_load_more = load_more_requested};
+    cui_table_event_result_v2 result = completion_frame(f, mode, 0, o, handler);
+    assert(result.preflight == CUI_TABLE_SET_PREFLIGHT_INVALID && !result.events.valid &&
+           !result.visible_range_notified && !result.load_more_notified && !f->render_started);
+    handler.interactions.on_selection = NULL;
+    result = completion_frame(f, mode, 0, o, handler);
+    assert(result.preflight == CUI_TABLE_SET_PREFLIGHT_WORKSPACE_CAPACITY && !result.events.valid);
+    assert(!f->state.load_pending && !f->load_calls && !f->range_calls);
+    handler.selection_workspace =
+        (cui_table_selection_workspace){sets.before, sets.after, f->state.selection_capacity};
+    result = completion_frame(f, 2, 0, o, handler);
+    assert(result.preflight == CUI_TABLE_SET_PREFLIGHT_OK && result.load_more_notified &&
+           result.visible_range_notified);
+    cui_focus(f->ui, cui_table_cell_id(90, 1, COL_A));
+    key(f, CUI_KEY_ENTER);
+    result = completion_frame(f, mode, 0, o, handler);
+    assert(result.events.selection_count == 1 && sets.calls == 1 && f->state.selection_count == 1);
+    assert(!result.visible_range_notified && !result.load_more_notified);
+    finish(f);
+}
+
 int main(void) {
     for (unsigned mode = 0; mode < 3; ++mode) {
+        completion_interactions(mode);
+        completion_policies(mode);
+        completion_set_preflight(mode);
         mode_requests(mode, false);
         mode_requests(mode, true);
         sorts(mode);

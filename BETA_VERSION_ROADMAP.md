@@ -90,6 +90,12 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   and transfer focus on delivery. The Indexed inbox gallery demonstrates
   the immediate API with 100,000 rows and a 16-row window.
   [Retained row windows](docs/BRIDGE_COMPONENTS.md#load-a-retained-datatable-row-window)
+  Immediate C DataTable V2 observes final visible ranges and dense paging.
+  Private Xvfb checks cover batched input order, passive passes and copied
+  payloads. Headless Chromium verifies that the Paged inbox uses the typed
+  request when scrolling by mouse or touch. Retained C and language builders
+  keep their existing copied paging snapshots.
+  [DataTable callbacks](docs/TABLE_EVENTS.md#observe-visible-ranges-and-paging-requests)
   Dock toolbars mount DatePicker, DateTimePicker and palette ColorPicker
   with ordinary typed notices and safe retirement when moving or hiding a
   panel. [Dock toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar) ·

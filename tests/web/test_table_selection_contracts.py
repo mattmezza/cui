@@ -371,7 +371,11 @@ def check_paged_data_table(audit):
     page.set_viewport_size({'width': 1280, 'height': 900})
     page.clock.install()
     audit.configure('table-mode', 5)
-    assert 'apply_data_table_page' in page.locator('#snippet').text_content()
+    snippet = page.locator('#snippet').text_content()
+    assert 'apply_data_table_page' in snippet and '.on_load_more = queue_page' in snippet
+    audit.tap(audit.target('Actions off', 1))
+    assert audit.target('Inspect', 1)['id']
+    audit.tap(audit.target('Actions on', 1))
 
     def rows():
         return audit.target('Workspace files', 31)['f'][24]

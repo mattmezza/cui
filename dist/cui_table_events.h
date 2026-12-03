@@ -178,6 +178,61 @@ cui_table_set_event_result cui_data_table_set_events_with_parts_v1(
     cui_context *, cui_id, const cui_theme *, cui_table_model *, cui_table_state *,
     cui_table_options, const cui_data_table_parts_v1 *, cui_table_label_fn, cui_table_cell_fn,
     void *userdata, cui_table_selection_workspace, cui_table_set_event_handler);
+
+/* Final logical ranges without overscan. Columns describe the scrolling suffix;
+ * fixed_columns counts the independent pinned prefix. Neither payload borrows
+ * storage. Metadata has the table root and frame, without input evidence. */
+typedef struct {
+    cui_component_event_metadata event;
+    cui_table_view rows, columns;
+    size_t row_count, fixed_columns;
+    bool rows_changed, columns_changed;
+} cui_table_visible_range_change;
+typedef void (*cui_table_visible_range_change_fn)(void *user,
+                                                  const cui_table_visible_range_change *change);
+typedef struct {
+    cui_component_event_metadata event;
+    cui_table_view rows;
+    size_t row_count;
+} cui_table_load_more_request;
+typedef void (*cui_table_load_more_request_fn)(void *user,
+                                               const cui_table_load_more_request *request);
+
+typedef struct {
+    cui_table_event_handler interactions;
+    cui_table_selection_set_change_fn on_selection_set;
+    cui_table_selection_workspace selection_workspace;
+    cui_table_visible_range_change_fn on_visible_range_change;
+    cui_table_load_more_request_fn on_load_more;
+} cui_table_event_handler_v2;
+typedef struct {
+    cui_table_event_result events;
+    cui_table_set_preflight preflight;
+    bool visible_range_notified, load_more_notified;
+} cui_table_event_result_v2;
+/* V2 borrows its handlers and interactions.user synchronously. Select either
+ * scalar or set selection observation, using the existing set preflight rules.
+ * Each completion observer runs at most once per active submission, after
+ * input observers and before semantics/rendering. Visible range CHANGE precedes
+ * load-more REQUEST. Observe either callback or result for a given side effect.
+ * Passive passes leave the history of opted-in observers pending for an active
+ * submission. Disabled/loading tables still compute logical visible ranges;
+ * load-more retains the existing enabled, dense paging policy.
+ * Copy the payload for deferred work. As with input observers, defer model
+ * edits, re-entry and teardown until after submission and renderer consumption. */
+cui_table_event_result_v2 cui_table_reduce_events_v2(cui_context *, cui_id, cui_table_model *,
+                                                     cui_table_state *, cui_table_options,
+                                                     cui_table_event_handler_v2);
+cui_table_event_result_v2 cui_base_data_table_events_v2(cui_context *, cui_id, cui_table_model *,
+                                                        cui_table_state *, cui_table_options,
+                                                        cui_table_event_handler_v2);
+cui_table_event_result_v2 cui_data_table_events_v2(cui_context *, cui_id, const cui_theme *,
+                                                   cui_table_model *, cui_table_state *,
+                                                   cui_table_options,
+                                                   const cui_data_table_parts_v1 *,
+                                                   cui_table_label_fn, cui_table_cell_fn,
+                                                   void *userdata, cui_table_event_handler_v2);
+
 #ifdef __cplusplus
 }
 #endif

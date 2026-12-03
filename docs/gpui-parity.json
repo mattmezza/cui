@@ -14260,6 +14260,12 @@
           ]
         },
         {
+          "name": "typed visible-range changes and dense paging requests in immediate C",
+          "status": "tested",
+          "evidence": ["tests/unit/test_table_events.c", "tests/web/test_table_selection_contracts.py", "docs/TABLE_EVENTS.md#observe-visible-ranges-and-paging-requests"],
+          "scope": "Reducer, Base and Styled V2 observers report final logical ranges and dense paging once per active submission while keeping the legacy entry points. Headless C verifies order, retained payload copies, passive history and selection compatibility. The Paged inbox schedules its offline request through the same callback. Retained and foreign paging still use copied post-step snapshots."
+        },
+        {
           "name": "reveal a mounted DataTable cell without moving focus",
           "status": "tested",
           "evidence": [

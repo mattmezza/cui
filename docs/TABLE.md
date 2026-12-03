@@ -840,11 +840,12 @@ preview cancels a pending page.
 
 Set `options.load_more` while the data source has more rows, with
 `load_more_threshold` set to the count of rows remaining after the visible
-window. Use `result.load_more` to start a request. Keep a separate in-flight
-flag because the table can signal again after leaving and re-entering the
-threshold. Reserve `options.loading` for a view that replaces its rows with
-a loading placeholder. For incremental loads, draw the busy status alongside
-the existing table.
+window. Start the request from `result.load_more` or the typed C `on_load_more`
+callback in `cui_data_table_events_v2`. The gallery uses the callback. Keep a
+separate in-flight flag because the table can signal again after leaving and
+re-entering the threshold. Reserve `options.loading` for a view that replaces
+its rows with a loading placeholder. For incremental loads, draw the busy
+status alongside the existing table. [C example](TABLE_EVENTS.md#observe-visible-ranges-and-paging-requests)
 
 On the UI thread, check that the response belongs to the current dataset and
 request before applying it. Capture and restore the row anchor around a

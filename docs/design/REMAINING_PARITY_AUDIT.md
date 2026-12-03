@@ -122,11 +122,11 @@ is shared infrastructure, not the only shipped event API. Focused tests such as
 [scroll](../../tests/unit/test_scroll_events.c) and
 [hover](../../tests/unit/test_hover_styled_events.c) are existing source evidence.
 
-Next bounded audit: identify a genuinely uncovered lifecycle/result seam from the
-current inventory, specify multiplicity, snapshot point and retention, then add
-only that observer with meaningful headless regressions. For example DataTable
-viewport/load-edge completion remains result-only; do not reinterpret it as an
-existing notification. Render-only primitives do not need invented value events.
+The DataTable follow-up adds final visible-range changes and dense load-more
+requests to the immediate C V2 handlers. Both aggregate at the reducer's
+completion boundary. Retained and foreign code continue to use their copied
+paging APIs. Apply the same audit to other uncovered seams and preserve the
+snapshot point and retention policy. Render-only primitives need no value events.
 Preserve controlled request versus applied CHANGE, aggregate versus per-event
 counts, callback order, secure redaction and explicit unsupported accessibility
 channels. No generic capture/bubble, context destruction during synchronous

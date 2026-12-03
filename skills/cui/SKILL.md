@@ -1683,6 +1683,9 @@ target ID for cell and row actions or eligible column sort and selection.
 The Linux AccessKit adapter exposes sorted heading descriptions and sends
 polite AT-SPI announcements for published sort changes.
 Use `docs/TABLE_EVENTS.md` for ordered C callbacks and retained event limits.
+Immediate C DataTable V2 can observe a final visible-range Change and dense
+load-more Request. Both payloads copy by value. Queue I/O elsewhere and choose
+one path per side effect. Retained apps still poll their copied page requests.
 Retained C enables `cui_bridge_data_table_set_interactions_v1` and requests
 its typed payload in the shared queue. Follow the C inbox in
 `docs/BRIDGE_COMPONENTS.md`. Python, JS/TS and Rust use

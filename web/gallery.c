@@ -68,7 +68,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_stepper_presentation.h"
 #include "cui/cui_styled_slider_model.h"
 #include "cui/cui_surface.h"
-#include "cui/cui_table.h"
+#include "cui/cui_table_events.h"
 #include "cui/cui_tabs_events.h"
 #include "cui/cui_text_overflow.h"
 #include "cui/cui_text_view.h"
@@ -3993,12 +3993,14 @@ static void gallery_table_finish_page(cui_table_options options) {
         table_page_failed = !gallery_table_add_rows(options, add, false);
     }
 }
-static void gallery_table_page_status(cui_context *context, const cui_theme *theme, bool request,
-                                      bool disabled) {
-    if (request && !table_arrival_at) {
+static void gallery_table_request_page(void *user, const cui_table_load_more_request *request) {
+    (void)user;
+    if (!table_arrival_at && request->row_count < TABLE_PAGED_ROWS) {
         table_page_failed = false;
         table_arrival_at = (double)host_seconds + 2;
     }
+}
+static void gallery_table_page_status(cui_context *context, const cui_theme *theme, bool disabled) {
     gallery_table_schedule_wake();
     size_t count = cui_table_rows(table);
     const char *message = count == TABLE_PAGED_ROWS ? "All files loaded"
@@ -8898,9 +8900,19 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                .header_background = t.muted_background,
                                                .footer_height = 36,
                                                .footer_label = cui_string(summary_text)};
-        cui_table_result result = cui_data_table_with_parts_v1(
-            ui, cui_id_from(ui, "data-table"), &t, table, &table_state, options,
-            summary ? &parts : NULL, table_label, table_actions ? table_action_cell : NULL, NULL);
+        const cui_id table_id = cui_id_from(ui, "data-table");
+        cui_table_result result;
+        if (paged) {
+            const cui_table_event_handler_v2 handler = {.on_load_more = gallery_table_request_page};
+            result = cui_data_table_events_v2(ui, table_id, &t, table, &table_state, options, NULL,
+                                              table_label, table_actions ? table_action_cell : NULL,
+                                              NULL, handler)
+                         .events.control;
+        } else {
+            result = cui_data_table_with_parts_v1(ui, table_id, &t, table, &table_state, options,
+                                                  summary ? &parts : NULL, table_label,
+                                                  table_actions ? table_action_cell : NULL, NULL);
+        }
         if (result.selection_mode_requested) {
             table_selection_mode = result.requested_selection_mode;
             redraw = true;
@@ -8910,7 +8922,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             redraw = true;
         }
         if (paged) {
-            gallery_table_page_status(ui, &t, result.load_more, options.disabled);
+            gallery_table_page_status(ui, &t, options.disabled);
             break;
         }
         char text[72];

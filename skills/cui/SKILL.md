@@ -378,6 +378,10 @@ Checkbox, Switch, Toggle, Radio and RadioGroup built-in labels follow box
 typography. Named control sizes set label size and state colors keep their
 component defaults. A text-only Toggle can grow to wrap. Retained C uses
 the same scope through `cui_bridge_set_text_defaults_v2`. See `docs/CONTROLS.md`.
+In immediate C, percentage box sizes use the remaining parent extent after
+padding and main-axis gaps, with a floor of zero. A growing TextView omits
+its content when its percentage-width column receives a definite zero width
+and keeps its document and selection for reopening. See `docs/RESPONSIVE_LAYOUT.md`.
 In retained C, use `cui_bridge_set_responsive_panes_v1` on an ordinary Row
 or Column with direct Row or Column children. The bridge copies per-pane
 minimums and grow weights, uses a row when the current inner width fits,

@@ -463,7 +463,8 @@ typedef struct {
      * Finite values clamp to0..1; nonfinite values normalize to0. */
     float opacity;
     bool custom_opacity;
-    /* Interpret the corresponding dimension as a fraction of the parent inner extent in0..1.
+    /* Interpret the dimension as a fraction in 0..1 of the parent extent after
+     * padding and main-axis gaps. Available space bottoms out at zero.
      * Fraction flags take precedence over fixed flags and max caps. */
     bool width_percent, height_percent;
     /* Replace uniform padding with physical edges, including explicit zero. */

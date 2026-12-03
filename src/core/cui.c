@@ -2536,15 +2536,19 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
     const Clay_LayoutElement *parent =
         Clay_LayoutElementArray_Get(&clay->layoutElements, parent_index);
     const Clay_LayoutConfig *layout = &parent->config.layout;
-    if (layout->layoutDirection == CLAY_LEFT_TO_RIGHT &&
-        (layout->childGap || width.type == CLAY__SIZING_TYPE_GROW))
-        return -1; /* The row's final sibling allocations or gap count are unknown. */
+    bool row = layout->layoutDirection == CLAY_LEFT_TO_RIGHT;
+    if (row && width.type == CLAY__SIZING_TYPE_GROW)
+        return -1; /* The row's final sibling allocations are unknown. */
     float outer = cui_core_open_element_width(clay, parent, index - 1);
     if (outer < 0)
         return -1;
     float inner = fmaxf(0, outer - cui_core_layout_padding_x(layout));
-    if (width.type == CLAY__SIZING_TYPE_PERCENT)
+    if (width.type == CLAY__SIZING_TYPE_PERCENT) {
+        /* The gap count is unknown, but it cannot reduce a zero allocation. */
+        if (row && layout->childGap && inner > 0)
+            return -1;
         return inner * width.size.percent;
+    }
 
     /* Column children grow across the layout axis. A fitting cap wins over
      * both the available width and any intrinsic minimum from later children. */

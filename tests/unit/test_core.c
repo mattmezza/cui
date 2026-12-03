@@ -968,6 +968,48 @@ static void test_padding_and_literal(void) {
     cui_destroy(ui);
 }
 
+static void test_percentage_size_after_gutters(void) {
+    cui_context *ui = make();
+    /* Cross the gap and padding thresholds independently, then reopen. */
+    const float sizes[] = {100, 26.5f, 26, 22, 20, 12, 26, 100};
+    for (int row = 0; row < 2; row++) {
+        for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+            const float size = sizes[i];
+            begin(ui);
+            cui_begin_box(ui, 10,
+                          (cui_box){.width = size,
+                                    .height = size,
+                                    .row = row,
+                                    .gap = 6,
+                                    .custom_padding = true,
+                                    .padding_edges = {12, 8, 12, 8}});
+            cui_begin_box(
+                ui, 11,
+                (cui_box){
+                    .width = .5f, .height = .5f, .width_percent = true, .height_percent = true});
+            cui_begin_box(
+                ui, 12,
+                (cui_box){.width = 1, .height = 1, .width_percent = true, .height_percent = true});
+            cui_end_box(ui);
+            cui_end_box(ui);
+            cui_begin_box(ui, 13, (cui_box){.width = 5, .height = 5});
+            cui_end_box(ui);
+            cui_end_box(ui);
+            cui_end_frame(ui);
+
+            const float main = fmaxf(0, size - 26) * .5f;
+            const float cross = fmaxf(0, size - 20) * .5f;
+            const cui_rect pane = cui_bounds(ui, 11), nested = cui_bounds(ui, 12);
+            const cui_rect sibling = cui_bounds(ui, 13);
+            assert(cui_last_error(ui) == CUI_OK);
+            assert(pane.w == (row ? main : cross) && pane.h == (row ? cross : main));
+            assert(nested.w == pane.w && nested.h == pane.h);
+            assert(sibling.x == (row ? 18 + main : 12) && sibling.y == (row ? 12 : 18 + main));
+        }
+    }
+    cui_destroy(ui);
+}
+
 static void test_child_alignment(void) {
     cui_context *ui = make();
     begin(ui);
@@ -3858,6 +3900,7 @@ int main(void) {
     test_portals();
     test_floating_ancestral_clips();
     test_padding_and_literal();
+    test_percentage_size_after_gutters();
     test_child_alignment();
     test_invalid_portal_at_depth_limit();
     test_scope_dismissal();

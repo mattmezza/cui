@@ -361,6 +361,12 @@ alignment. Headless checks cover exact padded breakpoints, first-frame
 TextView width and Dock fill inside a padded root.
 [Responsive layout guide](docs/RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
 
+Percentage-sized boxes now stop at zero when their parent's padding and
+gaps use the available space. Headless C covers both axes, nested percentage
+boxes and sibling positions during shrink and reopen. A growing TextView in
+a padded row collapses in the resize frame, drops stale interaction and
+keeps its selection for reopening. [Percentage sizing](docs/LAYOUT_GUIDE.md)
+
 Styled Buttons, ButtonGroup segments and dialog actions use the enclosing
 font family, weight, tracking and line height to measure and center their
 labels. Explicit Button sizes keep precedence. Text changes preserve the

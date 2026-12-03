@@ -464,7 +464,8 @@ typedef struct {
      * Finite values clamp to0..1; nonfinite values normalize to0. */
     float opacity;
     bool custom_opacity;
-    /* Interpret the corresponding dimension as a fraction of the parent inner extent in0..1.
+    /* Interpret the dimension as a fraction in 0..1 of the parent extent after
+     * padding and main-axis gaps. Available space bottoms out at zero.
      * Fraction flags take precedence over fixed flags and max caps. */
     bool width_percent, height_percent;
     /* Replace uniform padding with physical edges, including explicit zero. */
@@ -6207,7 +6208,8 @@ void Clay__SizeContainersAlongAxis(bool xAxis, float deltaTime, Clay__int32_tArr
                 Clay_SizingAxis childSizing = Clay__GetElementSizing(childElement, xAxis);
                 float *childSize = xAxis ? &childElement->dimensions.width : &childElement->dimensions.height;
                 if (childSizing.type == CLAY__SIZING_TYPE_PERCENT) {
-                    *childSize = (parentSize - totalPaddingAndChildGaps) * childSizing.size.percent;
+                    // Padding and gaps can exceed a constrained parent's extent.
+                    *childSize = CLAY__MAX(0.0f, parentSize - totalPaddingAndChildGaps) * childSizing.size.percent;
                     if (sizingAlongAxis) {
                         innerContentSize += *childSize;
                     }
@@ -11632,15 +11634,19 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
     const Clay_LayoutElement *parent =
         Clay_LayoutElementArray_Get(&clay->layoutElements, parent_index);
     const Clay_LayoutConfig *layout = &parent->config.layout;
-    if (layout->layoutDirection == CLAY_LEFT_TO_RIGHT &&
-        (layout->childGap || width.type == CLAY__SIZING_TYPE_GROW))
-        return -1; /* The row's final sibling allocations or gap count are unknown. */
+    bool row = layout->layoutDirection == CLAY_LEFT_TO_RIGHT;
+    if (row && width.type == CLAY__SIZING_TYPE_GROW)
+        return -1; /* The row's final sibling allocations are unknown. */
     float outer = cui_core_open_element_width(clay, parent, index - 1);
     if (outer < 0)
         return -1;
     float inner = fmaxf(0, outer - cui_core_layout_padding_x(layout));
-    if (width.type == CLAY__SIZING_TYPE_PERCENT)
+    if (width.type == CLAY__SIZING_TYPE_PERCENT) {
+        /* The gap count is unknown, but it cannot reduce a zero allocation. */
+        if (row && layout->childGap && inner > 0)
+            return -1;
         return inner * width.size.percent;
+    }
 
     /* Column children grow across the layout axis. A fitting cap wins over
      * both the available width and any intrinsic minimum from later children. */

@@ -4246,15 +4246,24 @@ static void test_definite_column_collapse(bool scrollable) {
         const bool collapsed = step == 0 || step == 3;
         const float width = collapsed ? 0 : step == 4 ? 72 : 300;
         assert(cui_begin_frame(ui, 400, 300, .016f));
-        cui_begin_box(ui, 75, (cui_box){.width = width + 16, .padding = 8});
+        const bool gutter_row = step == 3;
+        cui_begin_box(ui, 75,
+                      (cui_box){.width = gutter_row ? 14 : width + 16,
+                                .padding = 8,
+                                .row = gutter_row,
+                                .gap = gutter_row ? 12 : 0});
         /* Directly exhausted padding on first mount, then a percentage chain
-         * that inherits exactly zero during an existing selection. */
+         * collapsed by row padding while a selection is active. */
         if (step != 0)
             cui_begin_box(ui, 76, (cui_box){.width = 1, .width_percent = true});
         assert(cui_text_view_with_link_events(ui, 77, &theme, &f.state, o,
                                               (cui_text_view_link_handler){observe_link, &links}));
         if (step != 0)
             cui_end_box(ui);
+        if (gutter_row) {
+            cui_begin_box(ui, 78, (cui_box){.width = .5f, .width_percent = true});
+            cui_end_box(ui);
+        }
         cui_end_box(ui);
         const cui_draw_list draw = cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);

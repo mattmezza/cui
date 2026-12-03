@@ -10,13 +10,17 @@ are logical pixels. A box is a column unless `.row = true`.
 | Grow | `.width = -1` | Share available parent space |
 | Fixed | `.width = 120` | Request 120 pixels |
 | Exactly zero | `.width = 0, .fixed_width = true` | Collapsed width |
+| Percentage | `.width = .5f, .width_percent = true` | Half the parent's inner width |
 | Maximum | `.max_width = 320` | Cap FIT, grow or fixed width |
 | Clip | `.clip = true` | Clip child paint and hit regions to the box |
 
 The same rules apply to height and its corresponding fields. Positive finite
 maximums constrain even fixed minimums; other maximums are unbounded. A maximum
 is a cap, not a request to grow. Give an ancestor a constrained width before
-expecting descendants to wrap. Padding and gaps consume available space.
+expecting descendants to wrap. Percentage sizes use the parent extent after
+padding and any gaps along the layout axis. That available extent bottoms
+out at zero. For example, two half-width panes in a row share the space left
+by the row's horizontal padding and gap.
 `align_x` and `align_y` use physical axes; centering needs unused space.
 
 ```c

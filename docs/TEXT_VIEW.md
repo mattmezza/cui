@@ -23,7 +23,8 @@ unresolved sibling measurements, the view measures with retained bounds or a
 
 For both fitted and scrollable views, a definite zero inner width omits the
 view for that frame. A zero allocation can pass through a percentage-width
-column. TextView clears its visible geometry and ends any standalone drag.
+column, including when a padded row with a gap has no inner width. TextView
+clears its visible geometry and ends any standalone drag.
 It keeps the document, the local selected range and scroll offsets. Core drops
 focus on the omitted view and its links. Link and image callbacks resume when
 the view is visible again.

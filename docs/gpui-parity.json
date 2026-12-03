@@ -14428,7 +14428,7 @@
             "docs/TEXT_VIEW.md",
             "docs/RESPONSIVE_LAYOUT.md"
           ],
-          "scope": "Fitted and scrollable C TextViews omit paint and semantics at a definite zero allocation, including when a percentage pane inherits zero from a padded column. Headless C verifies local selection survives, held gestures and stale activation retire, and show restores first-frame wrapping and link activation."
+          "scope": "Fitted and scrollable C TextViews omit paint and semantics at a definite zero allocation, including when a percentage pane inherits zero from a padded row with gaps or a padded column. Headless C verifies local selection survives, held gestures and stale activation retire, and show restores first-frame wrapping and link activation."
         },
         {
           "name": "safe Markdown/HTML subset parser",

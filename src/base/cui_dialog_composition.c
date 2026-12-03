@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../core/cui_scroll_focus_internal.h"
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui_dialog_composition_private.h"
 #include "cui_dialog_internal.h"
 #include <float.h>
@@ -575,14 +576,21 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
             content = true;
     }
     bool body = s->overlay.open && (c->present & (1u << CUI_DIALOG_BODY));
+    const cui_id body_id = cui_dialog_part(&f, 6);
+    const bool reveal = body && body_input_ready && s->body_maximum > 0;
     if (!body)
         l->completed[5] = l->completed[6] = (cui_rect){0};
     if (body)
         cui_dialog_gap(&f, &count, CUI_DIALOG_BODY);
+    if (reveal) {
+        float x = 0;
+        cui_core_apply_scroll_reveal(ui, body_id, &x, &s->body_scroll);
+    }
     cui_begin_box(ui, cui_dialog_part(&f, 15), (cui_box){.width = width, .height = -1});
-    cui_begin_absolute_box(ui, cui_dialog_part(&f, 6),
-                           (cui_box){.clip = true, .offset_y = -s->body_scroll},
+    cui_begin_absolute_box(ui, body_id, (cui_box){.clip = true, .offset_y = -s->body_scroll},
                            (cui_rect){0, 0, -1, -1});
+    if (reveal)
+        cui_core_mark_scroll_reveal_viewport(ui, body_id, true);
     if (body) {
         cui_track_bounds(ui, cui_dialog_part(&f, 6), &l->completed[5]);
         cui_interact(ui, cui_dialog_part(&f, 6), CUI_ROLE_GROUP, cui_string("Dialog body"), false,

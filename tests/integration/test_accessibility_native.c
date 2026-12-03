@@ -272,7 +272,8 @@ static void render_divider(cui_context *ui, cui_resizable_state *split, report *
 }
 
 static void render_sheet(cui_context *ui, cui_surface_state *sheet, report *state, bool fixed) {
-    const cui_theme theme = cui_theme_light();
+    cui_theme theme = cui_theme_light();
+    theme.scrollbar.visibility = CUI_SCROLLBAR_HIDDEN;
     const cui_surface_options options = {.viewport = {0, 0, WINDOW_WIDTH, WINDOW_HEIGHT},
                                          .width = 160,
                                          .hide_close = true,
@@ -281,8 +282,15 @@ static void render_sheet(cui_context *ui, cui_surface_state *sheet, report *stat
     if (!sheet->overlay.open)
         cui_surface_open(ui, sheet, 0);
     if (cui_sheet_present_nonmodal_v1(ui, &theme, sheet, cui_string("Native inspector"),
-                                      (cui_str){0}, options, (cui_sheet_presentation_v1){0}))
+                                      (cui_str){0}, options, (cui_sheet_presentation_v1){0})) {
+        assert(!cui_button(ui, 751, &theme, cui_string("First inspector setting"), false));
+        cui_begin_box(ui, 0, (cui_box){.height = 525, .fixed_height = true});
+        cui_end_box(ui);
+        assert(!cui_button(ui, 752, &theme, cui_string("Final inspector setting"), false));
+        cui_surface_footer_begin(ui, &theme);
+        assert(!cui_button(ui, 753, &theme, cui_string("Apply inspector changes"), false));
         cui_surface_end(ui);
+    }
     state->sheet_size = sheet->sheet_size;
 }
 
@@ -1077,6 +1085,45 @@ static void test_divider_value(AtspiAccessible *desktop, int commands_fd, int ou
     g_object_unref(pane);
 }
 
+static void test_sheet_scroll_into_view(AtspiAccessible *desktop, cui_id focus, int output) {
+    AtspiAccessible *body = wait_for_choice(desktop, "Surface content");
+    AtspiAccessible *target = wait_for_choice(desktop, "Final inspector setting");
+    AtspiAccessible *footer = wait_for_choice(desktop, "Apply inspector changes");
+    AtspiComponent *viewport = atspi_accessible_get_component_iface(body);
+    AtspiComponent *control = atspi_accessible_get_component_iface(target);
+    AtspiComponent *fixed = atspi_accessible_get_component_iface(footer);
+    assert(viewport && control && fixed);
+    GError *error = NULL;
+    AtspiRect *visible = atspi_component_get_extents(viewport, ATSPI_COORD_TYPE_WINDOW, &error);
+    assert(visible && visible->height > 0 && !error);
+    AtspiRect *before = atspi_component_get_extents(fixed, ATSPI_COORD_TYPE_WINDOW, &error);
+    assert(before && !error);
+    AtspiRect *bounds = atspi_component_get_extents(control, ATSPI_COORD_TYPE_WINDOW, &error);
+    const int bottom = visible->y + visible->height;
+    assert(bounds && bounds->y > bottom && !error);
+    assert(atspi_component_scroll_to(control, ATSPI_SCROLL_ANYWHERE, &error) && !error);
+    for (unsigned attempt = 0; bounds->y + bounds->height > bottom + 1 && attempt < 40; ++attempt) {
+        g_free(bounds);
+        sleep_ms(25);
+        bounds = atspi_component_get_extents(control, ATSPI_COORD_TYPE_WINDOW, &error);
+        assert(bounds && !error);
+    }
+    assert(bounds->y >= visible->y && abs(bounds->y + bounds->height - bottom) <= 1);
+    AtspiRect *after = atspi_component_get_extents(fixed, ATSPI_COORD_TYPE_WINDOW, &error);
+    assert(after && after->y == before->y && !error);
+    assert(latest(output).focus == focus);
+    g_free(after);
+    g_free(bounds);
+    g_free(before);
+    g_free(visible);
+    g_object_unref(fixed);
+    g_object_unref(control);
+    g_object_unref(viewport);
+    g_object_unref(footer);
+    g_object_unref(target);
+    g_object_unref(body);
+}
+
 static void test_sheet_value(AtspiAccessible *desktop, int commands_fd, int output) {
     assert(write(commands_fd, "w", 1) == 1);
     AtspiAccessible *handle = wait_for_choice(desktop, "Sheet width");
@@ -1094,6 +1141,7 @@ static void test_sheet_value(AtspiAccessible *desktop, int commands_fd, int outp
     report state = latest(output);
     assert(state.sheet_size == 196.5f && state.focus == focus);
     assert(atspi_value_get_current_value(value, &error) == 196.5 && !error);
+    test_sheet_scroll_into_view(desktop, focus, output);
 
     assert(write(commands_fd, "W", 1) == 1);
     for (unsigned i = 0; i < 40 && native_has_state(handle, ATSPI_STATE_ENABLED); i++)

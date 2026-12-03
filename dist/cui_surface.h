@@ -478,6 +478,20 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_VIRTUAL_CAPTURE_INTERNAL_H
 #define CUI_VIRTUAL_CAPTURE_INTERNAL_H
 
@@ -716,6 +730,8 @@ void cui_surface_init(cui_surface_state *s, cui_id id, cui_surface_kind kind) {
 void cui_surface_open(cui_context *ui, cui_surface_state *s, cui_id trigger) {
     if (!s)
         return;
+    if (s->kind != CUI_SURFACE_POPOVER && (!s->overlay.open || s->sheet_closing))
+        cui_core_discard_scope_scroll_reveals(ui, s->overlay.id);
     s->sheet_motion_from = s->sheet_closing ? s->sheet_progress : 0;
     s->sheet_progress = s->sheet_motion_from;
     s->sheet_motion_start = cui_frame_time(ui);
@@ -1527,6 +1543,20 @@ bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
                                 bool vertical);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+
+#endif
+
 
 
 /* SPDX-License-Identifier: MIT */
@@ -1775,13 +1805,22 @@ static void cui_surface_skin_paint(cui_context *ui, cui_surface_skin_entry *entr
 }
 static void cui_surface_body_begin(cui_context *ui, cui_surface_state *s, bool centered,
                                    float width, float gap) {
+    const cui_id body = cui_surface_part_id(s->overlay.id, 6);
+    const bool reveal = s->kind == CUI_SURFACE_SHEET && !s->sheet_closing && s->body_maximum > 0;
+    if (reveal) {
+        float x = 0;
+        cui_core_apply_scroll_reveal(ui, body, &x, &s->body_scroll);
+        s->body_scroll = fminf(s->body_maximum, fmaxf(0, s->body_scroll));
+    }
     cui_begin_box(
-        ui, cui_surface_part_id(s->overlay.id, 6),
+        ui, body,
         (cui_box){.width = -1,
                   .height = -1,
                   .clip = true,
                   .align_y = centered && s->body_maximum <= 0 ? CUI_ALIGN_CENTER : CUI_ALIGN_START,
                   .offset_y = -s->body_scroll});
+    if (reveal)
+        cui_core_mark_scroll_reveal_viewport(ui, body, true);
     cui_base_surface_submit_body(ui, s);
     cui_surface_skin_stack *stack = cui_surface_skin_find(ui);
     if (stack && stack->depth && stack->entries[stack->depth - 1].active) {

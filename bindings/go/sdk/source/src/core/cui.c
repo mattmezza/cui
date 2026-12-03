@@ -7093,6 +7093,28 @@ static size_t cui_core_previous_scope(const cui_context *ui, cui_id scope) {
     return SIZE_MAX;
 }
 
+void cui_core_discard_scope_scroll_reveals(cui_context *ui, cui_id scope) {
+    if (!ui || !ui->scroll_reveal || !cui_core_mutation(ui))
+        return;
+    const size_t previous = cui_core_previous_scope(ui, scope);
+    if (previous == SIZE_MAX)
+        return;
+    cui_core_reveal *reveal = ui->scroll_reveal;
+    const cui_event *events = ui->in_frame ? ui->events : ui->queued;
+    const size_t count = ui->in_frame ? ui->event_count : ui->queued_count;
+    for (size_t i = 0; i < count; ++i)
+        if (events[i].type == CUI_EVENT_ACCESSIBILITY_ACTION &&
+            events[i].accessibility_action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW &&
+            cui_core_previous_scope_owns(ui, previous, events[i].accessibility_target)) {
+            const size_t origin = ui->in_frame ? ui->event_origin[i] : i;
+            if (origin < CUI_CORE_EVENT_MAX)
+                reveal->requests[origin].owner = 0;
+        }
+    for (size_t i = 0; i < reveal->count; ++i)
+        if (cui_core_previous_scope_owns(ui, previous, reveal->moves[i].owner))
+            reveal->moves[i].owner = 0;
+}
+
 bool cui_core_previous_event_target_in_scope(const cui_context *ui, size_t index, cui_id scope) {
     if (!cui_frame_sequence(ui) || !scope || index >= ui->event_count)
         return false;

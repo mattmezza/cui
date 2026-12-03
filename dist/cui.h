@@ -726,9 +726,10 @@ bool cui_queue_event(cui_context *ui, cui_event event);
  * lifecycle/capacity failure leaves the queue and interaction state unchanged. */
 bool cui_accessibility_action_supported(const cui_context *, cui_id, cui_accessibility_action);
 bool cui_queue_accessibility_action(cui_context *, cui_id, cui_accessibility_action);
-/* Reveal a mounted descendant of a styled Scrollable. The action revalidates the
- * target at frame completion and applies on the next submission. NEAREST moves
- * only as far as needed. Focus, pointer position and activation are independent. */
+/* Reveal a mounted descendant of a supported scrolling viewport. The action
+ * revalidates the target at frame completion and applies on the next submission.
+ * NEAREST moves only as far as needed. Focus, pointer position and activation
+ * are independent. See docs/ACCESSIBILITY_ACTIONS.md for supported components. */
 bool cui_queue_accessibility_scroll_into_view_v1(cui_context *, cui_id,
                                                  cui_accessibility_scroll_placement);
 /* Explicit numeric consumer opt-in for a current painted Slider or Scrollbar.
@@ -2043,6 +2044,8 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 
 /* Call before rendering the pane, then mark its open clipping viewport. */
 void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
 /* A vertically scrolling clip can share X offsets for wheel routing while
  * a separate inner clip owns horizontal reveal. */
 void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
@@ -17711,6 +17714,28 @@ static size_t cui_core_previous_scope(const cui_context *ui, cui_id scope) {
         if (ui->previous_focus_scopes[i].id == scope && ui->previous_focus_scopes[i].active)
             return i;
     return SIZE_MAX;
+}
+
+void cui_core_discard_scope_scroll_reveals(cui_context *ui, cui_id scope) {
+    if (!ui || !ui->scroll_reveal || !cui_core_mutation(ui))
+        return;
+    const size_t previous = cui_core_previous_scope(ui, scope);
+    if (previous == SIZE_MAX)
+        return;
+    cui_core_reveal *reveal = ui->scroll_reveal;
+    const cui_event *events = ui->in_frame ? ui->events : ui->queued;
+    const size_t count = ui->in_frame ? ui->event_count : ui->queued_count;
+    for (size_t i = 0; i < count; ++i)
+        if (events[i].type == CUI_EVENT_ACCESSIBILITY_ACTION &&
+            events[i].accessibility_action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW &&
+            cui_core_previous_scope_owns(ui, previous, events[i].accessibility_target)) {
+            const size_t origin = ui->in_frame ? ui->event_origin[i] : i;
+            if (origin < CUI_CORE_EVENT_MAX)
+                reveal->requests[origin].owner = 0;
+        }
+    for (size_t i = 0; i < reveal->count; ++i)
+        if (cui_core_previous_scope_owns(ui, previous, reveal->moves[i].owner))
+            reveal->moves[i].owner = 0;
 }
 
 bool cui_core_previous_event_target_in_scope(const cui_context *ui, size_t index, cui_id scope) {

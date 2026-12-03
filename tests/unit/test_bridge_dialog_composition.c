@@ -210,6 +210,7 @@ static void test_dialog(cui_bridge_app *app, cui_bridge_node root, cui_bridge_no
         (void)snprintf(line, sizeof line, "Setting row %d", i);
         make_node(app, body, CUI_BRIDGE_LABEL, line);
     }
+    cui_bridge_node final = make_node(app, body, CUI_BRIDGE_BUTTON, "Advanced settings");
     cui_bridge_node content = make_slot(app, dialog, CUI_BRIDGE_DIALOG_CONTENT_V1, "content");
     make_node(app, content, CUI_BRIDGE_LABEL, "General settings");
     cui_bridge_node description =
@@ -245,6 +246,17 @@ static void test_dialog(cui_bridge_app *app, cui_bridge_node root, cui_bridge_no
     assert(cui_bridge_queue_scroll(app, viewport.x + 4, viewport.y + 4, 0, -3) == CUI_BRIDGE_OK);
     step(app);
     assert(owner->surface_state.body_scroll > 0 && bounds(app, save).y == fixed.y);
+    const cui_id focus = cui_focused(app->ui);
+    const float body_bottom = viewport.y + viewport.h;
+    assert(bounds(app, final).y > body_bottom);
+    assert(cui_queue_accessibility_action(app->ui, app->nodes[final.slot].id,
+                                          CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    step(app);
+    step(app);
+    cui_bridge_rect last = bounds(app, final);
+    assert(last.height > 0 && last.y >= viewport.y && last.y + last.height <= body_bottom + .1f);
+    assert(bounds(app, save).y == fixed.y && cui_focused(app->ui) == focus);
+    expect_empty(app);
     assert(cui_bridge_dialog_configure_v1(app, dialog, 0, NULL) == CUI_BRIDGE_INVALID_STATE);
 
     assert(cui_bridge_set_disabled(app, footer, 1) == CUI_BRIDGE_OK);

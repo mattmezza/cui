@@ -2,6 +2,7 @@
 #include "cui/cui_surface.h"
 #include "../base/cui_dialog_internal.h"
 #include "../core/cui_column_width_internal.h"
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_scroll.h"
 #include "cui_popover_paint.h"
@@ -98,13 +99,22 @@ static void cui_surface_skin_paint(cui_context *ui, cui_surface_skin_entry *entr
 }
 static void cui_surface_body_begin(cui_context *ui, cui_surface_state *s, bool centered,
                                    float width, float gap) {
+    const cui_id body = cui_surface_part_id(s->overlay.id, 6);
+    const bool reveal = s->kind == CUI_SURFACE_SHEET && !s->sheet_closing && s->body_maximum > 0;
+    if (reveal) {
+        float x = 0;
+        cui_core_apply_scroll_reveal(ui, body, &x, &s->body_scroll);
+        s->body_scroll = fminf(s->body_maximum, fmaxf(0, s->body_scroll));
+    }
     cui_begin_box(
-        ui, cui_surface_part_id(s->overlay.id, 6),
+        ui, body,
         (cui_box){.width = -1,
                   .height = -1,
                   .clip = true,
                   .align_y = centered && s->body_maximum <= 0 ? CUI_ALIGN_CENTER : CUI_ALIGN_START,
                   .offset_y = -s->body_scroll});
+    if (reveal)
+        cui_core_mark_scroll_reveal_viewport(ui, body, true);
     cui_base_surface_submit_body(ui, s);
     cui_surface_skin_stack *stack = cui_surface_skin_find(ui);
     if (stack && stack->depth && stack->entries[stack->depth - 1].active) {

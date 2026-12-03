@@ -475,9 +475,10 @@ actions. [Focused public text](#focused-public-text) supports reading the value.
 Editable fields support changing the selection and replacing the entire value.
 Mounted descendants of styled Scrollable, VirtualList, the Sidebar body and
 bounded Tabs accept ScrollTo, including when the scrollbar is hidden. Styled
-DataTable also accepts ScrollTo for mounted descendants of its viewports.
-Document-wide ranges and scroll actions for other scrolling component families
-remain open.
+DataTable accepts ScrollTo for mounted descendants of its viewports.
+Styled Sheet and composed Dialog and AlertDialog accept it inside their
+scrolling bodies. Document-wide ranges and scroll actions for other scrolling
+component families remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 ### Scrollbar value
@@ -520,6 +521,16 @@ Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
 but an AT-SPI LabelledBy claim would be false. Installed libAT-SPI 2.62.1 also
 warns about AccessKit's cache signal signatures; direct query/actions pass after
 explicit cache refresh. Cache/screen-reader compatibility remains a limitation.
+
+### Reveal a control in Sheet or a composed Dialog
+
+ScrollTo moves the Body while the header and footer stay fixed and keyboard
+focus stays on the same control. A private Linux AT-SPI test exercises a
+nonmodal Sheet with a hidden scrollbar. Headless C checks edge placement in modal, nonmodal and
+trapped-focus Sheets and in composed Dialog and AlertDialog. Physical
+screen-reader and browser ScrollTo checks remain open.
+[Sheet usage](SURFACES.md#scroll-to-a-sheet-control-without-focusing-it) ·
+[Dialog usage](DIALOG_COMPOSITION.md#scroll-the-body)
 
 ### Popup triggers
 

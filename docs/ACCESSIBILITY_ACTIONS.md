@@ -97,7 +97,8 @@ must check consumption and validated activation, not event type alone.
 
 `CUI_ACCESSIBILITY_SCROLL_INTO_VIEW` targets a mounted semantic descendant of
 a styled Scrollable, VirtualList, Sidebar scrolling body, bounded Tabs strip,
-or styled DataTable viewport. `cui_queue_accessibility_action` uses nearest placement.
+styled DataTable viewport, styled Sheet body, or composed Dialog or AlertDialog
+Body. `cui_queue_accessibility_action` uses nearest placement.
 `cui_queue_accessibility_scroll_into_view_v1` also accepts edge and corner
 placements. The perpendicular axis uses nearest for a single-edge placement.
 Movement is clamped to each enclosing pane's current extents. Bounds use
@@ -113,7 +114,8 @@ and schedules the resulting moves once for the next submission. It retains
 no caller pointers. On that submission, a disabled or omitted pane cannot
 apply a move, and an application offset changed between frames takes
 precedence on its axis. Scroll reactions follow the existing final-offset
-aggregation rules.
+aggregation rules. Reopening a Sheet, Dialog or AlertDialog retires queued
+requests and staged moves from that scope's previous open lifetime.
 
 The Linux adapter handles AT-SPI Component ScrollTo for these descendants.
 ScrollToPoint, virtual rows outside the published tree, document text-range
@@ -124,7 +126,9 @@ The host queue and placement API are exposed directly in C.
 [VirtualList usage](VIRTUAL_LIST.md#reveal-a-mounted-row-with-assistive-technology) ·
 [Sidebar usage](SIDEBAR.md#sidebar) ·
 [Tabs usage](CHOICE.md#tabs-and-toggle-groups) ·
-[DataTable usage](TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it)
+[DataTable usage](TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it) ·
+[Sheet usage](SURFACES.md#scroll-to-a-sheet-control-without-focusing-it) ·
+[Dialog usage](DIALOG_COMPOSITION.md#scroll-the-body)
 
 ## Compound reducer audit and verification
 

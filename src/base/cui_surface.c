@@ -4,6 +4,7 @@
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_scoped_numeric_internal.h"
 #include "../core/cui_scroll_focus_internal.h"
+#include "../core/cui_scroll_reveal_internal.h"
 #include "../core/cui_virtual_capture_internal.h"
 #include "cui_dialog_internal.h"
 #include <float.h>
@@ -165,6 +166,8 @@ void cui_surface_init(cui_surface_state *s, cui_id id, cui_surface_kind kind) {
 void cui_surface_open(cui_context *ui, cui_surface_state *s, cui_id trigger) {
     if (!s)
         return;
+    if (s->kind != CUI_SURFACE_POPOVER && (!s->overlay.open || s->sheet_closing))
+        cui_core_discard_scope_scroll_reveals(ui, s->overlay.id);
     s->sheet_motion_from = s->sheet_closing ? s->sheet_progress : 0;
     s->sheet_progress = s->sheet_motion_from;
     s->sheet_motion_start = cui_frame_time(ui);

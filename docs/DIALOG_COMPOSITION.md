@@ -179,6 +179,14 @@ place. The reveal uses current layout, including content changed in the
 same frame. Manual scrolling can still move a child with unchanged focus
 offscreen. Nested scrollers keep their own offset.
 
+A mounted control within a measured scrolling Body also accepts
+`CUI_ACCESSIBILITY_SCROLL_INTO_VIEW`. This keeps keyboard focus, Header and
+Footer in place. Base and Styled composed Dialog and AlertDialog and their
+retained C route share this behavior, including with hidden scrollbars. The
+current Body extents clamp the applied offset if content changes. The
+application can override it by changing `surface.body_scroll` between frames.
+[Action timing and edge placement](ACCESSIBILITY_ACTIONS.md#scroll-into-view)
+
 ## Actions, timing and failure
 
 Base action requires a caller-submitted box with the same ID. Styled action

@@ -230,6 +230,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scrolling body reveals mounted controls via ScrollTo",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dialog_composition_actions.c",
+            "docs/DIALOG_COMPOSITION.md#scroll-the-body"
+          ],
+          "scope": "Headless C checks bottom-edge placement through Styled composed AlertDialog, fixed header and footer, unchanged focus, explicit offset precedence, shortening and reopening. Physical screen-reader and browser ScrollTo acceptance remain open."
+        },
+        {
           "name": "Linux modal accessibility navigation",
           "status": "tested",
           "evidence": [
@@ -9655,6 +9664,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scrolling body reveals mounted controls via ScrollTo",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dialog_composition_actions.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/DIALOG_COMPOSITION.md#scroll-the-body"
+          ],
+          "scope": "Retained C checks ScrollTo on a named Body child with a fixed Footer and no Click. Headless C checks bottom-edge placement through Base and Styled composed Dialog, fixed header and footer, unchanged focus, explicit offset precedence, shortening and reopening. Physical screen-reader and browser ScrollTo acceptance remain open."
+        },
+        {
           "name": "Linux modal accessibility navigation",
           "status": "tested",
           "evidence": [
@@ -11448,6 +11467,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scrolling body reveals mounted controls via ScrollTo",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_surface.c",
+            "tests/integration/test_accessibility_native.c",
+            "docs/SURFACES.md#scroll-to-a-sheet-control-without-focusing-it"
+          ],
+          "scope": "Headless C checks placement and unchanged focus and fixed regions in all three Styled input modes, including queued and staged requests retired across reopen. Private Linux AT-SPI reveals a mounted control in a nonmodal Sheet with a hidden scrollbar."
+        },
         {
           "name": "retained removal restores the surviving opener",
           "status": "tested",

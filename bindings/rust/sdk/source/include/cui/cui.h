@@ -725,9 +725,10 @@ bool cui_queue_event(cui_context *ui, cui_event event);
  * lifecycle/capacity failure leaves the queue and interaction state unchanged. */
 bool cui_accessibility_action_supported(const cui_context *, cui_id, cui_accessibility_action);
 bool cui_queue_accessibility_action(cui_context *, cui_id, cui_accessibility_action);
-/* Reveal a mounted descendant of a styled Scrollable. The action revalidates the
- * target at frame completion and applies on the next submission. NEAREST moves
- * only as far as needed. Focus, pointer position and activation are independent. */
+/* Reveal a mounted descendant of a supported scrolling viewport. The action
+ * revalidates the target at frame completion and applies on the next submission.
+ * NEAREST moves only as far as needed. Focus, pointer position and activation
+ * are independent. See docs/ACCESSIBILITY_ACTIONS.md for supported components. */
 bool cui_queue_accessibility_scroll_into_view_v1(cui_context *, cui_id,
                                                  cui_accessibility_scroll_placement);
 /* Explicit numeric consumer opt-in for a current painted Slider or Scrollbar.

@@ -274,6 +274,24 @@ frame to measure the body. A programmatic focus change submitted after the
 Body begins is revealed on the following frame. The geometry follows the
 last completed layout when content moves in the same frame.
 
+### Scroll to a Sheet control without focusing it
+
+In Styled C, queue `CUI_ACCESSIBILITY_SCROLL_INTO_VIEW` on a mounted body
+control after the Sheet has measured its scrolling content. The same action
+works in Root-managed and retained C Sheets. It keeps the fixed header and
+footer in place and works with hidden scrollbars. Manually painted Base Sheets
+support keyboard focus reveal through `cui_base_surface_submit_body`.
+
+```c
+/* After end_frame, use the ID of a mounted control in the Sheet's body. */
+bool queued = cui_queue_accessibility_scroll_into_view_v1(
+    ui, delivery_preferences, CUI_ACCESSIBILITY_SCROLL_TOP_EDGE);
+```
+
+The request resolves against the completed action frame and applies on the
+next submission. From the optional Linux provider, AT-SPI Component ScrollTo
+uses the same path. [Action contract](ACCESSIBILITY_ACTIONS.md#scroll-into-view)
+
 ### Compose a fixed Sheet header
 
 Use `cui_sheet_begin_composed_v1` to supply a renderer for the visible

@@ -3,6 +3,7 @@
 #include "cui/cui_scroll.h"
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 static bool allow_accept, consume_first;
 static unsigned decisions;
@@ -343,6 +344,11 @@ static void sheet_focus_frame(cui_context *ui, const cui_theme *theme, cui_surfa
         cui_focus(ui, late_focus);
     end(ui);
     cui_end_frame(ui);
+    cui_diagnostic diagnostic;
+    if (cui_first_diagnostic(ui, &diagnostic))
+        fprintf(stderr, "Sheet input %d error %d operation %s message %s id %llu\n", input,
+                (int)cui_last_error(ui), diagnostic.operation, diagnostic.message,
+                (unsigned long long)diagnostic.id);
     assert(cui_last_error(ui) == CUI_OK);
 }
 static bool sheet_body_contains_y(cui_context *ui, const cui_surface_state *s, cui_id id) {
@@ -426,6 +432,52 @@ static void sheet_focus_reveal(void) {
     assert(cui_focused(ui) == 22 && s.body_scroll > 0 && sheet_body_contains_y(ui, &s, 22));
     cui_destroy(ui);
 }
+#ifndef CUI_SURFACE_BASE_ONLY
+static void sheet_accessibility_reveal(void) {
+    cui_theme theme = cui_theme_light();
+    theme.scrollbar.visibility = CUI_SCROLLBAR_HIDDEN;
+    for (unsigned mode = CUI_SHEET_INPUT_MODAL_V1; mode <= CUI_SHEET_INPUT_TRAPPED_FOCUS_V1;
+         ++mode) {
+        cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+        assert(ui);
+        cui_surface_state s;
+        const cui_sheet_input_v1 input = (cui_sheet_input_v1)mode;
+        const cui_id header = cui_surface_part_id(100, 4);
+        cui_surface_init(&s, 100, CUI_SURFACE_SHEET);
+        cui_surface_open(ui, &s, 1);
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        cui_focus(ui, 30);
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        const float header_y = cui_bounds(ui, header).y, footer_y = cui_bounds(ui, 30).y;
+        assert(cui_focused(ui) == 30 && s.body_scroll == 0 && !sheet_body_contains_y(ui, &s, 22));
+        assert(!cui_accessibility_action_supported(ui, 30, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+
+        assert(
+            cui_queue_accessibility_scroll_into_view_v1(ui, 22, CUI_ACCESSIBILITY_SCROLL_TOP_EDGE));
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(s.body_scroll == 0);
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        assert(sheet_body_contains_y(ui, &s, 22) && s.body_scroll > 0);
+        assert(fabsf(cui_bounds(ui, 22).y - s.body_viewport.y) < .1f);
+        assert(cui_focused(ui) == 30 && cui_bounds(ui, header).y == header_y &&
+               cui_bounds(ui, 30).y == footer_y);
+
+        s.body_scroll = 0;
+        sheet_focus_frame(ui, &theme, &s, input, false, 0);
+        for (unsigned staged = 0; staged <= 1; ++staged) {
+            assert(cui_queue_accessibility_action(ui, 22, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+            if (staged)
+                sheet_focus_frame(ui, &theme, &s, input, false, 0);
+            cui_overlay_close(ui, &s.overlay);
+            cui_surface_open(ui, &s, 1);
+            sheet_focus_frame(ui, &theme, &s, input, false, 0);
+            sheet_focus_frame(ui, &theme, &s, input, false, 0);
+            assert(s.body_scroll == 0 && !sheet_body_contains_y(ui, &s, 22));
+        }
+        cui_destroy(ui);
+    }
+}
+#endif
 static void nonmodal_sheet(void) {
     cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
     assert(ui);
@@ -2633,6 +2685,7 @@ static void nested_escape_routing(void) {
 int main(void) {
 #ifndef CUI_SURFACE_BASE_ONLY
     style_sheet();
+    sheet_accessibility_reveal();
     compose_sheet_header();
     scoped_surface_header(CUI_SURFACE_SHEET);
     scoped_surface_header(CUI_SURFACE_DIALOG);

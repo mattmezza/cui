@@ -179,6 +179,79 @@ static void touch_scroll_across_reopen(void) {
     dialog_fixture_destroy(&f);
 }
 
+static void reveal_body(cui_context *ui, const cui_dialog_frame *frame, void *user) {
+    (void)frame;
+    const float gap = *(const float *)user;
+    cui_begin_box(ui, 110, (cui_box){.width = 100, .height = 24, .fixed_height = true});
+    assert(!cui_interact(ui, 110, CUI_ROLE_BUTTON, cui_string("First setting"), false, false, 0)
+                .activated);
+    cui_end_box(ui);
+    cui_begin_box(ui, 0, (cui_box){.height = gap, .fixed_height = true});
+    cui_end_box(ui);
+    cui_begin_box(ui, 111, (cui_box){.width = 100, .height = 24, .fixed_height = true});
+    assert(!cui_interact(ui, 111, CUI_ROLE_BUTTON, cui_string("Final setting"), false, false, 0)
+                .activated);
+    cui_end_box(ui);
+}
+
+static void accessibility_reveal(bool styled, cui_surface_kind kind) {
+    dialog_fixture f;
+    dialog_fixture_init(&f, styled, NULL);
+    f.surface.kind = kind;
+    f.action_footer = f.direct_footer = true;
+    f.composition.present =
+        (1u << CUI_DIALOG_HEADER) | (1u << CUI_DIALOG_BODY) | (1u << CUI_DIALOG_FOOTER);
+    f.metric[CUI_DIALOG_HEADER] = 24;
+    float gap = 520;
+    f.composition.slots[CUI_DIALOG_BODY] = (cui_dialog_slot){reveal_body, &gap};
+    dialog_fixture_frame(&f);
+    cui_focus(f.ui, 101);
+    dialog_fixture_frame(&f);
+    const float header = cui_bounds(f.ui, 200 + CUI_DIALOG_HEADER).y;
+    const float footer = cui_bounds(f.ui, 101).y;
+    const float body_bottom = f.layout.completed[5].y + f.layout.completed[5].h;
+    assert(cui_focused(f.ui) == 101 && cui_bounds(f.ui, 111).y > body_bottom);
+    assert(!cui_accessibility_action_supported(f.ui, 101, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+
+    assert(cui_queue_accessibility_scroll_into_view_v1(f.ui, 111,
+                                                       CUI_ACCESSIBILITY_SCROLL_BOTTOM_EDGE));
+    dialog_fixture_frame(&f);
+    dialog_equal(f.surface.body_scroll, 0, "reveal stages after layout");
+    dialog_fixture_frame(&f);
+    cui_rect last = cui_bounds(f.ui, 111);
+    assert(f.surface.body_scroll > 0 && last.y >= f.layout.completed[5].y);
+    dialog_equal(last.y + last.h, body_bottom, "target at body bottom");
+    dialog_equal(cui_bounds(f.ui, 200 + CUI_DIALOG_HEADER).y, header, "stationary header");
+    dialog_equal(cui_bounds(f.ui, 101).y, footer, "stationary footer");
+    assert(cui_focused(f.ui) == 101 && f.actions == 0 && f.decisions == 0);
+
+    assert(cui_queue_accessibility_action(f.ui, 110, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    dialog_fixture_frame(&f);
+    f.surface.body_scroll = 32;
+    dialog_fixture_frame(&f);
+    dialog_equal(f.surface.body_scroll, 32, "explicit owner offset wins");
+
+    assert(cui_queue_accessibility_action(f.ui, 111, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    dialog_fixture_frame(&f);
+    gap = 0;
+    dialog_fixture_frame(&f);
+    dialog_equal(f.surface.body_scroll, 0, "shortened body clamps staged reveal");
+    dialog_fixture_frame(&f);
+    assert(!cui_accessibility_action_supported(f.ui, 111, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+
+    gap = 520;
+    dialog_fixture_frame(&f);
+    dialog_fixture_frame(&f);
+    assert(cui_queue_accessibility_action(f.ui, 111, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    dialog_fixture_frame(&f);
+    cui_overlay_close(f.ui, &f.surface.overlay);
+    assert(cui_dialog_open_v1(f.ui, &f.layout, 1));
+    dialog_fixture_frame(&f);
+    dialog_fixture_frame(&f);
+    dialog_equal(f.surface.body_scroll, 0, "reopened body drops old reveal");
+    dialog_fixture_destroy(&f);
+}
+
 static void observed_builtin(void) {
     dialog_fixture f;
     dialog_fixture_init(&f, true, NULL);
@@ -224,6 +297,9 @@ int main(void) {
     deferred_request(false);
     deferred_request(true);
     observed_builtin();
+    accessibility_reveal(false, CUI_SURFACE_DIALOG);
+    accessibility_reveal(true, CUI_SURFACE_DIALOG);
+    accessibility_reveal(true, CUI_SURFACE_ALERT);
     direct_action_across_reopen();
     touch_scroll_across_reopen();
     const cui_event presses[] = {

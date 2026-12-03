@@ -1928,6 +1928,10 @@ of a Styled, Root-managed or retained C Sheet. The value is a width or height
 in logical pixels. The gallery also routes its accessible HTML range to the
 same CUI action. Custom Base layouts support the pointer and resize keys.
 See `docs/SURFACES.md#resize-a-sheet-with-assistive-technology`.
+Linux AT-SPI ScrollTo reveals mounted controls in a Styled Sheet or a composed
+Dialog or AlertDialog Body without moving focus, including with hidden bars.
+The C action uses the measured scrolling Body and leaves the header and
+footer fixed. See `docs/ACCESSIBILITY_ACTIONS.md#scroll-into-view`.
 Use `cui_root_sheet_replace_composed_v2` from Root's next application-content
 pass to replace a mounted Sheet with a separate closed Sheet. This preserves
 the original opener and synchronously completes the old Sheet's close.

@@ -1266,6 +1266,11 @@ subsets keep their compatibility checks and documented limitations.
    Linux AT-SPI ScrollTo reveals a mounted DataTable cell on both axes with
    hidden scrollbars, leaving pinned columns, focus and selection in place.
    [DataTable ScrollTo](docs/TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it)
+   Styled Sheet and composed Dialog and AlertDialog can reveal mounted Body
+   controls without moving focus or the fixed header and footer. Private X11
+   exercises AT-SPI ScrollTo on Sheet. Composed Dialog and AlertDialog are
+   covered by the headless C action tests.
+   [Surface ScrollTo](docs/NATIVE_ACCESSIBILITY.md#reveal-a-control-in-sheet-or-a-composed-dialog)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.
    Broader platform acceptance follows. Preserve the existing macOS Retina

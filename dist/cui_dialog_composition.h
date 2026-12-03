@@ -190,6 +190,20 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_DIALOG_COMPOSITION_PRIVATE_H
 #define CUI_DIALOG_COMPOSITION_PRIVATE_H
 
@@ -858,14 +872,21 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
             content = true;
     }
     bool body = s->overlay.open && (c->present & (1u << CUI_DIALOG_BODY));
+    const cui_id body_id = cui_dialog_part(&f, 6);
+    const bool reveal = body && body_input_ready && s->body_maximum > 0;
     if (!body)
         l->completed[5] = l->completed[6] = (cui_rect){0};
     if (body)
         cui_dialog_gap(&f, &count, CUI_DIALOG_BODY);
+    if (reveal) {
+        float x = 0;
+        cui_core_apply_scroll_reveal(ui, body_id, &x, &s->body_scroll);
+    }
     cui_begin_box(ui, cui_dialog_part(&f, 15), (cui_box){.width = width, .height = -1});
-    cui_begin_absolute_box(ui, cui_dialog_part(&f, 6),
-                           (cui_box){.clip = true, .offset_y = -s->body_scroll},
+    cui_begin_absolute_box(ui, body_id, (cui_box){.clip = true, .offset_y = -s->body_scroll},
                            (cui_rect){0, 0, -1, -1});
+    if (reveal)
+        cui_core_mark_scroll_reveal_viewport(ui, body_id, true);
     if (body) {
         cui_track_bounds(ui, cui_dialog_part(&f, 6), &l->completed[5]);
         cui_interact(ui, cui_dialog_part(&f, 6), CUI_ROLE_GROUP, cui_string("Dialog body"), false,

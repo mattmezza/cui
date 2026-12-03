@@ -55,6 +55,24 @@ uv run tests/web/test_unicode_wrap_core.py --core-root build/paragraph-before --
 uv run tests/web/test_unicode_wrap_core.py --benchmark
 ```
 
+### Many separate labels
+
+Core carries each text element's frame-owned metadata through width measurement,
+wrapping and draw-list conversion. A label can find its source and paint owner
+directly. The record uses that owner's pointer in place of a redundant length,
+which is already available from the source range.
+
+The same fixture also submits 384 and 768 separate, one-line labels in a column.
+These measurements use the `cui_end_frame` interval and the same settings as the
+paragraph workload above. Values are p50 / p95 wall time in milliseconds.
+
+| Labels | Before `e57d0cc95` | With direct metadata |
+| ---: | ---: | ---: |
+| 384 | 0.30 / 0.50 | 0.20 / 0.30 |
+| 768 | 1.00 / 1.10 | 0.30 / 0.40 |
+
+Use `e57d0cc95` in the `git archive` command above to reproduce this baseline.
+
 ## Retained bridge startup allocations
 
 On Linux x86-64 the bridge node record fell from 73,440 to 6,848 bytes.

@@ -1,6 +1,6 @@
 {
-  "source_revision": "51e59fbf033d3b7587c84c40035b676858e884fa",
+  "source_revision": "e57d0cc957c7207ce9157d9ed397b35c3814fac8",
   "canonical_tracked_sources_dirty": true,
-  "tracked_diff_sha256": "8d6ac9454dde315934fabe6935294a85c4d1735d69988c907a50173756e9afde",
-  "snapshot_manifest_sha256": "ce765d5bb4174e79c77f8eabd1b2e8450e7adcbbca92f5bfb245682bb55b64c6"
+  "tracked_diff_sha256": "ecea11163ed0c98d875f307c753b8425703f70780bdd013828fcaf9a5f9f7cdc",
+  "snapshot_manifest_sha256": "fa7ee699168211ce88cf9053d14cd53a3c6edce4e20b52f0bdf4742c9b2a8f1e"
 }

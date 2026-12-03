@@ -211,6 +211,48 @@ static void label(void) {
     near(draw.commands[0].bounds.x, 20);
     cui_destroy(ui);
 }
+static bool paint_between(const cui_prepaint_info *info, const void *payload,
+                          cui_prepaint_writer *writer) {
+    (void)payload;
+    const cui_draw_command mark = {
+        .type = CUI_DRAW_RECT, .bounds = info->bounds, .color = {3, 0, 0, 255}};
+    return cui_prepaint_emit(writer, &mark, true);
+}
+static void text_paint_order(void) {
+    cui_context *ui = create(16384);
+    assert(ui && cui_begin_frame(ui, 200, 200, 0));
+    cui_begin_box(ui, 1, (cui_box){.width = 20, .layout_only = true});
+    assert(cui_text_paragraph_colored(ui, cui_string("abcd"), 16, (cui_color){1, 0, 0, 255}, 20,
+                                      (cui_text_style){0}, true, NULL, 0));
+    cui_end_box(ui);
+    cui_begin_box(ui, 2, (cui_box){.width = 100, .height = 20});
+    cui_text(ui, cui_string("before"), 16, (cui_color){2, 0, 0, 255});
+    assert(cui_set_prepaint(ui, (cui_prepaint_options){.callback = paint_between,
+                                                       .deferred_layer = 5,
+                                                       .command_budget = 3}));
+    cui_end_box(ui);
+    cui_begin_portal(ui, 3, (cui_box){.custom_opacity = true, .opacity = .5f},
+                     (cui_rect){0, 0, 100, 20}, 10);
+    const cui_text_color_span span = {0, 5, {5, 0, 0, 200}};
+    assert(cui_text_paragraph_colored(ui, cui_string("after"), 16, (cui_color){4, 0, 0, 200}, 20,
+                                      (cui_text_style){0}, true, &span, 1));
+    cui_end_box(ui);
+    const cui_draw_list list = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && cui_bounds(ui, 1).h == 40);
+    unsigned expected = 2;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command *command = &list.commands[i];
+        if (command->type != CUI_DRAW_RECT && command->type != CUI_DRAW_TEXT)
+            continue;
+        assert(expected <= 4 && command->color.r == expected++);
+        if (command->color.r == 4) {
+            assert(command->color.a == 100 && command->text_color_count == 1);
+            assert(command->text_colors[0].color.r == 5 && command->text_colors[0].color.a == 100);
+        }
+    }
+    assert(expected == 5);
+    cui_destroy(ui);
+}
 int main(void) {
     for (int a = CUI_TEXT_ALIGN_LEFT; a <= CUI_TEXT_ALIGN_RIGHT; ++a) {
         rows((cui_text_align)a, true, false);
@@ -222,5 +264,6 @@ int main(void) {
     validation();
     oversized();
     label();
+    text_paint_order();
     return 0;
 }

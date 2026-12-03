@@ -444,6 +444,11 @@ Explicit paragraphs now reuse their validated source and row byte ranges during
 draw-list conversion. In the 768-row WASM workload, median `cui_end_frame` time
 fell from 12.20 ms to 0.40 ms. The measurement excludes submission and paint.
 [Wrapped paragraph measurements](docs/PERFORMANCE.md#wrapped-paragraph-draw-lists)
+Separate labels also carry their frame-owned metadata through layout and paint.
+Median `cui_end_frame` time for 768 labels fell from 1.00 ms to 0.30 ms in the
+same headless WASM fixture. Native tests cover opacity, deferred paint order
+and hidden text that still contributes to layout.
+[Label measurements](docs/PERFORMANCE.md#many-separate-labels)
 
 Box-scoped C typography now lets child boxes override individual style
 fields. Ordinary and rich Labels and plain typed Kbd hints inherit family,

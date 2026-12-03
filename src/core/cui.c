@@ -150,8 +150,9 @@ typedef struct {
     bool measure_rows;
 } cui_core_text_preparation;
 typedef struct {
-    cui_str submitted;
+    const char *submitted;
     cui_text_line_source source;
+    const void *paint_owner;
     const cui_text_color_span *colors;
     size_t color_count;
     const cui_core_wrap_cluster *wrap_clusters;
@@ -3620,14 +3621,9 @@ static bool cui_core_measure_tracked_line(cui_context *ui, cui_text_line_source 
     return true;
 }
 
-static const cui_core_text_source *cui_core_custom_wrap_record(cui_context *ui, const char *text) {
-    for (size_t i = 0; i < ui->text_source_count; ++i) {
-        const cui_core_text_source *record = &ui->text_sources[i];
-        if (record->submitted.data == text && record->submitted.length &&
-            (record->wrap_cluster_count || record->style.letter_spacing != 0))
-            return record;
-    }
-    return NULL;
+static bool cui_core_uses_custom_wrap(const cui_core_text_source *record) {
+    return record && record->source.byte_start < record->source.byte_end &&
+           (record->wrap_cluster_count || record->style.letter_spacing != 0);
 }
 /* Tracking must be resolved for this exact contextual line: a wrap removes
  * its final gap and may change joining at the new boundary. */
@@ -3654,8 +3650,12 @@ static float cui_core_wrap_width(cui_context *ui, const cui_core_text_source *re
 }
 static float cui_core_custom_text_min_width(Clay_String *text, Clay_Dimensions *dimensions,
                                             void *user) {
-    const cui_core_text_source *record = cui_core_custom_wrap_record(user, text->chars);
-    if (!record)
+    const cui_context *ui = user;
+    if (ui->resolving_layout || !ui->text_source_count)
+        return -1;
+    /* Clay calls this while opening the element, just after Core appends its record. */
+    const cui_core_text_source *record = &ui->text_sources[ui->text_source_count - 1];
+    if (record->submitted != text->chars || !cui_core_uses_custom_wrap(record))
         return -1;
     dimensions->width = record->line_width;
     return record->wrap == CUI_TEXT_WRAP_NONE ? record->line_width : 0;
@@ -3676,7 +3676,7 @@ static bool cui_core_custom_wrap_emit(Clay_Context *context, Clay_LayoutElement 
         const cui_core_wrap_cluster *clusters = record->wrap_clusters;
         const size_t start = clusters[first].start - record->source.byte_start;
         const size_t end = clusters[last - 1].end - record->source.byte_start;
-        text = (Clay_String){false, (int32_t)(end - start), record->submitted.data + start};
+        text = (Clay_String){false, (int32_t)(end - start), record->submitted + start};
         if (record->measure_rows && last - first > 1)
             width = cui_core_measure_wrap_slice(ui, (cui_str){text.chars, end - start},
                                                 record->size, record->style, width);
@@ -3736,9 +3736,8 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
 static bool cui_core_custom_text_wrap(Clay_Context *context, Clay_LayoutElement *element,
                                       float height, void *user) {
     cui_context *ui = user;
-    const cui_core_text_source *record =
-        cui_core_custom_wrap_record(ui, element->textElementData.text.chars);
-    if (!record)
+    const cui_core_text_source *record = element->textConfig.userData;
+    if (!cui_core_uses_custom_wrap(record))
         return false;
     /* Check the complete shaped line before trying isolated-cluster advances. */
     const bool intact =
@@ -3810,12 +3809,9 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
                           ui->config.frame_bytes);
         return;
     }
-    Clay_TextElementConfig config = {
-        .userData = cui_core_layout_only(ui) ? (void *)ui
-                    : ui->depth              ? &ui->nodes[ui->node_stack[ui->depth - 1]]
-                                             : NULL,
-        .wrapMode = wrap == CUI_TEXT_WRAP_NONE ? CLAY_TEXT_WRAP_NONE : CLAY_TEXT_WRAP_WORDS,
-        .textColor = {c.r, c.g, c.b, c.a}};
+    Clay_TextElementConfig config = {.wrapMode = wrap == CUI_TEXT_WRAP_NONE ? CLAY_TEXT_WRAP_NONE
+                                                                            : CLAY_TEXT_WRAP_WORDS,
+                                     .textColor = {c.r, c.g, c.b, c.a}};
     if (!cui_core_layout_text_style(ui, size, line_height, text_style, &config))
         return;
     ui->element_count++;
@@ -3842,19 +3838,22 @@ static void cui_core_text(cui_context *ui, cui_str t, float size, cui_color c, f
         ui->string_used += wrap_padding + wrap_bytes;
         retained_clusters = copy;
     }
-    ui->text_sources[ui->text_source_count++] =
-        (cui_core_text_source){.submitted = t,
-                               .source = retained,
-                               .colors = colors,
-                               .color_count = color_count,
-                               .wrap_clusters = retained_clusters,
-                               .wrap_cluster_count = wrap_count,
-                               .style = text_style,
-                               .size = size,
-                               .line_width = line_width,
-                               .wrap = wrap,
-                               .measure_rows = preparation && preparation->measure_rows,
-                               .single_paragraph = source != NULL};
+    const void *owner = ui->depth ? &ui->nodes[ui->node_stack[ui->depth - 1]] : NULL;
+    cui_core_text_source *record = &ui->text_sources[ui->text_source_count++];
+    *record = (cui_core_text_source){.submitted = t.data,
+                                     .source = retained,
+                                     .paint_owner = cui_core_layout_only(ui) ? ui : owner,
+                                     .colors = colors,
+                                     .color_count = color_count,
+                                     .wrap_clusters = retained_clusters,
+                                     .wrap_cluster_count = wrap_count,
+                                     .style = text_style,
+                                     .size = size,
+                                     .line_width = line_width,
+                                     .wrap = wrap,
+                                     .measure_rows = preparation && preparation->measure_rows,
+                                     .single_paragraph = source != NULL};
+    config.userData = record;
     Clay__OpenTextElement((Clay_String){false, (int32_t)t.length, t.data}, config);
 }
 bool cui_text_context_line(cui_context *ui, cui_text_line_source source, float size,
@@ -5162,6 +5161,12 @@ static bool cui_core_prepaint_defer(cui_context *ui, int32_t next_layer) {
     }
 }
 
+static const void *cui_core_command_paint_owner(const Clay_RenderCommand *command) {
+    if (command->commandType == CLAY_RENDER_COMMAND_TYPE_TEXT && command->userData)
+        return ((const cui_core_text_source *)command->userData)->paint_owner;
+    return command->userData;
+}
+
 /* Clay's floating-root scissor wrappers omit zIndex. Resolve their root layer
  * from the first painted command before inserting a deferred stream. */
 static int32_t cui_core_prepaint_layer(cui_context *ui, Clay_RenderCommandArray a, int32_t start) {
@@ -5170,8 +5175,9 @@ static int32_t cui_core_prepaint_layer(cui_context *ui, Clay_RenderCommandArray 
         if (c->commandType == CLAY_RENDER_COMMAND_TYPE_SCISSOR_START ||
             c->commandType == CLAY_RENDER_COMMAND_TYPE_SCISSOR_END)
             continue;
-        if (c->userData && c->userData != ui)
-            return ((cui_core_box_node *)c->userData)->layer;
+        const void *owner = cui_core_command_paint_owner(c);
+        if (owner && owner != ui)
+            return ((const cui_core_box_node *)owner)->layer;
         return c->zIndex;
     }
     return INT32_MAX;
@@ -5318,9 +5324,10 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
             layout_clip_depth--;
             continue;
         }
-        if (layout_clip_depth || c->userData == ui)
+        const void *owner = cui_core_command_paint_owner(c);
+        if (layout_clip_depth || owner == ui)
             continue;
-        const cui_core_box_node *paint_node = c->userData;
+        const cui_core_box_node *paint_node = owner;
         float opacity = paint_node ? paint_node->opacity : 1;
         cui_draw_command d = {.bounds = {c->boundingBox.x, c->boundingBox.y, c->boundingBox.width,
                                          c->boundingBox.height}};
@@ -5486,18 +5493,17 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
                 goto cui_core_commands_done;
             continue;
         }
-        case CLAY_RENDER_COMMAND_TYPE_TEXT:
+        case CLAY_RENDER_COMMAND_TYPE_TEXT: {
             d.type = CUI_DRAW_TEXT;
             d.text = (cui_str){c->renderData.text.stringContents.chars,
                                (size_t)c->renderData.text.stringContents.length};
-            for (size_t source = 0; source < ui->text_source_count; source++) {
-                const cui_core_text_source *record = &ui->text_sources[source];
-                if (record->submitted.data != c->renderData.text.stringContents.baseChars)
-                    continue;
-                size_t offset = (size_t)(d.text.data - record->submitted.data);
-                if (offset > record->submitted.length ||
-                    d.text.length > record->submitted.length - offset)
-                    break;
+            const cui_core_text_source *record = c->userData;
+            const size_t length = record ? record->source.byte_end - record->source.byte_start : 0;
+            const size_t offset =
+                record && record->submitted == c->renderData.text.stringContents.baseChars
+                    ? (size_t)(d.text.data - record->submitted)
+                    : SIZE_MAX;
+            if (offset <= length && d.text.length <= length - offset) {
                 if (record->alignment_box) {
                     Clay_ElementData box =
                         Clay_GetElementData((Clay_ElementId){.id = record->alignment_box});
@@ -5624,7 +5630,6 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
                     d.text_colors = NULL;
                     d.text_color_count = 0;
                 }
-                break;
             }
             d.font_size = c->renderData.text.fontSize;
             if (c->renderData.text.fontId && c->renderData.text.fontId <= ui->text_style_count) {
@@ -5638,6 +5643,7 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
             }
             d.color = cui_core_color(c->renderData.text.textColor);
             break;
+        }
         case CLAY_RENDER_COMMAND_TYPE_SCISSOR_START:
             d.bounds = cui_core_ancestral_clip(ui, c, d.bounds);
             d.type = CUI_DRAW_CLIP_PUSH;

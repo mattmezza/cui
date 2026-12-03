@@ -68,7 +68,17 @@ int probe_submit_long_paragraph(float width) {
     cui_end_box(ui);
     return ok ? 0 : 2;
 }
-int probe_finish_long_paragraph(void) {
+int probe_submit_labels(unsigned count) {
+    if (!cui_begin_frame(ui, 200, 20000, 0))
+        return 1;
+    cui_begin_box(ui, 4, (cui_box){.width = 200, .height = 20000});
+    const cui_text_style style = {.family = PROBE_FIXED_ADVANCE_FAMILY};
+    for (unsigned i = 0; i < count; ++i)
+        cui_text_ex(ui, cui_string("Workspace item"), 16, (cui_color){5, 0, 0, 255}, 20, style);
+    cui_end_box(ui);
+    return cui_last_error(ui) == CUI_OK ? 0 : 1;
+}
+int probe_finish_timed_frame(void) {
     draw = cui_end_frame(ui);
     return cui_last_error(ui) == CUI_OK ? 0 : 1;
 }

@@ -59,9 +59,10 @@ This is a source-policy port with these explicit adaptations, not a claim of
 pixel parity across platform shapers or every GPUI style refinement.
 
 The two opt-in hooks in the pinned Clay header allow custom intrinsic width/minimum
-and final wrapping after width sizing and before height propagation. Hooks are
-inactive for ordinary text and unwrapped text. Core's normal layout, clipping,
-prepaint and bounds tracking continue to operate on the resulting visual rows.
+and final wrapping after width sizing and before height propagation. Ordinary
+untracked text keeps its standard wrapping path. Core carries each submission's
+frame-owned metadata through layout and draw-list conversion. Its normal clipping,
+prepaint and bounds tracking operate on the resulting visual rows.
 Clipping/scroll container sizing retains the existing Core conventions; give text
 an explicit inner width when a scroll owner intentionally allows wider content.
 

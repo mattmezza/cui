@@ -133,6 +133,9 @@ typed callback for side effects. Retained C uses `cui_bridge_rating_configure_v1
 and queued scalar changes. Python, JS/TS, Go and Rust expose copied
 `RatingConfig`. Probe Rating options on earlier providers. See the Rating
 feedback forms in `docs/BRIDGE_COMPONENTS.md`.
+On Linux with native numeric accessibility enabled, AT-SPI can set the
+editable Rating in stars. It snaps to the configured step, keeps focus in place,
+and produces the existing aggregate Change. See `docs/NUMERIC.md#rating`.
 
 For retained C VirtualList, use `cui_bridge_virtual_list_set_rows_v1` for copied
 item order and extents and opt into anchor preservation. Select a horizontal

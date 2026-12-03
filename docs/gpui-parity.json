@@ -4561,8 +4561,11 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_numeric.c",
+        "tests/unit/test_numeric_selection_events.c",
         "tests/unit/test_bridge_rating.c",
         "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_accessibility_native.c",
+        "tests/integration/test_bridge_accessibility.c",
         "bindings/python/test_rating_options.py",
         "bindings/node/test/rating-options.test.cjs",
         "bindings/go/cui/rating_test.go",
@@ -4573,10 +4576,11 @@
       "status": "tested",
       "platforms": {
         "headless": "tested_partial",
+        "linux_x11": "tested_partial",
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Immediate C, retained C, all five language builders and WASM support whole or half steps, shared design sizes, outline-only hover preview, SVG masks and color overrides. The distinct step-down policy is opt-in. Native host accessibility acceptance and arbitrary inherited styling remain open."
+        "Immediate C, retained C, all five language builders and WASM support whole or half steps, shared design sizes, outline-only hover preview, SVG masks and color overrides. The distinct step-down policy is opt-in. Private Linux X11 verifies AT-SPI numeric Set Value. Physical screen-reader acceptance, other native platforms and arbitrary inherited styling remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -4621,6 +4625,17 @@
           "evidence": [
             "tests/unit/test_numeric.c"
           ]
+        },
+        {
+          "name": "numeric accessibility value in stars",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_numeric_selection_events.c",
+            "tests/integration/test_accessibility_native.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "tests/web/test_rating_gallery.py"
+          ],
+          "scope": "Core accepts increment, decrement and Set Value for editable Rating. AT-SPI Set Value snaps to the configured step in immediate and retained C, keeps focus in place and preserves existing Change aggregation. The WASM gallery publishes the numeric range and exposes keyboard adjustment."
         },
         {
           "name": "retained Rating shared size and cursor",

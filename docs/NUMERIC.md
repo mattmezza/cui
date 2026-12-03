@@ -261,6 +261,15 @@ activation of a named mark uses its whole value. Choose either the bool result
 or `cui_rating_present_events` for side effects. The event callback runs
 synchronously after reduction and reports the final change once.
 
+Assistive technology can adjust an enabled, editable Rating through its
+numeric slider action. Values are in stars, from zero to the configured
+maximum. Set Value clamps to that range and rounds to the nearest permitted
+whole or half star. Increment and Decrement move by one configured step.
+These actions keep focus in place and bypass the mark activation policy.
+The callback and bool result still summarize the final value once per frame.
+Retained nodes deliver an ordinary scalar Change through the existing queue.
+[Native host setup and supported actions](NATIVE_ACCESSIBILITY.md#rating-value)
+
 The presenter uses the theme's warning color for committed fill, muted for
 unfilled outlines, and the fill tint for hover. Each has an explicit color
 override. Disabled paint uses muted. Use `outline_icon` and `fill_icon` for

@@ -57,6 +57,8 @@ def controls(page):
     canvas = page.locator('#preview')
     canvas.scroll_into_view_if_needed()
     slider = page.locator('#accessible').get_by_role('slider', name='Rate your experience')
+    expect(slider).to_have_attribute('aria-valuemin', '0')
+    expect(slider).to_have_attribute('aria-valuemax', '5')
     expect(slider).to_have_attribute('aria-valuenow', '3')
     return canvas, slider
 
@@ -128,6 +130,7 @@ def touch(page):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', default='build/web', type=Path)
+    parser.add_argument('--chromium', help='Optional Chromium executable')
     args = parser.parse_args()
     assert (args.directory / 'gallery.wasm').is_file(), args.directory
     server = ThreadingHTTPServer(('127.0.0.1', 0),
@@ -136,7 +139,7 @@ def main():
     thread.start()
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = playwright.chromium.launch(headless=True, executable_path=args.chromium)
             options = (('desktop preview, clear, half steps and custom masks', desktop,
                         {'viewport': {'width': 1240, 'height': 900}}),
                        ('390px touch layout, selection and disabled state', touch,

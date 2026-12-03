@@ -628,6 +628,19 @@ bool cui_base_pagination_reduce_internal(cui_context *ui, cui_id id, size_t *pag
         cui_invalidate(ui);
     return *page != original;
 }
+
+static void cui_rating_publish(cui_context *ui, cui_id id, cui_str name, float value,
+                               cui_rating_options options, unsigned maximum) {
+    cui_interact(ui, id, CUI_ROLE_SLIDER, name, options.disabled, false, value);
+    cui_set_semantic_details(
+        ui, id, (cui_semantic_details){.readonly = options.readonly, .maximum = (float)maximum});
+    if (id && !options.disabled && !options.readonly && cui_frame_sequence(ui))
+        (void)cui_set_accessibility_numeric_actions(ui, id,
+                                                    CUI_ACCESSIBILITY_NUMERIC_INCREMENT |
+                                                        CUI_ACCESSIBILITY_NUMERIC_DECREMENT |
+                                                        CUI_ACCESSIBILITY_NUMERIC_SET_VALUE);
+}
+
 bool cui_base_rating_ex(cui_context *ui, cui_id id, cui_str name, float *value,
                         cui_rating_options o, cui_rating_selection selection) {
     if (!ui || !value ||
@@ -640,10 +653,34 @@ bool cui_base_rating_ex(cui_context *ui, cui_id id, cui_str name, float *value,
     if (!isfinite(*value))
         *value = 0;
     *value = fmaxf(0, fminf((float)maximum, roundf(*value / step) * step));
+
+    bool published = false;
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t e = 0; e < count && !o.disabled && !o.readonly; ++e) {
-        cui_id activation = cui_event_activation(ui, e), target = cui_event_target(ui, e);
+        cui_id target = cui_event_target(ui, e);
+        if (target == id && events[e].type == CUI_EVENT_ACCESSIBILITY_ACTION &&
+            (events[e].accessibility_action == CUI_ACCESSIBILITY_SET_VALUE ||
+             events[e].accessibility_action == CUI_ACCESSIBILITY_INCREMENT ||
+             events[e].accessibility_action == CUI_ACCESSIBILITY_DECREMENT)) {
+            /* Numeric claims require current capabilities. Otherwise publish after
+             * reducing inputs, so legacy observers see focus from mark activation. */
+            if (!published) {
+                cui_rating_publish(ui, id, name, *value, o, maximum);
+                published = true;
+            }
+            cui_accessibility_numeric_input_v1 input;
+            if (cui_claim_accessibility_numeric_input_v1(ui, id, e, sizeof(input), &input)) {
+                double next = input.value;
+                if (input.action != CUI_ACCESSIBILITY_SET_VALUE)
+                    next = (double)*value +
+                           (input.action == CUI_ACCESSIBILITY_INCREMENT ? step : -step);
+                next = fmax(0, fmin((double)maximum, next));
+                *value = (float)(round(next / step) * step);
+            }
+            continue;
+        }
+        cui_id activation = cui_event_activation(ui, e);
         if (o.clearable && activation == cui_numeric_part_id(id, 1)) {
             *value = 0;
             cui_focus(ui, id);
@@ -673,10 +710,10 @@ bool cui_base_rating_ex(cui_context *ui, cui_id id, cui_str name, float *value,
                 *value = fminf((float)maximum, *value + step);
         }
     }
-    cui_interact(ui, id, CUI_ROLE_SLIDER, name, o.disabled, false, *value);
-    cui_set_semantic_details(
-        ui, id,
-        (cui_semantic_details){.readonly = o.readonly, .minimum = 0, .maximum = (float)maximum});
+    if (published)
+        cui_update_semantic(ui, id, false, *value);
+    else
+        cui_rating_publish(ui, id, name, *value, o, maximum);
     for (unsigned i = 0; i < maximum; ++i) {
         char label[40];
         snprintf(label, sizeof(label), "%u of %u", i + 1, maximum);

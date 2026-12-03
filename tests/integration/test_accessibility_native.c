@@ -8,6 +8,7 @@
 #include "cui/cui_command_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_hover_card_extended.h"
+#include "cui/cui_numeric_selection_events.h"
 #include "cui/cui_picker.h"
 #include "cui/cui_surface.h"
 #endif
@@ -38,7 +39,8 @@ typedef struct {
 #ifdef CUI_A11Y_TEST_CHOICES
     cui_id selected_option, menu_command, selected_tab, selected_suggestion;
     cui_component_event_source command_source;
-    unsigned commands, primary_actions, palette_activations, selected_date_day;
+    unsigned commands, primary_actions, palette_activations, selected_date_day, rating_changes;
+    float rating;
 #endif
 } report;
 typedef struct {
@@ -210,6 +212,21 @@ static void record_command(void *user, const cui_menu_command *command) {
     assert(command->event.flags & CUI_COMPONENT_EVENT_HAS_SOURCE);
 }
 
+static void rating_changed(void *user, const cui_rating_change_event *event) {
+    report *state = user;
+    assert(event->after == state->rating && event->maximum == 5);
+    state->rating_changes++;
+}
+
+static void render_rating(cui_context *ui, report *state, bool readonly) {
+    const cui_theme theme = cui_theme_light();
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){15, 300, 285, 55});
+    cui_rating_events(ui, 478, &theme, cui_string("Native experience rating"), &state->rating,
+                      (cui_rating_options){.half_steps = true, .readonly = readonly},
+                      (cui_rating_event_handler){rating_changed, state});
+    cui_end_box(ui);
+}
+
 static void render_choices(cui_context *ui, choice_controls *choices, report *state) {
     const cui_theme theme = cui_theme_light();
     const cui_choice_popup_options popup = {
@@ -367,6 +384,7 @@ static int provider(int commands, int output) {
     assert(fcntl(commands, F_SETFL, O_NONBLOCK) != -1);
     report state = {.slider_value = 30};
 #ifdef CUI_A11Y_TEST_CHOICES
+    state.rating = 2.5f;
     state.selected_option = OPTION_FIRST;
     state.selected_tab = TAB_FIRST;
     choice_controls choices = {.menu_action = COMMAND_FIRST};
@@ -384,7 +402,7 @@ static int provider(int commands, int output) {
     cui_command_state palette;
     cui_command_row results[3];
     assert(query && cui_command_init(&palette, results, 3, query));
-    bool show_palette = false;
+    bool show_palette = false, rating_readonly = false;
     char popup_view = 0;
     cui_hover_state card = {0};
     cui_surface_state popover;
@@ -405,6 +423,8 @@ static int provider(int commands, int output) {
         char cmd;
         while (read(commands, &cmd, 1) == 1) {
 #ifdef CUI_A11Y_TEST_CHOICES
+            if (cmd == 'R')
+                rating_readonly = true;
             if (cmd == 'p')
                 show_palette = true;
             if (cmd == 'H' || cmd == 'O' || cmd == 'D')
@@ -518,6 +538,7 @@ static int provider(int commands, int output) {
         cui_core_ordered_publish(ui, DEPARTURE);
         render_text_fixture(ui, text_mode);
 #ifdef CUI_A11Y_TEST_CHOICES
+        render_rating(ui, &state, rating_readonly);
         if (show_palette)
             render_palette(ui, &palette, &state);
         else if (popup_view == 'H')
@@ -873,6 +894,39 @@ static void assert_option_position(AtspiAccessible *option, const char *position
     assert(g_strcmp0(g_hash_table_lookup(attributes, "posinset"), position) == 0);
     assert(g_strcmp0(g_hash_table_lookup(attributes, "setsize"), "5") == 0);
     g_hash_table_unref(attributes);
+}
+
+static void test_rating_value(AtspiAccessible *desktop, int commands_fd, int output) {
+    AtspiAccessible *rating = wait_for_choice(desktop, "Native experience rating");
+    GError *error = NULL;
+    assert(atspi_accessible_get_role(rating, &error) == ATSPI_ROLE_SLIDER && !error);
+    AtspiValue *value = atspi_accessible_get_value_iface(rating);
+    assert(value);
+    assert(atspi_value_get_minimum_value(value, &error) == 0 && !error);
+    assert(atspi_value_get_maximum_value(value, &error) == 5 && !error);
+    assert(atspi_value_get_current_value(value, &error) == 2.5 && !error);
+    assert(!native_has_state(rating, ATSPI_STATE_READ_ONLY));
+    cui_id focus_before = latest(output).focus;
+
+    assert(atspi_value_set_current_value(value, 3.74, &error) && !error);
+    sleep_ms(150);
+    report state = latest(output);
+    assert(state.rating == 3.5f && state.rating_changes == 1 && state.focus == focus_before);
+    assert(atspi_value_get_current_value(value, &error) == 3.5 && !error);
+    assert(!native_has_state(rating, ATSPI_STATE_FOCUSED));
+
+    assert(write(commands_fd, "R", 1) == 1);
+    for (unsigned i = 0; i < 40 && !native_has_state(rating, ATSPI_STATE_READ_ONLY); i++)
+        sleep_ms(25);
+    assert(native_has_state(rating, ATSPI_STATE_READ_ONLY));
+    (void)atspi_value_set_current_value(value, 4, &error);
+    g_clear_error(&error);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.rating == 3.5f && state.rating_changes == 1 && state.focus == focus_before);
+    assert(atspi_value_get_current_value(value, &error) == 3.5 && !error);
+    g_object_unref(value);
+    g_object_unref(rating);
 }
 
 static void test_choice_controls(AtspiAccessible *desktop, int commands_fd, int output) {
@@ -1469,6 +1523,7 @@ int main(int argc, char **argv) {
     test_focused_text(desktop, command[1], output[0]);
 #ifdef CUI_A11Y_TEST_CHOICES
     test_disclosure_marker(button, command[1]);
+    test_rating_value(desktop, command[1], output[0]);
     test_choice_controls(desktop, command[1], output[0]);
     test_combobox(desktop, command[1], output[0]);
     test_hover_card(desktop, command[1]);

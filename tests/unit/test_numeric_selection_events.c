@@ -27,16 +27,16 @@ static void metadata(fixture *f, const cui_component_event_metadata *e) {
     assert(e->flags == CUI_COMPONENT_EVENT_HAS_FRAME);
     assert(e->frame_sequence == cui_frame_sequence(f->ui));
 }
-static void committed_semantics(fixture *f, float value) {
+static const cui_semantic *committed_semantics(fixture *f, float value) {
     size_t count;
     const cui_semantic *items = cui_semantics(f->ui, &count);
-    bool found = false;
     for (size_t i = 0; i < count; ++i)
         if (items[i].id == 2) {
             assert(items[i].value == value);
-            found = true;
+            return &items[i];
         }
-    assert(found); /* Observation follows the real reducer's final semantics. */
+    assert(!"Observation follows the real reducer's semantics");
+    return NULL;
 }
 static void page_changed(void *user, const cui_pagination_change_event *e) {
     fixture *f = user;
@@ -851,7 +851,7 @@ static void rating_changed(void *user, const cui_rating_change_event *e) {
     fixture *f = user;
     metadata(f, &e->event);
     assert(e->after == f->rating && isfinite(e->after));
-    committed_semantics(f, e->after);
+    assert(committed_semantics(f, e->after)->focused == (cui_focused(f->ui) == 2));
     assert(e->before_finite == (isfinite(e->before) != 0));
     f->rating_event = *e;
     f->calls++;
@@ -1030,6 +1030,64 @@ static cui_numeric_selection_event_result rating_step_down_frame(fixture *f, boo
     assert(cui_last_error(f->ui) == CUI_OK);
     return result;
 }
+static void queue_rating_value(fixture *f, double value) {
+    const cui_accessibility_set_value_v1 input = {1, 0, value};
+    assert(cui_queue_accessibility_set_value_v1(f->ui, 2, sizeof(input), &input));
+}
+static void rating_accessibility(bool styled) {
+    fixture f = make();
+    f.rating = 2;
+    cui_rating_options options = {.maximum = 7, .half_steps = true};
+    assert(!rating_frame(&f, styled, false, options, 0, true).control);
+    cui_id original_focus = cui_focused(f.ui);
+    assert(cui_accessibility_action_supported(f.ui, 2, CUI_ACCESSIBILITY_SET_VALUE));
+    queue_rating_value(&f, 3.74);
+    cui_numeric_selection_event_result result = rating_frame(&f, styled, false, options, 0, true);
+    assert(result.control && result.change_count == 1 && f.calls == 1 && f.rating == 3.5f);
+    assert(f.rating_event.before == 2 && f.rating_event.after == 3.5f &&
+           f.rating_event.maximum == 7);
+    assert(cui_event_consumed(f.ui, 0) && cui_focused(f.ui) == original_focus);
+
+    queue_rating_value(&f, 3.51);
+    assert(!rating_frame(&f, styled, false, options, 0, true).control && f.calls == 1);
+    assert(cui_event_consumed(f.ui, 0));
+
+    assert(cui_queue_accessibility_action(f.ui, 2, CUI_ACCESSIBILITY_INCREMENT));
+    assert(rating_frame(&f, styled, false, options, 0, true).change_count == 1 && f.rating == 4);
+    assert(cui_queue_accessibility_action(f.ui, 2, CUI_ACCESSIBILITY_DECREMENT));
+    queue_rating_value(&f, 1.25);
+    assert(rating_frame(&f, styled, false, options, 0, true).change_count == 1 && f.rating == 1.5f);
+    assert(f.rating_event.before == 4 && f.calls == 3 && cui_event_consumed(f.ui, 0) &&
+           cui_event_consumed(f.ui, 1));
+
+    queue_rating_value(&f, DBL_MAX);
+    assert(rating_frame(&f, styled, true, options, 0, false).control && f.rating == 7);
+    queue_rating_value(&f, -DBL_MAX);
+    assert(rating_frame(&f, styled, true, options, 0, false).control && f.rating == 0);
+    assert(cui_focused(f.ui) == original_focus && f.calls == 3);
+
+    queue_rating_value(&f, 4);
+    options.readonly = true;
+    assert(!rating_frame(&f, styled, false, options, 0, true).control && f.rating == 0);
+    assert(!cui_accessibility_action_supported(f.ui, 2, CUI_ACCESSIBILITY_SET_VALUE));
+    options.readonly = false;
+    options.half_steps = false;
+    assert(!rating_frame(&f, styled, false, options, 0, true).control);
+    queue_rating_value(&f, 4.4);
+    assert(rating_frame(&f, styled, false, options, 0, true).change_count == 1 && f.rating == 4);
+
+    queue_rating_value(&f, 5);
+    options.disabled = true;
+    assert(!rating_frame(&f, styled, false, options, 0, true).control && f.rating == 4);
+    assert(!cui_accessibility_action_supported(f.ui, 2, CUI_ACCESSIBILITY_INCREMENT));
+    options.disabled = false;
+    assert(!rating_frame(&f, styled, false, options, 0, true).control);
+    queue_rating_value(&f, 6);
+    assert(!rating_frame(&f, styled, false, options, 1, true).control && f.rating == 4);
+    assert(!cui_accessibility_action_supported(f.ui, 2, CUI_ACCESSIBILITY_SET_VALUE));
+    cui_destroy(f.ui);
+}
+
 static void rating_step_down(bool styled) {
     fixture f = make();
     f.rating = 3;
@@ -1067,6 +1125,7 @@ int main(void) {
         stepper(styled != 0);
         rating(styled != 0);
         rating_step_down(styled != 0);
+        rating_accessibility(styled != 0);
         paired_input(styled != 0);
     }
     return 0;

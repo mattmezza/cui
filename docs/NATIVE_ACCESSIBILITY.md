@@ -429,6 +429,18 @@ the adjustment. Focus stays in place. Custom hosts can enable this transport
 with `cui_accessibility_create_with_options_v1` and its numeric-values flag.
 [Scrollbar behavior](SCROLL.md#adjust-a-scrollbar-with-assistive-technology)
 
+### Rating value
+
+Rating exposes an AT-SPI slider value in stars. With the native numeric
+transport enabled, AT-SPI SetCurrentValue applies the configured whole or half
+step in immediate and retained C. Direct tests under private X11 check a
+fractional request, the reported value, unchanged focus, the immediate Change
+callback, and the retained scalar notification. Read-only and disabled Rating
+retire their numeric edit actions. Core also supports Increment and Decrement
+for hosts that can provide them. The pinned Linux AT-SPI adapter exposes Set
+Value. Use the same numeric host opt-in as for [Slider](#numeric-slider-actions).
+[Rating behavior](NUMERIC.md#rating)
+
 ### Reveal a child in Scrollable
 
 An AT-SPI client can send Component ScrollTo with nearest, edge or corner

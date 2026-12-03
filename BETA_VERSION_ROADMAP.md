@@ -1219,6 +1219,10 @@ subsets keep their compatibility checks and documented limitations.
    PageUp and PageDown reveal more options while preserving the committed
    selection. The gallery's bounded List demonstrates paging with a hidden bar.
    [Choice accessibility](docs/ACCESSIBILITY.md#choice-option-positions)
+   Rating accepts AT-SPI Set Value in stars. Private X11 checks the immediate
+   and retained paths, step rounding, unchanged focus, and existing Change
+   delivery. Physical screen-reader acceptance is still pending.
+   [Rating accessibility](docs/NATIVE_ACCESSIBILITY.md#rating-value)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.
    Broader platform acceptance follows. Preserve the existing macOS Retina

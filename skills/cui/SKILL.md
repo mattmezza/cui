@@ -883,7 +883,8 @@ Use `cui_text_paragraph` to choose word wrapping, explicit breaks only or
 `CUI_TEXT_WRAP_ANYWHERE` inside a constrained box. Retained C Label accepts
 `CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1` via `cui_bridge_label_configure_layout_v1`.
 See `docs/TEXT.md#choose-how-a-paragraph-wraps` for the C example and
-cluster, overflow and paint rules.
+cluster, overflow and paint rules. A word that remains too wide after a word
+break wraps again at a grapheme or shaped-cluster boundary.
 The Canvas gallery uses the enclosing paragraph's base direction when painting
 wrapped lines. It checks apparent wrap overflows with bounded whole-run
 measurements so kerning can keep words on their current row. Cluster tracking

@@ -109,7 +109,8 @@ cui_end_box(ui);
 ```
 
 - `CUI_TEXT_WRAP_WORDS` is the zero-initialized policy. It prefers word breaks
-  and can break a long token at a safe boundary.
+  and checks the word again at the start of the next line. A word that still
+  exceeds the width breaks at a grapheme or shaped-cluster boundary.
 - `CUI_TEXT_WRAP_NONE` keeps explicit breaks and blank lines. Clip the parent
   if an unwrapped row can overflow.
 - `CUI_TEXT_WRAP_ANYWHERE` fills each row before breaking, including inside

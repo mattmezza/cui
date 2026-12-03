@@ -501,7 +501,10 @@ uses each emitted row's measured advance for placement and gradients. Headless
 Chromium verifies centered Geist runs that measure narrower or wider than the
 isolated graphemes. Core rechecks apparent soft-wrap overflows with a shaped
 range. Geist keeps `AVAVAV` intact through a narrow-wide-narrow resize when
-kerning makes it fit. Break positions on measurement-only hosts remain
+kerning makes it fit. Words that still exceed the width after moving to a new
+row split at cluster boundaries. Native font and Chromium regressions verify
+the additional break and right or center alignment as the pane resizes.
+Break positions on measurement-only hosts remain
 approximate.
 [Wrapping and host measurement](docs/UNICODE_WRAP.md)
 Explicit paragraphs now reuse their validated source and row byte ranges during

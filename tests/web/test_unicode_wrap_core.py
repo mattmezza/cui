@@ -159,6 +159,19 @@ def main():
                 value = page.evaluate('(width)=>probe.snapshot(7,width)', width)
                 assert (len(value['rows']) == 1) == fits, value
                 verify(value, centered=True)
+            if core == ROOT or not args.benchmark:
+                limits = page.evaluate('''() => {
+                    const measure = text => probe.measure(text, 38, 1);
+                    return [Math.max(measure('i iii'), measure('Wi')), measure('iiiW')];
+                }''')
+                assert limits[0] < limits[1], limits
+                narrow = sum(limits) / 2 + 8
+                for width, expected in ((narrow, ['i ', 'iii', 'Wi']),
+                                        (220, ['i iiiWi']),
+                                        (narrow, ['i ', 'iii', 'Wi'])):
+                    value = page.evaluate('(width)=>probe.snapshot(8,width)', width)
+                    assert [row['line'] for row in value['rows']] == expected, value
+                    verify(value, centered=True)
             assert not errors, errors
             if args.benchmark:
                 for width, expected_rows in ((80, 384), (40, 768), (0, 384), (0, 768)):

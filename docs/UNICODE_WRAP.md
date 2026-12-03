@@ -33,8 +33,11 @@ CUI deliberately restricts candidates and fallback to extended grapheme boundari
 and, when available, shaped-cluster boundaries. Combining sequences, emoji ZWJ/
 modifier sequences, regional-indicator pairs, Hangul clusters and Indic conjuncts
 stay intact. A single indivisible cluster wider than the width occupies its own
-overflowing row. The requirement to preserve complete graphemes takes precedence
-over a source platform that happens to emit multiple glyph items for one grapheme.
+overflowing row. After a word break moves part of a word to a new row, Core
+checks those clusters again from the new line start. A word that still exceeds
+the width splits at a safe boundary. The requirement to preserve complete graphemes
+takes precedence over a source platform that emits multiple glyph items for one
+grapheme.
 
 Existing `cui_config.text_geometry_line` supplies a full contextual shaped session.
 Core queries the whole selected line's selection rectangles once, sorts them by
@@ -77,8 +80,9 @@ capacity failure publishes no layout. Exhausting final wrapped-row or clipped-sp
 capacity marks a Core capacity error and empties the draw list; the next frame
 starts clean. Callbacks used for measurement/geometry cannot submit UI mutations.
 Grapheme scans and measurement-only preparation are linear in text length; geometry
-preparation uses one bulk query and an O(n log n) sort. Core writes rows in one
-pass with a capacity check before each append. If capacity or contextual shaping
+preparation uses one bulk query and an O(n log n) sort. Core scans forward, with
+a second scan of the clusters moved by a word break, and checks capacity before
+each append. If capacity or contextual shaping
 fails, Core rolls back the current element's rows and publishes an empty draw list
 with the frame error. A masked Label submits its display bytes, so copied cluster
 metadata contains only those display scalars.
@@ -110,7 +114,9 @@ cluster preservation, capacity recovery and linear measurement-call growth.
 `test_contextual_wrap_source` retains paragraph/Unicode-separator and copied software
 snapshot coverage. The headless Chromium probe shapes the bundled Geist font and
 checks centered text through pane resizing, including joined runs that measure
-narrower or wider than their isolated graphemes. Defining `CUI_TEST_WRAP_RENDERER`
+narrower or wider than their isolated graphemes. Native font and Chromium cases
+verify that a moved word splits into fitting rows after pane resize. Defining
+`CUI_TEST_WRAP_RENDERER`
 additionally enables real-font raster tests. The Unicode test accepts a primary
 font path and optional RTL fallback font path. Sanitizer and WASI builds exercise
 the same portable code.

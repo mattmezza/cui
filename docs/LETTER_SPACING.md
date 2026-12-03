@@ -98,8 +98,9 @@ no trailing gap. It keeps shaped clusters intact. Core reuses the contextual
 width of an explicit line when it fits or when the wrap policy is
 `CUI_TEXT_WRAP_NONE`. With wrapping disabled, a narrower pane can clip the
 line, while alignment and line-anchored paint use the full shaped advance.
-When a line needs a soft break, Core measures candidates in one layout pass.
-That can still cost more than ordinary wrapping. Joining or ligatures can
+When a line needs a soft break, Core measures candidates in the same layout
+pass. A word moved to a new row is measured again from that row's start.
+Tracking can cost more than ordinary wrapping. Joining or ligatures can
 change at a chosen line boundary.
 
 Color spans, gradients, alignment, clipping and inherited opacity use the same

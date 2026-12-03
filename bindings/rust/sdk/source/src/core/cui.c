@@ -3955,29 +3955,32 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
                                       cui_context *ui) {
     const cui_core_wrap_cluster *clusters = record->wrap_clusters;
     size_t last = 0, candidate = SIZE_MAX;
-    float x = 0, last_x = 0, candidate_x = 0;
+    float row_advance = 0;
     unsigned rechecks = 0;
     bool first_nonspace = false;
-    uint32_t previous = 0;
-    for (size_t i = 0; i < record->wrap_cluster_count; ++i) {
+    for (size_t i = 0; i < record->wrap_cluster_count;) {
         if (record->wrap == CUI_TEXT_WRAP_WORDS) {
             uint32_t c = clusters[i].character;
-            if (first_nonspace && c != ' ' && (previous == ' ' || !cui_core_wrap_word(c))) {
+            if (i > last && first_nonspace && c != ' ' &&
+                (clusters[i - 1].character == ' ' || !cui_core_wrap_word(c)))
                 candidate = i;
-                candidate_x = x;
-            }
             first_nonspace |= c != ' ';
-            previous = c;
         }
-        float next_x = x + clusters[i].advance;
+        float advance = row_advance + clusters[i].advance;
+        if (i == last) {
+            /* Even an oversized first cluster stays intact. Measure its final range. */
+            row_advance = advance;
+            ++i;
+            continue;
+        }
         const bool whole_line =
             record->measure_rows && last == 0 && i + 1 == record->wrap_cluster_count;
         float candidate_width = (record->style.letter_spacing != 0 || whole_line)
                                     ? cui_core_wrap_width(ui, record, last, i + 1)
-                                    : next_x - last_x;
+                                    : advance;
         if (ui->layout_failed)
             return false;
-        if (candidate_width > element->dimensions.width && i > last) {
+        if (candidate_width > element->dimensions.width) {
             if (record->measure_rows && !whole_line && rechecks < 2) {
                 /* Kerning and joining can make an apparent overflow fit. Rebase
                  * the estimate on the shaped prefix. Bound each row to two
@@ -3986,20 +3989,25 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
                 const float measured =
                     cui_core_measure_wrap_range(ui, record, last, i + 1, candidate_width);
                 if (measured <= element->dimensions.width) {
-                    last_x = next_x - measured;
-                    x = next_x;
+                    row_advance = measured;
+                    ++i;
                     continue;
                 }
             }
-            size_t next = candidate != SIZE_MAX && candidate > last ? candidate : i;
+            size_t next = candidate != SIZE_MAX ? candidate : i;
             if (!cui_core_custom_wrap_emit(context, element, record, last, next, height, ui))
                 return false;
+            /* A word moved to a new row can still be wider than the pane.
+             * Revisit its clusters with the new line start and measurements. */
             last = next;
-            last_x = candidate != SIZE_MAX && candidate > 0 && next == candidate ? candidate_x : x;
+            i = next;
+            row_advance = 0;
             candidate = SIZE_MAX;
             rechecks = 0;
+            continue;
         }
-        x = next_x;
+        row_advance = advance;
+        ++i;
     }
     return cui_core_custom_wrap_emit(context, element, record, last, record->wrap_cluster_count,
                                      height, ui);

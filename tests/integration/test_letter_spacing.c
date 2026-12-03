@@ -461,6 +461,57 @@ static void tracking_preserves_intact_lines(cui_font *font) {
     cui_destroy(ui);
 }
 
+static void wrap_rechecks_the_moved_word(cui_font *font) {
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    const cui_str paragraph = cui_string("i iW");
+    const float gaps[] = {0, 2, -1};
+    for (size_t style_index = 0; style_index < sizeof gaps / sizeof *gaps; ++style_index) {
+        const cui_text_style style = tracking(gaps[style_index]);
+        const float font_size = 32, line_height = 40;
+        const float first_part =
+            cui_font_measure_styled(font, (cui_str){paragraph.data, 3}, font_size, style).width;
+        const float last_cluster =
+            cui_font_measure_styled(font, cui_string("W"), font_size, style).width;
+        const float suffix =
+            cui_font_measure_styled(font, cui_string("iW"), font_size, style).width;
+        const float full = cui_font_measure_styled(font, paragraph, font_size, style).width;
+        const float minimum = fmaxf(first_part, last_cluster);
+        assert(minimum < suffix && suffix < full);
+        const float narrow = (minimum + suffix) * .5f;
+        const float widths[] = {narrow, full + 1, narrow};
+        for (size_t pass = 0; pass < sizeof widths / sizeof *widths; ++pass) {
+            const float width = widths[pass];
+            assert(cui_begin_frame(ui, 300, 200, 0));
+            cui_begin_box(ui, 1, (cui_box){.width = width, .fixed_width = true});
+            assert(cui_text_paragraph(
+                ui, paragraph,
+                (cui_text_paragraph_options){.font_size = font_size,
+                                             .line_height = line_height,
+                                             .style = style,
+                                             .wrap = CUI_TEXT_WRAP_WORDS,
+                                             .alignment = CUI_TEXT_ALIGN_RIGHT}));
+            cui_end_box(ui);
+            const cui_draw_list draw = cui_end_frame(ui);
+            assert(cui_last_error(ui) == CUI_OK);
+            assert(draw.count == (pass == 1 ? 1u : 3u));
+            assert(cui_bounds(ui, 1).h == draw.count * line_height);
+            const size_t byte_ends[] = {2, 3, 4};
+            size_t start = 0;
+            for (size_t i = 0; i < draw.count; ++i) {
+                const cui_draw_command *row = &draw.commands[i];
+                assert(row->type == CUI_DRAW_TEXT && row->text_source.byte_start == start);
+                assert(row->text_source.byte_end == (pass == 1 ? paragraph.length : byte_ends[i]));
+                assert(row->bounds.x >= -.01f &&
+                       fabsf(row->bounds.x + row->bounds.w - width) < .01f);
+                start = row->text_source.byte_end;
+            }
+            assert(start == paragraph.length);
+        }
+    }
+    cui_destroy(ui);
+}
+
 static void scoped_label(cui_font *font) {
     cui_context *ui = cui_create(config(font));
     assert(ui && cui_begin_frame(ui, 400, 200, 0));
@@ -703,6 +754,7 @@ int main(int argc, char **argv) {
     unsupported(font);
     wrapping(font);
     tracking_preserves_intact_lines(font);
+    wrap_rechecks_the_moved_word(font);
     scoped_label(font);
     scoped_status_text(font);
     retained(font);

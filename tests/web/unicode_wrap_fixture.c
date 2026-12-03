@@ -14,7 +14,8 @@ static const char *const cases[] = {
     "  alpha beta gamma    ",
     "äää🇨🇭🇨🇭👨‍👩‍👧‍👦",
     "AVAVAV office AVAVAV office",
-    "Arrow -> -> end"};
+    "Arrow -> -> end",
+    "i iiiWi"};
 static cui_str text;
 static size_t split;
 enum { PROBE_FIXED_ADVANCE_FAMILY = 2 };

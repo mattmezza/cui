@@ -20893,19 +20893,25 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
 }
 typedef struct {
     cui_bridge_app *app;
+    const cui_bridge_node_record *list;
     size_t count;
     uint32_t slots[BRIDGE_VIRTUAL_CAPACITY];
 } bridge_virtual_binding;
 static void bridge_virtual_item(cui_context *ui, const cui_theme *theme, void *user, size_t index,
                                 uint64_t key, cui_id item, cui_size size) {
     (void)key;
-    (void)item;
     (void)size;
     bridge_virtual_binding *binding = user;
     if (index >= binding->count)
         return;
     cui_bridge_node_record *node = &binding->app->nodes[binding->slots[index]];
-    cui_text(ui, cui_string(node->text), theme->font_size, theme->text);
+    cui_str label = cui_string(node->text);
+    cui_interact(ui, item, CUI_ROLE_LISTITEM, label, binding->list->disabled, false, 0);
+    cui_set_semantic_details(ui, item,
+                             (cui_semantic_details){.parent = binding->list->id,
+                                                    .pos_in_set = (unsigned)index + 1,
+                                                    .set_size = (unsigned)binding->count});
+    cui_text(ui, label, theme->font_size, theme->text);
     for (uint32_t child = node->first_child; child; child = binding->app->nodes[child].next_sibling)
         bridge_render_node(binding->app, child);
 }
@@ -21060,7 +21066,7 @@ static void bridge_render_virtual_list(cui_bridge_app *app, uint32_t slot,
     }
     uint64_t keys[BRIDGE_VIRTUAL_CAPACITY];
     double extents[BRIDGE_VIRTUAL_CAPACITY];
-    bridge_virtual_binding binding = {.app = app};
+    bridge_virtual_binding binding = {.app = app, .list = node};
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
         size_t index = binding.count++;
         const cui_bridge_node_record *item = &app->nodes[child];
@@ -21079,6 +21085,7 @@ static void bridge_render_virtual_list(cui_bridge_app *app, uint32_t slot,
                                                      .wheel_step = 32,
                                                      .scrollbar_style = node->scrollbar_style},
                                           .horizontal = node->virtual_horizontal,
+                                          .no_item_semantics = true,
                                           .overscan = 1};
     float *offset = bridge_virtual_offset(node);
     float viewport = options.horizontal ? options.scroll.width : options.scroll.height;

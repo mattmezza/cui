@@ -438,6 +438,48 @@ static void check_native_scroll_reveal(cui_bridge_app *app, cui_bridge_node root
     assert(cui_bridge_node_remove(app, pane) == CUI_BRIDGE_OK);
 }
 
+static void check_native_virtual_reveal(cui_bridge_app *app, cui_bridge_node root, int command,
+                                        int output) {
+    cui_bridge_node list;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_VIRTUAL_LIST, "inbox", &list) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, list, 200, 128) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, list, &style) == CUI_BRIDGE_OK);
+    cui_bridge_virtual_list_row_v1 rows[6];
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; ++i) {
+        char key[16];
+        snprintf(key, sizeof key, "mail-%zu", i);
+        cui_bridge_node item;
+        assert(cui_bridge_node_create(app, list, CUI_BRIDGE_ITEM, key, &item) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, item, key) == CUI_BRIDGE_OK);
+        rows[i] = (cui_bridge_virtual_list_row_v1){item, 64};
+    }
+    assert(cui_bridge_virtual_list_set_rows_v1(app, list, sizeof *rows, rows,
+                                               sizeof rows / sizeof *rows) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, '4');
+    expect_byte(command, '4');
+    const cui_bridge_notification_v1 changed = await_notification(app, 0);
+    assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE && changed.node.slot == list.slot &&
+           changed.node.generation == list.generation);
+    double offset;
+    assert(cui_bridge_get_value(app, list, &offset) == CUI_BRIDGE_OK && offset > 0 && offset <= 64);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 extra;
+    char text[16];
+    uint32_t required;
+    assert(cui_bridge_poll_notification_v1(app, sizeof extra, &extra, text, sizeof text,
+                                           &required) == CUI_BRIDGE_EMPTY);
+    send_byte(output, '5');
+    expect_byte(command, '5');
+    assert(cui_bridge_node_remove(app, list) == CUI_BRIDGE_OK);
+}
+
 static void check_native_combobox(cui_bridge_app *app, cui_bridge_node root, int command,
                                   int output) {
     cui_bridge_node combo, option;
@@ -708,6 +750,7 @@ static int provider(int command, int output) {
     check_native_disclosures(app, root, command, output);
     check_native_scrollbar(app, root, command, output);
     check_native_scroll_reveal(app, root, command, output);
+    check_native_virtual_reveal(app, root, command, output);
     check_native_combobox(app, root, command, output);
     check_native_command(app, root, command, output);
     check_native_sidebar(app, root, command, output);
@@ -1084,6 +1127,33 @@ static void check_scroll_reveal(AtspiAccessible *desktop, int command, int outpu
     g_object_unref(pane);
 }
 
+static void check_virtual_reveal(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, '4');
+    AtspiAccessible *pane = find_named(desktop, "Scrollable content", 0);
+    assert(pane && !find_named_role(pane, "Vertical scroll", 0, ATSPI_ROLE_SCROLL_BAR));
+    AtspiAccessible *child = find_named_role(pane, "mail-2", 0, ATSPI_ROLE_LIST_ITEM);
+    assert(child && !find_named(pane, "mail-5", 0));
+    AtspiComponent *viewport = atspi_accessible_get_component_iface(pane);
+    AtspiComponent *component = atspi_accessible_get_component_iface(child);
+    assert(viewport && component);
+    const AtspiRect panel = component_bounds(viewport);
+    const AtspiRect before = component_bounds(component);
+    assert(before.y >= panel.y + panel.height);
+
+    GError *error = NULL;
+    assert(atspi_component_scroll_to(component, ATSPI_SCROLL_ANYWHERE, &error) && !error);
+    send_byte(command, '4');
+    expect_byte(output, '5');
+    const AtspiRect after = component_bounds(component);
+    assert(after.y >= panel.y && after.y + after.height == panel.y + panel.height);
+    assert(!has_state(child, ATSPI_STATE_FOCUSED));
+    send_byte(command, '5');
+    g_object_unref(component);
+    g_object_unref(viewport);
+    g_object_unref(child);
+    g_object_unref(pane);
+}
+
 static void check_combobox_query_geometry(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, 'H');
     AtspiAccessible *combo = find_named_role(desktop, "Find a report", 0, ATSPI_ROLE_COMBO_BOX);
@@ -1390,6 +1460,7 @@ int main(int argc, char **argv) {
     check_disclosure_focus(desktop, command[1], output[0]);
     check_scrollbar_value(desktop, command[1], output[0]);
     check_scroll_reveal(desktop, command[1], output[0]);
+    check_virtual_reveal(desktop, command[1], output[0]);
     check_combobox_query_geometry(desktop, command[1], output[0]);
     edit_native_command_query(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);

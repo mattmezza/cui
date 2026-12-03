@@ -204,6 +204,16 @@ cui_virtual_event_result cui_base_virtual_list_events(cui_context *ui, cui_id id
 
 /* src/components/cui_virtual.c */
 /* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner);
+
+#endif
+
 
 
 #include <limits.h>
@@ -241,10 +251,15 @@ cui_virtual_widget_result cui_virtual_list_draw(cui_context *ui, cui_id id, cons
     }
     o.scroll = cui_scroll_resolve(t, o.scroll);
     scroll = cui_scroll_resolve(t, scroll);
+    cui_scroll_geometry g = cui_scroll_layout(scroll);
+    const bool reveal = !scroll.disabled && (g.maximum_x > 0 || g.maximum_y > 0);
+    const float before_x = s->scroll.x, before_y = s->scroll.y;
+    if (reveal)
+        cui_core_apply_scroll_reveal(ui, id, &s->scroll.x, &s->scroll.y);
     out = cui_base_virtual_list(ui, id, v, s, o);
     if (out.error != CUI_VIRTUAL_OK)
         return out;
-    cui_scroll_geometry g = cui_scroll_layout(scroll);
+    out.scroll_changed |= before_x != s->scroll.x || before_y != s->scroll.y;
     float old_x = s->scroll.x, old_y = s->scroll.y;
     float width = scroll.width > 0 ? scroll.width : 320;
     float height = scroll.height > 0 ? scroll.height : 240;
@@ -260,9 +275,11 @@ cui_virtual_widget_result cui_virtual_list_draw(cui_context *ui, cui_id id, cons
                             .clip = true,
                             .offset_x = o.horizontal ? 0 : -s->scroll.x,
                             .offset_y = o.horizontal ? -s->scroll.y : 0});
+    if (reveal)
+        cui_core_mark_scroll_reveal_viewport(ui, id);
+    /* The viewport clips the row window. An inner clip here would block reveal of overscan. */
     cui_begin_box(ui, window,
                   (cui_box){.width = o.horizontal ? g.viewport.width : cross,
-                            .clip = true,
                             .height = o.horizontal ? cross : g.viewport.height});
     size_t count = cui_virtual_count(v);
     for (size_t i = out.view.begin; i < out.view.end; ++i) {

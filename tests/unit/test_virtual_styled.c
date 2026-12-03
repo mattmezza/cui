@@ -351,7 +351,79 @@ static void intrinsic_sizing(void) {
     cui_destroy(ui);
     cui_virtual_destroy(v);
 }
+static void accessibility_reveals_mounted_overscan(void) {
+    cui_theme theme = cui_theme_light();
+    for (unsigned horizontal = 0; horizontal < 2; ++horizontal) {
+        cui_context *ui = cui_create((cui_config){.width = 400, .height = 300});
+        cui_virtual_list *list = model();
+        cui_virtual_widget_state state = {0};
+        row_probe probe = {0};
+        cui_virtual_widget_options options = {.scroll = {.width = 100,
+                                                         .height = 60,
+                                                         .horizontal = true,
+                                                         .vertical = true,
+                                                         .content_width = 160,
+                                                         .content_height = 110,
+                                                         .hide_scrollbars = true},
+                                              .overscan = 1,
+                                              .horizontal = horizontal != 0};
+        const cui_id target = cui_virtual_item_id(10, horizontal ? 104 : 103);
+        const cui_id omitted = cui_virtual_item_id(10, 107);
+        const float viewport = horizontal ? 100 : 60;
+        const float nearest = horizontal ? 25 : 40;
+        float *main_offset = horizontal ? &state.scroll.x : &state.scroll.y;
+        float *cross_offset = horizontal ? &state.scroll.y : &state.scroll.x;
+
+        frame(ui, &theme, list, &state, options, &probe, NULL);
+        cui_rect bounds = cui_bounds(ui, target);
+        assert((horizontal ? bounds.x : bounds.y) == viewport);
+        assert(
+            !cui_accessibility_action_supported(ui, omitted, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        assert(!cui_accessibility_action_supported(ui, 10, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        assert(cui_accessibility_action_supported(ui, target, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        assert(cui_queue_accessibility_action(ui, target, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        cui_virtual_widget_result result = frame(ui, &theme, list, &state, options, &probe, NULL);
+        assert(!result.scroll_changed && *main_offset == 0 && *cross_offset == 0);
+        assert(cui_event_target(ui, 0) == target && cui_event_consumed(ui, 0));
+        assert(cui_get_redraw_schedule(ui).immediate);
+        result = frame(ui, &theme, list, &state, options, &probe, NULL);
+        assert(result.scroll_changed && !result.window_pending && result.view.scroll == nearest);
+        assert(*main_offset == nearest && *cross_offset == 0);
+        bounds = cui_bounds(ui, target);
+        assert((horizontal ? bounds.x + bounds.w : bounds.y + bounds.h) == viewport);
+        assert(!cui_focused(ui) && !cui_event_activation(ui, 0));
+        assert(!frame(ui, &theme, list, &state, options, &probe, NULL).scroll_changed);
+
+        assert(cui_queue_accessibility_scroll_into_view_v1(ui, target,
+                                                           CUI_ACCESSIBILITY_SCROLL_BOTTOM_RIGHT));
+        frame(ui, &theme, list, &state, options, &probe, NULL);
+        result = frame(ui, &theme, list, &state, options, &probe, NULL);
+        assert(result.scroll_changed && result.view.scroll == nearest);
+        assert(*main_offset == nearest && *cross_offset == (horizontal ? 50 : 60));
+        bounds = cui_bounds(ui, target);
+        assert(bounds.x + bounds.w == 100 && bounds.y + bounds.h == 60);
+
+        assert(cui_queue_accessibility_action(ui, target, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        options.no_item_semantics = true;
+        frame(ui, &theme, list, &state, options, &probe, NULL);
+        assert(!cui_event_target(ui, 0) && cui_event_consumed(ui, 0));
+        options.no_item_semantics = false;
+        assert(!frame(ui, &theme, list, &state, options, &probe, NULL).scroll_changed);
+
+        assert(cui_queue_accessibility_scroll_into_view_v1(ui, target,
+                                                           CUI_ACCESSIBILITY_SCROLL_TOP_LEFT));
+        frame(ui, &theme, list, &state, options, &probe, NULL);
+        options.scroll.disabled = true;
+        assert(!frame(ui, &theme, list, &state, options, &probe, NULL).scroll_changed);
+        assert(!cui_accessibility_action_supported(ui, target, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        options.scroll.disabled = false;
+        assert(!frame(ui, &theme, list, &state, options, &probe, NULL).scroll_changed);
+        cui_virtual_destroy(list);
+        cui_destroy(ui);
+    }
+}
 int main(void) {
+    accessibility_reveals_mounted_overscan();
     intrinsic_sizing();
     cross_axis_and_large_offsets();
     layout_and_wheel();

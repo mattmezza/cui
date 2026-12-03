@@ -318,6 +318,10 @@ static void reveal_scene(cui_context *ui, cui_scroll_state *outer, cui_scroll_st
         assert(cui_scrollable_begin(ui, 12, &theme, inner, nested));
         reveal_row(ui, 20, 0, 160, false);
         cui_scrollable_end_ex(ui, 12, &theme, inner, nested);
+    } else if (variant == 8) {
+        cui_begin_portal(ui, 20, (cui_box){0}, (cui_rect){220, 170, 40, 30}, 1);
+        cui_interact(ui, 20, CUI_ROLE_BUTTON, cui_string("Detached target"), false, false, 0);
+        cui_end_box(ui);
     } else if (variant != 1)
         reveal_row(ui, 20, 220, 170, variant == 2);
     cui_scrollable_end_ex(ui, owner, &theme, outer, o);
@@ -363,12 +367,14 @@ static void test_accessibility_reveal(void) {
     reveal_scene(ui, &outer, NULL, 0);
     assert(outer.x == 140 && outer.y == 100);
 
-    for (unsigned variant = 1; variant <= 7; ++variant) {
+    for (unsigned variant = 1; variant <= 8; ++variant) {
         outer = (cui_scroll_state){0};
         reveal_scene(ui, &outer, NULL, 0);
         assert(cui_queue_accessibility_action(ui, 20, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
         reveal_scene(ui, &outer, NULL, variant);
         assert(!cui_event_target(ui, 0) && cui_event_consumed(ui, 0));
+        if (variant == 8)
+            assert(!cui_accessibility_action_supported(ui, 20, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
         reveal_scene(ui, &outer, NULL, 0);
         assert(outer.x == 0 && outer.y == 0);
     }

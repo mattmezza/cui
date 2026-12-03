@@ -12869,6 +12869,7 @@
         "tests/unit/test_virtual.c",
         "tests/unit/test_base.c",
         "tests/unit/test_virtual_styled.c",
+        "tests/integration/test_bridge_accessibility.c",
         "tests/web/test_touch_components.py",
         "bindings/bridge/tests/test_bridge_components.c",
         "tests/unit/test_bridge_responsive_panes.c"
@@ -12880,7 +12881,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Styled visible-window rendering, both orientations, variable extents, scrollbars/keyboard and Auto/Infer sizing are headless tested. The retained C bridge and all five language builders support either main axis with optional anchoring and up to 64 explicitly sized items. Cross-axis scrolling and intrinsic measurement remain immediate C capabilities. Row selection and controls remain application-owned."
+        "Styled visible-window rendering, both orientations, variable extents, scrollbars/keyboard and Auto/Infer sizing are headless tested. The retained C bridge and all five language builders support either main axis with optional anchoring and up to 64 explicitly sized items. Cross-axis scrolling and intrinsic measurement remain immediate C capabilities. ScrollTo covers mounted rows, including overscan. Rows outside the mounted tree and physical screen-reader acceptance remain open. Row selection and controls remain application-owned."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -12965,6 +12966,16 @@
             "docs/VIRTUAL_LIST.md"
           ],
           "scope": "Headless C covers vertical and horizontal lists sharing width with TextView, same-step resize and row edits with silent anchor restoration, keyboard scrolling and scrollbar drag retirement at zero width."
+        },
+        {
+          "name": "Targeted reveal of mounted rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_virtual_styled.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "docs/VIRTUAL_LIST.md"
+          ],
+          "scope": "Headless C covers overscan, nearest and corner placement on both orientations, hidden bars, omitted rows and disabled panes. Private Linux AT-SPI reveals a named retained row with hidden bars, checks its geometry and observes one Change with focus unchanged."
         },
         {
           "name": "1K/10K/100K benchmark",

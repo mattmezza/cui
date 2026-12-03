@@ -96,7 +96,7 @@ must check consumption and validated activation, not event type alone.
 ## Scroll into view
 
 `CUI_ACCESSIBILITY_SCROLL_INTO_VIEW` targets a mounted semantic descendant of
-a styled Scrollable. `cui_queue_accessibility_action` uses nearest placement.
+a styled Scrollable or VirtualList. `cui_queue_accessibility_action` uses nearest placement.
 `cui_queue_accessibility_scroll_into_view_v1` also accepts edge and corner
 placements. The perpendicular axis uses nearest for a single-edge placement.
 Movement is clamped to each enclosing pane's current extents. Bounds use
@@ -119,7 +119,8 @@ ScrollToPoint, virtual rows outside the published tree, document text-range
 scrolling and other scrolling component families require their own contracts.
 Bindings that run against the Linux provider inherit the adapter behavior.
 The host queue and placement API are exposed directly in C.
-[Scrollable usage](SCROLL.md#reveal-a-child-with-assistive-technology)
+[Scrollable usage](SCROLL.md#reveal-a-child-with-assistive-technology) ·
+[VirtualList usage](VIRTUAL_LIST.md#reveal-a-mounted-row-with-assistive-technology)
 
 ## Compound reducer audit and verification
 

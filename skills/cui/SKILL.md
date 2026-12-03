@@ -140,7 +140,10 @@ layout with `cui_bridge_virtual_list_set_axis_v1` to interpret extents as widths
 Use `cui_bridge_set_visual_size(app, list, -1, height)` to fill a definite
 Column or share a definite Row. Zero or unresolved width uses 300 logical
 pixels.
-Send scroll input through the existing host path. See `docs/VIRTUAL_LIST.md`.
+Send scroll input through the existing host path. On Linux with the optional
+accessibility provider, AT-SPI ScrollTo can reveal a mounted row, including
+overscan. Retained rows use their text as the accessible name. See
+`docs/VIRTUAL_LIST.md#reveal-a-mounted-row-with-assistive-technology`.
 
 For RadioGroup descriptions, decorative content, tooltips, signed tab order
 and C-only paint callbacks, read `docs/RADIO_GROUP.md`. For a controlled

@@ -1748,9 +1748,8 @@ static cui_id cui_core_scroll_reveal_nearest(const cui_context *ui, size_t index
     if (n == SIZE_MAX || ui->semantics[index].disabled ||
         ui->semantics[index].role == CUI_ROLE_SCROLLBAR)
         return 0;
-    uint32_t root = ui->nodes[n].paint_root;
-    for (n = ui->nodes[n].parent; n != SIZE_MAX && ui->nodes[n].paint_root == root;
-         n = ui->nodes[n].parent)
+    /* Absolute boxes still scroll with their layout parents. Detached portals end this chain. */
+    for (n = ui->nodes[n].parent; n != SIZE_MAX; n = ui->nodes[n].parent)
         if (ui->nodes[n].scroll_reveal_owner)
             return ui->nodes[n].scroll_reveal_owner;
     return 0;
@@ -5392,7 +5391,6 @@ static bool cui_core_scroll_reveal_plan(cui_context *ui, size_t index,
                                         cui_core_reveal_move *plan, size_t *count) {
     size_t n = ui->semantic_nodes[index];
     cui_rect area = cui_core_scroll_reveal_bounds(cui_core_folded(ui->semantics[index].id));
-    uint32_t root = ui->nodes[n].paint_root;
     const bool left = placement == CUI_ACCESSIBILITY_SCROLL_LEFT_EDGE ||
                       placement == CUI_ACCESSIBILITY_SCROLL_TOP_LEFT;
     const bool right = placement == CUI_ACCESSIBILITY_SCROLL_RIGHT_EDGE ||
@@ -5403,8 +5401,7 @@ static bool cui_core_scroll_reveal_plan(cui_context *ui, size_t index,
                         placement == CUI_ACCESSIBILITY_SCROLL_BOTTOM_RIGHT;
     if (!(area.w > 0 && area.h > 0))
         return false;
-    for (n = ui->nodes[n].parent; n != SIZE_MAX && ui->nodes[n].paint_root == root;
-         n = ui->nodes[n].parent) {
+    for (n = ui->nodes[n].parent; n != SIZE_MAX; n = ui->nodes[n].parent) {
         const cui_core_box_node *node = &ui->nodes[n];
         if (!node->clip)
             continue;

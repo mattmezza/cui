@@ -400,9 +400,9 @@ Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
 actions. [Focused public text](#focused-public-text) supports reading the value.
 Editable fields support changing the selection and replacing the entire value.
-Mounted descendants of styled Scrollable accept ScrollTo, including when
-the scrollbar is hidden. Document-wide ranges and scroll actions for other
-scrolling component families remain open.
+Mounted descendants of styled Scrollable and VirtualList accept ScrollTo,
+including when the scrollbar is hidden. Document-wide ranges and scroll
+actions for other scrolling component families remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 ### Scrollbar value
@@ -422,6 +422,11 @@ placement. A private Linux test reveals an offscreen button and then aligns it
 to the top of a retained Scrollable with a hidden bar. It checks the published
 bounds, retained Change notifications and unchanged focus.
 [Immediate C and retained usage](SCROLL.md#reveal-a-child-with-assistive-technology)
+
+A private Linux test also reveals a named overscan row in a retained VirtualList.
+It checks the row's movement into the viewport, one Change notification and
+unchanged focus. Rows outside the mounted window remain absent from the tree.
+[VirtualList usage](VIRTUAL_LIST.md#reveal-a-mounted-row-with-assistive-technology)
 
 Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
 `relation_set` does not export LabelledBy. The tree stores labelled-by references,

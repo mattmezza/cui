@@ -72,6 +72,32 @@ updates this frame's translation, sets `window_pending`, and invalidates the UI.
 The next frame renders the new window. `result.view` describes the callbacks that
 ran, including overscan; `state.scroll` holds the final scroll position.
 
+## Reveal a mounted row with assistive technology
+
+With the optional Linux accessibility provider, AT-SPI Component ScrollTo can
+reveal a mounted row or control inside it, including a row mounted for overscan
+and lists with hidden scrollbars. In the retained bridge, a row's text supplies
+its accessible name. The action supports both orientations and leaves focus
+and selection alone. It reports movement through the usual scroll result or
+retained Change notification.
+
+An immediate C host can use a stable row key between frames.
+
+```c
+bool reveal_mounted_row(cui_context *ui, cui_id list, uint64_t key) {
+    cui_id row = cui_virtual_item_id(list, key);
+    return cui_accessibility_action_supported(ui, row, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW) &&
+           cui_queue_accessibility_scroll_into_view_v1(ui, row, CUI_ACCESSIBILITY_SCROLL_NEAREST);
+}
+```
+
+Core checks that the row still participates in the action frame and schedules
+the scroll for the next render. Honor the immediate redraw request from
+`cui_get_redraw_schedule` in a custom event loop. The next render calculates
+its row window from the updated offset. Rows outside the mounted window still
+need a model-based seek from the application. See the
+[Core action contract](ACCESSIBILITY_ACTIONS.md#scroll-into-view).
+
 ## Preserve position during live updates
 
 For a vertical list, capture the first visible item before changing the model,

@@ -3132,7 +3132,7 @@
             "tests/unit/test_bridge_message.c",
             "tests/web/test_avatar_message.py"
           ],
-          "scope": "Immediate and retained C inherit face, size and line height for built-in slots. Immediate C and WASM verify wrapping and footer position at the current supplied width."
+          "scope": "Immediate and retained C inherit face, size and line height for built-in slots. Immediate C and WASM verify wrapping and footer position at the current supplied width. Headless retained C also checks a Message beside a growing document, one Footer action during resize and omission at zero width."
         },
         {
           "name": "metadata inset override and typed bubble inheritance",
@@ -3245,6 +3245,16 @@
             "docs/MESSAGE.md"
           ],
           "scope": "Headless C covers mixed row capacity, rendering and activation of child actions. Language wrappers for rich rows remain open."
+        },
+        {
+          "name": "current-width retained conversation viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_message.c",
+            "bindings/bridge/examples/message_conversation.c",
+            "docs/MESSAGE.md"
+          ],
+          "scope": "Retained C fills a definite Column or Row share. Headless tests verify narrow row widths, current-frame reflow, cancelling a held scrollbar on collapse and preserving the scroll and following policy."
         },
         {
           "name": "opt-in retained C history insertion, row removal and navigation with stable anchors",

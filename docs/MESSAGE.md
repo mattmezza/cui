@@ -114,6 +114,35 @@ height. In retained C, set defaults on an ancestor Row or Column with
 demonstrates the scope with incoming and outgoing messages.
 [Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
 
+### Fit a conversation beside a reading pane
+
+In retained C, put a TextView and a MessageScroller in the same definite Row.
+Set the visual width of each to `-1` to share the available width after gaps
+and padding. You can also set the visual width of a standalone Message to
+`-1`. Adding either to a definite Column fills the inner width.
+
+```c
+check(cui_bridge_set_visual_size(app, reading_pane, -1, 420));
+check(cui_bridge_set_visual_size(app, history, -1, 420));
+```
+
+A fixed-width sibling reserves its declared width. Width zero selects the
+usual defaults of 300 logical pixels for a standalone Message and 320 for
+MessageScroller. These defaults also apply when the parent width is unresolved.
+Message height follows its content. MessageScroller height zero uses 200.
+Every Message inside a scroller uses the current inner row width.
+
+Built-in message text wraps at the current width before drawing. A narrow
+scroller reduces its side insets so it still has room for rows. A zero
+allocation omits the pane and ends an active scrollbar drag while preserving
+history and the following policy. Visible row heights feed the scroller's
+existing measurement on the following frame. Custom slot children choose
+their own width policy inside the row.
+
+The runnable [C conversation](#compose-a-conversation-in-retained-c) fills its
+root Column with this setter. The foreign-language builder guides cover their
+existing text-based conversation APIs.
+
 ## Style the built-in jump button
 
 Supply a `cui_message_scroller_jump_style` to keep the existing jump action and

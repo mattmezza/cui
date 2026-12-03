@@ -20,7 +20,7 @@ use the checklists below to track acceptance and delivery.
 | --- | --- |
 | Public release | **v0.1.0-alpha.22**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.22) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.22. Production revision `bd7556eea` passed all three browser shards. The live homepage, gallery, docs, headers and native starter match that deployment. [Live build metadata](https://matteo.merola.co/cui/build-info.json) · [Pages run](https://github.com/mattmezza/cui/actions/runs/47007550972) |
+| Public website | Interactive WASM gallery and docs at alpha.22. Production revision `a18e17a14` passed all three browser shards. The live homepage, all 78 gallery routes, docs, headers and native starter match that deployment. [Live build metadata](https://matteo.merola.co/cui/build-info.json) · [Pages run](https://github.com/mattmezza/cui/actions/runs/47016218236) |
 | Unreleased control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.22 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
@@ -778,7 +778,11 @@ Immediate and retained C Message use scoped typography for built-in text.
 Bubbles measure the painted face. At a narrower supplied width the body wraps
 and the footer moves in the same frame. The WASM example verifies the larger
 serif style with the existing action footer.
-[Conversation example](docs/MESSAGE.md#share-typography-across-a-conversation)
+Retained Message and MessageScroller also fill a definite Column or share a
+definite Row with a TextView. Headless C verifies same-frame text and Footer
+reflow, one Footer action during resize and silent collapse during an active
+Button or scrollbar gesture. The runnable conversation fills the current
+window width. [Conversation layout](docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
 
 Notification titles and messages inherit the current box typography in
 immediate C. Retained cards restore the scope from their logical ancestors

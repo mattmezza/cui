@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_message.h"
 #include "cui/cui_message_events.h"
 #include "cui/cui_virtual.h"
+#include "cui_message_internal.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -109,6 +109,13 @@ struct cui_message_scroller_state {
     float previous_width;
 };
 #endif
+void cui_message_scroller_omit_viewport(cui_message_scroller_state *s) {
+    if (s) {
+        s->scrollbar.dragging_y = false;
+        s->viewport = (cui_rect){0};
+    }
+}
+
 cui_id cui_message_scroller_row_id(cui_id id, const cui_message_scroller_state *s, size_t index) {
     return id && s && index < s->count
                ? cui_message_private_paint_id(id, (size_t)s->rows[index].key + 200)

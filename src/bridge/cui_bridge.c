@@ -5,6 +5,7 @@
 #include "../base/cui_dialog_internal.h"
 #include "../base/cui_dock_restore_internal.h"
 #include "../base/cui_kbd_internal.h"
+#include "../base/cui_message_internal.h"
 #include "../base/cui_picker_composition_internal.h"
 #include "../base/cui_picker_observer_internal.h"
 #include "../base/cui_table_internal.h"
@@ -1524,6 +1525,8 @@ enum {
     BRIDGE_PROGRESS_DEFAULT_WIDTH = 160,
     BRIDGE_CHART_DEFAULT_WIDTH = 320,
     BRIDGE_FORM_DEFAULT_WIDTH = 480,
+    BRIDGE_MESSAGE_DEFAULT_WIDTH = 300,
+    BRIDGE_MESSAGE_SCROLLER_DEFAULT_WIDTH = 320,
     BRIDGE_SCROLLABLE_DEFAULT_WIDTH = 200,
     BRIDGE_TABLE_DEFAULT_WIDTH = 480,
     BRIDGE_TEXT_VIEW_DEFAULT_WIDTH = 360,
@@ -8158,15 +8161,16 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         !bridge_dock_toolbar_choice(node) && !pinned_popup && !table_command &&
         !description_command && !bridge_static_table_choice(app, node) && !layout && !pagination)
         return CUI_BRIDGE_INVALID_STATE;
-    bool fill_width =
-        width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-                        node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
-                        node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
-                        node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
-                        node->kind == CUI_BRIDGE_TREE || node->kind == CUI_BRIDGE_CHART ||
-                        node->kind == CUI_BRIDGE_SLIDER || node->kind == CUI_BRIDGE_INPUT_GROUP ||
-                        node->kind == CUI_BRIDGE_PROGRESS || node->kind == CUI_BRIDGE_SCROLLABLE ||
-                        virtual_list || number || pagination || node->dock || layout);
+    bool fill_width = width == -1 &&
+                      (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
+                       node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
+                       node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
+                       node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_TREE ||
+                       node->kind == CUI_BRIDGE_CHART || node->kind == CUI_BRIDGE_SLIDER ||
+                       node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
+                       node->kind == CUI_BRIDGE_SCROLLABLE || node->kind == CUI_BRIDGE_MESSAGE ||
+                       node->kind == CUI_BRIDGE_MESSAGE_SCROLLER || virtual_list || number ||
+                       pagination || node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -16158,6 +16162,11 @@ static void bridge_button_paint_layer(void *, const cui_button_style_info *,
 static cui_button_surface_styles bridge_button_styles(uint32_t, cui_button_surface_fn, void *);
 
 static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_record *node) {
+    const float width = bridge_fit_column_width(app, node, BRIDGE_MESSAGE_SCROLLER_DEFAULT_WIDTH);
+    if (width == 0 || (node->message_scroller && cui_bounds(app->ui, node->id).w <= 0))
+        cui_message_scroller_omit_viewport(node->message_scroller);
+    if (width == 0)
+        return;
     bridge_message_binding binding = {.app = app};
     uint32_t count = 0;
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
@@ -16183,7 +16192,10 @@ static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_
     }
     cui_message_scroller_options options = cui_message_scroller_options_default();
     options.scrollbar_style = node->scrollbar_style;
-    options.width = node->visual_width > 0 ? node->visual_width : 320;
+    options.width = width;
+    /* Even when a scrollbar consumes half the width, leave space for the row. */
+    options.inset_left = fminf(options.inset_left, width / 8);
+    options.inset_right = fminf(options.inset_right, width / 8);
     options.height = node->visual_height > 0 ? node->visual_height : 200;
     options.now_seconds = app->now_seconds;
     options.reduced_motion = cui_reduced_motion(app->ui);
@@ -23727,7 +23739,9 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_ICON) {
         bridge_render_icon(app, node, false);
     } else if (node->kind == CUI_BRIDGE_MESSAGE) {
-        bridge_render_message(app, node, node->visual_width > 0 ? node->visual_width : 300);
+        const float width = bridge_fit_column_width(app, node, BRIDGE_MESSAGE_DEFAULT_WIDTH);
+        if (width > 0)
+            bridge_render_message(app, node, width);
     } else if (node->kind == CUI_BRIDGE_ATTACHMENT) {
         bridge_render_attachment(app, node);
     } else if (node->kind == CUI_BRIDGE_IMAGE) {
@@ -24150,6 +24164,12 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     case CUI_BRIDGE_SIDEBAR:
         *width = bridge_sidebar_extent(node).width;
         return true;
+    case CUI_BRIDGE_MESSAGE:
+        *width = bridge_authored_width(node, BRIDGE_MESSAGE_DEFAULT_WIDTH);
+        return true;
+    case CUI_BRIDGE_MESSAGE_SCROLLER:
+        *width = bridge_authored_width(node, BRIDGE_MESSAGE_SCROLLER_DEFAULT_WIDTH);
+        return true;
     case CUI_BRIDGE_SCROLLABLE:
         *width = bridge_authored_width(node, BRIDGE_SCROLLABLE_DEFAULT_WIDTH);
         return true;
@@ -24377,6 +24397,8 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_FORM:
     case CUI_BRIDGE_INPUT_GROUP:
+    case CUI_BRIDGE_MESSAGE:
+    case CUI_BRIDGE_MESSAGE_SCROLLER:
     case CUI_BRIDGE_NUMBER_INPUT:
     case CUI_BRIDGE_PAGINATION:
     case CUI_BRIDGE_PROGRESS:

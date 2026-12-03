@@ -271,6 +271,10 @@ SliderModel contributes its cross-axis size at the current design size or `rem`.
 Form, Tree, Chart, Table and DataTable contribute their default or fixed widths.
 TextView also contributes its explicit width or its 360-pixel default, including
 inside a fitting Column. [Compare documents](TEXT_VIEW.md#compare-a-draft-with-a-fixed-reference)
+Standalone Message and MessageScroller contribute their fixed widths or their
+300- and 320-pixel defaults. At width `-1` they share the Row's available
+width and reflow built-in text on the resize frame.
+[Conversation layout](MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
 VirtualList contributes its fixed width or 300 logical pixels at zero.
 [VirtualList layout](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 A fixed DescriptionList contributes its declared width. A Chart or DataTable

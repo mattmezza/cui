@@ -265,6 +265,88 @@ static void test_scoped_message_typography(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_responsive_conversation(bool scrollable) {
+    cui_bridge_app *app = create();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "review", NULL);
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    const cui_bridge_node doc = add(app, row, CUI_BRIDGE_TEXT_VIEW, "notes",
+                                    "Review the release checklist and confirm each step before "
+                                    "sharing the changes with the rest of the workspace.");
+    assert(cui_bridge_set_visual_size(app, doc, -1, 92) == CUI_BRIDGE_OK);
+    const char message_text[] = "Review the draft before Friday.";
+    const cui_bridge_node pane =
+        add(app, row, scrollable ? CUI_BRIDGE_MESSAGE_SCROLLER : CUI_BRIDGE_MESSAGE, "conversation",
+            scrollable ? NULL : message_text);
+    const cui_bridge_node message =
+        scrollable ? add(app, pane, CUI_BRIDGE_MESSAGE, "reply", message_text) : pane;
+    const cui_bridge_node footer = slot(app, message, CUI_BRIDGE_MESSAGE_FOOTER_V1, "footer");
+    const cui_bridge_node review = add(app, footer, CUI_BRIDGE_BUTTON, "approve", "Approve");
+    const cui_text_view_state *reading = &app->nodes[doc.slot].text_view->state;
+
+    step(app);
+    const float default_width = scrollable ? 320 : 300;
+    assert(bounds(app, pane).width == default_width);
+    assert(reading->viewport.w == 640 - 32 - 12 - default_width);
+    assert(bounds(app, doc).width == reading->viewport.w);
+    assert(bounds(app, message).height > bounds(app, review).height);
+    clicks(app, review, pane);
+
+    const float height = scrollable ? 200 : 0;
+    assert(cui_bridge_set_visual_size(app, pane, 276, height) == CUI_BRIDGE_OK);
+    app->width = 580;
+    step(app);
+    assert(bounds(app, pane).width == 276 && reading->viewport.w == 260);
+    clicks(app, review, pane);
+
+    assert(cui_bridge_set_visual_size(app, pane, -1, height) == CUI_BRIDGE_OK);
+    app->width = 640;
+    step(app);
+    assert(bounds(app, pane).width == 298 && reading->viewport.w == 298);
+    const cui_bridge_rect wide_message = bounds(app, message), button = bounds(app, review);
+    const float x = button.x + button.width / 2, y = button.y + button.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    app->width = 358;
+    step(app);
+    const cui_bridge_rect narrow = bounds(app, pane);
+    assert(narrow.width == 157 && reading->viewport.w == 157);
+    assert(narrow.x == bounds(app, doc).x + 157 + 12);
+    assert(bounds(app, message).height > wide_message.height);
+    assert(bounds(app, review).y - bounds(app, message).y > button.y - wide_message.y);
+    assert(clicks(app, review, pane) == 1);
+
+    const cui_bridge_rect small_button = bounds(app, review);
+    const float small_x = small_button.x + small_button.width / 2;
+    const float small_y = small_button.y + small_button.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, small_x, small_y) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(clicks(app, review, pane) == 0);
+    app->width = 44;
+    step(app);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, pane, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, review, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(clicks(app, review, pane) == 0);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, small_x, small_y) == CUI_BRIDGE_OK);
+    app->width = 358;
+    step(app);
+    assert(bounds(app, pane).width == 157 && clicks(app, review, pane) == 0);
+    click(app, review);
+    assert(clicks(app, review, pane) == 1);
+
+    if (scrollable) {
+        /* At this width the default row insets previously left no body width. */
+        app->width = 80;
+        step(app);
+        assert(bounds(app, pane).width == 18 && bounds(app, message).width > 0);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void test_mixed_capacity(void) {
     cui_bridge_app *app = create();
     const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
@@ -293,6 +375,65 @@ static void settle(cui_bridge_app *app) {
     step(app);
     step(app);
     step(app);
+}
+
+static void test_responsive_scroller_retires_drag(void) {
+    cui_bridge_app *app = create();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node history = add(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
+    assert(cui_bridge_set_visual_size(app, history, -1, 112) == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 skin = {.struct_size = sizeof skin,
+                                                .schema_version = 1,
+                                                .visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, history, &skin) == CUI_BRIDGE_OK);
+    const cui_bridge_node first = add(app, history, CUI_BRIDGE_ITEM, "first", "First message");
+    for (unsigned i = 0; i < 12; ++i) {
+        char key[16];
+        snprintf(key, sizeof key, "message-%u", i);
+        add(app, history, CUI_BRIDGE_ITEM, key, key);
+    }
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, history, first) == CUI_BRIDGE_OK);
+    settle(app);
+    const cui_id scroller = app->nodes[history.slot].id;
+    const cui_id bar = cui_scrollbar_id(scroller, true);
+    assert(bounds(app, history).width == 608);
+    const cui_rect track = cui_bounds(app->ui, bar);
+    assert(track.w > 0 && track.h == 112);
+    double before;
+    assert(cui_bridge_get_value(app, history, &before) == CUI_BRIDGE_OK && before < 12);
+    const float x = track.x + track.w / 2, y = track.y + 5;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pressed(app->ui, bar));
+    clicks(app, first, history);
+
+    app->width = 32;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y + 45) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_pressed(app->ui, bar) && cui_bounds(app->ui, bar).w == 0);
+    double after;
+    assert(cui_bridge_get_value(app, history, &after) == CUI_BRIDGE_OK && after == before);
+    assert(clicks(app, first, history) == 0);
+
+    app->width = 640;
+    step(app);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y + 80) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_pressed(app->ui, bar) && cui_bounds(app->ui, bar).w == track.w);
+    assert(cui_bridge_get_value(app, history, &after) == CUI_BRIDGE_OK && after == before);
+    uint32_t following;
+    assert(cui_bridge_message_scroller_get_following_v1(app, history, &following) ==
+               CUI_BRIDGE_OK &&
+           following == 0);
+    assert(clicks(app, first, history) == 0);
+
+    const cui_bridge_rect pane = bounds(app, history);
+    assert(cui_bridge_queue_scroll(app, pane.x + 24, pane.y + 24, 0, -1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_get_value(app, history, &after) == CUI_BRIDGE_OK && after > before);
+    assert(clicks(app, first, history) == 0);
+    cui_bridge_destroy(app);
 }
 
 static void test_row_anchor(bool enable_anchor_edits) {
@@ -1004,6 +1145,9 @@ static void test_jump_style(void) {
 int main(void) {
     test_slots_and_events();
     test_scoped_message_typography();
+    test_responsive_conversation(false);
+    test_responsive_conversation(true);
+    test_responsive_scroller_retires_drag();
     test_jump_style();
     test_mixed_capacity();
     test_row_anchor(true);

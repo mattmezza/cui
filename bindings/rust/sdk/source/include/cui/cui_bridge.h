@@ -3938,6 +3938,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * definite zero allocation omits the viewport and ends scrollbar drags.
  * Width zero or unresolved fill uses 200 logical pixels. Height zero uses 100.
  * In fill mode, zero content extents use the inner viewport dimensions.
+ * Message and MessageScroller width -1 use the inner width of a definite
+ * Column or their share in a definite Row. A definite zero width omits the
+ * pane. MessageScroller ends an active scrollbar drag and keeps its history.
+ * Width zero or unresolved fill uses 300 for Message and 320 for
+ * MessageScroller. Message height is intrinsic. MessageScroller height
+ * zero uses 200. Messages inside a scroller use its inner row width.
  * Chart width -1 fits the current definite allocation up to 512 logical
  * pixels, or uses 320 if unresolved. The raster rounds width up to a full pixel.
  * A definite zero width omits the chart for that frame. A narrow Sankey can

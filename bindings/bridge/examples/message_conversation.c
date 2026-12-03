@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
         child(app, toolbar, CUI_BRIDGE_LABEL, "policy", "Following latest");
     check(cui_bridge_set_disabled(app, follow, 1));
     const cui_bridge_node history = child(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
-    check(cui_bridge_set_visual_size(app, history, 504, 420));
+    check(cui_bridge_set_visual_size(app, history, -1, 420));
     check(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history));
     check(cui_bridge_message_scroller_set_scroll_notifications_v1(app, history, 1));
     const cui_bridge_message_jump_v1 jump = {

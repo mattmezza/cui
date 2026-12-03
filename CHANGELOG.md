@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.23
+
+- Responsive retained layouts reserve the current sizes of controls, navigation,
+  split panes and data views before multiline content wraps. The native starter
+  reveals the focused page control in the same frame when its layout changes.
+- TextView adds independent monospace selection, improved positioning around
+  inline code and images, and direction-aware selection. More built-in labels,
+  calendar headings and window chrome use scoped typography.
+- The Clipboard control provides copy feedback and typed results in immediate
+  and retained C. Keyboard and assistive clipboard operations reach the focused
+  editor on supported browser and Linux hosts.
+- Linux and browser accessibility expose more focused text, modal scopes,
+  popup and disclosure state, and mounted controls. Supported range controls
+  accept typed assistive requests while preserving application value ownership.
+- The gallery starts routing after WebAssembly initializes. Pages checks the
+  exact served WebAssembly binary alongside the docs and native starter.
+
 - A definite retained Row reserves an auto-width NumberInput's current size
   before laying out growing siblings. A neighboring document reflows as
   the window or the field's named size changes.

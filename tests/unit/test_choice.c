@@ -2970,8 +2970,7 @@ static void test_tab_scrollbars(void) {
         cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
         assert(ui);
         cui_tab_scroll_state scroll = {0};
-        for (int frame = 0; frame < 3; frame++)
-            scrollbar_tabs_scene(ui, &scroll, vertical, false, 3);
+        scrollbar_tabs_scene(ui, &scroll, vertical, false, 3);
         assert(scroll.scrollbar_id && scroll.maximum > 0);
         cui_id id = scroll.scrollbar_id;
         cui_rect track = cui_bounds(ui, id);
@@ -2994,6 +2993,19 @@ static void test_tab_scrollbars(void) {
         assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = x, .y = y}));
         scrollbar_tabs_scene(ui, &scroll, vertical, false, 3);
         assert(!scroll.scrollbar_dragging && scroll.offset == scroll.maximum && scroll.changed);
+        cui_rect moved = cui_bounds(ui, id);
+        assert(moved.x == track.x && moved.y == track.y && moved.w == track.w &&
+               moved.h == track.h);
+        bool thumb_at_end = false;
+        for (size_t i = 0; i < dropdown_draw.count; ++i) {
+            const cui_draw_command *cmd = &dropdown_draw.commands[i];
+            const cui_rect bounds = cmd->bounds;
+            thumb_at_end |=
+                cmd->type == CUI_DRAW_RECT && same_color(cmd->color, cui_theme_light().primary) &&
+                (vertical ? bounds.x == track.x && bounds.y + bounds.h == track.y + track.h
+                          : bounds.y == track.y && bounds.x + bounds.w == track.x + track.w);
+        }
+        assert(thumb_at_end);
         size_t count;
         const cui_semantic *semantics = cui_semantics(ui, &count);
         bool range = false;
@@ -3063,6 +3075,22 @@ static void test_tab_scrollbar_skin(void) {
         cui_destroy(ui);
     }
     tab_test_skin = (cui_scrollbar_style){0};
+}
+
+static void test_tab_scrollbar_keeps_explicit_viewport_height(void) {
+    cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
+    cui_theme theme = cui_theme_light();
+    const cui_choice_item entry = {10, {"Long tab", 8}, false};
+    cui_tab_scroll_state scroll = {0};
+    cui_id selected = entry.id;
+    const cui_tabs_options options = {
+        .height = 1000001, .scroll = &scroll, .bar_extent = 20, .scrollbar = true};
+    assert(ui && cui_begin_frame(ui, 640, 480, .016f));
+    (void)cui_tabs(ui, 1, &theme, &entry, 1, &selected, options, NULL, NULL);
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(cui_bounds(ui, scroll.receiving_id).h == options.height);
+    cui_destroy(ui);
 }
 static void test_dropdown_presentation_variants(void) {
     cui_theme themes[] = {cui_theme_light(), cui_theme_dark(), cui_theme_high_contrast(),
@@ -5554,6 +5582,7 @@ int main(void) {
     test_tab_scrollbars();
     test_tabs_nested_scroll_consumption();
     test_tab_scrollbar_skin();
+    test_tab_scrollbar_keeps_explicit_viewport_height();
     cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
     assert(ui);
     cui_theme themes[] = {cui_theme_light(), cui_theme_dark(), cui_theme_high_contrast(),

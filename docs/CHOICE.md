@@ -803,7 +803,10 @@ pre-scroll geometry in a scrolling event batch. Standalone base users provide
 the state's viewport, receiving ID and maximum themselves. Built-in labels have
 immediate measured extents; custom bodies use previous-frame tab widths. Tests
 cover both axes, translation, fixed slots, selection preservation, clamps,
-disabled and off-viewport input and removing tabs while scrolled. Optional native-painted scrollbars are described below.
+disabled and off-viewport input and removing tabs while scrolled. A visible
+scrollbar uses the current viewport for its track, thumb and hit bounds in both
+orientations, from the first overflowing frame through resize. Input targets
+the preceding frame's hit map.
 
 ## All-tabs overflow menu
 

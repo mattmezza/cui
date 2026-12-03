@@ -369,6 +369,24 @@ static void check_choice(cui_bridge_app *app, cui_bridge_node owner, cui_bridge_
     assert(status == CUI_BRIDGE_EMPTY);
 }
 
+static void check_tabs_bar(cui_bridge_app *app, const cui_semantic *viewport, bool vertical) {
+    const cui_semantic *bar = choice_semantic(app, CUI_ROLE_SCROLLBAR, 0, "Tab scrollbar");
+    const cui_draw_command *background = color_rect(track, true);
+    const cui_draw_command *handle = color_rect(thumb, true);
+    assert(bar && background && handle);
+    const cui_rect v = viewport->bounds, b = bar->bounds, h = handle->bounds;
+    assert(bar->details.controls == viewport->id && b.x == background->bounds.x &&
+           b.y == background->bounds.y && b.w == background->bounds.w &&
+           b.h == background->bounds.h);
+    if (vertical) {
+        assert(b.x + b.w == v.x + v.w && b.y == v.y && b.w == 14 && b.h == v.h);
+        assert(h.x == b.x && h.w == b.w && h.y >= b.y && h.y + h.h <= b.y + b.h);
+    } else {
+        assert(b.x == v.x && b.y + b.h == v.y + v.h && b.w == v.w && b.h == 14);
+        assert(h.y == b.y && h.h == b.h && h.x >= b.x && h.x + h.w <= b.x + b.w);
+    }
+}
+
 static void test_tabs_viewport(void) {
     cui_bridge_app *app = make_app();
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
@@ -393,10 +411,23 @@ static void test_tabs_viewport(void) {
     cui_bridge_scrollbar_style_v1 skin = style(CUI_BRIDGE_SCROLLBAR_VISIBLE_V1);
     assert(cui_bridge_set_scrollbar_style_v1(app, tabs, &skin) == CUI_BRIDGE_OK);
     step(app, .016f);
-    step(app, .016f);
     const cui_semantic *viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
     assert(viewport && viewport->bounds.w == 175 && viewport->details.scroll_max_x > 0);
-    assert(color_rect(thumb, true) && color_rect(thumb, true)->bounds.h == 14);
+    check_tabs_bar(app, viewport, false);
+    const float original_top = viewport->bounds.y;
+    const cui_bridge_container_layout_v1 inset = {.struct_size = sizeof inset,
+                                                  .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                  .padding_top = 40};
+    assert(cui_bridge_set_container_layout_v1(app, root, &inset) == CUI_BRIDGE_OK);
+    layout.extent = 240;
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(viewport && viewport->bounds.w == 240 && viewport->bounds.y != original_top);
+    check_tabs_bar(app, viewport, false);
+    layout.extent = 175;
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_OK);
+    step(app, .016f);
     assert(choice_semantic(app, CUI_ROLE_TABPANEL, 0, "Overview"));
     const cui_semantic *tab = choice_semantic(app, CUI_ROLE_TAB, 0, "Overview");
     assert(tab);
@@ -462,11 +493,10 @@ static void test_tabs_viewport(void) {
     skin.visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1;
     assert(cui_bridge_set_scrollbar_style_v1(app, tabs, &skin) == CUI_BRIDGE_OK);
     step(app, .016f);
-    step(app, .016f);
     viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
     assert(viewport && viewport->bounds.h == 100 && viewport->details.scroll_max_y > 0 &&
            viewport->details.scroll_x == 0);
-    assert(color_rect(thumb, true) && color_rect(thumb, true)->bounds.w == 14);
+    check_tabs_bar(app, viewport, true);
     overflow = choice_semantic(app, CUI_ROLE_BUTTON, 0, "All tabs");
     assert(overflow);
     choice_click(app, overflow->bounds);

@@ -12639,8 +12639,10 @@ static void cui_core_resolve_box_heights(cui_context *ui) {
         float height = isfinite(width) && width >= 0 ? plan->measure(ui, width, plan->payload) : 0;
         --ui->measuring_depth;
         cui_core_select_context(ui);
+        /* An attached overlay may resolve geometry without resizing its box.
+         * The limit applies when introducing a new height during measurement. */
         if (ui->error != CUI_OK || !isfinite(height) || height < plan->minimum ||
-            height > 1000000) {
+            (height > 1000000 && height != plan->minimum)) {
             cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve box height");
             ui->layout_failed = true;
             return;

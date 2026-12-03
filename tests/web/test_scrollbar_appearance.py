@@ -157,9 +157,14 @@ def main():
             assert not a.page.locator('#scrollbar-policy').is_visible()
             for axis in (1, 2):
                 a.configure('tabs-mode', axis)
-                # The tab viewport bounds are measured from the preceding frame.
-                a.configure('tabs-mode', axis)
-                assert bars(a), f'Tabs: missing axis {axis} bar: ' + str(a.snapshot())
+                panel = a.target('Tab viewport')['f']
+                bar = a.target('Tab scrollbar')['f']
+                if axis == 1:
+                    assert abs(bar[1] - panel[1]) < .1 and abs(bar[3] - panel[3]) < .1
+                    assert abs(bar[2] + bar[4] - panel[2] - panel[4]) < .1
+                else:
+                    assert abs(bar[2] - panel[2]) < .1 and abs(bar[4] - panel[4]) < .1
+                    assert abs(bar[1] + bar[3] - panel[1] - panel[3]) < .1
                 check_controls(a)
                 a.configure('scrollbar-policy', 2)
                 assert not bars(a), 'Tabs: hidden bar remains'

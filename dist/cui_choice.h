@@ -4238,6 +4238,35 @@ cui_tabs_reorder_request_v1 cui_tabs_copy_move(cui_context *, cui_id target, cui
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_COLUMN_WIDTH_INTERNAL_H
+#define CUI_COLUMN_WIDTH_INTERNAL_H
+
+/* Inner width of the open, unclipped column when its width can be resolved
+ * before all children are submitted. Zero when the allocation is unknown. */
+float cui_core_definite_column_inner_width(cui_context *);
+/* Returns true and writes the width for a definite allocation, including zero. */
+bool cui_core_query_column_inner_width(cui_context *, float *width);
+/* Upper bound from the open layout, including padding on intrinsic ancestors.
+ * Sibling allocations in a Row are outside this bound. Zero means unknown. */
+float cui_core_inherited_width_limit(cui_context *);
+/* Internal measurement for the open named in-flow fixed-height box. Copies
+ * the payload into the frame arena. The callback runs during layout and may
+ * query text metrics but must not issue UI mutations. The submitted fixed
+ * height is a positive lower bound for the measured height. */
+typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+/* Copy data for sharing between a private layout hook and a paint hook. */
+void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
+bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
+/* Resolve an already-submitted scrollbar overlay from a width/height measure.
+ * Track and thumb are floating children of the viewport and track respectively.
+ * Rectangles are relative to those parents. A zero-length track is omitted from
+ * the completed hit map and semantics. No input is processed during layout. */
+bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_REVEAL_INTERNAL_H
 #define CUI_SCROLL_REVEAL_INTERNAL_H
 
@@ -4982,6 +5011,84 @@ static cui_rect cui_tabs_drag_scroll(cui_context *ui, cui_id rail, const cui_cho
     return (cui_rect){left, top, right - left, bottom - top};
 }
 
+typedef struct {
+    cui_id track, thumb;
+    float height, thickness, minimum, offset, maximum;
+    bool vertical, disabled;
+} cui_tab_scrollbar_layout;
+
+static float cui_tab_layout_scrollbar(cui_context *ui, float width, const void *payload) {
+    const cui_tab_scrollbar_layout *layout = payload;
+    const bool vertical = layout->vertical;
+    const float height = layout->height;
+    const float thickness = fminf(layout->thickness, fminf(width, height) * .5f);
+    const float length = vertical ? height : width;
+    const cui_rect track = thickness <= 0 ? (cui_rect){0}
+                           : vertical     ? (cui_rect){width - thickness, 0, thickness, height}
+                                          : (cui_rect){0, height - thickness, width, thickness};
+    const cui_rect thumb =
+        cui_scrollbar_thumb_ex((cui_rect){0, 0, track.w, track.h}, layout->offset, length,
+                               length + layout->maximum, vertical, layout->minimum);
+    if (!cui_core_project_scrollbar(ui, layout->track, layout->thumb, track, thumb, layout->offset,
+                                    layout->maximum, layout->disabled, vertical))
+        return NAN;
+    return height;
+}
+
+static bool cui_tab_paint_scrollbar(cui_context *ui, cui_id viewport, const cui_theme *theme,
+                                    cui_tabs_options options, float height) {
+    const cui_tab_scroll_state *scroll = options.scroll;
+    const cui_id track = scroll->scrollbar_id;
+    const cui_scrollbar_style *style = options.scrollbar_style;
+    if (!track || !cui_frame_paint_enabled(ui))
+        return false;
+    const float opacity = cui_scrollbar_opacity(ui, viewport, track, style, scroll->offset,
+                                                scroll->scrollbar_dragging);
+    if (opacity <= 0)
+        return false;
+    const cui_tab_scrollbar_layout layout = {
+        .track = track,
+        .thumb = track ^ UINT64_C(0x247d15723f61c98b),
+        .height = height,
+        .thickness = isfinite(style->thickness) && style->thickness > 0 ? style->thickness : 6,
+        .minimum = isfinite(style->min_thumb) && style->min_thumb > 0 ? style->min_thumb : 16,
+        .offset = scroll->offset,
+        .maximum = scroll->maximum,
+        .vertical = options.vertical,
+        .disabled = options.disabled};
+    /* Input uses the last presented track. Attach paint and hit geometry to
+     * this frame's viewport, including a fitting vertical strip's width. */
+    if (!cui_core_measure_box_height(ui, cui_tab_layout_scrollbar, &layout, sizeof layout))
+        return false;
+    const cui_rect seed = {0, 0, 1, 1};
+    const float default_radius = style->visibility == CUI_SCROLLBAR_INHERIT ? 3 : 0;
+    cui_begin_absolute_box(
+        ui, track,
+        (cui_box){.background = style->no_track             ? (cui_color){0}
+                                : style->custom_track_color ? style->track_color
+                                                            : theme->border,
+                  .radius = isfinite(style->track_radius) && style->track_radius > 0
+                                ? style->track_radius
+                                : default_radius,
+                  .custom_opacity = true,
+                  .opacity = opacity,
+                  .border = theme->focus,
+                  .border_width = !style->no_track && cui_focused(ui) == track ? 1 : 0},
+        seed);
+    cui_begin_absolute_box(
+        ui, layout.thumb,
+        (cui_box){.background = style->custom_thumb_color ? style->thumb_color
+                                : options.disabled        ? theme->muted
+                                                          : theme->primary,
+                  .radius = isfinite(style->thumb_radius) && style->thumb_radius > 0
+                                ? style->thumb_radius
+                                : default_radius},
+        seed);
+    cui_end_box(ui);
+    cui_end_box(ui);
+    return true;
+}
+
 static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *theme,
                             const cui_choice_item *items, size_t count, cui_id *selected,
                             cui_tabs_options options, cui_tab_panel_fn panel, void *user,
@@ -5344,8 +5451,13 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
             cui_end_box(ui);
         }
     }
-    if (scrollable)
+    bool has_scrollbar = false;
+    if (scrollable) {
+        has_scrollbar =
+            cui_tab_paint_scrollbar(ui, viewport_id, theme, options,
+                                    options.vertical ? options.bar_extent : metrics.height);
         cui_end_box(ui);
+    }
     cui_end_box(ui);
     if (bar_padding > 0) {
         cui_begin_box(ui, 0, (cui_box){.width = bar_padding});
@@ -5391,69 +5503,14 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
     }
 
     cui_end_box(ui);
-    if (scrollable && options.scroll->scrollbar_id) {
-        cui_tab_scroll_state *scroll = options.scroll;
-        const cui_scrollbar_style *style = options.scrollbar_style;
-        float opacity = cui_scrollbar_opacity(ui, viewport_id, scroll->scrollbar_id, style,
-                                              scroll->offset, scroll->scrollbar_dragging);
-        cui_rect viewport = scroll->viewport;
-        float thickness = isfinite(style->thickness) && style->thickness > 0 ? style->thickness : 6;
-        thickness = fminf(thickness, fminf(viewport.w, viewport.h) * .5f);
-        cui_rect track =
-            options.vertical
-                ? (cui_rect){viewport.x + viewport.w - thickness, viewport.y, thickness, viewport.h}
-                : (cui_rect){viewport.x, viewport.y + viewport.h - thickness, viewport.w,
-                             thickness};
-        if (opacity > 0 && track.w > 0 && track.h > 0) {
-            float length = options.vertical ? track.h : track.w;
-            float thumb_length = length * (float)((double)options.bar_extent /
-                                                  ((double)options.bar_extent + scroll->maximum));
-            float minimum =
-                isfinite(style->min_thumb) && style->min_thumb > 0 ? style->min_thumb : 16;
-            thumb_length = fminf(length, fmaxf(minimum, thumb_length));
-            float thumb_start = (length - thumb_length) * scroll->offset / scroll->maximum;
-            cui_rect thumb =
-                options.vertical
-                    ? (cui_rect){track.x, track.y + thumb_start, track.w, thumb_length}
-                    : (cui_rect){track.x + thumb_start, track.y, thumb_length, track.h};
-            cui_begin_portal(
-                ui, scroll->scrollbar_id,
-                (cui_box){.background = style->no_track             ? (cui_color){0}
-                                        : style->custom_track_color ? style->track_color
-                                                                    : theme->border,
-                          .radius = isfinite(style->track_radius) && style->track_radius > 0
-                                        ? style->track_radius
-                                    : style->visibility == CUI_SCROLLBAR_INHERIT ? 3
-                                                                                 : 0,
-                          .custom_opacity = true,
-                          .opacity = opacity,
-                          .border = theme->focus,
-                          .border_width =
-                              !style->no_track && cui_focused(ui) == scroll->scrollbar_id ? 1 : 0},
-                track, 1);
-            cui_interact(ui, scroll->scrollbar_id, CUI_ROLE_SCROLLBAR, cui_string("Tab scrollbar"),
-                         options.disabled, false, scroll->offset);
-            cui_end_box(ui);
-            cui_begin_portal(
-                ui, scroll->scrollbar_id ^ UINT64_C(0x247d15723f61c98b),
-                (cui_box){.background = style->custom_thumb_color ? style->thumb_color
-                                        : options.disabled        ? theme->muted
-                                                                  : theme->primary,
-                          .radius = isfinite(style->thumb_radius) && style->thumb_radius > 0
-                                        ? style->thumb_radius
-                                    : style->visibility == CUI_SCROLLBAR_INHERIT ? 3
-                                                                                 : 0,
-                          .custom_opacity = true,
-                          .opacity = opacity},
-                thumb, 2);
-            cui_end_box(ui);
-        }
-        cui_update_semantic(ui, scroll->scrollbar_id, false, scroll->offset);
+    if (has_scrollbar) {
+        const cui_tab_scroll_state *scroll = options.scroll;
+        cui_interact(ui, scroll->scrollbar_id, CUI_ROLE_SCROLLBAR, cui_string("Tab scrollbar"),
+                     options.disabled, false, scroll->offset);
         cui_set_semantic_details(
             ui, scroll->scrollbar_id,
             (cui_semantic_details){.orientation = options.vertical ? CUI_ORIENTATION_VERTICAL
                                                                    : CUI_ORIENTATION_HORIZONTAL,
-                                   .minimum = 0,
                                    .maximum = scroll->maximum,
                                    .controls = viewport_id,
                                    .parent = list_id,

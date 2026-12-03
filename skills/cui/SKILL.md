@@ -1600,6 +1600,8 @@ See `docs/FORMS.md#fit-a-retained-inputgroup-to-a-pane` and `docs/INPUT.md`.
 For bounded Tabs, retain scroll state and set `bar_extent`. The gallery and
 SDL3 support Shift-wheel for horizontal scrolling. See
 `docs/TABS_SCROLL_CHAINING.md` for input ownership and host limitations.
+A visible scrollbar follows the current viewport from the first overflowing
+frame, including during resize. Input targets the preceding frame's hit map.
 Set `reveal_selected` to scroll newly selected tabs into view, including
 keyboard and touch selection from the optional overflow menu.
 On Linux with the optional accessibility provider, AT-SPI ScrollTo reveals a

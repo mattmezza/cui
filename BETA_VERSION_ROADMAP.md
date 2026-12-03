@@ -351,6 +351,9 @@ Resizable in a definite Column sizes the split and its nested pane content in
 the current frame. Retained C Resizable also fills an allocated Row share, with
 headless reflow checks for Textarea and drag cancellation at zero width.
 [Same-frame split sizing](docs/RESIZABLE.md#fit-a-split-to-the-current-container)
+Bounded Tabs position a visible scrollbar against the current viewport on the
+first frame and during resize in either orientation. Input uses the preceding
+frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)
 Sheet ends a resize gesture when the current limits collapse. The saved
 thickness returns when space and constraints allow it. Base and Styled C
 cover mouse, touch and keyboard. Styled Sheet also supports direct value

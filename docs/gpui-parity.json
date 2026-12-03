@@ -12223,6 +12223,17 @@
           "scope": "Headless retained C verifies both orientations, custom and hidden bars, touch scrolling, selected tab reveal after resizing, keyboard activation, overflow selection, panel composition and reset."
         },
         {
+          "name": "same-frame bounded scrollbar layout",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/unit/test_bridge_scrollbar_style.c",
+            "tests/web/test_scrollbar_appearance.py",
+            "docs/CHOICE.md#bounded-tab-scrolling"
+          ],
+          "scope": "A visible bounded scrollbar aligns to the current viewport in either orientation. Retained C checks track paint, thumb placement and hit bounds on opening, moving and resizing. Headless Chromium checks both orientations in the gallery. Input uses the preceding frame's hit map."
+        },
+        {
           "name": "targeted accessibility activation and focus",
           "status": "tested",
           "evidence": [

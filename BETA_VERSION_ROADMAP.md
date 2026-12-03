@@ -905,6 +905,11 @@ Alert in a retained Notification Body. Severity still supplies the foreground.
 Headless C verifies wrapping during resize and reaction pills after a line
 height change. The WASM previews offer larger type.
 [Status typography](docs/ALERT_BUBBLE_GUIDE.md#share-typography-with-status-messages)
+Composed Tooltip uses the containing box's typography to measure and paint
+its literal text and shortcut. Headless C checks a scope change while open,
+vertical centering and stacking at a narrower width. The WASM preview offers
+the larger type alongside the shortcut and copyable C.
+[Tooltip typography](docs/CONTENT.md#share-typography-with-the-tooltip)
 GroupBox titles inherit scoped typography and foreground in immediate and
 retained C. A definite retained Row reserves a fixed or measurable GroupBox
 before reflowing an adjacent TextView. Headless C exercises resize with a

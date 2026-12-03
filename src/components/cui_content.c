@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_content.h"
 #include "../core/cui_prepaint_bounds_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui/cui_avatar_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_hover_events.h"
@@ -1472,12 +1473,31 @@ static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_the
                                        cui_hover_state *state, cui_hover_options options,
                                        cui_tooltip_presentation_v1 p, cui_str description,
                                        const cui_tooltip_visual *visual) {
-    const float font = cui_content_positive(theme->font_size, 16);
-    const float body_size = font * .875f;
-    const float hint_size = font * .75f;
-    const float hint_width =
-        p.shortcut.length ? ceilf(cui_measure_text(ui, p.shortcut, hint_size).width) : 0;
-    const float text_width = p.content ? 64 : ceilf(cui_measure_text(ui, p.text, body_size).width);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const bool scoped = (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+    const float font =
+        cui_content_positive(defaults.font_size, cui_content_positive(theme->font_size, 16));
+    const cui_control_label_type body =
+        cui_control_label_typography(ui, defaults, font * .875f, 0, false);
+    const cui_control_label_type hint =
+        cui_control_label_typography(ui, defaults, font * .75f, 0, false);
+    float text_width = p.content ? 64 : 0;
+    float hint_width = 0;
+    if (scoped) {
+        if (!p.content)
+            cui_core_preferred_wrapped_text_width(ui, p.text, body.size, body.line_height,
+                                                  body.style, &text_width);
+        if (p.shortcut.length)
+            cui_core_preferred_wrapped_text_width(ui, p.shortcut, hint.size, hint.line_height,
+                                                  hint.style, &hint_width);
+    } else {
+        if (!p.content)
+            text_width = cui_measure_text(ui, p.text, body.size).width;
+        if (p.shortcut.length)
+            hint_width = cui_measure_text(ui, p.shortcut, hint.size).width;
+    }
+    text_width = ceilf(text_width);
+    hint_width = ceilf(hint_width);
     const float gap = 8;
     cui_popover_style panel = {.background = theme->popover,
                                .foreground = theme->popover_foreground,
@@ -1510,20 +1530,20 @@ static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_the
                             .gap = beside ? gap : 4,
                             .align_y = CUI_ALIGN_CENTER});
     cui_hover_panel_track(ui, &measure);
-    cui_set_text_defaults(ui, (cui_text_defaults){.font_size = body_size,
+    cui_set_text_defaults(ui, (cui_text_defaults){.font_size = body.size,
                                                   .custom_color = true,
                                                   .color = panel.foreground});
     cui_begin_box(ui, 0, (cui_box){.width = body_width, .fixed_width = true});
     if (p.content)
         p.content(ui, theme, panel.foreground, p.user);
     else
-        cui_text(ui, p.text, body_size, panel.foreground);
+        cui_text_ex(ui, p.text, body.size, panel.foreground, body.line_height, body.style);
     cui_end_box(ui);
     if (p.shortcut.length) {
         cui_begin_box(
             ui, 0,
             (cui_box){.width = beside ? hint_width : measure.content_width, .fixed_width = true});
-        cui_text(ui, p.shortcut, hint_size, theme->muted);
+        cui_text_ex(ui, p.shortcut, hint.size, theme->muted, hint.line_height, hint.style);
         cui_end_box(ui);
     }
     cui_end_box(ui);

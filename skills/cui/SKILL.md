@@ -184,7 +184,9 @@ For retained Radio selection animation, read the Radio section of
 
 For Tooltip with a shortcut or passive custom content, use
 `cui_tooltip_present_v1` after the trigger and supply a description for custom
-content. See `docs/CONTENT.md#compose-a-tooltip-in-c`.
+content. Set box typography at submission for measured and painted body and
+shortcut text, including in `cui_tooltip_group_v1`. Retained C exposes the
+plain Tooltip presenter. See `docs/CONTENT.md#share-typography-with-the-tooltip`.
 For one hint shared by a set of controls, use `cui_tooltip_group_v1` after
 submitting the triggers. Keep one state per group and schedule its nonzero wake
 on the same host clock. See `docs/CONTENT.md#coordinate-tooltips-for-a-set-of-controls`.

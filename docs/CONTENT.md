@@ -120,6 +120,30 @@ during submission. Existing plain-text calls retain their sizing and
 presentation. The gallery offers text, shortcut and custom body variants
 with copyable C. [Hover event contract](HOVER_EVENTS.md)
 
+### Share typography with the tooltip
+
+Set box typography around `cui_tooltip_present_v1` or `cui_tooltip_group_v1`.
+The literal body and shortcut use the scoped face and line height. Their
+sizes are 87.5% and 75% of the scoped base size, or of the theme size when
+there is no scoped size. The theme supplies the popover and muted colors.
+The measured shortcut width determines whether it fits beside the body.
+The group reads the scope where it is submitted, after its triggers.
+
+```c
+/* Register family 2 with your text provider before using this scope. */
+cui_begin_box(ui, 0, (cui_box){0});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .font_size = 24, .line_height = 30, .style = {.family = 2},
+});
+draw_help(ui, theme, hover, viewport, dt);
+cui_end_box(ui);
+```
+
+The gallery's **Larger type and shortcut** preview sets the scope after
+submitting the trigger. Retained C exposes the plain Tooltip presenter.
+
 ## Coordinate Tooltips for a set of controls
 
 Use `cui_tooltip_group_v1` when adjacent controls should share one Tooltip.

@@ -49,13 +49,14 @@ const standalone = {
     Notification: [snippets.Notification],
     TextView: [snippets.TextView],
     Command: [snippets.Command],
+    Clipboard: [snippets.Clipboard],
     Attachment: [readFileSync(join(dirname(process.argv[1]), 'attachment_slots_example.h'), 'utf8')],
     Plot: [readFileSync(join(dirname(process.argv[1]), '../examples/plot_recipes/weekly_deployments.h'), 'utf8')],
     Settings: [readFileSync(join(dirname(process.argv[1]), '../examples/settings_recipes/alert_description.h'), 'utf8')],
     VirtualList: [virtualInboxUsage],
     Radio: [radioStyledUsage, radioControlledUsage],
     DataTable: [composedDataTableUsage, liveDataTableUsage, pagedDataTableUsage],
-    Tooltip: [0, 1, 2, 3].map(tooltipUsage),
+    Tooltip: [0, 1, 2, 3, 4].map(tooltipUsage),
     HoverCard: [0, 1, 2].flatMap(mode => [0, 1, 2, 3].map(preview => hoverCardUsage(mode, preview))),
     Icon: [iconTextDefaultsUsage('bell', false, false), iconTextDefaultsUsage('check', true, true)],
     Rating: [snippets.Rating, ratingUsage(14, false, true, true, false)],
@@ -74,9 +75,16 @@ delete snippets.ColorPicker;
 delete snippets.Notification;
 delete snippets.TextView;
 delete snippets.Command;
+delete snippets.Clipboard;
 delete snippets.Pagination;
 process.stdout.write(JSON.stringify({stories, snippets, standalone, inline}));
 '''
+
+
+def without_comments(source):
+    tokens = r"""/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
+    return re.sub(tokens, lambda match: ' ' if match[0].startswith('/') else match[0],
+                  source, flags=re.S)
 
 
 def arguments(source, opening):
@@ -123,7 +131,7 @@ def main():
     assert len(baseline) == 78 and not baseline & extensions
     assert set(stories) == baseline | extensions
     headers = '\n'.join(path.read_text() for path in (ROOT / 'include/cui').glob('*.h'))
-    declarations = re.sub(r'/\*.*?\*/|//[^\n]*', '', headers, flags=re.S)
+    declarations = without_comments(headers)
     inline = data['inline']
     excerpts = list(snippets.items()) + [
         (story, snippet) for variants in (inline, standalone)
@@ -131,7 +139,7 @@ def main():
     ]
     for story, snippet in excerpts:
         assert snippet.strip() and 'No complete styled browser example' not in snippet, story
-        calls = re.sub(r'/\*.*?\*/|//[^\n]*', '', snippet, flags=re.S)
+        calls = without_comments(snippet)
         for match in re.finditer(r'\b(cui_[A-Za-z_0-9]+)\s*\(', calls):
             symbol = match.group(1)
             assert re.search(r'\b' + symbol + r'\s*\(', headers), (story, symbol)

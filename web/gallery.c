@@ -2433,7 +2433,7 @@ static cui_hover_state tooltip_state, card_state;
 static cui_tooltip_group_state_v1 tooltip_group;
 static int tooltip_preview;
 void gallery_tooltip_preview(int preview) {
-    int next = preview >= 0 && preview <= 3 ? preview : 0;
+    int next = preview >= 0 && preview <= 4 ? preview : 0;
     if ((next == 3) != (tooltip_preview == 3)) {
         tooltip_state = (cui_hover_state){0};
         tooltip_group = (cui_tooltip_group_state_v1){0};
@@ -8286,8 +8286,21 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 presentation.content = gallery_tooltip_content;
                 presentation.description = cui_string("Keyboard help for this workspace");
             }
+            const bool larger = tooltip_preview == 4;
+            if (larger) {
+                cui_begin_box(ui, 0, (cui_box){0});
+                cui_set_text_defaults_v2(
+                    ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                         CUI_TEXT_DEFAULT_FAMILY |
+                                                         CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                               .font_size = 24,
+                                               .line_height = 30,
+                                               .style = {.family = 2}});
+            }
             (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "tooltip"), &t, &tooltip_state,
                                          options, presentation, (cui_hover_handler){0});
+            if (larger)
+                cui_end_box(ui);
         } else {
             bool admitted, scoped = card_view == CARD_ACTIONS || nested;
             if (!card_policy && !card_appearance && !card_anchor && !scoped)

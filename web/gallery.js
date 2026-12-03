@@ -733,7 +733,7 @@ $('icon-size').after(iconLayoutControl);iconLayoutControl.addEventListener('chan
 
 for(const [id,label,choices] of [
  ['date-appearance','DatePicker trigger appearance',[['0','Outline'],['1','Minimal']]],
- ['tooltip-preview','Tooltip example',[['0','Text'],['1','Text and shortcut'],['2','Custom content'],['3','Managed group']]],
+ ['tooltip-preview','Tooltip example',[['0','Text'],['1','Text and shortcut'],['2','Custom content'],['3','Managed group'],['4','Larger type and shortcut']]],
  ['hover-policy','HoverCard dismissal',[['0','Legacy hover/focus'],['1','Tap toggle · conservative outside tap'],['2','Tap toggle · outside release']]],
  ['hover-preview','HoverCard content',[['0','Compact profile'],['1','Wrapped bio'],['2','Near bottom edge'],['3','Profile action'],['4','Profile in a dialog']]],
  ['hover-appearance','HoverCard panel style',[['0','Legacy panel'],['1','Themed panel'],['2','Bare panel'],['3','Custom panel']]],
@@ -1360,7 +1360,17 @@ double next_wake = skeleton_example_draw(ui, "loading-sample", &theme,
  Spinner:'/* Retain one zero-initialized motion per spinner between frames. */\ncui_loading_motion motion = {0};\ncui_spinner_options options = cui_spinner_options_default();\noptions.now_seconds = now_seconds;\noptions.reduced_motion = reduced_motion;\ncui_loading_motion_result result;\ndouble next_wake = 0; /* Host schedules this deadline. */\nif (cui_spinner_ex(ui, id, &theme, &motion, options, &result))\n    next_wake = result.next_wake_seconds; /* Same clock domain. */\n(void)next_wake; /* Pass to the host scheduler; zero means idle. */',
  Tooltip:'/* Paint trigger before calling the tooltip. */\ncui_tooltip(ui, id, &theme, &hover, cui_string("Helpful detail"),\n    (cui_hover_options){.trigger = trigger_id, .viewport = viewport});',
  'Focus Trap':'if (cui_begin_focus_scope(ui, scope_id, true)) {\n    /* Paint focusable children here. */\n    cui_end_focus_scope(ui);\n}',
- Clipboard:'#include "cui/cui_clipboard.h"\n\n/* Keep copy_state in application state and register the host clipboard once. */\ncui_clipboard(ui, cui_id_from(ui, "copy-link"), &theme, &copy_state,\n    (cui_clipboard_options){\n        .copy = {.value = cui_string("https://example.com/workspace"),\n                 .accessibility_label = cui_string("Copy workspace link")},\n        .design_size = CUI_DESIGN_BASE,\n    });',
+ Clipboard:`#include "cui/cui_clipboard.h"
+
+/* Keep a zero-initialized copy_state across frames. Register the host clipboard once. */
+void draw_copy_link(cui_context *ui, const cui_theme *theme, cui_clipboard_state *copy_state) {
+    cui_clipboard(ui, cui_id_from(ui, "copy-link"), theme, copy_state,
+        (cui_clipboard_options){
+            .copy = {.value = cui_string("https://example.com/workspace"),
+                     .accessibility_label = cui_string("Copy workspace link")},
+            .design_size = CUI_DESIGN_BASE,
+        });
+}`,
  Shimmer:'cui_shimmer_text(ui, id, &theme, &shimmer,\n    cui_string("Loading content"), cui_shimmer_options_default());',
  Message:'cui_message_body body = {\n    .slot = {.text = cui_string("Can you review the release notes?")},\n    .typed_bubble = true, .bubble = CUI_BUBBLE_SECONDARY};\ncui_message_options options = cui_message_options_default();\noptions.width = 360;\noptions.max_bubble_width = 280;\noptions.header.text = cui_string("Alex Morgan · 09:30");\noptions.body = &body;\noptions.body_count = 1;\noptions.footer.text = cui_string("Delivered · 09:30");\ncui_message(ui, id, &theme, options);\n/* Supply slot render callbacks for portraits and reaction controls. */',
  MessageScroller:`cui_message_scroller_options options = cui_message_scroller_options_default();

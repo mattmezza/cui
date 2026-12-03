@@ -61,6 +61,9 @@ typedef struct {
  * literal content. Shortcut is a literal visual hint. Custom children paint
  * but have no input or semantics. Keep controls in a HoverCard or Popover.
  * The width defaults to a measured literal size or 256 for custom content.
+ * Literal text and hints measure and paint with the surrounding box's face
+ * and line height. They use 87.5% and 75% of the scoped or theme font size.
+ * The theme still supplies the popover foreground and muted shortcut color.
  * Nonpositive height fits within the viewport and optional positive max_height.
  * Submit content only during its borrowed callback. No begin/end to balance.
  * Observer sees the final model after content; same lifecycle contract above. */
@@ -102,7 +105,8 @@ typedef struct {
 } cui_tooltip_group_result_v1;
 /* Submit once per frame after the enabled named triggers in one input scope.
  * Use distinct panel and trigger IDs. Targets and callbacks are borrowed through
- * submission. One optional final transition runs after composition. A replacement
+ * submission. The panel uses the typography scope at group submission. One
+ * optional final transition runs after composition. A replacement
  * is a single transition. Omission resets pending and active state on resumption.
  * An empty list closes the group. Frames in protected scopes are observationally
  * silent. Pointer input remains available to its original receiver. */

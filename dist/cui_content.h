@@ -562,6 +562,116 @@ enum { CUI_FOCUSED_TEXT_MAX_LINES = 256 };
 size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, size_t count);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_PAINT_INTERNAL_H
+#define CUI_TEXT_PAINT_INTERNAL_H
+
+#include <math.h>
+
+/* Apply the explicit fields of a validated typography scope. */
+cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
+                                                  cui_text_defaults_v2 local);
+/* Natural width used by ordinary untracked text during layout. Does not
+ * submit boxes, text or input. */
+bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
+                                   cui_text_style, float *width);
+/* Widest hard line at the ordinary paragraph painter's natural width. */
+bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
+                                        cui_text_style, bool wrap, float *width);
+
+/* Match the ordinary and letter-spaced paths in cui_text_ex. */
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
+                                                         float line_height, cui_text_style style,
+                                                         float *width) {
+    if (style.letter_spacing != 0)
+        return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
+    return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
+}
+
+/* use_parent_width constrains the paragraph to its width-bearing box. */
+bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
+                                     cui_text_wrap_mode, cui_text_align, cui_text_paint,
+                                     bool use_parent_width);
+
+static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.stop_count == 0;
+    if (p.kind != CUI_TEXT_PAINT_LINEAR || !p.stops || p.stop_count < 2 || p.stop_count > 8 ||
+        p.anchor < CUI_TEXT_ANCHOR_BLOCK || p.anchor > CUI_TEXT_ANCHOR_LINE || !isfinite(p.x0) ||
+        !isfinite(p.y0) || !isfinite(p.x1) || !isfinite(p.y1))
+        return false;
+    if (!resolved && (p.x0 < 0 || p.x0 > 1 || p.y0 < 0 || p.y0 > 1 || p.x1 < 0 || p.x1 > 1 ||
+                      p.y1 < 0 || p.y1 > 1 || (p.x0 == p.x1 && p.y0 == p.y1)))
+        return false;
+    float previous = 0;
+    for (size_t i = 0; i < p.stop_count; ++i) {
+        float at = p.stops[i].position;
+        if (!isfinite(at) || at < previous || at > 1)
+            return false;
+        previous = at;
+    }
+    return true;
+}
+static inline cui_text_paint cui_text_paint_resolve_axis(cui_text_paint p, cui_rect bounds) {
+    p.x0 = bounds.x + p.x0 * bounds.w;
+    p.y0 = bounds.y + p.y0 * bounds.h;
+    p.x1 = bounds.x + p.x1 * bounds.w;
+    p.y1 = bounds.y + p.y1 * bounds.h;
+    return p;
+}
+static inline cui_color cui_text_paint_sample(cui_text_paint p, double x, double y) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.color;
+    double dx = (double)p.x1 - p.x0, dy = (double)p.y1 - p.y0;
+    double length = dx * dx + dy * dy;
+    double t = length > 0 ? ((x - p.x0) * dx + (y - p.y0) * dy) / length : 1;
+    size_t right = 0;
+    while (right < p.stop_count && p.stops[right].position <= t)
+        ++right;
+    if (!right)
+        return p.stops[0].color;
+    if (right == p.stop_count)
+        return p.stops[right - 1].color;
+    cui_text_gradient_stop a = p.stops[right - 1], b = p.stops[right];
+    double f = (t - a.position) / (b.position - a.position);
+    double alpha = a.color.a + (b.color.a - a.color.a) * f;
+    if (alpha <= 0)
+        return (cui_color){0};
+    cui_color result;
+#define CUI_PAINT_CHANNEL(ch)                                                                      \
+    (uint8_t)lround(((1 - f) * a.color.ch * a.color.a + f * b.color.ch * b.color.a) / alpha)
+    result.r = CUI_PAINT_CHANNEL(r);
+    result.g = CUI_PAINT_CHANNEL(g);
+    result.b = CUI_PAINT_CHANNEL(b);
+#undef CUI_PAINT_CHANNEL
+    result.a = (uint8_t)lround(alpha);
+    return result;
+}
+static inline bool cui_text_tracking_supported(const cui_draw_list *list, bool supported) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->type == CUI_DRAW_TEXT && (!isfinite(c->text_style.letter_spacing) ||
+                                         (c->text_style.letter_spacing != 0 && !supported)))
+            return false;
+    }
+    return true;
+}
+static inline bool cui_text_paints_supported(const cui_draw_list *list, bool linear) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->text_paint.kind == CUI_TEXT_PAINT_SOLID) {
+            if (c->text_paint.stop_count)
+                return false;
+            continue;
+        }
+        if (!linear || c->type != CUI_DRAW_TEXT || c->text_color_count ||
+            !cui_text_paint_valid(c->text_paint, true))
+            return false;
+    }
+    return true;
+}
+#endif
+
 
 
 
@@ -2146,12 +2256,31 @@ static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_the
                                        cui_hover_state *state, cui_hover_options options,
                                        cui_tooltip_presentation_v1 p, cui_str description,
                                        const cui_tooltip_visual *visual) {
-    const float font = cui_content_positive(theme->font_size, 16);
-    const float body_size = font * .875f;
-    const float hint_size = font * .75f;
-    const float hint_width =
-        p.shortcut.length ? ceilf(cui_measure_text(ui, p.shortcut, hint_size).width) : 0;
-    const float text_width = p.content ? 64 : ceilf(cui_measure_text(ui, p.text, body_size).width);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const bool scoped = (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+    const float font =
+        cui_content_positive(defaults.font_size, cui_content_positive(theme->font_size, 16));
+    const cui_control_label_type body =
+        cui_control_label_typography(ui, defaults, font * .875f, 0, false);
+    const cui_control_label_type hint =
+        cui_control_label_typography(ui, defaults, font * .75f, 0, false);
+    float text_width = p.content ? 64 : 0;
+    float hint_width = 0;
+    if (scoped) {
+        if (!p.content)
+            cui_core_preferred_wrapped_text_width(ui, p.text, body.size, body.line_height,
+                                                  body.style, &text_width);
+        if (p.shortcut.length)
+            cui_core_preferred_wrapped_text_width(ui, p.shortcut, hint.size, hint.line_height,
+                                                  hint.style, &hint_width);
+    } else {
+        if (!p.content)
+            text_width = cui_measure_text(ui, p.text, body.size).width;
+        if (p.shortcut.length)
+            hint_width = cui_measure_text(ui, p.shortcut, hint.size).width;
+    }
+    text_width = ceilf(text_width);
+    hint_width = ceilf(hint_width);
     const float gap = 8;
     cui_popover_style panel = {.background = theme->popover,
                                .foreground = theme->popover_foreground,
@@ -2184,20 +2313,20 @@ static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_the
                             .gap = beside ? gap : 4,
                             .align_y = CUI_ALIGN_CENTER});
     cui_hover_panel_track(ui, &measure);
-    cui_set_text_defaults(ui, (cui_text_defaults){.font_size = body_size,
+    cui_set_text_defaults(ui, (cui_text_defaults){.font_size = body.size,
                                                   .custom_color = true,
                                                   .color = panel.foreground});
     cui_begin_box(ui, 0, (cui_box){.width = body_width, .fixed_width = true});
     if (p.content)
         p.content(ui, theme, panel.foreground, p.user);
     else
-        cui_text(ui, p.text, body_size, panel.foreground);
+        cui_text_ex(ui, p.text, body.size, panel.foreground, body.line_height, body.style);
     cui_end_box(ui);
     if (p.shortcut.length) {
         cui_begin_box(
             ui, 0,
             (cui_box){.width = beside ? hint_width : measure.content_width, .fixed_width = true});
-        cui_text(ui, p.shortcut, hint_size, theme->muted);
+        cui_text_ex(ui, p.shortcut, hint.size, theme->muted, hint.line_height, hint.style);
         cui_end_box(ui);
     }
     cui_end_box(ui);

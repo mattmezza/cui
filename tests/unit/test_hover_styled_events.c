@@ -296,6 +296,7 @@ typedef struct {
     cui_hover_lifecycle_event last;
     cui_tooltip_presentation_v1 presentation;
     cui_hover_options options;
+    cui_text_defaults_v2 typography;
     size_t calls, children, frame_children;
 } tooltip_fixture;
 
@@ -334,6 +335,8 @@ static output tooltip_frame(tooltip_fixture *f) {
     cui_set_semantic_details(
         f->ui, 41, (cui_semantic_details){.required = true, .description = cui_string("Default")});
     cui_end_box(f->ui);
+    if (f->typography.fields)
+        assert(cui_set_text_defaults_v2(f->ui, f->typography));
     f->frame_children = 0;
     cui_hover_event_result result =
         cui_tooltip_present_v1(f->ui, 42, &f->theme, &f->state, f->options, f->presentation,
@@ -344,18 +347,22 @@ static output tooltip_frame(tooltip_fixture *f) {
     return (output){result, draw};
 }
 
-static cui_rect tooltip_text_bounds(cui_draw_list draw, const char *text, cui_color color) {
+static const cui_draw_command *tooltip_text(cui_draw_list draw, const char *text, cui_color color) {
     cui_str wanted = cui_string(text);
     for (size_t i = 0; i < draw.count; i++) {
         const cui_draw_command *cmd = &draw.commands[i];
         if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == wanted.length &&
             !memcmp(cmd->text.data, wanted.data, wanted.length)) {
             assert(!memcmp(&cmd->color, &color, sizeof(color)));
-            return cmd->bounds;
+            return cmd;
         }
     }
     assert(false);
-    return (cui_rect){0};
+    return NULL;
+}
+
+static cui_rect tooltip_text_bounds(cui_draw_list draw, const char *text, cui_color color) {
+    return tooltip_text(draw, text, color)->bounds;
 }
 
 static void test_tooltip_composition(void) {
@@ -435,6 +442,57 @@ static void test_tooltip_composition(void) {
     f.options.disabled = true;
     assert(tooltip_frame(&f).result.change_count == 1 && !f.last.open);
     assert(f.calls == 4 && f.children == 3);
+    cui_destroy(f.ui);
+}
+
+static cui_size tooltip_measure(void *user, cui_str text, float size, cui_text_style face) {
+    (void)user;
+    return (cui_size){text.length * size * (face.family == 7 ? .75f : .5f), size};
+}
+
+static void test_tooltip_typography(void) {
+    tooltip_fixture f = {
+        .ui = cui_create((cui_config){.max_elements = 128, .measure_styled = tooltip_measure}),
+        .theme = cui_theme_light(),
+        .options = {.trigger = 41, .viewport = {0, 0, 300, 180}, .gap = 6},
+        .presentation = {.text = cui_string("Open"), .shortcut = cui_string("Ctrl+H")}};
+    assert(f.ui && !tooltip_frame(&f).result.control_result);
+    cui_focus(f.ui, 41);
+    assert(tooltip_frame(&f).result.change_count == 1);
+    assert(tooltip_frame(&f).result.control_result);
+    const cui_rect original = cui_bounds(f.ui, 42);
+
+    f.typography = (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .font_size = 28,
+        .line_height = 34,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+        .color = {255, 0, 0, 255}};
+    output out = tooltip_frame(&f);
+    const cui_draw_command *body = tooltip_text(out.draw, "Open", f.theme.popover_foreground);
+    const cui_draw_command *hint = tooltip_text(out.draw, "Ctrl+H", f.theme.muted);
+    cui_rect panel = cui_bounds(f.ui, 42);
+    assert(panel.w > original.w && panel.h > original.h);
+    assert(body->font_size == 24.5f && hint->font_size == 21);
+    assert(body->text_style.family == 7 && hint->text_style.family == 7);
+    assert(body->text_style.weight == CUI_TEXT_WEIGHT_BOLD &&
+           hint->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+    assert(hint->bounds.x >= body->bounds.x + body->bounds.w + 7 &&
+           hint->bounds.x + hint->bounds.w + 7 <= panel.x + panel.w);
+    assert(body->bounds.h == 34 && hint->bounds.h == 34);
+    assert(fabsf(body->bounds.y + body->font_size * .5f - hint->bounds.y - hint->font_size * .5f) <
+           1);
+    assert(f.calls == 1 && cui_focused(f.ui) == 41 && out.result.control_result);
+
+    f.options.width = 124;
+    out = tooltip_frame(&f);
+    body = tooltip_text(out.draw, "Open", f.theme.popover_foreground);
+    hint = tooltip_text(out.draw, "Ctrl+H", f.theme.muted);
+    const cui_rect stacked = cui_bounds(f.ui, 42);
+    assert(hint->bounds.x == body->bounds.x && hint->bounds.y >= body->bounds.y + 34);
+    assert(stacked.h > panel.h && hint->bounds.x + hint->bounds.w <= stacked.x + stacked.w);
+    assert(tooltip_frame(&f).result.control_result && !cui_needs_redraw(f.ui) && f.calls == 1);
     cui_destroy(f.ui);
 }
 
@@ -676,6 +734,7 @@ int main(void) {
     test_fallback_and_passive();
     test_protected_measure();
     test_tooltip_composition();
+    test_tooltip_typography();
     test_tooltip_group_timing();
     test_tooltip_group_input_and_lifetime();
     test_tooltip_group_capacity();

@@ -423,10 +423,12 @@ alignment. Headless checks cover exact padded breakpoints, first-frame
 TextView width and Dock fill inside a padded root.
 [Responsive layout guide](docs/RESPONSIVE_LAYOUT.md#set-padding-and-alignment-in-retained-c)
 Retained Dock shares the current width of a nested Row with a growing TextView.
-A definite Column reserves its fixed-height siblings and gives the Dock the
-remaining height. Headless C verifies split geometry, collapse and reopen,
-unchanged saved layout, and per-axis settling for an intrinsic header.
-[Dock sizing](docs/DOCK.md#fill-the-available-space-in-a-retained-workspace)
+A definite Column reserves space for fixed-height siblings and shares the
+remaining height among growing panes. Nested workspace Rows pass that height
+to their Dock in the resize frame. Headless C verifies split geometry, pointer
+capture, collapse and reopen, unchanged saved layout, and per-axis settling
+for an intrinsic header.
+[Retained height allocation](docs/RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
 
 Percentage-sized boxes now stop at zero when their parent's padding and
 gaps use the available space. Headless C covers both axes, nested percentage

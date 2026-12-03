@@ -4096,7 +4096,108 @@ static void dock_fills_a_nested_column(void) {
     cui_bridge_destroy(app);
 }
 
+static void workspace_fills_the_changing_window_height(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 800,
+                                        .height = 760,
+                                        .max_nodes = 32};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node header = add(app, root, CUI_BRIDGE_ROW, "Header");
+    const cui_bridge_node workspace = add(app, root, CUI_BRIDGE_ROW, "Workspace");
+    const cui_bridge_node dock = add(app, workspace, CUI_BRIDGE_DOCK, "Project panels");
+    const cui_bridge_node first = add(app, dock, CUI_BRIDGE_ITEM, "Overview");
+    const cui_bridge_node second = add(app, dock, CUI_BRIDGE_ITEM, "Changes");
+    const cui_bridge_node side = add(app, workspace, CUI_BRIDGE_COLUMN, "Actions");
+    const cui_bridge_node action = add(app, side, CUI_BRIDGE_BUTTON, "Publish");
+    const cui_bridge_node preview = add(app, root, CUI_BRIDGE_COLUMN, "Preview");
+    const cui_bridge_node label = add(app, preview, CUI_BRIDGE_LABEL, "No preview selected");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Status");
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 8,
+        .padding_right = 10,
+        .padding_top = 9,
+        .padding_bottom = 11,
+    };
+    assert(cui_bridge_set_gap(app, root, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, workspace, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_container_layout_v1(app, workspace, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, header, -1, 44) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 34) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, workspace, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, dock, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, side, 138, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, preview, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Publish") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, label, "No preview selected") == CUI_BRIDGE_OK);
+    const cui_id owner = bridge_node(app, dock)->id;
+    const cui_id side_id = bridge_node(app, side)->id;
+    const float reserved_height = 32 + 44 + 34 + 3 * 10;
+    const float reserved_width = 32 + 18 + 12 + 138;
+    step_width(app, options.width);
+    const cui_rect initial_scene = cui_bounds(app->ui, owner);
+    assert(initial_scene.h == (options.height - reserved_height) / 2 - 20);
+    assert(initial_scene.w == options.width - reserved_width);
+    assert(cui_bridge_dock_move_split(app, dock, second, first, 1, .4, 0) == CUI_BRIDGE_OK);
+    const cui_dock *model = bridge_node(app, dock)->dock->model;
+    const cui_id divider = cui_dock_resize_id(owner, model, cui_dock_root(model));
+    char saved[1024], current[1024];
+    uint32_t required;
+    assert(cui_bridge_dock_serialize(app, dock, saved, sizeof saved, &required) == CUI_BRIDGE_OK);
+    float divider_y = 0, pointer_x = 0, pointer_y = 0;
+    const cui_size windows[] = {{800, 760}, {632, 520}, {632, 140}, {800, 760}};
+    for (size_t frame = 0; frame < sizeof windows / sizeof *windows; ++frame) {
+        const float share = (windows[frame].height - reserved_height) / 2;
+        app->height = windows[frame].height;
+        step_width(app, windows[frame].width);
+        const cui_rect group = cui_bounds(app->ui, bridge_node(app, workspace)->id);
+        const cui_rect viewer = cui_bounds(app->ui, bridge_node(app, preview)->id);
+        assert(group.h == share && viewer.h == share);
+        assert(viewer.y == group.y + group.h + 10 &&
+               bounds(app, footer).y == viewer.y + share + 10);
+        const cui_rect scene = cui_bounds(app->ui, owner);
+        if (share > 0) {
+            assert(scene.h == share - 20 && scene.w == windows[frame].width - reserved_width);
+            assert(cui_bounds(app->ui, side_id).h == scene.h);
+            const cui_rect split = cui_bounds(app->ui, divider);
+            assert(split.h > 0 && split.w == scene.w && split.y > scene.y);
+            if (frame == 0)
+                divider_y = split.y;
+            else if (frame == 1) {
+                assert(split.y < divider_y);
+                pointer_x = split.x + split.w / 2;
+                pointer_y = split.y + split.h / 2;
+                assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, pointer_x,
+                                                pointer_y) == CUI_BRIDGE_OK);
+                step_width(app, windows[frame].width);
+                assert(cui_pressed(app->ui, divider) && cui_focused(app->ui) == divider);
+                assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, pointer_x,
+                                                pointer_y + 24) == CUI_BRIDGE_OK);
+            } else {
+                assert(split.y == divider_y);
+            }
+        } else {
+            assert(scene.h == 0 && cui_bounds(app->ui, side_id).h == 0);
+            assert(!cui_pressed(app->ui, divider) && cui_focused(app->ui) != divider);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, pointer_x,
+                                            pointer_y + 24) == CUI_BRIDGE_OK);
+        }
+        assert(cui_bridge_dock_serialize(app, dock, current, sizeof current, &required) ==
+               CUI_BRIDGE_OK);
+        assert(!strcmp(saved, current));
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    workspace_fills_the_changing_window_height();
     dock_shares_width_in_a_nested_row();
     dock_fills_a_nested_column();
     reading_reflows_beside_group_box(false);

@@ -192,22 +192,26 @@ if (status == CUI_BRIDGE_OK)
 
 The Row reserves the Sidebar width and gap before rendering the Dock. Closing
 the Sidebar to its compact rail immediately returns the difference to the
-Dock. In a definite Row, a growing Dock can also share the remaining width
-with a growing TextView. The same rule applies inside a nested Row. For
-example, create the workspace Row inside a root Column, and add the Dock and
-reading pane as direct children of the Row.
+Dock. A growing Dock can also share the remaining width with a growing
+TextView in a nested Row. Create a toolbar Row and a workspace Row inside a
+root Column. Put the Dock and reading pane in the workspace Row.
 
 ```c
-cui_bridge_set_visual_size(app, workspace_row, -1, 330);
+cui_bridge_set_gap(app, root, 10);
+cui_bridge_set_visual_size(app, toolbar, -1, 44);
+cui_bridge_set_visual_size(app, workspace_row, -1, -1);
 cui_bridge_set_gap(app, workspace_row, 12);
 cui_bridge_set_visual_size(app, dock, -1, -1);
 cui_bridge_set_visual_size(app, reading_pane, -1, 170);
 ```
 
-The Dock uses the Row's inner height. In a definite Column, it fills the inner
-width and uses the height remaining after fixed Rows, Columns, Sidebars or
-Docks and its gaps. A positive dimension keeps that axis fixed. Zero uses the
-default of the corresponding window dimension minus the root padding.
+The workspace Row receives the height available below the toolbar on the
+resize frame. The Dock uses that Row's inner height and moves its dividers to
+match. If the Dock is a direct child of a definite Column, it can fill the
+inner width and share the height left by fixed siblings. A positive
+dimension keeps that axis fixed. Zero uses the corresponding window dimension
+minus the root padding.
+[Retained height allocation](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
 
 An axis that depends on intrinsic measurement settles after layout. The
 allocation clips the Dock and requests a follow-up when that axis changes.

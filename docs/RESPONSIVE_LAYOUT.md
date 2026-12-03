@@ -297,8 +297,7 @@ Resizable accepts width `-1` to share the Row or fill a definite Column, and zer
 uses its 420-pixel default. A growing Textarea inside a pane receives the pane's
 new width during submission. [Fit a split](RESIZABLE.md#fit-a-split-to-the-current-container)
 Dock accepts `-1` on either axis. A growing Dock shares a definite Row with
-other growing panes, including a TextView. A Dock in a definite Column fits
-the available height between fixed Rows or Columns.
+other growing panes, including a TextView.
 [Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
 VirtualList contributes its fixed width or 300 logical pixels at zero.
 [VirtualList layout](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
@@ -413,6 +412,37 @@ for the frame and keeps its state. Use the responsive pane policy above for
 uneven weights, per-pane minima or stacking. Other content-sized components
 and rows that run out of room for intrinsic widths use ordinary layout and
 each component's measurement fallback.
+
+### Fill the height between a toolbar and a status bar
+
+Use a root Column with three children in order. The toolbar and status bar are
+fixed-height Rows. The workspace between them is a growing Row containing an
+actions Column and a Dock. The Dock and the actions Column take the workspace
+Row's inner height as it changes.
+
+```c
+cui_bridge_set_gap(app, root, 10);
+cui_bridge_set_visual_size(app, toolbar, -1, 44);
+cui_bridge_set_visual_size(app, status_bar, -1, 34);
+cui_bridge_set_visual_size(app, workspace, -1, -1);
+cui_bridge_set_gap(app, workspace, 12);
+cui_bridge_set_visual_size(app, actions, 138, -1);
+cui_bridge_set_visual_size(app, dock, -1, -1);
+```
+
+`-1` on the height axis lets ordinary retained Rows, Columns and Docks fill
+the available height. In a Column with a definite height, growing children
+share the space left after padding, gaps and fixed-height siblings. Fixed
+Rows, Columns and Docks contribute their declared height. A Sidebar
+contributes its configured or default height. Floating components use
+their own overlay placement. Nested growing containers pass their assigned
+height down during the same frame.
+
+If fixed content takes all the available height, a growing container keeps
+its zero-height position and omits its contents until space returns. If a
+flow sibling needs intrinsic measurement, the Column uses ordinary layout
+and the Dock may need a follow-up frame to settle that axis.
+[Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
 
 ### Reflow an editing row
 

@@ -10,8 +10,35 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
+from test_questionnaire_progress_gallery import compile_usage
 from test_touch_components import Audit
-PAINT = '''()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.from({length:e.gallery_count()},(_,i)=>({type:e.gallery_command(i,0),b:[1,2,3,4].map(f=>e.gallery_command(i,f)),color:[5,6,7,8].map(f=>e.gallery_command(i,f)),text:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i)))}));}'''
+PAINT = '''()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.from({length:e.gallery_count()},(_,i)=>({type:e.gallery_command(i,0),b:[1,2,3,4].map(f=>e.gallery_command(i,f)),color:[5,6,7,8].map(f=>e.gallery_command(i,f)),family:e.gallery_command_family(i),size:e.gallery_command(i,11),text:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i)))}));}'''
+
+
+def check_typography(audit, prefix, original, compile_snippet):
+    page = audit.page
+    page.locator('#status-large-type').check()
+    page.wait_for_function('''prefix => {
+        const e = cuiGallery.exports, d = new TextDecoder();
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            if (e.gallery_command(i, 0) !== 2 || e.gallery_command_family(i) !== 2) continue;
+            const text = d.decode(new Uint8Array(e.memory.buffer, e.gallery_command_text(i),
+                                                 e.gallery_command_length(i)));
+            if (text.startsWith(prefix)) return true;
+        }
+        return false;
+    }''', arg=prefix)
+    command = next(c for c in page.evaluate(PAINT) if c['text'].startswith(prefix))
+    assert command['family'] == 2 and command['size'] == 24
+    assert command['b'][3] == 32 and command['color'] == original['color']
+    if compile_snippet:
+        snippet = page.locator('#snippet').inner_text()
+        assert 'cui_set_text_defaults_v2' in snippet
+        compile_usage('#include "cui/cui_content.h"\n'
+                      'void preview(cui_context *ui, cui_theme theme, cui_id id) {\n'
+                      + snippet + '\n}\n')
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--directory',type=Path,default=Path('build/web'))
@@ -33,6 +60,7 @@ def main():
                 text=[next(c for c in paints if c['text'].startswith(m[:10])) for m in messages]
                 assert len({tuple(c['color']) for c in text})==4
                 assert all(c['b'][2]>0 for c in text)
+                check_typography(a, 'A new ', text[0], viewport == 1280)
                 a.route('Bubble');a.page.wait_for_timeout(200)
                 paints=a.page.evaluate(PAINT)
                 text=[c for c in paints if c['type']==2 and any(c['text'].startswith(k+':') for k in ['Info','Success','Warning','Error'])]
@@ -47,6 +75,10 @@ def main():
                 assert 'Liked · 3' in a.texts()
                 a.tap(a.target('Liked · 3'))
                 assert len([s for s in a.snapshot() if s['name']=='Liked · 2'])==4
+                check_typography(a, 'Info:', text[0], viewport == 1280)
+                a.tap(a.target('Liked · 2'))
+                assert 'Liked · 3' in a.texts()
+                a.tap(a.target('Liked · 3'))
             assert not a.errors,a.errors
             browser.close()
     finally: server.shutdown()

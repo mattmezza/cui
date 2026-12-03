@@ -880,6 +880,12 @@ or collapse already in progress. Native and WASM regressions exercise
 resizing with motion enabled.
 [Notification typography](docs/NOTIFICATION_COMPOSITION.md#set-the-cards-typography-in-retained-c)
 
+Alert and Bubble share scoped typography for their built-in text, including
+Alert in a retained Notification Body. Severity still supplies the foreground.
+Headless C verifies wrapping during resize and reaction pills after a line
+height change. The WASM previews offer larger type.
+[Status typography](docs/ALERT_BUBBLE_GUIDE.md#share-typography-with-status-messages)
+
 Composed Dialog and AlertDialog use scoped typography for fallback Title
 and Description in Base, Styled and retained C. Built-in copy clears the
 Close button. Headless C and the WASM gallery exercise wrapped text, current

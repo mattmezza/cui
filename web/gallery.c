@@ -2229,6 +2229,21 @@ static void gallery_bubble_reaction(cui_context *context, const cui_theme *theme
     (void)foreground;
 }
 static bool alert_visible = true, open[3] = {true, false, false}, collapsed;
+static bool notice_large_type;
+void gallery_notice_typography(int enabled) {
+    notice_large_type = enabled != 0;
+}
+
+static void gallery_notice_text_scope(cui_context *context) {
+    if (notice_large_type)
+        cui_set_text_defaults_v2(
+            context, (cui_text_defaults_v2){
+                         .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                   CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                         .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                         .font_size = 24,
+                         .line_height = 32});
+}
 static int dropdown_variant, dropdown_size, dropdown_halves, dropdown_action, dropdown_anchor;
 static int dropdown_paint = 1;
 static bool dropdown_shadow;
@@ -7805,6 +7820,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 12: {
+        gallery_notice_text_scope(ui);
         static const char *const titles[] = {"Workspace update", "Your changes are saved",
                                              "Storage is almost full", "Upload failed"};
         static const char *const messages[] = {
@@ -7886,6 +7902,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 14: {
+        gallery_notice_text_scope(ui);
         static const char *const messages[] = {
             "Info: a new version is available.", "Success: your changes are saved.",
             "Warning: storage is almost full.", "Error: upload failed. Please retry."};

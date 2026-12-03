@@ -31,6 +31,8 @@ typedef struct {
     void *user;
     cui_str accessible_name; /* Required for custom content without message text. */
 } cui_alert_options;
+/* Built-in text uses the enclosing box's typography and the alert's severity
+ * foreground. Scale multiplies the scoped or default font size. */
 bool cui_alert(cui_context *ui, cui_id id, const cui_theme *theme, cui_alert_options options);
 /* Writes first/last word initials (UTF-8 scalars), or "?". Requires 9 bytes. */
 size_t cui_avatar_initials(cui_str name, char output[9]);
@@ -167,6 +169,7 @@ typedef struct {
  * reactions may be absent. Style after submission, before end_frame. */
 typedef enum { CUI_BUBBLE_PART_SURFACE = 0, CUI_BUBBLE_PART_REACTIONS = 1 } cui_bubble_part;
 cui_id cui_bubble_part_id(cui_id bubble, cui_bubble_part part);
+/* The built-in message uses the enclosing box's typography and variant ink. */
 void cui_bubble(cui_context *, cui_id, const cui_theme *, cui_bubble_options);
 /* Source-composed Empty. Borrowed pointers and callbacks live through this call.
  * Obtain defaults, then change desired fields for independent style refinements.

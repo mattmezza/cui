@@ -58,4 +58,51 @@ when loading an older shared provider. This setter is available in retained C.
 
 ## Validation
 
+## Share typography with status messages
+
+Set box text defaults above an Alert or Bubble to share the pane's type.
+Alert applies the scope to the built-in title, message, severity caption and
+optional text icon. Bubble applies it to its built-in message. Severity
+determines the foreground in both components. A composable slot chooses how
+to submit its own text. Alert's `scale` still multiplies its font sizes, and
+the severity caption stays at 80% of the body size.
+
+```c
+cui_begin_box(ui, 0, (cui_box){.width = pane_width, .gap = 12});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    .font_size = 24,
+    .line_height = 32,
+});
+cui_alert(ui, alert_id, &theme, (cui_alert_options){
+    .kind = CUI_ALERT_WARNING,
+    .width = pane_width,
+    .title = cui_string("Storage is almost full"),
+    .message = cui_string("Archive old reports before publishing this review."),
+});
+cui_bubble(ui, reply_id, &theme, (cui_bubble_options){
+    .variant = CUI_BUBBLE_SUCCESS,
+    .alignment = CUI_BUBBLE_OUTGOING,
+    .message = cui_string("Workspace files have been archived."),
+});
+cui_end_box(ui);
+```
+
+Use a font family ID from your host. In retained C, use the same fields in
+`cui_bridge_text_defaults_v2` on an enclosing container. This also applies
+inside a named Notification Body. Short Bubble messages keep their natural
+width, and long messages wrap at the current surface limit. A measurable
+reaction pill requests another frame when the laid-out message changes its
+anchor. Increment `content_revision` when replacing custom slot content.
+Try **Larger type** in either WASM preview.
+[Box typography](TYPOGRAPHY.md#share-typography-with-a-box)
+
+## Verification
+
 Headless evidence: `tests/unit/test_alert_bubble_slots.c` exercises both themes, every Alert kind/Bubble variant, slot ordering, incoming/outgoing placement, top/bottom reactions, first-frame measurement and settled overlap without perpetual redraw, passive status semantics and disabled action controls. Existing content tests cover controlled dismissal. The gallery Bubble story demonstrates semantic kinds, alignment and measured reaction pills. `tests/web/test_alert_bubble_slots.py` checks actual WASM paint colors, placement and reaction ordering at desktop/mobile widths. Pointer/Enter activation is covered headlessly and real Chromium CDP touch toggles are covered in the browser. Native screen-reader announcement delivery remains unverified.
+
+The typography tests verify scoped paint, wrapping during resize, and reaction
+placement after a line-height change. Chromium also compiles the larger-type
+preview code.

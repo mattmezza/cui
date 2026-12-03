@@ -271,6 +271,10 @@ Bubble sizing measures the same face that paints, and metadata and filled
 bubbles retain their semantic colors.
 [Conversation example](MESSAGE.md#share-typography-across-a-conversation)
 
+Alert and Bubble inherit face, font size and line height for their built-in
+text and use the severity foreground.
+[Status message example](ALERT_BUBBLE_GUIDE.md#share-typography-with-status-messages)
+
 Composed Dialog and AlertDialog use this scope for their built-in Title and
 Description. Explicit slot size and foreground take precedence. AUTO
 layout updates before placement when the copy wraps.

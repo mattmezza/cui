@@ -123,7 +123,7 @@
       ],
       "state_ownership": "Caller optionally retains a bool visible flag referenced by cui_alert_options.visible.",
       "interaction": "Returns dismissal; writes supplied visibility.",
-      "usage": "Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN.",
+      "usage": "Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN. The built-in title, message and severity caption inherit scoped typography. Theme severity supplies their foreground.",
       "docs": [
         "docs/CONTENT.md",
         "docs/ALERT_EVENTS.md",
@@ -287,10 +287,13 @@
         "cui_bridge_set_severity_v1",
         "cui_bridge_set_target_box_shadows_v1"
       ],
-      "state_types": [],
-      "state_ownership": "Caller owns child data; no separate bubble model.",
+      "state_types": [
+        "cui_bubble_options",
+        "cui_bubble_state"
+      ],
+      "state_ownership": "Caller owns child data and any per-Bubble reaction measurement state.",
       "interaction": "Child controls handle their own events.",
-      "usage": "Begin the surface, compose child controls, then end it in the same frame. Retained C selects theme severity with cui_bridge_set_severity_v1. ROOT and MAIN target only the visible bubble surface.",
+      "usage": "Begin the surface, compose child controls, then end it in the same frame. Retained C selects theme severity with cui_bridge_set_severity_v1. ROOT and MAIN target only the visible bubble surface. The convenience presenter wraps its built-in message with scoped typography and severity ink.",
       "docs": [
         "docs/CONTENT.md",
         "docs/COMPOUND_SHADOW_PARTS.md",

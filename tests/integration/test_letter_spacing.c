@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../../src/core/cui_text_paint_internal.h"
 #include "cui/cui_components.h"
+#include "cui/cui_content.h"
 #include "cui/cui_numeric.h"
 #include "cui/cui_software.h"
 #include "cui/cui_text_view.h"
@@ -488,6 +489,49 @@ static void scoped_label(cui_font *font) {
     cui_destroy(ui);
 }
 
+static void scoped_status_text(cui_font *font) {
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_str message = CUI_STR("The workspace report is ready for review.");
+    const cui_text_style style = tracking(2);
+    const float widths[] = {800, 220};
+    for (size_t f = 0; f < sizeof widths / sizeof widths[0]; f++) {
+        const float width = widths[f];
+        assert(cui_begin_frame(ui, width, 400, 0));
+        cui_begin_box(ui, 90, (cui_box){.width = width, .gap = 8});
+        assert(cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_LETTER_SPACING |
+                                                 CUI_TEXT_DEFAULT_FONT_SIZE,
+                                       .style = style,
+                                       .font_size = 24}));
+        cui_alert(
+            ui, 91, &theme,
+            (cui_alert_options){.kind = CUI_ALERT_DEFAULT, .width = width, .message = message});
+        cui_bubble(ui, 92, &theme,
+                   (cui_bubble_options){
+                       .variant = CUI_BUBBLE_SUCCESS, .width = width, .message = message});
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        const cui_rect alert = cui_bounds(ui, 91);
+        const cui_rect bubble = cui_bounds(ui, cui_bubble_part_id(92, CUI_BUBBLE_PART_SURFACE));
+        assert(cui_last_error(ui) == CUI_OK && bubble.w > 0 && bubble.w <= width * .8f + .01f);
+        size_t lines[2] = {0};
+        for (size_t i = 0; i < draw.count; i++) {
+            const cui_draw_command *command = &draw.commands[i];
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            const bool on_bubble = command->bounds.y >= alert.y + alert.h;
+            const cui_rect parent = on_bubble ? bubble : alert;
+            assert(command->text_style.letter_spacing == 2 && command->font_size == 24);
+            assert(command->bounds.x + command->bounds.w <= parent.x + parent.w + .01f);
+            lines[on_bubble]++;
+        }
+        assert(f ? lines[0] > 1 && lines[1] > 1 : lines[0] == 1 && lines[1] == 1);
+    }
+    cui_destroy(ui);
+}
+
 /* The same frame queries both tracking values: retained row geometry must
  * not reuse the first style's cached shape. No edit revision changes. */
 static void retained(cui_font *font) {
@@ -660,6 +704,7 @@ int main(int argc, char **argv) {
     wrapping(font);
     tracking_preserves_intact_lines(font);
     scoped_label(font);
+    scoped_status_text(font);
     retained(font);
     number_input_tracking(font);
     pixels(font);

@@ -7,6 +7,7 @@
 #include "cui/cui_icon.h"
 #include "cui_avatar_layout_internal.h"
 #include "cui_hover_card_internal.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -26,6 +27,17 @@ static void cui_content_semantic(cui_context *ui, cui_id id, cui_role role, cui_
 static cui_id cui_content_child(cui_id id, unsigned index) {
     return id ^ (UINT64_C(0x874e65fa19c80721) + UINT64_C(0x9e3779b97f4a7c15) * index);
 }
+
+static void cui_content_status_text(cui_context *ui, cui_str text, float size, cui_color accent,
+                                    cui_text_defaults_v2 type) {
+    if (type.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        const float line_height = cui_text_default_line_height(ui, type, size, type.style, 0);
+        cui_text_ex(ui, text, size, accent, line_height, type.style);
+    } else {
+        cui_text(ui, text, size, accent);
+    }
+}
+
 cui_id cui_bubble_part_id(cui_id id, cui_bubble_part part) {
     if (!id)
         return 0;
@@ -43,6 +55,10 @@ bool cui_alert(cui_context *ui, cui_id id, const cui_theme *t, cui_alert_options
         (o.visible && !*o.visible))
         return false;
     float scale = cui_content_positive(o.scale, 1);
+    const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
+    const float base_size = cui_content_positive(type.font_size, t->font_size);
+    const float size = base_size * scale;
+    const float caption_size = base_size * .8f * scale;
     cui_color accent = o.kind == CUI_ALERT_ERROR     ? t->danger
                        : o.kind == CUI_ALERT_SUCCESS ? t->success
                        : o.kind == CUI_ALERT_WARNING ? t->warning
@@ -70,7 +86,7 @@ bool cui_alert(cui_context *ui, cui_id id, const cui_theme *t, cui_alert_options
     cui_begin_box(ui, cui_content_child(id, 2),
                   (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER, .gap = t->gap * scale});
     if (o.icon.length)
-        cui_text(ui, o.icon, t->font_size * .8f * scale, accent);
+        cui_content_status_text(ui, o.icon, caption_size, accent, type);
     else {
         const char *name = o.kind == CUI_ALERT_SUCCESS   ? "circle-check"
                            : o.kind == CUI_ALERT_WARNING ? "triangle-alert"
@@ -79,23 +95,23 @@ bool cui_alert(cui_context *ui, cui_id id, const cui_theme *t, cui_alert_options
         cui_icon_named(ui, cui_content_child(id, 3), t,
                        o.icon_name.length ? o.icon_name : cui_string(name),
                        (cui_icon_options){.size = CUI_ICON_CUSTOM,
-                                          .custom_size = t->font_size * scale,
+                                          .custom_size = size,
                                           .custom_color = true,
                                           .color = accent});
     }
     if (o.kind != CUI_ALERT_DEFAULT)
-        cui_text(ui, cui_string(kind), t->font_size * .8f * scale, accent);
+        cui_content_status_text(ui, cui_string(kind), caption_size, accent, type);
     cui_end_box(ui);
     if (!o.banner) {
         if (o.title_content)
             o.title_content(ui, t, accent, o.user);
         else if (o.title.length)
-            cui_text(ui, o.title, t->font_size * scale, accent);
+            cui_content_status_text(ui, o.title, size, accent, type);
     }
     if (o.content)
         o.content(ui, t, accent, o.user);
     else if (o.message.length)
-        cui_text(ui, o.message, t->font_size * scale, accent);
+        cui_content_status_text(ui, o.message, size, accent, type);
     if (o.action)
         o.action(ui, t, accent, o.user);
     bool closed = false;
@@ -593,6 +609,24 @@ static void cui_bubble_reactions(cui_context *ui, cui_id id, const cui_theme *t,
     if (!floating)
         cui_end_box(ui);
 }
+
+typedef struct {
+    cui_id surface;
+    cui_rect anchor; /* Surface bounds relative to its row when placing the reaction pill. */
+} cui_bubble_anchor;
+
+static bool cui_bubble_check_anchor(const cui_prepaint_info *info, const void *payload,
+                                    cui_prepaint_writer *writer) {
+    const cui_bubble_anchor *placed = payload;
+    cui_rect surface;
+    if (cui_core_prepaint_bounds(writer, placed->surface, &surface) &&
+        (fabsf(surface.x - info->bounds.x - placed->anchor.x) > .01f ||
+         fabsf(surface.y - info->bounds.y - placed->anchor.y) > .01f ||
+         fabsf(surface.w - placed->anchor.w) > .01f || fabsf(surface.h - placed->anchor.h) > .01f))
+        cui_prepaint_request_frame(writer);
+    return true;
+}
+
 void cui_bubble(cui_context *ui, cui_id id, const cui_theme *t, cui_bubble_options o) {
     if (!ui || !t || o.variant < CUI_BUBBLE_FILLED || o.variant > CUI_BUBBLE_ERROR ||
         o.alignment < CUI_BUBBLE_INCOMING || o.alignment > CUI_BUBBLE_OUTGOING ||
@@ -602,8 +636,10 @@ void cui_bubble(cui_context *ui, cui_id id, const cui_theme *t, cui_bubble_optio
         o.announcement > CUI_BUBBLE_ANNOUNCE_ASSERTIVE)
         return;
     float row_width = cui_content_positive(o.width, 0);
+    const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
+    const float size = cui_content_positive(type.font_size, t->font_size);
     if (o.state) {
-        float font_size = isfinite(t->font_size) ? t->font_size : 0;
+        float font_size = isfinite(size) ? size : 0;
         float padding = isfinite(t->padding) ? t->padding : 0;
         unsigned configuration = (unsigned)o.variant | ((unsigned)o.alignment << 4) |
                                  ((unsigned)o.reaction_side << 5) |
@@ -641,6 +677,14 @@ void cui_bubble(cui_context *ui, cui_id id, const cui_theme *t, cui_bubble_optio
                   .width_percent = !(row_width > 0),
                   .gap = t->gap * .5f,
                   .align_x = o.alignment == CUI_BUBBLE_OUTGOING ? CUI_ALIGN_END : CUI_ALIGN_START});
+    if (o.reactions && o.state && o.state->measured) {
+        const cui_rect previous = o.state->surface;
+        const cui_bubble_anchor placed = {.surface = cui_content_child(id, 3),
+                                          .anchor = {previous.x - o.state->row.x,
+                                                     previous.y - o.state->row.y, previous.w,
+                                                     previous.h}};
+        (void)cui_core_set_prepaint_shared(ui, cui_bubble_check_anchor, &placed, sizeof placed);
+    }
     cui_role role = o.announcement == CUI_BUBBLE_ANNOUNCE_ASSERTIVE ? CUI_ROLE_ALERT
                     : o.announcement == CUI_BUBBLE_ANNOUNCE_POLITE  ? CUI_ROLE_STATUS
                                                                     : CUI_ROLE_GROUP;
@@ -664,7 +708,7 @@ void cui_bubble(cui_context *ui, cui_id id, const cui_theme *t, cui_bubble_optio
     if (o.content)
         o.content(ui, t, fg, o.user);
     else if (o.message.length)
-        cui_text(ui, o.message, t->font_size, fg);
+        cui_content_status_text(ui, o.message, size, fg, type);
     cui_end_bubble(ui);
     cui_end_box(ui);
     if (o.reactions && o.reaction_side != CUI_BUBBLE_REACTIONS_TOP) {

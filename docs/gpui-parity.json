@@ -545,6 +545,18 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scoped typography for built-in text",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_alert_bubble_slots.c",
+            "tests/integration/test_letter_spacing.c",
+            "tests/unit/test_bridge_notification_action.c",
+            "tests/web/test_alert_bubble_slots.py",
+            "docs/ALERT_BUBBLE_GUIDE.md"
+          ],
+          "scope": "The built-in title, message and severity caption use the current face, size and line height in immediate and retained C, including Alert in Notification Body. Headless C checks full semantic names and narrow reflow. Chromium verifies the larger-type preview."
+        },
+        {
           "name": "retained theme severity",
           "status": "tested",
           "evidence": [
@@ -1079,6 +1091,18 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scoped typography for built-in text",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_alert_bubble_slots.c",
+            "tests/integration/test_letter_spacing.c",
+            "tests/unit/test_bridge_notification_action.c",
+            "tests/web/test_alert_bubble_slots.py",
+            "docs/ALERT_BUBBLE_GUIDE.md"
+          ],
+          "scope": "The built-in Bubble message uses box typography in immediate and retained C. Headless C verifies wrapping, outgoing alignment, the 80 percent surface limit and reaction anchoring after changing line height. Chromium verifies the styled preview and touch reactions."
+        },
         {
           "name": "incoming/outgoing alignment",
           "status": "tested",

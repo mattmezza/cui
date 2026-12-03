@@ -610,18 +610,19 @@ static void notification_text_view(uint32_t role) {
     cui_bridge_destroy(app);
 }
 
-static void expect_status_text(const char *text, cui_color ink) {
+static const cui_draw_command *expect_status_text(const char *text, cui_color ink) {
     const size_t length = strlen(text);
     for (size_t i = 0; i < submitted.count; i++) {
         const cui_draw_command *cmd = &submitted.commands[i];
         if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == length &&
             !memcmp(cmd->text.data, text, length)) {
             assert(!memcmp(&cmd->color, &ink, sizeof ink));
-            return;
+            return cmd;
         }
     }
     fprintf(stderr, "Expected the status text %s in the draw list.\n", text);
     assert(false);
+    return NULL;
 }
 
 static void status_severities(void) {
@@ -678,6 +679,28 @@ static void status_severities(void) {
         expect_status_text("Build", theme->on_primary);
         expect_empty(app);
     }
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+        .family = 3,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .font_size = 22,
+        .line_height = 28,
+        .color_rgba = 0xff7500ff,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_draw_command *heading = expect_status_text("Review", app->theme.info);
+    const cui_draw_command *message = expect_status_text("Build", app->theme.on_primary);
+    assert(heading->font_size == 22 && message->font_size == 22);
+    assert(heading->bounds.h == 28 && message->bounds.h == 28);
+    assert(heading->text_style.family == 3 && message->text_style.family == 3);
+    assert(heading->text_style.weight == CUI_TEXT_WEIGHT_BOLD &&
+           message->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+    expect_empty(app);
     assert(cui_bridge_node_remove(app, bubble) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_severity_v1(app, bubble, CUI_BRIDGE_SEVERITY_INFO_V1) ==
            CUI_BRIDGE_STALE_HANDLE);

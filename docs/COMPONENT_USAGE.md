@@ -140,7 +140,7 @@ Additive C six-slot Base/Styled route: `cui/cui_dialog_composition.h` and
 
 **Interaction:** Returns dismissal; writes supplied visibility.
 
-**Usage:** Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN.
+**Usage:** Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN. The built-in title, message and severity caption inherit scoped typography. Theme severity supplies their foreground.
 
 API: `cui_alert`. [Public header](../include/cui/cui_content.h); [guide](CONTENT.md).
 
@@ -194,13 +194,13 @@ Use `cui_badge_label_sized` for a standalone sized pill. Set a [shared size](DES
 
 **Composition:** immediate frame submission. **Scope:** styled frame component.
 
-**State:** Caller owns child data; no separate bubble model.
+**State:** Caller owns child data and any per-Bubble reaction measurement state.
 
 **Interaction:** Child controls handle their own events.
 
-**Usage:** Begin the surface, compose child controls, then end it in the same frame. Retained C selects theme severity with cui_bridge_set_severity_v1. ROOT and MAIN target only the visible bubble surface.
+**Usage:** Begin the surface, compose child controls, then end it in the same frame. Retained C selects theme severity with cui_bridge_set_severity_v1. ROOT and MAIN target only the visible bubble surface. The convenience presenter wraps its built-in message with scoped typography and severity ink.
 
-API: `cui_begin_bubble`, `cui_end_bubble`. [Public header](../include/cui/cui_content.h) · [Guide](CONTENT.md) · [Retained severity guide](ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c).
+API: `cui_bubble`, `cui_begin_bubble`, `cui_end_bubble`. [Public header](../include/cui/cui_content.h) · [Guide](CONTENT.md) · [Retained severity guide](ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c).
 
 ## Button
 

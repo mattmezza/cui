@@ -2074,6 +2074,9 @@ Info, success, warning and error use theme colors. Neutral selects a
 quiet surface and Default restores the component's original paint.
 The setter emits no event. See
 `docs/ALERT_BUBBLE_GUIDE.md#choose-severity-in-retained-c`.
+Use box text defaults for the face, font size and line height of built-in
+Alert and Bubble text. Severity supplies its foreground. See
+`docs/ALERT_BUBBLE_GUIDE.md#share-typography-with-status-messages`.
 
 For retained Notification composition in C, probe
 `cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body

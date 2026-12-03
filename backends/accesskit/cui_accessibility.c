@@ -256,7 +256,10 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
         record *r = &s->nodes[i];
         cui_semantic v = r->semantic;
         cui_semantic_details d = v.details;
-        accesskit_node *n = accesskit_node_new(role(v));
+        const bool editable_combo =
+            v.role == CUI_ROLE_TEXTBOX && r->popup == CUI_SEMANTIC_POPUP_LISTBOX;
+        accesskit_node *n =
+            accesskit_node_new(editable_combo ? ACCESSKIT_ROLE_EDITABLE_COMBO_BOX : role(v));
         if (v.role == CUI_ROLE_LABEL)
             accesskit_node_set_value_with_length(n, v.name.data, v.name.length);
         else

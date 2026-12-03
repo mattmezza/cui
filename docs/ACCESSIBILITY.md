@@ -10,7 +10,8 @@ An optional Linux AccessKit adapter publishes native snapshots to AT-SPI for imm
 
 Menu and DropdownButton expose a menu popup on the trigger and on rows that
 open submenus. The primary split-button action and ordinary menu commands keep
-their own action semantics. Single- and multi-select expose a listbox popup.
+their own action semantics. Select and Combobox expose listbox popups in both
+single- and multiple-selection modes.
 The WASM gallery publishes `aria-haspopup` and `aria-expanded`, including while
 closed, and links `aria-controls` when the target is present. See the [WAI-ARIA
 menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) and
@@ -18,7 +19,8 @@ menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) and
 
 Custom C controls can call `cui_set_semantic_popup_v1` after `cui_interact`.
 Use `CUI_SEMANTIC_POPUP_MENU` for a Button, Link or MenuItem, or
-`CUI_SEMANTIC_POPUP_LISTBOX` for a Button. Set `cui_semantic_details.controls`
+`CUI_SEMANTIC_POPUP_LISTBOX` for a Button or public single-line Textbox. Set
+`cui_semantic_details.controls`
 to the stable popup ID on every submission and set `expanded` to the final
 state for that frame. The popup itself only needs submission while open.
 Read `cui_semantic_popup_v1(ui, index)` alongside a finalized `cui_semantics`
@@ -26,6 +28,22 @@ entry. Core reserves one byte per configured element from `resource_bytes`
 when the first marker is assigned. Failed reservation leaves the frame valid.
 The raw marker has C accessors. Built-in retained components publish it through
 the same adapters without a binding-level setting.
+
+## Editable Combobox
+
+Combobox keeps keyboard focus on the query while the highlighted option moves.
+An enabled mounted suggestion appears as the query's active option independently
+of the committed selection. The relation disappears when the popup closes, the
+query loses focus, or no eligible suggestion is visible. Both selection modes
+publish one accessible listbox per popup. The native C snapshot keeps the
+Textbox role and adds the popup marker and copied committed query value.
+
+The WASM gallery exposes the focused DOM input as a Combobox with list
+autocomplete. It carries the committed query and selection between native
+editing events, while the C editor remains responsible for accepting edits and
+compositions. Inside a modal, the DOM input belongs to that dialog. Password
+and ordinary transient-input projections still keep committed text out of the
+proxy. [WAI-ARIA Combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
 
 ## Active options
 

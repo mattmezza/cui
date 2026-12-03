@@ -127,6 +127,19 @@ def combobox(audit, touch):
     field = audit.target('Find a fruit', 6)
     press(audit, field, touch, rx=.1)
     modal(audit, True)
+    page = audit.page
+    proxy = page.locator('#cui-ime-input')
+    mirror = page.locator('#accessible')
+    apple = mirror.get_by_role('option', name='Apple', exact=True)
+    apricot = mirror.get_by_role('option', name='Apricot', exact=True)
+    expect(proxy).to_be_focused()
+    expect(proxy).to_have_role('combobox')
+    expect(proxy).to_have_accessible_name('Find a fruit')
+    expect(proxy).to_have_attribute('aria-autocomplete', 'list')
+    expect(proxy).to_have_attribute('aria-expanded', 'true')
+    expect(proxy).to_have_attribute('aria-activedescendant', apple.get_attribute('id'))
+    assert proxy.evaluate('element => document.getElementById(element.getAttribute("aria-controls")).contains(document.getElementById(element.getAttribute("aria-activedescendant")))')
+    expect(mirror.locator('[role="combobox"][aria-hidden="true"]')).to_have_count(1)
     panel = audit.target('Find a fruit', 13)
     first = audit.target('Apple', 14)
     second = audit.target('Apricot', 14)
@@ -138,6 +151,7 @@ def combobox(audit, touch):
     else:
         audit.page.keyboard.press('ArrowDown')
         row_paint(audit, second)
+        expect(proxy).to_have_attribute('aria-activedescendant', apricot.get_attribute('id'))
         audit.page.keyboard.press('Enter')
     modal(audit, False)
     press(audit, audit.target('Find a fruit', 6), touch, rx=.1)
@@ -153,6 +167,35 @@ def combobox(audit, touch):
         assert audit.target('Apple', 14)['f'][11] == 1
         audit.page.keyboard.press('Escape')
         modal(audit, False)
+
+    expect(proxy).to_be_focused()
+    expect(proxy).to_have_attribute('aria-expanded', 'false')
+    assert proxy.get_attribute('aria-controls') is None
+    assert proxy.get_attribute('aria-activedescendant') is None
+    page.keyboard.type('ap')
+    expect(proxy).to_have_value('ap')
+    expect(proxy).to_have_attribute('aria-expanded', 'true')
+    page.keyboard.type('zz')
+    expect(proxy).to_have_value('apzz')
+    expect(apple).to_have_count(0)
+    assert proxy.get_attribute('aria-activedescendant') is None
+    page.keyboard.press('Escape')
+    expect(proxy).to_have_attribute('aria-expanded', 'false')
+    expect(proxy).to_have_value('apzz')
+    page.keyboard.press('Control+a')
+    page.keyboard.type('ban')
+    expect(proxy).to_have_value('ban')
+    page.keyboard.press('Control+a')
+    page.keyboard.insert_text('Pêche')
+    expect(proxy).to_have_value('Pêche')
+    option = mirror.get_by_role('option', name='Pêche blanche', exact=True)
+    expect(proxy).to_have_attribute('aria-activedescendant', option.get_attribute('id'))
+    document = audit.session.send('DOM.getDocument')['root']['nodeId']
+    node = audit.session.send('DOM.querySelector', {'nodeId': document, 'selector': '#cui-ime-input'})
+    combo = audit.session.send('Accessibility.getPartialAXTree', node)['nodes'][0]
+    props = {prop['name']: prop['value'] for prop in combo['properties']}
+    assert combo['role']['value'] == 'combobox' and combo['value']['value'] == 'Pêche'
+    assert props['activedescendant']['relatedNodes'][0]['idref'] == option.get_attribute('id')
 
 
 def choice_scoped_rows(audit, touch):
@@ -224,6 +267,8 @@ def combobox_in_dialog(audit, touch):
         press(audit, audit.target(field, 6), touch)
         expect(panel).to_have_count(1)
         assert audit.target(field, 6)['f'][7]
+        proxy = dialog.get_by_role('combobox', name=field, exact=True)
+        expect(proxy).to_be_focused()
         audit.page.keyboard.press('Control+a')
         audit.page.keyboard.type('Ap')
         expect(panel.get_by_role('option', name='Apricot')).to_have_count(1)
@@ -233,9 +278,10 @@ def combobox_in_dialog(audit, touch):
         expect(panel).to_have_count(0)
         expect(dialog).to_have_count(1)
         assert audit.target(field, 6)['f'][7]
-        expect(mirror.get_by_role('textbox', name=field)).to_have_attribute('aria-description', 'Ap')
+        expect(proxy).to_have_value('Ap')
         audit.page.keyboard.press('Escape')
         expect(dialog).to_have_count(0)
+        expect(audit.page.locator('canvas')).to_be_focused()
         assert audit.target(opener, 1)['f'][7]
     audit.configure('combobox-dialog', False)
 

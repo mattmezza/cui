@@ -10963,6 +10963,10 @@ unsigned gallery_input_selection(unsigned field) {
     cui_edit_state state = cui_edit_get_state(edit);
     return (unsigned)(field == 0 ? state.anchor : field == 2 ? state.length : state.cursor);
 }
+unsigned gallery_combobox_query_selection(unsigned endpoint) {
+    const cui_edit_state state = cui_edit_get_state(query);
+    return (unsigned)(endpoint ? state.cursor : state.anchor);
+}
 int gallery_clicks(void) {
     return clicks;
 }

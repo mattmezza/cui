@@ -728,9 +728,9 @@ static void choice_shadow_bounds(cui_draw_list list, cui_context *ui, cui_id roo
 
 static void assert_choice_popup_semantics(cui_context *ui, cui_bridge_kind kind, cui_id trigger,
                                           cui_id popup, bool expanded) {
-    const cui_semantic_popup expected = kind == CUI_BRIDGE_COMBOBOX ? CUI_SEMANTIC_POPUP_NONE
-                                        : kind == CUI_BRIDGE_SELECT ? CUI_SEMANTIC_POPUP_LISTBOX
-                                                                    : CUI_SEMANTIC_POPUP_MENU;
+    const cui_semantic_popup expected = kind == CUI_BRIDGE_COMBOBOX || kind == CUI_BRIDGE_SELECT
+                                            ? CUI_SEMANTIC_POPUP_LISTBOX
+                                            : CUI_SEMANTIC_POPUP_MENU;
     size_t count;
     const cui_semantic *nodes = cui_semantics(ui, &count);
     bool found = false;
@@ -738,10 +738,8 @@ static void assert_choice_popup_semantics(cui_context *ui, cui_bridge_kind kind,
         if (nodes[i].id == trigger) {
             found = true;
             assert(cui_semantic_popup_v1(ui, i) == expected);
-            if (expected != CUI_SEMANTIC_POPUP_NONE) {
-                assert(nodes[i].details.controls == popup);
-                assert(nodes[i].details.expanded == expanded);
-            }
+            assert(nodes[i].details.controls == popup);
+            assert(nodes[i].details.expanded == expanded);
         }
     }
     assert(found);

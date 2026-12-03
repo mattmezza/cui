@@ -6027,11 +6027,14 @@ static size_t cui_core_semantic_index(const cui_context *ui, cui_id id) {
             return i;
     return SIZE_MAX;
 }
-static bool cui_core_popup_role(cui_role role, cui_semantic_popup popup) {
+static bool cui_core_popup_role(const cui_semantic *node, cui_semantic_popup popup) {
+    const cui_role role = node->role;
+    const bool public_textbox = role == CUI_ROLE_TEXTBOX && !node->details.secret &&
+                                !node->details.password && !node->details.multiline;
     return popup == CUI_SEMANTIC_POPUP_NONE ||
            (popup == CUI_SEMANTIC_POPUP_MENU &&
             (role == CUI_ROLE_BUTTON || role == CUI_ROLE_LINK || role == CUI_ROLE_MENUITEM)) ||
-           (popup == CUI_SEMANTIC_POPUP_LISTBOX && role == CUI_ROLE_BUTTON);
+           (popup == CUI_SEMANTIC_POPUP_LISTBOX && (role == CUI_ROLE_BUTTON || public_textbox));
 }
 cui_semantic_popup cui_semantic_popup_v1(const cui_context *ui, size_t i) {
     if (!ui || !ui->semantic_snapshot_ready || ui->in_frame || ui->error != CUI_OK ||
@@ -6040,7 +6043,7 @@ cui_semantic_popup cui_semantic_popup_v1(const cui_context *ui, size_t i) {
     const cui_semantic *trigger = &ui->semantics[i];
     const cui_semantic_popup popup = ui->semantic_popups[i];
     return trigger->details.controls && trigger->details.controls != trigger->id &&
-                   cui_core_popup_role(trigger->role, popup)
+                   cui_core_popup_role(trigger, popup)
                ? popup
                : CUI_SEMANTIC_POPUP_NONE;
 }
@@ -7123,7 +7126,7 @@ bool cui_set_semantic_popup_v1(cui_context *ui, cui_id id, cui_semantic_popup po
     if (!id || !cui_core_active(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
         return false;
     const size_t i = cui_core_semantic_index(ui, id);
-    if (i >= ui->semantic_count || !cui_core_popup_role(ui->semantics[i].role, popup))
+    if (i >= ui->semantic_count || !cui_core_popup_role(&ui->semantics[i], popup))
         return false;
     if (!ui->semantic_popups && popup != CUI_SEMANTIC_POPUP_NONE) {
         const size_t bytes = ui->config.max_elements * sizeof(*ui->semantic_popups);

@@ -72,6 +72,18 @@ def main():
                 page.wait_for_timeout(80)
                 after = value()
                 check(after == committed, story, 'commit applied exactly once', [committed, after])
+                if story == 'Combobox':
+                    proxy = page.locator('#cui-ime-input')
+                    check(proxy.input_value() == 'ap', story, 'committed query exposed as input value')
+                    page.keyboard.press('ArrowLeft')
+                    page.wait_for_function('document.activeElement.selectionStart === 1')
+                    session.send('Input.imeSetComposition', {'text': 'é', 'selectionStart': 1, 'selectionEnd': 1})
+                    page.wait_for_timeout(80)
+                    check(value() == after and 'aép' in rendered(), story, 'mid-query preedit preserves model')
+                    session.send('Input.insertText', {'text': 'é'})
+                    page.wait_for_function('document.activeElement.value === "aép"')
+                    page.keyboard.press('Control+z')
+                    page.wait_for_function('document.activeElement.value === "ap"')
                 # Cancel a different preedit; preserve the committed value.
                 session.send('Input.imeSetComposition', {'text': '9', 'selectionStart': 1, 'selectionEnd': 1})
                 page.wait_for_timeout(50)

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /* Host-owned bridge: callbacks receive UTF-8 Uint8Array and UTF-8 byte offsets.
  * sync() must use the finalized Core focused configuration, never widget guesses.
- * The proxy contains only transient host input, never the committed model value. */
+ * The proxy is transient by default. A host may present a public single-line
+ * committed value for assistive technology. Password proxies always stay transient. */
 export function createSecureInputBridge({parent, text, composition, key, focusLost,
                                         changed, id = 'cui-secure-input'}) {
   const encoder = new TextEncoder();
@@ -13,6 +14,26 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
     return bytes(value.slice(0, n)).length;
   };
   function clear(element) { element.value = ''; element.setSelectionRange(0, 0); }
+  function restore(session) {
+    const {element, publicText} = session;
+    if (!publicText) { clear(element); return; }
+    const {value, start, end, direction} = publicText;
+    if (element.value !== value) element.value = value;
+    if (element.selectionStart !== start || element.selectionEnd !== end ||
+        (start !== end && element.selectionDirection !== direction))
+      element.setSelectionRange(start, end, direction);
+  }
+  function insertedText(session, event) {
+    if (event.data != null) return event.data;
+    const {element, publicText} = session;
+    if (!publicText) return element.value;
+    if (!event.inputType?.startsWith('insert')) return '';
+    const {start, end} = session.beforeEdit ?? publicText;
+    const suffix = publicText.value.slice(end);
+    if (!element.value.startsWith(publicText.value.slice(0, start)) ||
+        !element.value.endsWith(suffix) || element.value.length < start + suffix.length) return '';
+    return element.value.slice(start, element.value.length - suffix.length);
+  }
   function emit(session, kind, value = '', anchor = 0, cursor = anchor) {
     composition(kind, bytes(value), offset(value, anchor), offset(value, cursor),
                 session.owner, session.generation, session.anchor);
@@ -29,7 +50,8 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
   function create(config) {
     const element = document.createElement(config.multiline ? 'textarea' : 'input');
     const session = {element, owner: config.owner, generation: config.generation,
-                     anchor: config.anchor ?? null, composing: false, ended: null, serial: 0};
+                     anchor: config.anchor ?? null, composing: false, ended: null, serial: 0,
+                     publicText: null, beforeEdit: null, preeditStart: 0};
     current = session;
     element.id = id;
     if (session.anchor) element.tabIndex = -1;
@@ -45,35 +67,40 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
     });
     on('compositionstart', () => {
       session.composing = true; session.ended = null; session.serial++;
+      session.preeditStart = session.publicText ? element.selectionStart : 0;
       emit(session, 'start');
     });
     on('compositionupdate', event => {
       if (!session.composing) {
         session.composing = true;
+        session.preeditStart = session.publicText?.start ?? 0;
         emit(session, 'start');
       }
       const value = event.data || '', serial = ++session.serial;
       // Native browser proxy selection is UTF-16. Clamp to the current preedit.
       queueMicrotask(() => {
         if (current === session && session.composing && serial === session.serial)
-          emit(session, 'update', value, element.selectionStart ?? value.length,
-               element.selectionEnd ?? value.length);
+          emit(session, 'update', value,
+               (element.selectionStart ?? value.length) - session.preeditStart,
+               (element.selectionEnd ?? value.length) - session.preeditStart);
       });
     });
     on('compositionend', event => {
-      if (!session.composing) { clear(element); return; }
+      if (!session.composing) { restore(session); return; }
       const value = event.data || '';
       session.composing = false;
       const ended = value ? {value} : null;
       session.ended = ended;
       emit(session, value ? 'commit' : 'cancel', value);
-      clear(element);
+      restore(session);
       // beforeinput/input following compositionend belong to that same commit.
       if (ended) setTimeout(() => {
         if (session.ended === ended) session.ended = null;
       }, 0);
     });
     on('beforeinput', event => {
+      if (session.publicText && !session.composing)
+        session.beforeEdit = {start: element.selectionStart, end: element.selectionEnd};
       if (event.inputType === 'insertFromPaste') return; // Browser input event supplies transient text.
       if (!session.composing && session.ended) {
         const duplicate = event.data === session.ended.value ||
@@ -86,12 +113,13 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
     });
     on('input', event => {
       if (session.composing || event.isComposing) return;
-      const value = event.data ?? element.value;
+      const value = insertedText(session, event);
+      session.beforeEdit = null;
       if (session.ended && (value === session.ended.value || !value)) {
-        session.ended = null; clear(element); return;
+        session.ended = null; restore(session); return;
       }
       if (value) { text(bytes(value), session.owner, session.generation, session.anchor); changed(); }
-      clear(element);
+      restore(session);
     });
     on('keydown', event => {
       if (session.composing || event.isComposing || event.keyCode === 229) return;
@@ -122,6 +150,12 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
         create(config);
       }
       const element = current.element;
+      const publicText = config.type === 0 && config.purpose === 0 && !config.multiline
+        ? config.publicText ?? null : null;
+      if (publicText || current.publicText) {
+        current.publicText = publicText;
+        if (!current.composing) restore(current);
+      }
       if (rect) { element.style.left = `${rect.x}px`; element.style.top = `${rect.y}px`; element.style.height = `${Math.max(1, rect.h)}px`; }
       config.decorate?.(element);
       if (document.activeElement !== element) element.focus({preventScroll: true});

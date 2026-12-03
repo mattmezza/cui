@@ -358,6 +358,31 @@ static cui_combobox_result combo_scene(cui_context *ui, cui_edit *query, cui_cho
     assert(cui_last_error(ui) == CUI_OK);
     return result;
 }
+static void assert_combo_semantics(cui_context *ui, cui_id list, bool expanded, cui_id active,
+                                   cui_str query) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    size_t listboxes = 0;
+    bool found = false;
+    for (size_t i = 0; i < count; ++i) {
+        const cui_semantic *node = &nodes[i];
+        if (node->role == CUI_ROLE_LISTBOX) {
+            listboxes++;
+            assert(node->id == list);
+        }
+        if (node->id != 2)
+            continue;
+        found = true;
+        assert(node->role == CUI_ROLE_TEXTBOX);
+        assert(cui_semantic_popup_v1(ui, i) == CUI_SEMANTIC_POPUP_LISTBOX);
+        assert(node->details.controls == list && node->details.expanded == expanded);
+        assert(cui_semantic_active_option_v1(ui, i) == active);
+        const cui_str value = cui_semantic_text_value_v1(ui, i);
+        assert(value.length == query.length &&
+               (!query.length || !memcmp(value.data, query.data, query.length)));
+    }
+    assert(found && listboxes == (expanded ? 1u : 0u));
+}
 static void test_combobox(void) {
     cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
     assert(ui);
@@ -371,23 +396,29 @@ static void test_combobox(void) {
     cui_id value = 10;
     cui_combobox_result result = combo_scene(ui, query, &popup, &value, scratch, 3, false);
     assert(result.error == CUI_EDIT_OK && result.matching_count == 3 && !popup.overlay.open);
+    assert_combo_semantics(ui, 700, false, 0, (cui_str){0});
     click(ui, 2);
     result = combo_scene(ui, query, &popup, &value, scratch, 3, false);
     assert(popup.overlay.open && cui_focused(ui) == 2);
+    assert_combo_semantics(ui, 700, true, 10, (cui_str){0});
     key(ui, CUI_KEY_DOWN);
     key(ui, CUI_KEY_ENTER);
     result = combo_scene(ui, query, &popup, &value, scratch, 3, false);
     assert(result.changed && value == 30 && !popup.overlay.open && cui_focused(ui) == 2);
+    assert_combo_semantics(ui, 700, false, 0, (cui_str){0});
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "LA"}));
     result = combo_scene(ui, query, &popup, &value, scratch, 3, false);
     assert(result.query_changed && result.matching_count == 1 && scratch[0].id == 30 &&
            popup.overlay.open && cui_focused(ui) == 2);
+    assert_combo_semantics(ui, 700, true, 30, cui_string("LA"));
     key(ui, CUI_KEY_ESCAPE);
     result = combo_scene(ui, query, &popup, &value, scratch, 3, false);
     assert(!popup.overlay.open && value == 30 && cui_focused(ui) == 2);
+    assert_combo_semantics(ui, 700, false, 0, cui_string("LA"));
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "Z"}));
     result = combo_scene(ui, query, &popup, &value, scratch, 3, false);
     assert(result.matching_count == 0 && popup.overlay.open && value == 30);
+    assert_combo_semantics(ui, 700, true, 0, cui_string("LAZ"));
     key(ui, CUI_KEY_ENTER);
     result = combo_scene(ui, query, &popup, &value, scratch, 3, false);
     assert(!result.changed && value == 30);
@@ -580,7 +611,7 @@ static void test_multi_combobox(void) {
     combo_multi_scene(ui, query, &popup, chosen, scratch, scratch_selected);
     assert(popup.overlay.open && cui_focused(ui) == 2);
     assert_multi_group(ui, 900, 2);
-    assert_multi_group(ui, 900 ^ UINT64_C(0xd1bc905ee4216f11), 0);
+    assert_combo_semantics(ui, 900, true, 10, (cui_str){0});
     key(ui, CUI_KEY_ENTER);
     key(ui, CUI_KEY_ENTER);
     cui_combobox_result result =

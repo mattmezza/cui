@@ -995,8 +995,9 @@ bool cui_set_semantic_column_span_v1(cui_context *, cui_id, unsigned span);
  * multi-column span, or the snapshot is unavailable. */
 unsigned cui_semantic_column_span_v1(const cui_context *, size_t semantic_index);
 /* Mark a submitted popup trigger. Menu accepts Button, Link and MenuItem.
- * ListBox accepts Button. Set details.controls to the popup ID and
- * details.expanded to its current state. This metadata is frame-local.
+ * ListBox accepts Button or a public single-line Textbox. Set details.controls
+ * to the popup ID and details.expanded to its current state. This metadata is
+ * frame-local.
  * None clears the marker. Storage uses resource_bytes. Allocation failure
  * returns false and leaves the frame usable. */
 bool cui_set_semantic_popup_v1(cui_context *, cui_id trigger, cui_semantic_popup);

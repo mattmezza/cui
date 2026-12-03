@@ -2895,6 +2895,20 @@ static bool cui_choice_contains(cui_str label, cui_str query, bool ascii_query) 
     return (label.data && !ascii_query && cui_search_contains_ascii_folded_bytes(label, query)) ||
            cui_search_contains(label, query, ascii_query);
 }
+static void cui_combobox_semantic_query(cui_context *ui, cui_id input, cui_edit *query,
+                                        const cui_choice_popup *state, cui_edit_result error) {
+    const cui_str text = cui_edit_get_text(query);
+    cui_set_semantic_details(ui, input,
+                             (cui_semantic_details){.expanded = state->overlay.open,
+                                                    .controls = state->overlay.id,
+                                                    .description = text,
+                                                    .invalid = error != CUI_EDIT_OK});
+    (void)cui_set_semantic_popup_v1(ui, input, CUI_SEMANTIC_POPUP_LISTBOX);
+    (void)cui_set_semantic_text_value_v1(ui, input, text);
+    if (state->overlay.open)
+        (void)cui_set_semantic_active_option_v1(ui, input, state->list.active);
+}
+
 static cui_combobox_result cui_choice_reduce_combobox(
     cui_context *ui, cui_id input, cui_str name, cui_edit *query, const cui_choice_item *items,
     size_t count, cui_choice_item *filtered, size_t capacity, cui_id *selected,
@@ -2960,12 +2974,10 @@ static cui_combobox_result cui_choice_reduce_combobox(
         }
     if (dismiss)
         cui_overlay_close(ui, &state->overlay);
-    cui_set_semantic_details(ui, input,
-                             (cui_semantic_details){.expanded = state->overlay.open,
-                                                    .controls = state->overlay.id,
-                                                    .description = text});
-    if (!state->overlay.open)
+    if (!state->overlay.open) {
+        cui_combobox_semantic_query(ui, input, query, state, result.error);
         return result;
+    }
     size_t active = matched;
     for (size_t i = 0; i < matched; i++)
         if (filtered[i].id == state->list.active && !filtered[i].disabled)
@@ -3054,11 +3066,9 @@ static cui_combobox_result cui_choice_reduce_combobox(
     }
     if (edit_after_commit && active != matched)
         state->list.active = filtered[active].id;
-    if (commit && !keep_open && !edit_after_commit) {
+    if (commit && !keep_open && !edit_after_commit)
         cui_overlay_close(ui, &state->overlay);
-        cui_set_semantic_details(
-            ui, input, (cui_semantic_details){.controls = state->overlay.id, .description = text});
-    }
+    cui_combobox_semantic_query(ui, input, query, state, result.error);
     return result;
 }
 
@@ -5499,12 +5509,16 @@ static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_t
                                   const cui_choice_item *items, size_t count, cui_id *selected,
                                   cui_list_state *state, cui_list_options options,
                                   const bool *multiple_selected, bool searchable,
-                                  const cui_list_metrics *metrics, cui_control_label_type label) {
-    cui_interact(ui, container, options.menu ? CUI_ROLE_MENU : CUI_ROLE_LISTBOX, cui_string(""),
-                 options.disabled, false, 0);
+                                  const cui_list_metrics *metrics, cui_control_label_type label,
+                                  cui_id parent_listbox) {
+    const cui_role role = parent_listbox ? CUI_ROLE_GROUP
+                          : options.menu ? CUI_ROLE_MENU
+                                         : CUI_ROLE_LISTBOX;
+    cui_interact(ui, container, role, cui_string(""), options.disabled, false, 0);
     cui_set_semantic_details(
         ui, container,
-        (cui_semantic_details){.multiselectable = multiple_selected != NULL,
+        (cui_semantic_details){.multiselectable = !parent_listbox && multiple_selected != NULL,
+                               .parent = parent_listbox,
                                .orientation = CUI_ORIENTATION_VERTICAL,
                                .scrollable = options.visible_count && count > options.visible_count,
                                .scroll_y = state->first_visible * metrics->height,
@@ -5634,7 +5648,7 @@ static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_t
         cui_set_semantic_details(
             ui, items[i].id,
             (cui_semantic_details){.selected = checked,
-                                   .parent = container,
+                                   .parent = parent_listbox ? parent_listbox : container,
                                    .pointer_activatable = !options.menu && !disabled});
     }
     if (overlay)
@@ -5665,7 +5679,7 @@ static bool cui_list_common(cui_context *ui, cui_id container, const cui_theme *
     } else
         activated = cui_base_list(ui, items, count, selected, state, options);
     cui_choice_paint_list(ui, container, theme, items, count, selected, state, options, NULL, false,
-                          &metrics, label);
+                          &metrics, label, 0);
     return activated;
 }
 bool cui_list(cui_context *ui, cui_id container, const cui_theme *theme,
@@ -5850,7 +5864,7 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
     if (count)
         cui_choice_paint_list(ui, state->overlay.id ^ UINT64_C(0xd1bc905ee4216f11), theme, items,
                               count, selected, &state->list, list_options, NULL, !menu, &metrics,
-                              label);
+                              label, 0);
     else
         cui_text(ui, cui_string("No options"), theme->font_size, theme->muted);
     cui_end_box(ui);
@@ -5968,7 +5982,6 @@ static cui_combobox_result cui_combobox_render(
                                    selected, state, options.disabled);
     cui_choice_paint_query(ui, input, theme, name, query, state, options.disabled, result.error,
                            options.design_size, query_size);
-    cui_str text = cui_edit_get_text(query);
     if (!state->overlay.open)
         return result;
     cui_control_label_type label;
@@ -6011,8 +6024,13 @@ static cui_combobox_result cui_combobox_render(
         cui_overlay_close(ui, &state->overlay);
         cui_dismiss_focus_scope(ui, state->overlay.id, input);
         cui_overlay_end(ui);
-        cui_set_semantic_details(
-            ui, input, (cui_semantic_details){.controls = state->overlay.id, .description = text});
+        const cui_str text = cui_edit_get_text(query);
+        cui_set_semantic_details(ui, input,
+                                 (cui_semantic_details){.controls = state->overlay.id,
+                                                        .description = text,
+                                                        .invalid = result.error != CUI_EDIT_OK});
+        (void)cui_set_semantic_text_value_v1(ui, input, text);
+        (void)cui_set_semantic_active_option_v1(ui, input, 0);
         result.changed = old != *selected;
         return result;
     }
@@ -6036,11 +6054,12 @@ static cui_combobox_result cui_combobox_render(
     if (matched)
         cui_choice_paint_list(ui, state->overlay.id ^ UINT64_C(0xd1bc905ee4216f11), theme, filtered,
                               matched, selected, &state->list, list_options, NULL, true, &metrics,
-                              label);
+                              label, state->overlay.id);
     else
         cui_text(ui, cui_string("No matches"), theme->font_size, theme->muted);
     cui_end_box(ui);
     cui_overlay_end(ui);
+    (void)cui_set_semantic_active_option_v1(ui, input, matched ? state->list.active : 0);
     return result;
 }
 
@@ -6109,7 +6128,7 @@ static bool cui_list_multi_common(cui_context *ui, cui_id container, const cui_t
         activated = cui_base_list_multi(ui, items, count, selected, state, options);
     cui_id action = 0;
     cui_choice_paint_list(ui, container, theme, items, count, &action, state, options, selected,
-                          false, &metrics, label);
+                          false, &metrics, label, 0);
     return activated;
 }
 bool cui_list_multi(cui_context *ui, cui_id container, const cui_theme *theme,
@@ -6239,7 +6258,7 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
     if (count)
         cui_choice_paint_list(ui, state->overlay.id ^ UINT64_C(0xd1bc905ee4216f11), theme, items,
                               count, &action, &state->list, list_options, selected, true, &metrics,
-                              label);
+                              label, 0);
     else
         cui_text(ui, cui_string("No options"), theme->font_size, theme->muted);
     cui_end_box(ui);
@@ -6341,11 +6360,12 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
     if (matched)
         cui_choice_paint_list(ui, state->overlay.id ^ UINT64_C(0xd1bc905ee4216f11), theme, filtered,
                               matched, &action, &state->list, list_options, filtered_selected, true,
-                              &metrics, label);
+                              &metrics, label, state->overlay.id);
     else
         cui_text(ui, cui_string("No matches"), theme->font_size, theme->muted);
     cui_end_box(ui);
     cui_overlay_end(ui);
+    (void)cui_set_semantic_active_option_v1(ui, input, matched ? state->list.active : 0);
     return result;
 }
 

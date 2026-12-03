@@ -32,7 +32,7 @@ typedef struct {
     unsigned slider_requests;
     double slider_value, slider_request;
 #ifdef CUI_A11Y_TEST_CHOICES
-    cui_id selected_option, menu_command, selected_tab;
+    cui_id selected_option, menu_command, selected_tab, selected_suggestion;
     cui_component_event_source command_source;
     unsigned commands, primary_actions, palette_activations;
 #endif
@@ -104,12 +104,16 @@ enum {
     TABS,
     TAB_FIRST,
     TAB_SECOND,
-    PALETTE
+    PALETTE,
+    COMBOBOX,
+    SUGGESTION_FIRST,
+    SUGGESTION_SECOND
 };
 typedef struct {
-    cui_choice_popup select, menu;
+    cui_choice_popup select, menu, combo;
     cui_menu_tree_state dropdown;
     cui_id menu_action, dropdown_action;
+    cui_edit *combo_query;
 } choice_controls;
 
 static void record_command(void *user, const cui_menu_command *command) {
@@ -150,6 +154,14 @@ static void render_choices(cui_context *ui, choice_controls *choices, report *st
                                     {TAB_SECOND, {"Second tab", 10}, false}};
     cui_tabs(ui, TABS, &theme, tabs, sizeof tabs / sizeof *tabs, &state->selected_tab,
              (cui_tabs_options){.manual_activation = true}, NULL, NULL);
+    cui_end_box(ui);
+
+    const cui_choice_item suggestions[] = {{SUGGESTION_FIRST, {"Apple suggestion", 16}, false},
+                                           {SUGGESTION_SECOND, {"Apricot suggestion", 18}, false}};
+    cui_choice_item filtered[2];
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){145, 12, 170, 50});
+    cui_combobox(ui, COMBOBOX, &theme, cui_string("Native fruit search"), choices->combo_query,
+                 suggestions, 2, filtered, 2, &state->selected_suggestion, &choices->combo, popup);
     cui_end_box(ui);
 }
 
@@ -210,6 +222,11 @@ static int provider(int commands, int output) {
     cui_choice_popup_init(&choices.select, 710);
     cui_choice_popup_init(&choices.menu, 711);
     cui_menu_tree_init(&choices.dropdown, 712);
+    cui_choice_popup_init(&choices.combo, 713);
+    char combo_text[64] = "ap";
+    choices.combo_query =
+        cui_edit_create((cui_edit_config){.buffer = combo_text, .capacity = sizeof combo_text});
+    assert(choices.combo_query);
     char query_text[64] = {0};
     cui_edit *query =
         cui_edit_create((cui_edit_config){.buffer = query_text, .capacity = sizeof query_text});
@@ -233,6 +250,9 @@ static int provider(int commands, int output) {
             if (cmd == 'u' && show_palette)
                 assert(cui_queue_event(ui,
                                        (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP}));
+            if (cmd == 'o')
+                assert(cui_queue_event(
+                    ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
 #endif
             if (cmd == 'h')
                 hold = true;
@@ -337,6 +357,7 @@ static int provider(int commands, int output) {
     assert(atomic_load(&probe.calls) >= 7 && state.pending == 1);
     cui_accessibility_destroy(bridge);
 #ifdef CUI_A11Y_TEST_CHOICES
+    cui_edit_destroy(choices.combo_query);
     cui_edit_destroy(query);
 #endif
     cui_destroy(ui);
@@ -425,7 +446,7 @@ static void focus_choice(AtspiAccessible *choice) {
     g_object_unref(component);
 }
 
-static void assert_menu_relation(AtspiAccessible *trigger, bool expanded) {
+static void assert_popup_relation(AtspiAccessible *trigger, AtspiRole role, bool expanded) {
     GError *error = NULL;
     GArray *relations = atspi_accessible_get_relation_set(trigger, &error);
     assert(relations && !error);
@@ -436,7 +457,7 @@ static void assert_menu_relation(AtspiAccessible *trigger, bool expanded) {
             continue;
         assert(atspi_relation_get_n_targets(relation) == 1);
         AtspiAccessible *target = atspi_relation_get_target(relation, 0);
-        assert(target && atspi_accessible_get_role(target, &error) == ATSPI_ROLE_MENU && !error);
+        assert(target && atspi_accessible_get_role(target, &error) == role && !error);
         g_object_unref(target);
         matches++;
     }
@@ -469,10 +490,10 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     g_object_unref(select);
 
     AtspiAccessible *menu = wait_for_choice(desktop, "Native commands");
-    assert_menu_relation(menu, false);
+    assert_popup_relation(menu, ATSPI_ROLE_MENU, false);
     click(menu);
     AtspiAccessible *command = wait_for_choice(desktop, "Second command");
-    assert_menu_relation(menu, true);
+    assert_popup_relation(menu, ATSPI_ROLE_MENU, true);
     sleep_ms(150);
     state = latest(output);
     assert(state.focus == COMMAND_FIRST && state.commands == 0);
@@ -490,7 +511,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     state = latest(output);
     assert(state.focus == MENU && state.commands == 1 && state.menu_command == COMMAND_SECOND);
     assert(state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
-    assert_menu_relation(menu, false);
+    assert_popup_relation(menu, ATSPI_ROLE_MENU, false);
     g_object_unref(command);
     g_object_unref(menu);
 
@@ -498,15 +519,15 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     AtspiAccessible *trigger = wait_for_choice(desktop, "Export formats");
     assert(atspi_accessible_get_role(action, &error) == ATSPI_ROLE_LINK && !error);
     assert(atspi_accessible_get_role(trigger, &error) == ATSPI_ROLE_LINK && !error);
-    assert_menu_relation(action, false);
-    assert_menu_relation(trigger, false);
+    assert_popup_relation(action, ATSPI_ROLE_MENU, false);
+    assert_popup_relation(trigger, ATSPI_ROLE_MENU, false);
     click(action);
     sleep_ms(150);
     state = latest(output);
     assert(state.primary_actions == 1 && state.commands == 1);
     click(trigger);
     AtspiAccessible *format = wait_for_choice(desktop, "Export JSON");
-    assert_menu_relation(trigger, true);
+    assert_popup_relation(trigger, ATSPI_ROLE_MENU, true);
     sleep_ms(150);
     state = latest(output);
     assert(state.primary_actions == 1 && state.commands == 1);
@@ -516,7 +537,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(state.focus == DROPDOWN_TRIGGER && state.primary_actions == 1 && state.commands == 2);
     assert(state.menu_command == DROPDOWN_COMMAND &&
            state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
-    assert_menu_relation(trigger, false);
+    assert_popup_relation(trigger, ATSPI_ROLE_MENU, false);
     g_object_unref(format);
     g_object_unref(trigger);
     g_object_unref(action);
@@ -553,6 +574,32 @@ static void record_option_focus(AtspiEvent *event, void *user) {
     if (event->detail1 && event->source == log->option)
         ++log->gains;
     g_boxed_free(ATSPI_TYPE_EVENT, event);
+}
+
+static void test_combobox(AtspiAccessible *desktop, int commands, int output) {
+    AtspiAccessible *combo = wait_for_choice(desktop, "Native fruit search");
+    GError *error = NULL;
+    assert(atspi_accessible_get_role(combo, &error) == ATSPI_ROLE_COMBO_BOX && !error);
+    char *description = atspi_accessible_get_description(combo, &error);
+    assert(description && !error && !strcmp(description, "ap"));
+    g_free(description);
+    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, false);
+    focus_choice(combo);
+    sleep_ms(150);
+    assert(latest(output).focus == COMBOBOX);
+    assert(write(commands, "o", 1) == 1);
+    AtspiAccessible *second = wait_for_choice(desktop, "Apricot suggestion");
+    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, true);
+    assert(native_option_has_state(second, ATSPI_STATE_FOCUSED));
+    assert(!native_option_has_state(second, ATSPI_STATE_SELECTED));
+    assert(latest(output).focus == COMBOBOX);
+    click(second);
+    sleep_ms(150);
+    report state = latest(output);
+    assert(state.focus == COMBOBOX && state.selected_suggestion == SUGGESTION_SECOND);
+    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, false);
+    g_object_unref(second);
+    g_object_unref(combo);
 }
 
 static void test_command_palette(AtspiAccessible *desktop, int commands, int output) {
@@ -737,6 +784,7 @@ int main(int argc, char **argv) {
     g_object_unref(time);
 #ifdef CUI_A11Y_TEST_CHOICES
     test_choice_controls(desktop, output[0]);
+    test_combobox(desktop, command[1], output[0]);
     test_command_palette(desktop, command[1], output[0]);
 #endif
     assert(write(command[1], "d", 1) == 1);

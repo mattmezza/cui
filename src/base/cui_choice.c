@@ -1120,6 +1120,20 @@ static bool cui_choice_contains(cui_str label, cui_str query, bool ascii_query) 
     return (label.data && !ascii_query && cui_search_contains_ascii_folded_bytes(label, query)) ||
            cui_search_contains(label, query, ascii_query);
 }
+static void cui_combobox_semantic_query(cui_context *ui, cui_id input, cui_edit *query,
+                                        const cui_choice_popup *state, cui_edit_result error) {
+    const cui_str text = cui_edit_get_text(query);
+    cui_set_semantic_details(ui, input,
+                             (cui_semantic_details){.expanded = state->overlay.open,
+                                                    .controls = state->overlay.id,
+                                                    .description = text,
+                                                    .invalid = error != CUI_EDIT_OK});
+    (void)cui_set_semantic_popup_v1(ui, input, CUI_SEMANTIC_POPUP_LISTBOX);
+    (void)cui_set_semantic_text_value_v1(ui, input, text);
+    if (state->overlay.open)
+        (void)cui_set_semantic_active_option_v1(ui, input, state->list.active);
+}
+
 static cui_combobox_result cui_choice_reduce_combobox(
     cui_context *ui, cui_id input, cui_str name, cui_edit *query, const cui_choice_item *items,
     size_t count, cui_choice_item *filtered, size_t capacity, cui_id *selected,
@@ -1185,12 +1199,10 @@ static cui_combobox_result cui_choice_reduce_combobox(
         }
     if (dismiss)
         cui_overlay_close(ui, &state->overlay);
-    cui_set_semantic_details(ui, input,
-                             (cui_semantic_details){.expanded = state->overlay.open,
-                                                    .controls = state->overlay.id,
-                                                    .description = text});
-    if (!state->overlay.open)
+    if (!state->overlay.open) {
+        cui_combobox_semantic_query(ui, input, query, state, result.error);
         return result;
+    }
     size_t active = matched;
     for (size_t i = 0; i < matched; i++)
         if (filtered[i].id == state->list.active && !filtered[i].disabled)
@@ -1279,11 +1291,9 @@ static cui_combobox_result cui_choice_reduce_combobox(
     }
     if (edit_after_commit && active != matched)
         state->list.active = filtered[active].id;
-    if (commit && !keep_open && !edit_after_commit) {
+    if (commit && !keep_open && !edit_after_commit)
         cui_overlay_close(ui, &state->overlay);
-        cui_set_semantic_details(
-            ui, input, (cui_semantic_details){.controls = state->overlay.id, .description = text});
-    }
+    cui_combobox_semantic_query(ui, input, query, state, result.error);
     return result;
 }
 

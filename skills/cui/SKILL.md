@@ -185,6 +185,8 @@ For HoverCard, read the fit section of `docs/CONTENT.md`. Zero height fits
 children and may request one follow-up for edge placement. A child height
 change remeasures automatically. Tap dismissal and its host limits are in
 `docs/HOVER_CARD_EXTENDED.md`.
+Combine tap-to-toggle with `relationship` to publish the trigger's collapsed or
+expanded state to the browser and Linux AT-SPI.
 Use `cui_begin_hover_card_present_v1` for a themed, bare or refined panel in
 immediate C. Set `anchored` and a `cui_popover_anchor` for clamped placement.
 See `docs/HOVER_CARD_EXTENDED.md#anchor-the-panel` for gaps and layout timing.

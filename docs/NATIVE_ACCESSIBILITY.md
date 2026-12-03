@@ -387,11 +387,14 @@ Primary provenance: [accesskit-c pin](https://github.com/AccessKit/accesskit-c/t
 ### Disclosure controls
 
 Tree branch rows and their caret buttons, Sidebar disclosures, and Accordion
-and Collapsible triggers publish explicit expansion state. AT-SPI exposes
+and Collapsible triggers publish explicit expansion state. HoverCard publishes
+it on a tap-to-toggle trigger that owns the relationship. AT-SPI exposes
 Expandable in both states and Expanded when the disclosure is open. The
 private X11 retained Tree fixture clicks the caret in both directions, checks
 the branch state, and verifies that the child appears and disappears. Leaf
-rows have no Expandable state. [Custom C disclosures](ACCESSIBILITY.md#disclosure-controls)
+rows have no Expandable state. A separate immediate C fixture activates the
+HoverCard trigger with AT-SPI and verifies Expandable, Expanded and
+ControllerFor across open and close. [Custom C disclosures](ACCESSIBILITY.md#disclosure-controls)
 
 ### Table column spans
 

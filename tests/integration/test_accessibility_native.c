@@ -6,6 +6,8 @@
 #ifdef CUI_A11Y_TEST_CHOICES
 #include "cui/cui_choice.h"
 #include "cui/cui_command_events.h"
+#include "cui/cui_components.h"
+#include "cui/cui_hover_card_extended.h"
 #endif
 #include "cui/cui_sdl3.h"
 #include "cui_accessibility_test.h"
@@ -243,6 +245,27 @@ static void render_choices(cui_context *ui, choice_controls *choices, report *st
     cui_end_box(ui);
 }
 
+static void render_hover_card(cui_context *ui, cui_hover_state *state) {
+    const cui_theme theme = cui_theme_light();
+    const cui_id anchor = 720, panel = 721;
+    const cui_hover_options options = {
+        .trigger = anchor, .viewport = {0, 0, WINDOW_WIDTH, WINDOW_HEIGHT}, .width = 185};
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){20, 204, 280, 150});
+    const bool activated = cui_button(ui, anchor, &theme, cui_string("Show native profile"), false);
+    const cui_hover_card_presentation_v1 presentation = {
+        .input = {.mode = CUI_HOVER_CARD_TAP_TOGGLE,
+                  .accepted_trigger_activation = activated,
+                  .relationship = true}};
+    const cui_hover_card_extended_result result =
+        cui_begin_hover_card_focus_v1(ui, panel, &theme, state, cui_string("Native profile"),
+                                      options, &presentation, NULL, (cui_hover_handler){0});
+    if (result.lifecycle.control_result) {
+        (void)cui_button(ui, 722, &theme, cui_string("View profile"), false);
+        cui_end_hover_card_focus_v1(ui);
+    }
+    cui_end_box(ui);
+}
+
 static void record_palette_activation(void *user, const cui_command_activation *event) {
     report *state = user;
     assert(event->value.section == 0 && event->value.row == 1);
@@ -312,7 +335,8 @@ static int provider(int commands, int output) {
     cui_command_state palette;
     cui_command_row results[3];
     assert(query && cui_command_init(&palette, results, 3, query));
-    bool show_palette = false;
+    bool show_palette = false, show_card = false;
+    cui_hover_state card = {0};
 #endif
     cui_slider_model_state_v1 slider;
     assert(cui_slider_model_state_init_v1(sizeof(slider), &slider));
@@ -327,6 +351,8 @@ static int provider(int commands, int output) {
 #ifdef CUI_A11Y_TEST_CHOICES
             if (cmd == 'p')
                 show_palette = true;
+            if (cmd == 'H')
+                show_card = true;
             if (cmd == 'u' && show_palette)
                 assert(cui_queue_event(ui,
                                        (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP}));
@@ -423,6 +449,8 @@ static int provider(int commands, int output) {
 #ifdef CUI_A11Y_TEST_CHOICES
         if (show_palette)
             render_palette(ui, &palette, &state);
+        else if (show_card)
+            render_hover_card(ui, &card);
         else
             render_choices(ui, &choices, &state);
 #endif
@@ -627,7 +655,7 @@ static void assert_popup_states(AtspiAccessible *trigger, bool has_popup, bool e
     g_object_unref(states);
 }
 
-static void assert_popup_relation(AtspiAccessible *trigger, AtspiRole role, bool expanded) {
+static void assert_controls_relation(AtspiAccessible *trigger, AtspiRole role, bool expanded) {
     GError *error = NULL;
     GArray *relations = atspi_accessible_get_relation_set(trigger, &error);
     assert(relations && !error);
@@ -648,7 +676,7 @@ static void assert_popup_relation(AtspiAccessible *trigger, AtspiRole role, bool
 
 static void assert_popup(AtspiAccessible *trigger, AtspiRole role, bool expanded) {
     assert_popup_states(trigger, true, expanded);
-    assert_popup_relation(trigger, role, expanded);
+    assert_controls_relation(trigger, role, expanded);
 }
 
 typedef struct {
@@ -740,7 +768,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(atspi_accessible_get_role(action, &error) == ATSPI_ROLE_LINK && !error);
     assert(atspi_accessible_get_role(trigger, &error) == ATSPI_ROLE_LINK && !error);
     assert_popup_states(action, false, false);
-    assert_popup_relation(action, ATSPI_ROLE_MENU, false);
+    assert_controls_relation(action, ATSPI_ROLE_MENU, false);
     assert_popup(trigger, ATSPI_ROLE_MENU, false);
     click(action);
     sleep_ms(150);
@@ -776,13 +804,33 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     g_object_unref(tab);
 }
 
-static bool native_option_has_state(AtspiAccessible *option, AtspiStateType state) {
-    atspi_accessible_clear_cache_single(option);
-    AtspiStateSet *states = atspi_accessible_get_state_set(option);
+static bool native_has_state(AtspiAccessible *node, AtspiStateType state) {
+    atspi_accessible_clear_cache_single(node);
+    AtspiStateSet *states = atspi_accessible_get_state_set(node);
     assert(states);
     bool present = atspi_state_set_contains(states, state);
     g_object_unref(states);
     return present;
+}
+
+static void test_hover_card(AtspiAccessible *desktop, int commands) {
+    assert(write(commands, "H", 1) == 1);
+    AtspiAccessible *trigger = wait_for_choice(desktop, "Show native profile");
+    assert(native_has_state(trigger, ATSPI_STATE_EXPANDABLE));
+    assert(!native_has_state(trigger, ATSPI_STATE_EXPANDED));
+    assert(!native_has_state(trigger, ATSPI_STATE_HAS_POPUP));
+    assert_controls_relation(trigger, ATSPI_ROLE_PANEL, false);
+    click(trigger);
+    AtspiAccessible *child = wait_for_choice(desktop, "View profile");
+    assert(native_has_state(trigger, ATSPI_STATE_EXPANDED));
+    assert_controls_relation(trigger, ATSPI_ROLE_PANEL, true);
+    g_object_unref(child);
+    click(trigger);
+    sleep_ms(150);
+    assert(native_has_state(trigger, ATSPI_STATE_EXPANDABLE));
+    assert(!native_has_state(trigger, ATSPI_STATE_EXPANDED));
+    assert_controls_relation(trigger, ATSPI_ROLE_PANEL, false);
+    g_object_unref(trigger);
 }
 
 typedef struct {
@@ -818,14 +866,14 @@ static void test_combobox(AtspiAccessible *desktop, int commands, int output) {
     assert(write(commands, "o", 1) == 1);
     AtspiAccessible *second = wait_for_choice(desktop, "Apricot suggestion");
     assert_popup(combo, ATSPI_ROLE_LIST_BOX, true);
-    assert(native_option_has_state(second, ATSPI_STATE_FOCUSED));
-    assert(!native_option_has_state(second, ATSPI_STATE_SELECTED));
+    assert(native_has_state(second, ATSPI_STATE_FOCUSED));
+    assert(!native_has_state(second, ATSPI_STATE_SELECTED));
     assert(latest(output).focus == COMBOBOX);
     assert(atspi_text_add_selection(query, 0, 2, &error) && !error);
     sleep_ms(150);
     assert_native_text(combo, "ap", 2, 0, 2);
     assert_popup(combo, ATSPI_ROLE_LIST_BOX, true);
-    assert(native_option_has_state(second, ATSPI_STATE_FOCUSED));
+    assert(native_has_state(second, ATSPI_STATE_FOCUSED));
     AtspiEditableText *editable = atspi_accessible_get_editable_text_iface(combo);
     if (editable) {
         (void)atspi_editable_text_set_text_contents(editable, "ignored", NULL);
@@ -859,19 +907,19 @@ static void test_command_palette(AtspiAccessible *desktop, int commands, int out
     AtspiAccessible *first = wait_for_choice(desktop, "Native open file");
     AtspiAccessible *second = wait_for_choice(desktop, "Native save file");
     AtspiAccessible *disabled = wait_for_choice(desktop, "Native unavailable action");
-    assert(native_option_has_state(first, ATSPI_STATE_SELECTED) &&
-           !native_option_has_state(second, ATSPI_STATE_SELECTED) &&
-           !native_option_has_state(disabled, ATSPI_STATE_SELECTED));
-    assert(!native_option_has_state(first, ATSPI_STATE_FOCUSED));
+    assert(native_has_state(first, ATSPI_STATE_SELECTED) &&
+           !native_has_state(second, ATSPI_STATE_SELECTED) &&
+           !native_has_state(disabled, ATSPI_STATE_SELECTED));
+    assert(!native_has_state(first, ATSPI_STATE_FOCUSED));
     click(second);
     sleep_ms(150);
     report state = latest(output);
     assert(state.palette_activations == 1 && state.focus == cui_command_input_id(PALETTE));
-    assert(!native_option_has_state(first, ATSPI_STATE_SELECTED) &&
-           native_option_has_state(second, ATSPI_STATE_SELECTED) &&
-           !native_option_has_state(disabled, ATSPI_STATE_SELECTED));
-    assert(native_option_has_state(second, ATSPI_STATE_FOCUSED) &&
-           !native_option_has_state(disabled, ATSPI_STATE_FOCUSED));
+    assert(!native_has_state(first, ATSPI_STATE_SELECTED) &&
+           native_has_state(second, ATSPI_STATE_SELECTED) &&
+           !native_has_state(disabled, ATSPI_STATE_SELECTED));
+    assert(native_has_state(second, ATSPI_STATE_FOCUSED) &&
+           !native_has_state(disabled, ATSPI_STATE_FOCUSED));
     option_focus_log log = {.option = first};
     AtspiEventListener *listener = atspi_event_listener_new(record_option_focus, &log, NULL);
     assert(listener &&
@@ -889,16 +937,16 @@ static void test_command_palette(AtspiAccessible *desktop, int commands, int out
     sleep_ms(150);
     state = latest(output);
     assert(state.palette_activations == 1 && state.focus == cui_command_input_id(PALETTE));
-    assert(native_option_has_state(first, ATSPI_STATE_FOCUSED) &&
-           native_option_has_state(first, ATSPI_STATE_SELECTED) &&
-           !native_option_has_state(second, ATSPI_STATE_FOCUSED));
+    assert(native_has_state(first, ATSPI_STATE_FOCUSED) &&
+           native_has_state(first, ATSPI_STATE_SELECTED) &&
+           !native_has_state(second, ATSPI_STATE_FOCUSED));
     AtspiAccessible *checkbox = wait_for_choice(desktop, "Native checkbox");
     focus_choice(checkbox);
     sleep_ms(150);
     state = latest(output);
     assert(state.palette_activations == 1 && state.focus == 43);
-    assert(!native_option_has_state(first, ATSPI_STATE_FOCUSED) &&
-           native_option_has_state(first, ATSPI_STATE_SELECTED));
+    assert(!native_has_state(first, ATSPI_STATE_FOCUSED) &&
+           native_has_state(first, ATSPI_STATE_SELECTED));
     g_object_unref(checkbox);
     g_object_unref(disabled);
     g_object_unref(second);
@@ -1104,6 +1152,7 @@ int main(int argc, char **argv) {
 #ifdef CUI_A11Y_TEST_CHOICES
     test_choice_controls(desktop, output[0]);
     test_combobox(desktop, command[1], output[0]);
+    test_hover_card(desktop, command[1]);
     test_command_palette(desktop, command[1], output[0]);
 #endif
     assert(write(command[1], "d", 1) == 1);

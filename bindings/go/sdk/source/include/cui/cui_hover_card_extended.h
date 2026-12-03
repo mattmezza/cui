@@ -23,7 +23,7 @@ typedef struct {
     /* Application assertion from this frame's submitted trigger Button result.
      * Aggregated once from entry open; never inferred from raw release/focus. */
     bool accepted_trigger_activation;
-    bool relationship; /* Own trigger controls/expanded; preserve other details. */
+    bool relationship; /* Own trigger controls and expansion. Tap mode marks it expandable. */
     bool outside_tap;  /* TAP_TOGGLE only; requires a contact workspace. */
 } cui_hover_card_policy;
 typedef struct {

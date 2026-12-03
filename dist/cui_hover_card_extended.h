@@ -24,7 +24,7 @@ typedef struct {
     /* Application assertion from this frame's submitted trigger Button result.
      * Aggregated once from entry open; never inferred from raw release/focus. */
     bool accepted_trigger_activation;
-    bool relationship; /* Own trigger controls/expanded; preserve other details. */
+    bool relationship; /* Own trigger controls and expansion. Tap mode marks it expandable. */
     bool outside_tap;  /* TAP_TOGGLE only; requires a contact workspace. */
 } cui_hover_card_policy;
 typedef struct {
@@ -221,7 +221,7 @@ static bool cui_hover_card_ext_outside_release(cui_context *ui, cui_id id, cui_i
     return dismissed;
 }
 static bool cui_hover_card_ext_relationship(cui_context *ui, cui_id trigger, cui_id card,
-                                            bool admitted) {
+                                            bool admitted, bool tap_toggle) {
     size_t n = 0;
     const cui_semantic *semantics = cui_semantics(ui, &n);
     for (size_t i = 0; i < n; ++i) {
@@ -231,6 +231,8 @@ static bool cui_hover_card_ext_relationship(cui_context *ui, cui_id trigger, cui
         details.controls = admitted ? card : 0;
         details.expanded = admitted;
         cui_set_semantic_details(ui, trigger, details);
+        if (tap_toggle)
+            (void)cui_set_semantic_expandable_v1(ui, trigger, true);
         return true;
     }
     return false;
@@ -335,7 +337,8 @@ cui_hover_card_ext_begin(cui_context *ui, cui_id id, const cui_theme *theme, cui
         cui_hover_card_restore_trigger(ui, options.trigger);
     if (p.relationship && frame && frame == cui_frame_sequence(ui))
         result.relationship_applied = cui_hover_card_ext_relationship(
-            ui, options.trigger, id, result.lifecycle.control_result);
+            ui, options.trigger, id, result.lifecycle.control_result,
+            p.mode == CUI_HOVER_CARD_TAP_TOGGLE);
     result.lifecycle.changed = previous != state->open;
     if (result.lifecycle.changed && frame && frame == cui_frame_sequence(ui) &&
         observer.on_change) {

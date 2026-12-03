@@ -62,6 +62,8 @@ def main():
             compile_usage(page.locator('#snippet').inner_text())
             page.locator('canvas').scroll_into_view_if_needed()
             cdp = page.context.new_cdp_session(page)
+            trigger = page.locator('#accessible button[aria-label="Hover or focus here"]')
+            card = page.locator('#accessible [role="group"][aria-label="Profile details"]')
 
             def wait_open(value):
                 page.wait_for_function('(v)=>Boolean(cuiGallery.exports.gallery_hover_state(2))===v', arg=value)
@@ -94,6 +96,7 @@ def main():
 
             page.mouse.move(**point('Hover or focus here'))
             page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("Profile details")?.[3]>30''')
+            assert trigger.get_attribute('aria-expanded') is None
             page.locator('canvas').focus()
             page.locator('header .brand').hover()
             page.locator('header .brand').focus()
@@ -116,6 +119,19 @@ def main():
                 if mode == 1:
                     page.keyboard.press('Escape')
                     wait_open(False)
+
+            # A DOM accessibility activation uses the normal C Button path.
+            assert trigger.get_attribute('aria-expanded') == 'false'
+            assert trigger.get_attribute('aria-controls') is None
+            trigger.evaluate('button=>button.click()')
+            wait_open(True)
+            assert trigger.get_attribute('aria-expanded') == 'true'
+            assert trigger.get_attribute('aria-haspopup') is None
+            assert trigger.get_attribute('aria-controls') == card.get_attribute('id')
+            trigger.evaluate('button=>button.click()')
+            wait_open(False)
+            assert trigger.get_attribute('aria-expanded') == 'false'
+            assert trigger.get_attribute('aria-controls') is None
 
             # Accepted trigger toggles exactly once; inside release preserves content.
             click('Hover or focus here')
@@ -369,6 +385,8 @@ def main():
             page.wait_for_function(FOCUSED, arg='Hover or focus here')
             wait_open(True)
             page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("View profile")?.[3]>20''')
+            assert trigger.get_attribute('aria-expanded') is None
+            assert trigger.get_attribute('aria-controls') == card.get_attribute('id')
             page.keyboard.press('Tab')
             page.wait_for_function(FOCUSED, arg='View profile')
             page.keyboard.press('Enter')

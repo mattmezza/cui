@@ -33,6 +33,14 @@ static cui_semantic semantic(cui_context *ui, cui_id id) {
             return s[i];
     return (cui_semantic){0};
 }
+static bool trigger_expandable(cui_context *ui) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].id == 41)
+            return cui_semantic_expandable_v1(ui, i);
+    return false;
+}
 static void changed(void *user, const cui_hover_lifecycle_event *e) {
     fixture *f = user;
     assert(!f->children && e->previous_open != e->open && e->open == f->state.open);
@@ -190,6 +198,7 @@ static void opened(fixture *f) {
 static void mobile(void) {
     fixture f = create();
     frame(&f);
+    assert(trigger_expandable(f.ui) && !semantic(f.ui, 41).details.expanded);
     cui_focus(f.ui, 41);
     event(&f, CUI_EVENT_POINTER_MOVE, 2, 2, 0);
     f.options.dt = 100;
@@ -197,11 +206,24 @@ static void mobile(void) {
     assert(!f.state.open && !f.state.pending);
     tap(&f, 41);
     assert(f.state.open);
+    assert(trigger_expandable(f.ui) && semantic(f.ui, 41).details.expanded);
     tap(&f, 43);
     assert(f.state.open && !f.result.lifecycle.changed);
     tap(&f, 41);
     assert(!f.state.open && f.result.lifecycle.changed);
     assert(!semantic(f.ui, 41).details.expanded && !semantic(f.ui, 41).details.controls);
+    assert(trigger_expandable(f.ui));
+    f.omit = true;
+    frame(&f);
+    assert(semantic(f.ui, 41).id && !trigger_expandable(f.ui));
+    f.omit = false;
+    f.policy.mode = CUI_HOVER_CARD_DESKTOP_HOVER;
+    f.policy.outside_tap = false;
+    f.options.open_delay = 0;
+    cui_focus(f.ui, 41);
+    frame(&f);
+    assert(f.state.open && semantic(f.ui, 41).details.controls == 42);
+    assert(!trigger_expandable(f.ui));
     cui_destroy(f.ui);
 }
 static void outside_cases(void) {

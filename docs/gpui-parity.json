@@ -2504,9 +2504,13 @@
         },
         {
           "name": "explicit collapsed native accessibility state",
-          "status": "not_started",
-          "evidence": [],
-          "scope": "Core expanded-presence representation and matching adapter handling require separate API review; current relationship snapshots do not establish native collapsed announcements."
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_hover_card_extended.c",
+            "tests/integration/test_accessibility_native.c",
+            "tests/web/test_hover_card_release.py"
+          ],
+          "scope": "Tap-to-toggle with the relationship option marks the trigger as a disclosure in both states. Independent AT-SPI and Chromium clients verify open, close and the mounted relationship. Desktop hover keeps the mounted relation without an expansion marker. Physical screen-reader announcements remain open."
         }
       ],
       "upstream_doc": {

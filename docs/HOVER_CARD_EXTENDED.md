@@ -138,8 +138,8 @@ In retained C, add `CUI_BRIDGE_HOVER_CARD_ROUTED_ESCAPE_V1` to the
 configuration flags together with `CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1`.
 The retained queue still emits Change for the applied open state. The
 gallery’s **Profile in a dialog** preview includes copyable C and both
-desktop hover and tap-to-toggle. Live native assistive-technology validation
-remains open.
+desktop hover and tap-to-toggle. Native screen-reader testing of the routed
+Escape and focus path remains open.
 
 ## Compose an interactive card in retained C
 
@@ -208,6 +208,11 @@ model alone. Multiple accepted activations in the same step each deliver
 their normal Click and toggle the card once from its starting state. The
 card queues Change only for the final applied transition. Poll each event
 for its own purpose and use `cui_bridge_get_open` to read the current state.
+
+Add `CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1` to expose the Button's tap-to-toggle
+state to assistive technology. The Button reports collapsed while the card is
+closed and expanded while the panel is admitted. The mounted panel is the
+Button's controlled group. [Native verification](NATIVE_ACCESSIBILITY.md#disclosure-controls)
 
 Add one optional outside policy.
 
@@ -293,12 +298,19 @@ the original conservative path and validation, including its contact requirement
 
 Enable `relationship` only when this card owns the submitted trigger's
 `controls`/`expanded` fields. The extension copies all other semantic details.
-An admitted panel sets controls to its ID and expanded true; rejection/closed
-sets controls zero and expanded false. This reflects composition admission, not
-only `state.open`: resource rejection may leave the model open. Missing current
-trigger semantics yields `relationship_applied=false`; no node is fabricated.
-The card retains its GROUP role, explicit name and parent=trigger. Tooltip
-description behavior stays unchanged. Omission does not patch caller semantics.
+An admitted panel sets controls to its ID and expanded true. A closed or
+rejected panel clears controls and reports expanded false. Use composition
+admission to read the visible state because resource rejection may leave the
+model open. Missing trigger semantics yields `relationship_applied=false`.
+The card retains its Group role, explicit name and trigger parent.
+
+With `CUI_HOVER_CARD_TAP_TOGGLE`, the trigger also gets the shared disclosure
+marker in both states. The browser reads it as `aria-expanded` and the optional
+Linux adapter reads it as Expandable with Expanded while open. Desktop hover
+retains its mounted relationship and omits the disclosure marker. The
+independent Linux client verifies open, close and ControllerFor on a real
+tap-toggle HoverCard. The browser also verifies that a desktop card with a
+focus scope retains its mounted relationship. [Disclosure API](ACCESSIBILITY.md#disclosure-controls)
 
 Only `result.lifecycle.control_result` determines whether to compose children
 and call the matching end function, exactly once. The lifecycle result

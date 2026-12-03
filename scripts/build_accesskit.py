@@ -56,10 +56,14 @@ def prepare_atspi_override(cache, lock, extension):
     with tarfile.open(archive) as source:
         node_path = f'{crate}/src/node.rs'
         original = source.extractfile(node_path).read()
-        anchor = b'        if state.is_busy() {\n'
+        anchor = (b'        if state.is_read_only_supported() && state.is_read_only_or_disabled() {\n'
+                  b'            atspi_state.insert(State::ReadOnly);\n'
+                  b'        } else {\n'
+                  b'            atspi_state.insert(State::Enabled | State::Sensitive);\n'
+                  b'        }\n')
         if original.count(anchor) != 1:
-            raise RuntimeError('AT-SPI state extension has no unique insertion point')
-        patched = original.replace(anchor, patch + b'\n' + anchor)
+            raise RuntimeError('AT-SPI state extension has no unique replacement point')
+        patched = original.replace(anchor, patch)
         if not override.exists():
             with tempfile.TemporaryDirectory(dir=parent) as temp:
                 source.extractall(temp, filter='data')

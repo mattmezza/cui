@@ -120,9 +120,8 @@ while focus stays on the previously focused row. The disabled descendant
 exposes neither Click nor Selectable.
 
 The client reads Expandable and Expanded on the branch row and its caret.
-Leaf rows omit both states. The pinned AccessKit AT-SPI adapter still reports
-Enabled and Sensitive for disabled tree items. Disabled state mapping, Wayland
-and physical screen-reader announcements need separate acceptance.
+Leaf rows omit both states. The disabled descendant omits Enabled and Sensitive.
+Wayland and physical screen-reader announcements need separate acceptance.
 
 ## Focused public text
 
@@ -340,6 +339,12 @@ cycles are rejected. Platform state mappings vary. The native adapter follows
 the [active modal scope](#modal-navigation). Bounds are the full semantic
 rectangles. The adapter does not project partial clipping.
 
+On Linux, a disabled control omits AT-SPI Enabled and Sensitive. A disabled
+text field also omits Editable. An enabled read-only control retains Enabled
+and Sensitive and publishes ReadOnly where the role supports it. Disabling
+and re-enabling a mounted control emits changes to both availability states.
+Application state and Core action eligibility govern whether requests apply.
+
 Focus, Activate and opted-in numeric actions require Core support. Window
 activation stays with the host. Button, Checkbox, Switch, Radio, Link and
 eligible menu items use the ordinary activation path. Enabled List, Select and
@@ -443,8 +448,11 @@ Core backpressure, exactly-once drain and boolean coalescing. Private counters
 check release exactly once after repeated create/destroy and async native teardown.
 The real native test queries roles, screen extents, ControllerFor target and checked
 state; requests Component Focus/Action Click and observes actual Core effects;
-checks disabled actions and removed/reintroduced nodes. It holds a real native
-action pending during destruction and verifies wake runs off the UI thread. The frame label is
+checks disabled actions and removed/reintroduced nodes. It observes Enabled and
+Sensitive state changes when a Button is disabled and re-enabled. It also
+checks the state of a disabled text field and Menu row and an enabled read-only
+Slider. It holds a real native action pending during destruction and verifies
+wake runs off the UI thread. The frame label is
 intentionally overwritten immediately after snapshot publication.
 The same client sets the Value of a typed Slider thumb, verifies the normalized
 request and confirmed domain value, and checks that an owner rejection leaves the

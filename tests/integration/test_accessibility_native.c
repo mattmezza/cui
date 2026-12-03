@@ -117,11 +117,11 @@ static void render_text_fixture(cui_context *ui, char mode) {
     char multi[] = "first\r\né\n";
     const cui_str single_value = cui_string(single);
     node(ui, SINGLE_TEXT, CUI_ROLE_TEXTBOX, "Native single line", (cui_rect){155, 165, 140, 24},
-         false, NULL, NULL);
+         mode == 'x', NULL, NULL);
     node(ui, MULTI_TEXT, CUI_ROLE_TEXTBOX, "Native multiline", (cui_rect){155, 195, 140, 30}, false,
          NULL, NULL);
     cui_set_semantic_details(ui, MULTI_TEXT, (cui_semantic_details){.multiline = true});
-    if (cui_focused(ui) == SINGLE_TEXT) {
+    if (mode != 'x' && cui_focused(ui) == SINGLE_TEXT) {
         const cui_text_input_config config =
             mode == 's' ? (cui_text_input_config){CUI_TEXT_INPUT_PASSWORD_VISIBLE,
                                                   CUI_TEXT_INPUT_PURPOSE_PASSWORD}
@@ -406,7 +406,7 @@ static int provider(int commands, int output) {
 #endif
             if (cmd == 'h')
                 hold = true;
-            if (strchr("abeijlstv", cmd))
+            if (strchr("abeijlstvx", cmd))
                 text_mode = cmd;
             if (strchr("CMNPS", cmd))
                 dialog_mode = cmd;
@@ -612,6 +612,57 @@ static void focus_choice(AtspiAccessible *choice) {
     g_object_unref(component);
 }
 
+static bool native_has_state(AtspiAccessible *node, AtspiStateType state) {
+    atspi_accessible_clear_cache_single(node);
+    AtspiStateSet *states = atspi_accessible_get_state_set(node);
+    assert(states);
+    bool present = atspi_state_set_contains(states, state);
+    g_object_unref(states);
+    return present;
+}
+
+static void assert_availability(AtspiAccessible *node, bool enabled) {
+    const bool actual_enabled = native_has_state(node, ATSPI_STATE_ENABLED);
+    const bool actual_sensitive = native_has_state(node, ATSPI_STATE_SENSITIVE);
+    if (actual_enabled != enabled || actual_sensitive != enabled) {
+        char *name = atspi_accessible_get_name(node, NULL);
+        fprintf(stderr, "Expected %s availability %d, got Enabled=%d Sensitive=%d\n",
+                name ? name : "(unavailable)", enabled, actual_enabled, actual_sensitive);
+        g_free(name);
+    }
+    assert(actual_enabled == enabled && actual_sensitive == enabled);
+}
+
+typedef struct {
+    AtspiAccessible *node;
+    unsigned enabled, sensitive;
+} availability_log;
+
+static const char enabled_event[] = "object:state-changed:enabled";
+static const char sensitive_event[] = "object:state-changed:sensitive";
+
+static void record_availability(AtspiEvent *event, void *user) {
+    availability_log *log = user;
+    if (event->source == log->node) {
+        unsigned *count = strcmp(event->type, enabled_event) == 0 ? &log->enabled : &log->sensitive;
+        assert(*count < 2);
+        assert((event->detail1 != 0) == (*count == 1));
+        ++*count;
+    }
+    g_boxed_free(ATSPI_TYPE_EVENT, event);
+}
+
+static void wait_for_availability_events(const availability_log *log, unsigned count) {
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        while (g_main_context_iteration(NULL, FALSE)) {
+        }
+        if (log->enabled == count && log->sensitive == count)
+            return;
+        sleep_ms(10);
+    }
+    assert(log->enabled == count && log->sensitive == count);
+}
+
 static void assert_native_text(AtspiAccessible *field, const char *expected, int caret, int start,
                                int end) {
     atspi_accessible_clear_cache_single(field);
@@ -647,6 +698,8 @@ static void test_focused_text(AtspiAccessible *desktop, int commands, int output
     AtspiAccessible *multi = wait_for_choice(desktop, "Native multiline");
     assert_no_native_text(single);
     assert_no_native_text(multi);
+    assert_availability(single, true);
+    assert(native_has_state(single, ATSPI_STATE_EDITABLE));
     focus_choice(single);
     sleep_ms(150);
     assert(latest(output).focus == SINGLE_TEXT);
@@ -686,6 +739,17 @@ static void test_focused_text(AtspiAccessible *desktop, int commands, int output
     assert_native_text(multi, "first\r\né\n", 5, 5, 9);
     change_text_fixture(commands, 'e');
     assert_native_text(multi, "", 0, 0, 0);
+    focus_choice(single);
+    change_text_fixture(commands, 'a');
+    assert_native_text(single, "A👩‍💻é", 1, 1, 4);
+    change_text_fixture(commands, 'x');
+    assert_availability(single, false);
+    assert(!native_has_state(single, ATSPI_STATE_EDITABLE));
+    assert(!native_has_state(single, ATSPI_STATE_READ_ONLY));
+    assert_no_native_text(single);
+    change_text_fixture(commands, 'a');
+    assert_availability(single, true);
+    assert(native_has_state(single, ATSPI_STATE_EDITABLE));
     g_object_unref(single);
     g_object_unref(multi);
 }
@@ -785,6 +849,8 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     GError *error = NULL;
     assert(atspi_accessible_get_role(command, &error) == ATSPI_ROLE_MENU_ITEM && !error);
     AtspiAccessible *disabled = wait_for_choice(desktop, "Disabled command");
+    assert_availability(disabled, false);
+    assert_availability(command, true);
     AtspiAction *actions = atspi_accessible_get_action_iface(disabled);
     if (actions) {
         assert(atspi_action_get_n_actions(actions, &error) == 0 && !error);
@@ -848,15 +914,6 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     state = latest(output);
     assert(state.focus == TAB_SECOND && state.selected_tab == TAB_SECOND);
     g_object_unref(tab);
-}
-
-static bool native_has_state(AtspiAccessible *node, AtspiStateType state) {
-    atspi_accessible_clear_cache_single(node);
-    AtspiStateSet *states = atspi_accessible_get_state_set(node);
-    assert(states);
-    bool present = atspi_state_set_contains(states, state);
-    g_object_unref(states);
-    return present;
 }
 
 static void test_hover_card(AtspiAccessible *desktop, int commands) {
@@ -1206,6 +1263,8 @@ int main(int argc, char **argv) {
     assert(atspi_value_get_current_value(value, &error) == .25 && !error);
     states = atspi_accessible_get_state_set(passive);
     assert(atspi_state_set_contains(states, ATSPI_STATE_READ_ONLY));
+    assert(atspi_state_set_contains(states, ATSPI_STATE_ENABLED));
+    assert(atspi_state_set_contains(states, ATSPI_STATE_SENSITIVE));
     g_object_unref(states);
     assert(atspi_value_set_current_value(value, .75, &error) && !error);
     sleep_ms(150);
@@ -1241,14 +1300,30 @@ int main(int argc, char **argv) {
     test_popover(desktop, command[1]);
     test_date_picker(desktop, command[1], output[0]);
     test_command_palette(desktop, command[1], output[0]);
+    /* The modal DatePicker retired the original background node. */
+    g_object_unref(button);
+    button = wait_for_choice(desktop, "Native button");
 #endif
+    availability_log availability = {.node = button};
+    AtspiEventListener *listener =
+        atspi_event_listener_new(record_availability, &availability, NULL);
+    assert(listener && atspi_event_listener_register(listener, enabled_event, &error) && !error);
+    assert(atspi_event_listener_register(listener, sensitive_event, &error) && !error);
+    assert_availability(button, true);
     assert(write(command[1], "d", 1) == 1);
-    sleep_ms(150);
+    wait_for_availability_events(&availability, 1);
+    assert_availability(button, false);
     AtspiAction *actions = atspi_accessible_get_action_iface(button);
     if (actions) {
         assert(atspi_action_get_n_actions(actions, &error) == 0 && !error);
         g_object_unref(actions);
     }
+    assert(write(command[1], "n", 1) == 1);
+    wait_for_availability_events(&availability, 2);
+    assert_availability(button, true);
+    assert(atspi_event_listener_deregister(listener, enabled_event, &error) && !error);
+    assert(atspi_event_listener_deregister(listener, sensitive_event, &error) && !error);
+    g_object_unref(listener);
     assert(write(command[1], "r", 1) == 1);
     sleep_ms(150);
     AtspiAccessible *removed = find(desktop, "Native button", 0);
@@ -1258,6 +1333,7 @@ int main(int argc, char **argv) {
     test_modal_visibility(desktop, command[1], output[0]);
     AtspiAccessible *replacement = find(desktop, "Native button", 0);
     assert(replacement);
+    assert_availability(replacement, true);
     click(replacement);
     sleep_ms(150);
     state = latest(output[0]);

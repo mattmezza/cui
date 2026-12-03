@@ -753,6 +753,9 @@ static void check_sidebar_actions(AtspiAccessible *desktop, int command, int out
            !has_state(disabled, ATSPI_STATE_EXPANDABLE));
     g_object_unref(caret);
     assert(!has_state(disabled, ATSPI_STATE_SELECTABLE));
+    assert(!has_state(disabled, ATSPI_STATE_ENABLED) &&
+           !has_state(disabled, ATSPI_STATE_SENSITIVE));
+    assert(has_state(item, ATSPI_STATE_ENABLED) && has_state(item, ATSPI_STATE_SENSITIVE));
     AtspiAction *action = atspi_accessible_get_action_iface(disabled);
     if (action) {
         assert(atspi_action_get_n_actions(action, NULL) == 0);
@@ -1278,6 +1281,8 @@ int main(int argc, char **argv) {
     send_byte(command[1], 'v');
     expect_byte(output[0], 'v');
     assert(has_state(notes, ATSPI_STATE_READ_ONLY) && has_state(notes, ATSPI_STATE_FOCUSED));
+    assert(has_state(notes, ATSPI_STATE_ENABLED) && has_state(notes, ATSPI_STATE_SENSITIVE));
+    assert(!has_state(notes, ATSPI_STATE_EDITABLE));
     current = atspi_text_get_text(notes_text, 0, -1, NULL);
     assert(current && strcmp(current, wrapped_notes_value) == 0);
     g_free(current);

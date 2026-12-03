@@ -16,8 +16,9 @@ last handler drops, including asynchronous adapter removal.
 The Linux build also applies `backends/accesskit/atspi_states.rs` to
 `accesskit_atspi_common` 0.20.0 in a private Cargo path override. The builder
 verifies the crate against Cargo.lock, applies the checksum-pinned source
-patch and records the resulting library checksum. The patch maps popup markers
-and explicit disclosure state to AT-SPI bits using the adapter's existing event diff.
+patch and records the resulting library checksum. The patch maps popup markers,
+explicit disclosure, availability and read-only state to AT-SPI using the
+adapter's existing event diff.
 
 AccessKit is MIT OR Apache-2.0. The preserved LICENSE-MIT, LICENSE-APACHE and
 LICENSE.chromium contain the upstream notices. Cargo.lock pins transitive

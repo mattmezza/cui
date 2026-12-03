@@ -917,7 +917,9 @@ Styled Input and visible Textarea rows expose native extents and point queries
 across shaping runs when the renderer provides a distinct, nonoverlapping
 cluster per grapheme. Logical offsets stay stable across visual ordering.
 Textarea geometry follows reflow and scroll. See
-`docs/NATIVE_ACCESSIBILITY.md#focused-public-text`. The gallery uses
+`docs/NATIVE_ACCESSIBILITY.md#focused-public-text`. The opt-in Linux provider
+exposes availability independently of read-only state. See
+`docs/NATIVE_ACCESSIBILITY.md#mapping-and-limits`. The gallery uses
 the same API for browser caret and selection requests on focused public Input
 and Textarea. See `docs/ACCESSIBILITY.md#focused-browser-text-controls`.
 In Command and ComboBox,

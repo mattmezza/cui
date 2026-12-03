@@ -11549,7 +11549,7 @@
             "tests/web/test_browser.py",
             "docs/SIDEBAR_EVENTS.md"
           ],
-          "scope": "Immediate C checks multiple targeted actions, accepted snapshots, legacy ordering, disabled and passive rejection. Retained C checks nested and compact Item delivery, disabled and omitted descendants, and focus independence. Private X11 AT-SPI checks retained expanded-rail disclosure, ordered navigation, focus independence, and suppression of disabled actions. Chromium checks semantic activation and focus at desktop and mobile widths. AT-SPI disabled and expanded state mappings and physical screen-reader acceptance remain open."
+          "scope": "Immediate C checks multiple targeted actions, accepted snapshots, legacy ordering, disabled and passive rejection. Retained C checks nested and compact Item delivery, disabled and omitted descendants, and focus independence. Private X11 AT-SPI checks retained expanded-rail disclosure, ordered navigation, focus independence, and suppression of disabled actions. The disabled TreeItem omits Enabled, Sensitive and Selectable. Chromium checks semantic activation and focus at desktop and mobile widths. Physical screen-reader acceptance remains open."
         },
         {
           "name": "responsive native sidebar with pinned account footer",

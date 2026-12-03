@@ -420,6 +420,20 @@ fixed-range sliders stop offering numeric edit actions. The typed Slider model
 uses the fractional values and owner-approved requests described above.
 [Ordinary Slider example](DESIGN_SIZES.md#size-an-ordinary-slider)
 
+### TimeField segment values
+
+Each editable segment of an ordered TimeField is an AT-SPI SpinButton with a
+step of one and the field's published range. With the numeric adapter option
+enabled, SetCurrentValue targets that segment, including when another control
+has focus. Requests use the ordered frame. The widget validates the complete
+time and publishes its existing aggregate change after application. A read-only
+segment keeps its display and focus action while retiring direct value edits.
+
+A private Linux X11 and D-Bus client edits the actual localized Styled TimeField,
+reads the updated number and Arabic time, and checks focus and the observer.
+Physical screen-reader acceptance remains open.
+[C example and bounds](TIME_FIELD_LOCALIZED.md#set-an-ordered-segments-value)
+
 ## Mapping and limits
 
 A Button with the optional toggle marker maps to the AT-SPI ToggleButton role.

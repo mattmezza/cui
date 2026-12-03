@@ -523,6 +523,9 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
             accesskit_node_set_min_numeric_value(n, d.minimum);
             accesskit_node_set_max_numeric_value(n, d.maximum);
         }
+        if (v.role == CUI_ROLE_SPINBUTTON &&
+            (r->actions & (1u << action_index(CUI_ACCESSIBILITY_SET_VALUE))))
+            accesskit_node_set_numeric_value_step(n, 1);
         if (d.level)
             accesskit_node_set_level(n, d.level);
         if (d.pos_in_set)
@@ -1267,10 +1270,17 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
             sem[i].role == CUI_ROLE_SEPARATOR ||
             (sem[i].role == CUI_ROLE_SLIDER &&
              (sem[i].details.controls || (previous && previous->semantic.details.controls)));
-        if (previous && previous->semantic.role == sem[i].role &&
-            (!a->numeric_values || !controlled_range ||
-             (previous->semantic.details.orientation == sem[i].details.orientation &&
-              previous->semantic.details.controls == sem[i].details.controls)))
+        bool reuse = previous && previous->semantic.role == sem[i].role;
+        if (reuse && a->numeric_values) {
+            const cui_semantic_details before = previous->semantic.details, after = sem[i].details;
+            if (controlled_range)
+                reuse =
+                    before.orientation == after.orientation && before.controls == after.controls;
+            if (sem[i].role == CUI_ROLE_SPINBUTTON)
+                reuse = before.focus_target == after.focus_target &&
+                        before.minimum == after.minimum && before.maximum == after.maximum;
+        }
+        if (reuse)
             r->token = previous->token;
         else {
             if (generation == UINT64_MAX) {
@@ -1285,7 +1295,8 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
             if ((!actions[j].numeric || a->numeric_values) &&
                 cui_accessibility_action_supported(ui, sem[i].id, actions[j].core))
                 r->actions |= 1u << j;
-        if (a->numeric_values && sem[i].role == CUI_ROLE_SLIDER &&
+        if (a->numeric_values &&
+            (sem[i].role == CUI_ROLE_SLIDER || sem[i].role == CUI_ROLE_SPINBUTTON) &&
             !(r->actions & (1u << action_index(CUI_ACCESSIBILITY_SET_VALUE))))
             r->semantic.details.readonly = true;
     }

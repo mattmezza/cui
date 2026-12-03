@@ -353,6 +353,10 @@ The WASM gallery accepts direct numeric input for Slider semantics whose C
 reducers opt into Set Value. Headless Chromium checks typed thumb proposals,
 owner rejection, range crossing, and whole and half-step Rating behavior.
 [Browser numeric input](docs/CORE_NUMERIC_ACCESSIBILITY.md#browser-gallery-transport)
+Ordered C TimeField accepts direct segment values. Private Linux AT-SPI
+edits the localized Styled field without moving focus and respects read-only
+state. Direct browser value edits and physical assistive testing remain open.
+[Ordered TimeField values](docs/TIME_FIELD_LOCALIZED.md#set-an-ordered-segments-value)
 Focused C API, layout and typography regressions have dedicated coverage. The
 complete comparison against the frozen component baseline stays deferred.
 
@@ -1247,8 +1251,8 @@ subsets keep their compatibility checks and documented limitations.
    X11 checks step rounding and one existing scalar Change in a retained C app.
    [Slider accessibility](docs/NATIVE_ACCESSIBILITY.md#scalar-slider-values)
    Sheet resize recovers from consumed mouse or touch releases and from omitted
-   frames, preserving the last applied thickness. Native Set Value for the Sheet
-   handle still needs current-scope admission before its ordered resize reduction.
+   frames, preserving the last applied thickness. Native Set Value checks
+   current-scope admission before its ordered resize reduction.
    [Sheet guide](docs/SURFACES.md)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.

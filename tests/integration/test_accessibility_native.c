@@ -12,6 +12,7 @@
 #include "cui/cui_picker.h"
 #include "cui/cui_resizable.h"
 #include "cui/cui_surface.h"
+#include "cui/cui_time_field_v1.h"
 #endif
 #include "cui/cui_sdl3.h"
 #include "cui_accessibility_test.h"
@@ -43,6 +44,7 @@ typedef struct {
     unsigned commands, primary_actions, palette_activations, selected_date_day, rating_changes;
     float rating, divider_position, sheet_size;
     unsigned divider_changes, divider_commits;
+    unsigned departure_changes, departure_minute;
 #endif
 } report;
 typedef struct {
@@ -162,6 +164,7 @@ static void render_text_fixture(cui_context *ui, char mode) {
     memset(single, 'x', sizeof single);
     memset(multi, 'x', sizeof multi);
 }
+#ifndef CUI_A11Y_TEST_CHOICES
 static cui_core_ordered_result time_step(void *user, const cui_event *event, cui_id target) {
     (void)user;
     (void)event;
@@ -174,7 +177,13 @@ static bool time_focus_child(void *user, cui_id child) {
     *(cui_id *)user = child;
     return true;
 }
-#ifdef CUI_A11Y_TEST_CHOICES
+#else
+static void departure_changed(void *user, const cui_time_change *event) {
+    report *state = user;
+    assert(event->event.target == DEPARTURE);
+    state->departure_changes++;
+    state->departure_minute = event->value.minute;
+}
 enum {
     SELECT = 50,
     OPTION_FIRST,
@@ -470,9 +479,29 @@ static int provider(int commands, int output) {
 #endif
     cui_slider_model_state_v1 slider;
     assert(cui_slider_model_state_init_v1(sizeof(slider), &slider));
+#ifdef CUI_A11Y_TEST_CHOICES
+    const char *const digits[] = {"٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"};
+    cui_time_locale_v1 locale;
+    assert(cui_time_locale_init_v1(&locale) == CUI_TIME_TEXT_OK);
+    for (size_t i = 0; i < 10; i++)
+        locale.digits[i] = cui_string(digits[i]);
+    cui_time_field_options_v1 departure_options;
+    assert(cui_time_field_options_init_v1(&departure_options) == CUI_TIME_TEXT_OK);
+    departure_options.text.locale = &locale;
+    departure_options.segment_names[CUI_TIME_FIELD_HOUR_V1] = cui_string("Departure hour");
+    departure_options.segment_names[CUI_TIME_FIELD_MINUTE_V1] = cui_string("Departure minute");
+    cui_time departure_value = {9, 30, 0};
+    cui_time_field_state_v1 departure_state;
+    assert(cui_time_field_state_init_v1(&departure_state, departure_value, &departure_options) ==
+           CUI_TIME_TEXT_OK);
+    const cui_time_field_frame_entry_v1 departure = {DEPARTURE, &departure_state, &departure_value,
+                                                     &departure_options};
+    const cui_theme departure_theme = cui_theme_light();
+#else
     cui_id segment = DEPARTURE_HOUR;
     cui_core_ordered_input departure = {
         .root = DEPARTURE, .step = time_step, .user = &segment, .focus_child = time_focus_child};
+#endif
     bool running = true, disabled = false, present = true, hold = false;
     bool toggle_button = false, pressed = false, disclosure = false;
     char text_mode = 'a', dialog_mode = 'C';
@@ -482,6 +511,8 @@ static int provider(int commands, int output) {
 #ifdef CUI_A11Y_TEST_CHOICES
             if (cmd == 'R')
                 rating_readonly = true;
+            if (cmd == 'Q')
+                departure_options.flags |= CUI_TIME_FIELD_READONLY_V1;
             if (strchr("()}", cmd))
                 split_mode = cmd;
             if (strchr("wWJ", cmd))
@@ -534,7 +565,12 @@ static int provider(int commands, int output) {
         }
         if (!hold)
             cui_accessibility_drain(bridge, ui);
+#ifdef CUI_A11Y_TEST_CHOICES
+        assert(cui_begin_time_field_frame_v1(ui, WINDOW_WIDTH, WINDOW_HEIGHT, .01f, &departure,
+                                             1) == CUI_TIME_TEXT_OK);
+#else
         assert(cui_core_begin_ordered_frame(ui, WINDOW_WIDTH, WINDOW_HEIGHT, .01f, &departure, 1));
+#endif
         cui_begin_box(ui, 1, (cui_box){.width = WINDOW_WIDTH, .height = WINDOW_HEIGHT});
         char frame_label[32] = "Native button";
         if (present) {
@@ -572,6 +608,16 @@ static int provider(int commands, int output) {
         assert(result.status == CUI_SLIDER_MODEL_OK);
         node(ui, 46, CUI_ROLE_SLIDER, "Passive slider", (cui_rect){170, 120, 100, 30}, false, NULL,
              NULL);
+#ifdef CUI_A11Y_TEST_CHOICES
+        if (cui_pointer_scope_allowed(ui, 0)) {
+            cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){20, 165, 130, 35});
+            assert(cui_time_field_from_frame_v1(ui, DEPARTURE, &departure_theme,
+                                                cui_string("Departure time"), CUI_DESIGN_INHERIT,
+                                                (cui_time_handler){departure_changed, &state})
+                       .status == CUI_TIME_TEXT_OK);
+            cui_end_box(ui);
+        }
+#else
         node(ui, DEPARTURE, CUI_ROLE_TIME_INPUT, "Departure time", (cui_rect){20, 165, 130, 25},
              false, NULL, NULL);
         cui_set_semantic_details(ui, DEPARTURE, (cui_semantic_details){.focusable = true});
@@ -597,6 +643,7 @@ static int provider(int commands, int output) {
         assert(cui_set_semantic_text_value_v1(ui, DEPARTURE_HOUR, cui_string("٠٩")));
         assert(cui_set_semantic_text_value_v1(ui, DEPARTURE_MINUTE, cui_string("٣٠")));
         cui_core_ordered_publish(ui, DEPARTURE);
+#endif
         render_text_fixture(ui, text_mode);
 #ifdef CUI_A11Y_TEST_CHOICES
         if (split_mode == '}')
@@ -1612,6 +1659,28 @@ int main(int argc, char **argv) {
     assert(minute_value && atspi_value_get_current_value(minute_value, &error) == 30 && !error);
     assert(atspi_value_get_minimum_value(minute_value, &error) == 0 && !error);
     assert(atspi_value_get_maximum_value(minute_value, &error) == 59 && !error);
+#ifdef CUI_A11Y_TEST_CHOICES
+    assert(atspi_value_get_minimum_increment(minute_value, &error) == 1 && !error);
+    assert(atspi_value_set_current_value(minute_value, 41.6, &error) && !error);
+    sleep_ms(150);
+    state = latest(output[0]);
+    assert(state.departure_changes == 1 && state.departure_minute == 42 && state.focus == 42);
+    assert(atspi_value_get_current_value(minute_value, &error) == 42 && !error);
+    description = atspi_accessible_get_description(time, &error);
+    assert(!error && description && !strcmp(description, "٠٩:٤٢"));
+    g_free(description);
+    assert(write(command[1], "Q", 1) == 1);
+    sleep_ms(150);
+    atspi_accessible_clear_cache_single(minute);
+    states = atspi_accessible_get_state_set(minute);
+    assert(atspi_state_set_contains(states, ATSPI_STATE_READ_ONLY));
+    g_object_unref(states);
+    (void)atspi_value_set_current_value(minute_value, 7, &error);
+    g_clear_error(&error);
+    sleep_ms(150);
+    state = latest(output[0]);
+    assert(state.departure_changes == 1 && state.departure_minute == 42 && state.focus == 42);
+#endif
     g_object_unref(minute_value);
 
     AtspiAccessible *volume = find(desktop, "Native volume", 0);

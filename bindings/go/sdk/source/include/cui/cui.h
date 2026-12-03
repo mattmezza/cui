@@ -732,6 +732,7 @@ bool cui_queue_accessibility_scroll_into_view_v1(cui_context *, cui_id,
                                                  cui_accessibility_scroll_placement);
 /* Explicit numeric consumer opt-in for a current painted Slider or Scrollbar.
  * A focusable Separator with an orientation may opt into SET_VALUE.
+ * Ordered TimeField manages SET_VALUE on its delegated Spinbutton segments.
  * Zero mask before opt-in allocates nothing; the
  * first valid nonzero mask lazily allocates bounded context-owned storage.
  * Unknown bits/missing ID/wrong role/lifecycle reject unchanged; allocation
@@ -768,7 +769,8 @@ bool cui_queue_accessibility_set_value_v1(cui_context *, cui_id, uint32_t payloa
                                           const cui_accessibility_set_value_v1 *);
 /* Painted current-semantic claim rechecks previous/current role, capability,
  * scope, enabled/readonly and actual input. A Separator must keep the same
- * orientation and controlled ID. Success consumes once independently
+ * orientation and controlled ID. Ordered TimeField handles its segment
+ * requests at begin, before ordinary claims. Success consumes once independently
  * of owner acceptance; no focus/capture/activation/key fabricated. Failure leaves
  * output/consumption unchanged. Copy survives callback/frame/context lifetime. */
 bool cui_claim_accessibility_numeric_input_v1(cui_context *, cui_id, size_t event_index,

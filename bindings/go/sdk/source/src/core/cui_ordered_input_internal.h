@@ -17,6 +17,8 @@ typedef struct {
     /* Select a currently visible child for an already qualified Focus offer.
      * Return false without mutation when the current options exclude it. */
     bool (*focus_child)(void *user, cui_id child);
+    /* Offer a copied scalar with its prior semantic domain, independently of focus. */
+    bool (*set_child_value)(void *user, const cui_semantic *previous, double value);
 } cui_core_ordered_input;
 /* Reserve context-owned typed storage before dispatch. The step callbacks and
  * their event records are borrowed only inside begin. Steps may edit the

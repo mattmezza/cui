@@ -92,6 +92,8 @@ cui_time_text_status_v1 cui_begin_time_field_frame_v1(cui_context *, float width
                                                       size_t count);
 /* Submit each declared ID once. Base uses the same root and segment IDs as
  * the localized field. Styled paints the current selected segment.
+ * Editable segments support ordered accessibility Set Value in their
+ * published units. It ends the field's draft without moving focus.
  * Results and observers use the existing aggregate change contract. */
 cui_time_field_result_v1 cui_base_time_field_from_frame_v1(cui_context *, cui_id, cui_str name,
                                                            cui_time_handler);
@@ -143,6 +145,8 @@ typedef struct {
     /* Select a currently visible child for an already qualified Focus offer.
      * Return false without mutation when the current options exclude it. */
     bool (*focus_child)(void *user, cui_id child);
+    /* Offer a copied scalar with its prior semantic domain, independently of focus. */
+    bool (*set_child_value)(void *user, const cui_semantic *previous, double value);
 } cui_core_ordered_input;
 /* Reserve context-owned typed storage before dispatch. The step callbacks and
  * their event records are borrowed only inside begin. Steps may edit the
@@ -311,6 +315,14 @@ static unsigned cui_tfw_value(cui_time t, const cui_time_field_options_v1 *o, un
         return t.second;
     return t.hour >= 12;
 }
+static unsigned cui_tfw_minimum(const cui_time_field_options_v1 *o, unsigned segment) {
+    return segment == CUI_TIME_FIELD_HOUR_V1 && o->text.cycle ? 1 : 0;
+}
+static unsigned cui_tfw_maximum(const cui_time_field_options_v1 *o, unsigned segment) {
+    if (segment == CUI_TIME_FIELD_HOUR_V1)
+        return o->text.cycle ? 12 : 23;
+    return segment == CUI_TIME_FIELD_PERIOD_V1 ? 1 : 59;
+}
 cui_str cui_time_field_v1_value_label(cui_time t, const cui_time_field_options_v1 *o,
                                       const cui_time_locale_v1 *locale, unsigned segment,
                                       char *buffer) {
@@ -323,13 +335,13 @@ cui_str cui_time_field_v1_value_label(cui_time t, const cui_time_field_options_v
     return (cui_str){buffer, first.length + second.length};
 }
 static bool cui_tfw_replace(cui_time_field_state_v1 *s, cui_time *t,
-                            const cui_time_field_options_v1 *o, unsigned value) {
+                            const cui_time_field_options_v1 *o, unsigned segment, unsigned value) {
     cui_time next = *t;
-    if (!s->segment)
+    if (segment == CUI_TIME_FIELD_HOUR_V1)
         next.hour = o->text.cycle ? value % 12 + (t->hour >= 12 ? 12 : 0) : value;
-    else if (s->segment == 1)
+    else if (segment == CUI_TIME_FIELD_MINUTE_V1)
         next.minute = value;
-    else if (s->segment == 2)
+    else if (segment == CUI_TIME_FIELD_SECOND_V1)
         next.second = value;
     else
         next.hour = t->hour % 12 + (value ? 12 : 0);
@@ -356,8 +368,8 @@ static bool cui_tfw_edit_key(cui_time_field_state_v1 *s, cui_time *t,
     if (key != CUI_KEY_UP && key != CUI_KEY_DOWN && key != CUI_KEY_HOME && key != CUI_KEY_END &&
         key != CUI_KEY_BACKSPACE && key != CUI_KEY_DELETE)
         return false;
-    unsigned minimum = s->segment == 0 && o->text.cycle ? 1 : 0;
-    unsigned maximum = s->segment == 0 ? (o->text.cycle ? 12 : 23) : s->segment == 3 ? 1 : 59;
+    unsigned minimum = cui_tfw_minimum(o, s->segment);
+    unsigned maximum = cui_tfw_maximum(o, s->segment);
     unsigned value = cui_tfw_value(*t, o, s->segment);
     if (key == CUI_KEY_BACKSPACE || key == CUI_KEY_DELETE)
         value = 0;
@@ -370,7 +382,7 @@ static bool cui_tfw_edit_key(cui_time_field_state_v1 *s, cui_time *t,
     else
         value = value <= minimum ? maximum : value - 1;
     cui_tfw_reset(s);
-    *accepted = cui_tfw_replace(s, t, o, value);
+    *accepted = cui_tfw_replace(s, t, o, s->segment, value);
     return true;
 }
 static cui_str cui_tfw_token(const cui_time_locale_v1 *l, unsigned i) {
@@ -402,7 +414,7 @@ static bool cui_tfw_digit(cui_time_field_state_v1 *s, cui_time *t,
         s->validation = CUI_TIME_TEXT_INVALID_VALUE;
         accepted = false;
     } else
-        accepted = cui_tfw_replace(s, t, o, value);
+        accepted = cui_tfw_replace(s, t, o, s->segment, value);
     if (complete)
         s->segment = cui_tfw_next(o, s->segment, true);
     return accepted;
@@ -444,7 +456,7 @@ static bool cui_tfw_text_edit(cui_time_field_state_v1 *s, cui_time *t,
         (text.data[0] == 'a' || text.data[0] == 'A' || text.data[0] == 'p' ||
          text.data[0] == 'P')) {
         cui_tfw_reset(s);
-        return cui_tfw_replace(s, t, o, text.data[0] == 'p' || text.data[0] == 'P');
+        return cui_tfw_replace(s, t, o, s->segment, text.data[0] == 'p' || text.data[0] == 'P');
     }
     cui_time_field_state_v1 draft = *s;
     cui_time next = *t;
@@ -479,7 +491,7 @@ static bool cui_tfw_text_edit(cui_time_field_state_v1 *s, cui_time *t,
             if (draft.segment != 3 || !o->text.cycle)
                 goto syntax;
             cui_tfw_reset(&draft);
-            if (!cui_tfw_replace(&draft, &next, o, match == 13))
+            if (!cui_tfw_replace(&draft, &next, o, draft.segment, match == 13))
                 accepted = false;
         } else {
             special = true;
@@ -556,9 +568,9 @@ static bool cui_tfw_compose_value(cui_time_field_state_v1 *s, cui_time *t,
     bool accepted = false;
     if (draft.segment == CUI_TIME_FIELD_PERIOD_V1) {
         if (text.length == l->am.length && cui_tfw_at_token(text, 0, l->am))
-            accepted = cui_tfw_replace(&draft, &next, o, 0);
+            accepted = cui_tfw_replace(&draft, &next, o, draft.segment, 0);
         else if (text.length == l->pm.length && cui_tfw_at_token(text, 0, l->pm))
-            accepted = cui_tfw_replace(&draft, &next, o, 1);
+            accepted = cui_tfw_replace(&draft, &next, o, draft.segment, 1);
         else
             draft.validation = CUI_TIME_TEXT_INVALID_SYNTAX;
     } else {
@@ -581,7 +593,7 @@ static bool cui_tfw_compose_value(cui_time_field_state_v1 *s, cui_time *t,
         else if (draft.segment == CUI_TIME_FIELD_HOUR_V1 && o->text.cycle &&
                  (number < 1 || number > 12))
             draft.validation = CUI_TIME_TEXT_INVALID_VALUE;
-        else if ((accepted = cui_tfw_replace(&draft, &next, o, number)))
+        else if ((accepted = cui_tfw_replace(&draft, &next, o, draft.segment, number)))
             draft.segment = cui_tfw_next(o, draft.segment, true);
     }
     s->validation = draft.validation;
@@ -630,15 +642,16 @@ static void cui_tfw_submit(cui_context *ui, cui_id id, cui_str name,
                                        .no_focus = ordered,
                                        .focus_target = ordered ? id : 0,
                                        .parent = id,
-                                       .minimum = i == 0 && o->text.cycle ? 1 : 0,
-                                       .maximum = i == 0   ? (o->text.cycle ? 12 : 23)
-                                                  : i == 3 ? 1
-                                                           : 59});
+                                       .minimum = (float)cui_tfw_minimum(o, i),
+                                       .maximum = (float)cui_tfw_maximum(o, i)});
             cui_set_tab_stop(ui, child, !ordered);
             if (ordered) {
                 char value[2 * CUI_TIME_TOKEN_MAX_BYTES_V1];
                 (void)cui_set_semantic_text_value_v1(
                     ui, child, cui_time_field_v1_value_label(*t, o, locale, i, value));
+                if (!disabled && !readonly)
+                    (void)cui_set_accessibility_numeric_actions(
+                        ui, child, CUI_ACCESSIBILITY_NUMERIC_SET_VALUE);
             }
         }
 }
@@ -937,6 +950,24 @@ static bool cui_tfw_frame_select(cui_tfw_frame_field *field, cui_id child, bool 
 static bool cui_tfw_frame_focus_child(void *user, cui_id child) {
     return cui_tfw_frame_select(user, child, false);
 }
+static bool cui_tfw_frame_set_value(void *user, const cui_semantic *prior, double requested) {
+    cui_tfw_frame_field *field = user;
+    const cui_time_field_options_v1 *options = field->entry.options;
+    if (options->flags & (CUI_TIME_FIELD_DISABLED_V1 | CUI_TIME_FIELD_READONLY_V1))
+        return false;
+    for (unsigned i = 0; i < 4; i++) {
+        if (!cui_tfw_visible(options, i) || prior->id != cui_time_segment_id(field->entry.id, i))
+            continue;
+        unsigned minimum = cui_tfw_minimum(options, i), maximum = cui_tfw_maximum(options, i);
+        if (prior->details.minimum != (float)minimum || prior->details.maximum != (float)maximum)
+            return false;
+        unsigned value = (unsigned)round(fmax(minimum, fmin(maximum, requested)));
+        cui_tfw_frame_blur(field);
+        field->rejected += !cui_tfw_replace(&field->state, &field->value, options, i, value);
+        return true;
+    }
+    return false;
+}
 static cui_id cui_tfw_frame_text_owner(void *user) {
     cui_tfw_frame_field *field = user;
     return field->text_current ? cui_time_segment_id(field->entry.id, field->state.segment) : 0;
@@ -1081,7 +1112,8 @@ cui_time_text_status_v1 cui_begin_time_field_frame_v1(cui_context *ui, float w, 
                                              .disabled = disabled,
                                              .blur = cui_tfw_frame_blur,
                                              .text_owner = ime ? cui_tfw_frame_text_owner : NULL,
-                                             .focus_child = cui_tfw_frame_focus_child};
+                                             .focus_child = cui_tfw_frame_focus_child,
+                                             .set_child_value = cui_tfw_frame_set_value};
     }
     cui_tfw_frame_batch *batch = cui_core_ordered_reserve(ui, sizeof(pending));
     if (!batch || !cui_core_begin_ordered_frame(ui, w, h, dt, inputs, count))

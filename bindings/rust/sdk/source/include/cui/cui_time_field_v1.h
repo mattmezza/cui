@@ -91,6 +91,8 @@ cui_time_text_status_v1 cui_begin_time_field_frame_v1(cui_context *, float width
                                                       size_t count);
 /* Submit each declared ID once. Base uses the same root and segment IDs as
  * the localized field. Styled paints the current selected segment.
+ * Editable segments support ordered accessibility Set Value in their
+ * published units. It ends the field's draft without moving focus.
  * Results and observers use the existing aggregate change contract. */
 cui_time_field_result_v1 cui_base_time_field_from_frame_v1(cui_context *, cui_id, cui_str name,
                                                            cui_time_handler);

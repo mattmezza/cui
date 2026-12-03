@@ -733,6 +733,7 @@ bool cui_queue_accessibility_scroll_into_view_v1(cui_context *, cui_id,
                                                  cui_accessibility_scroll_placement);
 /* Explicit numeric consumer opt-in for a current painted Slider or Scrollbar.
  * A focusable Separator with an orientation may opt into SET_VALUE.
+ * Ordered TimeField manages SET_VALUE on its delegated Spinbutton segments.
  * Zero mask before opt-in allocates nothing; the
  * first valid nonzero mask lazily allocates bounded context-owned storage.
  * Unknown bits/missing ID/wrong role/lifecycle reject unchanged; allocation
@@ -769,7 +770,8 @@ bool cui_queue_accessibility_set_value_v1(cui_context *, cui_id, uint32_t payloa
                                           const cui_accessibility_set_value_v1 *);
 /* Painted current-semantic claim rechecks previous/current role, capability,
  * scope, enabled/readonly and actual input. A Separator must keep the same
- * orientation and controlled ID. Success consumes once independently
+ * orientation and controlled ID. Ordered TimeField handles its segment
+ * requests at begin, before ordinary claims. Success consumes once independently
  * of owner acceptance; no focus/capture/activation/key fabricated. Failure leaves
  * output/consumption unchanged. Copy survives callback/frame/context lifetime. */
 bool cui_claim_accessibility_numeric_input_v1(cui_context *, cui_id, size_t event_index,
@@ -1945,6 +1947,8 @@ typedef struct {
     /* Select a currently visible child for an already qualified Focus offer.
      * Return false without mutation when the current options exclude it. */
     bool (*focus_child)(void *user, cui_id child);
+    /* Offer a copied scalar with its prior semantic domain, independently of focus. */
+    bool (*set_child_value)(void *user, const cui_semantic *previous, double value);
 } cui_core_ordered_input;
 /* Reserve context-owned typed storage before dispatch. The step callbacks and
  * their event records are borrowed only inside begin. Steps may edit the
@@ -10721,15 +10725,23 @@ static uint32_t cui_core_numeric_bit(cui_accessibility_action action) {
         return 0;
     }
 }
+static bool cui_core_accessibility_ordered_root(const cui_context *ui, cui_id id, bool previous);
+static bool cui_core_delegated_spinbutton(const cui_semantic *s) {
+    return s->role == CUI_ROLE_SPINBUTTON && s->details.no_focus && s->details.parent &&
+           s->details.parent != s->id && s->details.parent == s->details.focus_target;
+}
 static bool cui_core_numeric_role(const cui_semantic *s) {
     return s->role == CUI_ROLE_SLIDER || s->role == CUI_ROLE_SCROLLBAR ||
+           cui_core_delegated_spinbutton(s) ||
            (s->role == CUI_ROLE_SEPARATOR && s->details.focusable &&
             s->details.orientation != CUI_ORIENTATION_UNSPECIFIED);
 }
-static bool cui_core_numeric_eligible(const cui_semantic *s, uint32_t mask,
-                                      cui_accessibility_action action) {
+static bool cui_core_numeric_eligible(const cui_context *ui, const cui_semantic *s, uint32_t mask,
+                                      cui_accessibility_action action, bool previous) {
     return cui_core_numeric_role(s) && !s->disabled && !s->details.readonly &&
-           (mask & cui_core_numeric_bit(action)) != 0;
+           (mask & cui_core_numeric_bit(action)) != 0 &&
+           (s->role != CUI_ROLE_SPINBUTTON ||
+            cui_core_accessibility_ordered_root(ui, s->details.focus_target, previous));
 }
 bool cui_accessibility_numeric_snapshot_ready(const cui_context *ui) {
     return ui && !ui->in_frame && ui->numeric_snapshot_ready && ui->error == CUI_OK;
@@ -10759,7 +10771,8 @@ bool cui_set_accessibility_numeric_actions(cui_context *ui, cui_id id, uint32_t 
             continue;
         const cui_semantic *s = &ui->semantics[i];
         if (!cui_core_numeric_role(s) ||
-            (s->role == CUI_ROLE_SEPARATOR && (mask & ~CUI_ACCESSIBILITY_NUMERIC_SET_VALUE)))
+            ((s->role == CUI_ROLE_SEPARATOR || s->role == CUI_ROLE_SPINBUTTON) &&
+             (mask & ~CUI_ACCESSIBILITY_NUMERIC_SET_VALUE)))
             break;
         size_t node = ui->semantic_nodes[i];
         if (node != SIZE_MAX && (ui->nodes[node].inert || ui->nodes[node].layout_only))
@@ -10790,8 +10803,9 @@ static size_t cui_core_numeric_previous(const cui_context *ui, cui_id id,
         return SIZE_MAX;
     for (size_t p = 0; p < ui->previous_count; ++p)
         if (ui->previous[p].id == id && cui_core_previous_allowed(ui, p) &&
-            cui_core_numeric_eligible(&ui->previous[p],
-                                      ui->numeric->masks[ui->config.max_elements + p], action))
+            cui_core_numeric_eligible(ui, &ui->previous[p],
+                                      ui->numeric->masks[ui->config.max_elements + p], action,
+                                      true))
             return p;
     return SIZE_MAX;
 }
@@ -10805,12 +10819,26 @@ static bool cui_core_numeric_current(const cui_context *ui, cui_id id,
         const cui_semantic *current = &ui->semantics[n];
         if (current->id == id && current->role == previous->role &&
             cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[n], ui->top_modal) &&
-            cui_core_numeric_eligible(current, ui->numeric->masks[n], action))
-            return current->role != CUI_ROLE_SEPARATOR ||
-                   (current->details.orientation == previous->details.orientation &&
-                    current->details.controls == previous->details.controls);
+            cui_core_numeric_eligible(ui, current, ui->numeric->masks[n], action, false)) {
+            if (current->role == CUI_ROLE_SEPARATOR)
+                return current->details.orientation == previous->details.orientation &&
+                       current->details.controls == previous->details.controls;
+            if (current->role == CUI_ROLE_SPINBUTTON)
+                return current->details.focus_target == previous->details.focus_target &&
+                       current->details.minimum == previous->details.minimum &&
+                       current->details.maximum == previous->details.maximum;
+            return true;
+        }
     }
     return false;
+}
+static bool cui_core_numeric_value(const cui_context *ui, size_t index, double *value) {
+    size_t origin = ui->event_origin[index];
+    if (!ui->numeric || origin >= ui->numeric->frame_origin_count ||
+        !ui->numeric->frame[origin].present || !isfinite(ui->numeric->frame[origin].value))
+        return false;
+    *value = ui->numeric->frame[origin].value;
+    return true;
 }
 static bool cui_core_read_numeric_input(cui_context *ui, cui_id id, size_t index,
                                         cui_accessibility_numeric_input_v1 *out) {
@@ -10824,12 +10852,9 @@ static bool cui_core_read_numeric_input(cui_context *ui, cui_id id, size_t index
     cui_accessibility_numeric_input_v1 value = {
         .version = 1, .action = (uint32_t)e.accessibility_action, .target = id};
     if (e.accessibility_action == CUI_ACCESSIBILITY_SET_VALUE) {
-        size_t origin = ui->event_origin[index];
-        if (origin >= ui->numeric->frame_origin_count || !ui->numeric->frame[origin].present ||
-            !isfinite(ui->numeric->frame[origin].value))
+        if (!cui_core_numeric_value(ui, index, &value.value))
             return false;
         value.flags = CUI_ACCESSIBILITY_NUMERIC_HAS_VALUE;
-        value.value = ui->numeric->frame[origin].value;
     }
     *out = value;
     return true;
@@ -10915,8 +10940,9 @@ static bool cui_core_accessibility_supported(const cui_context *ui, cui_id id,
                 return ui->previous[i].bounds.w > 0 && ui->previous[i].bounds.h > 0 &&
                        cui_core_scroll_reveal_nearest(ui, i) != 0;
             if (numeric)
-                return cui_core_numeric_eligible(
-                    &ui->previous[i], ui->numeric->masks[ui->config.max_elements + i], action);
+                return cui_core_numeric_eligible(ui, &ui->previous[i],
+                                                 ui->numeric->masks[ui->config.max_elements + i],
+                                                 action, true);
             return cui_core_accessibility_activate(&ui->previous[i]);
         }
     return false;
@@ -11401,6 +11427,18 @@ static void cui_core_ordered_check_text(cui_context *ui, const cui_core_ordered_
             ui->composition_owner = 0;
     }
 }
+static void cui_core_ordered_set_value(cui_context *ui, const cui_core_ordered_input *inputs,
+                                       size_t count, size_t index, const cui_semantic *segment) {
+    const cui_core_ordered_input *input =
+        cui_core_ordered_find(inputs, count, segment->details.focus_target);
+    double value;
+    if (!input || !input->set_child_value || !cui_core_numeric_value(ui, index, &value) ||
+        !input->set_child_value(input->user, segment, value))
+        ui->event_targets[index] = 0;
+    else if (ui->focus == input->root)
+        cui_core_ordered_check_text(ui, input);
+    ui->event_consumed[index] = true;
+}
 static void cui_core_ordered_blur(const cui_core_ordered_input *inputs, size_t count, cui_id before,
                                   cui_id after) {
     if (count && before && before != after) {
@@ -11681,6 +11719,16 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                 cui_core_ordered_blur(active, active_count, before, ui->focus);
                 cui_core_ordered_check_text(ui, cui_core_ordered_find(active, active_count, owner));
                 ui->focus_visible = true;
+            } else if (e.accessibility_action == CUI_ACCESSIBILITY_SET_VALUE) {
+                size_t p = cui_core_numeric_previous(ui, e.accessibility_target,
+                                                     CUI_ACCESSIBILITY_SET_VALUE);
+                if (p == SIZE_MAX) {
+                    ui->event_consumed[i] = true;
+                    continue;
+                }
+                ui->event_targets[i] = e.accessibility_target;
+                if (ui->previous[p].role == CUI_ROLE_SPINBUTTON)
+                    cui_core_ordered_set_value(ui, active, active_count, i, &ui->previous[p]);
             } else if (e.accessibility_action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW ||
                        cui_core_accessibility_supported(ui, e.accessibility_target,
                                                         e.accessibility_action)) {

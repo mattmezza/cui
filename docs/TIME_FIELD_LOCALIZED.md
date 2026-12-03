@@ -240,7 +240,39 @@ before later queued keys. A change of segment clears the draft and retires its
 old IME session. A repeated request for the same segment preserves its Core
 draft. Read-only fields can select a segment and keep their value. Use
 `cui_focused(ui)` to read the field ID. Focus does not trigger the time-change
-observer. Numeric accessibility requests for TimeField are still pending.
+observer.
+
+### Set an ordered segment's value
+
+An editable ordered field also offers `CUI_ACCESSIBILITY_SET_VALUE` on each
+visible segment. Here a C host requests 42 minutes after a completed frame.
+Admit and submit the same field in the next ordered frame to apply the request.
+
+```c
+cui_id minute = cui_time_segment_id(field_id, CUI_TIME_FIELD_MINUTE_V1);
+cui_accessibility_set_value_v1 request = {
+    .version = CUI_ACCESSIBILITY_NUMERIC_INPUT_V1,
+    .value = 42,
+};
+if (cui_accessibility_action_supported(ui, minute, CUI_ACCESSIBILITY_SET_VALUE))
+    cui_queue_accessibility_set_value_v1(ui, minute, sizeof request, &request);
+```
+
+Use the published segment units. Hours are 0–23 or 1–12, minutes and seconds
+are 0–59, and the period is 0 for AM or 1 for PM. The reducer clamps and rounds
+the numeric request, then validates the resulting civil time against the field's
+bounds. A rejected edit increments `rejected_count` and keeps the prior time.
+Accepted and rejected edits end the field's pending draft and IME session.
+Focus and the selected segment stay in place. The observer sees the net
+applied change when the field submits, at most once per frame.
+
+A request for a segment removed or made read-only before admission is dropped.
+An hour request queued for a different hour cycle is also dropped. Omission
+of the admitted field discards its staged edit. As with the rest of the ordered
+route, effects of later layout changes follow the existing frame contract.
+Linux AT-SPI exposes the setter through the optional numeric adapter. Direct
+browser value edits and physical screen-reader verification remain open.
+[Native verification](NATIVE_ACCESSIBILITY.md#timefield-segment-values)
 
 For ordered C editing with IME, set `CUI_TIME_FIELD_IME_V1` in each field's
 options before admission. Keyboard focus stays on the field root. After a

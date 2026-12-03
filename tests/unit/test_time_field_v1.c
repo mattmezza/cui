@@ -871,8 +871,12 @@ static void ordered_changed(void *user, const cui_time_change *event) {
     const cui_semantic *semantics = cui_semantics(observer->ui, &count);
     bool published = false;
     for (size_t i = 0; i < count; i++)
-        if (semantics[i].id == hour)
-            published = semantics[i].value == event->value.hour;
+        if (semantics[i].id == hour) {
+            unsigned display = event->value.hour;
+            if (semantics[i].details.maximum == 12)
+                display = (display + 11) % 12 + 1;
+            published = semantics[i].value == (float)display;
+        }
     assert(published);
     /* Teardown and recursive ordered submission are blocked during the call. */
     cui_destroy(observer->ui);
@@ -1131,7 +1135,7 @@ static void ordered_accessibility_focus(void) {
     assert(cui_accessibility_action_supported(f.ui, 20, CUI_ACCESSIBILITY_FOCUS));
     assert(cui_accessibility_action_supported(f.ui, minute, CUI_ACCESSIBILITY_FOCUS));
     assert(!cui_accessibility_action_supported(f.ui, minute, CUI_ACCESSIBILITY_ACTIVATE));
-    assert(!cui_accessibility_action_supported(f.ui, minute, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(cui_accessibility_action_supported(f.ui, minute, CUI_ACCESSIBILITY_SET_VALUE));
     assert(!cui_accessibility_action_supported(f.ui, minute, CUI_ACCESSIBILITY_INCREMENT));
     cui_focus(f.ui, minute);
     assert(cui_focused(f.ui) == 0);
@@ -1203,6 +1207,117 @@ static void ordered_accessibility_focus(void) {
     assert(cui_focused(f.ui) == 91 && !cui_event_target(f.ui, 0) && cui_event_consumed(f.ui, 0));
     assert(!cui_accessibility_action_supported(f.ui, minute, CUI_ACCESSIBILITY_FOCUS));
     assert(observer.calls == 1);
+    cui_destroy(f.ui);
+}
+
+static void queue_numeric_time(fixture *f, cui_id segment, double value) {
+    const cui_accessibility_set_value_v1 request = {.version = 1, .value = value};
+    assert(cui_queue_accessibility_set_value_v1(f->ui, segment, sizeof request, &request));
+}
+
+static void ordered_accessibility_value(void) {
+    fixture f;
+    init(&f, true);
+    f.options.flags = CUI_TIME_FIELD_IME_V1;
+    ordered_observer observer = {f.ui, 20, &f.time, 0};
+    const cui_id hour = cui_time_segment_id(20, CUI_TIME_FIELD_HOUR_V1);
+    const cui_id minute = cui_time_segment_id(20, CUI_TIME_FIELD_MINUTE_V1);
+    const cui_id period = cui_time_segment_id(20, CUI_TIME_FIELD_PERIOD_V1);
+    warm(&f);
+    assert(!cui_accessibility_action_supported(f.ui, hour, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+    assert(!cui_accessibility_action_supported(f.ui, 20, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(!cui_accessibility_action_supported(f.ui, period, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(cui_queue_accessibility_action(f.ui, hour, CUI_ACCESSIBILITY_FOCUS));
+    queue_numeric_time(&f, hour, 19.4);
+    key(&f, CUI_KEY_UP, 0);
+    queue_numeric_time(&f, minute, 17.6);
+    cui_time_field_frame_entry_v1 entry = {20, &f.state, &f.time, &f.options};
+    assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    assert(cui_focused(f.ui) == 20 && observer.calls == 0 && f.time.hour == 9);
+    assert(cui_event_target(f.ui, 1) == hour && cui_event_consumed(f.ui, 1) &&
+           !cui_event_activation(f.ui, 1));
+    assert(cui_event_target(f.ui, 2) == 20 && cui_event_consumed(f.ui, 2));
+    assert(cui_event_target(f.ui, 3) == minute && cui_event_consumed(f.ui, 3) &&
+           !cui_event_activation(f.ui, 3));
+    assert(ordered_story(&f, 20, &observer).changed);
+    cui_end_frame(f.ui);
+    assert(cui_event_target(f.ui, 3) == minute && cui_focused(f.ui) == 20 &&
+           f.state.segment == CUI_TIME_FIELD_HOUR_V1 && observer.calls == 1 &&
+           same(f.time, (cui_time){20, 18, 0}));
+
+    f.options.text.flags = CUI_TIME_TEXT_HAS_MINIMUM_V1;
+    f.options.text.minimum = (cui_time){20, 0, 0};
+    queue_numeric_time(&f, hour, 18);
+    cui_time_field_result_v1 rejected = ordered_ime_frame(&f, &observer, NULL);
+    assert(!rejected.changed && rejected.rejected_count == 1 &&
+           rejected.validation == CUI_TIME_TEXT_OUT_OF_RANGE && observer.calls == 1);
+    assert(cui_event_target(f.ui, 0) == hour && cui_event_consumed(f.ui, 0));
+
+    cui_text_input_state ime;
+    assert(cui_get_text_input_config(f.ui, &ime) && ime.owner == hour);
+    assert(offer(&f, ime, CUI_EVENT_COMPOSITION_UPDATE, cui_string("23"), false));
+    assert(!ordered_ime_frame(&f, &observer, "23").changed);
+    queue_numeric_time(&f, minute, 200);
+    assert(offer(&f, ime, CUI_EVENT_COMPOSITION_COMMIT, cui_string("23"), false));
+    assert(ordered_ime_frame(&f, &observer, NULL).changed && observer.calls == 2 &&
+           same(f.time, (cui_time){20, 59, 0}));
+    cui_text_input_state fresh;
+    assert(cui_get_text_input_config(f.ui, &fresh) && fresh.owner == hour &&
+           fresh.generation != ime.generation);
+
+    queue_numeric_time(&f, hour, 5);
+    f.options.text.flags = 0;
+    f.options.text.cycle = CUI_TIME_TEXT_H12;
+    assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+    assert(cui_event_target(f.ui, 0) == 0 && cui_event_consumed(f.ui, 0));
+    queue_numeric_time(&f, period, .2);
+    assert(ordered_ime_frame(&f, &observer, NULL).changed && observer.calls == 3 &&
+           f.state.segment == CUI_TIME_FIELD_HOUR_V1 && same(f.time, (cui_time){8, 59, 0}));
+
+    queue_numeric_time(&f, minute, 2);
+    f.options.flags |= CUI_TIME_FIELD_READONLY_V1;
+    assert(!ordered_ime_frame(&f, &observer, NULL).changed && cui_event_consumed(f.ui, 0) &&
+           !cui_event_target(f.ui, 0) && f.time.minute == 59);
+    assert(!cui_accessibility_action_supported(f.ui, minute, CUI_ACCESSIBILITY_SET_VALUE));
+    f.options.flags = 0;
+    assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+    queue_numeric_time(&f, minute, 2);
+    f.options.flags = CUI_TIME_FIELD_DISABLED_V1;
+    assert(!ordered_ime_frame(&f, &observer, NULL).changed && cui_event_consumed(f.ui, 0) &&
+           !cui_event_target(f.ui, 0) && f.time.minute == 59);
+
+    f.options.flags = 0;
+    assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+    queue_numeric_time(&f, minute, 2);
+    assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    assert(f.time.minute == 59 && cui_event_target(f.ui, 0) == minute);
+    cui_end_frame(f.ui); /* Omitted field does not apply the staged value. */
+    assert(!cui_event_target(f.ui, 0) && cui_event_consumed(f.ui, 0) && observer.calls == 3 &&
+           f.time.minute == 59);
+    assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+    assert(!cui_focused(f.ui));
+    queue_numeric_time(&f, minute, 2);
+    assert(ordered_ime_frame(&f, &observer, NULL).changed && f.time.minute == 2 &&
+           observer.calls == 4 && !cui_focused(f.ui));
+
+    queue_numeric_time(&f, minute, 7);
+    assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    cui_begin_box(f.ui, 1000, (cui_box){.inert = true});
+    assert(ordered_story(&f, 20, &observer).status == CUI_TIME_TEXT_INVALID_ARGUMENT);
+    cui_end_box(f.ui);
+    cui_end_frame(f.ui);
+    assert(!cui_event_target(f.ui, 0) && f.time.minute == 2 && observer.calls == 4);
+    assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+
+    queue_numeric_time(&f, minute, 7);
+    assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    assert(cui_begin_focus_scope(f.ui, 90, true));
+    neighbor(f.ui, 91);
+    cui_end_focus_scope(f.ui);
+    assert(ordered_story(&f, 20, &observer).status == CUI_TIME_TEXT_INVALID_ARGUMENT);
+    cui_end_frame(f.ui);
+    assert(!cui_event_target(f.ui, 0) && f.time.minute == 2 && observer.calls == 4);
     cui_destroy(f.ui);
 }
 
@@ -1604,6 +1719,7 @@ int main(void) {
     scoped_composition_typography(true);
     ordered_cleared_preedit_after_navigation();
     ordered_accessibility_focus();
+    ordered_accessibility_value();
     ordered_budget();
     composition_edits(true, CUI_DESIGN_XL);
     printf("localized TimeField: PASS state=%zu options=%zu result=%zu\n",

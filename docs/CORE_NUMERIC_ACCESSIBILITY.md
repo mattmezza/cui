@@ -28,6 +28,10 @@ The shared Scrollbar reducer registers a visible, enabled bar with overflow.
 The ordinary Slider registers an enabled, nonzero range in its own value units.
 Rating registers its available range in stars while it is editable.
 [Slider values](NATIVE_ACCESSIBILITY.md#scalar-slider-values) · [Rating](NUMERIC.md#rating)
+Ordered TimeField manages Set Value on its delegated SpinButton segments. It
+consumes the typed request during ordered frame admission, before ordinary
+painted claims, and applies the time during field submission. The completed
+tree can revoke a receipt from the finished frame. [TimeField guide](TIME_FIELD_LOCALIZED.md#set-an-ordered-segments-value)
 
 `cui_accessibility_numeric_snapshot_ready` reports only valid completed Core
 semantics: false initially/in-frame/after invalidating failed begin/end, true after

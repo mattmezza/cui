@@ -380,5 +380,8 @@ next queued input. The receipt keeps the segment ID and uses the ordinary
 unconsumed Focus convention. The AccessKit bridge reports the selected
 segment as focused to Linux AT-SPI. An eligible gallery mirror can request
 that same focus and hands subsequent keyboard input to the active proxy.
-Platform value actions and physical screen-reader qualification remain open.
+Editable ordered segments also accept direct numeric Set Value through Core
+and the optional Linux AT-SPI adapter. The edit leaves the focused field and
+selected segment alone. Direct browser editing and physical screen-reader
+qualification remain open.
 [TimeField C guide](TIME_FIELD_LOCALIZED.md)

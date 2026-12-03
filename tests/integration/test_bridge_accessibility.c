@@ -26,11 +26,12 @@ static const char sidebar_disabled_label[] = "Sidebar archived";
 static const char input_label[] = "Retained contact name";
 static const char input_value[] = "Renée Doe";
 static const char mixed_script_value[] = "Name Δέλτα";
+static const char bidi_input_value[] = "Name אבג End";
 static const char notes_label[] = "Retained contact notes";
 static const char notes_value[] = "A\né\n";
 static const char wrapped_notes_value[] =
     "Résumé alpha beta gamma delta epsilon zeta eta theta.\r\nEnd";
-static const char unwrapped_notes_value[] = "One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight";
+static const char unwrapped_notes_value[] = "One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight Δέλτα";
 /* The second word spans the 255-grapheme AccessKit run boundary. */
 static const char long_word_prefix[] = "01234567890123456789012345678901234567890123456789"
                                        "01234567890123456789012345678901234567890123456789"
@@ -328,6 +329,9 @@ static int provider(int command, int output) {
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create_with_window_options(&options, &window, &status);
     assert(app && status == CUI_BRIDGE_OK);
+    const char *hebrew_font = getenv("CUI_TEST_HEBREW_FONT");
+    if (hebrew_font)
+        assert(cui_bridge_set_font_fallbacks(app, &hebrew_font, 1) == CUI_BRIDGE_OK);
     cui_bridge_node root, checkbox;
     assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root", &root) ==
            CUI_BRIDGE_OK);
@@ -508,7 +512,8 @@ static int provider(int command, int output) {
     assert(SDL_PeepEvents(&select_all, 1, SDL_ADDEVENT, 0, 0) == 1);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     send_byte(output, 'f');
-    for (unsigned pass = 0; pass < 13; ++pass) {
+    const unsigned input_passes = hebrew_font ? 16 : 14;
+    for (unsigned pass = 0; pass < input_passes; ++pass) {
         expect_byte(command, 'f');
         if (pass == 0) {
             const cui_bridge_input_layout_v1 layout = {.struct_size = sizeof layout,
@@ -535,8 +540,15 @@ static int provider(int command, int output) {
                                       .start = pass == 10 ? 7 : 0}};
             assert(SDL_PeepEvents(&ime, 1, SDL_ADDEVENT, 0, 0) == 1);
         }
-        if (pass == 12)
+        if (pass == 12) {
+            const cui_bridge_input_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                       .width = 250};
+            assert(cui_bridge_input_configure_layout_v1(app, input, &layout) == CUI_BRIDGE_OK);
             assert(cui_bridge_set_text(app, input, mixed_script_value) == CUI_BRIDGE_OK);
+        }
+        if (pass == 14)
+            assert(cui_bridge_set_text(app, input, bidi_input_value) == CUI_BRIDGE_OK);
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'f');
     }
@@ -997,9 +1009,47 @@ int main(int argc, char **argv) {
     current = atspi_text_get_text(input_text, 0, -1, NULL);
     assert(current && strcmp(current, mixed_script_value) == 0);
     g_free(current);
-    last = atspi_text_get_character_extents(input_text, 8, ATSPI_COORD_TYPE_WINDOW, NULL);
-    assert(last && last->width <= 0 && last->height <= 0);
-    g_boxed_free(ATSPI_TYPE_RECT, last);
+    const AtspiRect latin = text_character_bounds(input_text, 2);
+    const AtspiRect greek = text_character_bounds(input_text, 8);
+    assert(latin.x < greek.x && latin.y == greek.y);
+    check_character_point(input_text, 2, latin);
+    check_character_point(input_text, 8, greek);
+    check_word(input_text, 6, 5, 10, "Δέλτα");
+    assert(atspi_text_set_selection(input_text, 0, 3, 8, NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    selection = atspi_text_get_selection(input_text, 0, NULL);
+    assert(selection && selection->start_offset == 3 && selection->end_offset == 8);
+    g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    if (getenv("CUI_TEST_HEBREW_FONT")) {
+        send_byte(command[1], 'f');
+        expect_byte(output[0], 'f');
+        current = atspi_text_get_text(input_text, 0, -1, NULL);
+        assert(current && strcmp(current, bidi_input_value) == 0);
+        g_free(current);
+        const AtspiRect alef = text_character_bounds(input_text, 5);
+        const AtspiRect bet = text_character_bounds(input_text, 6);
+        const AtspiRect gimel = text_character_bounds(input_text, 7);
+        assert(gimel.x < bet.x && bet.x < alef.x && alef.y == gimel.y);
+        check_character_point(input_text, 5, alef);
+        check_character_point(input_text, 6, bet);
+        check_character_point(input_text, 7, gimel);
+        check_word(input_text, 6, 5, 9, "אבג ");
+        AtspiTextRange *bidi_line =
+            atspi_text_get_string_at_offset(input_text, 6, ATSPI_TEXT_GRANULARITY_LINE, NULL);
+        assert(bidi_line && bidi_line->start_offset == 0 && bidi_line->end_offset == 12 &&
+               strcmp(bidi_line->content, bidi_input_value) == 0);
+        g_boxed_free(ATSPI_TYPE_TEXT_RANGE, bidi_line);
+        const AtspiRect suffix = text_character_bounds(input_text, 9);
+        range = atspi_text_get_range_extents(input_text, 2, 10, ATSPI_COORD_TYPE_WINDOW, NULL);
+        assert(range && range->y == alef.y && range->x < gimel.x &&
+               range->x + range->width >= suffix.x + suffix.width);
+        g_boxed_free(ATSPI_TYPE_RECT, range);
+        assert(atspi_text_set_caret_offset(input_text, 6, NULL));
+        send_byte(command[1], 'f');
+        expect_byte(output[0], 'f');
+        assert(atspi_text_get_caret_offset(input_text, NULL) == 6);
+    }
     g_object_unref(input_editable);
     g_object_unref(input_text);
     g_object_unref(input);
@@ -1120,12 +1170,14 @@ int main(int argc, char **argv) {
     assert(text_character_bounds(notes_text, 267).height <= 0);
     send_byte(command[1], 'l');
     expect_byte(output[0], 'l');
-    const gint unwrapped_end = sizeof unwrapped_notes_value - 1;
+    const gint unwrapped_end = (gint)g_utf8_strlen(unwrapped_notes_value, -1);
     assert(atspi_text_set_caret_offset(notes_text, unwrapped_end, NULL));
     send_byte(command[1], 'l');
     expect_byte(output[0], 'l');
     assert(atspi_text_get_caret_offset(notes_text, NULL) == unwrapped_end);
     assert(text_character_bounds(notes_text, 0).height <= 0);
+    check_character_point(notes_text, unwrapped_end - 9,
+                          text_character_bounds(notes_text, unwrapped_end - 9));
     check_character_point(notes_text, unwrapped_end - 1,
                           text_character_bounds(notes_text, unwrapped_end - 1));
     send_byte(command[1], 'l');

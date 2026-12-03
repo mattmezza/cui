@@ -155,22 +155,27 @@ scroll. Textarea uses its painted visual rows, including wrapping resolved
 during resize. A painted character's advance box can extend beyond the viewport
 edge. A line separator at the end of a measured row has zero advance.
 
-Geometry requires a renderer with one shaping run and one shaped cluster per
-grapheme in the measured row. Empty or off-screen Textarea rows, rows with
-multiple shaping runs or shared clusters, and active composition keep their text
-without extents. A range that spans a row without geometry has no range extent.
+Geometry requires one distinct, nonoverlapping shaped cluster per grapheme in
+the measured row. Different scripts and fonts can use separate shaping runs.
+Each run keeps its painted position and direction while text, selection and
+line queries use logical order. Empty or off-screen Textarea rows, rows with
+shared or overlapping clusters, and active composition keep their text without
+extents. A range that spans a row without geometry has no range extent.
 [AT-SPI character extents](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Text.get_character_extents.html)
 
 Each snapshot copies at most 4096 value bytes. The copy, its terminator and
 one byte per grapheme use the adapter's existing string bank. Admission reserves
 room for the worst case of two bytes per value byte plus the terminator. Each
 line uses one node from the existing `max_nodes` budget per run of up to 255
-graphemes. The adapter links runs on the same line and stores two additional
-bytes per visual row in the string bank. Word segmentation uses a bounded
-temporary bitset when building the native tree. Optional geometry uses two floats
-per grapheme and one placement record per row in the same string bank, plus
-temporary shaping data for one row. With the value snapshot enabled, Core can
-retain descriptions of up to 256 painted rows for a value of at most 4096 bytes.
+graphemes, with extra splits at shaping boundaries for rows with geometry.
+The adapter links runs on the same line and stores two additional bytes per
+visual row in the string bank. Word segmentation uses a bounded temporary
+bitset when building the native tree. Optional geometry uses two floats and
+one byte per grapheme and one placement record per row in the same string bank,
+plus temporary shaping data for one row. If the extra runs exceed the node
+budget, the adapter publishes the text without extents. With the value snapshot
+enabled, Core can retain descriptions of up to 256 painted rows for a value of
+at most 4096 bytes.
 These descriptions count against its `resource_bytes` budget. Geometry
 allocation failure leaves the text available. Invalid row
 boundaries or exhausted row storage fall back to logical lines. If those lines
@@ -184,7 +189,8 @@ Textarea model.
 AT-SPI SetCaretOffset and selection changes route through the UI thread and
 the normal CUI input queue. The adapter translates AccessKit run positions to
 UTF-8 bytes and rejects requests if their run IDs, focus generation or published
-text have expired. Reflow retires the old run IDs when line boundaries change. The editor applies a selection only if the committed bytes
+text have expired. Changes to visual line or shaping run boundaries retire the
+old run IDs. The editor applies a selection only if the committed bytes
 still match at that point in the input order. While IME composition is active,
 the existing selection stays with the editor. A transport acknowledgement only
 confirms submission. Read the next snapshot to observe the applied selection.

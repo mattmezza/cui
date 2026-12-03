@@ -37,10 +37,11 @@ typedef struct {
     float left, right;
 } text_advance;
 typedef struct {
-    float x, y, height, direction; /* Zero height marks a row without geometry. */
+    float x, y, height; /* Zero height marks a row without geometry. */
 } text_advance_row;
+enum { ADVANCE_RTL = 1, ADVANCE_RUN_START = 2 };
 typedef struct {
-    cui_str value, row_starts, advances, advance_rows;
+    cui_str value, row_starts, advances, advance_rows, advance_flags;
     const uint8_t *lengths;
     accesskit_text_selection selection;
     uint64_t owner, first_run, generation;
@@ -277,7 +278,11 @@ static text_run next_text_run(const focused_text *text, text_run_cursor *cursor)
                     .end = cursor->offset,
                     .previous_on_line = cursor->continued};
     const uint8_t *lengths = cursor->lengths;
+    const size_t index = (size_t)(lengths - text->lengths);
+    const char *flags = text->advance_flags.data;
     while (run.end < limit && run.count < UINT8_MAX) {
+        if (run.count && flags && (flags[index + run.count] & ADVANCE_RUN_START))
+            break;
         run.end += lengths[run.count++];
         if (!visual && text->value.data[run.end - 1] == '\n') {
             limit = run.end;
@@ -337,8 +342,8 @@ static void set_character_geometry(accesskit_node *node, const focused_text *tex
     memcpy(&row, text->advance_rows.data + line * sizeof(row), sizeof(row));
     if (row.height <= 0)
         return;
-    const bool rtl = row.direction < 0;
     const size_t index = (size_t)(run.lengths - text->lengths);
+    const bool rtl = (text->advance_flags.data[index] & ADVANCE_RTL) != 0;
     text_advance first = read_text_advance(text->advances, index);
     text_advance last = read_text_advance(text->advances, index + run.count - 1);
     float left = rtl ? last.left : first.left;
@@ -730,8 +735,65 @@ static int compare_cluster_bytes(const void *a, const void *b) {
     return (left->byte_start > right->byte_start) - (left->byte_start < right->byte_start);
 }
 
+static int compare_cluster_x(const void *a, const void *b) {
+    const cui_rect x = ((const cui_text_selection_rect *)a)->bounds;
+    const cui_rect y = ((const cui_text_selection_rect *)b)->bounds;
+    if (x.x != y.x)
+        return (x.x > y.x) - (x.x < y.x);
+    return (x.w > y.w) - (x.w < y.w);
+}
+
+static bool cluster_direction(const cui_text_geometry *geometry,
+                              const cui_text_selection_rect *first,
+                              const cui_text_selection_rect *last, bool *rtl) {
+    if (first->bounds.x != last->bounds.x) {
+        *rtl = first->bounds.x > last->bounds.x;
+        return true;
+    }
+    cui_text_caret carets[2];
+    size_t count;
+    if (geometry->ops->carets(geometry->session, first->byte_start, carets, 2, &count) !=
+        CUI_TEXT_LAYOUT_OK)
+        return false;
+    for (size_t i = 0; i < count; ++i)
+        if (carets[i].affinity == CUI_TEXT_DOWNSTREAM && carets[i].run_index == first->run_index &&
+            isfinite(carets[i].x)) {
+            *rtl = carets[i].x > first->bounds.x;
+            return true;
+        }
+    return false;
+}
+
+static bool copy_cluster_advances(const cui_text_geometry *geometry,
+                                  cui_text_selection_rect *clusters, size_t drawn, size_t byte,
+                                  const uint8_t *lengths, char *storage, char *flags) {
+    qsort(clusters, drawn, sizeof(*clusters), compare_cluster_bytes);
+    for (size_t start = 0, end; start < drawn; start = end) {
+        end = start + 1;
+        while (end < drawn && clusters[end].run_index == clusters[start].run_index)
+            ++end;
+        bool rtl;
+        if (!cluster_direction(geometry, &clusters[start], &clusters[end - 1], &rtl))
+            return false;
+        text_advance previous = {0};
+        for (size_t i = start; i < end; ++i) {
+            const cui_text_selection_rect *cluster = &clusters[i];
+            const float left = cluster->bounds.x, right = left + cluster->bounds.w;
+            if (cluster->byte_start != byte || cluster->byte_end != byte + lengths[i] ||
+                (i != start && (rtl ? right > previous.left : left < previous.right)))
+                return false;
+            const text_advance advance = {left, right};
+            memcpy(storage + i * sizeof(advance), &advance, sizeof(advance));
+            flags[i] = (rtl ? ADVANCE_RTL : 0) | (i == start && start ? ADVANCE_RUN_START : 0);
+            byte += lengths[i];
+            previous = advance;
+        }
+    }
+    return true;
+}
+
 static bool copy_row_advances(const cui_core_text_input_row *row, const cui_text_geometry *geometry,
-                              const uint8_t *lengths, size_t count, char *storage,
+                              const uint8_t *lengths, size_t count, char *storage, char *flags,
                               text_advance_row *placement) {
     const cui_text_line_source source = row->source;
     const size_t unpainted = row->next - row->start - (source.byte_end - source.byte_start);
@@ -746,52 +808,40 @@ static bool copy_row_advances(const cui_core_text_input_row *row, const cui_text
     cui_text_selection_rect *clusters = malloc(drawn * sizeof(*clusters));
     if (!clusters)
         return false;
-    if (geometry->ops->selection(geometry->session, source.byte_start, source.byte_end, clusters,
-                                 drawn, &cluster_count) != CUI_TEXT_LAYOUT_OK ||
-        cluster_count != drawn) {
-        free(clusters);
-        return false;
+    bool valid = geometry->ops->selection(geometry->session, source.byte_start, source.byte_end,
+                                          clusters, drawn, &cluster_count) == CUI_TEXT_LAYOUT_OK &&
+                 cluster_count == drawn;
+    bool multiple_runs = false;
+    for (size_t i = 0; valid && i < drawn; ++i) {
+        const cui_rect box = clusters[i].bounds;
+        const float right = box.x + box.w;
+        valid = isfinite(box.x) && isfinite(right) && box.w >= 0 && isfinite(row->band.x + box.x) &&
+                isfinite(row->band.x + right);
+        multiple_runs |= clusters[i].run_index != clusters[0].run_index;
     }
-    qsort(clusters, drawn, sizeof(*clusters), compare_cluster_bytes);
-    const size_t source_run = clusters[0].run_index;
-    bool rtl = clusters[0].bounds.x > clusters[drawn - 1].bounds.x;
-    if (drawn == 1) {
-        cui_text_caret leading;
-        size_t positions;
-        if (geometry->ops->carets(geometry->session, source.byte_start, &leading, 1, &positions) !=
-                CUI_TEXT_LAYOUT_OK ||
-            positions != 1 || !isfinite(leading.x)) {
-            free(clusters);
-            return false;
-        }
-        rtl = leading.x > clusters[0].bounds.x;
+    if (valid && multiple_runs) {
+        /* Distinct runs must also have unambiguous hit boxes in visual order. */
+        qsort(clusters, drawn, sizeof(*clusters), compare_cluster_x);
+        for (size_t i = 1; valid && i < drawn; ++i)
+            valid = clusters[i].bounds.x >= clusters[i - 1].bounds.x + clusters[i - 1].bounds.w;
     }
-    size_t byte = source.byte_start;
-    text_advance previous = {0};
-    for (size_t i = 0; i < drawn; ++i) {
-        const cui_text_selection_rect *cluster = &clusters[i];
-        const float left = cluster->bounds.x, right = left + cluster->bounds.w;
-        const text_advance advance = {left, right};
-        // AccessKit needs one direction per run and a location per grapheme.
-        if (cluster->run_index != source_run || cluster->byte_start != byte ||
-            cluster->byte_end != byte + lengths[i] || !isfinite(left) || !isfinite(right) ||
-            right < left || !isfinite(row->band.x + left) || !isfinite(row->band.x + right) ||
-            (i && (rtl ? right > previous.left : left < previous.right))) {
-            free(clusters);
-            return false;
-        }
-        memcpy(storage + i * sizeof(advance), &advance, sizeof(advance));
-        byte += lengths[i];
-        previous = advance;
-    }
+    if (valid)
+        valid = copy_cluster_advances(geometry, clusters, drawn, source.byte_start, lengths,
+                                      storage, flags);
     free(clusters);
+    if (!valid)
+        return false;
     if (unpainted) {
+        text_advance previous;
+        memcpy(&previous, storage + (drawn - 1) * sizeof(previous), sizeof(previous));
+        const bool rtl = (flags[drawn - 1] & ADVANCE_RTL) != 0;
         const float edge = rtl ? previous.left : previous.right;
         /* A line separator is in the accessible text and has no drawn advance. */
         const text_advance separator = {edge, edge};
         memcpy(storage + drawn * sizeof(separator), &separator, sizeof(separator));
+        flags[drawn] = rtl ? ADVANCE_RTL : 0;
     }
-    *placement = (text_advance_row){row->band.x, row->band.y, row->band.h, rtl ? -1 : 1};
+    *placement = (text_advance_row){row->band.x, row->band.y, row->band.h};
     return true;
 }
 
@@ -799,14 +849,16 @@ static void copy_character_geometry(cui_context *ui, focused_text *text, char *s
                                     size_t bytes, size_t count) {
     const size_t advance_bytes = count * sizeof(text_advance);
     const size_t row_bytes = text->line_count * sizeof(text_advance_row);
-    if (!count || advance_bytes > bytes || row_bytes > bytes - advance_bytes)
+    const size_t total = advance_bytes + row_bytes + count;
+    if (!count || total > bytes)
         return;
     size_t visual_count;
     const cui_core_text_input_row *visuals = cui_core_text_input_rows(ui, &visual_count);
     if (!visuals)
         return;
     char *rows = storage + advance_bytes;
-    memset(storage, 0, advance_bytes + row_bytes);
+    char *flags = rows + row_bytes;
+    memset(storage, 0, total);
     text_run_cursor cursor = {.lengths = text->lengths};
     size_t visual = 0;
     bool any = false;
@@ -833,17 +885,34 @@ static void copy_character_geometry(cui_context *ui, focused_text *text, char *s
         const size_t length = (size_t)(cursor.lengths - lengths);
         char *advances = storage + index * sizeof(text_advance);
         text_advance_row placement;
-        if (geometry && copy_row_advances(row, geometry, lengths, length, advances, &placement)) {
+        if (geometry && copy_row_advances(row, geometry, lengths, length, advances, flags + index,
+                                          &placement)) {
             memcpy(rows + line * sizeof(placement), &placement, sizeof(placement));
             any = true;
-        } else
+        } else {
             memset(advances, 0, length * sizeof(text_advance));
+            memset(flags + index, 0, length);
+        }
         cui_release_text_geometry(&owned);
     }
     if (any) {
         text->advances = (cui_str){storage, advance_bytes};
         text->advance_rows = (cui_str){rows, row_bytes};
+        text->advance_flags = (cui_str){flags, count};
     }
+}
+
+static bool same_text_run_splits(cui_str a, cui_str b) {
+    if (same_string(a, b))
+        return true;
+    const size_t count = a.length > b.length ? a.length : b.length;
+    for (size_t i = 0; i < count; ++i) {
+        const unsigned x = i < a.length ? (unsigned char)a.data[i] : 0;
+        const unsigned y = i < b.length ? (unsigned char)b.data[i] : 0;
+        if ((x ^ y) & ADVANCE_RUN_START)
+            return false;
+    }
+    return true;
 }
 
 static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snapshot *old,
@@ -901,12 +970,22 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
     }
     if (text.run_count > nodes)
         return;
+    copy_character_geometry(ui, &text, (char *)(lengths + count) + text.row_starts.length,
+                            remaining - text.row_starts.length, count);
+    if (text.advance_flags.length) {
+        const size_t shaped_runs = count_text_runs(&text);
+        if (shaped_runs <= nodes)
+            text.run_count = shaped_runs;
+        else
+            text.advances = text.advance_rows = text.advance_flags = (cui_str){0};
+    }
     text.selection = find_text_selection(&text, input.anchor, input.cursor);
     if (!text.selection.anchor.node || !text.selection.focus.node)
         return;
     if (old->text.owner == text.owner && old->text.generation == text.generation &&
         old->text.run_count == text.run_count && same_string(old->text.value, input.value) &&
-        same_string(old->text.row_starts, text.row_starts))
+        same_string(old->text.row_starts, text.row_starts) &&
+        same_text_run_splits(old->text.advance_flags, text.advance_flags))
         text.first_run = old->text.first_run;
     else {
         if (text.run_count > UINT64_MAX - *generation)
@@ -916,8 +995,6 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
     }
     text.selection.anchor.node += text.first_run - 1;
     text.selection.focus.node += text.first_run - 1;
-    copy_character_geometry(ui, &text, (char *)(lengths + count) + text.row_starts.length,
-                            remaining - text.row_starts.length, count);
     text.value = copy_string(next, &offset, input.value);
     next->text = text;
 }
@@ -932,7 +1009,8 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
         x.selection.focus.node != y.selection.focus.node ||
         x.selection.focus.character_index != y.selection.focus.character_index ||
         !same_string(x.value, y.value) || !same_string(x.row_starts, y.row_starts) ||
-        !same_string(x.advances, y.advances) || !same_string(x.advance_rows, y.advance_rows))
+        !same_string(x.advances, y.advances) || !same_string(x.advance_rows, y.advance_rows) ||
+        !same_string(x.advance_flags, y.advance_flags))
         return false;
     if (a->count != b->count || !same_rect(a->window.outer, b->window.outer) ||
         !same_rect(a->window.inner, b->window.inner) || a->window.focused != b->window.focused ||

@@ -899,7 +899,8 @@ the normal editor rules. `cui_get_text_input_line_starts_v1` returns Textarea's
 resolved visual row starts for native AT-SPI line queries. AT-SPI word queries
 use the editor's Unicode segmentation, including across wrapped and long lines.
 Styled Input and visible Textarea rows expose native extents and point queries
-when the renderer provides one shaping run with one cluster per grapheme.
+across shaping runs when the renderer provides a distinct, nonoverlapping
+cluster per grapheme. Logical offsets stay stable across visual ordering.
 Textarea geometry follows reflow and scroll. See
 `docs/NATIVE_ACCESSIBILITY.md#focused-public-text`. The gallery uses
 the same API for browser caret and selection requests on focused public Input

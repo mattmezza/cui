@@ -805,6 +805,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
+        "Matching SDL providers handle standard clipboard shortcuts on the focused field through the existing change delivery.",
         "Matching providers give plain fields bounded undo and redo with ordinary Change. Changing text through the app setter starts a new undo history, and writing the same value preserves it.",
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
@@ -836,6 +837,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
+        "Matching SDL providers handle standard clipboard shortcuts on the focused field through the existing change delivery.",
         "Matching providers give plain fields bounded undo and redo with ordinary Change. Changing text through the app setter starts a new undo history, and writing the same value preserves it.",
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange. The optional Linux provider uses the C host queue for native insert and delete. The language builders do not expose the host queue."
       ],
@@ -858,6 +860,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
+        "Matching SDL providers handle standard clipboard shortcuts on the focused field through the existing change delivery.",
         "Matching providers give plain fields bounded undo and redo with ordinary Change. Changing text through the app setter starts a new undo history, and writing the same value preserves it.",
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
@@ -974,6 +977,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
+        "Matching SDL providers handle standard clipboard shortcuts on the focused field through the existing change delivery.",
         "Matching providers give plain fields bounded undo and redo with ordinary Change. Changing text through the app setter starts a new undo history, and writing the same value preserves it.",
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange. The optional Linux provider uses the C host queue for native insert and delete. The language builders do not expose the host queue."
       ],
@@ -1296,6 +1300,9 @@
         "go": "tested_subset",
         "rust": "tested_subset"
       },
+      "limitations": [
+        "Matching SDL providers handle standard clipboard shortcuts in the search field through the existing query Change."
+      ],
       "omissions": [
         "The five builders support the built-in command rows and inherit the provider's default matcher. Unicode lowercase matching requires an updated provider. Custom matching, row content and measurement callbacks are available through the immediate C API.",
         "Retained C authors grouped headings, fill-width palettes, owned Header/Footer/Empty content, loading state and passive result content. The five language builders author flat palettes and do not expose those additions.",

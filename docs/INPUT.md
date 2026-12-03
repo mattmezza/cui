@@ -80,6 +80,21 @@ supplied value. Writing back identical text, such as when mirroring Change,
 preserves the existing history. Immediate C editors use the history budget
 chosen in `cui_edit_config`. [Editor storage](EDITING.md)
 
+### Use the clipboard in retained SDL apps
+
+The SDL provider connects Input, Input Group, Textarea, Editor and the Command
+search field to the system clipboard. Ctrl or Command with C, X or V copies,
+cuts or pastes plain text. Copy leaves the value intact. Cut and paste use the
+same Change notifications as other edits. An empty clipboard leaves text and
+selection intact.
+
+Read-only fields allow copying and keep their contents. Password fields accept
+paste and block copy and cut before sending data to SDL. Applications can still
+call `cui_bridge_clipboard_set` and `cui_bridge_clipboard_get` for explicit
+clipboard actions on the UI thread between frames. Immediate C providers can
+pass a `cui_platform` clipboard interface through the component's clipboard
+options. [Binding clipboard services](BINDING_BUILDERS.md#theme-clipboard-and-speech-services)
+
 ### Override a shortcut in immediate C
 
 After `cui_begin_frame` and before submitting a field, match the key and target

@@ -6790,6 +6790,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained SDL keyboard clipboard",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_components.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Private X11 verifies UTF-8 copy, cut and paste through the retained field and the SDL host. Copy and empty paste preserve text and selection. Cut and paste emit the ordinary Change. Disabled controls leave text and clipboard intact."
+        },
+        {
           "name": "retained undo and redo defaults",
           "status": "tested",
           "evidence": [
@@ -7131,6 +7140,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained SDL keyboard clipboard",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_components.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Private X11 verifies UTF-8 copy, cut and paste through the retained field and the SDL host. Copy and empty paste preserve text and selection. Cut and paste emit the ordinary Change. Disabled controls leave text and clipboard intact. Read-only fields keep their text and can copy. Password fields block copy and cut and accept paste."
+        },
         {
           "name": "retained undo and redo defaults",
           "status": "tested",
@@ -7505,6 +7523,15 @@
       "owner": "forms",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained SDL keyboard clipboard",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_components.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Private X11 verifies UTF-8 copy, cut and paste through the retained field and the SDL host. Copy and empty paste preserve text and selection. Cut and paste emit the ordinary Change. Disabled controls leave text and clipboard intact. Password fields block copy and cut and accept paste."
+        },
         {
           "name": "retained undo and redo defaults",
           "status": "tested",
@@ -8648,6 +8675,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained SDL keyboard clipboard",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_components.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Private X11 verifies UTF-8 copy, cut and paste through the retained field and the SDL host. Copy and empty paste preserve text and selection. Cut and paste emit the ordinary Change. Disabled controls leave text and clipboard intact. Read-only fields keep their text and can copy."
+        },
         {
           "name": "retained undo and redo defaults",
           "status": "tested",
@@ -13231,6 +13267,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained SDL keyboard clipboard",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_components.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Private X11 verifies UTF-8 copy, cut and paste through the retained field and the SDL host. Copy and empty paste preserve text and selection. Cut and paste emit the ordinary Change. Disabled controls leave text and clipboard intact."
+        },
         {
           "name": "retained Command search surface shadow",
           "status": "tested",

@@ -797,13 +797,13 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
             if (!host || !(host->capabilities & CUI_PLATFORM_CLIPBOARD) ||
                 (paste ? !host->clipboard_get : !host->clipboard_set))
                 error = CUI_EDIT_CLIPBOARD_UNAVAILABLE;
-            else if (paste)
-                error =
-                    cui_input_checked(edit,
-                                      (cui_edit_request){.kind = CUI_EDIT_REQUEST_INSERT,
-                                                         .text = host->clipboard_get(host->user)},
-                                      options, &result.rejected);
-            else {
+            else if (paste) {
+                cui_str text = host->clipboard_get(host->user);
+                if (text.length)
+                    error = cui_input_checked(
+                        edit, (cui_edit_request){.kind = CUI_EDIT_REQUEST_INSERT, .text = text},
+                        options, &result.rejected);
+            } else {
                 cui_str text = cui_edit_get_text(edit);
                 if (!host->clipboard_set(host->user, (cui_str){text.data + start, end - start}))
                     error = CUI_EDIT_CLIPBOARD_UNAVAILABLE;

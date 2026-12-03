@@ -2776,6 +2776,149 @@ static void test_root_view(void) {
     assert(cui_bridge_node_bounds(app, button, &bounds) == CUI_BRIDGE_OK && bounds.x >= 40);
     cui_bridge_destroy(app);
 }
+static void clipboard_key(cui_bridge_app *app, cui_bridge_key key, uint32_t modifiers) {
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, key, modifiers, 0) == CUI_BRIDGE_OK);
+}
+
+static void expect_clipboard_text(cui_bridge_app *app, const char *expected) {
+    char text[64];
+    uint32_t length;
+    assert(cui_bridge_clipboard_get(app, text, sizeof text, &length) == CUI_BRIDGE_OK);
+    assert(length == strlen(expected) && strcmp(text, expected) == 0);
+}
+
+static void expect_clipboard_field_text(cui_bridge_app *app, cui_bridge_node field,
+                                        const char *expected) {
+    char text[64];
+    uint32_t required;
+    assert(cui_bridge_get_text(app, field, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(required == strlen(expected) + 1 && strcmp(text, expected) == 0);
+}
+
+static void expect_no_clipboard_event(cui_bridge_app *app) {
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &required) ==
+           CUI_BRIDGE_EMPTY);
+}
+
+static void expect_clipboard_change(cui_bridge_app *app, cui_bridge_node field) {
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &required) ==
+           CUI_BRIDGE_OK);
+    assert(event.node.slot == field.slot && event.node.generation == field.generation &&
+           event.type == CUI_BRIDGE_EVENT_CHANGE);
+    expect_no_clipboard_event(app);
+}
+
+static void test_field_clipboard(cui_bridge_app *app, cui_bridge_node root, cui_bridge_kind kind) {
+    cui_bridge_node field;
+    assert(cui_bridge_node_create(app, root, kind, "clipboard field", &field) == CUI_BRIDGE_OK);
+    const bool multiline = kind == CUI_BRIDGE_TEXTAREA || kind == CUI_BRIDGE_EDITOR;
+    const char *draft = multiline ? "caf\xc3\xa9\nnotes" : "caf\xc3\xa9";
+    assert(cui_bridge_set_text(app, field, draft) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    if (kind == CUI_BRIDGE_COMMAND) {
+        clipboard_key(app, CUI_BRIDGE_KEY_TAB, 0);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    } else
+        press(app, field);
+
+    assert(cui_bridge_clipboard_set(app, "before") == CUI_BRIDGE_OK);
+    clipboard_key(app, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL);
+    clipboard_key(app, CUI_BRIDGE_KEY_C, CUI_BRIDGE_MOD_META);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_text(app, draft);
+    expect_clipboard_field_text(app, field, draft);
+
+    assert(cui_bridge_clipboard_set(app, "") == CUI_BRIDGE_OK);
+    clipboard_key(app, CUI_BRIDGE_KEY_V, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_field_text(app, field, draft);
+    expect_no_clipboard_event(app);
+
+    /* Empty paste preserved the original selection. */
+    clipboard_key(app, CUI_BRIDGE_KEY_X, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_text(app, draft);
+    expect_clipboard_field_text(app, field, "");
+    expect_clipboard_change(app, field);
+
+    clipboard_key(app, CUI_BRIDGE_KEY_V, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_field_text(app, field, draft);
+    expect_clipboard_change(app, field);
+
+    if (kind == CUI_BRIDGE_INPUT || kind == CUI_BRIDGE_TEXTAREA) {
+        if (kind == CUI_BRIDGE_INPUT) {
+            const cui_bridge_input_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                       .flags = CUI_BRIDGE_INPUT_READONLY_V1};
+            assert(cui_bridge_input_configure_layout_v1(app, field, &layout) == CUI_BRIDGE_OK);
+        } else {
+            const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                          .schema_version =
+                                                              CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                          .flags = CUI_BRIDGE_TEXTAREA_READONLY_V1};
+            assert(cui_bridge_textarea_configure_layout_v1(app, field, &layout) == CUI_BRIDGE_OK);
+        }
+        assert(cui_bridge_clipboard_set(app, "before") == CUI_BRIDGE_OK);
+        clipboard_key(app, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL);
+        clipboard_key(app, CUI_BRIDGE_KEY_V, CUI_BRIDGE_MOD_CTRL);
+        clipboard_key(app, CUI_BRIDGE_KEY_X, CUI_BRIDGE_MOD_CTRL);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        expect_clipboard_field_text(app, field, draft);
+        expect_clipboard_text(app, draft);
+        expect_no_clipboard_event(app);
+    }
+    assert(cui_bridge_set_disabled(app, field, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_clipboard_set(app, "before") == CUI_BRIDGE_OK);
+    clipboard_key(app, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL);
+    clipboard_key(app, CUI_BRIDGE_KEY_X, CUI_BRIDGE_MOD_CTRL);
+    clipboard_key(app, CUI_BRIDGE_KEY_V, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_field_text(app, field, draft);
+    expect_clipboard_text(app, "before");
+    expect_no_clipboard_event(app);
+    assert(cui_bridge_node_remove(app, field) == CUI_BRIDGE_OK);
+}
+
+static void test_password_clipboard(cui_bridge_app *app, cui_bridge_node root,
+                                    cui_bridge_kind kind) {
+    cui_bridge_node field;
+    assert(cui_bridge_node_create(app, root, kind, "Password", &field) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_enable_password_v1(app, field, CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, field, "original") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    press(app, field);
+    assert(cui_bridge_clipboard_set(app, "pasted") == CUI_BRIDGE_OK);
+    clipboard_key(app, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL);
+    clipboard_key(app, CUI_BRIDGE_KEY_C, CUI_BRIDGE_MOD_CTRL);
+    clipboard_key(app, CUI_BRIDGE_KEY_X, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_text(app, "pasted");
+    char text[32];
+    uint32_t required;
+    assert(cui_bridge_input_copy_password_v1(app, field, text, sizeof text, &required) ==
+           CUI_BRIDGE_OK);
+    assert(strcmp(text, "original") == 0);
+
+    clipboard_key(app, CUI_BRIDGE_KEY_V, CUI_BRIDGE_MOD_CTRL);
+    clipboard_key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_copy_password_v1(app, field, text, sizeof text, &required) ==
+           CUI_BRIDGE_OK);
+    assert(strcmp(text, "pasted") == 0);
+    assert(cui_bridge_get_text(app, field, text, sizeof text, &required) ==
+           CUI_BRIDGE_INVALID_STATE);
+    expect_clipboard_change(app, field);
+    assert(cui_bridge_node_remove(app, field) == CUI_BRIDGE_OK);
+}
+
 static void test_clipboard(void) {
     cui_bridge_options o = {.struct_size = sizeof o,
                             .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -2806,7 +2949,8 @@ static void test_clipboard(void) {
     assert(strcmp(output, "untouched") == 0 && length == 999);
     cui_bridge_destroy(app);
     const char *font = getenv("CUI_BRIDGE_NATIVE_FONT");
-    if (!font || !font[0]) {
+    const char *isolated = getenv("CUI_TEST_VIRTUAL_DISPLAY");
+    if (!font || !font[0] || !isolated || strcmp(isolated, "1") != 0) {
         free(large);
         free(readback);
         return;
@@ -2863,6 +3007,14 @@ static void test_clipboard(void) {
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     assert(cui_bridge_clipboard_get(app, output, sizeof output, &length) == CUI_BRIDGE_OK);
     assert(length == strlen("1980-05-16") && strcmp(output, "1980-05-16") == 0);
+    assert(cui_bridge_node_remove(app, picker) == CUI_BRIDGE_OK);
+    test_field_clipboard(app, root, CUI_BRIDGE_INPUT);
+    test_field_clipboard(app, root, CUI_BRIDGE_INPUT_GROUP);
+    test_field_clipboard(app, root, CUI_BRIDGE_TEXTAREA);
+    test_field_clipboard(app, root, CUI_BRIDGE_EDITOR);
+    test_field_clipboard(app, root, CUI_BRIDGE_COMMAND);
+    test_password_clipboard(app, root, CUI_BRIDGE_INPUT);
+    test_password_clipboard(app, root, CUI_BRIDGE_INPUT_GROUP);
     cui_bridge_destroy(app);
     free(large);
     free(readback);

@@ -1869,6 +1869,11 @@ add_test(NAME bridge_python_workspace COMMAND ${CMAKE_COMMAND} -E env
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/workspace.py --headless)
 
 if(TARGET cui_sdl3 AND CUI_BRIDGE_NATIVE_TESTS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ if(CUI_TEST_FONT)
+  add_test(NAME bridge_components_clipboard_sdl COMMAND ${CMAKE_COMMAND} -E env
+   CUI_BRIDGE_NATIVE_FONT=${CUI_TEST_FONT} SDL_RENDER_DRIVER=software
+   $<TARGET_FILE:test_bridge_components>)
+ endif()
  add_executable(test_bridge_notification_idle_sdl
   ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_notification_idle_sdl.c)
  target_link_libraries(test_bridge_notification_idle_sdl PRIVATE cui_bridge cui_sdl3_dependency)

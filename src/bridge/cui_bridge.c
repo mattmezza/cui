@@ -14593,6 +14593,7 @@ static void bridge_suppress_edit_keys(cui_context *ui, const cui_bridge_node_rec
 static void bridge_render_input(cui_bridge_app *app, cui_bridge_node_record *node,
                                 const cui_theme *theme, cui_str name, cui_input_options options) {
     node->input_used = true;
+    options.clipboard = &app->edit_clipboard;
     if (!options.disabled)
         bridge_suppress_edit_keys(app->ui, node);
     cui_input_result result =
@@ -14654,7 +14655,8 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
         .placeholder = cui_string(node->detail),
         .input = {.disabled = node->disabled || (in_card && app->notification_slot_ending),
                   .masked = node->input_password_purpose != 0,
-                  .content_type = node->input_password_purpose},
+                  .content_type = node->input_password_purpose,
+                  .clipboard = &app->edit_clipboard},
         .design_size = (cui_design_size)node->size};
     node->input_used = true;
     cui_id field = bridge_input_group_field_id(node->id);
@@ -20734,6 +20736,7 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
     options.max_height = node->visual_height > 0 ? node->visual_height : 300;
     options.disabled = node->disabled;
     options.label = cui_string(node->key);
+    options.clipboard = &app->edit_clipboard;
     options.on_select = bridge_command_select;
     options.on_confirm = bridge_command_confirm;
     options.on_query = bridge_command_query;
@@ -23913,6 +23916,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             bridge_render_input(app, node, &app->theme, cui_string(name), options);
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_options options = bridge_textarea_options(node);
+        options.clipboard = &app->edit_clipboard;
         if (bridge_fit_notification_control(app, &options.width, &options.disabled)) {
             cui_str label = cui_string(node->text[0] ? node->text : node->key);
             cui_textarea_result result;
@@ -23936,6 +23940,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         }
     } else if (node->kind == CUI_BRIDGE_EDITOR) {
         cui_editor_options options = cui_editor_default();
+        options.textarea.clipboard = &app->edit_clipboard;
         options.textarea.disabled = node->disabled;
         options.textarea.width = node->visual_width > 0 ? node->visual_width : 480;
         options.textarea.height = node->visual_height > 0 ? node->visual_height : 240;

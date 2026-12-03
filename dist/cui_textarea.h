@@ -1062,8 +1062,10 @@ static cui_edit_result cui_textarea_clipboard(cui_edit *edit, cui_event event,
     if (!host || !(host->capabilities & CUI_PLATFORM_CLIPBOARD) ||
         (paste ? !host->clipboard_get : !host->clipboard_set))
         return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
-    if (paste)
-        return cui_edit_insert(edit, host->clipboard_get(host->user));
+    if (paste) {
+        cui_str text = host->clipboard_get(host->user);
+        return text.length ? cui_edit_insert(edit, text) : CUI_EDIT_OK;
+    }
     cui_str text = cui_edit_get_text(edit);
     if (!host->clipboard_set(host->user, (cui_str){text.data + first, last - first}))
         return CUI_EDIT_CLIPBOARD_UNAVAILABLE;

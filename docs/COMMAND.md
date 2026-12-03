@@ -7,6 +7,10 @@ Dialog or Overlay. This module follows the pinned GPUI 0.7.1
 `component/src/command/{command,item,state}.rs` contracts; it does not supply a
 native application Action registry or automatically create a modal dialog.
 
+Retained SDL apps connect the Command search field to the system clipboard.
+When the query has focus, the usual copy, cut and paste shortcuts work without
+app configuration. [Retained field clipboard](INPUT.md#use-the-clipboard-in-retained-sdl-apps)
+
 ```c
 char query_buffer[256] = {0};
 cui_edit *query = cui_edit_create((cui_edit_config){

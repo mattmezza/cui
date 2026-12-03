@@ -932,11 +932,12 @@ VirtualList contains up to 64 keyed Item rows in a fixed-height vertical viewpor
 `scroll_to` and `scroll_offset` work on MessageScroller and VirtualList.
 
 Editor owns multiline text and exposes `current_text` and copied change events.
+The SDL provider connects its native clipboard shortcuts automatically.
 TextView supports `text_format("markdown"|"html"|"plain")`, rendered UTF-8 byte
 selection with `select_text`, and copied `selection_text`. With a provider
 that includes the runtime format fix, `text_format` reparses the existing source
-and schedules redraw. Editor and TextView omit completion providers and clipboard
-shortcuts in this builder surface.
+and schedules redraw. The builder surface omits completion providers and
+TextView clipboard shortcuts.
 [TextView format contract](TEXT_VIEW.md#switch-format-while-the-view-is-open)
 
 Chart copies `chart_data([["Label", value], ...])` and accepts
@@ -1009,6 +1010,9 @@ choice. The bridge does not automatically watch the host's appearance preference
 SDL apps support `clipboard_set(text)` and copied `clipboard_get()` on the owner
 thread, outside a frame. Headless mode reports backend unavailable. Clipboard
 text is valid UTF-8 without NUL, up to 64 KiB.
+With a matching SDL provider, Input, Input Group, Textarea, Editor and Command
+search also handle the standard keyboard clipboard chords. Cut and paste use
+the component's existing notifications. [Retained field clipboard](INPUT.md#use-the-clipboard-in-retained-sdl-apps)
 
 Speech exposes `speech_start`, `speech_report(text, final)`, `speech_finish`,
 `speech_transcript` and `speech_active`. The host supplies recognition results;

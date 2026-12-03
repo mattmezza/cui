@@ -57,9 +57,9 @@ jobs:
             -DCUI_BUILD_BRIDGE=ON -DCUI_BRIDGE_NATIVE_TESTS=ON -DCUI_SANITIZE=OFF \
             -DCMAKE_BUILD_RPATH="$RUNNER_TEMP/cui-run-deps/lib" \
             -DCUI_TEST_FONT="$PWD/third_party/inter/Inter-Regular.otf"
-          cmake --build "$RUNNER_TEMP/cui-run-native" --target cui_bridge test_bridge_notification_idle_sdl test_bridge_window_close_guard_sdl --parallel 4
-      - name: Verify idle notifications and guarded window close
-        run: python scripts/test_local.py --build-dir "$RUNNER_TEMP/cui-run-native" -R '^bridge_(notification_idle_sdl|window_close_guard_(manual|callback))$'
+          cmake --build "$RUNNER_TEMP/cui-run-native" --target cui_bridge test_bridge_components test_bridge_notification_idle_sdl test_bridge_window_close_guard_sdl --parallel 4
+      - name: Verify text clipboard, idle notifications and guarded window close
+        run: python scripts/test_local.py --build-dir "$RUNNER_TEMP/cui-run-native" -R '^bridge_(components_clipboard_sdl|notification_idle_sdl|window_close_guard_(manual|callback))$'
       - name: Validate all ten static and dynamic callback cases in private Xvfb
         # This script stages modules outside the checkout, builds offline, and
         # invokes scripts/test_local.py itself. Never provide a desktop DISPLAY.

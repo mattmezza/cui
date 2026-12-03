@@ -138,6 +138,8 @@ typedef struct {
         show_alert_close;
     int16_t layer; /* Zero chooses 100; nested surfaces should use a higher layer. */
     bool no_sheet_resize;
+    /* A fixed effective range disables resize input. It clamps displayed
+     * user sizing while preserving the saved sheet_size. */
     float sheet_minimum, sheet_maximum;
     cui_surface_decision_fn decide; /* False keeps the surface open. */
     void *decision_user;
@@ -897,11 +899,10 @@ cui_rect cui_surface_resize_bounds(const cui_surface_state *s, cui_surface_optio
     return b;
 }
 static void cui_surface_resize_event(cui_context *ui, cui_surface_state *s, cui_surface_options o,
-                                     cui_event e, size_t i) {
-    if (e.type == CUI_EVENT_CANCEL || o.no_sheet_resize || s->kind != CUI_SURFACE_SHEET)
+                                     cui_event e, size_t i, float minimum, float maximum) {
+    if (e.type == CUI_EVENT_CANCEL)
         s->resizing = false;
-    if (o.no_sheet_resize || s->kind != CUI_SURFACE_SHEET ||
-        cui_event_target(ui, i) != cui_surface_part_id(s->overlay.id, 5))
+    if (cui_event_target(ui, i) != cui_surface_part_id(s->overlay.id, 5))
         return;
     if (cui_event_consumed(ui, i)) {
         if (e.type == CUI_EVENT_POINTER_UP && e.pointer_button == CUI_POINTER_PRIMARY)
@@ -910,8 +911,6 @@ static void cui_surface_resize_event(cui_context *ui, cui_surface_state *s, cui_
     }
     bool vertical = cui_surface_vertical_sheet(o);
     float pointer = vertical ? e.y : e.x;
-    float minimum, maximum;
-    cui_surface_sheet_limits(o, &minimum, &maximum);
     cui_rect b = cui_surface_current_geometry(s, o);
     float size = vertical ? b.h : b.w;
     float direction = o.edge == CUI_SHEET_RIGHT || o.edge == CUI_SHEET_BOTTOM ? -1 : 1;
@@ -1076,7 +1075,14 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
         }
     }
     s->overlay.modal = !nonmodal_sheet && (s->kind != CUI_SURFACE_POPOVER || o.modal_popover);
-    if (o.no_sheet_resize || s->kind != CUI_SURFACE_SHEET)
+    float resize_minimum = 0, resize_maximum = 0;
+    if (s->kind == CUI_SURFACE_SHEET && !o.no_sheet_resize &&
+        (!s->sheet_motion_enabled || s->sheet_progress >= 1))
+        cui_surface_sheet_limits(o, &resize_minimum, &resize_maximum);
+    const bool resize_available = resize_maximum > resize_minimum;
+    /* Targets come from the previous frame. The current range may already be
+     * fixed, including when a smaller viewport collapses the effective limits. */
+    if (!resize_available)
         s->resizing = false;
     cui_rect previous = cui_bounds(ui, s->overlay.id);
     if (previous.w > 0 && previous.h > 0)
@@ -1095,8 +1101,8 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
         return false;
     for (size_t i = 0; i < count && s->overlay.open && !s->sheet_closing; ++i) {
         cui_event e = events[i];
-        if (!s->sheet_motion_enabled || s->sheet_progress >= 1)
-            cui_surface_resize_event(ui, s, o, e, i);
+        if (resize_available)
+            cui_surface_resize_event(ui, s, o, e, i, resize_minimum, resize_maximum);
         if (cui_event_consumed(ui, i))
             continue;
         if (!composed && e.type == CUI_EVENT_SCROLL && isfinite(e.dy) &&

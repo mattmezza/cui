@@ -1914,6 +1914,8 @@ the trapped-focus inspector. See
 `docs/ROOT.md#mount-a-composed-sheet`.
 Sheet resize preserves the last applied thickness when it loses pointer
 capture. A consumed release ends the drag without using its coordinates.
+A fixed effective range cancels resizing and preserves the saved thickness for
+when the range opens again.
 See `docs/SURFACES.md`.
 Use `cui_root_sheet_replace_composed_v2` from Root's next application-content
 pass to replace a mounted Sheet with a separate closed Sheet. This preserves

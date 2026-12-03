@@ -342,6 +342,10 @@ after panes redistribute. Immediate C dividers support direct assistive
 value adjustment on the optional Linux AT-SPI path. The browser supports
 keyboard resizing. Physical screen-reader acceptance remains open.
 [Resizable guide](docs/RESIZABLE.md)
+Sheet ends a resize gesture when the current limits collapse. The saved
+thickness returns when space and constraints allow it. Base and Styled C
+cover mouse, touch and keyboard. Direct assistive value adjustment for Sheet
+remains open. [Sheet guide](docs/SURFACES.md)
 Focused C API, layout and typography regressions have dedicated coverage. The
 complete comparison against the frozen component baseline stays deferred.
 

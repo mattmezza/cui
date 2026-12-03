@@ -28,7 +28,11 @@ Dialog dimensions clamp within an explicit viewport and optional uniform margin.
 A consumed pointer release ends the Sheet drag without applying its final
 coordinates. If a submitted Sheet no longer owns pointer capture, it clears its
 drag state and preserves the last applied size. This also applies to a Sheet
-that was omitted and then submitted again. A new press begins a fresh resize.
+that was omitted and then submitted again. A fixed effective resize range,
+including one caused by a smaller viewport, ends any drag and disables pointer
+and keyboard resizing. The panel can clamp to the available size while retaining
+the saved user size. It uses that size again once the range allows it. A new
+press begins a fresh resize.
 
 `test_surface` exercises actual styled confirmation buttons, rejected acceptance, pointer cancellation, all four themes, all four sheet edges, header close, Escape, outside dismissal, nested focus isolation/restoration and portal escape from an ancestor clip. The same behavior fixtures also run as `surface_base_only`, linking only core, models, overlay and surface base sources. Those fixtures emit only their own clipping commands, demonstrating no theme or component dependency in surface behavior.
 

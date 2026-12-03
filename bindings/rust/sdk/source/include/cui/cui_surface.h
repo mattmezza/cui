@@ -137,6 +137,8 @@ typedef struct {
         show_alert_close;
     int16_t layer; /* Zero chooses 100; nested surfaces should use a higher layer. */
     bool no_sheet_resize;
+    /* A fixed effective range disables resize input. It clamps displayed
+     * user sizing while preserving the saved sheet_size. */
     float sheet_minimum, sheet_maximum;
     cui_surface_decision_fn decide; /* False keeps the surface open. */
     void *decision_user;

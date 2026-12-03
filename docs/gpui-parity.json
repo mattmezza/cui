@@ -11595,7 +11595,7 @@
             "tests/unit/test_surface.c",
             "docs/validation/gcc-sheet-resize.txt"
           ],
-          "scope": "Base and Styled C check mouse and touch recovery after consumed releases and after omission. Earlier moves keep their applied size, the consumed release adds no resize, and a fresh drag can start. Direct assistive Set Value remains open."
+          "scope": "Base and Styled C check mouse and touch recovery after consumed releases and after omission. A fixed effective range cancels the drag and rejects stale keyboard and pointer input. The saved thickness returns when the range allows it. Direct assistive Set Value remains open."
         },
         {
           "name": "retained C guarded Sheet dismissal",

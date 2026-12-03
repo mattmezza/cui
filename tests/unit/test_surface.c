@@ -1583,6 +1583,84 @@ static void sheet_resize_capture_loss(void) {
         cui_destroy(ui);
     }
 }
+
+static void sheet_resize_unavailable(void) {
+#ifdef CUI_SURFACE_BASE_ONLY
+    const cui_theme theme = {0};
+#else
+    const cui_theme theme = cui_theme_light();
+#endif
+    for (unsigned vertical = 0; vertical < 2; ++vertical) {
+        cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+        assert(ui);
+        cui_surface_state sheet;
+        cui_surface_init(&sheet, 100, CUI_SURFACE_SHEET);
+        const cui_surface_options adjustable = {.viewport = {0, 0, 600, 400},
+                                                .width = 240,
+                                                .height = 240,
+                                                .edge = vertical ? CUI_SHEET_TOP : CUI_SHEET_LEFT,
+                                                .sheet_minimum = 120,
+                                                .sheet_maximum = 350};
+        const cui_id resize = cui_surface_part_id(100, 5);
+        cui_surface_open(ui, &sheet, 1);
+        scene(ui, &theme, &sheet, adjustable, false);
+        const cui_rect handle = cui_bounds(ui, resize);
+        const cui_event press = {.type = CUI_EVENT_POINTER_DOWN,
+                                 .x = handle.x + handle.w / 2,
+                                 .y = handle.y + handle.h / 2,
+                                 .pointer_type = vertical ? CUI_POINTER_TOUCH : CUI_POINTER_MOUSE,
+                                 .pointer_id = vertical ? 7 : 0};
+        assert(cui_queue_event(ui, press));
+        scene(ui, &theme, &sheet, adjustable, false);
+        assert(sheet.resizing && cui_focused(ui) == resize);
+        cui_event move = press;
+        move.type = CUI_EVENT_POINTER_MOVE;
+        move.x += vertical ? 0 : 40;
+        move.y += vertical ? 40 : 0;
+        assert(cui_queue_event(ui, move));
+        scene(ui, &theme, &sheet, adjustable, false);
+        assert(sheet.resizing && sheet.sheet_size == 280);
+
+        /* The new viewport or explicit options collapse the effective range.
+         * Core queued these inputs using last frame's adjustable handle. */
+        cui_surface_options fixed = adjustable;
+        if (vertical)
+            fixed.viewport.h = 120;
+        else
+            fixed.sheet_maximum = fixed.sheet_minimum;
+        move.x += vertical ? 0 : 40;
+        move.y += vertical ? 40 : 0;
+        assert(cui_queue_event(ui, move));
+        key(ui, CUI_KEY_HOME);
+        scene(ui, &theme, &sheet, fixed, false);
+        assert(sheet.overlay.open && !sheet.resizing && sheet.sheet_size == 280);
+        cui_rect fixed_bounds = cui_bounds(ui, 100);
+        assert((vertical ? fixed_bounds.h : fixed_bounds.w) == 120);
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        size_t index = 0;
+        while (index < count && nodes[index].id != resize)
+            ++index;
+        assert(index < count && nodes[index].disabled && nodes[index].value == 120);
+
+        move.type = CUI_EVENT_POINTER_UP;
+        assert(cui_queue_event(ui, move));
+        scene(ui, &theme, &sheet, adjustable, false);
+        assert(!sheet.resizing && sheet.sheet_size == 280);
+        const cui_rect restored = cui_bounds(ui, 100);
+        assert((vertical ? restored.h : restored.w) == 280);
+        cui_event new_press = press;
+        new_press.x += vertical ? 0 : 40;
+        new_press.y += vertical ? 40 : 0;
+        assert(cui_queue_event(ui, new_press));
+        scene(ui, &theme, &sheet, adjustable, false);
+        assert(sheet.resizing && cui_focused(ui) == resize);
+        key(ui, CUI_KEY_END);
+        scene(ui, &theme, &sheet, adjustable, false);
+        assert(sheet.sheet_size == 350);
+        cui_destroy(ui);
+    }
+}
 typedef struct {
     cui_context *ui;
     cui_surface_state *surface;
@@ -2422,6 +2500,7 @@ int main(void) {
     sheet_events();
     resize_sheets();
     sheet_resize_capture_loss();
+    sheet_resize_unavailable();
     nested_surfaces();
     nested_popover_pointer();
     nested_escape_routing();

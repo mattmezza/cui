@@ -952,6 +952,83 @@ static void reading_reflows_beside_button_group(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_clipboard(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 480,
+                                        .height = 300};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "reader");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "document");
+    const cui_bridge_node tools = nested ? add(app, row, CUI_BRIDGE_COLUMN, "tools") : row;
+    const cui_bridge_node copy = add(app, tools, CUI_BRIDGE_CLIPBOARD, "copy-link");
+    const cui_bridge_node sibling = nested ? tools : copy;
+    float tools_padding = 0;
+    if (nested) {
+        const cui_bridge_container_layout_v1 layout = {
+            .struct_size = sizeof layout,
+            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+            .padding_left = 7,
+            .padding_right = 13,
+        };
+        assert(cui_bridge_set_container_layout_v1(app, tools, &layout) == CUI_BRIDGE_OK);
+        tools_padding = 20;
+    }
+    assert(cui_bridge_set_gap(app, row, 11) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 200) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Preview the revised guide and save a link for the project team. "
+                               "Review the export settings and include a short summary with "
+                               "the release notes after the next review.") == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 scrollbar = {
+        .struct_size = sizeof scrollbar,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, document, &scrollbar) == CUI_BRIDGE_OK);
+    assert(cui_bridge_clipboard_set_value_v1(app, copy, "ABC-42") == CUI_BRIDGE_OK);
+    assert(cui_bridge_clipboard_set_capture_v1(app, copy, 1) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+
+    const cui_text_view_state *text = &app->nodes[document.slot].text_view->state;
+    const cui_bridge_rect wide = bounds(app, document);
+    const float wide_height = text->height;
+    const float default_width = bounds(app, copy).width;
+    assert(fabsf(text->width - wide.width) < .02f);
+    assert(fabsf(wide.width + bounds(app, sibling).width + 11 - (app->width - 32)) < .02f);
+    empty(app);
+
+    const cui_bridge_rect target = bounds(app, copy);
+    const float x = target.x + target.width / 2, y = target.y + target.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, copy, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+    step_width(app, 280);
+    const cui_bridge_rect narrow = bounds(app, document);
+    const cui_bridge_rect aside = bounds(app, sibling);
+    const float named_width = bounds(app, copy).width;
+    assert(named_width > default_width && aside.width == named_width + tools_padding);
+    assert(fabsf(aside.x - (narrow.x + narrow.width + 11)) < .02f);
+    assert(fabsf(narrow.width + aside.width + 11 - (app->width - 32)) < .02f);
+    assert(fabsf(text->width - narrow.width) < .02f && text->height > wide_height);
+    cui_bridge_collection_notification_v1 event;
+    char text_buffer[1];
+    uint32_t bytes, count;
+    assert(cui_bridge_poll_collection_notification_v2(
+               app, sizeof event, CUI_BRIDGE_COLLECTION_CLIPBOARD_V2, &event, text_buffer,
+               sizeof text_buffer, &bytes, NULL, 0, &count, NULL) == CUI_BRIDGE_OK);
+    assert(event.notification.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+           event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_CLIPBOARD &&
+           event.notification.node.slot == copy.slot &&
+           event.notification.payload.clipboard.status == CUI_BRIDGE_CLIPBOARD_UNAVAILABLE_V1 &&
+           event.notification.payload.clipboard.source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_status_labels(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3719,6 +3796,8 @@ int main(void) {
     reading_reflows_beside_button(true);
     reading_reflows_beside_button_group(false);
     reading_reflows_beside_button_group(true);
+    reading_reflows_beside_clipboard(false);
+    reading_reflows_beside_clipboard(true);
     reading_reflows_beside_status_labels(false);
     reading_reflows_beside_status_labels(true);
     reading_reflows_beside_form_controls(false);

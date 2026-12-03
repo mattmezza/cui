@@ -1292,6 +1292,8 @@ static inline bool cui_text_paints_supported(const cui_draw_list *list, bool lin
 /* Matches built-in retained Button labels, including compact group segments. */
 bool cui_button_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                 bool compact, cui_text_defaults_v2, float *width);
+bool cui_button_icon_preferred_width(const cui_theme *, cui_control_size, cui_design_size,
+                                     float *width);
 
 /* Shared by styled controls that handle interaction and geometry separately. */
 static inline cui_button_style_paint cui_button_default_paint(cui_box b, const cui_theme *t,
@@ -2428,10 +2430,14 @@ typedef struct {
     float padding, density;
 } cui_button_label_metrics;
 
+static float cui_button_density(const cui_theme *theme) {
+    return isfinite(theme->font_size) && theme->font_size > 0 ? theme->font_size / 16 : 1;
+}
+
 static cui_button_label_metrics
 cui_button_resolve_label_metrics(cui_context *ui, const cui_theme *t, cui_button_options o,
                                  cui_design_metrics design, cui_text_defaults_v2 defaults) {
-    float density = isfinite(t->font_size) && t->font_size > 0 ? t->font_size / 16 : 1;
+    float density = cui_button_density(t);
     float font = (o.size == CUI_CONTROL_XSMALL  ? 12
                   : o.size == CUI_CONTROL_LARGE ? 16
                                                 : 14) *
@@ -2475,6 +2481,16 @@ static float cui_button_control_height(cui_button_options o, cui_design_metrics 
     if (o.design_size != CUI_DESIGN_INHERIT)
         return design.control_height;
     return (o.size == CUI_CONTROL_XSMALL ? 20 : o.size == CUI_CONTROL_SMALL ? 24 : 32) * density;
+}
+
+bool cui_button_icon_preferred_width(const cui_theme *theme, cui_control_size size,
+                                     cui_design_size design_size, float *width) {
+    cui_design_metrics design;
+    if (!theme || !width || !cui_components_design(theme, design_size, &design))
+        return false;
+    const cui_button_options options = {.size = size, .design_size = design_size};
+    *width = cui_button_control_height(options, design, cui_button_density(theme));
+    return isfinite(*width);
 }
 
 bool cui_button_preferred_width(cui_context *ui, const cui_theme *t, cui_str label,

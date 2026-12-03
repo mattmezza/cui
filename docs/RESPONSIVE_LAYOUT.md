@@ -316,6 +316,10 @@ A nonwrapping ButtonGroup contributes the widths of its joined segments and
 its shell. Vertical groups use the widest segment. Compact groups include
 the minimum width set by each segment's current height.
 [Joined action example](BUTTON_GROUP.md#fit-joined-actions-beside-a-document)
+Clipboard reserves the width of its square trigger at the selected size,
+including inside a fitting Column. A document beside it wraps at the current
+width during the same step.
+[Clipboard in retained C](CLIPBOARD.md#copy-a-workspace-link-in-retained-c)
 Standalone Badge and Tag labels also contribute their current text and insets.
 Use them beside a growing document to keep the resize and text wrapping in
 the same frame, even when a status label changes.

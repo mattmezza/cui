@@ -24538,6 +24538,8 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     if (node->kind == CUI_BRIDGE_BUTTON)
         return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text), size, false,
                                           type, width);
+    if (node->kind == CUI_BRIDGE_CLIPBOARD)
+        return cui_button_icon_preferred_width(&app->theme, CUI_CONTROL_XSMALL, size, width);
     if (node->kind == CUI_BRIDGE_BUTTON_GROUP)
         return bridge_measure_button_group_width(app, node, type, width);
     if (node->kind == CUI_BRIDGE_RADIO && node->radio_paints) {

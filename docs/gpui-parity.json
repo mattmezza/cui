@@ -1722,6 +1722,7 @@
         "tests/unit/test_sdl3.c",
         "tests/unit/test_clipboard.c",
         "tests/unit/test_bridge_clipboard.c",
+        "tests/unit/test_bridge_responsive_panes.c",
         "bindings/bridge/tests/test_bridge_components.c",
         "tests/web/test_touch_more.py"
       ],
@@ -1795,6 +1796,7 @@
             "docs/CLIPBOARD.md",
             "bindings/bridge/examples/clipboard_share.c",
             "tests/unit/test_bridge_clipboard.c",
+            "tests/unit/test_bridge_responsive_panes.c:reading_reflows_beside_clipboard",
             "bindings/bridge/tests/test_bridge_components.c:test_clipboard"
           ],
           "limitations": [

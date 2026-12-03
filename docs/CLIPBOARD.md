@@ -111,6 +111,11 @@ size and cursor through the shared bridge setters. SDL supplies the clipboard
 on a native bridge app. The trigger becomes available once you set a value.
 An explicitly empty value clears the clipboard when the host accepts it.
 
+A Clipboard in a definite Row reserves its square trigger at the current
+design size before a growing sibling wraps. This also works inside a fitting
+Column. Showing the tooltip or copied checkmark leaves the trigger width fixed.
+[Retained Row layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+
 Enable `cui_bridge_clipboard_set_capture_v1` to observe results. Pass
 `CUI_BRIDGE_COLLECTION_CLIPBOARD_V2` to
 `cui_bridge_poll_collection_notification_v2` after the step. A successful

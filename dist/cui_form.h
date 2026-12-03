@@ -522,6 +522,8 @@ cui_form_private_input_group(cui_context *, cui_id, cui_id, cui_edit *, cui_inpu
 /* Matches built-in retained Button labels, including compact group segments. */
 bool cui_button_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                 bool compact, cui_text_defaults_v2, float *width);
+bool cui_button_icon_preferred_width(const cui_theme *, cui_control_size, cui_design_size,
+                                     float *width);
 
 /* Shared by styled controls that handle interaction and geometry separately. */
 static inline cui_button_style_paint cui_button_default_paint(cui_box b, const cui_theme *t,

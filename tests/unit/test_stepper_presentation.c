@@ -676,7 +676,94 @@ static void centered_geometry(void) {
     assert(f.calls == 3 && f.selected == 0);
     cui_destroy(f.ui);
 }
+static void scoped_typography(void) {
+    fixture f = create();
+    const cui_step items[] = {
+        {.title = CUI_STR("International configuration"),
+         .description = CUI_STR("Choose account and notification preferences"),
+         .status = CUI_STEP_ERROR},
+        {.title = CUI_STR("Review"), .disabled = true},
+    };
+    const cui_text_defaults_v2 style = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC,
+        .font_size = 27,
+        .line_height = 34,
+        .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_BOLD, .italic = true},
+    };
+    for (unsigned frame = 0; frame < 5; ++frame) {
+        const bool wrapped = frame == 2 || frame == 3;
+        const float width = wrapped ? 220 : 720;
+        const cui_design_size size = frame == 3 ? CUI_DESIGN_SM : CUI_DESIGN_INHERIT;
+        f.visual.design_size = size;
+        cui_design_metrics metrics;
+        assert(cui_design_measure(CUI_DESIGN_SM, f.theme.font_size / 16, &metrics));
+        const float title_size = size == CUI_DESIGN_INHERIT ? style.font_size : metrics.font_size;
+        assert(cui_begin_frame(f.ui, width, 500, .016f));
+        cui_begin_box(f.ui, 77, (cui_box){.width = width});
+        assert(cui_set_text_defaults_v2(f.ui, style));
+        if (frame == 0)
+            assert(cui_stepper_navigation(f.ui, 10, &f.theme, items, 2, 0, false, false,
+                                          (cui_stepper_navigation_handler){0})
+                       .valid);
+        else if (frame == 1)
+            assert(cui_stepper_visual_navigation(f.ui, 10, &f.theme, items, 2, 0, f.visual,
+                                                 (cui_stepper_navigation_handler){0})
+                       .valid);
+        else
+            assert(cui_stepper_present(f.ui, 10, &f.theme, items, 2, 0, f.visual,
+                                       (cui_stepper_presentation_options){
+                                           .layout = frame == 2   ? CUI_STEPPER_LAYOUT_WRAPPED_FILL
+                                                     : frame == 3 ? CUI_STEPPER_LAYOUT_CENTERED_FILL
+                                                                  : CUI_STEPPER_LAYOUT_FILL},
+                                       (cui_stepper_navigation_handler){0})
+                       .valid);
+        cui_end_box(f.ui);
+        const cui_draw_list draw = cui_end_frame(f.ui);
+        const cui_rect lane = cui_bounds(f.ui, cui_numeric_part_id(10, 1));
+        unsigned titles = 0, descriptions = 0, indicators = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            if (cmd->text.length == 1 && cmd->text.data[0] == '1') {
+                const float indicator_size =
+                    size == CUI_DESIGN_INHERIT ? f.theme.font_size : metrics.font_size;
+                assert(fabsf(cmd->font_size - indicator_size * .8f) < .02f);
+                assert(cmd->text_style.family == 0);
+                ++indicators;
+                continue;
+            }
+            if (cmd->text.length == 1 && cmd->text.data[0] == '2')
+                continue;
+            const cui_str source =
+                cmd->text_source.paragraph.length ? cmd->text_source.paragraph : cmd->text;
+            const bool title = source.length == items[0].title.length &&
+                               !memcmp(source.data, items[0].title.data, source.length);
+            const bool detail = source.length == items[0].description.length &&
+                                !memcmp(source.data, items[0].description.data, source.length);
+            const float font =
+                title || (!detail && source.length == 6 && !memcmp(source.data, "Review", 6))
+                    ? title_size
+                    : title_size * .8f;
+            assert(fabsf(cmd->font_size - font) < .02f && fabsf(cmd->bounds.h - 34) < .02f);
+            assert(cmd->text_style.family == 2 && cmd->text_style.weight == CUI_TEXT_WEIGHT_BOLD &&
+                   cmd->text_style.italic);
+            titles += title;
+            descriptions += detail;
+            if (wrapped && (title || detail))
+                assert(cmd->bounds.x >= lane.x - .02f &&
+                       cmd->bounds.x + cmd->bounds.w <= lane.x + lane.w + .02f);
+        }
+        assert(titles > 0 && descriptions > 0 && (frame == 0 || indicators == 1));
+        if (wrapped)
+            assert(titles > 1 && descriptions > 1);
+        assert(cui_last_error(f.ui) == CUI_OK && f.calls == 0);
+    }
+    cui_destroy(f.ui);
+}
 int main(void) {
+    scoped_typography();
     centered_geometry();
     wrapped_geometry_and_requests();
     unequal_height_alignment();

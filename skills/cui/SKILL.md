@@ -1651,6 +1651,11 @@ In retained C, call `cui_bridge_set_visual_size(app, details, -1, 0)` to
 fill a Column or share a definite Row with intrinsic height.
 See `docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane`.
 
+Stepper captions and status labels share box typography in immediate and
+retained C. Inherit uses the scope's font size. A named size chooses the
+caption size, and line height and face style still come from the scope.
+See `docs/STEPPER_NAVIGATION.md#share-typography-with-step-captions`.
+
 After binding an immediate C DataTable, copy physical column insets with
 `cui_table_set_column_padding`. A zero record is flush and NULL restores the
 default. Overrides follow keys through moves and rebinds. See

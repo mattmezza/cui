@@ -197,6 +197,40 @@ static void check_centered_fill(cui_bridge_app *a, cui_bridge_node root, cui_bri
         }
     }
     assert(found && drain(a) == 0);
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT | CUI_BRIDGE_TEXT_DEFAULT_FAMILY,
+        .font_size = 25,
+        .line_height = 33,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .family = 2,
+    };
+    assert(cui_bridge_set_text_defaults_v2(a, root, &typography) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(a, first, "Needs review") == CUI_BRIDGE_OK);
+    draw = paint(a);
+    cui_design_metrics metrics;
+    assert(cui_design_measure(CUI_DESIGN_LG, a->theme.font_size / 16, &metrics));
+    unsigned title_rows = 0, detail_rows = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT)
+            continue;
+        const cui_str source = cmd->text_source.paragraph;
+        const bool title = source.length == 5 && !memcmp(source.data, "First", 5);
+        const bool detail = source.length == 12 && !memcmp(source.data, "Needs review", 12);
+        if (title || detail) {
+            const float expected = metrics.font_size * (title ? 1 : .8f);
+            assert(fabsf(cmd->font_size - expected) < .02f && cmd->bounds.h == 33);
+            assert(cmd->text_style.family == 2 && cmd->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+            title_rows += title;
+            detail_rows += detail;
+        }
+    }
+    assert(title_rows == 1 && detail_rows > 0 && drain(a) == 0);
+    assert(cui_bridge_set_text_defaults_v2(a, root, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(a, first, "") == CUI_BRIDGE_OK);
     click(a, steps, 2);
     cui_bridge_node selection;
     assert(cui_bridge_get_selected(a, steps, &selection) == CUI_BRIDGE_OK);

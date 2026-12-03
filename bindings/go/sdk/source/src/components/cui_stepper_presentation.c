@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_stepper_presentation.h"
 #include "../core/cui_prepaint_bounds_internal.h"
+#include "cui_text_defaults_internal.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -73,14 +74,14 @@ static bool cui_stepper_connector_prepaint(const cui_prepaint_info *info, const 
     return true;
 }
 
-static void cui_stepper_present_text(cui_context *ui, cui_str text, float font, cui_color color,
-                                     bool wrapped, cui_text_align align) {
+static void cui_stepper_present_text(cui_context *ui, cui_str text, cui_control_label_type type,
+                                     cui_color color, bool wrapped, cui_text_align align) {
     if (wrapped) {
         if (text.length)
-            (void)cui_text_paragraph_colored_aligned(ui, text, font, color, 0, (cui_text_style){0},
-                                                     true, NULL, 0, align);
+            (void)cui_text_paragraph_colored_aligned(ui, text, type.size, color, type.line_height,
+                                                     type.style, true, NULL, 0, align);
     } else {
-        cui_text(ui, text, font, color);
+        cui_text_ex(ui, text, type.size, color, type.line_height, type.style);
     }
 }
 
@@ -133,7 +134,13 @@ cui_stepper_navigation_result cui_stepper_present(cui_context *ui, cui_id id, co
                                                             : 2;
     float scale = o.design_size == CUI_DESIGN_INHERIT ? 1 : design.indicator_size / 16;
     float gap = o.design_size == CUI_DESIGN_INHERIT ? 4 : design.gap;
-    float font = o.design_size == CUI_DESIGN_INHERIT ? t->font_size : design.font_size;
+    const bool inherit_size = o.design_size == CUI_DESIGN_INHERIT;
+    const float font = inherit_size ? t->font_size : design.font_size;
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type title =
+        cui_control_label_typography(ui, defaults, font, 0, inherit_size);
+    const cui_control_label_type detail =
+        cui_control_label_typography(ui, defaults, title.size * .8f, 0, false);
     side *= scale;
     thickness *= scale;
     bool fill = p.layout != CUI_STEPPER_LAYOUT_CONTENT;
@@ -252,14 +259,14 @@ cui_stepper_navigation_result cui_stepper_present(cui_context *ui, cui_id id, co
         }
         cui_end_box(ui);
         cui_begin_box(ui, 0, (cui_box){.width = wrapped ? -1 : 0, .gap = gap});
-        cui_stepper_present_text(ui, steps[i].title, font,
+        cui_stepper_present_text(ui, steps[i].title, title,
                                  o.disabled || steps[i].disabled ? t->muted : t->text, wrapped,
                                  text_align);
         if (steps[i].description.length)
-            cui_stepper_present_text(ui, steps[i].description, font * .8f, t->muted, wrapped,
+            cui_stepper_present_text(ui, steps[i].description, detail, t->muted, wrapped,
                                      text_align);
         if (steps[i].status == CUI_STEP_ERROR)
-            cui_stepper_present_text(ui, cui_string("Error"), font * .8f, t->danger, wrapped,
+            cui_stepper_present_text(ui, cui_string("Error"), detail, t->danger, wrapped,
                                      text_align);
         cui_end_box(ui);
         cui_end_box(ui);

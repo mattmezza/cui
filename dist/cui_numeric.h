@@ -2638,6 +2638,10 @@ void cui_numeric_stepper_paint(cui_context *, cui_id, const cui_theme *, const c
 void cui_numeric_stepper_paint(cui_context *ui, cui_id id, const cui_theme *t,
                                const cui_step *steps, size_t count, size_t current, bool vertical,
                                bool disabled) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const float font = defaults.font_size > 0 ? defaults.font_size : t->font_size;
+    const cui_control_label_type detail =
+        cui_control_label_typography(ui, defaults, font * .8f, 0, false);
     cui_begin_box(ui, id, (cui_box){.row = !vertical, .gap = t->gap});
     for (size_t i = 0; i < count; ++i) {
         bool selected = i == current;
@@ -2651,10 +2655,12 @@ void cui_numeric_stepper_paint(cui_context *ui, cui_id id, const cui_theme *t,
             (cui_button_options){.variant = selected ? CUI_BUTTON_PRIMARY : CUI_BUTTON_OUTLINE,
                                  .disabled = disabled || steps[i].disabled,
                                  .selected = selected});
-        cui_text(ui, cui_string(status), t->font_size * .8f,
-                 steps[i].status == CUI_STEP_ERROR ? t->danger : t->muted);
+        cui_text_ex(ui, cui_string(status), detail.size,
+                    steps[i].status == CUI_STEP_ERROR ? t->danger : t->muted, detail.line_height,
+                    detail.style);
         if (steps[i].description.length)
-            cui_text(ui, steps[i].description, t->font_size * .8f, t->muted);
+            cui_text_ex(ui, steps[i].description, detail.size, t->muted, detail.line_height,
+                        detail.style);
         cui_end_box(ui);
     }
     cui_end_box(ui);

@@ -143,6 +143,8 @@ vertical rows. Choose Fixed connectors for fixed spacers or Buttons for the
 original rendering. Connector and icon settings appear only in the visual
 layouts. The design scale starts at Inherit. Leaving the story resets the
 controls and keeps the application-owned selection and validation.
+Choose **Scoped serif** under **Stepper Typography** to apply a shared font
+family, size, weight and line height. The copyable C example includes that scope.
 
 The **Details confirmed** checkbox gates later steps. Rejected requests and
 requests for the active step both count. A rejected request leaves the active
@@ -160,6 +162,37 @@ row on the touch viewport. The checks compile the displayed snippets with strict
 C11 warnings. Choose **Centered labels** to see the connectors cross lane
 boundaries between markers. The preview exercises both axes and includes copyable C.
 Arbitrary child content and native assistive-technology acceptance remain open.
+
+## Share typography with step captions
+
+Set a typography scope on the surrounding box to style step titles, descriptions
+and status labels. Connector layouts keep the Stepper theme colors and indicator
+dimensions. Ordinals and bitmap icons use their indicator metrics. An explicit
+design size selects the caption's font size. With Inherit, titles use the
+scope's font size. Descriptions and status labels use 80% of that size. The
+scope's line height, family, weight, italic, monospace and supported tracking
+apply to the captions. Choose Wrapped Fill or Centered Fill for captions that
+wrap within their allocated lane.
+
+```c
+cui_begin_box(ui, 0, (cui_box){.width = -1});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+              CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+    .font_size = 23, .line_height = 31,
+    .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+});
+cui_stepper_present(ui, stepper_id, theme, steps, count, selected,
+    (cui_stepper_visual_options){0},
+    (cui_stepper_presentation_options){.layout = CUI_STEPPER_LAYOUT_WRAPPED_FILL},
+    handler);
+cui_end_box(ui);
+```
+
+Register the font family with the host font provider. In retained C, apply the
+same fields with `cui_bridge_set_text_defaults_v2` on the parent Row or Column.
+Set the Stepper to `CUI_BRIDGE_SIZE_INHERIT` to share the scope's font size, or
+choose a named size for the captions and indicators.
 
 ## Share a retained Row with a Stepper
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-export function stepperUsage(mode = 2, orientation = 2, density = 0, icons = 0, size = 0, disabled = false) {
+export function stepperUsage(mode = 2, orientation = 2, density = 0, icons = 0, size = 0, disabled = false, scopedType = false) {
  const visual = mode !== 0;
  const wrapped = mode === 3 || mode === 4;
  const layout = mode === 4 ? 'CENTERED_FILL' : wrapped ? 'WRAPPED_FILL' : 'FILL';
@@ -8,11 +8,12 @@ export function stepperUsage(mode = 2, orientation = 2, density = 0, icons = 0, 
  const sizeToken = ['INHERIT','XS','SM','BASE','MD','LG','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL','9XL'][size];
  const densityToken = ['MD','XS','SM','LG'][density];
  const header = fill ? 'presentation' : visual ? 'visual' : 'navigation';
- const orientationCode = automatic ? `    float layout_width = content_width;
-${visual?`    cui_design_metrics metrics;
+ const scaleWidth = visual && size !== 0 ? `    cui_design_metrics metrics;
     if (cui_design_measure(CUI_DESIGN_${sizeToken}, theme->font_size / 16, &metrics))
         layout_width /= fmaxf(1, metrics.font_size / theme->font_size);
-`:''}    bool vertical = !cui_responsive_at_least(cui_responsive_query(layout_width, NULL),
+` : scopedType ? '    layout_width /= fmaxf(1, 23 / theme->font_size);\n' : '';
+ const orientationCode = automatic ? `    float layout_width = content_width;
+${scaleWidth}    bool vertical = !cui_responsive_at_least(cui_responsive_query(layout_width, NULL),
                                              CUI_BREAKPOINT_SM);` : `    bool vertical = ${orientation === 1};`;
  return `#include "cui/cui_stepper_${header}.h"
 ${automatic?'#include "cui/cui_responsive.h"\n':''}
@@ -46,6 +47,14 @@ ${visual&&icons?`    /* Actual RGBA8 alpha mask. Pixel storage lives through ren
         {.present=true, .bitmap={mask,3,3,12,1}},
         {.present=true, .bitmap={mask,3,3,12,1}}
     };
+`:''}${scopedType?`    /* Register family 2 with your font provider. */
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+        .font_size = 23, .line_height = 31,
+        .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+    });
 `:''}    cui_stepper_navigation_handler handler = {request_step, owner};
 ${visual?`    const cui_stepper_visual_options options = {
         .vertical = vertical, .disabled = ${!!disabled},
@@ -70,7 +79,7 @@ ${wrapped?'':'        .height = vertical ? vertical_extent : 0,\n'}        .cust
                                       options, handler);`}`:`    cui_stepper_navigation_result result =
         cui_stepper_navigation(ui, id, theme, steps, 3, owner->selected,
                                vertical, ${!!disabled}, handler);`}
-    if (result.request_count) cui_invalidate(ui);
+${scopedType?'    cui_end_box(ui);\n':''}    if (result.request_count) cui_invalidate(ui);
 }
 /* Set owner->confirmed from your form before submitting the steps.
  * Selection changes appear on the next submission. Keep borrowed descriptors stable. */`;

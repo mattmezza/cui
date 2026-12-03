@@ -20,6 +20,7 @@ TARGET = '''name=>{const w=cuiGallery.exports,d=new TextDecoder();
 COMMANDS = '''()=>{const w=cuiGallery.exports,d=new TextDecoder();return Array.from({length:w.gallery_count()},(_,i)=>({
  i,type:w.gallery_command(i,0),x:w.gallery_command(i,1),y:w.gallery_command(i,2),w:w.gallery_command(i,3),h:w.gallery_command(i,4),
  color:[5,6,7,8].map(f=>w.gallery_command(i,f)),radius:w.gallery_command(i,9),
+ font:w.gallery_command(i,11),family:w.gallery_command_family(i),
  text:d.decode(new Uint8Array(w.memory.buffer,w.gallery_command_text(i),w.gallery_command_length(i))),
  bitmap:Array.from({length:14},(_,f)=>w.gallery_bitmap(i,f))}));}'''
 
@@ -332,6 +333,19 @@ def main():
                 painted('Step 3 of 3')
                 click('Review')
                 painted('Step 2 of 3')
+                change('stepper-type', 1)
+                styled = commands()
+                titles = [c for c in styled if c['type'] == 2 and c['text'] == 'Review']
+                assert len(titles) == 1 and titles[0]['font'] == 23 and titles[0]['h'] == 31
+                assert titles[0]['family'] == 2
+                ordinals = [c for c in styled if c['type'] == 2 and c['text'] in ('1', '2', '3')]
+                assert len(ordinals) == 3 and all(c['family'] == 0 for c in ordinals)
+                painted('Step 2 of 3')
+                snippets.append(page.locator('#snippet').inner_text())
+                assert 'cui_set_text_defaults_v2' in snippets[-1]
+                change('stepper-axis', 2)
+                snippets.append(page.locator('#snippet').inner_text())
+                assert '23 / theme->font_size' in snippets[-1]
                 # Leave every route-owned choice nondefault before SPA navigation.
                 change('stepper-mode', 1)
                 change('stepper-axis', 0)
@@ -348,6 +362,7 @@ def main():
                 assert page.locator('#stepper-density').input_value() == '0'
                 assert page.locator('#stepper-icons').input_value() == '0'
                 assert page.locator('#stepper-design').input_value() == '0'
+                assert page.locator('#stepper-type').input_value() == '0'
                 assert not errors, errors
                 context.close()
             browser.close()

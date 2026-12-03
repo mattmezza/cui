@@ -222,9 +222,10 @@ stepperControl('axis','Orientation',[[2,'Auto'],[1,'Vertical'],[0,'Horizontal']]
 stepperControl('density','Source density',[[0,'MD (24px)'],[1,'XS (8px, no glyph)'],[2,'SM (18px)'],[3,'LG (32px)']],0);
 stepperControl('icons','Custom icons',[[0,'Ordinals'],[1,'RGBA bitmap masks']],0);
 stepperControl('design','Design scale',[[0,'Source density'],...['xs','sm','base','md','lg','xl','2xl','3xl','4xl','5xl','6xl','7xl','8xl','9xl'].map((s,i)=>[i+1,s])],0);
+const stepperType=stepperControl('type','Typography',[[0,'Default'],[1,'Scoped serif']],0);
 $('control-size').after(stepperControls);
 function stepperValues(){return ['mode','axis','density','icons','design'].map(k=>Number($('stepper-'+k).value));}
-function resetStepperControls(){for(const [k,v] of Object.entries({mode:2,axis:2,density:0,icons:0,design:0}))$('stepper-'+k).value=String(v);}
+function resetStepperControls(){for(const [k,v] of Object.entries({mode:2,axis:2,density:0,icons:0,design:0,type:0}))$('stepper-'+k).value=String(v);}
 const popoverControls=document.createElement('span');
 popoverControls.id='popover-controls';popoverControls.hidden=true;
 const popoverAnchors=['TOP_LEFT','TOP_CENTER','TOP_RIGHT','BOTTOM_LEFT','BOTTOM_CENTER','BOTTOM_RIGHT','LEFT_CENTER','RIGHT_CENTER'];
@@ -1996,7 +1997,7 @@ function render(){
  wasm.gallery_dock_title_mode(Number($('dock-title-mode').checked));
  $('resizable-vertical-control').hidden=selected.name!=='Resizable'||$('resizable-nested').checked;
  wasm.gallery_resizable_nested_options(Number($('resizable-nested').checked));
- wasm.gallery_stepper_options(...stepperValues());
+ wasm.gallery_stepper_options(...stepperValues(),Number(stepperType.value));
  wasm.gallery_resizable_options(Number($('resizable-vertical').checked),Number($('resizable-disabled').checked));
  wasm.gallery_icon_options(Number($('icon-choice').value),Number($('icon-size').value),Number($('icon-rotate').checked),Number($('icon-color').checked),Number(iconLayoutControl.value));
  wasm.gallery_toolbar_options(Number($('toolbar-size').value),Number($('toolbar-grouped').checked),Number($('toolbar-input').checked),Number($('toolbar-serif').checked));
@@ -2324,7 +2325,7 @@ cui_end_box(ui);`:content;
  }
  if(selected.name==='Stepper') {
   for(const k of ['density','icons','design'])$('stepper-'+k).parentElement.hidden=$('stepper-mode').value==='0';
-  $('snippet').textContent=stepperUsage(...stepperValues(),$('disabled').checked);
+  $('snippet').textContent=stepperUsage(...stepperValues(),$('disabled').checked,stepperType.value==='1');
  }
  const cursor=controlCursor.hidden?'':controlCursorChoices.find(([value])=>value===Number(controlCursor.value))[2];
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)),cursor,choiceTypography);

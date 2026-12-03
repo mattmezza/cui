@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_stepper_visual.h"
+#include "cui_text_defaults_internal.h"
 #include <stdio.h>
 
 cui_stepper_navigation_result
@@ -30,7 +31,13 @@ cui_stepper_visual_navigation(cui_context *ui, cui_id id, const cui_theme *t, co
                                                             : 2;
     float scale = o.design_size == CUI_DESIGN_INHERIT ? 1 : design.indicator_size / 16;
     float gap = o.design_size == CUI_DESIGN_INHERIT ? 4 : design.gap;
-    float font = o.design_size == CUI_DESIGN_INHERIT ? t->font_size : design.font_size;
+    const bool inherit_size = o.design_size == CUI_DESIGN_INHERIT;
+    const float font = inherit_size ? t->font_size : design.font_size;
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type title =
+        cui_control_label_typography(ui, defaults, font, 0, inherit_size);
+    const cui_control_label_type detail =
+        cui_control_label_typography(ui, defaults, title.size * .8f, 0, false);
     side *= scale;
     thickness *= scale;
     cui_begin_box(ui, id, (cui_box){.row = !o.vertical, .gap = gap});
@@ -63,11 +70,15 @@ cui_stepper_visual_navigation(cui_context *ui, cui_id id, const cui_theme *t, co
         }
         cui_end_box(ui);
         cui_begin_box(ui, 0, (cui_box){.gap = gap});
-        cui_text(ui, steps[i].title, font, o.disabled || steps[i].disabled ? t->muted : t->text);
+        cui_text_ex(ui, steps[i].title, title.size,
+                    o.disabled || steps[i].disabled ? t->muted : t->text, title.line_height,
+                    title.style);
         if (steps[i].description.length)
-            cui_text(ui, steps[i].description, font * .8f, t->muted);
+            cui_text_ex(ui, steps[i].description, detail.size, t->muted, detail.line_height,
+                        detail.style);
         if (steps[i].status == CUI_STEP_ERROR)
-            cui_text(ui, cui_string("Error"), font * .8f, t->danger);
+            cui_text_ex(ui, cui_string("Error"), detail.size, t->danger, detail.line_height,
+                        detail.style);
         cui_end_box(ui);
         cui_end_box(ui);
         if (i + 1 < count) {

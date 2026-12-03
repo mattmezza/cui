@@ -630,6 +630,11 @@ logical pixels. Headless C verifies first-frame sizing beside a fixed sibling,
 authored label widths, stable label identity, and intrinsic height on resize.
 The responsive workspace includes retained project details.
 [DescriptionList guide](docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
+Stepper titles, descriptions and status labels share box typography in
+immediate and retained C. Centered and Wrapped Fill measure captions with that
+scope at the current lane width. The WASM preview has a scoped serif example
+with copyable C.
+[Stepper typography](docs/STEPPER_NAVIGATION.md#share-typography-with-step-captions)
 Settings wraps built-in content headings and plain descriptions with the
 preferences pane's typography. Virtualized groups take their current layout
 height and remeasure when the scope or font metrics change. Headless checks

@@ -243,6 +243,10 @@ their component sizes before applying a scope to edit geometry.
 [NumberInput](NUMERIC.md#share-typography-with-a-quantity-field) ·
 [Command](COMMAND.md#inherit-size-and-foreground-from-the-containing-box)
 
+[Stepper](STEPPER_NAVIGATION.md#share-typography-with-step-captions) applies the
+scope to captions and status text in immediate and retained C. Wrapped lanes
+use those metrics for their current width.
+
 Built-in Button labels and text adornments use the same face for measuring,
 ellipsizing and painting. ButtonGroup segments and dialog action Buttons use
 the same typography, with their own variant colors.

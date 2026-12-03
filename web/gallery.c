@@ -2868,17 +2868,19 @@ enum {
 };
 enum { STEPPER_HORIZONTAL, STEPPER_VERTICAL, STEPPER_AUTO };
 static int stepper_mode = STEPPER_FILL, stepper_axis = STEPPER_AUTO;
-static bool stepper_icons;
+static bool stepper_icons, stepper_scoped_type;
 static cui_stepper_density stepper_density;
 static cui_design_size stepper_design_size;
 static unsigned char stepper_icon_pixels[3][8 * 8 * 4];
-void gallery_stepper_options(int mode, int axis, int density, int icons, int size) {
+void gallery_stepper_options(int mode, int axis, int density, int icons, int size,
+                             int scoped_type) {
     stepper_mode = mode >= STEPPER_BUTTONS && mode <= STEPPER_CENTERED_FILL ? mode : STEPPER_FILL;
     stepper_axis = axis >= STEPPER_HORIZONTAL && axis <= STEPPER_AUTO ? axis : STEPPER_AUTO;
     stepper_density = density >= CUI_STEPPER_DENSITY_MD && density <= CUI_STEPPER_DENSITY_LG
                           ? (cui_stepper_density)density
                           : CUI_STEPPER_DENSITY_MD;
     stepper_icons = icons != 0;
+    stepper_scoped_type = scoped_type != 0;
     stepper_design_size = size >= CUI_DESIGN_INHERIT && size <= CUI_DESIGN_9XL
                               ? (cui_design_size)size
                               : CUI_DESIGN_INHERIT;
@@ -9750,9 +9752,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     case 36: {
         float available_width = fmaxf(0, width - 48);
         cui_design_metrics metrics;
-        if (stepper_mode != STEPPER_BUTTONS &&
-            cui_design_measure(stepper_design_size, t.font_size / 16, &metrics))
-            available_width /= fmaxf(1, metrics.font_size / t.font_size);
+        const float scoped_size = 23;
+        if (stepper_mode != STEPPER_BUTTONS && stepper_design_size != CUI_DESIGN_INHERIT) {
+            if (cui_design_measure(stepper_design_size, t.font_size / 16, &metrics))
+                available_width /= fmaxf(1, metrics.font_size / t.font_size);
+        } else if (stepper_scoped_type)
+            available_width /= fmaxf(1, scoped_size / t.font_size);
         bool vertical = stepper_axis == STEPPER_VERTICAL ||
                         (stepper_axis == STEPPER_AUTO &&
                          !cui_responsive_at_least(cui_responsive_query(available_width, NULL),
@@ -9771,6 +9776,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             {cui_string("Finish"), cui_string("Ready to submit"), CUI_STEP_PENDING, false}};
         cui_id stepper = cui_id_from(ui, "stepper");
         cui_stepper_navigation_handler handler = {gallery_stepper_request, NULL};
+        if (stepper_scoped_type) {
+            cui_begin_box(ui, 0, (cui_box){.width = -1});
+            cui_set_text_defaults_v2(
+                ui, (cui_text_defaults_v2){
+                        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+                        .font_size = scoped_size,
+                        .line_height = 31,
+                        .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}});
+        }
         if (stepper_mode == STEPPER_BUTTONS)
             cui_stepper_navigation(ui, stepper, &t, steps, 3, current_step, vertical, disabled,
                                    handler);
@@ -9809,6 +9824,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 cui_stepper_visual_navigation(ui, stepper, &t, steps, 3, current_step, options,
                                               handler);
         }
+        if (stepper_scoped_type)
+            cui_end_box(ui);
         char status[160];
         snprintf(status, sizeof status, "Step %zu of 3", current_step + 1);
         cui_label(ui, &t, cui_string(status));

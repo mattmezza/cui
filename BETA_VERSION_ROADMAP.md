@@ -669,6 +669,10 @@ participate in definite Rows. Headless C checks the width used to wrap the
 document on the first frame and during resize, including Table grid overflow
 and Chart and DataTable placeholders when their data arrives.
 [Data view widths](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+Retained Rows also reserve Avatar, Icon and Image widths. Headless C checks
+same-frame document reflow on resize, including a fitting Column, a named
+Avatar size, new image pixels and scoped or constrained SVG sizing.
+[Retained row layout](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 The retained Calendar grid, DatePicker and DateTimePicker reserve their
 widths before adjacent text wraps. Cleanable pickers hold room for the
 conditional Clear button in ordinary Rows and fitting Columns. Headless C

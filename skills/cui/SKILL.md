@@ -402,6 +402,8 @@ with a fixed Input submitted later. Rows reserve Rating marks and Clear,
 ordinary Slider widths, and fixed SliderModel lengths or cross-axis widths.
 Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
 contribute. Proportional Overflow uses the Table's actual grid width.
+Rows reserve Avatar's diameter, Image's explicit, decoded or placeholder
+width, and Icon's resolved width, including inside a fitting Column.
 Other content-sized controls can use a
 fixed-width wrapper or an explicit responsive pane policy.
 See `docs/RESPONSIVE_LAYOUT.md`.

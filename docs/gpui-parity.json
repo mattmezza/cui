@@ -869,6 +869,15 @@
           "limitations": [
             "Twelve light/dark OkLCH hues, explicit hue override, deterministic CUI initials hash, typed/named anonymous SVG and image/name precedence are tested. Hash/initials differ from upstream; image acquisition is host-owned."
           ]
+        },
+        {
+          "name": "Avatar diameter in retained responsive Rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "Direct and fitting-Column Avatar siblings contribute their resolved diameter before growing content wraps in a definite Row."
         }
       ],
       "upstream_doc": {
@@ -2585,6 +2594,15 @@
             "docs/BRIDGE_ICON_PRESENTATION.md",
             "bindings/rust/tests/icon_badge.rs"
           ]
+        },
+        {
+          "name": "Icon extent in retained responsive Rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "Standalone catalog and configured retained Icons contribute their layout width to definite Rows, including in fitting Columns and after typography or constraint changes."
         }
       ],
       "upstream_doc": {
@@ -2669,6 +2687,15 @@
             "tests/unit/test_media.c",
             "tests/web/test_browser.py"
           ]
+        },
+        {
+          "name": "Image width in retained responsive Rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "Standalone retained Images contribute explicit, decoded frame or placeholder widths to definite Rows, including in fitting Columns and when pixels arrive during resize."
         }
       ],
       "upstream_doc": {

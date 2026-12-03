@@ -263,6 +263,7 @@ cui_bridge_status cui_bridge_icon_configure_node_v1(cui_bridge_app *app, cui_bri
     bridge_icon_presentation_remove(app, n.slot);
     resource->references++;
     app->icons->presentations[n.slot] = next;
+    cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 
@@ -297,8 +298,10 @@ cui_bridge_status cui_bridge_icon_copy_node_name_v1(cui_bridge_app *app, cui_bri
 
 cui_bridge_status cui_bridge_icon_reset_node_v1(cui_bridge_app *app, cui_bridge_node n) {
     cui_bridge_status status = bridge_icon_presentation_node(app, n);
-    if (status == CUI_BRIDGE_OK)
+    if (status == CUI_BRIDGE_OK && bridge_icon_node(app, n.slot)) {
         bridge_icon_presentation_remove(app, n.slot);
+        cui_invalidate(app->ui);
+    }
     return status;
 }
 

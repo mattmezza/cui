@@ -9,6 +9,7 @@
 #include "../base/cui_picker_observer_internal.h"
 #include "../base/cui_table_internal.h"
 #include "../base/cui_tree_drop_internal.h"
+#include "../components/cui_avatar_layout_internal.h"
 #include "../components/cui_button_paint_internal.h"
 #include "../components/cui_chart_focus_internal.h"
 #include "../components/cui_choice_internal.h"
@@ -18,6 +19,7 @@
 #include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_dock_close_internal.h"
+#include "../components/cui_icon_presentation_internal.h"
 #include "../components/cui_input_group_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
@@ -8182,7 +8184,9 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_PROGRESS || node->kind == CUI_BRIDGE_TREE ||
          node->kind == CUI_BRIDGE_CHART || bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
-         bridge_in_message(node) || number || pagination || layout) &&
+         bridge_in_message(node) || node->kind == CUI_BRIDGE_AVATAR ||
+         node->kind == CUI_BRIDGE_ICON || node->kind == CUI_BRIDGE_IMAGE || number || pagination ||
+         layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -11197,7 +11201,10 @@ cui_bridge_status cui_bridge_set_image_rgba(cui_bridge_app *app, cui_bridge_node
     if (node->kind != CUI_BRIDGE_IMAGE && !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
                                             app->nodes[node->parent].kind == CUI_BRIDGE_STEPPER))
         return CUI_BRIDGE_INVALID_STATE;
-    return bridge_copy_image_rgba(node, pixels, width, height, stride, byte_count);
+    status = bridge_copy_image_rgba(node, pixels, width, height, stride, byte_count);
+    if (status == CUI_BRIDGE_OK)
+        cui_invalidate(app->ui);
+    return status;
 }
 
 cui_bridge_status cui_bridge_attachment_set_preview_rgba_v1(cui_bridge_app *app,
@@ -13286,6 +13293,9 @@ cui_bridge_status cui_bridge_set_avatar_identity(cui_bridge_app *app, cui_bridge
         return CUI_BRIDGE_INVALID_STATE;
     if (enabled > 1 || custom_hue > 1 || hue > 11)
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->avatar_identity != (enabled != 0) || node->avatar_custom_hue != (custom_hue != 0) ||
+        node->avatar_hue != hue)
+        cui_invalidate(app->ui);
     node->avatar_identity = enabled != 0;
     node->avatar_custom_hue = custom_hue != 0;
     node->avatar_hue = hue;
@@ -13312,6 +13322,7 @@ cui_bridge_status cui_bridge_set_avatar_placeholder(cui_bridge_app *app, cui_bri
     free(node->avatar_placeholder);
     node->avatar_placeholder = copy;
     node->avatar_anonymous = enabled != 0;
+    cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app, cui_bridge_node handle,
@@ -20925,12 +20936,8 @@ static void bridge_render_virtual_list(cui_bridge_app *app, uint32_t slot,
     if (result.scroll_changed && before != *offset)
         bridge_change(app, slot);
 }
-static void bridge_render_icon(cui_bridge_app *app, cui_bridge_node_record *node, bool decorative) {
-    bridge_icon_presented *configured = bridge_icon_node(app, node->own_slot);
-    if (configured) {
-        bridge_icon_presentation_render(app, node->id, configured, decorative);
-        return;
-    }
+static cui_icon_options bridge_named_icon_options(const cui_bridge_node_record *node,
+                                                  bool decorative) {
     cui_icon_options options = {.decorative = decorative,
                                 .design_size = (cui_design_size)node->size};
     if (node->visual_width > 0) {
@@ -20941,9 +20948,43 @@ static void bridge_render_icon(cui_bridge_app *app, cui_bridge_node_record *node
         options.custom_height = true;
         options.height = node->visual_height;
     }
-    if (cui_icon_named(app->ui, node->id, &app->theme, cui_string(node->text), options) !=
-        CUI_ICON_OK)
+    return options;
+}
+
+static void bridge_render_icon(cui_bridge_app *app, cui_bridge_node_record *node, bool decorative) {
+    bridge_icon_presented *configured = bridge_icon_node(app, node->own_slot);
+    if (configured) {
+        bridge_icon_presentation_render(app, node->id, configured, decorative);
+        return;
+    }
+    if (cui_icon_named(app->ui, node->id, &app->theme, cui_string(node->text),
+                       bridge_named_icon_options(node, decorative)) != CUI_ICON_OK)
         app->frame_error = CUI_BRIDGE_INVALID_STATE;
+}
+
+static bool bridge_avatar_is_legacy(const cui_bridge_node_record *node) {
+    return node->size == CUI_BRIDGE_SIZE_INHERIT && !node->avatar_identity &&
+           !node->avatar_anonymous;
+}
+
+static cui_avatar_options bridge_avatar_options(const cui_bridge_node_record *node) {
+    return (cui_avatar_options){.size = bridge_authored_width(node, 40),
+                                .design_size = (cui_design_size)node->size,
+                                .identity_colors = node->avatar_identity,
+                                .custom_identity_hue = node->avatar_custom_hue,
+                                .identity_hue = node->avatar_hue,
+                                .anonymous_icon = node->avatar_anonymous,
+                                .placeholder_name = cui_string(node->avatar_placeholder)};
+}
+
+static cui_size bridge_image_extent(const cui_bridge_node_record *node) {
+    return (cui_size){
+        .width =
+            bridge_authored_width(node, node->image_frame.width ? node->image_frame.width : 64),
+        .height = node->visual_height > 0    ? node->visual_height
+                  : node->image_frame.height ? node->image_frame.height
+                                             : 64,
+    };
 }
 
 static void bridge_sidebar_render_item_icon(cui_context *ui, const cui_theme *theme, bool collapsed,
@@ -23619,20 +23660,11 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                                      .message = cui_string(node->detail)};
         (void)cui_alert(app->ui, node->id, &app->theme, options);
     } else if (node->kind == CUI_BRIDGE_AVATAR) {
-        if (node->size == CUI_BRIDGE_SIZE_INHERIT && !node->avatar_identity &&
-            !node->avatar_anonymous)
-            cui_avatar(app->ui, node->id, &app->theme, cui_string(node->text),
-                       node->visual_width > 0 ? node->visual_width : 40);
+        const cui_avatar_options options = bridge_avatar_options(node);
+        if (bridge_avatar_is_legacy(node))
+            cui_avatar(app->ui, node->id, &app->theme, cui_string(node->text), options.size);
         else
-            (void)cui_avatar_ex(
-                app->ui, node->id, &app->theme, cui_string(node->text),
-                (cui_avatar_options){.size = node->visual_width > 0 ? node->visual_width : 40,
-                                     .design_size = (cui_design_size)node->size,
-                                     .identity_colors = node->avatar_identity,
-                                     .custom_identity_hue = node->avatar_custom_hue,
-                                     .identity_hue = node->avatar_hue,
-                                     .anonymous_icon = node->avatar_anonymous,
-                                     .placeholder_name = cui_string(node->avatar_placeholder)});
+            (void)cui_avatar_ex(app->ui, node->id, &app->theme, cui_string(node->text), options);
     } else if (node->kind == CUI_BRIDGE_BUBBLE) {
         static const cui_bubble_variant variants[] = {
             [CUI_BRIDGE_SEVERITY_DEFAULT_V1] = CUI_BUBBLE_FILLED,
@@ -23664,12 +23696,9 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         bridge_render_attachment(app, node);
     } else if (node->kind == CUI_BRIDGE_IMAGE) {
         cui_image_options options = cui_image_options_default();
-        options.geometry.width = node->visual_width > 0    ? node->visual_width
-                                 : node->image_frame.width ? node->image_frame.width
-                                                           : 64;
-        options.geometry.height = node->visual_height > 0    ? node->visual_height
-                                  : node->image_frame.height ? node->image_frame.height
-                                                             : 64;
+        const cui_size extent = bridge_image_extent(node);
+        options.geometry.width = extent.width;
+        options.geometry.height = extent.height;
         options.description = cui_string(node->text);
         options.clock.now_seconds = cui_frame_time(app->ui);
         cui_image_result result =
@@ -24057,6 +24086,29 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     if (node->visual_width < 0)
         return false;
     switch (node->kind) {
+    case CUI_BRIDGE_AVATAR: {
+        const cui_avatar_options options = bridge_avatar_options(node);
+        *width = options.size;
+        if (!bridge_avatar_is_legacy(node)) {
+            cui_avatar_metrics metrics;
+            (void)cui_avatar_resolve_metrics(options, &metrics);
+            *width = metrics.diameter;
+        }
+        return true;
+    }
+    case CUI_BRIDGE_ICON: {
+        const bridge_icon_presented *configured = bridge_icon_node(app, node->own_slot);
+        const cui_icon_options options =
+            configured ? configured->decoded.options : bridge_named_icon_options(node, false);
+        cui_size extent;
+        if (!cui_icon_resolve_extent(&app->theme, options, type.font_size, &extent))
+            return false;
+        *width = extent.width;
+        return true;
+    }
+    case CUI_BRIDGE_IMAGE:
+        *width = bridge_image_extent(node).width;
+        return true;
     case CUI_BRIDGE_CHART:
         if (!node->chart || !node->chart->count)
             return cui_core_preferred_text_width(app->ui, cui_string("No data"),

@@ -3006,6 +3006,107 @@ static void automatic_number_reserves_its_current_row_width(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_media(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 620,
+                                        .height = 350};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Article");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Article body");
+    const cui_bridge_node pane = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Media") : row;
+    const cui_bridge_node avatar = add(app, pane, CUI_BRIDGE_AVATAR, "Author");
+    const cui_bridge_node image = add(app, pane, CUI_BRIDGE_IMAGE, "Artwork");
+    const cui_bridge_node icon = add(app, pane, CUI_BRIDGE_ICON, "Indicator");
+    assert(cui_bridge_set_gap(app, row, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 180) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, avatar, "Dana Walsh") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, icon, "check") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Review** the complete article with your team. Publish the new "
+                               "photography alongside the field notes and interviews from this "
+                               "month's trip to the mountains and send the link to readers.") ==
+           CUI_BRIDGE_OK);
+    if (nested) {
+        const cui_bridge_container_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version =
+                                                           CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                       .padding_left = 7,
+                                                       .padding_right = 9};
+        assert(cui_bridge_set_container_layout_v1(app, pane, &layout) == CUI_BRIDGE_OK);
+    }
+
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const cui_id document_id = bridge_node(app, document)->id;
+    const float initial_icon_width = app->theme.font_size;
+    float initial_height = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        if (pass == 1) {
+            uint8_t pixels[100 * 2 * 4];
+            memset(pixels, 255, sizeof pixels);
+            assert(cui_bridge_set_image_rgba(app, image, pixels, 100, 2, 400, sizeof pixels) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, avatar, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, avatar, 32, 32) == CUI_BRIDGE_OK);
+            const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                                      .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                                      .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE,
+                                                      .font_size = 24};
+            assert(cui_bridge_set_text_defaults_v2(app, pane, &type) == CUI_BRIDGE_OK);
+        } else if (pass == 2) {
+            const char svg[] = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'>"
+                               "<path d='M0 0h12v12z'/></svg>";
+            const cui_bridge_icon_limits_v1 limits = {.struct_size = sizeof limits,
+                                                      .schema_version = 1};
+            cui_bridge_icon_handle_v1 handle;
+            assert(cui_bridge_icon_create_v1(app, &limits, &handle) == CUI_BRIDGE_OK);
+            assert(cui_bridge_icon_set_source_v1(app, handle, CUI_BRIDGE_ICON_DATA_V1, svg,
+                                                 sizeof svg - 1) == CUI_BRIDGE_OK);
+            const cui_bridge_icon_options_v1 presentation = {
+                .struct_size = sizeof presentation,
+                .schema_version = 1,
+                .flags = CUI_BRIDGE_ICON_CONSTRAINTS_V1,
+                .constraints = {.struct_size = sizeof presentation.constraints,
+                                .schema_version = 1,
+                                .flags = CUI_BRIDGE_ICON_MIN_WIDTH_V1,
+                                .min_width = 110}};
+            assert(cui_bridge_icon_configure_node_v1(app, icon, handle, &presentation, "Artwork",
+                                                     7) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, image, 48, 28) == CUI_BRIDGE_OK);
+        }
+        const float viewport = pass ? 490 : options.width;
+        step_width(app, viewport);
+        const cui_bridge_rect text = bounds(app, document), author = bounds(app, avatar),
+                              photo = bounds(app, image), symbol = bounds(app, icon);
+        assert(author.width == (pass ? 80 : 40));
+        assert(photo.width == (pass == 2 ? 48 : pass ? 100 : 64));
+        assert(symbol.width == (pass == 2 ? 110 : pass ? 24 : initial_icon_width));
+        const float reserved = nested ? fmaxf(author.width, fmaxf(photo.width, symbol.width)) + 16
+                                      : author.width + photo.width + symbol.width + 16;
+        assert(text.width + 8 + reserved == viewport - 32);
+        assert(author.x == text.x + text.width + 8 + (nested ? 7 : 0));
+        assert(state->viewport.w == text.width);
+        if (!pass) {
+            initial_height = state->height;
+            cui_focus(app->ui, document_id);
+            assert(cui_bridge_text_view_select(app, document, 0, 6) == CUI_BRIDGE_OK);
+        } else {
+            assert(state->height > initial_height);
+            assert(cui_focused(app->ui) == document_id);
+        }
+        empty(app);
+    }
+    char copied[16];
+    uint32_t needed;
+    assert(cui_bridge_text_view_copy_selection(app, document, copied, sizeof copied, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "Review" && !strcmp(copied, "Review"));
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     editing_fields_share_a_responsive_row();
     number_fits_shared_row();
@@ -3023,6 +3124,8 @@ int main(void) {
     reading_reflows_beside_fixed_pane(false, true);
     reading_reflows_beside_fixed_pane(true, true);
     reading_reflows_in_shared_row();
+    reading_reflows_beside_media(false);
+    reading_reflows_beside_media(true);
     reading_reflows_beside_growing_label();
     reading_reflows_beside_intrinsic_labels(false, PLAIN_LABEL);
     reading_reflows_beside_intrinsic_labels(true, PLAIN_LABEL);

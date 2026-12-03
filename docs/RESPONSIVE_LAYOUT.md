@@ -275,6 +275,11 @@ A fixed DescriptionList contributes its declared width. A Chart or DataTable
 without a model contributes the width of its placeholder text until data arrives.
 A Table using Proportional Overflow contributes the resolved grid width, which
 can exceed its declared width.
+Avatar contributes its current diameter. Image contributes its explicit width,
+its decoded frame width if supplied, or its 64-pixel placeholder width.
+A catalog Icon follows the current font size unless it has an explicit size.
+A configured Icon contributes its resolved layout width, including padding,
+borders and constraints. These widths also contribute inside a fitting Column.
 Calendar contributes its month grid and theme padding. Ordinary DatePicker
 and DateTimePicker contribute their declared trigger width, or 240 logical
 pixels at zero. This includes DatePicker with its optional numeric date entry.

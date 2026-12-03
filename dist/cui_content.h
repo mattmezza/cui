@@ -560,6 +560,14 @@ void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, cui_size offse
 
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_AVATAR_LAYOUT_INTERNAL_H
+#define CUI_AVATAR_LAYOUT_INTERNAL_H
+
+/* Returns whether the resolved Avatar uses the named typography and size. */
+bool cui_avatar_resolve_metrics(cui_avatar_options, cui_avatar_metrics *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_HOVER_CARD_INTERNAL_H
 #define CUI_HOVER_CARD_INTERNAL_H
 
@@ -788,6 +796,12 @@ bool cui_avatar_measure(cui_design_size size, float rem, cui_avatar_metrics *out
                                                              : CUI_TEXT_WEIGHT_NORMAL}};
     return true;
 }
+bool cui_avatar_resolve_metrics(cui_avatar_options options, cui_avatar_metrics *out) {
+    if (cui_avatar_measure(options.design_size, options.rem_size == 0 ? 16 : options.rem_size, out))
+        return true;
+    *out = (cui_avatar_metrics){.diameter = fminf(cui_content_positive(options.size, 48), 512)};
+    return false;
+}
 static uint8_t cui_avatar_channel(double linear) {
     double srgb = linear <= .0031308 ? linear * 12.92 : 1.055 * pow(linear, 1 / 2.4) - .055;
     return (uint8_t)floor(fmax(0, fmin(1, srgb)) * 255 + .5);
@@ -840,9 +854,9 @@ static bool cui_avatar_private_submit(cui_context *ui, cui_id id, const cui_them
         cui_report_diagnostic(ui, &diagnostic);
         return false;
     }
-    cui_avatar_metrics metrics = {0};
-    bool variant = cui_avatar_measure(o.design_size, o.rem_size == 0 ? 16 : o.rem_size, &metrics);
-    float size = variant ? metrics.diameter : fminf(cui_content_positive(o.size, 48), 512);
+    cui_avatar_metrics metrics;
+    bool variant = cui_avatar_resolve_metrics(o, &metrics);
+    float size = metrics.diameter;
     float ring = isfinite(o.ring_width) ? fmaxf(0, fminf(o.ring_width, size * .25f)) : 0;
     bool photo = o.image_state && cui_avatar_image_prepare(o.image_state, o.image);
     cui_avatar_palette palette = {0};

@@ -16221,6 +16221,15 @@ static inline bool cui_icon_layout_resolve(cui_icon_options o, float *width, flo
 }
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_ICON_PRESENTATION_INTERNAL_H
+#define CUI_ICON_PRESENTATION_INTERNAL_H
+
+/* Calculate the same dimensions as submission without preparing artwork. */
+bool cui_icon_resolve_extent(const cui_theme *, cui_icon_options, float inherited_font_size,
+                             cui_size *);
+#endif
+
 #include <math.h>
 #include <string.h>
 static bool cui_icon_options_valid(cui_icon_options o) {
@@ -16255,18 +16264,15 @@ static bool cui_icon_options_valid(cui_icon_options o) {
     float width = 0, height = 0;
     return cui_icon_layout_resolve(o, &width, &height);
 }
-cui_icon_error cui_icon(cui_context *ui, cui_id id, const cui_theme *theme, cui_icon_state *state,
-                        cui_icon_options options) {
-    if (!ui || !id || !theme || !state || !cui_icon_options_valid(options))
-        return CUI_ICON_INVALID;
-    cui_text_defaults defaults = cui_get_text_defaults(ui);
+bool cui_icon_resolve_extent(const cui_theme *theme, cui_icon_options options,
+                             float inherited_font_size, cui_size *extent) {
     float size = options.size == CUI_ICON_XSMALL   ? 12
                  : options.size == CUI_ICON_SMALL  ? 14
                  : options.size == CUI_ICON_MEDIUM ? 16
                  : options.size == CUI_ICON_LARGE  ? 24
                  : options.size == CUI_ICON_CUSTOM ? options.custom_size
                  : options.inherited_text_size > 0 ? options.inherited_text_size
-                 : defaults.font_size > 0          ? defaults.font_size
+                 : inherited_font_size > 0         ? inherited_font_size
                                                    : theme->font_size;
     if (options.size >= CUI_ICON_XSMALL && options.size <= CUI_ICON_LARGE &&
         ((isfinite(theme->font_size) && theme->font_size > 0) || options.rem_size > 0))
@@ -16274,7 +16280,7 @@ cui_icon_error cui_icon(cui_context *ui, cui_id id, const cui_theme *theme, cui_
     if (options.design_size) {
         cui_design_metrics d;
         if (!cui_design_resolve(options.design_size, theme->font_size / 16, &d))
-            return CUI_ICON_INVALID;
+            return false;
         size = d.indicator_size;
     }
     bool styled = options.custom_width || options.custom_height;
@@ -16284,11 +16290,21 @@ cui_icon_error cui_icon(cui_context *ui, cui_id id, const cui_theme *theme, cui_
     float height = options.size != CUI_ICON_INHERITED || !styled ? size
                    : options.custom_height                       ? options.height
                                                                  : 0;
-    if (!isfinite(width) || !isfinite(height) || width < 0 || height < 0 || width > 4096 ||
-        height > 4096)
+    if (!cui_icon_extent_valid(width) || !cui_icon_extent_valid(height) ||
+        !cui_icon_layout_resolve(options, &width, &height))
+        return false;
+    *extent = (cui_size){width, height};
+    return true;
+}
+cui_icon_error cui_icon(cui_context *ui, cui_id id, const cui_theme *theme, cui_icon_state *state,
+                        cui_icon_options options) {
+    if (!ui || !id || !theme || !state || !cui_icon_options_valid(options))
         return CUI_ICON_INVALID;
-    if (!cui_icon_layout_resolve(options, &width, &height))
+    cui_text_defaults defaults = cui_get_text_defaults(ui);
+    cui_size extent;
+    if (!cui_icon_resolve_extent(theme, options, defaults.font_size, &extent))
         return CUI_ICON_INVALID;
+    const float width = extent.width, height = extent.height;
     cui_color color = options.custom_color             ? options.color
                       : options.custom_inherited_color ? options.inherited_color
                       : defaults.custom_color          ? defaults.color

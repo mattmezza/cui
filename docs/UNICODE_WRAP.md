@@ -40,8 +40,9 @@ Existing `cui_config.text_geometry_line` supplies a full contextual shaped sessi
 Core queries the whole selected line's selection rectangles once, sorts them by
 original byte offset, and unions shaped-cluster boundaries with grapheme boundaries.
 Advances are copied into bounded frame storage and the session is released before
-layout publication. The current-frame layout callback performs no heap allocation
-or host measurement. Native font callers can use `cui_font_text_geometry_line`.
+layout publication. Untracked layout uses those stored advances. Tracked layout
+queries the provider when a soft break changes the contextual range.
+Native font callers can use `cui_font_text_geometry_line`.
 If contextual geometry is unavailable, Core measures each grapheme once through
 the existing styled measurement callback. That fallback preserves byte/cluster
 safety but cannot reproduce shaping interactions such as kerning or ligatures
@@ -65,10 +66,11 @@ capacity failure publishes no layout. Exhausting final wrapped-row or clipped-sp
 capacity marks a Core capacity error and empties the draw list; the next frame
 starts clean. Callbacks used for measurement/geometry cannot submit UI mutations.
 Grapheme scans and measurement-only preparation are linear in text length; geometry
-preparation uses one bulk query and an O(n log n) sort. Wrapping runs twice in linear
-time to reserve all final rows before emitting any. No original masked input is
-introduced: the Label component submits already-masked display bytes, so copied
-cluster metadata also contains only those display scalars.
+preparation uses one bulk query and an O(n log n) sort. Core writes rows in one
+pass with a capacity check before each append. If capacity or contextual shaping
+fails, Core rolls back the current element's rows and publishes an empty draw list
+with the frame error. A masked Label submits its display bytes, so copied cluster
+metadata contains only those display scalars.
 
 ## Provenance and validation
 

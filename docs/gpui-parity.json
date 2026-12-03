@@ -2968,6 +2968,16 @@
           "scope": "Headless C covers inheritance, explicit reset, V1 coexistence, invalid writes and live heading resize. SDL under a private display covers registered faces, cluster tracking and replacement."
         },
         {
+          "name": "tracked paragraph reflow and unwrapped line geometry",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_letter_spacing.c",
+            "tests/unit/test_unicode_wrap_source.c",
+            "docs/LETTER_SPACING.md"
+          ],
+          "scope": "Native headless checks count one contextual query per intact line and bounded candidate queries during wrapping. The line retains its exact advance, right alignment and gradient coordinates. Browser cluster tracking remains unavailable."
+        },
+        {
           "name": "left, center and right paragraph alignment",
           "status": "tested",
           "evidence": [

@@ -370,6 +370,96 @@ static void wrapping(cui_font *font) {
     (void)cui_end_frame(ui);
     cui_destroy(ui);
 }
+
+typedef struct {
+    cui_font *font;
+    size_t contextual_calls;
+} tracking_probe;
+
+static cui_size probe_measure(void *user, cui_str text, float size, cui_text_style style) {
+    const tracking_probe *probe = user;
+    return cui_font_measure_styled(probe->font, text, size, style);
+}
+
+static cui_text_layout_status probe_contextual_measure(void *user, cui_text_line_source source,
+                                                       float size, cui_text_style style,
+                                                       cui_text_geometry *out) {
+    tracking_probe *probe = user;
+    ++probe->contextual_calls;
+    return cui_font_text_geometry_line(probe->font, source, size, style, out);
+}
+
+static void tracking_preserves_intact_lines(cui_font *font) {
+    tracking_probe probe = {.font = font};
+    cui_config cfg = config(font);
+    cfg.measure_user = &probe;
+    cfg.measure_styled = probe_measure;
+    cfg.text_geometry = NULL;
+    cfg.text_geometry_line = probe_contextual_measure;
+    cui_context *ui = cui_create(cfg);
+    assert(ui);
+    const cui_text_gradient_stop stops[] = {{0, {225, 35, 60, 255}}, {1, {8, 48, 244, 255}}};
+    const cui_str text = cui_string("AV offices on Friday\xe2\x80\xa8"
+                                    "Archived notes \n");
+    cui_text_paragraph_options options = {
+        .font_size = 24,
+        .line_height = 33,
+        .style = {.letter_spacing = 2},
+        .alignment = CUI_TEXT_ALIGN_RIGHT,
+        .paint = {.kind = CUI_TEXT_PAINT_LINEAR,
+                  .anchor = CUI_TEXT_ANCHOR_LINE,
+                  .x1 = 1,
+                  .stops = stops,
+                  .stop_count = 2},
+    };
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        const float width = pass == 2 ? 500 : 75;
+        options.wrap = pass == 0 ? CUI_TEXT_WRAP_NONE : CUI_TEXT_WRAP_WORDS;
+        probe.contextual_calls = 0;
+        assert(cui_begin_frame(ui, 600, 500, 0));
+        cui_begin_box(ui, 1, (cui_box){.width = width, .clip = true});
+        assert(cui_text_paragraph(ui, text, options));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        size_t lines = 0, consumed = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            if (consumed == sizeof "AV offices on Friday" - 1)
+                consumed += 3; /* The hard line separator remains in the context. */
+            ++lines;
+            assert(cmd->text_source.byte_start == consumed);
+            consumed = cmd->text_source.byte_end;
+            cui_text_geometry g = {0};
+            assert(cui_font_text_geometry_line(font, cmd->text_source, options.font_size,
+                                               options.style, &g) == CUI_TEXT_LAYOUT_OK);
+            assert(fabsf(cmd->bounds.w - g.width) < .02f);
+            assert(fabsf(cmd->bounds.x - (width - g.width)) < .02f);
+            assert(fabsf(cmd->text_paint.x0 - cmd->bounds.x) < .02f);
+            assert(fabsf(cmd->text_paint.x1 - width) < .02f);
+            cui_release_text_geometry(&g);
+        }
+        assert(consumed == text.length - 1 && cui_bounds(ui, 1).h == (lines + 1) * 33);
+        if (pass == 1) {
+            const size_t letters_and_spaces = text.length - 4; /* U+2028 and newline bytes. */
+            assert(lines > 2 && probe.contextual_calls > 2);
+            assert(probe.contextual_calls <= 2 + letters_and_spaces + lines);
+        } else
+            assert(lines == 2 && probe.contextual_calls == 2);
+    }
+
+    /* Failure on a later hard row leaves the complete paragraph unpublished. */
+    assert(cui_begin_frame(ui, 300, 200, 0));
+    options.wrap = CUI_TEXT_WRAP_NONE;
+    options.style.letter_spacing = -1000;
+    assert(!cui_text_paragraph(ui, cui_string("A\nAB"), options));
+    cui_text(ui, cui_string("Still here"), 16, (cui_color){255, 255, 255, 255});
+    assert(cui_end_frame(ui).count == 1 && cui_last_error(ui) == CUI_OK);
+    cui_destroy(ui);
+}
+
 static void scoped_label(cui_font *font) {
     cui_context *ui = cui_create(config(font));
     assert(ui && cui_begin_frame(ui, 400, 200, 0));
@@ -568,6 +658,7 @@ int main(int argc, char **argv) {
     assert(sentinel == (void *)1);
     unsupported(font);
     wrapping(font);
+    tracking_preserves_intact_lines(font);
     scoped_label(font);
     retained(font);
     number_input_tracking(font);

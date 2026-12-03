@@ -419,6 +419,10 @@ Reusable typography tokens reject nonfinite cluster tracking. Native
 headless checks exercise a tracked heading through wide, narrow and wide
 layouts. The same token carries font family, weight and line height.
 [Typography tokens](docs/TYPOGRAPHY_TOKENS.md#add-tracking-to-a-typography-role)
+Core reuses each intact tracked line's measured width. When a line wraps,
+one layout pass resolves its rows. The native test counts the contextual
+queries and verifies clipped alignment and per-line gradient coordinates.
+[Tracked line layout](docs/LETTER_SPACING.md#shaping-and-negative-values)
 
 The Canvas gallery uses the enclosing paragraph's base direction for solid
 and gradient text across soft wraps and U+2028. The Theme preview and

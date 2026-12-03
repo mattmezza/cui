@@ -94,10 +94,13 @@ Original glyph advances remain available in `cui_text_glyph`; adjusted glyph
 positions, cluster spans and layout width describe the tracked result.
 
 Wrapping measures the exact contextual candidate line, so its last cluster has
-no trailing gap. It never breaks an intact shaped cluster. Tracked wrapping may
-shape multiple candidate lines and cost more than natural wrapping; the zero
-path retains its existing algorithm. As with ordinary contextual wrapping,
-joining or ligatures can change at a chosen line boundary.
+no trailing gap. It keeps shaped clusters intact. Core reuses the contextual
+width of an explicit line when it fits or when the wrap policy is
+`CUI_TEXT_WRAP_NONE`. With wrapping disabled, a narrower pane can clip the
+line, while alignment and line-anchored paint use the full shaped advance.
+When a line needs a soft break, Core measures candidates in one layout pass.
+That can still cost more than ordinary wrapping. Joining or ligatures can
+change at a chosen line boundary.
 
 Color spans, gradients, alignment, clipping and inherited opacity use the same
 tracked geometry. Paint changes do not change shaping. Native glyph raster
@@ -109,7 +112,10 @@ change their glyph IDs, faces or raster sizes.
 `test_letter_spacing.c` checks real-font cluster and glyph identity, positive and
 negative widths, no final gap, combining marks, ligatures, zero-width text,
 caret/hit/selection consistency, narrow/wide reflow, unsupported providers and
-software pixels. An optional Arabic font argument exercises joining, RTL and
+software pixels. A counted native-provider fixture verifies one contextual
+query per intact line, bounded candidate queries when the pane narrows, and
+right alignment and line-anchored gradients at both widths. An optional Arabic
+font argument exercises joining, RTL and
 mixed-direction runs. `test_letter_spacing_sdl.c` checks actual SDL pixels at
 1×, 1.5× and 2×, including gradient coverage. `sokol_text_layout` compares
 solid, span-colored and gradient framebuffer coverage with native raster

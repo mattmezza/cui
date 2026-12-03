@@ -864,6 +864,10 @@ For an aligned, wrapping retained C Label use
 widths can use `CUI_BRIDGE_LABEL_CLIP_V1`. The nearest typography scope still
 applies. Pass `NULL` to reset. See `docs/LABEL.md` and
 `bindings/bridge/examples/responsive_workspace.c`.
+With native letter spacing, an intact line keeps its full shaped width for
+alignment and gradients even when a narrow pane clips it. Use
+`CUI_TEXT_WRAP_NONE` for the same behavior in immediate C paragraphs. See
+`docs/LETTER_SPACING.md#shaping-and-negative-values`.
 Use `cui_bridge_label_set_text_gradient_v1` for a retained C Label's linear
 glyph paint on a renderer that supports linear text paint. Supply two to eight copied
 RGBA stops on a normalized axis. Choose a text-block or per-line anchor.

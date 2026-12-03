@@ -345,7 +345,8 @@ keyboard resizing. Physical screen-reader acceptance remains open.
 Sheet ends a resize gesture when the current limits collapse. The saved
 thickness returns when space and constraints allow it. Base and Styled C
 cover mouse, touch and keyboard. Direct assistive value adjustment for Sheet
-remains open. [Sheet guide](docs/SURFACES.md)
+remains open. [Sheet guide](docs/SURFACES.md) ·
+[Direct resize design](docs/design/SHEET_NUMERIC_INPUT.md)
 Focused C API, layout and typography regressions have dedicated coverage. The
 complete comparison against the frozen component baseline stays deferred.
 

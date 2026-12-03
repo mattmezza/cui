@@ -667,6 +667,10 @@ VirtualList can share a definite Row in either orientation. Headless C covers
 same-step document reflow, anchor preservation during simultaneous resize and
 row edits, keyboard scrolling and scrollbar drag retirement on collapse.
 [VirtualList layout](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
+Retained Scrollable reserves its fixed width or shares the current width with
+other growers in a definite Row. Headless C verifies immediate document and
+viewport reflow on resize, inner scrollbar gutters, two-axis scroll and drag
+retirement on collapse. [Scrollable layout](docs/SCROLL.md#fit-a-retained-viewport-to-the-current-width)
 Rows also reserve the default and explicit widths of ordinary Slider, the
 fixed horizontal SliderModel length, and the vertical SliderModel's width.
 Headless C covers direct and nested layouts and one keyboard Change during

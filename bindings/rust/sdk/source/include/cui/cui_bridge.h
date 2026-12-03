@@ -3934,6 +3934,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * VirtualList width -1 fills a definite Column or allocated Row share. A
  * definite zero allocation omits the viewport and keeps its scroll model.
  * Zero or unresolved width uses 300 logical pixels. Height zero uses 160.
+ * Scrollable width -1 fills a definite Column or allocated Row share. A
+ * definite zero allocation omits the viewport and ends scrollbar drags.
+ * Width zero or unresolved fill uses 200 logical pixels. Height zero uses 100.
+ * In fill mode, zero content extents use the inner viewport dimensions.
  * Chart width -1 fits the current definite allocation up to 512 logical
  * pixels, or uses 320 if unresolved. The raster rounds width up to a full pixel.
  * A definite zero width omits the chart for that frame. A narrow Sankey can

@@ -1524,6 +1524,7 @@ enum {
     BRIDGE_PROGRESS_DEFAULT_WIDTH = 160,
     BRIDGE_CHART_DEFAULT_WIDTH = 320,
     BRIDGE_FORM_DEFAULT_WIDTH = 480,
+    BRIDGE_SCROLLABLE_DEFAULT_WIDTH = 200,
     BRIDGE_TABLE_DEFAULT_WIDTH = 480,
     BRIDGE_TREE_DEFAULT_WIDTH = 240,
 };
@@ -8159,7 +8160,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
                        node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_TREE ||
                        node->kind == CUI_BRIDGE_CHART || node->kind == CUI_BRIDGE_SLIDER ||
                        node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
-                       virtual_list || number || pagination || node->dock || layout);
+                       node->kind == CUI_BRIDGE_SCROLLABLE || virtual_list || number || pagination ||
+                       node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -8188,7 +8190,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node) || node->kind == CUI_BRIDGE_AVATAR ||
          node->kind == CUI_BRIDGE_ICON || node->kind == CUI_BRIDGE_IMAGE ||
-         node->kind == CUI_BRIDGE_COLOR_PICKER || number || pagination || layout) &&
+         node->kind == CUI_BRIDGE_COLOR_PICKER || node->kind == CUI_BRIDGE_SCROLLABLE || number ||
+         pagination || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -23481,15 +23484,26 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             node->checked = node->speech->state.status != CUI_SPEECH_IDLE;
         }
     } else if (node->kind == CUI_BRIDGE_SCROLLABLE) {
-        float width = node->visual_width > 0 ? node->visual_width : 200;
+        const float width = bridge_fit_column_width(app, node, BRIDGE_SCROLLABLE_DEFAULT_WIDTH);
+        if (width == 0) {
+            node->scroll_state.dragging_x = node->scroll_state.dragging_y = false;
+            return;
+        }
         float height = node->visual_height > 0 ? node->visual_height : 100;
         bool horizontal = (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1) != 0;
-        float content_width = node->content_width > 0 ? node->content_width : width;
+        const bool fit_width = node->visual_width == -1;
+        /* Fit unspecified content to the viewport interior after its gutters. */
+        const float content_width = node->content_width > 0 ? node->content_width
+                                    : fit_width             ? 0
+                                                            : width;
+        const float content_height = node->content_height > 0 ? node->content_height
+                                     : fit_width              ? 0
+                                                              : height;
         cui_scroll_options options = {
             .width = width,
             .height = height,
             .content_width = horizontal ? content_width : fminf(content_width, 32768),
-            .content_height = node->content_height > 0 ? node->content_height : height,
+            .content_height = content_height,
             .horizontal = horizontal,
             .vertical =
                 !node->scroll_axes || (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1) != 0,
@@ -24129,6 +24143,9 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     case CUI_BRIDGE_SIDEBAR:
         *width = bridge_sidebar_extent(node).width;
         return true;
+    case CUI_BRIDGE_SCROLLABLE:
+        *width = bridge_authored_width(node, BRIDGE_SCROLLABLE_DEFAULT_WIDTH);
+        return true;
     case CUI_BRIDGE_CHART:
         if (!node->chart || !node->chart->count)
             return cui_core_preferred_text_width(app->ui, cui_string("No data"),
@@ -24353,6 +24370,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_NUMBER_INPUT:
     case CUI_BRIDGE_PAGINATION:
     case CUI_BRIDGE_PROGRESS:
+    case CUI_BRIDGE_SCROLLABLE:
     case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_TABLE:
     case CUI_BRIDGE_TREE:

@@ -389,7 +389,11 @@ come from their responsive parent. Use `cui_bridge_set_container_layout_v1`
 for per-edge padding and physical alignment, including at the root. Pane
 breakpoints use the width inside the padding. A definite ordinary Row
 splits remaining width equally among growing Rows, Columns, Labels, TextViews,
-Settings, Charts and Commands in the current frame. For a growing Label, set width to
+Settings, Charts and Commands in the current frame. Retained Scrollable also
+shares the width with `cui_bridge_set_visual_size(app, viewport, -1, height)`.
+Zero content extents follow the viewport interior in fill mode. Set a positive
+scroll extent for taller or wider content. See `docs/SCROLL.md`.
+For a growing Label, set width to
 `-1` in `cui_bridge_label_configure_layout_v1`. A fitting Label, including an
 aligned or gradient paragraph, contributes its natural width. A standard
 retained Button contributes its label and padding at the current size.

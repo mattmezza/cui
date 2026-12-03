@@ -10489,7 +10489,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Actual clipped two-axis content, nested wheel routing and keyboard/pointer scrollbars tested. Shared contact-aware precise touch scrolling, threshold/cancel handling, nested ancestor handoff and drag-priority controls have headless and Chromium touch tests. Opt-in ordinary-content auto-measurement uses preceding-frame extents, with wrapped-height, shrink/clamp and explicit-dimension precedence tests. Shared and per-node scrollbar appearance and auto-hide pass headless tests. Grow viewports, inertial fling, physical-device/native-system behavior and complete family touch coverage remain pending."
+        "Actual clipped two-axis content, nested wheel routing and keyboard/pointer scrollbars tested. Shared contact-aware precise touch scrolling, threshold/cancel handling, nested ancestor handoff and drag-priority controls have headless and Chromium touch tests. Opt-in ordinary-content auto-measurement uses preceding-frame extents, with wrapped-height, shrink/clamp and explicit-dimension precedence tests. Shared and per-node scrollbar appearance and auto-hide pass headless tests. Retained C fills definite widths. Immediate grow viewports, inertial fling, physical-device/native-system behavior and complete family touch coverage remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10502,6 +10502,15 @@
             "docs/SCROLL.md"
           ],
           "scope": "Headless C verifies horizontal wheel scrolling of a minimum-preserving Table, stable cell semantics and resetting to the vertical default."
+        },
+        {
+          "name": "retained C viewport width during resize",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/SCROLL.md#fit-a-retained-viewport-to-the-current-width"
+          ],
+          "scope": "Fixed Scrollable widths reserve row space. Fill uses the available width and current scrollbar gutters. Headless C verifies sibling and child TextView layout, explicit and omitted content extents, two-axis wheel input, drag retirement on collapse and offset restoration."
         },
         {
           "name": "retained C per-node scrollbar appearance",

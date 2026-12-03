@@ -2193,6 +2193,110 @@ static void reading_reflows_beside_time(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_shares_width_with_scrollable(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node parent = {0};
+    if (nested)
+        parent = add(app, parent, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node row = add(app, parent, CUI_BRIDGE_ROW, "Manual");
+    if (nested)
+        assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Instructions");
+    const cui_bridge_node panel = add(app, row, CUI_BRIDGE_SCROLLABLE, "Activity");
+    const cui_bridge_node activity = add(app, panel, CUI_BRIDGE_TEXT_VIEW, "Recent changes");
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 128) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, activity, -1, 36) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, panel, 0, 480) == CUI_BRIDGE_OK);
+    const uint32_t axes =
+        CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1 | CUI_BRIDGE_SCROLLABLE_VERTICAL_V1;
+    assert(cui_bridge_scrollable_set_axes_v1(app, panel, axes) == CUI_BRIDGE_OK);
+    const char copy[] = "Review the installation checklist and confirm each step before sharing "
+                        "the current status with the rest of the workspace.";
+    assert(cui_bridge_set_text(app, document, copy) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, activity, copy) == CUI_BRIDGE_OK);
+    const cui_text_view_state *reading = &bridge_node(app, document)->text_view->state;
+    const cui_text_view_state *entries = &bridge_node(app, activity)->text_view->state;
+    const cui_bridge_node_record *record = bridge_node(app, panel);
+    const cui_id id = record->id, bar = cui_scrollbar_id(id, true);
+
+    step_width(app, 640);
+    assert(bounds(app, panel).width == 200 && bounds(app, panel).height == 100);
+    assert(reading->viewport.w == 396 && bounds(app, document).width == 396);
+    assert(entries->viewport.w == 200); /* Fixed legacy content uses the authored width. */
+    assert(cui_bridge_set_visual_size(app, panel, 224, 112) == CUI_BRIDGE_OK);
+    step_width(app, 560);
+    assert(bounds(app, panel).width == 224 && bounds(app, panel).height == 112);
+    assert(reading->viewport.w == 292 && entries->viewport.w == 224);
+
+    assert(cui_bridge_set_visual_size(app, panel, -1, 112) == CUI_BRIDGE_OK);
+    const cui_bridge_rect prior = bounds(app, panel);
+    assert(cui_bridge_queue_scroll(app, prior.x + 16, prior.y + 72, -1, -1) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    const cui_bridge_rect pane = bounds(app, panel), doc = bounds(app, document);
+    assert(pane.width == 198 && pane.height == 112 && doc.width == 198);
+    assert(pane.x == doc.x + doc.width + 12 && reading->viewport.w == doc.width);
+    const cui_rect scrollbar = cui_bounds(app->ui, bar);
+    assert(entries->viewport.w == pane.width - scrollbar.w);
+    assert(record->scroll_state.x == 0 && record->scroll_state.y == 48);
+    assert(bounds(app, activity).y == pane.y - 48);
+    cui_bridge_event_ex event;
+    char payload[16];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == panel.slot &&
+           event.value == 48);
+    empty(app);
+
+    const cui_rect thumb = cui_scrollbar_thumb_ex(scrollbar, 48, scrollbar.h, 480, true,
+                                                 app->theme.scrollbar.min_thumb);
+    const float x = thumb.x + thumb.w * .5f, y = thumb.y + thumb.h * .5f;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(record->scroll_state.dragging_y);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y + 30) == CUI_BRIDGE_OK);
+    step_width(app, 44);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, panel, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, activity, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, bar).w == 0 && !record->scroll_state.dragging_y);
+    assert(record->scroll_state.y == 48);
+    empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y + 30) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, panel, 330, 480) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(bounds(app, panel).width == 198 && entries->viewport.w == 330);
+    assert(record->scroll_state.y == 48 && !record->scroll_state.dragging_y);
+    empty(app);
+
+    assert(cui_bridge_queue_scroll(app, pane.x + 16, pane.y + 72, -1, 0) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(record->scroll_state.x == 48 && record->scroll_state.y == 48);
+    empty(app);
+
+    assert(cui_bridge_set_scroll_extent(app, panel, 0, 0) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(record->scroll_state.x == 0 && record->scroll_state.y == 0);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == panel.slot &&
+           event.value == 0);
+    assert(cui_bridge_queue_scroll(app, pane.x + 16, pane.y + 72, -1, -1) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(record->scroll_state.x == 0 && record->scroll_state.y == 0);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void input_group_fits_workspace(bool in_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3319,6 +3423,8 @@ int main(void) {
     reading_reflows_beside_fixed_pane(false, true);
     reading_reflows_beside_fixed_pane(true, true);
     reading_reflows_in_shared_row();
+    reading_shares_width_with_scrollable(false);
+    reading_shares_width_with_scrollable(true);
     reading_reflows_beside_media(false);
     reading_reflows_beside_media(true);
     reading_reflows_beside_growing_label();

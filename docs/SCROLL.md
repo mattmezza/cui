@@ -52,3 +52,29 @@ restore the vertical default. Disabling an axis resets its offset. The
 existing retained Change record and numeric value continue to report
 vertical movement. When horizontal scrolling is enabled, the authored
 content width can be up to 65,536 logical pixels. The height limit is 32,768.
+
+## Fit a retained viewport to the current width
+
+Pass width `-1` to fill a definite Column or share a definite Row. For
+example, put a reading pane and an activity viewport in the same Row.
+
+```c
+require(cui_bridge_set_gap(app, row, 12));
+require(cui_bridge_set_visual_size(app, document, -1, 128));
+require(cui_bridge_set_visual_size(app, activity, -1, 112));
+require(cui_bridge_set_scroll_extent(app, activity, 0, 480));
+```
+
+Here `document` is a TextView and `activity` is a Scrollable. Give the Row a
+definite width, such as the window width or a width allocated by a responsive
+pane. Mount the activity content under its Scrollable. In fill mode, a zero
+content width tracks the visible interior after scrollbar gutters, so children
+can wrap to it as the window resizes. A positive content width stays explicit
+and can scroll on the horizontal axis. Zero content height also uses the
+visible interior. Set a positive content height to make taller content scroll.
+
+Fixed-width Scrollables reserve their authored widths before growing siblings
+wrap. Width zero restores the default 200 logical pixels, which is also used
+when the fill width is unresolved. Height zero uses 100. When a resolved
+width reaches zero, the viewport is omitted and active scrollbar drags end.
+Scroll offsets are kept and clamped to the visible range when it returns.

@@ -260,6 +260,15 @@ thousands of offscreen controls. It is separate from the retained variable-heigh
 VirtualList model. Callers rendering a standalone list can set `visible_count` and
 `visible_begin`; `state.first_visible` returns the window after cursor navigation.
 
+Mounted options expose a one-based position and the total logical count through
+`cui_semantics`. Disabled options count toward the total. Combobox reports the
+order and count after filtering. A Base List supplies these fields on each
+option. If you create the surrounding Listbox for a Base List, also put the
+total in its `cui_semantic_details.set_size` so Linux assistive technology can
+read it on the enclosing set. Styled List, Select and Combobox supply the
+Listbox metadata directly. Offscreen options enter the semantic tree when
+navigation or scrolling brings them into the window.
+
 List and popup options accept a `render(ui, item, index, user)` row-body callback.
 It replaces the default label painting while retaining the item's accessible name,
 disabled state, selected state, keyboard behavior and primary pointer activation.

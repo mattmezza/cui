@@ -189,6 +189,8 @@ def combobox(audit, touch):
     page.keyboard.insert_text('Pêche')
     expect(proxy).to_have_value('Pêche')
     option = mirror.get_by_role('option', name='Pêche blanche', exact=True)
+    expect(option).to_have_attribute('aria-posinset', '1')
+    expect(option).to_have_attribute('aria-setsize', '1')
     expect(proxy).to_have_attribute('aria-activedescendant', option.get_attribute('id'))
     document = audit.session.send('DOM.getDocument')['root']['nodeId']
     node = audit.session.send('DOM.querySelector', {'nodeId': document, 'selector': '#cui-ime-input'})
@@ -244,6 +246,9 @@ def choice_scoped_rows(audit, touch):
             modal(audit, True)
         option = page.locator('#accessible').get_by_role('option', name=second, exact=True)
         expect(option).to_have_attribute('aria-selected', 'true')
+        expect(option).to_have_attribute('aria-posinset', '2')
+        if component in ('List', 'Select'):
+            expect(option).to_have_attribute('aria-setsize', '3')
         audit.configure('choice-typography', False)
         assert audit.target(first, 14)['f'][4] == before[4]
         if trigger:

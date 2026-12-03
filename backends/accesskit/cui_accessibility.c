@@ -524,7 +524,7 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
         if (d.level)
             accesskit_node_set_level(n, d.level);
         if (d.pos_in_set)
-            accesskit_node_set_position_in_set(n, d.pos_in_set);
+            accesskit_node_set_position_in_set(n, d.pos_in_set - 1);
         if (d.set_size)
             accesskit_node_set_size_of_set(n, d.set_size);
         if (d.row_count)

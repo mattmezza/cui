@@ -290,6 +290,15 @@ WASM gallery routes accessible focus and activation through these controls and
 withdraws the collapsed panel from its accessibility tree at the start of exit.
 [Linux verification](NATIVE_ACCESSIBILITY.md#disclosure-controls)
 
+## Choice option positions
+
+Mounted List, Select and Combobox options report a one-based position and
+the logical set size, including disabled options. Bounded lists keep these
+values when the visible window moves. Combobox positions follow the current
+filtered results. Browser options expose these values through `aria-posinset`
+and `aria-setsize`. [Choice API and Base authoring](CHOICE.md) ·
+[Linux verification](NATIVE_ACCESSIBILITY.md#choice-option-positions)
+
 ## Editable Combobox
 
 Combobox keeps keyboard focus on the query while the highlighted option moves.

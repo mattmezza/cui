@@ -1077,6 +1077,9 @@ fixed. Named sizes keep their font size. Select and Menu triggers and
 multi-selection chips also use the scope. Fixed retained Selects ellipsize at
 their allocated width. Use the current viewport for responsive popup row counts.
 See `docs/CHOICE.md#share-typography-with-built-in-option-labels` for the C code.
+Mounted List, Select and Combobox options expose one-based positions and
+logical set sizes. Combobox uses the filtered matches. When composing a
+Base List, put the total on the enclosing Listbox for Linux AT-SPI.
 List, Select and Menu typeahead matches UTF-8 label prefixes. SDL3 provides
 printable keys from the keyboard layout when no text-input session is active.
 Enter confirms the choice or invokes the command. See `docs/CHOICE.md` for the

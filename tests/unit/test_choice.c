@@ -1113,6 +1113,46 @@ static bool custom_choices_scene(cui_context *ui, unsigned mode, cui_edit *query
     assert(cui_last_error(ui) == CUI_OK);
     return changed;
 }
+static void assert_option_set(cui_context *ui, cui_id owner, const cui_id *ids, size_t visible,
+                              unsigned first, unsigned total) {
+    size_t count = 0, found = 0;
+    bool owner_found = !owner;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; i++) {
+        if (nodes[i].id == owner) {
+            assert(nodes[i].role == CUI_ROLE_LISTBOX && nodes[i].details.set_size == total);
+            owner_found = true;
+        }
+        if (nodes[i].role != CUI_ROLE_OPTION)
+            continue;
+        size_t index = 0;
+        while (index < visible && ids[index] != nodes[i].id)
+            index++;
+        assert(index < visible && nodes[i].details.pos_in_set == first + index &&
+               nodes[i].details.set_size == total);
+        found++;
+    }
+    assert(owner_found && found == visible);
+}
+
+static void test_base_option_set(void) {
+    for (unsigned multi = 0; multi < 2; multi++) {
+        cui_context *ui = choice_create((cui_config){.width = 320, .height = 240});
+        assert(ui && cui_begin_frame(ui, 320, 240, .016f));
+        cui_list_state state = {.active = 30};
+        cui_id selected = 10;
+        bool chosen[] = {false, false, true};
+        cui_list_options options = {.visible_begin = 1, .visible_count = 2};
+        if (multi)
+            cui_base_list_multi(ui, items, 3, chosen, &state, options);
+        else
+            cui_base_list(ui, items, 3, &selected, &state, options);
+        cui_end_frame(ui);
+        assert_option_set(ui, 0, (cui_id[]){20, 30}, 2, 2, 3);
+        cui_destroy(ui);
+    }
+}
+
 static void test_custom_choice_rows(void) {
     for (unsigned mode = 0; mode < 5; mode++) {
         cui_context *ui = choice_create((cui_config){.width = 640, .height = 540});
@@ -1150,6 +1190,7 @@ static void test_custom_choice_rows(void) {
             custom_choices_scene(ui, mode, query, &state, &value, chosen);
             assert(choice_rendered == 1 && choice_rendered_ids[0] == 30 &&
                    choice_rendered_indices[0] == 0);
+            assert_option_set(ui, 800, (cui_id[]){30}, 1, 1, 1);
         }
         click(ui, 30);
         assert(custom_choices_scene(ui, mode, query, &state, &value, chosen));
@@ -1243,6 +1284,8 @@ static void test_choice_scrolling(void) {
         wheel(ui, x, y, -1.75f);
         assert(!scroll_choices_scene(ui, mode, query, &state, &value, chosen, false));
         assert(state.list.first_visible == 2 && state.list.active == 1003);
+        const cui_id window[] = {1002, 1003, 1004, 1005};
+        assert_option_set(ui, mode >= 2 ? 800 : 90, window, 4, 3, 12);
         assert_scroll_metadata(ui, mode >= 2 ? 800 : 90, 2,
                                mode >= 2
                                    ? cui_searchable_list_size_metrics(CUI_LIST_MEDIUM, 0, 1).height
@@ -5431,6 +5474,7 @@ int main(void) {
     test_menu_depth_bound();
     test_context_menu();
     test_context_modal_guard();
+    test_base_option_set();
     test_custom_choice_rows();
     test_choice_scrolling();
     test_list_scroll_modal_guard();

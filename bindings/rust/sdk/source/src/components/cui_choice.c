@@ -3,6 +3,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_design_metrics.h"
 #include "../base/cui_input_list_query_internal.h"
+#include "../base/cui_list_semantics_internal.h"
 #include "../base/cui_tabs_reorder_internal.h"
 #include "../core/cui_scroll_reveal_internal.h"
 #include "../core/cui_text_paint_internal.h"
@@ -1260,11 +1261,13 @@ static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_t
     const cui_role role = parent_listbox ? CUI_ROLE_GROUP
                           : options.menu ? CUI_ROLE_MENU
                                          : CUI_ROLE_LISTBOX;
+    unsigned set_size = options.menu ? 0 : cui_list_semantic_set_size(count);
     cui_interact(ui, container, role, cui_string(""), options.disabled, false, 0);
     cui_set_semantic_details(
         ui, container,
         (cui_semantic_details){.multiselectable = !parent_listbox && multiple_selected != NULL,
                                .parent = parent_listbox,
+                               .set_size = role == CUI_ROLE_LISTBOX ? set_size : 0,
                                .orientation = CUI_ORIENTATION_VERTICAL,
                                .scrollable = options.visible_count && count > options.visible_count,
                                .scroll_y = state->first_visible * metrics->height,
@@ -1395,7 +1398,9 @@ static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_t
             ui, items[i].id,
             (cui_semantic_details){.selected = checked,
                                    .parent = parent_listbox ? parent_listbox : container,
-                                   .pointer_activatable = !options.menu && !disabled});
+                                   .pointer_activatable = !options.menu && !disabled,
+                                   .pos_in_set = set_size ? (unsigned)i + 1 : 0,
+                                   .set_size = set_size});
     }
     if (overlay)
         cui_scrollbar_overlay_paint(ui, container, theme, 0, state->first_visible * metrics->height,
@@ -1603,6 +1608,7 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
         ui, state->overlay.id,
         (cui_semantic_details){.labelled_by = trigger,
                                .orientation = CUI_ORIENTATION_VERTICAL,
+                               .set_size = menu ? 0 : cui_list_semantic_set_size(count),
                                .scrollable = count > rows,
                                .scroll_y = state->list.first_visible * theme->control_height,
                                .scroll_max_y =
@@ -1793,6 +1799,7 @@ static cui_combobox_result cui_combobox_render(
         ui, state->overlay.id,
         (cui_semantic_details){.labelled_by = input,
                                .orientation = CUI_ORIENTATION_VERTICAL,
+                               .set_size = cui_list_semantic_set_size(matched),
                                .scrollable = matched > rows,
                                .scroll_y = state->list.first_visible * theme->control_height,
                                .scroll_max_y =
@@ -1996,6 +2003,7 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
         (cui_semantic_details){.labelled_by = trigger,
                                .multiselectable = true,
                                .orientation = CUI_ORIENTATION_VERTICAL,
+                               .set_size = cui_list_semantic_set_size(count),
                                .scrollable = count > rows,
                                .scroll_y = state->list.first_visible * theme->control_height,
                                .scroll_max_y =
@@ -2101,6 +2109,7 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
         (cui_semantic_details){.labelled_by = input,
                                .multiselectable = true,
                                .orientation = CUI_ORIENTATION_VERTICAL,
+                               .set_size = cui_list_semantic_set_size(matched),
                                .scrollable = matched > rows,
                                .scroll_y = state->list.first_visible * theme->control_height,
                                .scroll_max_y =

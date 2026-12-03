@@ -189,7 +189,10 @@ enum {
     PALETTE,
     COMBOBOX,
     SUGGESTION_FIRST,
-    SUGGESTION_SECOND
+    SUGGESTION_SECOND,
+    OPTION_THIRD,
+    OPTION_FOURTH,
+    OPTION_FIFTH
 };
 typedef struct {
     cui_choice_popup select, menu, combo;
@@ -211,8 +214,13 @@ static void render_choices(cui_context *ui, choice_controls *choices, report *st
     const cui_theme theme = cui_theme_light();
     const cui_choice_popup_options popup = {
         .viewport = {0, 0, WINDOW_WIDTH, WINDOW_HEIGHT}, .width = 190, .dt = .01f};
+    cui_choice_popup_options select_popup = popup;
+    select_popup.max_height = 100;
     const cui_choice_item options[] = {{OPTION_FIRST, {"First option", 12}, false},
-                                       {OPTION_SECOND, {"Second option", 13}, false}};
+                                       {OPTION_SECOND, {"Second option", 13}, false},
+                                       {OPTION_THIRD, {"Third option", 12}, true},
+                                       {OPTION_FOURTH, {"Fourth option", 13}, false},
+                                       {OPTION_FIFTH, {"Fifth option", 12}, false}};
     const cui_choice_item commands[] = {{COMMAND_FIRST, {"First command", 13}, false},
                                         {COMMAND_SECOND, {"Second command", 14}, false},
                                         {COMMAND_DISABLED, {"Disabled command", 16}, true}};
@@ -220,7 +228,8 @@ static void render_choices(cui_context *ui, choice_controls *choices, report *st
     const cui_menu_command_handler handler = {record_command, state};
     cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){20, 204, 280, 150});
     cui_select(ui, SELECT, &theme, cui_string("Native options"), cui_string("Choose"), options,
-               sizeof options / sizeof *options, &state->selected_option, &choices->select, popup);
+               sizeof options / sizeof *options, &state->selected_option, &choices->select,
+               select_popup);
     cui_menu_events(ui, MENU, &theme, cui_string("Native commands"), commands,
                     sizeof commands / sizeof *commands, &choices->menu_action, &choices->menu,
                     popup, handler);
@@ -857,6 +866,13 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     click(select);
     AtspiAccessible *second = wait_for_choice(desktop, "Second option");
     assert_popup(select, ATSPI_ROLE_LIST_BOX, true);
+    assert(!find(desktop, "Fifth option", 0));
+    GError *position_error = NULL;
+    GHashTable *attributes = atspi_accessible_get_attributes(second, &position_error);
+    assert(attributes && !position_error);
+    assert(g_strcmp0(g_hash_table_lookup(attributes, "posinset"), "2") == 0);
+    assert(g_strcmp0(g_hash_table_lookup(attributes, "setsize"), "5") == 0);
+    g_hash_table_unref(attributes);
     focus_choice(second);
     sleep_ms(150);
     report state = latest(output);

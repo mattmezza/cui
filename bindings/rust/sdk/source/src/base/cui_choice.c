@@ -8,6 +8,7 @@
 #include "cui/cui_scroll.h"
 #include "cui_dropdown_metadata_internal.h"
 #include "cui_input_list_query_internal.h"
+#include "cui_list_semantics_internal.h"
 #include "cui_overlay_internal.h"
 #include "cui_search_internal.h"
 #include "cui_tabs_reorder_internal.h"
@@ -1008,14 +1009,18 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
                 state->active = items[i].id;
                 break;
             }
+    unsigned set_size = options.menu ? 0 : cui_list_semantic_set_size(count);
     for (size_t i = begin; i < begin + length; ++i) {
         cui_update_semantic(ui, items[i].id, *selected == items[i].id, (float)i);
         /* Explicit action targets allow accessibility activation without
          * changing the policy for OPTION nodes owned by other reducers. */
         bool can_activate = !options.menu && !options.disabled && !items[i].disabled;
-        cui_set_semantic_details(ui, items[i].id,
-                                 (cui_semantic_details){.selected = *selected == items[i].id,
-                                                        .pointer_activatable = can_activate});
+        cui_set_semantic_details(
+            ui, items[i].id,
+            (cui_semantic_details){.selected = *selected == items[i].id,
+                                   .pointer_activatable = can_activate,
+                                   .pos_in_set = set_size ? (unsigned)i + 1 : 0,
+                                   .set_size = set_size});
         cui_set_tab_stop(ui, items[i].id, i == stop);
     }
     return activated;
@@ -1361,12 +1366,16 @@ static bool cui_base_list_multi_common(cui_context *ui, const cui_choice_item *i
                                            (cui_menu_command_handler){0}, NULL, &observer);
     } else
         activated = cui_base_list(ui, items, count, &action, state, options);
+    unsigned set_size = options.menu ? 0 : cui_list_semantic_set_size(count);
     for (size_t i = 0; i < count; i++) {
         cui_update_semantic(ui, items[i].id, selected[i], (float)i);
         bool can_activate = !options.menu && !options.disabled && !items[i].disabled;
         cui_set_semantic_details(
             ui, items[i].id,
-            (cui_semantic_details){.selected = selected[i], .pointer_activatable = can_activate});
+            (cui_semantic_details){.selected = selected[i],
+                                   .pointer_activatable = can_activate,
+                                   .pos_in_set = set_size ? (unsigned)i + 1 : 0,
+                                   .set_size = set_size});
     }
     return activated;
 }

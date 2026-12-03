@@ -306,6 +306,15 @@ until the last activation/action/deactivation handler drops, then releases it on
 on that thread. Callers may destroy Core/window/wake userdata after public destroy
 returns. No process-lifetime tombstone pool or dangling frame strings are used.
 
+## Choice option positions
+
+The Linux adapter converts CUI's one-based position to the zero-based value
+AccessKit expects. AT-SPI exposes the one-based position again as `posinset`
+and reads `setsize` from an enclosing Listbox. The private X11 test opens a
+bounded Select and reads position 2 of 5 while the fifth option is outside
+the semantic tree. Keyboard navigation and scrolling bring offscreen
+options into the tree. Physical screen-reader announcements remain open.
+
 ## Command result selection
 
 Command publishes the submitted result it currently highlights as a selected

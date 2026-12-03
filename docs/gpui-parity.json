@@ -6169,6 +6169,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "logical accessibility option position and set size",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/web/test_choice_panel_width.py"
+          ],
+          "scope": "Headless C checks ordinal and count in bounded and filtered single- and multiple-selection results. Chromium checks that a single filtered match has position 1 of 1."
+        },
+        {
           "name": "keyboard editing with a context clipboard provider",
           "status": "tested",
           "evidence": [
@@ -8203,6 +8212,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "logical accessibility option position and set size",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/web/test_choice_panel_width.py",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "scope": "Immediate single- and multiple-selection popups retain logical positions and the full count. Chromium checks the browser attributes. Private X11 AT-SPI reads 2 of 5 from a bounded popup."
+        },
+        {
           "name": "accessible listbox popup trigger",
           "status": "tested",
           "evidence": [
@@ -10099,6 +10118,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "logical accessibility option position and set size",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/web/test_choice_panel_width.py"
+          ],
+          "scope": "Headless C checks Base and styled single- and multiple-selection windows, including a disabled option. Chromium verifies the browser option attributes."
+        },
         {
           "name": "SDL3 keyboard typeahead outside an editor",
           "status": "tested",

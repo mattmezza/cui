@@ -664,6 +664,22 @@ void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_LIST_SEMANTICS_INTERNAL_H
+#define CUI_LIST_SEMANTICS_INTERNAL_H
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+static inline unsigned cui_list_semantic_set_size(size_t count) {
+#if SIZE_MAX > UINT_MAX
+    if (count > UINT_MAX)
+        return 0;
+#endif
+    return (unsigned)count;
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_OVERLAY_INTERNAL_H
 #define CUI_OVERLAY_INTERNAL_H
 
@@ -2833,14 +2849,18 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
                 state->active = items[i].id;
                 break;
             }
+    unsigned set_size = options.menu ? 0 : cui_list_semantic_set_size(count);
     for (size_t i = begin; i < begin + length; ++i) {
         cui_update_semantic(ui, items[i].id, *selected == items[i].id, (float)i);
         /* Explicit action targets allow accessibility activation without
          * changing the policy for OPTION nodes owned by other reducers. */
         bool can_activate = !options.menu && !options.disabled && !items[i].disabled;
-        cui_set_semantic_details(ui, items[i].id,
-                                 (cui_semantic_details){.selected = *selected == items[i].id,
-                                                        .pointer_activatable = can_activate});
+        cui_set_semantic_details(
+            ui, items[i].id,
+            (cui_semantic_details){.selected = *selected == items[i].id,
+                                   .pointer_activatable = can_activate,
+                                   .pos_in_set = set_size ? (unsigned)i + 1 : 0,
+                                   .set_size = set_size});
         cui_set_tab_stop(ui, items[i].id, i == stop);
     }
     return activated;
@@ -3186,12 +3206,16 @@ static bool cui_base_list_multi_common(cui_context *ui, const cui_choice_item *i
                                            (cui_menu_command_handler){0}, NULL, &observer);
     } else
         activated = cui_base_list(ui, items, count, &action, state, options);
+    unsigned set_size = options.menu ? 0 : cui_list_semantic_set_size(count);
     for (size_t i = 0; i < count; i++) {
         cui_update_semantic(ui, items[i].id, selected[i], (float)i);
         bool can_activate = !options.menu && !options.disabled && !items[i].disabled;
         cui_set_semantic_details(
             ui, items[i].id,
-            (cui_semantic_details){.selected = selected[i], .pointer_activatable = can_activate});
+            (cui_semantic_details){.selected = selected[i],
+                                   .pointer_activatable = can_activate,
+                                   .pos_in_set = set_size ? (unsigned)i + 1 : 0,
+                                   .set_size = set_size});
     }
     return activated;
 }
@@ -4118,6 +4142,22 @@ cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_e
 void cui_base_publish_query_text(cui_context *, cui_id, const cui_edit *);
 /* Combobox also exposes its unfocused semantic query value. */
 void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_LIST_SEMANTICS_INTERNAL_H
+#define CUI_LIST_SEMANTICS_INTERNAL_H
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+static inline unsigned cui_list_semantic_set_size(size_t count) {
+#if SIZE_MAX > UINT_MAX
+    if (count > UINT_MAX)
+        return 0;
+#endif
+    return (unsigned)count;
+}
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -5618,11 +5658,13 @@ static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_t
     const cui_role role = parent_listbox ? CUI_ROLE_GROUP
                           : options.menu ? CUI_ROLE_MENU
                                          : CUI_ROLE_LISTBOX;
+    unsigned set_size = options.menu ? 0 : cui_list_semantic_set_size(count);
     cui_interact(ui, container, role, cui_string(""), options.disabled, false, 0);
     cui_set_semantic_details(
         ui, container,
         (cui_semantic_details){.multiselectable = !parent_listbox && multiple_selected != NULL,
                                .parent = parent_listbox,
+                               .set_size = role == CUI_ROLE_LISTBOX ? set_size : 0,
                                .orientation = CUI_ORIENTATION_VERTICAL,
                                .scrollable = options.visible_count && count > options.visible_count,
                                .scroll_y = state->first_visible * metrics->height,
@@ -5753,7 +5795,9 @@ static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_t
             ui, items[i].id,
             (cui_semantic_details){.selected = checked,
                                    .parent = parent_listbox ? parent_listbox : container,
-                                   .pointer_activatable = !options.menu && !disabled});
+                                   .pointer_activatable = !options.menu && !disabled,
+                                   .pos_in_set = set_size ? (unsigned)i + 1 : 0,
+                                   .set_size = set_size});
     }
     if (overlay)
         cui_scrollbar_overlay_paint(ui, container, theme, 0, state->first_visible * metrics->height,
@@ -5961,6 +6005,7 @@ cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
         ui, state->overlay.id,
         (cui_semantic_details){.labelled_by = trigger,
                                .orientation = CUI_ORIENTATION_VERTICAL,
+                               .set_size = menu ? 0 : cui_list_semantic_set_size(count),
                                .scrollable = count > rows,
                                .scroll_y = state->list.first_visible * theme->control_height,
                                .scroll_max_y =
@@ -6151,6 +6196,7 @@ static cui_combobox_result cui_combobox_render(
         ui, state->overlay.id,
         (cui_semantic_details){.labelled_by = input,
                                .orientation = CUI_ORIENTATION_VERTICAL,
+                               .set_size = cui_list_semantic_set_size(matched),
                                .scrollable = matched > rows,
                                .scroll_y = state->list.first_visible * theme->control_height,
                                .scroll_max_y =
@@ -6354,6 +6400,7 @@ bool cui_select_multi(cui_context *ui, cui_id trigger, const cui_theme *theme, c
         (cui_semantic_details){.labelled_by = trigger,
                                .multiselectable = true,
                                .orientation = CUI_ORIENTATION_VERTICAL,
+                               .set_size = cui_list_semantic_set_size(count),
                                .scrollable = count > rows,
                                .scroll_y = state->list.first_visible * theme->control_height,
                                .scroll_max_y =
@@ -6459,6 +6506,7 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
         (cui_semantic_details){.labelled_by = input,
                                .multiselectable = true,
                                .orientation = CUI_ORIENTATION_VERTICAL,
+                               .set_size = cui_list_semantic_set_size(matched),
                                .scrollable = matched > rows,
                                .scroll_y = state->list.first_visible * theme->control_height,
                                .scroll_max_y =

@@ -352,6 +352,10 @@ application. Allocate filtered scratch for at least the full item count; insuffi
 capacity returns `CUI_EDIT_CAPACITY` before changing query or selection.
 
 Typing opens suggestions and matches Unicode lowercase label substrings.
+With a [context clipboard provider](INPUT.md#set-the-default-clipboard-in-immediate-c),
+Ctrl/Command+V also opens the filtered suggestions when it changes the query.
+Copy and cut use the selected query text. The committed selection stays in place
+until an enabled suggestion is confirmed.
 For example, `ÊCHE` matches `Pêche blanche`. Case conversion uses the bundled
 Unicode tables, and existing literal byte matches still work. Accent-insensitive
 matching, normalization and locale-specific collation are separate features.

@@ -1,10 +1,13 @@
 #include "cui.h"
+#include "cui_platform.h"
 #ifdef CUI_DISTRIBUTION_CONTROLS
 #include "cui_components.h"
 #endif
 int main(void) {
     cui_context *ui = cui_create((cui_config){.width = 200, .height = 100});
     if (!ui)
+        return 1;
+    if (!cui_set_edit_clipboard(ui, &(cui_platform){0}))
         return 1;
     if (!cui_begin_frame(ui, 200, 100, 0))
         return 2;

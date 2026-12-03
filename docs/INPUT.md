@@ -80,10 +80,33 @@ supplied value. Writing back identical text, such as when mirroring Change,
 preserves the existing history. Immediate C editors use the history budget
 chosen in `cui_edit_config`. [Editor storage](EDITING.md)
 
+### Set the default clipboard in immediate C
+
+Register a clipboard provider once per context, on the UI thread between frames.
+This example uses the optional SDL3 adapter's existing clipboard callbacks.
+
+```c
+#include <cui/cui_platform.h>
+#include <cui/cui_sdl3.h>
+
+bool install_clipboard(cui_context *ui, cui_sdl3 *host) {
+    cui_platform clipboard = cui_sdl3_clipboard_interface(host);
+    return cui_set_edit_clipboard(ui, &clipboard);
+}
+```
+
+CUI copies the callback table. Keep the host alive while the context uses it
+and call `cui_set_edit_clipboard(ui, NULL)` before removing the host. Callbacks
+run synchronously on the UI thread. An explicit field provider overrides the
+default. Set that field's clipboard option to the address of a live
+zero-initialized `cui_platform` to disable clipboard access for that field.
+NumberInput and Combobox use the context default directly. An immediate app can
+[reserve a specific shortcut](#override-a-shortcut-in-immediate-c) on those fields.
+
 ### Use the clipboard in retained SDL apps
 
-The SDL provider connects Input, Input Group, Textarea, Editor and the Command
-search field to the system clipboard. Ctrl or Command with C, X or V copies,
+The SDL provider connects Input, Input Group, Textarea, Editor, Command search,
+Combobox query and NumberInput to the system clipboard. Ctrl or Command with C, X or V copies,
 cuts or pastes plain text. Copy leaves the value intact. Cut and paste use the
 same Change notifications as other edits. An empty clipboard leaves text and
 selection intact.
@@ -91,9 +114,8 @@ selection intact.
 Read-only fields allow copying and keep their contents. Password fields accept
 paste and block copy and cut before sending data to SDL. Applications can still
 call `cui_bridge_clipboard_set` and `cui_bridge_clipboard_get` for explicit
-clipboard actions on the UI thread between frames. Immediate C providers can
-pass a `cui_platform` clipboard interface through the component's clipboard
-options. [Binding clipboard services](BINDING_BUILDERS.md#theme-clipboard-and-speech-services)
+clipboard actions on the UI thread between frames.
+[Binding clipboard services](BINDING_BUILDERS.md#theme-clipboard-and-speech-services)
 
 ### Override a shortcut in immediate C
 

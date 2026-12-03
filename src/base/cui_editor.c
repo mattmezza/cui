@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_editor.h"
+#include "../core/cui_text_input_internal.h"
 #include "cui/cui_editor_events.h"
 #include "cui_edit_key_internal.h"
 #include "cui_textarea_geometry.h"
@@ -438,6 +439,8 @@ static cui_textarea_result cui_editor_multi_events(cui_context *ui, cui_id id,
                                                    cui_editor_state *editor,
                                                    cui_editor_options editor_options,
                                                    cui_textarea_metrics metrics, float width) {
+    if (!editor_options.textarea.clipboard)
+        editor_options.textarea.clipboard = cui_core_edit_clipboard(ui);
     cui_textarea_options options = editor_options.textarea;
     cui_textarea_result result = {.error = CUI_TEXTAREA_OK};
     size_t count;

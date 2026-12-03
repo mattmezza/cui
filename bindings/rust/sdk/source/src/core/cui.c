@@ -220,6 +220,7 @@ struct cui_context {
     void *arena;
     Clay__ScrollContainerDataInternal *clip_containers;
     cui_config config;
+    cui_platform edit_clipboard;
     cui_text_line_baseline_fn text_line_baseline;
     cui_core_text_source *text_sources;
     size_t text_source_count;
@@ -7693,6 +7694,16 @@ bool cui_get_text_input_config(const cui_context *ui, cui_text_input_state *out)
         return false;
     *out = ui->text_input_state;
     return true;
+}
+bool cui_set_edit_clipboard(cui_context *ui, const cui_platform *platform) {
+    if (!ui || ui->in_frame || !cui_core_mutation(ui))
+        return false;
+    ui->edit_clipboard = platform ? *platform : (cui_platform){0};
+    return true;
+}
+const cui_platform *cui_core_edit_clipboard(const cui_context *ui) {
+    return ui && (ui->edit_clipboard.capabilities & CUI_PLATFORM_CLIPBOARD) ? &ui->edit_clipboard
+                                                                            : NULL;
 }
 bool cui_set_text_input_value_capacity_v1(cui_context *ui, size_t bytes) {
     if (!ui || ui->in_frame || !cui_core_mutation(ui))

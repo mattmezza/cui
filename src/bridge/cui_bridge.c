@@ -2327,6 +2327,8 @@ cui_bridge_app *cui_bridge_create_with_window_options(const cui_bridge_options *
     }
     if (app->text_line_baseline)
         cui_set_text_line_baseline_provider(app->ui, app->text_line_baseline);
+    if (app->backend == CUI_BRIDGE_BACKEND_SDL)
+        (void)cui_set_edit_clipboard(app->ui, &app->edit_clipboard);
     if (out_status)
         *out_status = CUI_BRIDGE_OK;
     return app;

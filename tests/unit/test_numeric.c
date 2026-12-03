@@ -184,6 +184,102 @@ static cui_number_result number_scene(cui_context *ui, const cui_theme *theme,
     assert(cui_last_error(ui) == CUI_OK);
     return result;
 }
+typedef struct {
+    const char *incoming;
+    char outgoing[128];
+    unsigned reads, writes;
+    bool fail_write;
+} number_clipboard;
+static cui_str number_clipboard_get(void *user) {
+    number_clipboard *clipboard = user;
+    clipboard->reads++;
+    return cui_string(clipboard->incoming);
+}
+static bool number_clipboard_set(void *user, cui_str text) {
+    number_clipboard *clipboard = user;
+    clipboard->writes++;
+    if (clipboard->fail_write)
+        return false;
+    assert(text.length < sizeof(clipboard->outgoing));
+    memcpy(clipboard->outgoing, text.data, text.length);
+    clipboard->outgoing[text.length] = 0;
+    return true;
+}
+static void test_number_clipboard(void) {
+    cui_context *ui = cui_create((cui_config){.width = 800, .height = 600});
+    assert(ui);
+    char buffer[128] = "";
+    cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = buffer,
+                                                       .capacity = sizeof(buffer),
+                                                       .history_bytes = 512,
+                                                       .max_history_steps = 4});
+    assert(edit);
+    number_clipboard host = {.incoming = "12.50"};
+    cui_platform platform = {.user = &host,
+                             .capabilities = CUI_PLATFORM_CLIPBOARD,
+                             .clipboard_get = number_clipboard_get,
+                             .clipboard_set = number_clipboard_set};
+    assert(cui_set_edit_clipboard(ui, &platform));
+    platform = (cui_platform){0}; /* The context copied the provider. */
+    cui_number_state state = {.edit = edit};
+    cui_theme theme = {0};
+#ifndef CUI_NUMERIC_BASE_ONLY
+    theme = cui_theme_light();
+#endif
+    double value = 5;
+    cui_number_options options = {.has_maximum = true, .maximum = 10};
+    number_scene(ui, &theme, &state, &value, options);
+    cui_focus(ui, 2);
+    key(ui, CUI_KEY_A, CUI_MOD_CTRL);
+    key(ui, CUI_KEY_V, CUI_MOD_CTRL);
+    cui_number_result result = number_scene(ui, &theme, &state, &value, options);
+    assert(result.changed && !result.submitted && value == 12.5 && !strcmp(buffer, "12.50"));
+
+    key(ui, CUI_KEY_A, CUI_MOD_META);
+    key(ui, CUI_KEY_C, CUI_MOD_META);
+    assert(!number_scene(ui, &theme, &state, &value, options).changed);
+    assert(!strcmp(host.outgoing, "12.50"));
+    host.incoming = "";
+    key(ui, CUI_KEY_V, CUI_MOD_CTRL);
+    assert(number_scene(ui, &theme, &state, &value, options).error == CUI_EDIT_OK);
+    host.incoming = "3x";
+    key(ui, CUI_KEY_V, CUI_MOD_CTRL);
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(result.error == CUI_EDIT_INVALID_ARGUMENT && !result.changed);
+    assert(!strcmp(buffer, "12.50") && cui_focused(ui) == 2);
+    host.fail_write = true;
+    key(ui, CUI_KEY_X, CUI_MOD_CTRL);
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(result.error == CUI_EDIT_CLIPBOARD_UNAVAILABLE && !strcmp(buffer, "12.50"));
+    host.fail_write = false;
+    key(ui, CUI_KEY_X, CUI_MOD_CTRL);
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(result.invalid && !result.changed && !buffer[0] && value == 12.5);
+    assert(!strcmp(host.outgoing, "12.50"));
+    key(ui, CUI_KEY_Z, CUI_MOD_CTRL);
+    assert(!number_scene(ui, &theme, &state, &value, options).invalid);
+    key(ui, CUI_KEY_ENTER, 0);
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(result.submitted && value == 10 && !strcmp(buffer, "10"));
+
+    options.readonly = true;
+    host.incoming = "1";
+    key(ui, CUI_KEY_A, CUI_MOD_CTRL);
+    key(ui, CUI_KEY_C, CUI_MOD_CTRL);
+    key(ui, CUI_KEY_X, CUI_MOD_CTRL);
+    key(ui, CUI_KEY_V, CUI_MOD_CTRL);
+    assert(!number_scene(ui, &theme, &state, &value, options).changed);
+    assert(!strcmp(buffer, "10") && !strcmp(host.outgoing, "10"));
+    assert(host.reads == 3 && host.writes == 5);
+    options.disabled = true;
+    key(ui, CUI_KEY_C, CUI_MOD_CTRL);
+    key(ui, CUI_KEY_V, CUI_MOD_CTRL);
+    assert(!number_scene(ui, &theme, &state, &value, options).changed);
+    assert(host.reads == 3 && host.writes == 5);
+    assert(cui_set_edit_clipboard(ui, NULL));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void number_events(void) {
     cui_context *ui = cui_create((cui_config){.width = 800, .height = 600});
     assert(ui);
@@ -1194,6 +1290,7 @@ static void pagination_typography_and_reflow(void) {
 }
 #endif
 int main(void) {
+    test_number_clipboard();
     number_composition();
 #ifndef CUI_NUMERIC_BASE_ONLY
     pagination_counter_center();

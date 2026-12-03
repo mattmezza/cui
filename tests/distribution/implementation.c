@@ -1,5 +1,5 @@
 #define CUI_IMPLEMENTATION
-#include "cui.h"
+#include "cui_platform.h"
 #ifdef CUI_DISTRIBUTION_CONTROLS
 #define CUI_PLOT_IMPLEMENTATION
 #include "cui_plot.h"

@@ -6129,6 +6129,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "keyboard editing with a context clipboard provider",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "bindings/bridge/tests/test_bridge_components.c",
+            "tests/web/test_edit_clipboard_gallery.py",
+            "docs/INPUT.md"
+          ],
+          "scope": "Immediate C uses the optional context clipboard for single and multi Combobox. Pasting filters suggestions and keeps the existing Enter ordering. Retained SDL and WASM connect their clipboard providers and retain the ordinary query and selection notifications."
+        },
+        {
           "name": "editable accessibility role, query and active suggestion",
           "status": "tested",
           "evidence": [
@@ -7709,6 +7720,17 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "keyboard editing with a context clipboard provider",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_numeric.c",
+            "bindings/bridge/tests/test_bridge_components.c",
+            "tests/web/test_edit_clipboard_gallery.py",
+            "docs/INPUT.md"
+          ],
+          "scope": "Immediate C uses the optional context clipboard. The bounded numeric draft applies normal input validation to paste and preserves the draft when validation or clipboard writes fail. Retained SDL and WASM connect their clipboard providers."
+        },
         {
           "name": "retained numeric editing in notification slots",
           "status": "tested",

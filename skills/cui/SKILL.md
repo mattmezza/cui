@@ -905,10 +905,13 @@ examples and the exclusions for composed controls. Retained plain Input,
 Input Group, Textarea and Editor have bounded undo and redo. A changed value
 from `cui_bridge_set_text` starts a new history. Writing back the same text
 keeps history. Password fields have no undo history. Retained SDL connects
-Input, Input Group, Textarea, Editor and Command search to the system
-clipboard. An empty clipboard preserves text and selection. Password fields
-allow paste and block copy and cut. Immediate C supplies the host interface.
-The WASM gallery uses trusted keyboard clipboard events.
+Input, Input Group, Textarea, Editor, Command search, Combobox query and
+NumberInput to the system clipboard. An empty clipboard preserves text and
+selection. Password fields allow paste and block copy and cut. Immediate C
+can set a context default with `cui_set_edit_clipboard` from
+`cui_platform.h`. Explicit field providers take precedence. The WASM gallery
+uses trusted keyboard clipboard events. See `docs/INPUT.md` for setup and
+`docs/NUMERIC.md` for numeric draft validation.
 For focused public Input and Textarea, the Linux AccessKit adapter reads the
 opt-in Core value and selection, and routes caret and selection changes through
 `cui_queue_text_input_selection_v1`. The request uses UTF-8 grapheme boundaries

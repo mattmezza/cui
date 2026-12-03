@@ -10,6 +10,19 @@ typedef struct {
     cui_str (*clipboard_get)(void *user);
     void (*text_input)(void *user, bool enabled, cui_rect bounds);
 } cui_platform;
+/* Set the default clipboard for built-in text editors. Call on the context
+ * thread between frames. The callback table is copied; userdata must remain
+ * valid until replacement, removal or context destruction. Callbacks are
+ * synchronous and must not mutate or destroy the context. get returns text
+ * readable until the editor finishes the request, set borrows text only during
+ * the call. Pass NULL to remove the default. Explicit field providers win. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+bool cui_set_edit_clipboard(cui_context *, const cui_platform *);
+#ifdef __cplusplus
+}
+#endif
 /* Host appearance observation, independent of optional Theme policies.
  * UNKNOWN is a valid result when the video driver cannot discover appearance. */
 typedef enum {

@@ -3971,7 +3971,7 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
                                               end_index);
         result = events->control;
     } else if (paint && resolved) {
-        result = cui_base_input_list_query(ui, id, name, edit, behavior, base_options);
+        result = cui_base_input_list_query(ui, id, name, edit, behavior, base_options, NULL);
     } else {
         result = cui_base_input_ex(ui, id, name, edit, behavior, base_options);
     }

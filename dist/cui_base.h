@@ -240,6 +240,9 @@ cui_date cui_date_add_days(cui_date, int days);     /* years limited to 1..9999 
 #ifndef CUI_TEXT_INPUT_INTERNAL_H
 #define CUI_TEXT_INPUT_INTERNAL_H
 
+/* The default is immutable during frame submission. */
+const cui_platform *cui_core_edit_clipboard(const cui_context *);
+
 typedef struct {
     cui_text_line_source source;
     size_t start, next; /* Committed-value offsets for this visual row. */
@@ -295,6 +298,11 @@ static inline bool cui_edit_meta_only(unsigned modifiers) {
     return modifiers == CUI_MOD_META || modifiers == (CUI_MOD_META | CUI_MOD_SHIFT);
 }
 
+static inline bool cui_edit_clipboard_key(cui_event event) {
+    return event.type == CUI_EVENT_KEY_DOWN && (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) &&
+           (event.key == CUI_KEY_C || event.key == CUI_KEY_X || event.key == CUI_KEY_V);
+}
+
 static inline bool cui_edit_meta_line_edge(cui_event event) {
     return event.type == CUI_EVENT_KEY_DOWN && cui_edit_meta_only(event.modifiers) &&
            (event.key == CUI_KEY_LEFT || event.key == CUI_KEY_RIGHT);
@@ -325,10 +333,16 @@ size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str
 #ifndef CUI_INPUT_LIST_QUERY_INTERNAL_H
 #define CUI_INPUT_LIST_QUERY_INTERNAL_H
 
+typedef struct {
+    /* One-based frame indices, zero when no such edit occurred. */
+    size_t last_clipboard_edit, last_paste;
+} cui_input_list_query_edits;
+
 /* Built-in query fields retain modified boundary editing while delegating
  * navigation to their result list. Public delegation options remain explicit. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
-                                           cui_input_behavior_state *, cui_base_input_options);
+                                           cui_input_behavior_state *, cui_base_input_options,
+                                           cui_input_list_query_edits *);
 /* Publish query text after any synchronous choice handler has run. */
 void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
 #endif
@@ -1117,10 +1131,10 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
         error = cui_edit_select_atomic(edit, anchor, cursor);
         if (error != CUI_EDIT_OK)
             state->pointer_word_active = false;
-    } else if (event.type == CUI_EVENT_KEY_DOWN &&
-               (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) &&
-               (event.key == CUI_KEY_C || event.key == CUI_KEY_X || event.key == CUI_KEY_V)) {
+    } else if (cui_edit_clipboard_key(event)) {
         const cui_platform *host = options.clipboard;
+        if (!host)
+            host = cui_core_edit_clipboard(ui);
         cui_edit_state current = cui_edit_get_state(edit);
         size_t start = current.anchor < current.cursor ? current.anchor : current.cursor;
         size_t end = current.anchor > current.cursor ? current.anchor : current.cursor;
@@ -1235,7 +1249,8 @@ static cui_input_result cui_input_events_common(cui_context *ui, cui_id id, cui_
                                                 cui_base_input_options options,
                                                 cui_component_text_handler handler,
                                                 cui_input_event_result *notifications,
-                                                bool list_query, const size_t *end_index) {
+                                                bool list_query, const size_t *end_index,
+                                                cui_input_list_query_edits *query_edits) {
     cui_input_result result = {.error = CUI_EDIT_OK};
     if (!edit || !state || !ui || !id) {
         result.error = CUI_EDIT_INVALID_ARGUMENT;
@@ -1270,7 +1285,7 @@ static cui_input_result cui_input_events_common(cui_context *ui, cui_id id, cui_
         (void)cui_edit_composition_event(edit, state->composition,
                                          (cui_event){.type = CUI_EVENT_COMPOSITION_CANCEL}, false);
     size_t count = 0;
-    (void)cui_frame_events(ui, &count);
+    const cui_event *events = cui_frame_events(ui, &count);
     if (options.disabled)
         state->dragging = false;
     for (size_t i = 0; i < count && (!end_index || i < *end_index); ++i) {
@@ -1286,6 +1301,11 @@ static cui_input_result cui_input_events_common(cui_context *ui, cui_id id, cui_
             notifications->count_overflow |= observed.count_overflow;
         } else
             event = cui_input_reduce_event(ui, id, edit, state, options, i, list_query);
+        if (query_edits && event.changed && cui_edit_clipboard_key(events[i])) {
+            query_edits->last_clipboard_edit = i + 1;
+            if (events[i].key == CUI_KEY_V)
+                query_edits->last_paste = i + 1;
+        }
         result.submitted |= event.submitted;
         result.rejected |= event.rejected;
         if (result.error == CUI_EDIT_OK && event.error != CUI_EDIT_OK)
@@ -1325,13 +1345,14 @@ cui_input_result cui_base_input_ex(cui_context *ui, cui_id id, cui_str name, cui
                                    cui_input_behavior_state *state,
                                    cui_base_input_options options) {
     return cui_input_events_common(ui, id, name, edit, state, options,
-                                   (cui_component_text_handler){0}, NULL, false, NULL);
+                                   (cui_component_text_handler){0}, NULL, false, NULL, NULL);
 }
 cui_input_result cui_base_input_list_query(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
                                            cui_input_behavior_state *state,
-                                           cui_base_input_options options) {
+                                           cui_base_input_options options,
+                                           cui_input_list_query_edits *query_edits) {
     return cui_input_events_common(ui, id, name, edit, state, options,
-                                   (cui_component_text_handler){0}, NULL, true, NULL);
+                                   (cui_component_text_handler){0}, NULL, true, NULL, query_edits);
 }
 cui_input_event_result cui_base_input_events(cui_context *ui, cui_id id, cui_str name,
                                              cui_edit *edit, cui_input_behavior_state *state,
@@ -1346,7 +1367,7 @@ cui_input_event_result cui_base_input_events_until(cui_context *ui, cui_id id, c
                                                    const size_t *end_index) {
     cui_input_event_result result = {0};
     result.control = cui_input_events_common(ui, id, name, edit, state, options, handler, &result,
-                                             false, end_index);
+                                             false, end_index, NULL);
     return result;
 }
 

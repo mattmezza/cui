@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_numeric.h"
+#include "../core/cui_text_input_internal.h"
+#include "cui_edit_key_internal.h"
+#include "cui_number_input_internal.h"
 #include "cui_pagination_internal.h"
 #include <errno.h>
 #include <float.h>
@@ -227,6 +230,8 @@ static bool cui_numeric_prefix(const char *s, size_t n, bool exponent) {
 }
 static cui_edit_result cui_numeric_insert(cui_edit *edit, cui_str text, bool exponent,
                                           cui_edit_composition *composition) {
+    if (text.length && !text.data)
+        return CUI_EDIT_INVALID_ARGUMENT;
     char normalized[128];
     size_t n = 0;
     for (size_t i = 0; i < text.length;) {
@@ -277,6 +282,27 @@ static cui_edit_result cui_numeric_insert(cui_edit *edit, cui_str text, bool exp
                                           true);
     return cui_edit_insert(edit, (cui_str){normalized, n});
 }
+static cui_edit_result cui_numeric_clipboard(cui_edit *edit, cui_key key, cui_number_options o,
+                                             const cui_platform *host) {
+    if (key == CUI_KEY_V) {
+        if (o.readonly)
+            return CUI_EDIT_OK;
+        if (!host->clipboard_get)
+            return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
+        cui_str text = host->clipboard_get(host->user);
+        return text.length ? cui_numeric_insert(edit, text, o.allow_exponent, NULL) : CUI_EDIT_OK;
+    }
+    cui_edit_state state = cui_edit_get_state(edit);
+    const size_t start = state.anchor < state.cursor ? state.anchor : state.cursor;
+    const size_t end = state.anchor > state.cursor ? state.anchor : state.cursor;
+    if (start == end)
+        return CUI_EDIT_OK;
+    cui_str text = cui_edit_get_text(edit);
+    if (!host->clipboard_set ||
+        !host->clipboard_set(host->user, (cui_str){text.data + start, end - start}))
+        return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
+    return key == CUI_KEY_X && !o.readonly ? cui_edit_delete(edit) : CUI_EDIT_OK;
+}
 static double cui_numeric_clamp(double value, cui_number_options o) {
     if (o.has_minimum && isfinite(o.minimum) && value < o.minimum)
         value = o.minimum;
@@ -325,13 +351,15 @@ static cui_edit_composition *cui_numeric_composition(cui_context *ui, cui_id id,
     s->composition_owned = true;
     return &r->session;
 }
+bool cui_number_input_valid(const cui_number_state *s, const double *value, cui_number_options o) {
+    return s && s->edit && value && isfinite(*value) && !cui_edit_get_state(s->edit).multiline &&
+           (!o.has_minimum || isfinite(o.minimum)) && (!o.has_maximum || isfinite(o.maximum)) &&
+           (!o.has_minimum || !o.has_maximum || o.minimum <= o.maximum);
+}
 cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name,
                                         cui_number_state *s, double *value, cui_number_options o) {
     cui_number_result result = {0};
-    if (!ui || !s || !s->edit || !value || !isfinite(*value) ||
-        cui_edit_get_state(s->edit).multiline || (o.has_minimum && !isfinite(o.minimum)) ||
-        (o.has_maximum && !isfinite(o.maximum)) ||
-        (o.has_minimum && o.has_maximum && o.minimum > o.maximum)) {
+    if (!ui || !cui_number_input_valid(s, value, o)) {
         result.error = CUI_EDIT_INVALID_ARGUMENT;
         result.invalid = true;
         return result;
@@ -361,9 +389,10 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
     }
     size_t count = 0;
     const cui_event *events = cui_frame_events(ui, &count);
+    const cui_platform *clipboard = cui_core_edit_clipboard(ui);
     bool commit = s->was_focused && !focused && editable;
-    for (size_t i = 0; i < count && editable; ++i) {
-        cui_id activation = cui_event_activation(ui, i);
+    for (size_t i = 0; i < count && !o.disabled && (editable || clipboard); ++i) {
+        cui_id activation = editable ? cui_event_activation(ui, i) : 0;
         if (activation == cui_numeric_part_id(id, 1) || activation == cui_numeric_part_id(id, 2)) {
             if (s->composition && s->composition->active) {
                 s->composition_stale = true;
@@ -380,6 +409,14 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
         if (cui_event_target(ui, i) != id || cui_event_consumed(ui, i))
             continue;
         if (e->type == CUI_EVENT_KEY_DOWN && (e->ime_composing || e->prefer_character_input))
+            continue;
+        bool shortcut =
+            e->type == CUI_EVENT_KEY_DOWN && (e->modifiers & (CUI_MOD_CTRL | CUI_MOD_META));
+        bool navigate =
+            e->type == CUI_EVENT_KEY_DOWN &&
+            (e->key == CUI_KEY_LEFT || e->key == CUI_KEY_RIGHT || e->key == CUI_KEY_HOME ||
+             e->key == CUI_KEY_END || (e->key == CUI_KEY_A && shortcut));
+        if (!editable && !navigate && !shortcut)
             continue;
         if (e->type == CUI_EVENT_CANCEL ||
             (e->type >= CUI_EVENT_COMPOSITION_START && e->type <= CUI_EVENT_COMPOSITION_CANCEL)) {
@@ -423,7 +460,16 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
             }
         }
         cui_edit_result error = CUI_EDIT_OK;
-        if (e->type == CUI_EVENT_TEXT) {
+        if (clipboard && cui_edit_clipboard_key(*e)) {
+            error = cui_numeric_clipboard(s->edit, e->key, o, clipboard);
+            cui_consume_event(ui, i);
+        } else if (navigate) {
+            error = cui_edit_apply_event(s->edit, *e);
+            if (!editable)
+                cui_invalidate(ui);
+        } else if (!editable) {
+            continue;
+        } else if (e->type == CUI_EVENT_TEXT) {
             size_t n = 0;
             while (n < sizeof(e->text) && e->text[n])
                 ++n;
@@ -442,10 +488,7 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
                 result.submitted = true;
             } else if (e->key == CUI_KEY_UP || e->key == CUI_KEY_DOWN)
                 cui_numeric_try_step(s, value, e->key == CUI_KEY_UP ? 1 : -1, o, &result);
-            else if (e->key == CUI_KEY_LEFT || e->key == CUI_KEY_RIGHT || e->key == CUI_KEY_HOME ||
-                     e->key == CUI_KEY_END || e->key == CUI_KEY_BACKSPACE ||
-                     e->key == CUI_KEY_DELETE ||
-                     (e->key == CUI_KEY_A && (e->modifiers & (CUI_MOD_CTRL | CUI_MOD_META))))
+            else if (e->key == CUI_KEY_BACKSPACE || e->key == CUI_KEY_DELETE)
                 error = cui_edit_apply_event(s->edit, *e);
         }
         if (result.error == CUI_EDIT_OK && error != CUI_EDIT_OK)

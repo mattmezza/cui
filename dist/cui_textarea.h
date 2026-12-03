@@ -173,6 +173,9 @@ size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, si
 #ifndef CUI_TEXT_INPUT_INTERNAL_H
 #define CUI_TEXT_INPUT_INTERNAL_H
 
+/* The default is immutable during frame submission. */
+const cui_platform *cui_core_edit_clipboard(const cui_context *);
+
 typedef struct {
     cui_text_line_source source;
     size_t start, next; /* Committed-value offsets for this visual row. */
@@ -226,6 +229,11 @@ static inline bool cui_edit_apply_host_selection(cui_edit *edit, cui_event reque
 
 static inline bool cui_edit_meta_only(unsigned modifiers) {
     return modifiers == CUI_MOD_META || modifiers == (CUI_MOD_META | CUI_MOD_SHIFT);
+}
+
+static inline bool cui_edit_clipboard_key(cui_event event) {
+    return event.type == CUI_EVENT_KEY_DOWN && (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) &&
+           (event.key == CUI_KEY_C || event.key == CUI_KEY_X || event.key == CUI_KEY_V);
 }
 
 static inline bool cui_edit_meta_line_edge(cui_event event) {
@@ -1102,6 +1110,8 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         result.error = CUI_TEXTAREA_INVALID;
         return result;
     }
+    if (!options.clipboard)
+        options.clipboard = cui_core_edit_clipboard(ui);
     if (state->visual_model != edit ||
         state->visual_revision != cui_edit_get_state(edit).revision ||
         state->visual_caret_byte != cui_edit_get_state(edit).cursor)
@@ -1727,6 +1737,9 @@ size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, si
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_INPUT_INTERNAL_H
 #define CUI_TEXT_INPUT_INTERNAL_H
+
+/* The default is immutable during frame submission. */
+const cui_platform *cui_core_edit_clipboard(const cui_context *);
 
 typedef struct {
     cui_text_line_source source;

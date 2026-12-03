@@ -1010,9 +1010,10 @@ choice. The bridge does not automatically watch the host's appearance preference
 SDL apps support `clipboard_set(text)` and copied `clipboard_get()` on the owner
 thread, outside a frame. Headless mode reports backend unavailable. Clipboard
 text is valid UTF-8 without NUL, up to 64 KiB.
-With a matching SDL provider, Input, Input Group, Textarea, Editor and Command
-search also handle the standard keyboard clipboard chords. Cut and paste use
-the component's existing notifications. [Retained field clipboard](INPUT.md#use-the-clipboard-in-retained-sdl-apps)
+With a matching SDL provider, Input, Input Group, Textarea, Editor, Command
+search, Combobox query and NumberInput handle the standard keyboard clipboard
+chords. Cut and paste use the component's existing notifications.
+[Retained field clipboard](INPUT.md#use-the-clipboard-in-retained-sdl-apps)
 
 Speech exposes `speech_start`, `speech_report(text, final)`, `speech_finish`,
 `speech_transcript` and `speech_active`. The host supplies recognition results;

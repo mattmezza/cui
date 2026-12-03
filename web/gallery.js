@@ -2805,7 +2805,7 @@ function selectComponent(){
 }
 let composing=false;
 const boundImeTargets=new WeakSet();
-const editClipboardStories=new Set(['Input','Input Group','Form','Textarea','Editor','Toolbar','Command']);
+const editClipboardStories=new Set(['Input','Input Group','Form','Textarea','Editor','Toolbar','Command','Combobox','NumberInput']);
 const clipboardActions={c:'copy',x:'cut',v:'paste'};
 const clipboardByteLimit=64*1024;
 let pendingClipboardKey=null, clipboardTransfer=null;

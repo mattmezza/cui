@@ -743,6 +743,9 @@
         "go": "tested_subset",
         "rust": "tested_subset"
       },
+      "limitations": [
+        "Matching SDL providers handle clipboard shortcuts in the query and publish the ordinary query Change."
+      ],
       "omissions": [
         "Retained trigger and Item cursor overrides are available in C. The five language builders omit the setter.",
         "Retained C supports independent control and popup shadow targets in supported composed views. High-level language-builder coverage is deferred.",
@@ -883,6 +886,9 @@
         "go": "tested_subset",
         "rust": "tested_subset"
       },
+      "limitations": [
+        "Matching SDL providers handle clipboard shortcuts in the numeric draft and publish the ordinary scalar Change on a value transition."
+      ],
       "omissions": [
         "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
         "Immediate and retained C support full typography in a box scope. The language builders expose scoped size and foreground.",

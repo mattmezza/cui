@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../base/cui_number_input_internal.h"
 #include "../base/cui_pagination_internal.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
@@ -128,14 +129,15 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
                                                  const cui_number_event_handler *handler,
                                                  size_t *change_count) {
     cui_number_metrics metrics;
-    if (!ui || !id || !t || !cui_number_measure(o, t->font_size, &metrics) || !isfinite(o.width) ||
+    if (!ui || !id || !t || !cui_number_input_valid(s, value, o) ||
+        !cui_number_measure(o, t->font_size, &metrics) || !isfinite(o.width) ||
         (o.prefix.length && !o.prefix.data) || (o.suffix.length && !o.suffix.data) ||
         (o.placeholder.length && !o.placeholder.data))
         return (cui_number_result){.invalid = true, .error = CUI_EDIT_INVALID_ARGUMENT};
     const float border = o.no_appearance ? 0 : 1;
     float width = o.width ? o.width : CUI_NUMBER_DEFAULT_WIDTH;
     const bool allocated = o.width == -1 && cui_core_query_column_inner_width(ui, &width);
-    if ((allocated || o.width > 0) && width <= 2 * border && s && s->edit && value) {
+    if ((allocated || o.width > 0) && width <= 2 * border) {
         /* This allocation leaves no edit surface. Suppress stale input for its
          * previous hit regions, keep the draft, and let core retire focus. */
         s->was_focused = false;
@@ -158,8 +160,6 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
         *change_count = notification.change_count;
     } else
         result = cui_base_number_input(ui, id, name, s, value, o);
-    if (!s || !s->edit || !value || result.error == CUI_EDIT_INVALID_ARGUMENT)
-        return result;
     bool editable = !o.disabled && !o.readonly;
     cui_input_options field = {.size = (cui_input_size)o.size,
                                .design_size = o.design_size,

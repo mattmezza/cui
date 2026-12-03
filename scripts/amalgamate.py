@@ -26,14 +26,14 @@ def generate(name,sources):
                   '#include "cui.h"', '#endif']
     condition = f'defined({macro}) && defined({ready}) && !defined({macro}_ONCE)'
     if name == "cui":
-        for supplemental in ["CUI_BACKGROUND", "CUI_DRAW_V2"]:
+        for supplemental in ["CUI_BACKGROUND", "CUI_DRAW_V2", "CUI_PLATFORM"]:
             condition += f' && (!defined({supplemental}_H) || defined({supplemental}_DECLARATIONS_READY))'
     lines += ['#if ' + condition, f'#define {macro}_ONCE']
     if name == "cui":
         # Preserve the old single-file Core implementation route: V1 consumers
         # must not acquire external supplemental-header prerequisites. Retain
         # declaration readiness so a later real value implementation still emits.
-        for supplemental in ["cui_background", "cui_draw_v2"]:
+        for supplemental in ["cui_background", "cui_draw_v2", "cui_platform"]:
             extra = (ROOT/"include/cui"/(supplemental+".h")).read_text(encoding="utf-8")
             extra = re.sub(r'^#include "cui(?:_background)?\.h"\s*$', '', extra, flags=re.M)
             end = extra.rfind('#endif')
@@ -188,6 +188,9 @@ def generate(name,sources):
         code=(ROOT/source).read_text(encoding="utf-8")
         for include in ['#include "cui_time_field_v1_internal.h"', '#include "../base/cui_time_field_v1_internal.h"']:
             code=code.replace(include, (ROOT/'src/base/cui_time_field_v1_internal.h').read_text(encoding='utf-8'))
+        for prefix in ['', '../base/']:
+            code=code.replace(f'#include "{prefix}cui_number_input_internal.h"',
+                              (ROOT/'src/base/cui_number_input_internal.h').read_text(encoding='utf-8'))
         for prefix in ['', '../core/']:
             code = code.replace(f'#include "{prefix}cui_unicode_grapheme.h"',
                                 (ROOT/'src/core/cui_unicode_grapheme.h').read_text(encoding='utf-8'))
@@ -275,6 +278,11 @@ def main():
         else:write_if_changed(target, contents.encode("utf-8"))
     for name in ['cui_renderer.h','cui_platform.h']:
         target=output/name;contents=(ROOT/'include/cui'/name).read_text(encoding="utf-8")
+        if name == 'cui_platform.h':
+            end = contents.rfind('#endif')
+            contents = contents[:end] + '#define CUI_PLATFORM_DECLARATIONS_READY\n' + contents[end:]
+            contents += ('#if defined(CUI_IMPLEMENTATION) && !defined(CUI_IMPLEMENTATION_ONCE)\n'
+                         '#include "cui.h"\n#endif\n')
         if args.check:
             if not target.exists() or target.read_text(encoding="utf-8")!=contents:failed=True
         else:write_if_changed(target, contents.encode("utf-8"))

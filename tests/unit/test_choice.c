@@ -457,9 +457,14 @@ static cui_combobox_result combo_order_scene(cui_context *ui, bool multi, cui_ed
     return result;
 }
 
+static cui_str combo_clipboard_get(void *user) {
+    (void)user;
+    return (cui_str)CUI_STR("Las");
+}
 static void test_combobox_text_enter_order(void) {
     for (unsigned multi = 0; multi < 2; multi++) {
-        for (unsigned enter_first = 0; enter_first < 2; enter_first++) {
+        for (unsigned sequence = 0; sequence < 4; sequence++) {
+            bool enter_first = sequence % 2, paste = sequence >= 2;
             cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
             assert(ui);
             char text[32] = "";
@@ -478,7 +483,15 @@ static void test_combobox_text_enter_order(void) {
             assert(popup.overlay.open && popup.list.active == 10);
             if (enter_first)
                 key(ui, CUI_KEY_ENTER);
-            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "Las"}));
+            if (paste) {
+                cui_platform host = {.capabilities = CUI_PLATFORM_CLIPBOARD,
+                                     .clipboard_get = combo_clipboard_get};
+                assert(cui_set_edit_clipboard(ui, &host));
+                assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                                       .key = CUI_KEY_V,
+                                                       .modifiers = CUI_MOD_CTRL}));
+            } else
+                assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "Las"}));
             if (!enter_first)
                 key(ui, CUI_KEY_ENTER);
             cui_combobox_result result =

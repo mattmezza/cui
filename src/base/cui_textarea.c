@@ -836,6 +836,8 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         result.error = CUI_TEXTAREA_INVALID;
         return result;
     }
+    if (!options.clipboard)
+        options.clipboard = cui_core_edit_clipboard(ui);
     if (state->visual_model != edit ||
         state->visual_revision != cui_edit_get_state(edit).revision ||
         state->visual_caret_byte != cui_edit_get_state(edit).cursor)

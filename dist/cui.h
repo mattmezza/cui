@@ -1427,7 +1427,7 @@ void cui_set_reduced_motion(cui_context *, bool);
 #define CUI_DECLARATIONS_READY
 #endif
 
-#if defined(CUI_IMPLEMENTATION) && defined(CUI_DECLARATIONS_READY) && !defined(CUI_IMPLEMENTATION_ONCE) && (!defined(CUI_BACKGROUND_H) || defined(CUI_BACKGROUND_DECLARATIONS_READY)) && (!defined(CUI_DRAW_V2_H) || defined(CUI_DRAW_V2_DECLARATIONS_READY))
+#if defined(CUI_IMPLEMENTATION) && defined(CUI_DECLARATIONS_READY) && !defined(CUI_IMPLEMENTATION_ONCE) && (!defined(CUI_BACKGROUND_H) || defined(CUI_BACKGROUND_DECLARATIONS_READY)) && (!defined(CUI_DRAW_V2_H) || defined(CUI_DRAW_V2_DECLARATIONS_READY)) && (!defined(CUI_PLATFORM_H) || defined(CUI_PLATFORM_DECLARATIONS_READY))
 #define CUI_IMPLEMENTATION_ONCE
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_BACKGROUND_H
@@ -1620,6 +1620,73 @@ bool cui_element_set_background(cui_context *, cui_id, const cui_background *);
 }
 #endif
 #define CUI_DRAW_V2_DECLARATIONS_READY
+#endif
+
+#ifndef CUI_PLATFORM_H
+#define CUI_PLATFORM_H
+
+enum { CUI_PLATFORM_CLIPBOARD = 1, CUI_PLATFORM_IME = 2, CUI_PLATFORM_ACCESSIBILITY = 4 };
+typedef struct {
+    void *user;
+    unsigned capabilities;
+    bool (*poll)(void *user, cui_event *event);
+    bool (*clipboard_set)(void *user, cui_str text);
+    cui_str (*clipboard_get)(void *user);
+    void (*text_input)(void *user, bool enabled, cui_rect bounds);
+} cui_platform;
+/* Set the default clipboard for built-in text editors. Call on the context
+ * thread between frames. The callback table is copied; userdata must remain
+ * valid until replacement, removal or context destruction. Callbacks are
+ * synchronous and must not mutate or destroy the context. get returns text
+ * readable until the editor finishes the request, set borrows text only during
+ * the call. Pass NULL to remove the default. Explicit field providers win. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+bool cui_set_edit_clipboard(cui_context *, const cui_platform *);
+#ifdef __cplusplus
+}
+#endif
+/* Host appearance observation, independent of optional Theme policies.
+ * UNKNOWN is a valid result when the video driver cannot discover appearance. */
+typedef enum {
+    CUI_SYSTEM_APPEARANCE_UNKNOWN,
+    CUI_SYSTEM_APPEARANCE_LIGHT,
+    CUI_SYSTEM_APPEARANCE_DARK
+} cui_system_appearance;
+enum { CUI_APPEARANCE_SYSTEM_THEME = 1 };
+typedef struct {
+    cui_system_appearance appearance;
+    unsigned capabilities;
+    uint64_t revision;
+} cui_platform_appearance;
+/* Portable window services; adapters expose only actions they can honor. */
+typedef enum {
+    CUI_WINDOW_MOVE,
+    CUI_WINDOW_MINIMIZE,
+    CUI_WINDOW_MAXIMIZE,
+    CUI_WINDOW_RESTORE,
+    CUI_WINDOW_CLOSE,
+    CUI_WINDOW_MENU,
+    CUI_WINDOW_TITLEBAR_DOUBLE_CLICK
+} cui_window_action;
+typedef enum {
+    CUI_WINDOW_BROWSER,
+    CUI_WINDOW_SERVER_DECORATED,
+    CUI_WINDOW_CLIENT_DECORATED,
+    CUI_WINDOW_NATIVE_TRAFFIC_LIGHTS
+} cui_window_decoration;
+typedef struct {
+    cui_window_decoration decoration;
+    unsigned actions; /* Bit mask: 1u << cui_window_action. */
+    bool maximized, fullscreen;
+} cui_window_info;
+typedef struct {
+    void *user;
+    cui_window_info (*query)(void *user);
+    bool (*perform)(void *user, cui_window_action, float x, float y);
+} cui_window_host;
+#define CUI_PLATFORM_DECLARATIONS_READY
 #endif
 
 /* src/core/cui.c */
@@ -1957,6 +2024,9 @@ static inline bool cui_text_line_separator(uint32_t scalar) {
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_INPUT_INTERNAL_H
 #define CUI_TEXT_INPUT_INTERNAL_H
+
+/* The default is immutable during frame submission. */
+const cui_platform *cui_core_edit_clipboard(const cui_context *);
 
 typedef struct {
     cui_text_line_source source;
@@ -9188,6 +9258,7 @@ struct cui_context {
     void *arena;
     Clay__ScrollContainerDataInternal *clip_containers;
     cui_config config;
+    cui_platform edit_clipboard;
     cui_text_line_baseline_fn text_line_baseline;
     cui_core_text_source *text_sources;
     size_t text_source_count;
@@ -18159,6 +18230,16 @@ bool cui_get_text_input_config(const cui_context *ui, cui_text_input_state *out)
         return false;
     *out = ui->text_input_state;
     return true;
+}
+bool cui_set_edit_clipboard(cui_context *ui, const cui_platform *platform) {
+    if (!ui || ui->in_frame || !cui_core_mutation(ui))
+        return false;
+    ui->edit_clipboard = platform ? *platform : (cui_platform){0};
+    return true;
+}
+const cui_platform *cui_core_edit_clipboard(const cui_context *ui) {
+    return ui && (ui->edit_clipboard.capabilities & CUI_PLATFORM_CLIPBOARD) ? &ui->edit_clipboard
+                                                                            : NULL;
 }
 bool cui_set_text_input_value_capacity_v1(cui_context *ui, size_t bytes) {
     if (!ui || ui->in_frame || !cui_core_mutation(ui))

@@ -1171,6 +1171,7 @@ static cui_combobox_result cui_choice_reduce_combobox(
     cui_id active_before_edit = state->list.active;
     cui_input_hit_geometry hit = {ui, state->query_viewport, state->query_font_size,
                                   state->query_scroll_x};
+    cui_input_list_query_edits query_edits = {0};
     cui_input_result input_result = cui_base_input_list_query(
         ui, input, name, query, &state->query_behavior,
         (cui_base_input_options){.disabled = disabled,
@@ -1178,7 +1179,8 @@ static cui_combobox_result cui_choice_reduce_combobox(
                                  .delegate_up_down = true,
                                  .hit_test =
                                      state->query_font_size > 0 ? cui_base_input_hit_test : NULL,
-                                 .hit_test_user = &hit});
+                                 .hit_test_user = &hit},
+        &query_edits);
     result.query_changed = input_result.changed;
     result.error = input_result.error;
     cui_str text = cui_edit_get_text(query);
@@ -1202,7 +1204,7 @@ static cui_combobox_result cui_choice_reduce_combobox(
                 dismiss = true;
             if ((events[e].type == CUI_EVENT_POINTER_DOWN &&
                  events[e].pointer_button == CUI_POINTER_PRIMARY) ||
-                events[e].type == CUI_EVENT_TEXT ||
+                events[e].type == CUI_EVENT_TEXT || query_edits.last_paste == e + 1 ||
                 (events[e].type == CUI_EVENT_KEY_DOWN &&
                  (events[e].key == CUI_KEY_DOWN || events[e].key == CUI_KEY_UP))) {
                 if (!state->overlay.open)
@@ -1253,8 +1255,8 @@ static cui_combobox_result cui_choice_reduce_combobox(
             cui_consume_event(ui, e);
         }
         if (events[e].key == CUI_KEY_ENTER && !events[e].repeat) {
-            bool later_text = false;
-            for (size_t later = e + 1; later < event_count; later++)
+            bool later_text = query_edits.last_clipboard_edit > e + 1;
+            for (size_t later = e + 1; !later_text && later < event_count; later++)
                 if (cui_event_target(ui, later) == input && events[later].type == CUI_EVENT_TEXT) {
                     later_text = true;
                     break;

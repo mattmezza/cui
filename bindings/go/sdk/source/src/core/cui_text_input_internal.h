@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_INPUT_INTERNAL_H
 #define CUI_TEXT_INPUT_INTERNAL_H
-#include "cui/cui.h"
+#include "cui/cui_platform.h"
+
+/* The default is immutable during frame submission. */
+const cui_platform *cui_core_edit_clipboard(const cui_context *);
 
 typedef struct {
     cui_text_line_source source;

@@ -148,6 +148,7 @@ def check_compound_fields(audit):
         ('Form', 'Work email', 'ada@example.com', 'ada@example.com'),
         ('Toolbar', None, 'Find clipboard', 'Find clipboard'),
         ('Command', None, 'switch', 'Switch workspace'),
+        ('Combobox', None, 'Ban', 'Banana'),
     ):
         audit.route(component)
         focus_field(audit, field)
@@ -159,6 +160,26 @@ def check_compound_fields(audit):
         page.keyboard.press('Control+a')
         page.keyboard.press('Control+c')
         assert read_clipboard(page) == value, component
+
+
+def check_number(audit):
+    page = audit.page
+    audit.route('NumberInput')
+    focus_field(audit, 'Quantity')
+    press = page.keyboard.press
+    write_clipboard(page, '12.50')
+    press('Control+a')
+    press('Control+v')
+    assert 'Controlled value: 12.50' in audit.texts()
+    assert '12.50' in audit.texts()
+    press('Control+a')
+    write_clipboard(page, '12x')
+    press('Control+v')
+    assert '12.50' in audit.texts()
+    press('Control+x')
+    assert read_clipboard(page) == '12.50'
+    assert '12.50' not in audit.texts()
+    assert 'Controlled value: 12.50' in audit.texts()
 
 
 def check_dom_input(page):
@@ -201,6 +222,7 @@ def main():
                 round_trip(audit, 'Editor', 'C code editor', 'gallery_editor_stat(2)', 'éclair\n😀 code')
                 check_editor_ranges(audit)
                 check_compound_fields(audit)
+                check_number(audit)
                 check_dom_input(audit.page)
                 assert not audit.errors, audit.errors
                 browser.close()

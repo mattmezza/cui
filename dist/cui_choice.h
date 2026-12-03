@@ -571,6 +571,9 @@ float cui_core_fixed_row_inner_height(cui_context *);
 #ifndef CUI_TEXT_INPUT_INTERNAL_H
 #define CUI_TEXT_INPUT_INTERNAL_H
 
+/* The default is immutable during frame submission. */
+const cui_platform *cui_core_edit_clipboard(const cui_context *);
+
 typedef struct {
     cui_text_line_source source;
     size_t start, next; /* Committed-value offsets for this visual row. */
@@ -639,10 +642,16 @@ cui_choice_dropdown_submit(cui_context *, cui_id, cui_id, cui_str, cui_str, cons
 #ifndef CUI_INPUT_LIST_QUERY_INTERNAL_H
 #define CUI_INPUT_LIST_QUERY_INTERNAL_H
 
+typedef struct {
+    /* One-based frame indices, zero when no such edit occurred. */
+    size_t last_clipboard_edit, last_paste;
+} cui_input_list_query_edits;
+
 /* Built-in query fields retain modified boundary editing while delegating
  * navigation to their result list. Public delegation options remain explicit. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
-                                           cui_input_behavior_state *, cui_base_input_options);
+                                           cui_input_behavior_state *, cui_base_input_options,
+                                           cui_input_list_query_edits *);
 /* Publish query text after any synchronous choice handler has run. */
 void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
 #endif
@@ -2980,6 +2989,7 @@ static cui_combobox_result cui_choice_reduce_combobox(
     cui_id active_before_edit = state->list.active;
     cui_input_hit_geometry hit = {ui, state->query_viewport, state->query_font_size,
                                   state->query_scroll_x};
+    cui_input_list_query_edits query_edits = {0};
     cui_input_result input_result = cui_base_input_list_query(
         ui, input, name, query, &state->query_behavior,
         (cui_base_input_options){.disabled = disabled,
@@ -2987,7 +2997,8 @@ static cui_combobox_result cui_choice_reduce_combobox(
                                  .delegate_up_down = true,
                                  .hit_test =
                                      state->query_font_size > 0 ? cui_base_input_hit_test : NULL,
-                                 .hit_test_user = &hit});
+                                 .hit_test_user = &hit},
+        &query_edits);
     result.query_changed = input_result.changed;
     result.error = input_result.error;
     cui_str text = cui_edit_get_text(query);
@@ -3011,7 +3022,7 @@ static cui_combobox_result cui_choice_reduce_combobox(
                 dismiss = true;
             if ((events[e].type == CUI_EVENT_POINTER_DOWN &&
                  events[e].pointer_button == CUI_POINTER_PRIMARY) ||
-                events[e].type == CUI_EVENT_TEXT ||
+                events[e].type == CUI_EVENT_TEXT || query_edits.last_paste == e + 1 ||
                 (events[e].type == CUI_EVENT_KEY_DOWN &&
                  (events[e].key == CUI_KEY_DOWN || events[e].key == CUI_KEY_UP))) {
                 if (!state->overlay.open)
@@ -3062,8 +3073,8 @@ static cui_combobox_result cui_choice_reduce_combobox(
             cui_consume_event(ui, e);
         }
         if (events[e].key == CUI_KEY_ENTER && !events[e].repeat) {
-            bool later_text = false;
-            for (size_t later = e + 1; later < event_count; later++)
+            bool later_text = query_edits.last_clipboard_edit > e + 1;
+            for (size_t later = e + 1; !later_text && later < event_count; later++)
                 if (cui_event_target(ui, later) == input && events[later].type == CUI_EVENT_TEXT) {
                     later_text = true;
                     break;
@@ -4088,10 +4099,16 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
 #ifndef CUI_INPUT_LIST_QUERY_INTERNAL_H
 #define CUI_INPUT_LIST_QUERY_INTERNAL_H
 
+typedef struct {
+    /* One-based frame indices, zero when no such edit occurred. */
+    size_t last_clipboard_edit, last_paste;
+} cui_input_list_query_edits;
+
 /* Built-in query fields retain modified boundary editing while delegating
  * navigation to their result list. Public delegation options remain explicit. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
-                                           cui_input_behavior_state *, cui_base_input_options);
+                                           cui_input_behavior_state *, cui_base_input_options,
+                                           cui_input_list_query_edits *);
 /* Publish query text after any synchronous choice handler has run. */
 void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
 #endif

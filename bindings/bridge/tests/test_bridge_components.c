@@ -2919,6 +2919,63 @@ static void test_password_clipboard(cui_bridge_app *app, cui_bridge_node root,
     assert(cui_bridge_node_remove(app, field) == CUI_BRIDGE_OK);
 }
 
+static void test_choice_number_clipboard(cui_bridge_app *app, cui_bridge_node root) {
+    cui_bridge_node combo, apple, banana;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COMBOBOX, "Search fruit", &combo) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, combo, CUI_BRIDGE_ITEM, "Apple", &apple) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, combo, CUI_BRIDGE_ITEM, "Banana", &banana) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, apple, "Apple") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, banana, "Banana") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    press(app, combo);
+    assert(cui_bridge_clipboard_set(app, "Ban") == CUI_BRIDGE_OK);
+    clipboard_key(app, CUI_BRIDGE_KEY_V, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_field_text(app, combo, "Ban");
+    cui_bridge_notification_v1 notification;
+    char query[16];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notification,
+                                                 CUI_BRIDGE_VALUE_COMBOBOX_V1, &notification, query,
+                                                 sizeof query, &required) == CUI_BRIDGE_OK);
+    assert(notification.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_QUERY_V1 &&
+           !strcmp(query, "Ban"));
+    expect_no_clipboard_event(app);
+    clipboard_key(app, CUI_BRIDGE_KEY_ENTER, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, combo, &selected) == CUI_BRIDGE_OK &&
+           selected.slot == banana.slot);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notification,
+                                                 CUI_BRIDGE_VALUE_COMBOBOX_V1, &notification, query,
+                                                 sizeof query, &required) == CUI_BRIDGE_OK);
+    assert(notification.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1);
+    expect_no_clipboard_event(app);
+    assert(cui_bridge_node_remove(app, combo) == CUI_BRIDGE_OK);
+
+    cui_bridge_node field;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_NUMBER_INPUT, "Quantity", &field) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_range(app, field, 0, 10, .25) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    press(app, field);
+    assert(cui_bridge_clipboard_set(app, "0.75") == CUI_BRIDGE_OK);
+    clipboard_key(app, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL);
+    clipboard_key(app, CUI_BRIDGE_KEY_V, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    double value;
+    assert(cui_bridge_get_value(app, field, &value) == CUI_BRIDGE_OK && value == .75);
+    expect_clipboard_change(app, field);
+    assert(cui_bridge_clipboard_set(app, "before") == CUI_BRIDGE_OK);
+    clipboard_key(app, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL);
+    clipboard_key(app, CUI_BRIDGE_KEY_C, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_clipboard_text(app, "0.75");
+    expect_no_clipboard_event(app);
+    assert(cui_bridge_node_remove(app, field) == CUI_BRIDGE_OK);
+}
+
 static void test_clipboard(void) {
     cui_bridge_options o = {.struct_size = sizeof o,
                             .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3013,6 +3070,7 @@ static void test_clipboard(void) {
     test_field_clipboard(app, root, CUI_BRIDGE_TEXTAREA);
     test_field_clipboard(app, root, CUI_BRIDGE_EDITOR);
     test_field_clipboard(app, root, CUI_BRIDGE_COMMAND);
+    test_choice_number_clipboard(app, root);
     test_password_clipboard(app, root, CUI_BRIDGE_INPUT);
     test_password_clipboard(app, root, CUI_BRIDGE_INPUT_GROUP);
     cui_bridge_destroy(app);

@@ -4567,6 +4567,7 @@ int gallery_init(void) {
                                  .font_metrics = measure_font_metrics});
     if (ui) {
         cui_set_text_line_baseline_provider(ui, measure_line_baseline);
+        (void)cui_set_edit_clipboard(ui, &gallery_edit_clipboard);
         (void)cui_set_text_input_value_capacity_v1(ui, 4096);
     }
     edit = cui_edit_create((cui_edit_config){.buffer = input_buffer,

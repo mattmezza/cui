@@ -24114,6 +24114,9 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     case CUI_BRIDGE_IMAGE:
         *width = bridge_image_extent(node).width;
         return true;
+    case CUI_BRIDGE_SIDEBAR:
+        *width = bridge_sidebar_extent(node).width;
+        return true;
     case CUI_BRIDGE_CHART:
         if (!node->chart || !node->chart->count)
             return cui_core_preferred_text_width(app->ui, cui_string("No data"),

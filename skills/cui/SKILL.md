@@ -406,6 +406,8 @@ Rows reserve Avatar's diameter, Image's explicit, decoded or placeholder
 width, and Icon's resolved width, including inside a fitting Column.
 An ordinary retained ColorPicker reserves its inline width and theme padding,
 or its palette trigger width. Its floating popup preserves that reservation.
+A retained Sidebar reserves its configured or default 255-pixel expanded
+width and a 48-pixel collapsed width before its neighbor wraps.
 Other content-sized controls can use a
 fixed-width wrapper or an explicit responsive pane policy.
 See `docs/RESPONSIVE_LAYOUT.md`.

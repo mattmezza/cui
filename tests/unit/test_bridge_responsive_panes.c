@@ -1596,6 +1596,96 @@ static void reading_reflows_beside_clearable_picker(cui_bridge_kind kind, bool n
     cui_bridge_destroy(app);
 }
 
+static void workspace_document_follows_sidebar_width(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 810,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Workspace");
+    const cui_bridge_node pane = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Navigation") : row;
+    const cui_bridge_node sidebar = add(app, pane, CUI_BRIDGE_SIDEBAR, "Workspace pages");
+    const cui_bridge_node projects = add(app, sidebar, CUI_BRIDGE_ITEM, "Projects");
+    const cui_bridge_node icon = add(app, projects, CUI_BRIDGE_ICON, "Projects icon");
+    const cui_bridge_node notes = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Project notes");
+    assert(cui_bridge_set_text(app, projects, "Projects") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, icon, "folder") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, notes, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, notes,
+                               "**Project notes** cover the changes we plan to make this week. "
+                               "Review the deployment checklist and update the owners under each "
+                               "milestone so team members can find the current status and add "
+                               "their comments before Monday's review.") == CUI_BRIDGE_OK);
+    if (nested) {
+        const cui_bridge_container_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version =
+                                                           CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                       .padding_left = 8,
+                                                       .padding_right = 11};
+        assert(cui_bridge_set_container_layout_v1(app, pane, &layout) == CUI_BRIDGE_OK);
+    }
+
+    const cui_id projects_id = bridge_node(app, projects)->id;
+    const cui_text_view_state *state = &bridge_node(app, notes)->text_view->state;
+    const float viewports[] = {810, 610, 540, 725};
+    const float rails[] = {255, 286.5f, 48, 286.5f};
+    float previous_height = 0;
+    for (unsigned pass = 0; pass < sizeof rails / sizeof rails[0]; ++pass) {
+        if (pass == 1) {
+            assert(cui_bridge_set_visual_size(app, sidebar, rails[pass], 330) == CUI_BRIDGE_OK);
+        } else if (pass == 2) {
+            cui_focus(app->ui, projects_id);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_open(app, sidebar, 0) == CUI_BRIDGE_OK);
+        } else if (pass == 3) {
+            assert(cui_bridge_set_open(app, sidebar, 1) == CUI_BRIDGE_OK);
+        }
+        step_width(app, viewports[pass]);
+        const cui_bridge_rect rail = bounds(app, sidebar), text = bounds(app, notes);
+        assert(rail.width == rails[pass]);
+        assert(text.x == rail.x + rail.width + 10 + (nested ? 11 : 0));
+        assert(text.width + rail.width + 10 + (nested ? 19 : 0) == viewports[pass] - 32);
+        assert(state->viewport.w == text.width);
+        const cui_scroll_options scroll = cui_scroll_resolve(
+            &app->theme,
+            (cui_scroll_options){.width = text.width, .height = 160, .vertical = true});
+        assert(state->width == cui_scroll_layout(scroll).viewport.width);
+        if (pass == 1)
+            assert(state->height > previous_height);
+        else if (pass == 2)
+            assert(state->height < previous_height);
+        previous_height = state->height;
+        if (pass == 2) {
+            cui_bridge_event_ex event;
+            char data[32];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, data, sizeof data, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE &&
+                   event.node.slot == sidebar.slot);
+            assert(cui_bridge_poll_event_ex(app, &event, data, sizeof data, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CLICK &&
+                   event.node.slot == projects.slot);
+        }
+        if (pass >= 2) {
+            cui_bridge_node selected;
+            assert(cui_bridge_get_selected(app, sidebar, &selected) == CUI_BRIDGE_OK);
+            assert(selected.slot == projects.slot && selected.generation == projects.generation);
+            assert(cui_focused(app->ui) == projects_id);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_color_picker(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3264,6 +3354,8 @@ int main(void) {
     reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_PICKER, true);
     reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_TIME_PICKER, false);
     reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_TIME_PICKER, true);
+    workspace_document_follows_sidebar_width(false);
+    workspace_document_follows_sidebar_width(true);
     reading_reflows_beside_color_picker(false);
     reading_reflows_beside_color_picker(true);
     reading_reflows_beside_otp(false);

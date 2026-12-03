@@ -296,6 +296,15 @@ while its controls leave pointer, keyboard and accessibility traversal.
 Use an expand Button outside the rail to offer the same control in both modes.
 Removing a slot removes its descendants.
 
+### Lay out an account rail beside the main pane
+
+Place the Sidebar and a growing content pane in a definite-width Row. The
+expanded Sidebar reserves its width from `cui_bridge_set_visual_size`, or 255
+logical pixels at zero. Icon mode reserves 48. This also works when a fitting
+Column wraps the Sidebar and adds its own padding. A growing TextView next to
+the rail wraps to the space available on the same frame as an expand, collapse,
+or host resize. See the [retained row sizing recipe](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane).
+
 ### Open account actions from the footer
 
 Create a retained Menu below the footer and add a direct Item per action.

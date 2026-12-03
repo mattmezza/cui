@@ -682,6 +682,10 @@ Inline and palette ColorPicker widths also participate in Rows and fitting
 Columns. Headless C checks TextView wrapping and a single color change or
 popup-open notice during resize.
 [ColorPicker layout](docs/COLOR_PICKER_POPUP.md#place-a-colorpicker-beside-a-document)
+A retained Sidebar reserves its current expanded or collapsed width in an
+ordinary Row and inside a fitting Column. Headless C verifies same-frame
+document wrapping and retained route focus and selection during resize.
+[Sidebar rail layout](docs/SIDEBAR.md#lay-out-an-account-rail-beside-the-main-pane)
 The retained Calendar grid, DatePicker and DateTimePicker reserve their
 widths before adjacent text wraps. Cleanable pickers hold room for the
 conditional Clear button in ordinary Rows and fitting Columns. Headless C

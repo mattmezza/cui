@@ -11122,6 +11122,7 @@
         "tests/unit/test_sidebar_events.c",
         "tests/unit/test_bridge_selection_notifications.c",
         "tests/unit/test_bridge_sidebar_slots.c",
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/web/test_browser.py",
         "examples/native_starter/test_app.c",
         "tests/integration/test_continuous_resize.c"
@@ -11138,6 +11139,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained rail width in responsive Rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/SIDEBAR.md"
+          ],
+          "scope": "Expanded and collapsed Sidebar widths participate in ordinary retained Rows and fitting Columns. Headless C verifies same-frame TextView wrapping through default width, explicit width, collapse and reopen. A route activation during resize preserves focus, selection and the existing Change then Click order."
+        },
         {
           "name": "scoped typography for Sidebar navigation",
           "status": "tested",

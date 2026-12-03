@@ -195,6 +195,82 @@ static const cui_semantic *named_label(cui_context *ui, const char *name) {
     return NULL;
 }
 
+static void sibling_allocated_labels(void) {
+    cui_context *ui = cui_create((cui_config){.width = 980, .height = 1000});
+    const cui_theme theme = cui_theme_light();
+    const char *summary = "Ready after the final quality review";
+    const cui_description_item items[] = {
+        {.id = 101, .label = {"Area", 4}, .value = cui_string(summary)},
+        {.id = 102, .label = {"Team", 4}, .value = {"Core", 4}, .span = 2},
+    };
+    const struct {
+        float width, label_width;
+        bool percent;
+    } cases[] = {
+        {980, 0, false}, {515, 0, false}, {980, 0, false}, {980, .65f, true}, {515, 60, false}};
+    cui_description_options options = cui_description_options_default();
+    options.width = -1;
+    options.columns = 4;
+    float wide_height = 0, wide_following_y = 0;
+    cui_id value_id = 0;
+    assert(ui);
+    for (size_t frame = 0; frame < sizeof cases / sizeof *cases; ++frame) {
+        const float width = cases[frame].width;
+        options.label_width = cases[frame].label_width;
+        options.custom_label_width = options.label_width > 0;
+        options.label_width_percent = cases[frame].percent;
+        assert(cui_begin_frame(ui, width, 1000, .016f));
+        cui_begin_box(ui, 10, (cui_box){.width = width - 20, .gap = 14});
+        cui_begin_box(ui, 11, (cui_box){.width = -1, .row = true, .padding = 10, .gap = 12});
+        assert(cui_description_list(ui, 12, &theme, items, 2, options));
+        cui_begin_box(ui, 13, (cui_box){.width = 220, .height = 24});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_begin_box(ui, 14, (cui_box){.width = 20, .height = 20});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        const cui_rect list = cui_bounds(ui, 12), first = cui_bounds(ui, 101);
+        const cui_rect second = cui_bounds(ui, 102), following = cui_bounds(ui, 14);
+        near(list.w, width - 20 - 20 - 12 - 220);
+        near(cui_bounds(ui, 13).x, list.x + list.w + 12);
+        near(first.w, (list.w - 2) * .375f);
+        near(second.w, (list.w - 2) * .625f);
+        near(second.x, first.x + first.w);
+        const cui_semantic *area = named_label(ui, "Area"), *team = named_label(ui, "Team");
+        const cui_semantic *value = named_label(ui, summary);
+        assert(area && team && value && value->tab_index == -1);
+        float first_lane = fminf(120, first.w * .5f), second_lane = fminf(120, second.w * .5f);
+        if (options.custom_label_width) {
+            first_lane = options.label_width;
+            second_lane = options.label_width;
+            if (options.label_width_percent) {
+                first_lane *= first.w;
+                second_lane *= second.w;
+            }
+        }
+        near(area->bounds.w, first_lane - 17);
+        near(team->bounds.w, second_lane - 18);
+        near(value->bounds.x, first.x + first_lane + 8);
+        near(value->bounds.w, first.w - first_lane - 16);
+        assert(value->bounds.w > 0 && cui_last_error(ui) == CUI_OK);
+        if (frame == 0) {
+            value_id = value->id;
+            wide_height = value->bounds.h;
+            wide_following_y = following.y;
+        } else {
+            assert(value->id == value_id);
+        }
+        if (frame == 1)
+            assert(value->bounds.h > wide_height && following.y > wide_following_y);
+        if (frame == 2) {
+            near(value->bounds.h, wide_height);
+            near(following.y, wide_following_y);
+        }
+    }
+    cui_destroy(ui);
+}
+
 static void pane_typography(void) {
     cui_context *ui = cui_create((cui_config){.width = 660, .height = 800});
     const cui_theme theme = cui_theme_light();
@@ -266,6 +342,7 @@ static void pane_typography(void) {
 }
 
 int main(void) {
+    sibling_allocated_labels();
     pane_typography();
     narrow_default_label();
     design_sizes();

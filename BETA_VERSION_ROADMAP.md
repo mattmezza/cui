@@ -625,9 +625,10 @@ positive and negative tracking with a real font. The WASM demo exposes this
 scope and the copyable C example alongside its bounded strip.
 [Tab strip typography](docs/CHOICE.md#share-typography-with-a-tab-strip)
 DescriptionList wraps built-in labels and values with the pane's typography.
-A definite width caps the default label lane so values keep their room.
-Headless immediate and retained C verify resize, stable label identity and
-retained intrinsic height. The responsive workspace includes project details.
+Default horizontal labels take half their allocated cell width, up to 120
+logical pixels. Headless C verifies first-frame sizing beside a fixed sibling,
+authored label widths, stable label identity, and intrinsic height on resize.
+The responsive workspace includes retained project details.
 [DescriptionList guide](docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
 Settings wraps built-in content headings and plain descriptions with the
 preferences pane's typography. Virtualized groups take their current layout

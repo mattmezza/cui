@@ -1935,6 +1935,8 @@ static const uint32_t cui_core_bidi_transitions[] = {
 float cui_core_definite_column_inner_width(cui_context *);
 /* Returns true and writes the width for a definite allocation, including zero. */
 bool cui_core_query_column_inner_width(cui_context *, float *width);
+/* Cap the open in-flow percentage box's width during horizontal allocation. */
+void cui_core_cap_percent_width(cui_context *, float cap);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
@@ -4243,6 +4245,7 @@ size_t cui_core_dispatch_capacity(void);
 #define CLAY_CUSTOM_TEXT_MIN_WIDTH cui_core_custom_text_min_width
 #define CLAY_CUSTOM_TEXT_WRAP cui_core_custom_text_wrap
 #define CLAY_CUSTOM_LAYOUT_X cui_core_custom_layout_x
+#define CLAY_ENABLE_PERCENT_WIDTH_CAP
 // VERSION: 0.14
 
 /*
@@ -5465,6 +5468,9 @@ typedef struct Clay_LayoutElement {
             Clay__TextElementData textElementData;
         };
     };
+#ifdef CLAY_ENABLE_PERCENT_WIDTH_CAP
+    float percentWidthCap;
+#endif
     uint32_t id;
     uint16_t floatingChildrenCount;
     bool isTextElement;
@@ -6659,6 +6665,11 @@ void Clay__SizeContainersAlongAxis(bool xAxis, float deltaTime, Clay__int32_tArr
                 if (childSizing.type == CLAY__SIZING_TYPE_PERCENT) {
                     // Padding and gaps can exceed a constrained parent's extent.
                     *childSize = CLAY__MAX(0.0f, parentSize - totalPaddingAndChildGaps) * childSizing.size.percent;
+#ifdef CLAY_ENABLE_PERCENT_WIDTH_CAP
+                    if (xAxis && childElement->percentWidthCap > 0) {
+                        *childSize = CLAY__MIN(*childSize, childElement->percentWidthCap);
+                    }
+#endif
                     if (sizingAlongAxis) {
                         innerContentSize += *childSize;
                     }
@@ -9330,6 +9341,7 @@ freely, subject to the following restrictions:
     distribution.
 */
 
+#undef CLAY_ENABLE_PERCENT_WIDTH_CAP
 #undef CLAY_CUSTOM_LAYOUT_X
 #undef CLAY_CUSTOM_TEXT_MIN_WIDTH
 #undef CLAY_CUSTOM_TEXT_WRAP
@@ -12346,7 +12358,8 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
         /* The gap count is unknown, but it cannot reduce a zero allocation. */
         if (row && layout->childGap && inner > 0)
             return -1;
-        return inner * width.size.percent;
+        const float fraction = inner * width.size.percent;
+        return element->percentWidthCap > 0 ? fminf(fraction, element->percentWidthCap) : fraction;
     }
 
     /* Column children grow across the layout axis. A fitting cap wins over
@@ -12361,6 +12374,17 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
         cui_core_layout_padding_x(&element->config.layout) <= inner)
         return inner;
     return -1;
+}
+void cui_core_cap_percent_width(cui_context *ui, float cap) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded ||
+        !isfinite(cap) || cap <= 0)
+        return;
+    cui_core_select_context(ui);
+    Clay_LayoutElement *element = Clay__GetOpenLayoutElement();
+    if (element->config.floating.attachTo == CLAY_ATTACH_TO_NONE &&
+        element->config.layout.sizing.width.type == CLAY__SIZING_TYPE_PERCENT)
+        element->percentWidthCap = cap;
 }
 bool cui_core_query_column_inner_width(cui_context *ui, float *width) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||

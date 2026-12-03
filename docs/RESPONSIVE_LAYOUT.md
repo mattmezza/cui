@@ -459,7 +459,9 @@ A [gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers
 in the main pane. The [project Table](TABLE.md#fit-a-retained-table-to-a-responsive-pane)
 and [DescriptionList](DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
 are direct children of the same Row. They split its padded width and fit
-their grid tracks and labels when the navigation stacks.
+their grid tracks and labels when the navigation stacks. A default horizontal
+DescriptionList label uses half its allocated cell width, up to 120 logical
+pixels, including when a fixed sibling takes part of the Row.
 Build and run either layout from the repository root.
 
 ```sh

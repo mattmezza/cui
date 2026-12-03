@@ -799,6 +799,8 @@ cui_resize_result cui_base_resize_handle(cui_context *ui, cui_id id, cui_resizab
 float cui_core_definite_column_inner_width(cui_context *);
 /* Returns true and writes the width for a definite allocation, including zero. */
 bool cui_core_query_column_inner_width(cui_context *, float *width);
+/* Cap the open in-flow percentage box's width during horizontal allocation. */
+void cui_core_cap_percent_width(cui_context *, float cap);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);

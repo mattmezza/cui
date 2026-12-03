@@ -1644,8 +1644,9 @@ and heading height and default text size. It preserves keyed selection and
 the logical scroll anchor. Immediate C uses caller-selected dimensions.
 See `docs/TABLE.md#set-the-retained-datatable-row-size`.
 
-DescriptionList fills a definite parent width by default. Its horizontal
-labels cap at half their cell, and built-in text inherits the pane's type.
+DescriptionList fills a definite parent width by default. A default horizontal
+label takes half its allocated cell width, up to 120 logical pixels, including
+beside a fixed sibling. Built-in text inherits the pane's typography.
 In retained C, call `cui_bridge_set_visual_size(app, details, -1, 0)` to
 fill a Column or share a definite Row with intrinsic height.
 See `docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane`.

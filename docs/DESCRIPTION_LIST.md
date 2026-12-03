@@ -40,13 +40,13 @@ cui_bridge_set_detail_text(app, area_item, "Southwest region and nearby cities")
 ```
 
 Use `options.width = -1` or leave it at zero in immediate C for the same
-parent-width behavior. When the width is definite, each default horizontal
-label takes at most half its cell, up to 120 logical pixels. Labels and
-values wrap at their current widths, and the next control moves with the row
-on the first resize frame. Built-in text that still exceeds its lane is
-clipped visually. Its full text stays in the accessible label. Custom label
-widths retain their authored sizes.
-An unresolved parent allocation keeps the 120-pixel label default.
+parent-width behavior. Each default horizontal label takes half its allocated
+cell width, up to 120 logical pixels. This includes a growing list beside a
+fixed sibling, where the final cell width depends on the sibling and item
+spans. Labels and values wrap at their current widths, and the next control
+moves with the row on the first resize frame. Built-in text that still exceeds
+its lane is clipped visually. Its full text stays in the accessible label.
+Custom label widths retain their authored sizes.
 
 Set [text defaults](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 on the surrounding Row or Column to share font family, size, weight, tracking
@@ -64,6 +64,8 @@ shows named sizes.
 `tests/unit/test_description.c` covers grouping, oversized spans, separators,
 first-frame and resized fractions, all four themes/sizes/layouts/border modes,
 custom content, wrapped row height, percentage labels, and invalid IDs.
+It also resizes a growing list beside a fixed sibling and checks the label
+cap, value width, following control position, and authored label widths.
 
 The list and its built-in text use rectangular clips. Custom overflowing
 children can cross a cell boundary before reaching the outer list clip. Rich Text values use host callbacks until the complete Text component is

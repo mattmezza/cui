@@ -13,6 +13,12 @@ typedef struct {
     size_t anchor; /* Core's box index for geometry resolved after submission. */
 } cui_core_text_input_row;
 
+/* Built-in public editors also publish their focused read-only presentation.
+ * The public editable-value and IME APIs still require an editable owner. */
+bool cui_core_publish_focused_text(cui_context *, cui_id owner, cui_text_input_value_v1);
+bool cui_core_get_focused_text(const cui_context *, cui_text_input_value_v1 *);
+bool cui_core_focused_text_line_starts(const cui_context *, const size_t **starts, size_t *count);
+
 /* Immediate paint uses the open box for the row origin. Prepaint passes a
  * resolved band. Paragraph bytes are checked against the committed value.
  * An optional geometry session is context-owned through the end of the frame. */

@@ -6,6 +6,10 @@ The browser gallery projects these snapshots into DOM controls for focus and ass
 
 An optional Linux AccessKit adapter publishes native snapshots to AT-SPI for immediate C hosts and retained SDL applications built with the optional shared provider. Independent tests use an AT-SPI client on a private X11 display. Native Windows UIA, macOS AX and mobile accessibility bridges remain open. Real screen-reader, contrast, text scaling, reduced-motion and touch-target acceptance are separate v1.0 gates. [Retained setup](NATIVE_ACCESSIBILITY.md#retained-sdl-applications) · [Platform evidence](PLATFORM_MATRIX.md) · [v1 readiness](V1_READINESS.md)
 
+AT-SPI exposes the committed text of focused plain Input and Textarea fields,
+including read-only fields. Native requests to change the text or selection
+require an editable field. [Focused native text](NATIVE_ACCESSIBILITY.md#focused-public-text)
+
 ## Read modal scope in a C host
 
 After a successful frame, use each index from `cui_semantics` with

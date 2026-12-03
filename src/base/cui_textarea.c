@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_textarea.h"
 #include "../core/cui_prepaint_bounds_internal.h"
+#include "../core/cui_text_input_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
 #include "cui_edit_key_internal.h"
@@ -1226,7 +1227,7 @@ static void cui_textarea_publish_value(cui_context *ui, cui_id id, cui_edit *edi
         return;
     const cui_edit_state selection = cui_edit_get_state(edit);
     cui_str value = cui_edit_get_text(edit);
-    if (cui_publish_text_input_value_v1(
+    if (cui_core_publish_focused_text(
             ui, id, (cui_text_input_value_v1){value, selection.anchor, selection.cursor}) &&
         state->revision == selection.revision && (!deferred || !state->layout_wrap))
         cui_textarea_publish_lines(ui, id, value, state);

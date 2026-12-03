@@ -358,6 +358,10 @@ section of `docs/NATIVE_ACCESSIBILITY.md` and `include/cui/cui_accessibility.h`.
 The Linux adapter and WASM gallery expose the active modal dialog's scope.
 Custom C hosts can read `cui_semantic_modal_state_v1` after the frame.
 See `docs/ACCESSIBILITY.md#read-modal-scope-in-a-c-host`.
+On Linux, focused plain Input and Textarea publish read-only text to AT-SPI
+through the same bounded value reservation as editable fields. Native edit
+and selection requests require an editable field. See
+`docs/NATIVE_ACCESSIBILITY.md#focused-public-text`.
 Use the opt-in adapter and keep numeric requests separate from confirmed values.
 For responsive UI, derive available space from the host. Use
 `cui_responsive_columns` for fixed and flexible column widths before submission,

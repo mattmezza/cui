@@ -169,6 +169,35 @@ enum { CUI_FOCUSED_TEXT_MAX_LINES = 256 };
 size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, size_t count);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_INPUT_INTERNAL_H
+#define CUI_TEXT_INPUT_INTERNAL_H
+
+typedef struct {
+    cui_text_line_source source;
+    size_t start, next; /* Committed-value offsets for this visual row. */
+    cui_rect band;
+    const cui_text_geometry *geometry;
+    float font_size;
+    cui_text_style style;
+    size_t anchor; /* Core's box index for geometry resolved after submission. */
+} cui_core_text_input_row;
+
+/* Built-in public editors also publish their focused read-only presentation.
+ * The public editable-value and IME APIs still require an editable owner. */
+bool cui_core_publish_focused_text(cui_context *, cui_id owner, cui_text_input_value_v1);
+bool cui_core_get_focused_text(const cui_context *, cui_text_input_value_v1 *);
+bool cui_core_focused_text_line_starts(const cui_context *, const size_t **starts, size_t *count);
+
+/* Immediate paint uses the open box for the row origin. Prepaint passes a
+ * resolved band. Paragraph bytes are checked against the committed value.
+ * An optional geometry session is context-owned through the end of the frame. */
+void cui_core_track_text_input_row(cui_context *, cui_id owner, cui_core_text_input_row);
+/* Read on the context thread after end_frame. Rows and their sessions expire
+ * at the next frame, value capacity change or context destruction. */
+const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *count);
+#endif
+
 
 
 /* SPDX-License-Identifier: MIT */
@@ -1460,7 +1489,7 @@ static void cui_textarea_publish_value(cui_context *ui, cui_id id, cui_edit *edi
         return;
     const cui_edit_state selection = cui_edit_get_state(edit);
     cui_str value = cui_edit_get_text(edit);
-    if (cui_publish_text_input_value_v1(
+    if (cui_core_publish_focused_text(
             ui, id, (cui_text_input_value_v1){value, selection.anchor, selection.cursor}) &&
         state->revision == selection.revision && (!deferred || !state->layout_wrap))
         cui_textarea_publish_lines(ui, id, value, state);
@@ -1702,6 +1731,12 @@ typedef struct {
     cui_text_style style;
     size_t anchor; /* Core's box index for geometry resolved after submission. */
 } cui_core_text_input_row;
+
+/* Built-in public editors also publish their focused read-only presentation.
+ * The public editable-value and IME APIs still require an editable owner. */
+bool cui_core_publish_focused_text(cui_context *, cui_id owner, cui_text_input_value_v1);
+bool cui_core_get_focused_text(const cui_context *, cui_text_input_value_v1 *);
+bool cui_core_focused_text_line_starts(const cui_context *, const size_t **starts, size_t *count);
 
 /* Immediate paint uses the open box for the row origin. Prepaint passes a
  * resolved band. Paragraph bytes are checked against the committed value.

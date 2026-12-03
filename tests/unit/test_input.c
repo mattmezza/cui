@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_components.h"
+#include "../../src/core/cui_text_input_internal.h"
 #include <assert.h>
 #include <math.h>
 #include <stdlib.h>
@@ -73,12 +74,22 @@ static void publish_public_value(void) {
     assert(cui_queue_text_input_selection_v1(ui, owner.generation, 1, 0, 1));
     base_frame(ui, edit, &state, (cui_base_input_options){.masked = true});
     assert(!cui_get_text_input_value_v1(ui, &value));
+    assert(!cui_core_get_focused_text(ui, &value));
     assert(cui_edit_get_state(edit).anchor == 8 && cui_edit_get_state(edit).cursor == 4);
     base_frame(ui, edit, &state,
                (cui_base_input_options){.content_type = CUI_TEXT_INPUT_PURPOSE_PASSWORD});
     assert(!cui_get_text_input_value_v1(ui, &value));
+    assert(!cui_core_get_focused_text(ui, &value));
     base_frame(ui, edit, &state, (cui_base_input_options){.readonly = true});
     assert(!cui_get_text_input_value_v1(ui, &value));
+    assert(!cui_get_text_input_config(ui, &owner));
+    assert(!cui_queue_accessibility_text_replace_v1(ui, owner.generation, 1, cui_string("new")));
+    assert(!cui_queue_text_input_selection_v1(ui, owner.generation, 1, 0, 2));
+    assert(cui_core_get_focused_text(ui, &value));
+    assert(value.value.length == 8 && !memcmp(value.value.data, buffer, 8));
+    assert(value.anchor == 8 && value.cursor == 4);
+    base_frame(ui, edit, &state, (cui_base_input_options){.disabled = true, .readonly = true});
+    assert(!cui_core_get_focused_text(ui, &value));
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }

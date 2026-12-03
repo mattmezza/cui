@@ -2,6 +2,7 @@
 #include "cui/cui_base.h"
 #include "cui/cui_slider_events.h"
 #include "cui/cui_text_input_events.h"
+#include "../core/cui_text_input_internal.h"
 #include "cui_edit_key_internal.h"
 #include "cui_input_events_internal.h"
 #include "cui_input_list_query_internal.h"
@@ -978,7 +979,7 @@ static cui_input_result cui_input_events_common(cui_context *ui, cui_id id, cui_
         size_t count = 0;
         (void)cui_edit_get_selections(edit, &count);
         if (count <= 1 && !cui_edit_get_content(edit).token_count)
-            (void)cui_publish_text_input_value_v1(
+            (void)cui_core_publish_focused_text(
                 ui, id,
                 (cui_text_input_value_v1){cui_edit_get_text(edit), after.anchor, after.cursor});
     }

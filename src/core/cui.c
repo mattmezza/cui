@@ -1844,7 +1844,8 @@ bool cui_queue_accessibility_set_value_v1(cui_context *ui, cui_id id, uint32_t s
                                             .accessibility_action = CUI_ACCESSIBILITY_SET_VALUE},
                                 &value->value, (cui_str){0});
 }
-static const cui_semantic *cui_core_text_input_semantic(const cui_context *ui, cui_id owner) {
+static const cui_semantic *cui_core_text_input_semantic_ex(const cui_context *ui, cui_id owner,
+                                                         bool allow_readonly) {
     if (!owner || !ui->focus)
         return NULL;
     for (size_t i = 0; i < ui->semantic_count; i++) {
@@ -1852,7 +1853,7 @@ static const cui_semantic *cui_core_text_input_semantic(const cui_context *ui, c
         bool delegated = owner != ui->focus && s->details.no_focus &&
                          s->details.focus_target == ui->focus && s->details.parent == ui->focus;
         if (s->id == owner && (s->role == CUI_ROLE_TEXTBOX || s->role == CUI_ROLE_SPINBUTTON) &&
-            !s->disabled && !s->details.readonly &&
+            !s->disabled && (allow_readonly || !s->details.readonly) &&
             (delegated || (owner == ui->focus && cui_core_focusable(s))) &&
             (!s->details.text_input_configured ||
              (s->details.text_input_config.type >= CUI_TEXT_INPUT_TEXT &&
@@ -1866,6 +1867,9 @@ static const cui_semantic *cui_core_text_input_semantic(const cui_context *ui, c
             return s;
     }
     return NULL;
+}
+static const cui_semantic *cui_core_text_input_semantic(const cui_context *ui, cui_id owner) {
+    return cui_core_text_input_semantic_ex(ui, owner, false);
 }
 static void cui_core_finalize_text_input(cui_context *ui) {
     cui_text_input_state next = {0};
@@ -7685,7 +7689,8 @@ static bool cui_core_public_text_input(const cui_semantic *s) {
             (s->details.text_input_config.type == CUI_TEXT_INPUT_TEXT &&
              s->details.text_input_config.purpose == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED));
 }
-bool cui_publish_text_input_value_v1(cui_context *ui, cui_id owner, cui_text_input_value_v1 input) {
+static bool cui_core_publish_text_value(cui_context *ui, cui_id owner, cui_text_input_value_v1 input,
+                                        bool allow_readonly) {
     if (!ui || !ui->in_frame || !owner || owner != ui->focus || !ui->text_input_value_capacity ||
         !cui_core_mutation(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
         return false;
@@ -7695,7 +7700,7 @@ bool cui_publish_text_input_value_v1(cui_context *ui, cui_id owner, cui_text_inp
     const cui_str value = input.value;
     if (value.length > ui->text_input_value_capacity || input.anchor > value.length ||
         input.cursor > value.length || (value.length && !value.data) ||
-        !cui_core_public_text_input(cui_core_text_input_semantic(ui, owner)))
+        !cui_core_public_text_input(cui_core_text_input_semantic_ex(ui, owner, allow_readonly)))
         return false;
     const unsigned char *bytes = (const unsigned char *)value.data;
     for (size_t i = 0; i < value.length;) {
@@ -7714,15 +7719,25 @@ bool cui_publish_text_input_value_v1(cui_context *ui, cui_id owner, cui_text_inp
     ui->text_input_value_focus_generation = ui->focus_generation;
     return true;
 }
-bool cui_get_text_input_value_v1(const cui_context *ui, cui_text_input_value_v1 *out) {
-    cui_text_input_state state;
-    if (!out || !cui_get_text_input_config(ui, &state) || !ui->semantic_snapshot_ready ||
-        ui->error != CUI_OK || state.owner != ui->text_input_value_owner ||
+bool cui_publish_text_input_value_v1(cui_context *ui, cui_id owner, cui_text_input_value_v1 input) {
+    return cui_core_publish_text_value(ui, owner, input, false);
+}
+bool cui_core_publish_focused_text(cui_context *ui, cui_id owner, cui_text_input_value_v1 input) {
+    return cui_core_publish_text_value(ui, owner, input, true);
+}
+bool cui_core_get_focused_text(const cui_context *ui, cui_text_input_value_v1 *out) {
+    if (!ui || !out || ui->in_frame || !ui->semantic_snapshot_ready || ui->error != CUI_OK ||
+        ui->focus != ui->text_input_value_owner ||
         ui->text_input_value_focus_generation != ui->focus_generation ||
-        !cui_core_public_text_input(cui_core_text_input_semantic(ui, state.owner)))
+        !cui_core_public_text_input(cui_core_text_input_semantic_ex(ui, ui->focus, true)))
         return false;
     *out = ui->text_input_value;
     return true;
+}
+bool cui_get_text_input_value_v1(const cui_context *ui, cui_text_input_value_v1 *out) {
+    cui_text_input_state state;
+    return cui_get_text_input_config(ui, &state) && state.owner == ui->text_input_value_owner &&
+           cui_core_get_focused_text(ui, out);
 }
 void cui_core_track_text_input_row(cui_context *ui, cui_id owner, cui_core_text_input_row row) {
     const size_t projection_limit = 4096;
@@ -7796,7 +7811,7 @@ static cui_rect cui_core_text_input_row_band(const cui_context *ui, size_t index
 const cui_core_text_input_row *cui_core_text_input_rows(cui_context *ui, size_t *count) {
     cui_text_input_value_v1 value;
     if (!ui || !count || ui->in_frame || ui->ambiguous_box_ids || !ui->text_input_row_count ||
-        !cui_get_text_input_value_v1(ui, &value))
+        !cui_core_get_focused_text(ui, &value))
         return NULL;
     cui_core_select_context(ui);
     for (size_t i = 0; i < ui->text_input_row_count; ++i) {
@@ -7831,14 +7846,23 @@ size_t *cui_core_text_input_line_buffer(cui_context *ui, cui_id owner, cui_str t
     ui->text_input_line_count = count;
     return ui->text_input_lines;
 }
-bool cui_get_text_input_line_starts_v1(const cui_context *ui, const size_t **starts,
-                                       size_t *count) {
+static bool cui_core_text_input_line_starts(const cui_context *ui, const size_t **starts,
+                                            size_t *count, bool allow_readonly) {
     cui_text_input_value_v1 value;
-    if (!starts || !count || !cui_get_text_input_value_v1(ui, &value) || !ui->text_input_line_count)
+    if (!starts || !count ||
+        !(allow_readonly ? cui_core_get_focused_text(ui, &value)
+                         : cui_get_text_input_value_v1(ui, &value)) ||
+        !ui->text_input_line_count)
         return false;
     *starts = ui->text_input_lines;
     *count = ui->text_input_line_count;
     return true;
+}
+bool cui_get_text_input_line_starts_v1(const cui_context *ui, const size_t **starts, size_t *count) {
+    return cui_core_text_input_line_starts(ui, starts, count, false);
+}
+bool cui_core_focused_text_line_starts(const cui_context *ui, const size_t **starts, size_t *count) {
+    return cui_core_text_input_line_starts(ui, starts, count, true);
 }
 static bool cui_core_selection_boundary(cui_str value, size_t offset) {
     size_t previous, next;

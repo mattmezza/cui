@@ -552,6 +552,22 @@ static int provider(int command, int output) {
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'f');
     }
+    expect_byte(command, 'v');
+    const cui_bridge_input_layout_v1 readonly_input = {
+        .struct_size = sizeof readonly_input,
+        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+        .width = 250,
+        .flags = CUI_BRIDGE_INPUT_READONLY_V1};
+    assert(cui_bridge_input_configure_layout_v1(app, input, &readonly_input) == CUI_BRIDGE_OK);
+    assert(SDL_PeepEvents(&select_all, 1, SDL_ADDEVENT, 0, 0) == 1);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    /* The SDL poll reads the preceding finalized text owner. */
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(!SDL_TextInputActive(focused));
+    send_byte(output, 'v');
+    expect_byte(command, 'v');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'v');
     expect_byte(command, 'l');
     assert(cui_bridge_node_remove(app, input) == CUI_BRIDGE_OK);
     cui_bridge_node notes, notes_row;
@@ -588,6 +604,19 @@ static int provider(int command, int output) {
         send_byte(output, 'l');
         expect_byte(command, 'l');
     }
+    expect_byte(command, 'v');
+    const cui_bridge_textarea_layout_v1 readonly_notes = {
+        .struct_size = sizeof readonly_notes,
+        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+        .width = 132,
+        .height = 100,
+        .flags = CUI_BRIDGE_TEXTAREA_READONLY_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, notes, &readonly_notes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, notes, wrapped_notes_value) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(!SDL_TextInputActive(focused));
+    send_byte(output, 'v');
     expect_byte(command, 'f');
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     SDL_FlushEvents(SDL_EVENT_USER, SDL_EVENT_LAST);
@@ -1050,6 +1079,28 @@ int main(int argc, char **argv) {
         expect_byte(output[0], 'f');
         assert(atspi_text_get_caret_offset(input_text, NULL) == 6);
     }
+    /* A native replacement queued while editing must be rejected on the frame
+     * that switches the field to read-only. Its keyboard selection still works. */
+    assert(atspi_editable_text_set_text_contents(input_editable, "Replace me", NULL));
+    send_byte(command[1], 'v');
+    expect_byte(output[0], 'v');
+    assert(has_state(input, ATSPI_STATE_READ_ONLY) && has_state(input, ATSPI_STATE_FOCUSED));
+    const char *readonly_value = getenv("CUI_TEST_HEBREW_FONT") ? bidi_input_value :
+                                                                mixed_script_value;
+    /* The pinned AT-SPI provider can retain the interface after actions are
+     * withdrawn. Observe the final value and selection after requesting both. */
+    (void)atspi_editable_text_set_text_contents(input_editable, "Replace me again", NULL);
+    (void)atspi_text_set_caret_offset(input_text, 1, NULL);
+    send_byte(command[1], 'v');
+    expect_byte(output[0], 'v');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, readonly_value) == 0);
+    g_free(current);
+    selection = atspi_text_get_selection(input_text, 0, NULL);
+    assert(selection && selection->start_offset == 0 &&
+           selection->end_offset == g_utf8_strlen(readonly_value, -1));
+    g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    check_character_point(input_text, 2, text_character_bounds(input_text, 2));
     g_object_unref(input_editable);
     g_object_unref(input_text);
     g_object_unref(input);
@@ -1181,8 +1232,17 @@ int main(int argc, char **argv) {
     check_character_point(notes_text, unwrapped_end - 1,
                           text_character_bounds(notes_text, unwrapped_end - 1));
     send_byte(command[1], 'l');
-    g_object_unref(notes_text);
-    g_object_unref(notes);
+    send_byte(command[1], 'v');
+    expect_byte(output[0], 'v');
+    assert(has_state(notes, ATSPI_STATE_READ_ONLY) && has_state(notes, ATSPI_STATE_FOCUSED));
+    current = atspi_text_get_text(notes_text, 0, -1, NULL);
+    assert(current && strcmp(current, wrapped_notes_value) == 0);
+    g_free(current);
+    line = atspi_text_get_string_at_offset(notes_text, 0, ATSPI_TEXT_GRANULARITY_LINE, NULL);
+    assert(line && line->start_offset == 0 && line->end_offset > 0 &&
+           line->end_offset < paragraph_end);
+    g_boxed_free(ATSPI_TYPE_TEXT_RANGE, line);
+
     AtspiAccessible *checkbox_for_focus = find_named(desktop, checkbox_label, 0);
     assert(checkbox_for_focus);
     AtspiComponent *checkbox_component = atspi_accessible_get_component_iface(checkbox_for_focus);
@@ -1191,6 +1251,10 @@ int main(int argc, char **argv) {
     g_object_unref(checkbox_for_focus);
     send_byte(command[1], 'f');
     expect_byte(output[0], 'p');
+    atspi_accessible_clear_cache_single(notes);
+    assert(!atspi_accessible_get_text_iface(notes));
+    g_object_unref(notes_text);
+    g_object_unref(notes);
     atspi_accessible_clear_cache_single(cell);
     states = atspi_accessible_get_state_set(cell);
     assert(atspi_state_set_contains(states, ATSPI_STATE_SELECTED));

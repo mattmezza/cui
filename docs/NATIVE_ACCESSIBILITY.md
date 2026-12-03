@@ -134,9 +134,10 @@ bool reserved = cui_set_text_input_value_capacity_v1(ui, 4096);
 ```
 
 The retained SDL provider with AccessKit reserves 4096 bytes automatically.
-Plain Input and Textarea publish their committed value and single selection
-when focused. The main retained Input and Textarea renderers use the node key
-as their accessible name when no separate label is set. AT-SPI clients can
+Enabled plain Input and Textarea publish their committed value and single
+selection when focused, including in read-only mode. The main retained Input
+and Textarea renderers use the node key as their accessible name when no
+separate label is set. AT-SPI clients can
 read the text, character count, caret and normalized selection. Range and caret
 offsets are Unicode scalar indices. Newlines, including CRLF, stay in the text.
 The AT-SPI line query follows Textarea's resolved visual rows, including soft
@@ -181,12 +182,17 @@ allocation failure leaves the text available. Invalid row
 boundaries or exhausted row storage fall back to logical lines. If those lines
 also exceed capacity, a grapheme exceeds 255 UTF-8 bytes, or a selection endpoint
 falls inside a grapheme, the field keeps its semantics and withdraws Text. Losing field or window focus, entering a password mode, removing the
-field or rejecting a snapshot also withdraws the value. IME preedit, read-only
-fields, formatted values, inline tokens, multiple selections and Combobox are
+field or rejecting a snapshot also withdraws the value. IME preedit, formatted
+values, inline tokens, multiple selections and Combobox are
 outside this projection. The plain single-selection Editor path shares the
 Textarea model.
 
-AT-SPI SetCaretOffset and selection changes route through the UI thread and
+Read-only controls publish text, selection and available geometry without
+starting an IME session. The adapter marks them ReadOnly and omits native
+editing and selection actions. Changing editability retires prior text run
+IDs. The normal keyboard selection and copy rules still apply.
+
+For editable controls, AT-SPI SetCaretOffset and selection changes route through the UI thread and
 the normal CUI input queue. The adapter translates AccessKit run positions to
 UTF-8 bytes and rejects requests if their run IDs, focus generation or published
 text have expired. Changes to visual line or shaping run boundaries retire the
@@ -338,8 +344,8 @@ eligible menu items use the ordinary activation path. Enabled List, Select and
 styled Combobox options, enabled Tabs and enabled Tree rows opt into Activate.
 Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
-actions. [Focused public text](#focused-public-text) supports reading the value,
-changing the selection and replacing the entire value. Document-wide ranges
+actions. [Focused public text](#focused-public-text) supports reading the value.
+Editable fields support changing the selection and replacing the entire value. Document-wide ranges
 and scroll accessibility actions remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
@@ -437,6 +443,8 @@ provider fixture uses AT-SPI to focus a retained Input, reads the selection
 after injected SDL Ctrl+A and requests a different selection and caret. It
 verifies that a request for a replaced value cannot change the new selection,
 then selects across lines in a retained Textarea.
+It also verifies read-only Input and Textarea text, including wrapped rows,
+selection and the rejection of a replacement queued before the read-only frame.
 The fixture confirms that a native Slider Value request
 leaves the value untouched until the owner accepts it. The client observes
 withdrawal and pending-action cancellation on hide, republication on show

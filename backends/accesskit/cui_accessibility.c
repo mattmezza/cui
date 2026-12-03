@@ -47,6 +47,7 @@ typedef struct {
     accesskit_text_selection selection;
     uint64_t owner, first_run, generation;
     size_t line_count, run_count;
+    bool editable;
 } focused_text;
 typedef struct {
     record *nodes;
@@ -389,8 +390,10 @@ static void add_focused_text(const focused_text *text, accesskit_tree_update *tr
         accesskit_tree_update_push_node(tree, token, node);
     }
     accesskit_node_set_text_selection(owner, text->selection);
-    accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_TEXT_SELECTION);
-    accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_VALUE);
+    if (text->editable) {
+        accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_TEXT_SELECTION);
+        accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_VALUE);
+    }
 }
 static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
     cui_accessibility *a = opaque;
@@ -922,14 +925,16 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
                               snapshot *next, size_t offset, uint64_t *generation) {
     next->text = (focused_text){0};
     cui_text_input_value_v1 input;
-    cui_text_input_state editor;
-    if (!next->window.focused || !cui_get_text_input_value_v1(ui, &input) ||
-        !cui_get_text_input_config(ui, &editor))
+    if (!next->window.focused || !cui_core_get_focused_text(ui, &input))
         return;
     const record *owner = find_id(next, cui_focused(ui));
     const size_t available = a->config.string_bytes - offset;
     if (!owner || owner->popup != CUI_SEMANTIC_POPUP_NONE || !available ||
         input.value.length > FOCUSED_TEXT_LIMIT || input.value.length > (available - 1) / 2)
+        return;
+    const bool editable = !owner->semantic.details.readonly;
+    cui_text_input_state editor = {0};
+    if (editable && !cui_get_text_input_config(ui, &editor))
         return;
 
     /* Keep the owned value and one byte per grapheme in the unused string bank.
@@ -939,6 +944,7 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
                          .lengths = lengths,
                          .line_count = 1,
                          .generation = editor.generation,
+                         .editable = editable,
                          .value = input.value};
     size_t count = 0;
     for (size_t i = 0; i < input.value.length;) {
@@ -954,7 +960,7 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
     const size_t *starts;
     size_t rows, remaining = available - input.value.length - 1 - count;
     const size_t nodes = a->config.max_nodes - next->count;
-    if (cui_get_text_input_line_starts_v1(ui, &starts, &rows) && rows <= nodes &&
+    if (cui_core_focused_text_line_starts(ui, &starts, &rows) && rows <= nodes &&
         rows <= remaining / sizeof(uint16_t) &&
         valid_visual_lines(starts, rows, input.value, lengths)) {
         char *packed = (char *)(lengths + count);
@@ -986,6 +992,7 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
     if (!text.selection.anchor.node || !text.selection.focus.node)
         return;
     if (old->text.owner == text.owner && old->text.generation == text.generation &&
+        old->text.editable == text.editable &&
         old->text.run_count == text.run_count && same_string(old->text.value, input.value) &&
         same_string(old->text.row_starts, text.row_starts) &&
         same_text_run_splits(old->text.advance_flags, text.advance_flags))
@@ -1007,6 +1014,7 @@ static bool same_rect(cui_rect a, cui_rect b) {
 static bool same_snapshot(snapshot *a, snapshot *b) {
     focused_text x = a->text, y = b->text;
     if (x.owner != y.owner || x.first_run != y.first_run || x.run_count != y.run_count ||
+        x.editable != y.editable ||
         x.selection.anchor.node != y.selection.anchor.node ||
         x.selection.anchor.character_index != y.selection.anchor.character_index ||
         x.selection.focus.node != y.selection.focus.node ||
@@ -1300,7 +1308,7 @@ static void request_text_selection(cui_accessibility *a, uint64_t token,
     mtx_lock(&a->mutex);
     const focused_text *text = &a->banks[a->live].text;
     request q = {.token = token, .text_run = text->first_run};
-    if (a->closed || !q.text_run || text->owner != token ||
+    if (a->closed || !text->editable || !q.text_run || text->owner != token ||
         !text_position_offset(text, selection.anchor, &q.anchor) ||
         !text_position_offset(text, selection.focus, &q.cursor))
         ++a->stats.rejected;
@@ -1311,7 +1319,7 @@ static void request_text_selection(cui_accessibility *a, uint64_t token,
 static void request_text_replacement(cui_accessibility *a, uint64_t token, const char *value) {
     mtx_lock(&a->mutex);
     const focused_text *text = &a->banks[a->live].text;
-    if (a->closed || !text->first_run || text->owner != token || !value) {
+    if (a->closed || !text->editable || !text->first_run || text->owner != token || !value) {
         ++a->stats.rejected;
     } else {
         size_t limit = FOCUSED_TEXT_LIMIT + 1 - a->replacement_bytes;

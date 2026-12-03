@@ -239,6 +239,35 @@ cui_date cui_date_add_days(cui_date, int days);     /* years limited to 1..9999 
 
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_INPUT_INTERNAL_H
+#define CUI_TEXT_INPUT_INTERNAL_H
+
+typedef struct {
+    cui_text_line_source source;
+    size_t start, next; /* Committed-value offsets for this visual row. */
+    cui_rect band;
+    const cui_text_geometry *geometry;
+    float font_size;
+    cui_text_style style;
+    size_t anchor; /* Core's box index for geometry resolved after submission. */
+} cui_core_text_input_row;
+
+/* Built-in public editors also publish their focused read-only presentation.
+ * The public editable-value and IME APIs still require an editable owner. */
+bool cui_core_publish_focused_text(cui_context *, cui_id owner, cui_text_input_value_v1);
+bool cui_core_get_focused_text(const cui_context *, cui_text_input_value_v1 *);
+bool cui_core_focused_text_line_starts(const cui_context *, const size_t **starts, size_t *count);
+
+/* Immediate paint uses the open box for the row origin. Prepaint passes a
+ * resolved band. Paragraph bytes are checked against the committed value.
+ * An optional geometry session is context-owned through the end of the frame. */
+void cui_core_track_text_input_row(cui_context *, cui_id owner, cui_core_text_input_row);
+/* Read on the context thread after end_frame. Rows and their sessions expire
+ * at the next frame, value capacity change or context destruction. */
+const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *count);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 
@@ -1280,7 +1309,7 @@ static cui_input_result cui_input_events_common(cui_context *ui, cui_id id, cui_
         size_t count = 0;
         (void)cui_edit_get_selections(edit, &count);
         if (count <= 1 && !cui_edit_get_content(edit).token_count)
-            (void)cui_publish_text_input_value_v1(
+            (void)cui_core_publish_focused_text(
                 ui, id,
                 (cui_text_input_value_v1){cui_edit_get_text(edit), after.anchor, after.cursor});
     }

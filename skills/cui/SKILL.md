@@ -443,6 +443,9 @@ retained Button contributes its label and padding at the current size.
 Nonwrapping ButtonGroups contribute their segments and shell, including
 compact groups and groups nested in a fitting Column. The neighboring
 document can reflow in that step. See `docs/BUTTON_GROUP.md#fit-joined-actions-beside-a-document`.
+Toolbars with passive Item captions, standard Buttons, Clipboard triggers and
+definite-width Inputs reserve their current width beside a growing pane.
+See `docs/TOOLBAR.md#fit-a-toolbar-beside-a-growing-pane`.
 Letter spacing requires a tracking-capable provider. Fitting Rows and Columns
 of these controls also contribute their natural size. Input, Textarea and
 InputGroup can share a definite Row at width `-1` or reserve a fixed width.

@@ -316,6 +316,10 @@ A nonwrapping ButtonGroup contributes the widths of its joined segments and
 its shell. Vertical groups use the widest segment. Compact groups include
 the minimum width set by each segment's current height.
 [Joined action example](BUTTON_GROUP.md#fit-joined-actions-beside-a-document)
+A retained Toolbar contributes the current width of its passive captions,
+standard Buttons, Clipboard triggers and definite-width Inputs, including
+the toolbar's padding and gaps.
+[Editing tools](TOOLBAR.md#fit-a-toolbar-beside-a-growing-pane)
 Clipboard reserves the width of its square trigger at the selected size,
 including inside a fitting Column. A document beside it wraps at the current
 width during the same step.
@@ -418,10 +422,11 @@ to choose when to stack editors.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. The
-Quick tips column fits its heading, status Tag and **Show checklist** Checkbox.
+Quick tips column fits its toolbar, status Tag and **Show checklist** Checkbox.
 Switching to Account changes the Tag, and that frame wraps the document at its
 new width. The Checkbox swaps between the guide and review steps using the
-applied Boolean value. A Select in the same column updates the project Table
+applied Boolean value. The toolbar copies the currently displayed guide.
+A Select in the same column updates the project Table
 status using a typed selection notification. Both use
 `cui_bridge_poll_value_notification_v1`.
 A [gradient heading](LABEL.md#paint-a-retained-heading-with-a-gradient) centers

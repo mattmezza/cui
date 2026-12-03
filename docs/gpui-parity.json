@@ -12654,6 +12654,16 @@
           "scope": "The default Styled and retained bars fit taller content under box typography. Immediate C tests verify command measurement, named size precedence and input during a scope change. Retained C tests cover passive labels and hosted action placement. The browser checks the serif editing toolbar and hosted Find."
         },
         {
+          "name": "retained Toolbar width beside a growing pane",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "docs/TOOLBAR.md"
+          ],
+          "scope": "In a definite retained Row, Toolbar captions, standard Buttons, Clipboard triggers and definite-width Inputs reserve their current widths before TextView or a Command slot wraps. Headless C checks text and design size changes, nested padding and activation on the resize step. Other hosted controls and oversubscribed rows use ordinary layout."
+        },
+        {
           "name": "ordered sized/unsized controls and labelled groups",
           "status": "tested",
           "evidence": [

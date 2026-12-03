@@ -3762,7 +3762,108 @@ static void reading_reflows_beside_attachment(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_toolbar(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 760,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Reports");
+    const cui_bridge_node pane =
+        add(app, row, nested ? CUI_BRIDGE_COMMAND : CUI_BRIDGE_TEXT_VIEW, "Reports pane");
+    assert(cui_bridge_set_visual_size(app, pane, -1, 200) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    cui_bridge_node document = pane;
+    if (nested) {
+        cui_bridge_node header;
+        assert(cui_bridge_command_slot_create_v1(app, pane, CUI_BRIDGE_COMMAND_HEADER_V1,
+                                                 "Instructions", &header) == CUI_BRIDGE_OK);
+        document = add(app, header, CUI_BRIDGE_TEXT_VIEW, "How to publish");
+        assert(cui_bridge_set_visual_size(app, document, -1, 94) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_text(app, document,
+                               "Open the latest report before publishing. Check that the current "
+                               "draft contains the updated forecast and all the release notes.") ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_node controls = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Tools") : row;
+    const cui_bridge_node toolbar = add(app, controls, CUI_BRIDGE_TOOLBAR, "Editing tools");
+    const cui_bridge_node label = add(app, toolbar, CUI_BRIDGE_ITEM, "Mode");
+    const cui_bridge_node actions = add(app, toolbar, CUI_BRIDGE_ITEM, "Actions");
+    const cui_bridge_node button = add(app, actions, CUI_BRIDGE_BUTTON, "Save report");
+    const cui_bridge_node search = add(app, actions, CUI_BRIDGE_INPUT, "Filter reports");
+    assert(cui_bridge_set_text(app, label, "Draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, button, "Save") == CUI_BRIDGE_OK);
+    const cui_bridge_input_layout_v1 search_layout = {.struct_size = sizeof search_layout,
+                                                      .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                      .width = 112};
+    assert(cui_bridge_input_configure_layout_v1(app, search, &search_layout) == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 padding = {.struct_size = sizeof padding,
+                                                    .schema_version =
+                                                        CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                    .padding_left = 6.75f,
+                                                    .padding_right = 9.25f};
+    if (nested)
+        assert(cui_bridge_set_container_layout_v1(app, controls, &padding) == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    const cui_text_view_state *view = &bridge_node(app, document)->text_view->state;
+    const cui_bridge_rect initial = bounds(app, toolbar);
+    const float outer_padding = nested ? 15 : 0;
+    const float frame_border = nested ? 2 : 0;
+    assert(view->viewport.w == bounds(app, pane).width - frame_border);
+    assert(fabsf(view->viewport.w + initial.width + outer_padding + frame_border + 12 -
+                 (options.width - 32)) < .02f);
+    const float height = view->height;
+    empty(app);
+
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .font_size = 21.5f,
+        .line_height = 32,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, controls, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, toolbar, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, label, "Ready to publish") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, button, "Save report") == CUI_BRIDGE_OK);
+    const cui_id action_id = bridge_node(app, button)->id;
+    cui_focus(app->ui, action_id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 674);
+    const cui_bridge_rect bar = bounds(app, toolbar);
+    const cui_bridge_rect panel = bounds(app, pane);
+    assert(bar.width > initial.width);
+    assert(fabsf(bar.x - (panel.x + panel.width + 12 + (nested ? 6 : 0))) < .02f);
+    assert(fabsf(panel.width + bar.width + outer_padding + 12 - (674 - 32)) < .02f);
+    assert(view->viewport.w == panel.width - frame_border && view->height > height);
+    assert(cui_focused(app->ui) == action_id);
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == button.slot);
+    empty(app);
+
+    assert(cui_bridge_set_text(app, label, "") == CUI_BRIDGE_OK);
+    step_width(app, 674);
+    const float cleared_width = bounds(app, toolbar).width;
+    assert(cleared_width < bar.width);
+    assert(fabsf(bounds(app, pane).width + cleared_width + outer_padding + 12 - (674 - 32)) < .02f);
+    assert(view->viewport.w == bounds(app, pane).width - frame_border);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    reading_reflows_beside_toolbar(false);
+    reading_reflows_beside_toolbar(true);
     reading_reflows_beside_attachment(false);
     reading_reflows_beside_attachment(true);
     editing_fields_share_a_responsive_row();

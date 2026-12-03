@@ -339,9 +339,10 @@ separate follow-ups.
 
 ### Active work and acceptance gaps
 
-Current implementation focus is accessibility and input. Resizable respects
-consumed pointer input. A consumed release ends the gesture at the last
-applied pane size. Every divider reports its position and reachable limits
+Current implementation focuses on C layout and typography alongside remaining
+component API gaps. Resizable respects consumed pointer input. A consumed
+release ends the gesture at the last applied pane size. Every divider reports
+its position and reachable limits
 after panes redistribute. Immediate C dividers support direct assistive
 value adjustment on the optional Linux AT-SPI path. The browser supports
 keyboard resizing. Physical screen-reader acceptance remains open.
@@ -683,6 +684,11 @@ Trees, DescriptionLists, Tables and DataTables beside fixed layout siblings and
 fitting Labels, standard Buttons, standalone Badge and Tag labels, Checkbox,
 Switch, Toggle and standalone Radio. Their current text, typography and sizes
 determine their widths during submission.
+Retained Toolbar now reserves its current label, Button, Clipboard and
+fixed-width Input sizes before the neighboring TextView or Command wraps.
+The runnable workspace toolbar copies the current guide. Headless checks
+cover changed captions and styles, nested padding and one Click during resize.
+[Toolbar layout](docs/TOOLBAR.md#fit-a-toolbar-beside-a-growing-pane)
 Headless C checks resize and label changes, including fitting status columns
 and fractional insets. It also verifies that a
 wrapping summary beside a document reflows on the resize frame and moves

@@ -107,3 +107,30 @@ In retained C, set `cui_bridge_set_text_defaults_v2` on the enclosing Row or
 Column. Passive Item labels share the typography. A hosted control applies
 its own sizing rules and dispatches its ordinary typed events.
 [Box typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
+
+## Fit a toolbar beside a growing pane
+
+Place a retained Toolbar beside a growing TextView or Command in a definite
+Row. The toolbar can also sit in a fitting Column in that Row. Its current
+size, caption text, typography, padding and gaps determine the remaining
+width before the pane wraps. Passive Item captions, standard Buttons,
+Clipboard triggers and Inputs with a definite width participate.
+
+```c
+/* reading and tools are children of the same definite Row. */
+check(cui_bridge_set_visual_size(app, reading, -1, 160));
+cui_bridge_node toolbar, caption, actions, save;
+check(cui_bridge_node_create(app, tools, CUI_BRIDGE_TOOLBAR, "Report tools", &toolbar));
+check(cui_bridge_node_create(app, toolbar, CUI_BRIDGE_ITEM, "Stage", &caption));
+check(cui_bridge_set_text(app, caption, "Ready for review"));
+check(cui_bridge_node_create(app, toolbar, CUI_BRIDGE_ITEM, "Actions", &actions));
+check(cui_bridge_node_create(app, actions, CUI_BRIDGE_BUTTON, "Save", &save));
+check(cui_bridge_set_text(app, save, "Save report"));
+```
+
+With a growing Command, its named Header and Footer can also wrap their
+TextViews at the new width in the same step. A toolbar with other hosted
+controls, or a row too narrow for the toolbar's natural width, uses ordinary
+layout. Use a responsive pane policy when your whole tools pane should stack.
+The runnable workspace includes a Clipboard action in the guide toolbar.
+[Responsive workspace](RESPONSIVE_LAYOUT.md#reflow-an-editing-row)

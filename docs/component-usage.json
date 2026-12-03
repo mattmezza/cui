@@ -3102,7 +3102,7 @@
       ],
       "state_ownership": "Caller owns item/command descriptors and command user data.",
       "interaction": "cui_toolbar_render_fn composes items; cui_toolbar_command.on_activate handles command activation.",
-      "usage": "Submit command descriptors each frame and perform application actions in on_activate. Use cui_bridge_set_design_size for a named size on a retained C node. Set box text defaults to share typography with built-in commands and retained passive Items. The default bar fits taller hosted controls under that scope.",
+      "usage": "Submit command descriptors each frame and perform application actions in on_activate. Use cui_bridge_set_design_size for a named size on a retained C node. Set box text defaults to share typography with built-in commands and retained passive Items. The default bar fits taller hosted controls under that scope. Retained Toolbar reserves its caption, standard Button, Clipboard and definite-width Input widths before a growing sibling wraps.",
       "docs": [
         "docs/TOOLBAR.md",
         "docs/TOOLBAR_EVENTS.md",

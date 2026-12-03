@@ -31,6 +31,7 @@
 #include "../components/cui_state_backgrounds_internal.h"
 #include "../components/cui_status_internal.h"
 #include "../components/cui_text_defaults_internal.h"
+#include "../components/cui_toolbar_internal.h"
 #include "../components/cui_tree_paint_internal.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_focus_entry_internal.h"
@@ -14636,23 +14637,29 @@ static void bridge_group_panel(cui_context *ui, size_t index, void *user) {
          child = binding->app->nodes[child].next_sibling)
         bridge_render_node(binding->app, child);
 }
+static cui_control_label_type bridge_toolbar_label_type(cui_context *ui, const cui_theme *theme,
+                                                        cui_toolbar_metrics metrics,
+                                                        cui_text_defaults_v2 defaults) {
+    const bool named = metrics.design_size != CUI_DESIGN_INHERIT;
+    const float size = named ? metrics.font_size : theme->font_size;
+    return cui_control_label_typography(ui, defaults, size, 0, !named);
+}
+
 static void bridge_toolbar_render(cui_context *ui, const cui_theme *theme,
                                   const cui_toolbar_presentation *presentation, void *user) {
     bridge_panel_binding *binding = user;
     cui_bridge_node_record *item = &binding->app->nodes[binding->slot];
     if (!item->first_child) {
         const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-        const bool named = presentation->metrics.design_size != CUI_DESIGN_INHERIT;
-        const float size = named ? presentation->metrics.font_size : theme->font_size;
+        const cui_control_label_type type =
+            bridge_toolbar_label_type(ui, theme, presentation->metrics, defaults);
         const cui_color color =
             (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : theme->text;
         const cui_str text = cui_string(item->text);
-        if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
-            const cui_control_label_type type =
-                cui_control_label_typography(ui, defaults, size, 0, !named);
+        if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR)
             cui_text_line(ui, text, type.size, color, type.line_height, type.style);
-        } else
-            cui_text(ui, text, size, color);
+        else
+            cui_text(ui, text, type.size, color);
     }
     bool previous = binding->app->render_disabled;
     binding->app->render_disabled =
@@ -24591,6 +24598,57 @@ static bool bridge_measure_button_group_width(cui_bridge_app *app,
     return isfinite(extent);
 }
 
+static bool bridge_measure_toolbar_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                         cui_text_defaults_v2 defaults, float *width) {
+    cui_toolbar_metrics metrics;
+    if (app->notification_slot_width > 0 ||
+        !cui_toolbar_resolve_metrics(
+            &app->theme, (cui_toolbar_options){.design_size = (cui_design_size)node->size},
+            &metrics))
+        return false;
+
+    /* Unsized Items submit directly into one row. Count the layout gap
+     * between actual controls, including controls in the same Item. */
+    float total = 2 * truncf(metrics.padding);
+    size_t elements = 0;
+    const cui_control_label_type label =
+        bridge_toolbar_label_type(app->ui, &app->theme, metrics, defaults);
+    for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *item = &app->nodes[slot];
+        if (!item->first_child) {
+            const cui_str text = cui_string(item->text);
+            float taken;
+            const bool measured =
+                label.style.letter_spacing != 0
+                    ? cui_core_preferred_paragraph_width(
+                          app->ui, text, label.size, label.line_height, label.style, false, &taken)
+                    : cui_core_preferred_text_width(app->ui, text, label.size, label.line_height,
+                                                    label.style, &taken);
+            if (!measured)
+                return false;
+            total += taken;
+            elements++;
+        }
+        for (uint32_t child = item->first_child; child; child = app->nodes[child].next_sibling) {
+            const cui_bridge_node_record *control = &app->nodes[child];
+            /* These controls each submit one box at a measurable width.
+             * Others may omit content or fit a width chosen by their parent. */
+            if (control->kind != CUI_BRIDGE_BUTTON && control->kind != CUI_BRIDGE_CLIPBOARD &&
+                control->kind != CUI_BRIDGE_INPUT)
+                return false;
+            float taken;
+            if (!bridge_measure_pane_width(app, control, defaults, &taken))
+                return false;
+            total += taken;
+            elements++;
+        }
+    }
+    if (elements > 1)
+        total += (elements - 1) * truncf(metrics.gap);
+    *width = total;
+    return isfinite(total);
+}
+
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
     const cui_design_size size = (cui_design_size)node->size;
@@ -24601,6 +24659,8 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         return cui_button_icon_preferred_width(&app->theme, CUI_CONTROL_XSMALL, size, width);
     if (node->kind == CUI_BRIDGE_BUTTON_GROUP)
         return bridge_measure_button_group_width(app, node, type, width);
+    if (node->kind == CUI_BRIDGE_TOOLBAR)
+        return bridge_measure_toolbar_width(app, node, type, width);
     if (node->kind == CUI_BRIDGE_RADIO && node->radio_paints) {
         const cui_radio_styles styles = {.instance = bridge_radio_option_paint,
                                          .user = (void *)node};

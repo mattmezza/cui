@@ -24,7 +24,7 @@ static cui_bridge_node create(cui_bridge_app *app, cui_bridge_node parent, cui_b
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node projects, account, heading, tip, checklist, guide;
+    cui_bridge_node projects, account, heading, tip, checklist, guide, copy_guide;
     cui_bridge_node status_choice, ready_choice, project_status;
     cui_bridge_node draft_title, reset_title;
 } workspace;
@@ -52,9 +52,9 @@ static cui_bridge_status update(void *user) {
         if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
             event.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN &&
             event.node.slot == work->checklist.slot) {
-            check(cui_bridge_set_text(work->app, work->guide,
-                                      event.payload.boolean_value ? review_checklist
-                                                                  : workspace_guide));
+            const char *content = event.payload.boolean_value ? review_checklist : workspace_guide;
+            check(cui_bridge_set_text(work->app, work->guide, content));
+            check(cui_bridge_clipboard_set_value_v1(work->app, work->copy_guide, content));
         } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
                    event.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
                    event.node.slot == work->status_choice.slot) {
@@ -234,7 +234,11 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_visual_size(app, guide, -1, 160));
     work.guide = guide;
     cui_bridge_node tips = create(app, guide_row, CUI_BRIDGE_COLUMN, "quick-tips", NULL);
-    (void)create(app, tips, CUI_BRIDGE_LABEL, "tips", "Quick tips");
+    cui_bridge_node tools = create(app, tips, CUI_BRIDGE_TOOLBAR, "guide-tools", "Guide tools");
+    (void)create(app, tools, CUI_BRIDGE_ITEM, "tips", "Quick tips");
+    cui_bridge_node actions = create(app, tools, CUI_BRIDGE_ITEM, "guide-actions", NULL);
+    work.copy_guide = create(app, actions, CUI_BRIDGE_CLIPBOARD, "copy-guide", "Copy guide");
+    check(cui_bridge_clipboard_set_value_v1(app, work.copy_guide, workspace_guide));
     work.tip = create(app, tips, CUI_BRIDGE_TAG, "context-tip", "Drafts stay here.");
     work.checklist = create(app, tips, CUI_BRIDGE_CHECKBOX, "checklist", "Show checklist");
     check(cui_bridge_set_design_size(app, work.checklist, CUI_BRIDGE_SIZE_SM));

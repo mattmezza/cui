@@ -2,6 +2,7 @@
 #include "../base/cui_design_metrics.h"
 #include "cui/cui_toolbar_events.h"
 #include "cui_text_defaults_internal.h"
+#include "cui_toolbar_internal.h"
 #include <math.h>
 static bool cui_toolbar_items_valid(cui_id id, const cui_toolbar_item *items, size_t count) {
     if (!id || count > CUI_TOOLBAR_ITEM_LIMIT || (count && !items))
@@ -27,24 +28,32 @@ static cui_control_label_type cui_toolbar_label_typography(cui_context *ui,
     return cui_control_label_typography(ui, defaults, size, 0, !metrics.design_size);
 }
 
+bool cui_toolbar_resolve_metrics(const cui_theme *theme, cui_toolbar_options options,
+                                 cui_toolbar_metrics *metrics) {
+    if (!cui_design_valid(options.design_size) ||
+        !cui_toolbar_measure(options.size, options.custom_size, metrics))
+        return false;
+    if (options.design_size) {
+        cui_design_metrics d;
+        if (!cui_design_resolve(options.design_size, theme->font_size / 16, &d))
+            return false;
+        metrics->design_size = options.design_size;
+        metrics->height = d.control_height + 2 * d.padding_y;
+        metrics->padding = d.padding_y;
+        metrics->gap = d.gap;
+        metrics->font_size = d.font_size;
+        metrics->control_height = d.control_height;
+    }
+    return true;
+}
+
 static bool cui_toolbar_render_items(cui_context *ui, cui_id id, const cui_theme *theme,
                                      const cui_toolbar_item *items, size_t count,
                                      cui_toolbar_options o, bool group) {
     cui_toolbar_metrics metrics;
     if (!ui || !theme || !cui_toolbar_items_valid(id, items, count) ||
-        !cui_design_valid(o.design_size) || !cui_toolbar_measure(o.size, o.custom_size, &metrics))
+        !cui_toolbar_resolve_metrics(theme, o, &metrics))
         return false;
-    if (o.design_size) {
-        cui_design_metrics d;
-        if (!cui_design_resolve(o.design_size, theme->font_size / 16, &d))
-            return false;
-        metrics.design_size = o.design_size;
-        metrics.height = d.control_height + 2 * d.padding_y;
-        metrics.padding = d.padding_y;
-        metrics.gap = d.gap;
-        metrics.font_size = d.font_size;
-        metrics.control_height = d.control_height;
-    }
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     const bool scoped_geometry = (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
     const cui_box row = {.row = true,

@@ -24494,6 +24494,29 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
         return true;
     case CUI_BRIDGE_ATTACHMENT:
         return bridge_measure_attachment_width(app, node, width);
+    case CUI_BRIDGE_GROUP_BOX: {
+        if (node->visual_width > 0) {
+            *width = node->visual_width;
+            return true;
+        }
+        float content = 0;
+        const cui_str title = cui_string(node->text);
+        if (title.length) {
+            const cui_control_label_type heading =
+                cui_control_label_typography(app->ui, type, app->theme.font_size, 0, true);
+            if (!cui_core_preferred_wrapped_text_width(
+                    app->ui, title, heading.size, heading.line_height, heading.style, &content))
+                return false;
+        }
+        for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling) {
+            float child_width;
+            if (!bridge_measure_pane_width(app, &app->nodes[slot], type, &child_width))
+                return false;
+            content = fmaxf(content, child_width);
+        }
+        *width = content + 2 * truncf(app->theme.padding);
+        return isfinite(*width);
+    }
     case CUI_BRIDGE_SIDEBAR:
         *width = bridge_sidebar_extent(node).width;
         return true;

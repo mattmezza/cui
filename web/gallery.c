@@ -7952,6 +7952,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 16:
+        gallery_notice_text_scope(ui);
         cui_begin_group_box(ui, cui_id_from(ui, "groupbox"), &t, cui_string("Preferences"),
                             width - 48);
         cui_checkbox(ui, cui_id_from(ui, "group-check"), &t, cui_string("Receive updates"),

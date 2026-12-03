@@ -728,7 +728,45 @@ static void image_avatars(void) {
     assert(initials && surface);
     cui_destroy(ui);
 }
+static void group_box_typography(void) {
+    const cui_theme theme = cui_theme_light();
+    const cui_color ink = {24, 56, 90, 255};
+    cui_context *ui = cui_create((cui_config){.max_elements = 128});
+    assert(ui && cui_begin_frame(ui, 380, 220, .016f));
+    cui_begin_box(ui, 1, (cui_box){.width = 380});
+    assert(cui_set_text_defaults_v2(
+        ui,
+        (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                                         CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_FAMILY |
+                                         CUI_TEXT_DEFAULT_COLOR,
+                               .font_size = 23,
+                               .line_height = 30,
+                               .style = {.weight = CUI_TEXT_WEIGHT_BOLD, .family = 4},
+                               .color = ink}));
+    cui_begin_group_box(ui, 2, &theme, cui_string("Report publishing and approvals"), 162);
+    cui_end_group_box(ui);
+    cui_end_box(ui);
+    const cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    size_t lines = 0;
+    float top = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *command = &draw.commands[i];
+        if (command->type != CUI_DRAW_TEXT)
+            continue;
+        assert(command->font_size == 23 && command->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+        assert(command->text_style.family == 4 && !memcmp(&command->color, &ink, sizeof ink));
+        if (!lines)
+            top = command->bounds.y;
+        assert(fabsf(command->bounds.y - (top + 30 * lines)) < .01f);
+        ++lines;
+    }
+    assert(lines > 1 && cui_bounds(ui, 2).h == 2 * truncf(theme.padding) + 30 * lines);
+    cui_destroy(ui);
+}
+
 int main(void) {
+    group_box_typography();
     avatar_variants();
     image_avatars();
     semantic_colors();

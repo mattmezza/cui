@@ -8,6 +8,35 @@ Avatar fallback takes the first scalar of the first and last ASCII-whitespace-se
 
 Bubble and GroupBox begin/end pairs accept arbitrary child controls or text. Bubble offers filled, secondary, muted, tinted, outline, ghost, and destructive surfaces. The caller supplies child text colors and owns horizontal placement, maximum width, wrapping, reactions, and footer content. Empty provides title and description; a custom actionable empty state can use a GroupBox instead. Empty custom-image/icon slots and GPUI's exact typography remain pending.
 
+## Fit a GroupBox beside a growing pane
+
+The GroupBox title inherits the enclosing box's typography and foreground.
+Set the scope before calling `cui_begin_group_box`. A positive GroupBox
+width lets long titles wrap inside the themed padding. Use zero for
+content sizing, subject to the parent's available width.
+
+In retained C, put the GroupBox beside a growing document in a definite
+Row. The row can reserve a fixed GroupBox width immediately. When the
+GroupBox itself fits content, the row uses its current heading, measurable
+children and horizontal padding. For example, use a TextView for a report
+and put its Publish button and status labels in a GroupBox.
+
+```c
+/* report (TextView) and actions (GroupBox) are children of report_row. */
+cui_bridge_set_visual_size(app, report_row, -1, 0);
+cui_bridge_set_gap(app, report_row, 12);
+cui_bridge_set_visual_size(app, report, -1, 200);
+cui_bridge_set_text(app, actions, "Publication and approval tools");
+/* Set actions to a positive width to reserve it for arbitrary content. */
+```
+
+A GroupBox in a fitting Column follows the same rule. Children whose width
+depends on layout keep the ordinary measurement fallback. To stack the
+panes when they run out of room, use
+[responsive pane declarations](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit).
+
+## Keyboard hints and loading
+
 Keyboard formatting takes modifier bits, the display key label, and an explicit platform convention. It supports Ctrl/Alt/Shift/Win labels and macOS symbols in stable order, reports required bytes, and bounds/NUL-terminates the output. The caller supplies special-key labels; action/keybinding lookup is application-owned. `cui_kbd` styles any resulting string.
 
 The legacy `cui_spinner` is an eight-dot phase ring with Loading status semantics and moving-frame invalidation. Use `cui_spinner_ex` for the source-style decorative Loader SVG, custom color/icon/easing/size and caller-owned bounded wake scheduling; see [Spinner](SPINNER.md). Skeleton supports arbitrary size, radius, a secondary opacity, and a legacy cosine pulse; `cui_skeleton_ex` adds source-style caller-clocked motion. Reduced motion freezes both APIs. Divider accepts horizontal/vertical orientation and length.

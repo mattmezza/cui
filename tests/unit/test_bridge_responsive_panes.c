@@ -3861,7 +3861,78 @@ static void reading_reflows_beside_toolbar(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_group_box(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 720,
+                                        .height = 440,
+                                        .max_nodes = 32};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Reports");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Reading");
+    assert(cui_bridge_set_visual_size(app, document, -1, 200) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Check that the current draft contains the updated forecast and "
+                               "the full release notes before publishing the report.") ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_node rail = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Tools rail") : row;
+    const cui_bridge_node group = add(app, rail, CUI_BRIDGE_GROUP_BOX, "Actions");
+    const cui_bridge_node button = add(app, group, CUI_BRIDGE_BUTTON, "Publish");
+    assert(cui_bridge_set_text(app, group, "Tools") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, button, "Publish this report") == CUI_BRIDGE_OK);
+
+    step_width(app, 720);
+    const cui_text_view_state *view = &bridge_node(app, document)->text_view->state;
+    const float initial_height = view->height;
+    const float initial_group = bounds(app, group).width;
+    const float inset = truncf(app->theme.padding);
+    assert(fabsf(initial_group - bounds(app, button).width - 2 * inset) < .02f);
+    assert(fabsf(view->viewport.w + initial_group + 12 - (720 - 32)) < .02f);
+    empty(app);
+
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+        .font_size = 22,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, rail, &typography) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, group, "Publication and approval tools") == CUI_BRIDGE_OK);
+    const cui_id action = bridge_node(app, button)->id;
+    cui_focus(app->ui, action);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 554);
+    const cui_bridge_rect panel = bounds(app, document), tools = bounds(app, group);
+    assert(tools.width > initial_group && tools.width > bounds(app, button).width + 2 * inset);
+    assert(fabsf(tools.x - (panel.x + panel.width + 12)) < .02f);
+    assert(fabsf(panel.width + tools.width + 12 - (554 - 32)) < .02f);
+    assert(fabsf(view->viewport.w - panel.width) < .02f && view->height > initial_height);
+    assert(cui_focused(app->ui) == action);
+    cui_bridge_event_ex event;
+    char payload[32];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == button.slot);
+    empty(app);
+
+    /* An explicit extent wins over any natural child or title width. */
+    assert(cui_bridge_set_visual_size(app, group, 172, 0) == CUI_BRIDGE_OK);
+    step_width(app, 554);
+    assert(bounds(app, group).width == 172 && view->viewport.w == 554 - 32 - 12 - 172);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    reading_reflows_beside_group_box(false);
+    reading_reflows_beside_group_box(true);
     reading_reflows_beside_toolbar(false);
     reading_reflows_beside_toolbar(true);
     reading_reflows_beside_attachment(false);

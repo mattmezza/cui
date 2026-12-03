@@ -336,7 +336,7 @@ API: `cui_overlay_init`, `cui_overlay_begin`, `cui_overlay_end`. [Public header]
 
 **Interaction:** Child controls handle their own events.
 
-**Usage:** Pair begin/end around application-composed children. Retained C uses ROOT or MAIN to style the frame independently of its children.
+**Usage:** Pair begin/end around application-composed children. The title inherits the enclosing typography and foreground. In a definite retained Row, a fixed-width GroupBox or one with measurable children reserves its current width before adjacent growing panes wrap. Retained C uses ROOT or MAIN to style the frame independently of its children.
 
 API: `cui_begin_group_box`, `cui_end_group_box`. [Public header](../include/cui/cui_content.h); [guide](CONTENT.md).
 

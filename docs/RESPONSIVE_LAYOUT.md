@@ -324,6 +324,10 @@ Clipboard reserves the width of its square trigger at the selected size,
 including inside a fitting Column. A document beside it wraps at the current
 width during the same step.
 [Clipboard in retained C](CLIPBOARD.md#copy-a-workspace-link-in-retained-c)
+A GroupBox contributes a fixed width or the current width of its heading
+and measurable children, including padding. The title inherits the
+enclosing Row or Column typography.
+[GroupBox example](CONTENT.md#fit-a-groupbox-beside-a-growing-pane)
 Standalone Badge and Tag labels also contribute their current text and insets.
 Use them beside a growing document to keep the resize and text wrapping in
 the same frame, even when a status label changes.

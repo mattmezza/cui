@@ -723,6 +723,10 @@ styles the InputGroup shell and its addon independently. See
 Alert, Bubble and GroupBox expose ROOT (MAIN alias). A Bubble shadow
 follows its message surface. Query the installed bridge for these targets.
 See `docs/BRIDGE_PART_SHADOWS.md#alert-bubble-and-groupbox-frames`.
+GroupBox titles inherit surrounding typography and foreground. A definite
+retained Row reserves the width of a fixed GroupBox or one with measurable
+children before a growing sibling wraps. See
+`docs/CONTENT.md#fit-a-groupbox-beside-a-growing-pane`.
 Toggle supports ROOT (MAIN alias), including keyed DataTable cells. Linear
 Progress uses TRACK (MAIN alias) and conditional FILL, clipped to the track.
 See `docs/BRIDGE_PART_SHADOWS.md#toggle-faces-and-linear-progress`.

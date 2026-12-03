@@ -1329,7 +1329,12 @@ bool draw_unread(cui_context *ui, cui_id id, const cui_theme *theme, size_t coun
  Alert:'cui_alert(ui, id, &theme, (cui_alert_options){\n    .kind = CUI_ALERT_INFO,\n    .title = cui_string("Heads up"),\n    .message = cui_string("Your changes were saved"),\n    .width = 360});',
  Bubble:'cui_bubble(ui, id, &theme, (cui_bubble_options){\n    .variant = CUI_BUBBLE_SUCCESS,\n    .alignment = CUI_BUBBLE_OUTGOING,\n    .message = cui_string("Your changes were saved"),\n    .width = 360});',
  Empty:'const cui_empty_slot title = {.text = cui_string("No projects yet")};\nconst cui_empty_slot description = {.text = cui_string("Create your first project.")};\nconst cui_empty_header header = {.title = &title, .description = &description};\ncui_empty_ex(ui, id, &theme, (cui_empty_options){\n    .header = &header, .accessible_name = cui_string("Empty workspace")});\n/* content.children accepts a borrowed callback that submits native controls;\n   see the Empty guide for a complete action-button example. */',
- GroupBox:'cui_begin_group_box(ui, id, &theme, cui_string("Preferences"), 320);\ncui_label(ui, &theme, cui_string("Your settings"));\ncui_end_group_box(ui);',
+ GroupBox:`/* Keep this value between frames. */
+static bool receive_updates;
+cui_begin_group_box(ui, id, &theme, cui_string("Preferences"), 320);
+cui_checkbox(ui, cui_id_from(ui, "updates"), &theme, cui_string("Receive updates"),
+             &receive_updates, false);
+cui_end_group_box(ui);`,
  Skeleton:`/* Include the downloadable skeleton_recipes_example.h. */
 static skeleton_example_state recipe;
 cui_skeleton_palette palette;
@@ -2882,7 +2887,7 @@ function selectComponent(){
  $('group-mode').hidden=selected.name!=='Input Group';$('group-mode').value='0';
  $('form-mode').hidden=selected.name!=='Form';$('form-mode').value='0';
  formTypeControl.hidden=selected.name!=='Form';formLargeType.checked=false;
- noticeTypeControl.hidden=!['Alert','Bubble'].includes(selected.name);noticeLargeType.checked=false;
+ noticeTypeControl.hidden=!['Alert','Bubble','GroupBox'].includes(selected.name);noticeLargeType.checked=false;
  $('button-collection').hidden=selected.name!=='Button';$('button-collection').value='0';
  buttonFocusControl.hidden=selected.name!=='Button';buttonFocusControl.value='1';
  buttonBackgroundLabel.hidden=selected.name!=='Button'||typeof OffscreenCanvas!=='function';

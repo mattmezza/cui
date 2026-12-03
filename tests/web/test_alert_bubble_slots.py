@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Actual WASM Alert/Bubble semantic colors, alignment and settled reaction geometry."""
+"""Actual WASM content headings, status colors, alignment and settled reactions."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +35,7 @@ def check_typography(audit, prefix, original, compile_snippet):
         snippet = page.locator('#snippet').inner_text()
         assert 'cui_set_text_defaults_v2' in snippet
         compile_usage('#include "cui/cui_content.h"\n'
+                      '#include "cui/cui_components.h"\n'
                       'void preview(cui_context *ui, cui_theme theme, cui_id id) {\n'
                       + snippet + '\n}\n')
 
@@ -79,8 +80,16 @@ def main():
                 a.tap(a.target('Liked · 2'))
                 assert 'Liked · 3' in a.texts()
                 a.tap(a.target('Liked · 3'))
+                a.route('GroupBox')
+                heading = next(c for c in a.page.evaluate(PAINT) if c['text'] == 'Preferences')
+                original = a.target('Receive updates')
+                check_typography(a, 'Preferences', heading, viewport == 1280)
+                styled = a.target('Receive updates')
+                assert styled['f'][2] > original['f'][2]
+                a.tap(styled)
+                assert a.value(styled, 6) != original['f'][6]
             assert not a.errors,a.errors
             browser.close()
     finally: server.shutdown()
-    print('Alert/Bubble browser slots passed')
+    print('Alert, Bubble and GroupBox browser slots passed')
 if __name__=='__main__':main()

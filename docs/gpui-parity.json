@@ -2394,7 +2394,9 @@
       "public_header": "include/cui/cui_content.h",
       "sample": "web/gallery.c",
       "tests": [
-        "tests/unit/test_content.c"
+        "tests/unit/test_content.c",
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/web/test_alert_bubble_slots.py"
       ],
       "status": "tested",
       "platforms": {
@@ -2402,7 +2404,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Composable title/content, themed border/layout and group semantic snapshot tested. Complete upstream audit and native accessibility bridge pending."
+        "Composable title/content, themed border/layout and group semantic snapshot tested. Widths that depend on unresolved child layout keep the ordinary measurement fallback. Complete upstream audit and native accessibility bridge pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2427,6 +2429,16 @@
           "evidence": [
             "tests/unit/test_content.c"
           ]
+        },
+        {
+          "name": "inherited title typography and retained sibling width",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_content.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/web/test_alert_bubble_slots.py"
+          ],
+          "scope": "The title inherits the enclosing typography and foreground. A definite retained Row reserves a fixed-width GroupBox or a fitting GroupBox with measurable children before wrapping an adjacent growing TextView. The browser preview verifies enlarged text, the interactive Checkbox, and compilation of the C snippet."
         }
       ],
       "upstream_doc": {

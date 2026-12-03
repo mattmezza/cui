@@ -1571,8 +1571,13 @@ void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *t, cui_str
                             .radius = t->radius,
                             .background = t->surface});
     cui_content_semantic(ui, id, CUI_ROLE_GROUP, title, false, false, 0);
-    if (title.length)
-        cui_text(ui, title, t->font_size, t->text);
+    if (title.length) {
+        const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+        const cui_control_label_type type =
+            cui_control_label_typography(ui, defaults, t->font_size, 0, true);
+        const cui_color ink = (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : t->text;
+        cui_text_ex(ui, title, type.size, ink, type.line_height, type.style);
+    }
 }
 void cui_end_group_box(cui_context *ui) {
     cui_end_box(ui);

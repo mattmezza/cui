@@ -35,6 +35,7 @@ typedef struct {
     cui_date_picker_popup_event last_popup;
     size_t popups, selection_calls_at_popup;
     bool popup_events;
+    const cui_text_defaults_v2 *defaults;
 } fixture;
 static void create(fixture *f) {
     *f = (fixture){.v = {{2024, 2, 15}, {9, 30, 45}},
@@ -79,6 +80,10 @@ static void observe_popup(void *user, const cui_date_picker_popup_event *event) 
 }
 static void frame(fixture *f) {
     CHECK(cui_begin_frame(f->ui, 1000, 800, .016f));
+    if (f->defaults) {
+        cui_begin_box(f->ui, 0, (cui_box){.width = -1});
+        CHECK(cui_set_text_defaults_v2(f->ui, *f->defaults));
+    }
     if (f->popup_events) {
         cui_date_time_picker_handlers handlers = {.selection = {observe, f},
                                                   .popup = {observe_popup, f}};
@@ -98,6 +103,8 @@ static void frame(fixture *f) {
         f->r =
             cui_date_time_picker(f->ui, 31, &f->theme, cui_string("Date/time"), &f->s, &f->v, f->o);
     }
+    if (f->defaults)
+        cui_end_box(f->ui);
     f->draw = cui_end_frame(f->ui);
     CHECK(cui_last_error(f->ui) == CUI_OK);
     if (f->r.valid) {
@@ -205,6 +212,89 @@ static void geometry(void) {
     CHECK(!f.r.valid && !memcmp(&before, &f.s, sizeof before) &&
           !memcmp(&value, &f.v, sizeof value));
     CHECK(!semantic(&f, 31));
+    cui_destroy(f.ui);
+}
+static cui_size clock_measure(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    const bool wide_number = style.family == 7 && text.length == 2 && !memcmp(text.data, "59", 2);
+    return (cui_size){size * (wide_number ? 3 : text.length * .6f), size * 1.3f};
+}
+
+static const cui_draw_command *time_text(const fixture *f, const char *name, cui_rect inside) {
+    const size_t length = strlen(name);
+    for (size_t i = 0; i < f->draw.count; i++) {
+        const cui_draw_command *cmd = &f->draw.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == length &&
+            !memcmp(cmd->text.data, name, length) && cmd->bounds.x >= inside.x - .01f &&
+            cmd->bounds.y >= inside.y - .01f &&
+            cmd->bounds.x + cmd->bounds.w <= inside.x + inside.w + .01f &&
+            cmd->bounds.y +
+                    cui_measure_text_ex(f->ui, cmd->text, cmd->font_size, cmd->text_style).height <=
+                inside.y + inside.h + .01f)
+            return cmd;
+    }
+    return NULL;
+}
+
+static void scoped_time(void) {
+    fixture f;
+    create(&f);
+    cui_destroy(f.ui);
+    f.ui = cui_create((cui_config){.width = 1000,
+                                   .height = 800,
+                                   .max_elements = 2048,
+                                   .max_commands = 4096,
+                                   .measure_styled = clock_measure});
+    CHECK(f.ui);
+    f.o.twelve_hour = true;
+    f.o.time_label = cui_string("When");
+    f.o.picker.viewport.w = 560;
+    f.events = true;
+    frame(&f);
+    activate(&f, 31);
+    cui_id hour = cui_time_segment_id(cui_date_time_picker_time_id(31), 0);
+    cui_id minute = cui_time_segment_id(cui_date_time_picker_time_id(31), 1);
+    cui_id period = cui_time_segment_id(cui_date_time_picker_time_id(31), 3);
+    CHECK(f.s.actions.picker.overlay.open);
+    cui_rect before = cui_bounds(f.ui, minute);
+    cui_rect popup_before = f.s.actions.picker.overlay.bounds;
+    const cui_text_defaults_v2 style = {.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                  CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                                                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+                                        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                                        .font_size = 30,
+                                        .line_height = 44};
+    f.defaults = &style;
+    frame(&f);
+    CHECK(f.s.actions.picker.overlay.open && f.calls == 0 && f.change_count == 0);
+    cui_rect popup = f.s.actions.picker.overlay.bounds;
+    CHECK(popup.w > popup_before.w && popup.h > popup_before.h);
+    cui_rect cell = cui_bounds(f.ui, minute);
+    CHECK(cell.w >= 94 && cell.h == 48 && cell.w > before.w && cell.h > before.h);
+    inside(&f, hour);
+    inside(&f, minute);
+    inside(&f, period);
+    inside(&f, 34);
+    const cui_draw_command *label = time_text(&f, "30", cell);
+    CHECK(label && label->font_size == 30 && label->bounds.h == 44 &&
+          label->text_style.family == 7 && label->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+    CHECK(fabsf(label->bounds.y + 39 * .5f - (cell.y + cell.h * .5f)) < .01f);
+    label = time_text(&f, "AM", cui_bounds(f.ui, period));
+    CHECK(label && label->text_style.family == 7);
+    label = time_text(&f, "When", popup);
+    CHECK(label && label->text_style.family == 7);
+    const cui_rect button = cui_bounds(f.ui, 34);
+    CHECK(button.h >= 44 && time_text(&f, "Tomorrow", button));
+    click(&f, minute);
+    CHECK(cui_focused(f.ui) == minute);
+    CHECK(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP}));
+    frame(&f);
+    CHECK(f.v.time.minute == 31 && f.change_count == 1 && f.calls == 1 &&
+          cui_bounds(f.ui, minute).w == cell.w);
+    f.defaults = NULL;
+    frame(&f);
+    CHECK(cui_focused(f.ui) == minute && f.v.time.minute == 31 && f.calls == 1);
+    CHECK(cui_bounds(f.ui, minute).w == before.w && cui_bounds(f.ui, minute).h == before.h);
     cui_destroy(f.ui);
 }
 static void supported_metrics(void) {
@@ -509,6 +599,7 @@ int main(void) {
 #endif
     geometry();
     supported_metrics();
+    scoped_time();
     interactions();
     styled_observer();
     popup_observer();

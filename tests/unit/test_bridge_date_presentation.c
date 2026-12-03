@@ -673,6 +673,25 @@ static void picker_date_time(cui_bridge_app *app, cui_bridge_node root) {
     assert(cui_bridge_date_time_picker_time_bounds_v1(app, picker, 3, &bounds) == CUI_BRIDGE_OK);
     assert(cui_focused(app->ui) == cui_calendar_day_id(calendar, (cui_date){1980, 2, 28}));
     assert(text_is(semantic(app, owned->presets[0].id)->name, "Team review"));
+    cui_bridge_rect baseline;
+    assert(cui_bridge_date_time_picker_time_bounds_v1(app, picker, 1, &baseline) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_FAMILY,
+                                              .family = 93,
+                                              .font_size = 24,
+                                              .line_height = 32};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    const cui_draw_list styled = draw_frame(app);
+    const cui_draw_command *minute = find_text(styled, "40");
+    assert(minute && minute->font_size == 24 && minute->text_style.family == 93);
+    const cui_draw_command *caption = find_text(styled, "Uhrzeit");
+    assert(caption && caption->font_size == 24 && caption->text_style.family == 93);
+    assert(cui_bridge_date_time_picker_time_bounds_v1(app, picker, 1, &bounds) == CUI_BRIDGE_OK);
+    assert(bounds.width > baseline.width && bounds.height == 36);
+    no_event(app);
     assert(cui_bridge_date_time_picker_configure_v1(app, picker, &config, &preset) ==
            CUI_BRIDGE_INVALID_ARGUMENT);
     click(app, leap_day);
@@ -688,6 +707,10 @@ static void picker_date_time(cui_bridge_app *app, cui_bridge_node root) {
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_TIME, "1980-02-29T10:41:58");
     assert(change.payload.date_time.time.minute == 41);
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) == cui_time_segment_id(time, 1));
+    no_event(app);
     assert(cui_queue_accessibility_action(app->ui, leap_day, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1,

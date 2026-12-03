@@ -6611,6 +6611,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scoped DateTimePicker typography",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_date_time_picker_styled.c",
+            "tests/unit/test_bridge_date_presentation.c",
+            "tests/web/test_date_time_picker_gallery.py",
+            "docs/DATE_TIME_PICKER.md#share-typography-across-the-calendar-and-time-controls"
+          ],
+          "scope": "Immediate and retained C measure and paint the DateTimePicker time caption and segments under the inherited font. Presets reserve the resulting line height. Checks cover custom wide digits, popup bounds, retained focus, typed edits and the gallery with pointer and touch."
+        },
+        {
           "name": "scoped DatePicker calendar typography",
           "status": "tested",
           "evidence": [

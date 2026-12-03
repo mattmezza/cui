@@ -1070,12 +1070,146 @@ void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);
 void cui_picker_watch_date_anchor(cui_context *, cui_id trigger, cui_rect previous);
+typedef struct {
+    cui_size size;
+    cui_text_style style;
+    float font, line_height, number_width, period_width, separator_width;
+} cui_picker_time_presentation;
+
+cui_picker_time_presentation cui_picker_time_prepare(cui_context *, const cui_theme *,
+                                                     cui_time_options, cui_text_defaults_v2);
+void cui_picker_time_paint_prepared(cui_context *, cui_id, const cui_theme *, const cui_time *,
+                                    cui_time_options, const cui_picker_time_presentation *);
 void cui_picker_time_paint(cui_context *, cui_id, const cui_theme *, const cui_time *,
                            cui_time_options);
 bool cui_picker_time_preferred_width(cui_context *, const cui_theme *, cui_time_options, float *);
 void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_calendar_state *,
                               cui_date_selection *, cui_calendar_options,
                               cui_calendar_presentation_options);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
+}
+
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_control_label_type;
+
+static inline float cui_control_label_line_extent(cui_context *ui, cui_control_label_type type) {
+    if (type.line_height > 0)
+        return type.line_height;
+    cui_font_metrics metrics;
+    return cui_measure_font_metrics(ui, type.size, type.style, &metrics)
+               ? metrics.line_height
+               : cui_measure_text_ex(ui, cui_string("Mg"), type.size, type.style).height;
+}
+
+static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
+                                                                  cui_text_defaults_v2 defaults,
+                                                                  float size, float line_height,
+                                                                  bool inherit_size) {
+    if (inherit_size && defaults.font_size > 0) {
+        if (size > 0)
+            line_height *= defaults.font_size / size;
+        size = defaults.font_size;
+    }
+    return (cui_control_label_type){.size = size,
+                                    .line_height = cui_text_default_line_height(
+                                        ui, defaults, size, defaults.style, line_height),
+                                    .style = defaults.style};
+}
+
+static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
+                                                                        float size) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, size, 0, true);
+}
+
+static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, float size,
+                                                cui_color tint, cui_control_label_type type) {
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, tint, type.line_height, type.style);
+    else
+        cui_text(ui, text, size, tint);
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_OVERFLOW_INTERNAL_H
+#define CUI_TEXT_OVERFLOW_INTERNAL_H
+
+
+/* The surrounding component supplies the clip and owns the accessible name. */
+bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                               float line_height);
+bool cui_text_ellipsis_passive_painted(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                                       float line_height, cui_text_paint);
+
+typedef float (*cui_ellipsis_measure_fn)(void *, cui_str);
+typedef struct {
+    size_t prefix;
+    float prefix_width, tail_width;
+    bool show_tail;
+} cui_ellipsis_fit;
+
+static inline cui_ellipsis_fit cui_text_fit_ellipsis(cui_str text, float width, float natural_width,
+                                                     cui_str tail, cui_ellipsis_measure_fn measure,
+                                                     void *user) {
+    if (natural_width <= width)
+        return (cui_ellipsis_fit){.prefix = text.length, .prefix_width = natural_width};
+    float tail_width = measure(user, tail);
+    if (tail_width > width)
+        return (cui_ellipsis_fit){0};
+    cui_ellipsis_fit result = {.tail_width = tail_width, .show_tail = true};
+    cui_grapheme_iterator iterator;
+    if (!cui_grapheme_iterator_init(&iterator, text))
+        return result;
+    size_t next;
+    while ((next = cui_grapheme_iterator_next(&iterator)) > result.prefix && next < text.length) {
+        float prefix_width = measure(user, (cui_str){text.data, next});
+        if (prefix_width + tail_width > width)
+            break;
+        result.prefix = next;
+        result.prefix_width = prefix_width;
+    }
+    return result;
+}
 #endif
 
 #include <math.h>
@@ -1097,7 +1231,7 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
                     cui_date_time_picker_options o, cui_date_time_value *before_input,
                     cui_picker_trigger_format *format, cui_date_picker_presentation_v1 presentation,
                     bool track_anchor, cui_picker_popup_view view, cui_picker_popup_trace *popup) {
-    if (!t || !s || !v)
+    if (!ui || !t || !s || !v)
         return (cui_date_time_picker_result){0};
     if (!isfinite(t->font_size) || t->font_size <= 0 || !isfinite(t->padding) || t->padding < 0 ||
         !isfinite(t->gap) || t->gap < 0 || !isfinite(t->radius) || t->radius < 0)
@@ -1106,8 +1240,24 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
     float segments = 2 + (o.precision == CUI_DATE_TIME_SECOND) + o.twelve_hour;
     float width = segments * (2 * t->font_size + 4) + (segments - 1) * 4 +
                   (o.precision == CUI_DATE_TIME_SECOND ? 2 : 1) * t->font_size + 4 * t->padding;
-    float extra_height =
-        o.preset_count * (row + t->gap) + t->font_size * 2.5f + 2 * t->padding + 3 * t->gap;
+    const cui_time_options clock_options = {.seconds = o.precision == CUI_DATE_TIME_SECOND,
+                                            .twelve_hour = o.twelve_hour};
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const bool scoped = (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+    cui_picker_time_presentation clock = {0};
+    float time_height = t->font_size * 2.5f + 2 * t->padding;
+    if (scoped) {
+        clock = cui_picker_time_prepare(ui, t, clock_options, defaults);
+        width = fmaxf(width, clock.size.width + 2 * t->padding);
+        time_height = clock.size.height + clock.line_height;
+        const cui_control_label_type preset = cui_control_label_typography(
+            ui, defaults, 14 * (t->font_size / 16), 17.5f * (t->font_size / 16), true);
+        row = fmaxf(
+            row,
+            fmaxf(cui_control_label_line_extent(ui, preset),
+                  cui_measure_text_ex(ui, cui_string("Mg"), preset.size, preset.style).height));
+    }
+    float extra_height = o.preset_count * (row + t->gap) + time_height + 3 * t->gap;
     cui_picker_popup_layout layout =
         cui_picker_popup_resolve(t, &o.picker, view, width, extra_height);
     if (!layout.usable && !view.responsive)
@@ -1175,12 +1325,23 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
                            child, o.calendar.presentation);
     cui_picker_actions_paint(ui, root, t, &s->actions.picker.calendar,
                              &s->actions.calendar_value.dates, child, o.calendar.presentation);
-    cui_text(ui, o.time_label.length ? o.time_label : cui_string("Time"), t->font_size, t->muted);
-    cui_date_time_picker_submit_time(ui, cui_date_time_picker_time_id(trigger), s, v, o);
-    cui_picker_time_paint(ui, cui_date_time_picker_time_id(trigger), t, &v->time,
-                          (cui_time_options){.seconds = o.precision == CUI_DATE_TIME_SECOND,
-                                             .twelve_hour = o.twelve_hour,
-                                             .disabled = o.picker.disabled});
+    const cui_id time = cui_date_time_picker_time_id(trigger);
+    const cui_str caption = o.time_label.length ? o.time_label : cui_string("Time");
+    if (scoped) {
+        const cui_text_ellipsis_options label = {.width = layout.content.width - 2 * t->padding,
+                                                 .font_size = clock.font,
+                                                 .color = t->muted,
+                                                 .text_style = clock.style};
+        if (cui_measure_text_ex(ui, caption, clock.font, clock.style).width <= label.width ||
+            !cui_text_ellipsis_passive(ui, time ^ UINT64_C(0x8074beb4a04c2339), caption, label,
+                                       clock.line_height))
+            cui_text_line(ui, caption, clock.font, t->muted, clock.line_height, clock.style);
+    } else
+        cui_text(ui, caption, t->font_size, t->muted);
+    cui_date_time_picker_submit_time(ui, time, s, v, o);
+    cui_time_options clock_paint = clock_options;
+    clock_paint.disabled = o.picker.disabled;
+    cui_picker_time_paint_prepared(ui, time, t, &v->time, clock_paint, scoped ? &clock : NULL);
     cui_date_time_picker_submit_presets(ui, s, o);
     for (size_t i = 0; i < o.preset_count; i++) {
         if (view.responsive)
@@ -1188,6 +1349,7 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
         cui_button_paint(ui, o.presets[i].id, t, o.presets[i].label,
                          (cui_button_options){.variant = CUI_BUTTON_GHOST,
                                               .width = layout.content.width - 2 * t->padding,
+                                              .height = scoped ? row : 0,
                                               .disabled = o.picker.disabled});
     }
     if (!was_open) {

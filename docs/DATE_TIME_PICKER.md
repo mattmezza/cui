@@ -103,6 +103,27 @@ or two font sizes, whichever is larger. An insufficient viewport leaves a
 disabled trigger and closes an open popup with `INVALID_VIEWPORT`. The
 original immediate entry points keep their existing full-popup preflight.
 
+## Share typography across the calendar and time controls
+
+Set `cui_set_text_defaults_v2` on the box containing the styled picker, or
+use `cui_bridge_set_text_defaults_v2` on a containing retained C Row or
+Column. In the [calendar example](CALENDAR_PRESENTATION.md#share-typography-with-a-calendar-or-picker-popup),
+submit the DateTimePicker under the same text scope.
+
+The time caption, hour, minute, optional second and AM/PM, separators and
+preset labels use the scoped face and line height. The time segments reserve
+room for every supported value in the current font. The popup uses those same
+measurements for its width and height on the opening frame and after a font
+change. Preset rows expand for larger type. The calendar still fits its cells
+to the available width. Theme colors distinguish normal, focused and disabled
+segments. Tracking needs a compatible text provider.
+
+Resizing for a different font preserves the civil value and eligible focus.
+If the viewport cannot fit the calendar or time row horizontally, the
+scrollable entry point uses its existing invalid-viewport policy. In the
+gallery enable **Date typography** and **Date + time** to try styled segments
+with pointer, touch and keyboard editing.
+
 ## Ownership and frame order
 
 Retain `cui_date_time_picker_state` and `cui_date_time_value` for one UI context,

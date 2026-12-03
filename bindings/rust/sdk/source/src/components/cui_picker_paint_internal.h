@@ -45,6 +45,16 @@ void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);
 void cui_picker_watch_date_anchor(cui_context *, cui_id trigger, cui_rect previous);
+typedef struct {
+    cui_size size;
+    cui_text_style style;
+    float font, line_height, number_width, period_width, separator_width;
+} cui_picker_time_presentation;
+
+cui_picker_time_presentation cui_picker_time_prepare(cui_context *, const cui_theme *,
+                                                     cui_time_options, cui_text_defaults_v2);
+void cui_picker_time_paint_prepared(cui_context *, cui_id, const cui_theme *, const cui_time *,
+                                    cui_time_options, const cui_picker_time_presentation *);
 void cui_picker_time_paint(cui_context *, cui_id, const cui_theme *, const cui_time *,
                            cui_time_options);
 bool cui_picker_time_preferred_width(cui_context *, const cui_theme *, cui_time_options, float *);

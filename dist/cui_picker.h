@@ -2344,6 +2344,16 @@ void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);
 void cui_picker_watch_date_anchor(cui_context *, cui_id trigger, cui_rect previous);
+typedef struct {
+    cui_size size;
+    cui_text_style style;
+    float font, line_height, number_width, period_width, separator_width;
+} cui_picker_time_presentation;
+
+cui_picker_time_presentation cui_picker_time_prepare(cui_context *, const cui_theme *,
+                                                     cui_time_options, cui_text_defaults_v2);
+void cui_picker_time_paint_prepared(cui_context *, cui_id, const cui_theme *, const cui_time *,
+                                    cui_time_options, const cui_picker_time_presentation *);
 void cui_picker_time_paint(cui_context *, cui_id, const cui_theme *, const cui_time *,
                            cui_time_options);
 bool cui_picker_time_preferred_width(cui_context *, const cui_theme *, cui_time_options, float *);
@@ -3152,13 +3162,51 @@ bool cui_picker_time_preferred_width(cui_context *ui, const cui_theme *theme,
     return isfinite(*out);
 }
 
-void cui_picker_time_paint(cui_context *ui, cui_id id, const cui_theme *t, const cui_time *time,
-                           cui_time_options options) {
+cui_picker_time_presentation cui_picker_time_prepare(cui_context *ui, const cui_theme *theme,
+                                                     cui_time_options options,
+                                                     cui_text_defaults_v2 defaults) {
+    const cui_control_label_type type =
+        cui_control_label_typography(ui, defaults, theme->font_size, 0, true);
+    float number = 2 * type.size, period = number;
+    /* One fixed width covers each valid hour, minute and second. */
+    for (unsigned i = 0; i < 60; i++) {
+        const char digits[] = {(char)('0' + i / 10), (char)('0' + i % 10)};
+        const cui_size measured =
+            cui_measure_text_ex(ui, (cui_str){digits, 2}, type.size, type.style);
+        number = fmaxf(number, ceilf(measured.width) + 4);
+    }
+    if (options.twelve_hour) {
+        const cui_size am = cui_measure_text_ex(ui, cui_string("AM"), type.size, type.style);
+        const cui_size pm = cui_measure_text_ex(ui, cui_string("PM"), type.size, type.style);
+        period = fmaxf(period, ceilf(fmaxf(am.width, pm.width)) + 4);
+    }
+    const float separator =
+        ceilf(cui_measure_text_ex(ui, cui_string(":"), type.size, type.style).width);
+    const unsigned separators = options.seconds ? 2 : 1;
+    const float pad = 2 * truncf(theme->padding);
+    const float line = fmaxf(1, cui_control_label_line_extent(ui, type));
+    return (cui_picker_time_presentation){
+        .size = {pad + (separators + 1) * number + separators * separator +
+                     2 * separators * CUI_PICKER_TIME_GAP +
+                     (options.twelve_hour ? period + CUI_PICKER_TIME_GAP : 0),
+                 pad + line + 4},
+        .style = type.style,
+        .font = type.size,
+        .line_height = line,
+        .number_width = number,
+        .period_width = period,
+        .separator_width = separator};
+}
+
+void cui_picker_time_paint_prepared(cui_context *ui, cui_id id, const cui_theme *t,
+                                    const cui_time *time, cui_time_options options,
+                                    const cui_picker_time_presentation *type) {
     if (!ui || !t || !time || !cui_time_valid(*time))
         return;
     cui_begin_box(ui, id,
                   (cui_box){.row = true,
                             .gap = CUI_PICKER_TIME_GAP,
+                            .align_y = type ? CUI_ALIGN_CENTER : CUI_ALIGN_START,
                             .padding = t->padding,
                             .radius = t->radius,
                             .background = t->surface,
@@ -3177,21 +3225,44 @@ void cui_picker_time_paint(cui_context *ui, cui_id id, const cui_theme *t, const
         else
             snprintf(text, sizeof(text), "%02u", value);
         cui_id segment = cui_time_segment_id(id, i);
-        cui_begin_box(
-            ui, segment,
-            (cui_box){.width = cui_picker_time_segment_width(t),
-                      .padding = 2,
-                      .radius = t->radius,
-                      .background = cui_focused(ui) == segment ? t->primary : t->surface});
-        cui_text(ui, cui_string(text), t->font_size,
-                 options.disabled             ? t->muted
-                 : cui_focused(ui) == segment ? t->on_primary
-                                              : t->text);
+        const bool focused = cui_focused(ui) == segment;
+        cui_box cell = {.width = cui_picker_time_segment_width(t),
+                        .padding = 2,
+                        .radius = t->radius,
+                        .background = focused ? t->primary : t->surface};
+        if (type) {
+            cell.width = i == 3 ? type->period_width : type->number_width;
+            cell.height = type->line_height + 4;
+            cell.fixed_width = cell.fixed_height = true;
+            cell.align_x = cell.align_y = CUI_ALIGN_CENTER;
+            cell.clip = true;
+        }
+        cui_begin_box(ui, segment, cell);
+        const cui_color ink = options.disabled ? t->muted : focused ? t->on_primary : t->text;
+        if (type)
+            cui_text_line(ui, cui_string(text), type->font, ink, type->line_height, type->style);
+        else
+            cui_text(ui, cui_string(text), t->font_size, ink);
         cui_end_box(ui);
-        if (i == 0 || (i == 1 && options.seconds))
-            cui_text(ui, cui_string(":"), t->font_size, t->muted);
+        if (i == 0 || (i == 1 && options.seconds)) {
+            if (type) {
+                cui_begin_box(ui, 0,
+                              (cui_box){.width = type->separator_width,
+                                        .height = type->line_height,
+                                        .fixed_width = true,
+                                        .fixed_height = true});
+                cui_text_line(ui, cui_string(":"), type->font, t->muted, type->line_height,
+                              type->style);
+                cui_end_box(ui);
+            } else
+                cui_text(ui, cui_string(":"), t->font_size, t->muted);
+        }
     }
     cui_end_box(ui);
+}
+void cui_picker_time_paint(cui_context *ui, cui_id id, const cui_theme *t, const cui_time *time,
+                           cui_time_options options) {
+    cui_picker_time_paint_prepared(ui, id, t, time, options, NULL);
 }
 bool cui_time_field(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                     cui_time_state *state, cui_time *time, cui_time_options options) {

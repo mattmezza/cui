@@ -128,8 +128,25 @@ def main():
                 click('Include seconds', 2)
                 click('12-hour clock', 2)
                 click('Clear button and Delete', 2)
+                a.configure('date-typography', True)
                 snippet(True, True, True)
+                assert '.line_height = 24' in a.page.locator('#snippet').inner_text()
                 click('Date and time')
+                minute = a.target('Minute', 6)['f']
+                assert minute[4] == 28
+                assert a.page.evaluate('''([x,y,w,h])=>{
+                    const e=cuiGallery.exports, d=new TextDecoder();
+                    for(let i=0;i<e.gallery_count();i++){
+                        const at=f=>e.gallery_command(i,f);
+                        if(at(0)!==2 || at(11)!==18 || e.gallery_command_family(i)!==2 ||
+                           at(22)!==2 || at(4)!==24 || at(1)<x-.01 || at(2)<y-.01 ||
+                           at(1)+at(3)>x+w+.01 || at(2)+18*1.25>y+h+.01) continue;
+                        const label=d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                                           e.gallery_command_length(i)));
+                        if(label==="30") return true;
+                    }
+                    return false;
+                }''', minute[1:5])
                 click('Minute', 6)
                 a.page.keyboard.type('4')
                 value(20261012, 90400)
@@ -147,6 +164,7 @@ def main():
                 value(20261012, 214559)
                 changes(5)
                 a.page.keyboard.press('Escape')
+                a.configure('date-typography', False)
                 a.configure('date-display-pattern', 2)
                 pattern_display('Date and time', 'October 12, 2026 · 09:45:59 PM',
                                 'cui_date_time_picker_present_scrollable_v1', '%B %d, %Y · %I:%M:%S %p')

@@ -5,6 +5,8 @@
 #include "cui/cui_components.h"
 #include "cui_date_time_picker_internal.h"
 #include "cui_picker_paint_internal.h"
+#include "cui_text_defaults_internal.h"
+#include "cui_text_overflow_internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,7 +26,7 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
                     cui_date_time_picker_options o, cui_date_time_value *before_input,
                     cui_picker_trigger_format *format, cui_date_picker_presentation_v1 presentation,
                     bool track_anchor, cui_picker_popup_view view, cui_picker_popup_trace *popup) {
-    if (!t || !s || !v)
+    if (!ui || !t || !s || !v)
         return (cui_date_time_picker_result){0};
     if (!isfinite(t->font_size) || t->font_size <= 0 || !isfinite(t->padding) || t->padding < 0 ||
         !isfinite(t->gap) || t->gap < 0 || !isfinite(t->radius) || t->radius < 0)
@@ -33,8 +35,24 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
     float segments = 2 + (o.precision == CUI_DATE_TIME_SECOND) + o.twelve_hour;
     float width = segments * (2 * t->font_size + 4) + (segments - 1) * 4 +
                   (o.precision == CUI_DATE_TIME_SECOND ? 2 : 1) * t->font_size + 4 * t->padding;
-    float extra_height =
-        o.preset_count * (row + t->gap) + t->font_size * 2.5f + 2 * t->padding + 3 * t->gap;
+    const cui_time_options clock_options = {.seconds = o.precision == CUI_DATE_TIME_SECOND,
+                                            .twelve_hour = o.twelve_hour};
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const bool scoped = (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+    cui_picker_time_presentation clock = {0};
+    float time_height = t->font_size * 2.5f + 2 * t->padding;
+    if (scoped) {
+        clock = cui_picker_time_prepare(ui, t, clock_options, defaults);
+        width = fmaxf(width, clock.size.width + 2 * t->padding);
+        time_height = clock.size.height + clock.line_height;
+        const cui_control_label_type preset = cui_control_label_typography(
+            ui, defaults, 14 * (t->font_size / 16), 17.5f * (t->font_size / 16), true);
+        row = fmaxf(
+            row,
+            fmaxf(cui_control_label_line_extent(ui, preset),
+                  cui_measure_text_ex(ui, cui_string("Mg"), preset.size, preset.style).height));
+    }
+    float extra_height = o.preset_count * (row + t->gap) + time_height + 3 * t->gap;
     cui_picker_popup_layout layout =
         cui_picker_popup_resolve(t, &o.picker, view, width, extra_height);
     if (!layout.usable && !view.responsive)
@@ -102,12 +120,23 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
                            child, o.calendar.presentation);
     cui_picker_actions_paint(ui, root, t, &s->actions.picker.calendar,
                              &s->actions.calendar_value.dates, child, o.calendar.presentation);
-    cui_text(ui, o.time_label.length ? o.time_label : cui_string("Time"), t->font_size, t->muted);
-    cui_date_time_picker_submit_time(ui, cui_date_time_picker_time_id(trigger), s, v, o);
-    cui_picker_time_paint(ui, cui_date_time_picker_time_id(trigger), t, &v->time,
-                          (cui_time_options){.seconds = o.precision == CUI_DATE_TIME_SECOND,
-                                             .twelve_hour = o.twelve_hour,
-                                             .disabled = o.picker.disabled});
+    const cui_id time = cui_date_time_picker_time_id(trigger);
+    const cui_str caption = o.time_label.length ? o.time_label : cui_string("Time");
+    if (scoped) {
+        const cui_text_ellipsis_options label = {.width = layout.content.width - 2 * t->padding,
+                                                 .font_size = clock.font,
+                                                 .color = t->muted,
+                                                 .text_style = clock.style};
+        if (cui_measure_text_ex(ui, caption, clock.font, clock.style).width <= label.width ||
+            !cui_text_ellipsis_passive(ui, time ^ UINT64_C(0x8074beb4a04c2339), caption, label,
+                                       clock.line_height))
+            cui_text_line(ui, caption, clock.font, t->muted, clock.line_height, clock.style);
+    } else
+        cui_text(ui, caption, t->font_size, t->muted);
+    cui_date_time_picker_submit_time(ui, time, s, v, o);
+    cui_time_options clock_paint = clock_options;
+    clock_paint.disabled = o.picker.disabled;
+    cui_picker_time_paint_prepared(ui, time, t, &v->time, clock_paint, scoped ? &clock : NULL);
     cui_date_time_picker_submit_presets(ui, s, o);
     for (size_t i = 0; i < o.preset_count; i++) {
         if (view.responsive)
@@ -115,6 +144,7 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
         cui_button_paint(ui, o.presets[i].id, t, o.presets[i].label,
                          (cui_button_options){.variant = CUI_BUTTON_GHOST,
                                               .width = layout.content.width - 2 * t->padding,
+                                              .height = scoped ? row : 0,
                                               .disabled = o.picker.disabled});
     }
     if (!was_open) {

@@ -363,6 +363,10 @@ titles and single-pane headers in immediate C. Retained C uses the scope in
 its tab strip. A single-pane title shortens during resize and keeps its full
 accessible name and Close control.
 [Dock typography](docs/DOCK.md#share-typography-with-panel-titles)
+DateTimePicker measures its caption, time row and preset height with the
+inherited typography. Its popup fits those measurements and keeps time edits
+and focus across a font change in immediate and retained C.
+[DateTimePicker typography](docs/DATE_TIME_PICKER.md#share-typography-across-the-calendar-and-time-controls)
 Sheet ends a resize gesture when the current limits collapse. The saved
 thickness returns when space and constraints allow it. Base and Styled C
 cover mouse, touch and keyboard. Styled Sheet also supports direct value

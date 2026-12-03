@@ -28,7 +28,9 @@ Call initialization once and submission inside each active frame. The host suppl
 
 Set typography on a containing box before presenting a Styled Calendar or
 DatePicker. Use the same scope for a DatePicker with actions or a DateTimePicker
-to style its calendar. For example, put a localized appointment calendar
+to style its calendar. DateTimePicker also fits its
+[time controls and presets](DATE_TIME_PICKER.md#share-typography-across-the-calendar-and-time-controls)
+to the scoped font. For example, put a localized appointment calendar
 inside a box with the application's registered serif family.
 
 ```c

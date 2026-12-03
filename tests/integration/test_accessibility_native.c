@@ -10,6 +10,7 @@
 #include "cui/cui_hover_card_extended.h"
 #include "cui/cui_numeric_selection_events.h"
 #include "cui/cui_picker.h"
+#include "cui/cui_resizable.h"
 #include "cui/cui_surface.h"
 #endif
 #include "cui/cui_sdl3.h"
@@ -40,7 +41,8 @@ typedef struct {
     cui_id selected_option, menu_command, selected_tab, selected_suggestion;
     cui_component_event_source command_source;
     unsigned commands, primary_actions, palette_activations, selected_date_day, rating_changes;
-    float rating;
+    float rating, divider_position;
+    unsigned divider_changes, divider_commits;
 #endif
 } report;
 typedef struct {
@@ -227,6 +229,39 @@ static void render_rating(cui_context *ui, report *state, bool readonly) {
     cui_end_box(ui);
 }
 
+static void divider_changed(void *user, const cui_resize_event *event) {
+    report *state = user;
+    assert(event->metadata.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY &&
+           !event->has_pointer && event->key == CUI_KEY_NONE);
+    if (event->metadata.kind == CUI_COMPONENT_EVENT_CHANGE)
+        state->divider_changes++;
+    else {
+        assert(event->metadata.kind == CUI_COMPONENT_EVENT_COMMIT);
+        state->divider_commits++;
+        state->divider_position = (float)event->position;
+    }
+}
+
+static void render_divider(cui_context *ui, cui_resizable_state *split, report *state,
+                           bool disabled) {
+    const cui_theme theme = cui_theme_light();
+    const cui_resizable_panel panes[] = {
+        {.id = 480, .has_initial_size = true, .initial_size = 130},
+        {.id = 481, .has_initial_size = true, .initial_size = 100},
+        {.id = 482,
+         .accessibility_label = {"Native details pane", 19},
+         .custom_range = true,
+         .minimum = 50,
+         .maximum = 160},
+    };
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){10, 318, 300, 36});
+    assert(cui_resizable_observe(
+               ui, 483, &theme, split, panes, 3,
+               (cui_resizable_options){.extent = 300, .cross_size = 36, .disabled = disabled},
+               (cui_resize_handler){divider_changed, state}) == CUI_RESIZABLE_OK);
+    cui_end_box(ui);
+}
+
 static void render_choices(cui_context *ui, choice_controls *choices, report *state) {
     const cui_theme theme = cui_theme_light();
     const cui_choice_popup_options popup = {
@@ -403,6 +438,10 @@ static int provider(int commands, int output) {
     cui_command_row results[3];
     assert(query && cui_command_init(&palette, results, 3, query));
     bool show_palette = false, rating_readonly = false;
+    cui_resizable_state split;
+    cui_resizable_slot split_slots[3];
+    assert(cui_resizable_state_init(&split, split_slots, 3));
+    char split_mode = '}';
     char popup_view = 0;
     cui_hover_state card = {0};
     cui_surface_state popover;
@@ -425,6 +464,8 @@ static int provider(int commands, int output) {
 #ifdef CUI_A11Y_TEST_CHOICES
             if (cmd == 'R')
                 rating_readonly = true;
+            if (strchr("()}", cmd))
+                split_mode = cmd;
             if (cmd == 'p')
                 show_palette = true;
             if (cmd == 'H' || cmd == 'O' || cmd == 'D')
@@ -538,7 +579,10 @@ static int provider(int commands, int output) {
         cui_core_ordered_publish(ui, DEPARTURE);
         render_text_fixture(ui, text_mode);
 #ifdef CUI_A11Y_TEST_CHOICES
-        render_rating(ui, &state, rating_readonly);
+        if (split_mode == '}')
+            render_rating(ui, &state, rating_readonly);
+        else
+            render_divider(ui, &split, &state, split_mode == ')');
         if (show_palette)
             render_palette(ui, &palette, &state);
         else if (popup_view == 'H')
@@ -927,6 +971,41 @@ static void test_rating_value(AtspiAccessible *desktop, int commands_fd, int out
     assert(atspi_value_get_current_value(value, &error) == 3.5 && !error);
     g_object_unref(value);
     g_object_unref(rating);
+}
+
+static void test_divider_value(AtspiAccessible *desktop, int commands_fd, int output) {
+    assert(write(commands_fd, "(", 1) == 1);
+    AtspiAccessible *pane = wait_for_choice(desktop, "Native details pane");
+    AtspiAccessible *divider = find(pane, "Resize panels", 0);
+    GError *error = NULL;
+    assert(divider && atspi_accessible_get_role(divider, &error) == ATSPI_ROLE_SEPARATOR && !error);
+    AtspiValue *value = atspi_accessible_get_value_iface(divider);
+    assert(value && atspi_value_get_current_value(value, &error) == 230 && !error);
+    assert(atspi_value_get_minimum_value(value, &error) == 200 && !error);
+    assert(atspi_value_get_maximum_value(value, &error) == 250 && !error);
+    cui_id focus = latest(output).focus;
+    assert(atspi_value_set_current_value(value, 219.5, &error) && !error);
+    sleep_ms(150);
+    report state = latest(output);
+    assert(state.divider_position == 219.5f && state.divider_changes == 1 &&
+           state.divider_commits == 1 && state.focus == focus);
+    assert(atspi_value_get_current_value(value, &error) == 219.5 && !error);
+
+    assert(write(commands_fd, ")", 1) == 1);
+    for (unsigned i = 0; i < 40 && native_has_state(divider, ATSPI_STATE_ENABLED); i++)
+        sleep_ms(25);
+    assert(!native_has_state(divider, ATSPI_STATE_ENABLED));
+    (void)atspi_value_set_current_value(value, 245, &error);
+    g_clear_error(&error);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.divider_position == 219.5f && state.divider_changes == 1 &&
+           state.divider_commits == 1 && state.focus == focus);
+    assert(atspi_value_get_current_value(value, &error) == 219.5 && !error);
+    assert(write(commands_fd, "}", 1) == 1);
+    g_object_unref(value);
+    g_object_unref(divider);
+    g_object_unref(pane);
 }
 
 static void test_choice_controls(AtspiAccessible *desktop, int commands_fd, int output) {
@@ -1524,6 +1603,7 @@ int main(int argc, char **argv) {
 #ifdef CUI_A11Y_TEST_CHOICES
     test_disclosure_marker(button, command[1]);
     test_rating_value(desktop, command[1], output[0]);
+    test_divider_value(desktop, command[1], output[0]);
     test_choice_controls(desktop, command[1], output[0]);
     test_combobox(desktop, command[1], output[0]);
     test_hover_card(desktop, command[1]);

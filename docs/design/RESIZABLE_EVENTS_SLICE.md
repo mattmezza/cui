@@ -79,8 +79,8 @@ authority, C examples, binding limitations and generated consumer resources.
 
 ## Follow-up proposal for assistive value adjustment
 
-The position and range correction is implemented. Numeric input admission and
-the Linux adapter work below remain proposed. The original Separator semantic
+The position and range correction, numeric input admission and Linux adapter
+are implemented. The original Separator semantic
 reported the size of its immediate leading pane. In a three-pane group,
 shrinking the second divider can shrink the first pane while the second
 pane stays at its minimum. The divider moves, the copied Change record
@@ -140,15 +140,14 @@ the current divider submits a semantic before reducing input.
 1. Implemented. The position and reachable range use the same units as copied
    resize events. Portable tests exercise multiple dividers, and Chromium
    checks the projected Separator.
-2. Add explicit Core numeric admission and the immediate C consumer. Verify
+2. Implemented. Core numeric admission and the immediate C consumer cover
    batched value requests, input consumption, clamp and no-op behavior,
-   current scope, orientation and pointer ownership. Preserve legacy tests.
-3. Map the value to Linux AccessKit and verify it through private-session
+   current scope, orientation and pointer ownership. The legacy tests also run.
+3. Implemented. The Linux AccessKit projection is tested through private-session
    AT-SPI. The pinned Unix adapter selects the AT-SPI Value interface from the
    presence of a numeric value and can forward the scalar through Set Value.
-   Keep the browser mirror on its native keyboard route. Retained and foreign
-   language builders have no dedicated Resizable authoring or direct
-   adjustment API in this proposal.
+   The browser mirror uses its keyboard route. Retained and foreign language
+   builders do not yet expose a dedicated Resizable authoring API.
 
 The browser projection follows the
 [WAI-ARIA window splitter pattern](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/).

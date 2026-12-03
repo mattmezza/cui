@@ -512,6 +512,81 @@ static void test_observed_cascade(void) {
     cui_destroy(ui);
 }
 
+static void queue_divider_position(cui_context *ui, double position) {
+    const cui_accessibility_set_value_v1 value = {.version = 1, .value = position};
+    assert(cui_queue_accessibility_set_value_v1(ui, 101, sizeof value, &value));
+}
+
+static void test_assistive_divider_position(void) {
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 100});
+    assert(ui);
+    cui_resizable_state state;
+    cui_resizable_slot slots[3];
+    const cui_resizable_panel panels[] = {{.id = 10, .has_initial_size = true, .initial_size = 140},
+                                          {.id = 11, .has_initial_size = true, .initial_size = 100},
+                                          {.id = 12}};
+    assert(cui_resizable_state_init(&state, slots, 3));
+    assert(cui_resizable_sync(&state, panels, 3, CUI_RESIZABLE_HORIZONTAL, 400) ==
+           CUI_RESIZABLE_OK);
+    resize_trace trace = {0};
+    state.on_resize = trace_legacy;
+    state.resize_user = &trace;
+    state.awaiting_measure = true;
+    observed_base_frame(ui, &state, 1, false, false, false, &trace);
+    assert(!cui_accessibility_action_supported(ui, 101, CUI_ACCESSIBILITY_SET_VALUE));
+    state.awaiting_measure = false;
+    observed_base_frame(ui, &state, 1, false, false, false, &trace);
+    assert(cui_accessibility_action_supported(ui, 101, CUI_ACCESSIBILITY_SET_VALUE));
+    assert(!cui_accessibility_action_supported(ui, 101, CUI_ACCESSIBILITY_INCREMENT));
+
+    queue_divider_position(ui, 219.5);
+    queue_divider_position(ui, -1);
+    queue_divider_position(ui, 0);
+    cui_resize_result result = observed_base_frame(ui, &state, 1, false, false, false, &trace);
+    assert(result.changed && result.completed && slots[0].size == 100 && slots[1].size == 100);
+    assert(cui_focused(ui) == 0 && !state.active_handle);
+    const int change = CUI_COMPONENT_EVENT_CHANGE, commit = CUI_COMPONENT_EVENT_COMMIT;
+    const int order[] = {-1, change, commit, -1, change, commit, -1, commit};
+    assert(trace.count == 5 && trace.length == sizeof(order) / sizeof(*order));
+    assert(memcmp(trace.order, order, sizeof order) == 0);
+    assert(trace.events[0].previous_position == 240 && trace.events[0].position == 219.5);
+    assert(trace.events[2].previous_position == 219.5 && trace.events[2].position == 200);
+    assert(trace.events[4].position == 200 && !trace.events[4].has_previous_position);
+    const size_t indices[] = {0, 0, 1, 1, 2};
+    for (size_t i = 0; i < trace.count; i++) {
+        const cui_resize_event *event = &trace.events[i];
+        assert(event->metadata.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY &&
+               event->metadata.event_index == indices[i] && !event->has_pointer &&
+               event->key == CUI_KEY_NONE && !event->modifiers &&
+               !(event->metadata.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    }
+    assert(cui_event_consumed(ui, 0) && cui_event_consumed(ui, 1) && cui_event_consumed(ui, 2));
+
+    for (unsigned blocked = 0; blocked < 4; blocked++) {
+        queue_divider_position(ui, 250);
+        if (blocked == 3)
+            assert(cui_resizable_sync(&state, panels, 3, CUI_RESIZABLE_VERTICAL, 400) ==
+                   CUI_RESIZABLE_OK);
+        result =
+            observed_base_frame(ui, &state, 1, blocked == 0, blocked == 1, blocked == 2, &trace);
+        assert(!result.changed && !result.completed && trace.count == 5);
+        assert(slots[0].size == 100 && slots[1].size == 100 && slots[2].size == 200);
+        assert(cui_resizable_sync(&state, panels, 3, CUI_RESIZABLE_HORIZONTAL, 400) ==
+               CUI_RESIZABLE_OK);
+        observed_base_frame(ui, &state, 1, false, false, false, &trace);
+    }
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = 200, .y = 50}));
+    queue_divider_position(ui, 280);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 220, .y = 50}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = 220, .y = 50}));
+    result = observed_base_frame(ui, &state, 1, false, false, false, &trace);
+    assert(result.changed && result.completed && slots[1].size == 120 && trace.count == 7);
+    assert(trace.events[5].metadata.source == CUI_COMPONENT_EVENT_SOURCE_POINTER &&
+           trace.events[6].metadata.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    assert(!cui_event_consumed(ui, 1));
+    cui_destroy(ui);
+}
+
 #ifndef CUI_RESIZABLE_BASE_ONLY
 static void test_styled_divider_ranges(void) {
     cui_context *ui = cui_create((cui_config){.width = 400, .height = 160});
@@ -988,6 +1063,7 @@ int main(void) {
     test_observed_input();
     test_consumed_resize_input();
     test_observed_cascade();
+    test_assistive_divider_position();
 #ifndef CUI_RESIZABLE_BASE_ONLY
     test_styled_divider_ranges();
     test_edge_appearance();

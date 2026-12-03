@@ -205,9 +205,10 @@ live movement and completed resizing with its input source.
   current divider offsets. Each offset sums the visible panes before the
   divider in logical pixels from the first pane. Constrained no-op samples
   produce no `CHANGE`.
-- `COMMIT` reports a matching primary release or accepted resize key, even
-  at a constraint. It carries the final offset and
-  `has_previous_position = false`. A key that changes the divider delivers
+- `COMMIT` reports a matching primary release, accepted resize key or
+  accepted assistive Set Value request, even at a constraint. It carries
+  the final offset and `has_previous_position = false`. A key or assistive
+  request that changes the divider delivers
   `CHANGE` then `COMMIT` with the same frame and event index.
 - At completion, the legacy `on_resize` callback runs at its usual point
   before both records for that input. Records are prepared before the old
@@ -217,8 +218,8 @@ live movement and completed resizing with its input source.
   pointer or keyboard fields. The metadata's activation flag indicates
   whether Core supplied an accepted activation snapshot. A pointer move
   can carry pointer evidence without that flag. Accessibility focus can
-  route keyboard input to a divider. The observer adds no accessibility
-  resize action.
+  route keyboard input to a divider. Direct assistive adjustment has its own
+  accessibility source and keeps focus in place.
 - The observer leaves input consumption to the host. The reducer skips events
   already consumed before submission. Cancel keeps any already applied move
   and skips completion. Disabled, inert
@@ -231,3 +232,17 @@ state. Active model/slot mutation, recursive composition, ending the frame and
 context destruction are unsupported inside either handler. Perform panel
 removal or teardown after the frame. Retained C and language builders omit
 the immediate C observer.
+
+## Set a divider position with assistive technology
+
+An enabled Base or Styled C divider accepts Set Value through the optional
+[Linux AccessKit numeric adapter](NATIVE_ACCESSIBILITY.md#resizable-divider-values).
+The input is an absolute position in logical pixels from the start of visible
+panes. Valid finite requests clamp to the current reachable range and retain
+fractional positions. When the divider is at a limit, an accepted no-op
+still delivers Commit. A request cannot take over a live pointer drag.
+The divider must still control the same pane on the same axis when Core
+dispatches the action. Automatic sizing waits for the first measured frame.
+Browser assistive technology can read the position and use the focused
+divider's keyboard controls. The gallery does not expose a browser Set Value
+bridge for the separator.

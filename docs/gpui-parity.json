@@ -10727,6 +10727,7 @@
       "tests": [
         "tests/unit/test_resizable.c",
         "tests/integration/test_sdl_resizable.c",
+        "tests/integration/test_accessibility_native.c",
         "tests/web/test_resizable_drag.py",
         "tests/web/test_resizable_repeated_drag.py",
         "tests/web/test_resizable_nested_gallery.py"
@@ -10767,6 +10768,20 @@
           "evidence": [
             "tests/unit/test_resizable.c",
             "tests/web/test_resizable_nested_gallery.py"
+          ]
+        },
+        {
+          "name": "direct assistive divider adjustment with typed Change and Commit in immediate C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_resizable.c",
+            "tests/unit/test_accessibility.c",
+            "tests/integration/test_accessibility_native.c",
+            "docs/RESIZABLE.md",
+            "docs/NATIVE_ACCESSIBILITY.md"
+          ],
+          "limitations": [
+            "The optional native numeric host is verified on private Linux X11 and AT-SPI. Browser controls expose range and keyboard resizing. Direct browser adjustment, retained/foreign builders and physical screen-reader checks remain open."
           ]
         },
         {

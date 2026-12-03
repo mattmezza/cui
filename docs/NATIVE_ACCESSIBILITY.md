@@ -114,6 +114,20 @@ and Rust linked to a shared provider can select the root build through their
 [binding setup](BINDING_BUILDERS.md). Their native screen-reader acceptance is
 still open.
 
+### Resizable divider values
+
+With the [numeric host opt-in](#numeric-slider-actions), a native Resizable
+divider appears as an AT-SPI Separator with its current position and reachable
+limits in logical pixels. Set Current Value uses the same redistribution as
+keyboard and pointer resizing and leaves focus in place. A fractional offset
+can shrink an earlier pane if the adjacent pane is at its minimum. The enabled
+divider emits the same copied Change and Commit notifications with an
+accessibility source. Disabled dividers can still be read through AT-SPI.
+The private X11 and D-Bus fixture exercises the fractional request and checks
+that disabling the divider prevents further changes. Physical screen-reader
+acceptance remains open.
+[Resizable](RESIZABLE.md#set-a-divider-position-with-assistive-technology)
+
 ### Sidebar actions
 
 The retained SDL fixture uses an independent libAT-SPI client on private X11

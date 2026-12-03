@@ -414,10 +414,13 @@ static cui_resize_event cui_resize_event_copy(const cui_context *ui, cui_id id,
         if (event.has_previous_position)
             event.previous_position += slot->scratch;
     }
+    cui_component_event_source source = CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY;
     if (input->type == CUI_EVENT_KEY_DOWN) {
+        source = CUI_COMPONENT_EVENT_SOURCE_KEYBOARD;
         event.key = input->key;
         event.key_repeat = input->repeat;
-    } else {
+    } else if (input->type != CUI_EVENT_ACCESSIBILITY_ACTION) {
+        source = CUI_COMPONENT_EVENT_SOURCE_POINTER;
         event.has_pointer = true;
         event.pointer = (cui_pointer_activation_sample){.x = input->x,
                                                         .y = input->y,
@@ -432,9 +435,7 @@ static cui_resize_event cui_resize_event_copy(const cui_context *ui, cui_id id,
     if (cui_event_activation_snapshot(ui, event_index, &activation) && activation.target == id &&
         cui_component_event_from_activation(&event.metadata, kind, &activation))
         return event;
-    cui_component_event_init(&event.metadata, kind, id,
-                             event.has_pointer ? CUI_COMPONENT_EVENT_SOURCE_POINTER
-                                               : CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    cui_component_event_init(&event.metadata, kind, id, source);
     cui_component_event_set_frame_index(&event.metadata, cui_frame_sequence(ui), event_index);
     return event;
 }
@@ -490,6 +491,8 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
             .cursor = s->axis == CUI_RESIZABLE_HORIZONTAL ? CUI_CURSOR_RESIZE_HORIZONTAL
                                                           : CUI_CURSOR_RESIZE_VERTICAL,
             .controls = slot->id});
+    if (!disabled && !s->awaiting_measure)
+        (void)cui_set_accessibility_numeric_actions(ui, id, CUI_ACCESSIBILITY_NUMERIC_SET_VALUE);
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     bool active = s->active_handle == id;
@@ -545,6 +548,19 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
                         cui_resize_event_copy(ui, id, s, index, i, &e, CUI_COMPONENT_EVENT_CHANGE);
                     handler.fn(handler.user, &event);
                 }
+            }
+        } else if (!s->active_handle && targeted && e.type == CUI_EVENT_ACCESSIBILITY_ACTION &&
+                   e.accessibility_action == CUI_ACCESSIBILITY_SET_VALUE) {
+            cui_accessibility_numeric_input_v1 input;
+            if (cui_claim_accessibility_numeric_input_v1(ui, id, i, sizeof input, &input)) {
+                cui_resizable_range range = cui_resizable_handle_range(s, index);
+                double position = fmax(range.minimum, fmin(range.maximum, input.value));
+                double requested = slot->size + (position - range.position);
+                float target = (float)fmax(-FLT_MAX, fmin(FLT_MAX, requested));
+                bool changed = cui_resizable_resize_at(s, index, target);
+                result.changed |= changed;
+                result.completed = true;
+                cui_resize_complete(ui, id, s, index, i, &e, changed, handler);
             }
         } else if (!active && targeted && e.type == CUI_EVENT_KEY_DOWN) {
             float delta = 0;

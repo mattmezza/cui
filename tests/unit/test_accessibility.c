@@ -70,6 +70,21 @@ static numeric_log numeric_scene(cui_context *ui, bool present, uint32_t mask) {
     assert(cui_last_error(ui) == CUI_OK);
     return log;
 }
+static void divider_scene(cui_context *ui, cui_orientation axis, cui_id pane) {
+    assert(cui_begin_frame(ui, 300, 200, .016f));
+    cui_begin_box(ui, 42, (cui_box){.width = 100, .height = 30});
+    cui_interact(ui, 42, CUI_ROLE_SEPARATOR, cui_string("Divider"), false, false, 125);
+    cui_set_semantic_details(ui, 42,
+                             (cui_semantic_details){.orientation = axis,
+                                                    .focusable = true,
+                                                    .controls = pane,
+                                                    .minimum = 50,
+                                                    .maximum = 200});
+    assert(cui_set_accessibility_numeric_actions(ui, 42, CUI_ACCESSIBILITY_NUMERIC_SET_VALUE));
+    cui_end_box(ui);
+    cui_end_frame(ui);
+}
+
 static void test_numeric_mailbox(void) {
     cui_accessibility_config config = {.max_actions = 2};
     cui_accessibility_options_v1 options = {.version = 1};
@@ -161,6 +176,23 @@ static void test_numeric_mailbox(void) {
     assert(replacement != token && !cui_accessibility_drain(a, ui));
     assert(!cui_accessibility_request_set_value_v1(a, token, sizeof(value), &value));
     assert(cui_accessibility_request_set_value_v1(a, replacement, sizeof(value), &value));
+    divider_scene(ui, CUI_ORIENTATION_VERTICAL, 51);
+    assert(cui_accessibility_update(a, ui, window()));
+    uint64_t divider = cui_accessibility_token(a, 42);
+    assert(divider != replacement && !cui_accessibility_drain(a, ui));
+    assert(cui_accessibility_request_set_value_v1(a, divider, sizeof(value), &value));
+    divider_scene(ui, CUI_ORIENTATION_HORIZONTAL, 51);
+    assert(cui_accessibility_update(a, ui, window()));
+    uint64_t rotated = cui_accessibility_token(a, 42);
+    assert(rotated != divider && !cui_accessibility_drain(a, ui));
+    assert(!cui_accessibility_request_set_value_v1(a, divider, sizeof(value), &value));
+    assert(cui_accessibility_request_set_value_v1(a, rotated, sizeof(value), &value));
+    divider_scene(ui, CUI_ORIENTATION_HORIZONTAL, 52);
+    assert(cui_accessibility_update(a, ui, window()));
+    uint64_t replaced = cui_accessibility_token(a, 42);
+    assert(replaced != rotated && !cui_accessibility_drain(a, ui));
+    assert(!cui_accessibility_request_set_value_v1(a, rotated, sizeof(value), &value));
+    assert(cui_accessibility_request_set_value_v1(a, replaced, sizeof(value), &value));
     cui_accessibility_destroy(a); /* Destroy with a copied value pending. */
     cui_destroy(ui);
 }

@@ -1741,6 +1741,8 @@ size and ends the drag without a commit.
 Separator values describe divider position. For custom Base groups with
 several handles, use `cui_base_resize_handle_refresh_semantics` after reducing
 input for all handles that could change an earlier divider's position or limits.
+Immediate C dividers also accept logical-pixel Set Value requests with the
+optional Linux AccessKit numeric host. See `docs/RESIZABLE.md`.
 Repeated drag and keyboard resizing have focused WASM and private X11 SDL
 software coverage, including a padded workspace with focused editing across
 host resize. Physical devices and hardware rendering remain open.

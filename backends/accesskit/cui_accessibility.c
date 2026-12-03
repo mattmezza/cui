@@ -516,7 +516,9 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
                                                   ? ACCESSKIT_ORIENTATION_HORIZONTAL
                                                   : ACCESSKIT_ORIENTATION_VERTICAL);
         if (v.role == CUI_ROLE_SLIDER || v.role == CUI_ROLE_PROGRESSBAR ||
-            v.role == CUI_ROLE_SCROLLBAR || v.role == CUI_ROLE_SPINBUTTON) {
+            v.role == CUI_ROLE_SCROLLBAR || v.role == CUI_ROLE_SPINBUTTON ||
+            (v.role == CUI_ROLE_SEPARATOR && d.focusable &&
+             d.orientation != CUI_ORIENTATION_UNSPECIFIED)) {
             accesskit_node_set_numeric_value(n, v.value);
             accesskit_node_set_min_numeric_value(n, d.minimum);
             accesskit_node_set_max_numeric_value(n, d.maximum);
@@ -1259,7 +1261,11 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
         cui_str value = cui_semantic_text_value_v1(ui, i);
         if (value.length)
             r->text_value = copy_string(next, &offset, value);
-        if (previous && previous->semantic.role == sem[i].role)
+        /* A queued divider offset belongs to the published axis and pane. */
+        if (previous && previous->semantic.role == sem[i].role &&
+            (!a->numeric_values || sem[i].role != CUI_ROLE_SEPARATOR ||
+             (previous->semantic.details.orientation == sem[i].details.orientation &&
+              previous->semantic.details.controls == sem[i].details.controls)))
             r->token = previous->token;
         else {
             if (generation == UINT64_MAX) {

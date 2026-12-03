@@ -732,6 +732,7 @@ bool cui_queue_accessibility_action(cui_context *, cui_id, cui_accessibility_act
 bool cui_queue_accessibility_scroll_into_view_v1(cui_context *, cui_id,
                                                  cui_accessibility_scroll_placement);
 /* Explicit numeric consumer opt-in for a current painted Slider or Scrollbar.
+ * A focusable Separator with an orientation may opt into SET_VALUE.
  * Zero mask before opt-in allocates nothing; the
  * first valid nonzero mask lazily allocates bounded context-owned storage.
  * Unknown bits/missing ID/wrong role/lifecycle reject unchanged; allocation
@@ -767,7 +768,8 @@ bool cui_frame_input_snapshot_ready(const cui_context *);
 bool cui_queue_accessibility_set_value_v1(cui_context *, cui_id, uint32_t payload_size,
                                           const cui_accessibility_set_value_v1 *);
 /* Painted current-semantic claim rechecks previous/current role, capability,
- * scope, enabled/readonly and actual input. Success consumes once independently
+ * scope, enabled/readonly and actual input. A Separator must keep the same
+ * orientation and controlled ID. Success consumes once independently
  * of owner acceptance; no focus/capture/activation/key fabricated. Failure leaves
  * output/consumption unchanged. Copy survives callback/frame/context lifetime. */
 bool cui_claim_accessibility_numeric_input_v1(cui_context *, cui_id, size_t event_index,
@@ -10701,12 +10703,14 @@ static uint32_t cui_core_numeric_bit(cui_accessibility_action action) {
         return 0;
     }
 }
-static bool cui_core_numeric_role(cui_role role) {
-    return role == CUI_ROLE_SLIDER || role == CUI_ROLE_SCROLLBAR;
+static bool cui_core_numeric_role(const cui_semantic *s) {
+    return s->role == CUI_ROLE_SLIDER || s->role == CUI_ROLE_SCROLLBAR ||
+           (s->role == CUI_ROLE_SEPARATOR && s->details.focusable &&
+            s->details.orientation != CUI_ORIENTATION_UNSPECIFIED);
 }
 static bool cui_core_numeric_eligible(const cui_semantic *s, uint32_t mask,
                                       cui_accessibility_action action) {
-    return cui_core_numeric_role(s->role) && !s->disabled && !s->details.readonly &&
+    return cui_core_numeric_role(s) && !s->disabled && !s->details.readonly &&
            (mask & cui_core_numeric_bit(action)) != 0;
 }
 bool cui_accessibility_numeric_snapshot_ready(const cui_context *ui) {
@@ -10735,7 +10739,9 @@ bool cui_set_accessibility_numeric_actions(cui_context *ui, cui_id id, uint32_t 
     for (size_t i = 0; i < ui->semantic_count; ++i) {
         if (ui->semantics[i].id != id)
             continue;
-        if (!cui_core_numeric_role(ui->semantics[i].role))
+        const cui_semantic *s = &ui->semantics[i];
+        if (!cui_core_numeric_role(s) ||
+            (s->role == CUI_ROLE_SEPARATOR && (mask & ~CUI_ACCESSIBILITY_NUMERIC_SET_VALUE)))
             break;
         size_t node = ui->semantic_nodes[i];
         if (node != SIZE_MAX && (ui->nodes[node].inert || ui->nodes[node].layout_only))
@@ -10772,11 +10778,15 @@ static bool cui_core_numeric_current(const cui_context *ui, cui_id id,
             previous = &ui->previous[p];
     if (!previous)
         return false;
-    for (size_t n = 0; n < ui->semantic_count; ++n)
-        if (ui->semantics[n].id == id && ui->semantics[n].role == previous->role &&
+    for (size_t n = 0; n < ui->semantic_count; ++n) {
+        const cui_semantic *current = &ui->semantics[n];
+        if (current->id == id && current->role == previous->role &&
             cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[n], ui->top_modal) &&
-            cui_core_numeric_eligible(&ui->semantics[n], ui->numeric->masks[n], action))
-            return true;
+            cui_core_numeric_eligible(current, ui->numeric->masks[n], action))
+            return current->role != CUI_ROLE_SEPARATOR ||
+                   (current->details.orientation == previous->details.orientation &&
+                    current->details.controls == previous->details.controls);
+    }
     return false;
 }
 bool cui_claim_accessibility_numeric_input_v1(cui_context *ui, cui_id id, size_t index,

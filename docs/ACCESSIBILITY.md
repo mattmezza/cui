@@ -54,8 +54,9 @@ focus, is owned by CUI and expires at the next frame, capacity change or
 context destruction. It excludes password types, protected fields and IME
 preedit. If the value is too large, the getter reports it as unavailable
 and the frame still renders. Formatted values, inline tokens, multiple
-selections and Editor use their existing semantic paths. No language-builder
-wrappers or AT-SPI text interfaces are added by this snapshot.
+selections and Editor use their existing semantic paths. The optional Linux
+adapter uses the snapshot for [AT-SPI text queries](NATIVE_ACCESSIBILITY.md#focused-public-text).
+Hosts opt in through C or the retained SDL provider.
 
 The browser maps byte endpoints to DOM UTF-16 offsets and projects Textarea
 line endings as LF. CUI remains authoritative for edits and selection.

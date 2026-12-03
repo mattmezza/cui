@@ -23842,7 +23842,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                                    (cui_design_size)node->size))
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else if (node->kind == CUI_BRIDGE_INPUT) {
-        const char *name = node->input_password_purpose ? node->key : node->text;
+        const char *name = node->input_password_purpose || !node->text[0] ? node->key : node->text;
         cui_input_options options = bridge_input_options(node);
         const cui_bridge_node_record *pinned = bridge_sidebar_slot(app, node);
         if (pinned)
@@ -23852,7 +23852,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_options options = bridge_textarea_options(node);
         if (bridge_fit_notification_control(app, &options.width, &options.disabled)) {
-            cui_str label = cui_string(node->text);
+            cui_str label = cui_string(node->text[0] ? node->text : node->key);
             cui_textarea_result result;
             if (options.width < 0)
                 result = cui_textarea_reflow_v1(app->ui, node->id, &app->theme, label, node->edit,

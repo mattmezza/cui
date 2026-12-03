@@ -7069,6 +7069,16 @@
           "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy; unsupported formatted or token content and password types retain their existing paths."
         },
         {
+          "name": "focused text and selection on Linux AT-SPI",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_accessibility_native.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "docs/NATIVE_ACCESSIBILITY.md"
+          ],
+          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI, including a retained SDL Input using Ctrl+A. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. AT-SPI edits and selection actions remain unsupported."
+        },
+        {
           "name": "focused semantic name and validation state in the browser",
           "status": "tested",
           "evidence": [
@@ -8554,6 +8564,15 @@
             "docs/ACCESSIBILITY.md"
           ],
           "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. Chromium verifies backward selection and native IME replacement across emoji and CRLF."
+        },
+        {
+          "name": "focused text and selection on Linux AT-SPI",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_accessibility_native.c",
+            "docs/NATIVE_ACCESSIBILITY.md"
+          ],
+          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline and an empty value. The adapter exposes logical lines and leaves visual wrapping and platform editing actions open."
         },
         {
           "name": "focused semantic name in the browser",

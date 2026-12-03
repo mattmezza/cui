@@ -76,6 +76,53 @@ static void slider_update(void *opaque, const cui_slider_model_request_v1 *event
         state->slider_value = event->requested.end;
 }
 enum { DEPARTURE = 47, DEPARTURE_MINUTE = 48, DEPARTURE_HOUR = 49 };
+enum { SINGLE_TEXT = 460, MULTI_TEXT = 461 };
+static void render_text_fixture(cui_context *ui, char mode) {
+    char single[] = "A👩‍💻é";
+    char multi[] = "first\r\né\n";
+    const cui_str single_value = cui_string(single);
+    node(ui, SINGLE_TEXT, CUI_ROLE_TEXTBOX, "Native single line", (cui_rect){155, 165, 140, 24},
+         false, NULL, NULL);
+    node(ui, MULTI_TEXT, CUI_ROLE_TEXTBOX, "Native multiline", (cui_rect){155, 195, 140, 30}, false,
+         NULL, NULL);
+    cui_set_semantic_details(ui, MULTI_TEXT, (cui_semantic_details){.multiline = true});
+    if (cui_focused(ui) == SINGLE_TEXT) {
+        const cui_text_input_config config =
+            mode == 's' ? (cui_text_input_config){CUI_TEXT_INPUT_PASSWORD_VISIBLE,
+                                                  CUI_TEXT_INPUT_PURPOSE_PASSWORD}
+                        : (cui_text_input_config){0};
+        assert(cui_set_text_input_config(ui, SINGLE_TEXT, config));
+        if (mode == 'l' || mode == 'v') {
+            char long_value[4097];
+            memset(long_value, 'a', sizeof long_value);
+            size_t length = sizeof long_value;
+            if (mode == 'v') {
+                /* A valid extended grapheme whose byte length exceeds AccessKit's uint8_t. */
+                length = 257;
+                for (size_t i = 1; i < length; i += 2) {
+                    long_value[i] = (char)0xcc;
+                    long_value[i + 1] = (char)0x81;
+                }
+            }
+            assert(cui_publish_text_input_value_v1(
+                ui, SINGLE_TEXT, (cui_text_input_value_v1){{long_value, length}, length, length}));
+            return;
+        }
+        const size_t anchor = mode == 't' ? single_value.length : 12;
+        const size_t cursor = mode == 't' ? anchor : mode == 'j' ? 5 : 1;
+        assert(cui_publish_text_input_value_v1(
+                   ui, SINGLE_TEXT, (cui_text_input_value_v1){single_value, anchor, cursor}) ==
+               (mode != 's'));
+    } else if (cui_focused(ui) == MULTI_TEXT) {
+        const cui_str value = mode == 'e' ? cui_string("") : cui_string(multi);
+        const size_t cursor = mode == 'e' ? 0 : mode == 't' ? 5 : 7;
+        assert(cui_set_text_input_config(ui, MULTI_TEXT, (cui_text_input_config){0}));
+        assert(cui_publish_text_input_value_v1(
+            ui, MULTI_TEXT, (cui_text_input_value_v1){value, value.length, cursor}));
+    }
+    memset(single, 'x', sizeof single);
+    memset(multi, 'x', sizeof multi);
+}
 static cui_core_ordered_result time_step(void *user, const cui_event *event, cui_id target) {
     (void)user;
     (void)event;
@@ -206,6 +253,7 @@ static int provider(int commands, int output) {
     SDL_RaiseWindow(w);
     cui_context *ui = cui_create((cui_config){.width = WINDOW_WIDTH, .height = WINDOW_HEIGHT});
     assert(ui);
+    assert(cui_set_text_input_value_capacity_v1(ui, 8192));
     wake_probe probe = {.ui_thread = thrd_current()};
     atomic_init(&probe.calls, 0);
     cui_accessibility_options_v1 options = {
@@ -241,6 +289,7 @@ static int provider(int commands, int output) {
     cui_core_ordered_input departure = {
         .root = DEPARTURE, .step = time_step, .user = &segment, .focus_child = time_focus_child};
     bool running = true, disabled = false, present = true, hold = false;
+    char text_mode = 'a';
     for (unsigned frame = 0; running && frame < 3000; ++frame) {
         char cmd;
         while (read(commands, &cmd, 1) == 1) {
@@ -256,6 +305,8 @@ static int provider(int commands, int output) {
 #endif
             if (cmd == 'h')
                 hold = true;
+            if (strchr("abeijlstv", cmd))
+                text_mode = cmd;
             if (cmd == 'q')
                 running = false;
             if (cmd == 'd')
@@ -332,6 +383,7 @@ static int provider(int commands, int output) {
         assert(cui_set_semantic_text_value_v1(ui, DEPARTURE_HOUR, cui_string("٠٩")));
         assert(cui_set_semantic_text_value_v1(ui, DEPARTURE_MINUTE, cui_string("٣٠")));
         cui_core_ordered_publish(ui, DEPARTURE);
+        render_text_fixture(ui, text_mode);
 #ifdef CUI_A11Y_TEST_CHOICES
         if (show_palette)
             render_palette(ui, &palette, &state);
@@ -347,7 +399,11 @@ static int provider(int commands, int output) {
         assert(window.has_screen_position && window.inner.w == WINDOW_WIDTH &&
                window.inner.h == WINDOW_HEIGHT);
         /* Xvfb has no WM; SDL's actual input focus remains the host source. */
-        assert(cui_accessibility_update(bridge, ui, window));
+        if (text_mode == 'b')
+            window.focused = false;
+        if (text_mode == 'i')
+            window.inner.w = -1;
+        assert(cui_accessibility_update(bridge, ui, window) == (text_mode != 'i'));
         state.pending = cui_accessibility_get_stats(bridge).pending;
         memset(frame_label, 'x', sizeof(frame_label)); /* native snapshot owns its label */
         if (frame % 5 == 0)
@@ -427,7 +483,6 @@ static void click(AtspiAccessible *node) {
     assert(clicked);
     g_object_unref(action);
 }
-#ifdef CUI_A11Y_TEST_CHOICES
 static AtspiAccessible *wait_for_choice(AtspiAccessible *root, const char *name) {
     for (unsigned attempt = 0; attempt < 40; ++attempt) {
         AtspiAccessible *choice = find(root, name, 0);
@@ -446,6 +501,85 @@ static void focus_choice(AtspiAccessible *choice) {
     g_object_unref(component);
 }
 
+static void assert_native_text(AtspiAccessible *field, const char *expected, int caret, int start,
+                               int end) {
+    atspi_accessible_clear_cache_single(field);
+    AtspiText *text = atspi_accessible_get_text_iface(field);
+    assert(text);
+    GError *error = NULL;
+    char *value = atspi_text_get_text(text, 0, -1, &error);
+    assert(!error && value && strcmp(value, expected) == 0);
+    g_free(value);
+    assert(atspi_text_get_character_count(text, &error) == g_utf8_strlen(expected, -1) && !error);
+    assert(atspi_text_get_caret_offset(text, &error) == caret && !error);
+    assert(atspi_text_get_n_selections(text, &error) == (start != end) && !error);
+    if (start != end) {
+        AtspiRange *range = atspi_text_get_selection(text, 0, &error);
+        assert(!error && range && range->start_offset == start && range->end_offset == end);
+        g_boxed_free(ATSPI_TYPE_RANGE, range);
+    }
+    g_object_unref(text);
+}
+
+static void assert_no_native_text(AtspiAccessible *field) {
+    atspi_accessible_clear_cache_single(field);
+    assert(!atspi_accessible_get_text_iface(field));
+}
+
+static void change_text_fixture(int command, char mode) {
+    assert(write(command, &mode, 1) == 1);
+    sleep_ms(150);
+}
+
+static void test_focused_text(AtspiAccessible *desktop, int commands, int output) {
+    AtspiAccessible *single = wait_for_choice(desktop, "Native single line");
+    AtspiAccessible *multi = wait_for_choice(desktop, "Native multiline");
+    assert_no_native_text(single);
+    assert_no_native_text(multi);
+    focus_choice(single);
+    sleep_ms(150);
+    assert(latest(output).focus == SINGLE_TEXT);
+    assert_native_text(single, "A👩‍💻é", 1, 1, 4);
+    change_text_fixture(commands, 't');
+    assert_native_text(single, "A👩‍💻é", 5, 5, 5);
+    change_text_fixture(commands, 'j');
+    assert_no_native_text(single);
+    change_text_fixture(commands, 'a');
+    assert_native_text(single, "A👩‍💻é", 1, 1, 4);
+    change_text_fixture(commands, 'l');
+    assert_no_native_text(single);
+    change_text_fixture(commands, 'a');
+    assert_native_text(single, "A👩‍💻é", 1, 1, 4);
+    change_text_fixture(commands, 'v');
+    assert_no_native_text(single);
+    change_text_fixture(commands, 'a');
+    assert_native_text(single, "A👩‍💻é", 1, 1, 4);
+    change_text_fixture(commands, 's');
+    assert_no_native_text(single);
+    change_text_fixture(commands, 'a');
+    assert_native_text(single, "A👩‍💻é", 1, 1, 4);
+    change_text_fixture(commands, 'b');
+    assert_no_native_text(single);
+    change_text_fixture(commands, 'a');
+    assert_native_text(single, "A👩‍💻é", 1, 1, 4);
+    change_text_fixture(commands, 'i');
+    assert_no_native_text(single);
+    change_text_fixture(commands, 'a');
+    assert_native_text(single, "A👩‍💻é", 1, 1, 4);
+    focus_choice(multi);
+    sleep_ms(150);
+    assert(latest(output).focus == MULTI_TEXT);
+    assert_no_native_text(single);
+    assert_native_text(multi, "first\r\né\n", 7, 7, 9);
+    change_text_fixture(commands, 't');
+    assert_native_text(multi, "first\r\né\n", 5, 5, 9);
+    change_text_fixture(commands, 'e');
+    assert_native_text(multi, "", 0, 0, 0);
+    g_object_unref(single);
+    g_object_unref(multi);
+}
+
+#ifdef CUI_A11Y_TEST_CHOICES
 static void assert_popup_relation(AtspiAccessible *trigger, AtspiRole role, bool expanded) {
     GError *error = NULL;
     GArray *relations = atspi_accessible_get_relation_set(trigger, &error);
@@ -782,6 +916,7 @@ int main(int argc, char **argv) {
     g_object_unref(minute_component);
     g_object_unref(minute);
     g_object_unref(time);
+    test_focused_text(desktop, command[1], output[0]);
 #ifdef CUI_A11Y_TEST_CHOICES
     test_choice_controls(desktop, output[0]);
     test_combobox(desktop, command[1], output[0]);

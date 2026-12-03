@@ -46,9 +46,9 @@ typedef struct {
 cui_accessibility *cui_accessibility_create_with_options_v1(cui_accessibility_config,
                                                             uint32_t options_size,
                                                             const cui_accessibility_options_v1 *);
-/* Only after cui_end_frame. Copies all frame-borrowed strings; errors preserve
- * the last snapshot and token generation. In numeric mode a failed update
- * suspends numeric admission and discards queued numeric requests. */
+/* Only after cui_end_frame. Copies all frame-borrowed strings. On error the
+ * last tree and token generation survive, with any focused text run removed.
+ * In numeric mode a failed update suspends admission and discards queued numeric requests. */
 bool cui_accessibility_update(cui_accessibility *, cui_context *, cui_accessibility_window);
 /* Main thread, before begin_frame; returns number queued into Core. Core event
  * backpressure retains remaining requests for a later drain. */

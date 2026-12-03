@@ -889,6 +889,10 @@ Use the provider probe before configuring a field. `docs/INPUT.md` has runnable
 examples and the exclusions for composed controls. For copy, cut and paste,
 supply a clipboard-capable host. The WASM gallery uses trusted keyboard
 clipboard events for its Input, Textarea, Editor and selected compound fields.
+For focused public Input and Textarea text, the Linux AccessKit adapter reads
+the opt-in Core value and selection. The AccessKit-enabled retained SDL provider
+reserves the buffer automatically. AT-SPI editing and changing selection remain
+open. See `docs/NATIVE_ACCESSIBILITY.md#focused-public-text`.
 In Command and ComboBox,
 plain Up/Down navigate results and Command+Up/Down moves the query caret,
 including Shift selection. In an open ComboBox, plain Home/End navigate results

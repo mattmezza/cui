@@ -23,6 +23,8 @@ static const char sidebar_home_label[] = "Sidebar overview";
 static const char sidebar_branch_label[] = "Sidebar projects";
 static const char sidebar_item_label[] = "Sidebar activity";
 static const char sidebar_disabled_label[] = "Sidebar archived";
+static const char input_label[] = "Retained contact name";
+static const char input_value[] = "Renée Doe";
 typedef struct {
     const char *heading, *description, *announcement;
     uint32_t column, direction;
@@ -43,7 +45,10 @@ static void send_byte(int fd, char byte) {
 static void expect_byte(int fd, char expected) {
     struct pollfd ready = {fd, POLLIN, 0};
     char read_byte;
-    assert(poll(&ready, 1, 5000) == 1);
+    if (poll(&ready, 1, 5000) != 1) {
+        fprintf(stderr, "Timed out waiting for retained accessibility step '%c'\n", expected);
+        abort();
+    }
     assert(read(fd, &read_byte, 1) == 1 && read_byte == expected);
 }
 
@@ -451,6 +456,26 @@ static int provider(int command, int output) {
     send_byte(output, 'w');
     assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
     check_native_sidebar(app, root, command, output);
+    cui_bridge_node input;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, input_label, &input) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, input, input_value) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'f');
+    expect_byte(command, 'f');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    SDL_Window *focused = SDL_GetKeyboardFocus();
+    assert(focused);
+    SDL_Event select_all = {.key = {.type = SDL_EVENT_KEY_DOWN,
+                                    .windowID = SDL_GetWindowID(focused),
+                                    .key = SDLK_A,
+                                    .mod = SDL_KMOD_CTRL,
+                                    .down = true}};
+    assert(SDL_PeepEvents(&select_all, 1, SDL_ADDEVENT, 0, 0) == 1);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'f');
+    expect_byte(command, 'f');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     SDL_FlushEvents(SDL_EVENT_USER, SDL_EVENT_LAST);
     send_byte(output, 'p');
     expect_byte(command, 'h');
@@ -745,6 +770,32 @@ int main(int argc, char **argv) {
     g_object_unref(watch);
     g_object_unref(guide);
     check_sidebar_actions(desktop, command[1], output[0]);
+    expect_byte(output[0], 'f');
+    AtspiAccessible *input = find_named(desktop, input_label, 0);
+    assert(input && !atspi_accessible_get_text_iface(input));
+    AtspiComponent *input_component = atspi_accessible_get_component_iface(input);
+    assert(input_component && atspi_component_grab_focus(input_component, NULL));
+    g_object_unref(input_component);
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    assert(has_state(input, ATSPI_STATE_FOCUSED));
+    AtspiText *input_text = atspi_accessible_get_text_iface(input);
+    assert(input_text);
+    char *current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, input_value) == 0);
+    g_free(current);
+    AtspiRange *selection = atspi_text_get_selection(input_text, 0, NULL);
+    assert(selection && selection->start_offset == 0 && selection->end_offset == 9);
+    g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    g_object_unref(input_text);
+    g_object_unref(input);
+    AtspiAccessible *checkbox_for_focus = find_named(desktop, checkbox_label, 0);
+    assert(checkbox_for_focus);
+    AtspiComponent *checkbox_component = atspi_accessible_get_component_iface(checkbox_for_focus);
+    assert(checkbox_component && atspi_component_grab_focus(checkbox_component, NULL));
+    g_object_unref(checkbox_component);
+    g_object_unref(checkbox_for_focus);
+    send_byte(command[1], 'f');
     expect_byte(output[0], 'p');
     atspi_accessible_clear_cache_single(cell);
     states = atspi_accessible_get_state_set(cell);

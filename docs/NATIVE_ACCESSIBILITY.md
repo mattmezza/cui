@@ -89,7 +89,8 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
 ```
 
 The bridge drains requests before frame submission and copies each successfully
-rendered frame's semantics. It enables numeric actions for eligible controls.
+rendered frame's semantics. It enables numeric actions for eligible controls
+and reserves focused public text storage when the adapter starts.
 When a focus scope closes during submission, Core drops its semantic nodes and
 preserves the text values of nodes that remain.
 Hiding withdraws the tree and drops any pending native requests. Showing
@@ -100,9 +101,9 @@ the request stays pending until the next host frame. No foreign callback calls
 Core or the retained application. Poll or dispatch the existing event queues
 on the owner thread.
 
-Adapter setup or snapshot errors leave the retained renderer usable. Snapshot
-errors preserve the last tree and suspend numeric actions under the usual
-adapter rules. Released prebuilt language SDKs and the built-in Go and Rust
+Adapter setup or snapshot errors leave the retained renderer usable. A rejected
+snapshot preserves the last tree, withdraws its focused text and suspends numeric
+actions under the usual adapter rules. Released prebuilt language SDKs and the built-in Go and Rust
 static providers do not include this opt-in. Python, Node, Go in dynamic mode,
 and Rust linked to a shared provider can select the root build through their
 [binding setup](BINDING_BUILDERS.md). Their native screen-reader acceptance is
@@ -122,15 +123,51 @@ disabled tree items. It also omits an Expanded state for tree items, even
 when the descendants are visible. Those state mappings, Wayland and actual
 screen-reader announcements need separate acceptance.
 
+## Focused public text
+
+An immediate C host can reserve focused text storage once after creating the
+context. Check the return value if your application needs this capability.
+Then publish accessibility after each frame as shown above.
+
+```c
+bool reserved = cui_set_text_input_value_capacity_v1(ui, 4096);
+```
+
+The retained SDL provider with AccessKit reserves 4096 bytes automatically.
+Plain Input and Textarea publish their committed value and single selection
+when focused. The main retained Input and Textarea renderers use the node key
+as their accessible name when no separate label is set. AT-SPI clients can
+read the text, character count, caret and normalized selection. Range and caret
+offsets are Unicode scalar indices. Newlines, including CRLF, stay in the text.
+Multiline fields expose logical lines separated by LF, including an empty
+last line after a trailing LF.
+
+Each snapshot copies at most 4096 value bytes. The copy, its terminator and
+one byte per grapheme use the adapter's existing string bank. Admission reserves
+room for the worst case of two bytes per value byte plus the terminator. Each
+logical line uses one available node from the existing `max_nodes` budget. If
+capacity is exceeded, a grapheme exceeds 255 UTF-8 bytes, or an endpoint falls
+inside a grapheme, the field keeps its semantics and the Text interface is
+withdrawn. Losing field or window focus, entering a password mode, removing the
+field or rejecting a snapshot also withdraws the value. IME preedit, read-only
+fields, formatted values, inline tokens, multiple selections, Combobox and
+Editor are outside this projection.
+
+The adapter forwards no text editing or selection actions. The pinned AccessKit
+backend can advertise EditableText alongside Text and acknowledge requests that
+the CUI adapter ignores. Word boundaries, visual wrapped-line navigation and
+glyph geometry require further work. CUI remains the source of truth for edits
+and selection.
+
 ## Ownership, generations and actions
 
 Defaults allocate two banks of up to 2048 semantic records and 65536 string bytes
 per bank, plus 128 requests. Callers can configure larger bounds before create.
 Creation returns null on size overflow/C allocation failure. `stats.native_active`
 reports observed native activation; successful creation alone does not prove a
-working desktop accessibility bus/client. Snapshot overflow
-preserves the previous tree/tokens and reports `CUI_A11Y_CAPACITY`; it never
-truncates. Names/descriptions/title are deep copied, with no retained Core pointer.
+working desktop accessibility bus/client. Snapshot overflow preserves the
+previous tree and tokens with focused text withdrawn, and reports
+`CUI_A11Y_CAPACITY`. Names, descriptions and titles are deep copied.
 Unchanged snapshots skip native tree allocations. Published changes currently
 use full bounded tree updates; record/relationship lookup is linear, so large
 trees should be profiled before increasing the default limit. AccessKit/Rust has
@@ -239,8 +276,8 @@ eligible menu items use the ordinary activation path. Enabled List, Select and
 styled Combobox options, enabled Tabs and enabled Tree rows opt into Activate.
 Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
-actions. Editable text, selection ranges, document text ranges and scroll
-actions remain open.
+actions. Editing and selection actions, document text ranges and scroll actions
+remain open. [Focused public text](#focused-public-text) supports read queries.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
@@ -331,7 +368,10 @@ header Click queues a sort change for the requested column, and a cell Click
 queues selection with the requested stable row key and updates the cell's
 native Selected state. The test also enables retained C interaction capture
 and checks accessibility evidence on header sort, cell selection and invocation.
-The fixture confirms that a native Slider Value request
+The native text fixture verifies Unicode caret offsets, backward selection,
+selection-only changes, logical lines, empty values and withdrawal. The shared
+provider fixture uses AT-SPI to focus a retained Input and reads the selection
+after injected SDL Ctrl+A. The fixture confirms that a native Slider Value request
 leaves the value untouched until the owner accepts it. The client observes
 withdrawal and pending-action cancellation on hide, republication on show
 and a Checkbox change after waking the event-driven SDL run loop.

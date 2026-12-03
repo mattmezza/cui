@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_accessibility.h"
+#include "../../src/core/cui_unicode_grapheme.h"
 #include <accesskit.h>
 #include <math.h>
 #include <stdatomic.h>
@@ -29,11 +30,20 @@ typedef struct {
     cui_semantic_popup popup;
     unsigned actions, column_span;
 } record;
+enum { FOCUSED_TEXT_LIMIT = 4096 };
+typedef struct {
+    cui_str value;
+    const uint8_t *lengths;
+    accesskit_text_selection selection;
+    uint64_t owner, first_run;
+    size_t run_count;
+} focused_text;
 typedef struct {
     record *nodes;
     char *strings;
     size_t count;
     cui_accessibility_window window;
+    focused_text text;
 } snapshot;
 typedef struct {
     uint64_t token;
@@ -232,6 +242,29 @@ static void announce_table_sort(cui_accessibility *a, snapshot *current, const r
     accesskit_tree_update_push_node(tree, token, notice);
 }
 
+static void add_focused_text(const focused_text *text, accesskit_tree_update *tree,
+                             accesskit_node *owner) {
+    size_t start = 0, end = 0;
+    const uint8_t *lengths = text->lengths;
+    for (size_t line = 0; line < text->run_count; ++line) {
+        size_t count = 0;
+        while (end < text->value.length) {
+            end += lengths[count++];
+            if (text->value.data[end - 1] == '\n')
+                break;
+        }
+        accesskit_node_id token = text->first_run + line;
+        accesskit_node *run = accesskit_node_new(ACCESSKIT_ROLE_TEXT_RUN);
+        accesskit_node_set_value_with_length(run, text->value.data + start, end - start);
+        if (count)
+            accesskit_node_set_character_lengths(run, count, lengths);
+        accesskit_node_push_child(owner, token);
+        accesskit_tree_update_push_node(tree, token, run);
+        start = end;
+        lengths += count;
+    }
+    accesskit_node_set_text_selection(owner, text->selection);
+}
 static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
     cui_accessibility *a = opaque;
     mtx_lock(&a->mutex);
@@ -242,8 +275,8 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
     bool announce = updated && a->stats.native_active;
     a->stats.native_active = true;
     snapshot *s = &a->banks[a->live];
-    accesskit_tree_update *tree =
-        accesskit_tree_update_with_capacity_and_focus(s->count + 1, snapshot_focus(s));
+    accesskit_tree_update *tree = accesskit_tree_update_with_capacity_and_focus(
+        s->count + 1 + s->text.run_count, snapshot_focus(s));
     accesskit_tree_update_set_tree_info(tree, accesskit_tree_info_new(1));
     accesskit_node *root = accesskit_node_new(ACCESSKIT_ROLE_WINDOW);
     accesskit_node_set_label_with_length(root, s->window.title.data, s->window.title.length);
@@ -365,6 +398,8 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
         for (size_t j = 0; j < s->count; ++j)
             if (s->nodes[j].parent == r->token)
                 accesskit_node_push_child(n, s->nodes[j].token);
+        if (r->token == s->text.owner)
+            add_focused_text(&s->text, tree, n);
         for (size_t j = 0; j < ACTION_COUNT; ++j)
             if (r->actions & (1u << j))
                 accesskit_node_add_action(n, actions[j].native);
@@ -520,10 +555,69 @@ static cui_str copy_string(snapshot *s, size_t *offset, cui_str text) {
 static bool same_string(cui_str a, cui_str b) {
     return a.length == b.length && (!a.length || memcmp(a.data, b.data, a.length) == 0);
 }
+static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snapshot *old,
+                              snapshot *next, size_t offset, uint64_t *generation) {
+    next->text = (focused_text){0};
+    cui_text_input_value_v1 input;
+    if (!next->window.focused || !cui_get_text_input_value_v1(ui, &input))
+        return;
+    const record *owner = find_id(next, cui_focused(ui));
+    const size_t available = a->config.string_bytes - offset;
+    if (!owner || owner->popup != CUI_SEMANTIC_POPUP_NONE || !available ||
+        input.value.length > FOCUSED_TEXT_LIMIT || input.value.length > (available - 1) / 2)
+        return;
+
+    /* Keep the owned value and one byte per grapheme in the unused string bank.
+     * Local line numbers start at one so zero can represent an unmapped endpoint. */
+    uint8_t *lengths = (uint8_t *)(next->strings + offset + input.value.length + 1);
+    focused_text text = {.owner = owner->token, .lengths = lengths, .run_count = 1};
+    size_t count = 0, characters = 0;
+    for (size_t i = 0;;) {
+        if (i == input.anchor)
+            text.selection.anchor = (accesskit_text_position){text.run_count, characters};
+        if (i == input.cursor)
+            text.selection.focus = (accesskit_text_position){text.run_count, characters};
+        if (i == input.value.length)
+            break;
+        size_t end = cui_core_grapheme_next_valid(input.value, i);
+        if (end == SIZE_MAX || end - i > UINT8_MAX)
+            return;
+        lengths[count++] = (uint8_t)(end - i);
+        ++characters;
+        if (input.value.data[end - 1] == '\n') {
+            ++text.run_count;
+            characters = 0;
+        }
+        i = end;
+    }
+    if (!text.selection.anchor.node || !text.selection.focus.node ||
+        text.run_count > a->config.max_nodes - next->count)
+        return;
+    if (old->text.owner == text.owner && old->text.run_count == text.run_count)
+        text.first_run = old->text.first_run;
+    else {
+        if (text.run_count > UINT64_MAX - *generation)
+            return;
+        text.first_run = *generation;
+        *generation += text.run_count;
+    }
+    text.selection.anchor.node += text.first_run - 1;
+    text.selection.focus.node += text.first_run - 1;
+    text.value = copy_string(next, &offset, input.value);
+    next->text = text;
+}
 static bool same_rect(cui_rect a, cui_rect b) {
     return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
 }
 static bool same_snapshot(snapshot *a, snapshot *b) {
+    focused_text x = a->text, y = b->text;
+    if (x.owner != y.owner || x.first_run != y.first_run || x.run_count != y.run_count ||
+        x.selection.anchor.node != y.selection.anchor.node ||
+        x.selection.anchor.character_index != y.selection.anchor.character_index ||
+        x.selection.focus.node != y.selection.focus.node ||
+        x.selection.focus.character_index != y.selection.focus.character_index ||
+        !same_string(x.value, y.value))
+        return false;
     if (a->count != b->count || !same_rect(a->window.outer, b->window.outer) ||
         !same_rect(a->window.inner, b->window.inner) || a->window.focused != b->window.focused ||
         a->window.has_screen_position != b->window.has_screen_position ||
@@ -603,16 +697,29 @@ static void suspend_numeric(cui_accessibility *a) {
     a->numeric_published = false;
     prune_numeric_requests(a, NULL);
 }
+/* Reject the update while dropping the transient focused value. A failed frame
+ * cannot establish that last frame's editor is still live, public and focused. */
+static bool reject_snapshot_locked(cui_accessibility *a, cui_accessibility_status error) {
+    suspend_numeric(a);
+    a->stats.status = error;
+    snapshot *old = &a->banks[a->live];
+    const bool refresh = !a->closed && old->text.owner != 0;
+    if (refresh) {
+        old->text = (focused_text){0};
+        ++a->stats.snapshots;
+    }
+    mtx_unlock(&a->mutex);
+    if (refresh)
+        accesskit_unix_adapter_update_if_active(a->adapter, make_tree, a);
+    return false;
+}
 bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
                               cui_accessibility_window window) {
     if (!a || !ui)
         return false;
     if (a->numeric_values && !cui_accessibility_numeric_snapshot_ready(ui)) {
         mtx_lock(&a->mutex);
-        suspend_numeric(a);
-        a->stats.status = CUI_A11Y_INVALID;
-        mtx_unlock(&a->mutex);
-        return false;
+        return reject_snapshot_locked(a, a->closed ? CUI_A11Y_CLOSED : CUI_A11Y_INVALID);
     }
     size_t count = 0;
     const cui_semantic *sem = cui_semantics(ui, &count);
@@ -641,12 +748,8 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
     mtx_lock(&a->mutex);
     if (a->closed)
         error = CUI_A11Y_CLOSED;
-    if (error != CUI_A11Y_OK) {
-        suspend_numeric(a);
-        a->stats.status = error;
-        mtx_unlock(&a->mutex);
-        return false;
-    }
+    if (error != CUI_A11Y_OK)
+        return reject_snapshot_locked(a, error);
     snapshot *old = &a->banks[a->live], *next = &a->banks[a->live ^ 1u];
     uint64_t generation = a->next_token;
     size_t offset = 0;
@@ -698,12 +801,10 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
                 ancestor = 1;
         }
     }
-    a->stats.status = error;
-    if (error != CUI_A11Y_OK) {
-        suspend_numeric(a);
-        mtx_unlock(&a->mutex);
-        return false;
-    }
+    if (error != CUI_A11Y_OK)
+        return reject_snapshot_locked(a, error);
+    a->stats.status = CUI_A11Y_OK;
+    copy_focused_text(a, ui, old, next, offset, &generation);
     a->numeric_published = a->numeric_values != NULL;
     if (same_snapshot(old, next)) {
         mtx_unlock(&a->mutex);

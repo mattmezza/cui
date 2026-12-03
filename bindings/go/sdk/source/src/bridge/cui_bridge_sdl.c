@@ -53,6 +53,8 @@ static void bridge_accessibility_publish(bridge_native *native, cui_context *ui)
         native->accessibility = cui_accessibility_create_with_options_v1(
             (cui_accessibility_config){.wake = bridge_accessibility_wake, .user = native},
             sizeof(options), &options);
+        if (native->accessibility && cui_set_text_input_value_capacity_v1(ui, 4096))
+            cui_invalidate(ui);
     }
     if (native->accessibility)
         (void)cui_accessibility_update(native->accessibility, ui, window);

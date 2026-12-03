@@ -162,17 +162,35 @@ static void capacity_and_empty_pane(void) {
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "root");
     assert(cui_bridge_set_gap(app, root, 0) == CUI_BRIDGE_OK);
     cui_bridge_node fixed = add(app, root, CUI_BRIDGE_COLUMN, "fixed");
+    const cui_bridge_node label = add(app, fixed, CUI_BRIDGE_LABEL, "fixed-title");
+    assert(cui_bridge_set_text(app, label, "Settings") == CUI_BRIDGE_OK);
+    const cui_bridge_node tip = add(app, root, CUI_BRIDGE_TOOLTIP, "hint");
     cui_bridge_node remaining = add(app, root, CUI_BRIDGE_COLUMN, "remaining");
     cui_bridge_node button = add(app, remaining, CUI_BRIDGE_BUTTON, "action");
     assert(cui_bridge_set_text(app, button, "Open") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, tip, "Open settings") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_anchor(app, tip, button) == CUI_BRIDGE_OK);
     const cui_bridge_responsive_pane_v1 hint = {.pane = fixed, .minimum = 200};
     assert(cui_bridge_set_responsive_panes_v1(app, root, &hint, 1) == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v1 floating_hint = {.pane = tip, .minimum = 40};
+    assert(cui_bridge_set_responsive_panes_v1(app, root, &floating_hint, 1) ==
+           CUI_BRIDGE_INVALID_STATE);
     step_width(app, 233);
     assert(bounds(app, remaining).width == 1);
     step_width(app, 232);
     assert(cui_bounds(app->ui, app->nodes[button.slot].id).w == 0);
     step_width(app, 231);
     assert(bounds(app, remaining).width == 199 && bounds(app, button).width > 0);
+    empty(app);
+    cui_focus(app->ui, app->nodes[button.slot].id);
+    step_width(app, 231);
+    assert(cui_bounds(app->ui, app->nodes[tip.slot].id).w > 0);
+    assert(bounds(app, remaining).width == 199 && bounds(app, remaining).y > bounds(app, fixed).y);
+    cui_bridge_event_ex event;
+    char text[32];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == tip.slot && event.checked);
     empty(app);
 
     for (unsigned i = 2; i < CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1; ++i) {
@@ -182,6 +200,9 @@ static void capacity_and_empty_pane(void) {
     }
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "extra", &remaining) ==
            CUI_BRIDGE_CAPACITY);
+    (void)add(app, root, CUI_BRIDGE_DIALOG, "preferences");
+    assert(cui_bridge_set_responsive_panes_v1(app, root, &hint, 1) == CUI_BRIDGE_OK);
+    step_width(app, 231);
     assert(cui_bridge_set_responsive_panes_v1(app, root, NULL, 0) == CUI_BRIDGE_OK);
     (void)add(app, root, CUI_BRIDGE_COLUMN, "extra");
     assert(cui_bridge_set_responsive_panes_v1(app, root, &hint, 1) == CUI_BRIDGE_CAPACITY);

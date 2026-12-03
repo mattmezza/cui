@@ -795,6 +795,61 @@ static void test_label_wrap_anywhere(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_floating_siblings_reflow(void) {
+    cui_bridge_app *app = new_app();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "workspace");
+    const cui_bridge_node field = add(app, root, CUI_BRIDGE_TEXTAREA, "notes");
+    const cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_COLUMN, "sidebar");
+    const cui_bridge_node actions = add(app, sidebar, CUI_BRIDGE_ROW, "actions");
+    const cui_bridge_node trigger = add(app, actions, CUI_BRIDGE_BUTTON, "help");
+    assert(cui_bridge_set_text(app, trigger, "Help") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, actions, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 12};
+    assert(cui_bridge_textarea_configure_layout_v1(app, field, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, field,
+                               "Notes and questions from the workspace meeting. "
+                               "Follow up on the open issues before Friday.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const float aside_width = bounds(app, sidebar).width;
+    const float wide_width = bounds(app, field).width;
+    const size_t wide_rows = app->nodes[field.slot].textarea_state.count;
+    assert(aside_width == bounds(app, trigger).width && wide_width == 596 - aside_width);
+
+    const cui_bridge_node tip = add(app, root, CUI_BRIDGE_TOOLTIP, "notes-help");
+    const cui_bridge_node card = add(app, actions, CUI_BRIDGE_HOVER_CARD, "actions-preview");
+    (void)add(app, root, CUI_BRIDGE_DIALOG, "preferences");
+    assert(cui_bridge_set_text(app, tip, "Open the workspace guide") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_anchor(app, tip, trigger) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bounds(app, field).width == wide_width && bounds(app, sidebar).width == aside_width);
+    assert(!app->nodes[tip.slot].hover_state.open && !app->nodes[card.slot].hover_state.open);
+
+    const cui_id trigger_id = app->nodes[trigger.slot].id;
+    cui_focus(app->ui, trigger_id);
+    app->width = 306;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_bridge_rect narrow = bounds(app, field);
+    const cui_textarea_state *state = &app->nodes[field.slot].textarea_state;
+    assert(fabsf(narrow.width - (wide_width - 334)) < .01f);
+    assert(bounds(app, sidebar).width == aside_width);
+    assert(fabsf(bounds(app, sidebar).x - (narrow.x + narrow.width + 12)) < .01f);
+    assert(fabsf(state->wrap_width - (narrow.width - 22)) < .01f && state->count > wide_rows);
+    assert(cui_bounds(app->ui, app->nodes[tip.slot].id).w > 0);
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == tip.slot && event.checked);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 static void test_textarea_sibling_reflow(void) {
     cui_bridge_app *app = new_app();
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "row");
@@ -1080,6 +1135,7 @@ int main(void) {
     test_label_layout();
     test_label_logical_layout();
     test_label_wrap_anywhere();
+    test_floating_siblings_reflow();
     test_textarea_sibling_reflow();
     test_textarea_projected_scrollbar();
     test_input();

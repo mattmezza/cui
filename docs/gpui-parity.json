@@ -5783,6 +5783,17 @@
           "scope": "Immediate and retained C plain Tooltip use scoped text settings. The bridge supports inherited and per-node fields and tests first-frame wrapping while open. Headless WASM verifies the centered, wrapped preview and its copyable C."
         },
         {
+          "name": "floating retained surfaces preserve adjacent reflow",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/unit/test_bridge_dialog_composition.c",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "Retained C Tooltip, HoverCard, Dialog, AlertDialog, Sheet and Popover use no pane width or gap. Tests cover first-frame editor reflow with a focused Tooltip, direct responsive pane admission, the pane limit and Dialog footer wrapping."
+        },
+        {
           "name": "retained withdrawal during parent Sheet exit",
           "status": "tested",
           "evidence": [

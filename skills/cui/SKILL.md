@@ -189,6 +189,11 @@ shortcut text, including in `cui_tooltip_group_v1`. Plain Tooltip fits and
 centers its rows with scoped font settings in immediate and retained C. Pass
 a Tooltip node to `cui_bridge_set_text_defaults_v2` for per-instance changes.
 See `docs/CONTENT.md#fit-centered-text-on-a-retained-tooltip`.
+In retained C, Tooltip, HoverCard, Dialog, AlertDialog, Sheet and Popover
+float over their containing layout without reserving width or gaps. They can
+be direct children of a responsive Row or Column. Pass only its ordinary Row
+and Column panes to `cui_bridge_set_responsive_panes_v1` as width hints.
+See `docs/RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit`.
 For one hint shared by a set of controls, use `cui_tooltip_group_v1` after
 submitting the triggers. Keep one state per group and schedule its nonzero wake
 on the same host clock. See `docs/CONTENT.md#coordinate-tooltips-for-a-set-of-controls`.

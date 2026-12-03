@@ -783,6 +783,10 @@ Retained Rows also reserve Avatar, Icon and Image widths. Headless C checks
 same-frame document reflow on resize, including a fitting Column, a named
 Avatar size, new image pixels and scoped or constrained SVG sizing.
 [Retained row layout](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+Floating surfaces leave retained pane widths, gaps and stacking breakpoints
+unchanged. Headless C checks Textarea reflow while a Tooltip opens, responsive
+pane capacity and Dialog footer wrapping.
+[Responsive overlays](docs/RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit)
 Retained Attachment cards reserve their actual width beside a growing document,
 including a padded fitting Column, custom action-slot width and Remove overhang.
 Headless C checks the first narrow frame and one typed Open during resize.

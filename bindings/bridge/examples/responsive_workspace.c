@@ -242,6 +242,9 @@ int main(int argc, char **argv) {
     work.tip = create(app, tips, CUI_BRIDGE_TAG, "context-tip", "Drafts stay here.");
     work.checklist = create(app, tips, CUI_BRIDGE_CHECKBOX, "checklist", "Show checklist");
     check(cui_bridge_set_design_size(app, work.checklist, CUI_BRIDGE_SIZE_SM));
+    const cui_bridge_node hint =
+        create(app, tips, CUI_BRIDGE_TOOLTIP, "checklist-help", "Show the checklist in the guide");
+    check(cui_bridge_set_anchor(app, hint, work.checklist));
     work.status_choice = create(app, tips, CUI_BRIDGE_SELECT, "status-choice", "Project status");
     const cui_bridge_node review_choice =
         create(app, work.status_choice, CUI_BRIDGE_ITEM, "review", in_review);

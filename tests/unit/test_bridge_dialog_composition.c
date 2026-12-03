@@ -1353,6 +1353,11 @@ static void test_wrapped_footer_actions(void) {
     set_open(app, dialog, true);
     assert(bounds(app, cancel).y == bounds(app, help).y &&
            bounds(app, cancel).y == bounds(app, save).y);
+    const cui_bridge_node tip = make_node(app, footer, CUI_BRIDGE_TOOLTIP, "About status");
+    assert(cui_bridge_set_anchor(app, tip, help) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, cancel).y == bounds(app, help).y &&
+           bounds(app, cancel).y == bounds(app, save).y);
     const cui_id save_id = app->nodes[save.slot].id;
     assert(cui_queue_accessibility_action(app->ui, save_id, CUI_ACCESSIBILITY_FOCUS));
     step(app);

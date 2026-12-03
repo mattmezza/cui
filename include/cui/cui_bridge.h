@@ -4628,8 +4628,10 @@ typedef struct {
 } cui_bridge_responsive_pane_v1;
 /* Opt an ordinary Row or Column into width-based layout. This includes
  * named Dialog/AlertDialog Body and Command Header, Footer and Empty.
- * Direct children are ordinary Rows or Columns. Copy
- * up to 32 hints for unique, live direct children.
+ * Each pane is an ordinary direct Row or Column. Tooltip, HoverCard, Dialog,
+ * AlertDialog, Sheet and Popover may also be direct children. They take no
+ * width or gap and do not count toward the pane limit. Copy up to 32 hints
+ * for unique, live panes.
  * Unlisted and newly mounted panes default to minimum 0 and grow 1. A
  * grow weight of zero keeps a pane fixed at its minimum in a row. Use the
  * existing gap. Panes stack at the container's inner width when their minima

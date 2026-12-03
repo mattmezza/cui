@@ -1488,6 +1488,12 @@ static bool bridge_layout_kind(cui_bridge_kind kind) {
     return kind == CUI_BRIDGE_ROW || kind == CUI_BRIDGE_COLUMN;
 }
 
+/* These presenters submit a portal or no box to their containing layout. */
+static bool bridge_layout_floating(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_TOOLTIP || kind == CUI_BRIDGE_HOVER_CARD ||
+           (kind >= CUI_BRIDGE_DIALOG && kind <= CUI_BRIDGE_POPOVER);
+}
+
 static bool bridge_responsive_container(const cui_bridge_node_record *node) {
     return bridge_layout_kind(node->kind) && !node->attachment_role && !node->carousel_slot_role &&
            (!node->dialog_slot_role || node->dialog_slot_role == CUI_BRIDGE_DIALOG_BODY_V1) &&
@@ -3815,12 +3821,13 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         p = bridge_node(app, parent);
         if (!p)
             return CUI_BRIDGE_STALE_HANDLE;
-        if (p->responsive_panes) {
+        if (p->responsive_panes && !bridge_layout_floating(kind)) {
             if (!bridge_layout_kind(kind))
                 return CUI_BRIDGE_INVALID_STATE;
             uint32_t count = 0;
             for (uint32_t i = p->first_child; i; i = app->nodes[i].next_sibling)
-                if (++count >= CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1)
+                if (!bridge_layout_floating(app->nodes[i].kind) &&
+                    ++count >= CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1)
                     return CUI_BRIDGE_CAPACITY;
         }
         if (p->command_separator || p->table_part == BRIDGE_TABLE_CAPTION ||
@@ -12512,6 +12519,8 @@ cui_bridge_status cui_bridge_set_responsive_panes_v1(cui_bridge_app *app, cui_br
     if (count) {
         uint32_t children = 0;
         for (uint32_t i = owner->first_child; i; i = app->nodes[i].next_sibling) {
+            if (bridge_layout_floating(app->nodes[i].kind))
+                continue;
             if (!bridge_responsive_container(&app->nodes[i]))
                 return CUI_BRIDGE_INVALID_STATE;
             if (++children > CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1)
@@ -12522,7 +12531,7 @@ cui_bridge_status cui_bridge_set_responsive_panes_v1(cui_bridge_app *app, cui_br
             const cui_bridge_node_record *pane = bridge_node(app, hint->pane);
             if (!pane)
                 return CUI_BRIDGE_STALE_HANDLE;
-            if (pane->parent != container.slot)
+            if (pane->parent != container.slot || !bridge_responsive_container(pane))
                 return CUI_BRIDGE_INVALID_STATE;
             if (!isfinite(hint->minimum) || hint->minimum < 0 || !isfinite(hint->grow) ||
                 hint->grow < 0)
@@ -22639,7 +22648,10 @@ static float bridge_dialog_footer_group_width(cui_bridge_app *app,
     uint32_t children = 0, wrapped = 0;
     float min_group_width = 0;
     for (uint32_t slot = footer->first_child; slot; slot = app->nodes[slot].next_sibling) {
-        const cui_bridge_button_group_shell_v1 *shell = app->nodes[slot].button_group_shell;
+        const cui_bridge_node_record *child = &app->nodes[slot];
+        if (bridge_layout_floating(child->kind))
+            continue;
+        const cui_bridge_button_group_shell_v1 *shell = child->button_group_shell;
         children++;
         if (!shell || shell->segment_width <= 0)
             continue;
@@ -24388,6 +24400,8 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
     uint32_t count = 0;
     for (uint32_t slot = owner->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[slot];
+        if (bridge_layout_floating(pane->kind))
+            continue;
         cui_responsive_column width = {.grow = 1};
         for (uint32_t i = 0; i < layout->count; ++i) {
             const cui_bridge_responsive_pane_v1 *hint = &layout->panes[i];
@@ -24684,6 +24698,10 @@ static bool bridge_measure_toolbar_width(cui_bridge_app *app, const cui_bridge_n
 
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
+    if (bridge_layout_floating(node->kind)) {
+        *width = 0;
+        return true;
+    }
     const cui_design_size size = (cui_design_size)node->size;
     if (node->kind == CUI_BRIDGE_BUTTON)
         return cui_button_preferred_width(app->ui, &app->theme, cui_string(node->text), size, false,
@@ -24829,8 +24847,11 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     float content = 0;
     uint32_t count = 0;
     for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *child = &app->nodes[slot];
+        if (bridge_layout_floating(child->kind))
+            continue;
         float child_width;
-        if (!bridge_measure_pane_width(app, &app->nodes[slot], type, &child_width))
+        if (!bridge_measure_pane_width(app, child, type, &child_width))
             return false;
         content = row ? content + child_width : fmaxf(content, child_width);
         count++;
@@ -24871,6 +24892,8 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     uint32_t growers = 0, children = 0;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
+        if (bridge_layout_floating(pane->kind))
+            continue;
         if (bridge_row_requested_width(app, pane) == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
                 pane->kind != CUI_BRIDGE_SETTINGS &&
@@ -24890,6 +24913,8 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     bool has_content_sized_sibling = false;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
+        if (bridge_layout_floating(pane->kind))
+            continue;
         const float requested = bridge_row_requested_width(app, pane);
         if (requested == -1)
             continue;
@@ -24990,9 +25015,12 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     for (uint32_t child = available == 0 ? 0 : node->first_child; child;
          child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];
-        if (allocated) {
+        if (bridge_layout_floating(item->kind)) {
+            bridge_render_node(app, child);
+        } else if (allocated) {
             if (widths[pane] > 0)
                 bridge_render_layout(app, child, widths[pane]);
+            ++pane;
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {
             bridge_render_node(app, child);
         } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind) ||
@@ -25019,7 +25047,6 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             item->textarea_state.dragging = false;
             item->textarea_state.focused = false;
         }
-        ++pane;
     }
     cui_end_box(app->ui);
     bridge_apply_shadows(app, node);

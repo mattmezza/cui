@@ -199,6 +199,11 @@ start at zero minimum with grow weight one. Clear the policy with
 `cui_bridge_set_responsive_panes_v1(app, workspace, NULL, 0)` to restore the
 container's original axis.
 
+A Tooltip, HoverCard, Dialog, AlertDialog, Sheet or Popover can also be a
+direct child. These surfaces float over the layout. They use no pane slot or
+gap, so opening a surface leaves the stacking breakpoint unchanged. Give hints
+only to the Row and Column panes.
+
 ### Set padding and alignment in retained C
 
 Use `cui_bridge_set_container_layout_v1` on an ordinary Row or Column, including
@@ -250,7 +255,13 @@ the retained root's size, and components control their own slot roots.
 ### Fill the remaining width beside a fixed pane
 
 An ordinary definite Row subtracts its horizontal padding, gaps and sibling
-widths before submitting its children. Growing Rows, Columns, Labels,
+widths before submitting its children. Floating surfaces contribute no width or
+gap here either, including inside a fitting Row or Column. For example, the
+[responsive workspace](../bindings/bridge/examples/responsive_workspace.c)
+anchors a Tooltip to the checklist in its fitting quick-tips pane. The guide
+beside it reflows to the current width with the Tooltip open or closed.
+
+Growing Rows, Columns, Labels,
 TextViews, Settings, Charts, Commands, Forms, Input, Textarea, InputGroup,
 Slider, NumberInput, Progress, Trees, DescriptionLists, Tables, DataTables
 and VirtualLists share the remaining width equally. Give each growing component width `-1` to

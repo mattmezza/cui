@@ -86,6 +86,65 @@ static void oversized(void) {
     near(draw.commands[0].bounds.x, -30);
     cui_destroy(ui);
 }
+static void logical_alignment(void) {
+    const struct {
+        const char *text;
+        bool rtl;
+    } cases[] = {
+        {u8"123 \u0639", true},                /* Arabic AL after weak digits. */
+        {u8"\u0651 \u05d0", true},             /* Mark followed by Hebrew R. */
+        {u8"\u2067\u05d0\u2069 Latin", false}, /* Skip an isolated strong RTL letter. */
+        {u8"\u2066abc\u2067\u05d0\u2069\u2069 \u05d1", true}, /* Nested isolates. */
+        {u8"\u2067\u05d0", false},                            /* Unclosed isolate spans the rest. */
+        {u8"\u202b\u05d0\u202c", true}, /* Embeddings do not hide strong text. */
+        {u8"\u0661 ??", false},         /* Arabic-Indic digits are weak. */
+        {u8"\u200f 10", true},          /* Right-to-left mark is strong. */
+        {u8"\u200e \u05d0", false},     /* Left-to-right mark is strong. */
+        {u8"\u0590 A", true},           /* Unassigned default in Hebrew block. */
+    };
+    cui_context *ui = create(16384);
+    assert(ui);
+    for (unsigned end = 0; end < 2; ++end) {
+        const cui_text_align align = end ? CUI_TEXT_ALIGN_END : CUI_TEXT_ALIGN_START;
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            assert(cui_begin_frame(ui, 220, 100, 0));
+            cui_begin_box(ui, 1, (cui_box){.width = 220, .padding = 5});
+            assert(cui_text_paragraph_colored_aligned(ui, cui_string(cases[i].text), 16,
+                                                      (cui_color){0, 0, 0, 255}, 20,
+                                                      (cui_text_style){0}, false, NULL, 0, align));
+            cui_end_box(ui);
+            const cui_draw_list list = cui_end_frame(ui);
+            assert(cui_last_error(ui) == CUI_OK && list.count == 1);
+            const cui_rect r = list.commands[0].bounds;
+            near(r.x, cases[i].rtl != (end != 0) ? 215 - r.w : 5);
+        }
+        for (unsigned narrow = 0; narrow < 2; ++narrow) {
+            const float width = narrow ? 60 : 220;
+            assert(cui_begin_frame(ui, 220, 200, 0));
+            cui_begin_box(ui, 1, (cui_box){.width = width, .padding = 5});
+            /* The leading blank visual line, later Latin words and punctuation stay RTL
+             * until the hard paragraph break. The second paragraph starts in isolation. */
+            const cui_str mixed =
+                cui_string(u8"\u2028\u05d0 ABC DEF\u2028??\n\u2067\u05d0\u2069 123\u2028!!!");
+            assert(cui_text_paragraph(ui, mixed,
+                                      (cui_text_paragraph_options){.font_size = 16,
+                                                                   .line_height = 20,
+                                                                   .alignment = align,
+                                                                   .paint.color = {0, 0, 0, 255}}));
+            cui_end_box(ui);
+            const cui_draw_list list = cui_end_frame(ui);
+            assert(cui_last_error(ui) == CUI_OK && list.count > 3u + narrow);
+            for (size_t i = 0; i < list.count; ++i) {
+                const cui_draw_command *row = &list.commands[i];
+                const bool rtl = !memcmp(row->text_source.paragraph.data, u8"\u2028", 3);
+                const cui_rect r = row->bounds;
+                near(r.x, rtl != (end != 0) ? width - 5 - r.w : 5);
+                assert(row->bounds.y >= 20);
+            }
+        }
+    }
+    cui_destroy(ui);
+}
 static void wrap_modes(void) {
     cui_context *ui = create(16384);
     assert(ui);
@@ -312,6 +371,7 @@ int main(void) {
     wrap_modes();
     validation();
     oversized();
+    logical_alignment();
     label();
     text_paint_order();
     gradient_line_boxes();

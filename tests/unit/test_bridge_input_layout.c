@@ -695,6 +695,42 @@ static void test_label_layout(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_label_logical_layout(void) {
+    cui_bridge_app *app = new_app();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node label = add(app, root, CUI_BRIDGE_LABEL, "locale-label");
+    assert(cui_bridge_set_text(app, label, u8"\u05d0 Release checklist\u2028??\nSettings") ==
+           CUI_BRIDGE_OK);
+    cui_bridge_label_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+        .alignment = CUI_BRIDGE_LABEL_ALIGN_START_V1,
+        .width = -1,
+        .flags = CUI_BRIDGE_LABEL_CLIP_V1,
+    };
+    for (unsigned end = 0; end < 2; ++end) {
+        layout.alignment = end ? CUI_BRIDGE_LABEL_ALIGN_END_V1 : CUI_BRIDGE_LABEL_ALIGN_START_V1;
+        assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+        for (unsigned narrow = 0; narrow < 2; ++narrow) {
+            app->width = narrow ? 132 : 400;
+            const cui_draw_list_v2 list = bridge_draw_step(app);
+            const cui_bridge_rect box = bounds(app, label);
+            size_t rows = 0;
+            for (size_t i = 0; i < list.count; ++i) {
+                if (list.commands[i].kind != CUI_DRAW_TEXT)
+                    continue;
+                const cui_draw_command *d = &list.commands[i].payload.legacy;
+                const bool rtl = d->text_source.paragraph.data[0] != 'S';
+                const bool right = rtl != (end != 0);
+                assert(fabsf(d->bounds.x - box.x - (right ? box.width - d->bounds.w : 0)) < .01f);
+                ++rows;
+            }
+            assert(narrow ? rows > 3 : rows == 3);
+        }
+    }
+    cui_bridge_destroy(app);
+}
+
 static void test_label_wrap_anywhere(void) {
     cui_bridge_app *app = new_app();
     app->width = 156;
@@ -1042,6 +1078,7 @@ static void test_form_and_tree_share_width(void) {
 
 int main(void) {
     test_label_layout();
+    test_label_logical_layout();
     test_label_wrap_anywhere();
     test_textarea_sibling_reflow();
     test_textarea_projected_scrollbar();

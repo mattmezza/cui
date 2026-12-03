@@ -28,7 +28,7 @@ static inline bool cui_typography_token_valid(cui_typography_token token) {
            isfinite(token.line_height) && token.line_height >= 0 && token.line_height <= 65535 &&
            isfinite(token.style.letter_spacing) && token.style.weight >= CUI_TEXT_WEIGHT_NORMAL &&
            token.style.weight < CUI_TEXT_WEIGHT_COUNT && token.align >= CUI_TEXT_ALIGN_LEFT &&
-           token.align <= CUI_TEXT_ALIGN_RIGHT;
+           token.align <= CUI_TEXT_ALIGN_END;
 }
 /* Copy a validated role token. Failure preserves *out. Only the selected role
  * must be configured; zero-initialized unused roles remain invalid. */

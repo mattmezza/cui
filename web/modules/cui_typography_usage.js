@@ -6,9 +6,10 @@ function gradientPaintSnippet(perLine=false){
 cui_text_paint paint = {.kind = CUI_TEXT_PAINT_LINEAR, .${perLine?'y1':'x1'} = 1,
     .anchor = CUI_TEXT_ANCHOR_${perLine?'LINE':'BLOCK'}, .stops = stops, .stop_count = 2};`;
 }
-export function themeTypographySnippet(family,size,weight,italic,paint){
+export function themeTypographySnippet(family,size,weight,italic,paint,align){
  const style=`{.family = ${family}, .weight = ${weight}, .italic = ${italic}}`;
- const example=paint==='3'||paint==='4'?mixedDirectionSnippet(paint==='4',size,style)
+ const alignment='CUI_TEXT_ALIGN_'+(['LEFT','CENTER','RIGHT','START','END'][align]??(paint==='5'?'CENTER':'LEFT'));
+ const example=paint==='3'||paint==='4'?mixedDirectionSnippet(paint==='4',size,style,alignment)
  :paint==='1'?`${gradientPaintSnippet()}
 /* Inside an active frame; Core copies the stops. Check the return value. */
 bool ok = cui_text_paragraph_painted(ui, cui_string("WiiW: Build with CUI"),
@@ -24,7 +25,7 @@ bool ok = cui_text_ellipsis_painted(ui, cui_id_from(ui, "report-heading"),
 bool ok = cui_text_paragraph(ui, cui_string("WiiW: Build with CUI"),
     (cui_text_paragraph_options){.font_size = ${size}, .line_height = ${size*1.75},
         .style = ${style}, .wrap = CUI_TEXT_WRAP_WORDS,
-        .alignment = CUI_TEXT_ALIGN_CENTER, .paint = paint});`
+        .alignment = ${alignment}, .paint = paint});`
  :`cui_theme theme = cui_theme_dark();
 cui_begin_box(ui, id, (cui_box){.width = -1});
 cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
@@ -36,7 +37,7 @@ cui_label(ui, &theme, cui_string("WiiW: Build with CUI"));
 cui_end_box(ui);`;
  return family?`/* Use the family ID registered by your application's text provider. */\n${example}`:example;
 }
-function mixedDirectionSnippet(gradient,size,style){
+function mixedDirectionSnippet(gradient,size,style,alignment){
  return [
   gradient?gradientPaintSnippet():'cui_text_paint paint = {.color = theme.text};',
   '',
@@ -47,6 +48,6 @@ function mixedDirectionSnippet(gradient,size,style){
   '               u8"\\u2028(456) ??"),',
   '    (cui_text_paragraph_options){.font_size = '+size+', .line_height = '+size*1.25+',',
   '        .style = '+style+', .wrap = CUI_TEXT_WRAP_WORDS,',
-  '        .alignment = CUI_TEXT_ALIGN_LEFT, .paint = paint});',
+  '        .alignment = '+alignment+', .paint = paint});',
  ].join('\n');
 }

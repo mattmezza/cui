@@ -760,6 +760,15 @@ for(const [value,label] of [['0','Solid text'],['1','Linear gradient paragraph']
  const option=document.createElement('option');option.value=value;option.textContent=label;textPaintControl.append(option);
 }
 $('text-weight').after(textPaintControl);
+const textAlignmentControl=document.createElement('select');
+textAlignmentControl.id='text-alignment';
+textAlignmentControl.setAttribute('aria-label','Paragraph alignment');
+textAlignmentControl.hidden=true;
+for(const [value,label] of [['-1','Default alignment'],['0','Left'],['1','Center'],
+                            ['2','Right'],['3','Start'],['4','End']]){
+ const option=document.createElement('option');option.value=value;option.textContent=label;textAlignmentControl.append(option);
+}
+textPaintControl.after(textAlignmentControl);
 // Preserve the C weight IDs when mapping to the browser's numeric scale.
 const textWeights = [
  [400,'NORMAL'], [500,'MEDIUM'], [600,'SEMIBOLD'], [700,'BOLD'],
@@ -791,7 +800,7 @@ function typographyUsage(){
  if(selected?.name!=='Theme')return;
  const weight='CUI_TEXT_WEIGHT_'+(textWeights[Number($('text-weight').value)]?.[1]??'NORMAL');
  const usage=themeTypographySnippet(Number(textFamilyControl.value),Number($('text-size').value),
-                                    weight,$('text-italic').checked,textPaintControl.value);
+                                    weight,$('text-italic').checked,textPaintControl.value,textAlignmentControl.value);
  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
 }
 
@@ -2016,7 +2025,10 @@ function render(){
  wasm.gallery_sidebar_options(Number($('sidebar-mode').value),Number($('sidebar-side').value),Number($('sidebar-collapsed').checked),Number($('sidebar-large-text').checked));
  wasm.gallery_textarea_options(Number($('textarea-rows').value),Number($('textarea-grow').checked),Number($('textarea-readonly').checked),Number($('textarea-nowrap').checked),Number(textareaLayout.value));
  wasm.gallery_title_options(Number($('title-decoration').value),Number($('title-close').checked),Number($('title-fullscreen').checked));
- wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),Number($('text-weight').value),Number($('text-italic').checked),Number(textPaintControl.value));
+ const typographyPaint=Number(textPaintControl.value);
+ textAlignmentControl.hidden=selected.name!=='Theme'||typographyPaint<3;
+ wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),
+  Number($('text-weight').value),Number($('text-italic').checked),typographyPaint,Number(textAlignmentControl.value));
  typographyUsage();
  wasm.gallery_effects_options(Number($('effect-angle').value),Number($('effect-opacity').value),Number($('effect-blur').value));
  wasm.gallery_plot_mode(Number($('plot-mode').value),Number($('plot-pan-axes').value),Number($('plot-large-axis').checked));
@@ -2825,6 +2837,7 @@ function selectComponent(){
  $('pagination-language').hidden=selected.name!=='Pagination';$('pagination-language').value='en';
  $('time-field-tab-mode').hidden=selected.name!=='TimeField';$('time-field-tab-mode').value='segments';
  for(const id of ['effect-angle','effect-blur','effect-opacity','text-family','text-size','text-weight','text-italic-control','text-paint'])$(id).hidden=selected.name!=='Theme';textPaintControl.value='0';$('effect-angle').value='35';$('effect-blur').value='0';$('effect-opacity').value='1';
+ textAlignmentControl.hidden=true;textAlignmentControl.value='-1';
  $('design-size').hidden=!['Button','Checkbox','Radio','Switch','Toggle','Slider','Input','List','Select','Combobox','Menu','Textarea','NumberInput','Pagination','Rating','Form','Input Group','OtpInput','DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech','Table','Avatar','TimeField','DatePicker','ColorPicker','Accordion','Collapsible','Carousel','Clipboard'].includes(selected.name);$('design-size').value='3';$('control-size').hidden=$('control-size').hidden||!$('design-size').hidden;
  badgeLayout.hidden=selected.name!=='Badge';badgeLayout.value='0';
  if(!badgeLayout.hidden)syncBadgeControls();
@@ -3319,6 +3332,7 @@ $('copy-install').addEventListener('click',()=>copyCode($('copy-install'),$('ins
 $('choice-typography').addEventListener('change',requestFrame);
 $('copy-quickstart').addEventListener('click',()=>copyCode($('copy-quickstart'),$('quickstart-code').textContent));
 textPaintControl.addEventListener('change',requestFrame);
+textAlignmentControl.addEventListener('change',requestFrame);
 $('copy-snippet').addEventListener('click',()=>copyCode($('copy-snippet'),$('snippet').textContent));
 $('theme').addEventListener('change',()=>{const mode=$('theme').value;themeChoice=mode==='3'?'system':mode==='2'?'high-contrast':mode==='1'?darkDefault:lightDefault;syncTheme();});
 $('palette-trigger').addEventListener('click',()=>$('palette-menu').hidden?openPalette():closePalette(true));

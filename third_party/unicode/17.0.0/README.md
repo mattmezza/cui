@@ -7,6 +7,7 @@ Generation is offline and checks every input hash before producing output.
 - `GraphemeBreakProperty.txt`: Grapheme_Cluster_Break.
 - `emoji-data.txt`: Extended_Pictographic.
 - `DerivedCoreProperties.txt`: Indic_Conjunct_Break (GB9c), Cased and Case_Ignorable.
+- `DerivedBidiClass.txt`: strong direction and default classes for logical paragraph alignment.
 - `GraphemeBreakTest.txt`: all 766 default extended-grapheme conformance cases.
 - `WordBreakProperty.txt`: Word_Break.
 - `WordBreakTest.txt`: all 1,944 default word conformance cases.
@@ -32,3 +33,5 @@ one scalar, without locale or surrounding-text rules. [Unicode case mapping](htt
 
 Run `python3 scripts/generate_command_unicode.py` (or `--check`) for default
 Command search tables. Search lowercases full strings with final-sigma context.
+Run `python3 scripts/generate_bidi_alignment.py` (or `--check`) to generate
+`src/core/cui_bidi_alignment.inc` for paragraph base direction.

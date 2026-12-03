@@ -12549,7 +12549,9 @@ _Static_assert(sizeof(cui_bridge_label_layout_v1) == 24 &&
                "retained Label layout V1 ABI");
 _Static_assert((int)CUI_BRIDGE_LABEL_ALIGN_LEFT_V1 == (int)CUI_TEXT_ALIGN_LEFT &&
                    (int)CUI_BRIDGE_LABEL_ALIGN_CENTER_V1 == (int)CUI_TEXT_ALIGN_CENTER &&
-                   (int)CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 == (int)CUI_TEXT_ALIGN_RIGHT,
+                   (int)CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 == (int)CUI_TEXT_ALIGN_RIGHT &&
+                   (int)CUI_BRIDGE_LABEL_ALIGN_START_V1 == (int)CUI_TEXT_ALIGN_START &&
+                   (int)CUI_BRIDGE_LABEL_ALIGN_END_V1 == (int)CUI_TEXT_ALIGN_END,
                "retained Label alignment wire values");
 
 cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -12571,7 +12573,7 @@ cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_
     const uint32_t wrap_flags = CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1;
     if (layout->struct_size != sizeof *layout ||
         layout->schema_version != CUI_BRIDGE_LABEL_LAYOUT_V1 || layout->reserved ||
-        layout->alignment > CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 ||
+        layout->alignment > CUI_BRIDGE_LABEL_ALIGN_END_V1 ||
         (layout->flags & ~(wrap_flags | CUI_BRIDGE_LABEL_CLIP_V1)) ||
         (layout->flags & wrap_flags) == wrap_flags ||
         ((layout->flags & CUI_BRIDGE_LABEL_CLIP_V1) && layout->width == 0) ||

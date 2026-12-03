@@ -130,6 +130,26 @@ def check_mixed_direction(page, width, dpr):
             assert result['oppositeMatches'] == 0, (width, dpr, mode, result)
         assert 'cui_text_paragraph' in page.locator('#snippet').inner_text()
 
+    for value, name in [('3', 'START'), ('4', 'END')]:
+        page.locator('#text-alignment').select_option(value)
+        page.wait_for_function('name => document.querySelector("#snippet").textContent.includes(name)',
+                               arg='CUI_TEXT_ALIGN_' + name)
+        commands = [c for c in page.evaluate(PAINTS) if c['kind'] == 1]
+        assert len(commands) >= 4
+        for c in commands:
+            rtl = c['paragraph'].startswith('مراجعة')
+            x, _, advance, _ = c['rect']
+            left, _, right, _ = c['axis']
+            expected = right - advance if rtl == (name == 'START') else left
+            assert abs(x - expected) < .05, (name, c)
+            painted = page.evaluate('text => paintedLines.findLast(line=>line.text===text)?.x',
+                                    c['text'])
+            # The first row may have no watched words. Whenever captured, the
+            # actual Canvas origin must follow the Core draw-list position.
+            if painted is not None:
+                assert abs(painted - expected) < .05, (name, c, painted)
+    page.locator('#text-alignment').select_option('-1')
+
 def check_large_mixed_text(page):
     page.set_viewport_size({'width': 320, 'height': 900})
     page.locator('#text-size').select_option('128')

@@ -80,7 +80,8 @@ the preceding visual row. Unicode 17 graphemes and provider shaping clusters
 are kept intact during fallback; this deliberately strengthens the source's
 individual-glyph fallback. See [the wrapping contract](UNICODE_WRAP.md) for the
 exact policy, resource limits and measurement-only host limitations.
-`alignment` supports physical left (default), center and right per visual row,
+`alignment` supports physical left (default), center and right, plus logical
+Start and End per visual row,
 using current-frame available width. See [the alignment contract](TEXT_ALIGNMENT.md).
 Arbitrary GPUI style refinement remains incomplete. Root-relative rem scaling
 must be supplied through line_height when the application's root size differs
@@ -123,7 +124,8 @@ cui_bridge_status status = cui_bridge_label_configure_layout_v1(app, heading, &l
 ```
 
 Set `width` to `-1` to grow, `0` to fit, or a positive logical width up to
-4096. Alignment is physical left, center or right. A blank line takes the
+4096. Use `CUI_BRIDGE_LABEL_ALIGN_START_V1` or `CUI_BRIDGE_LABEL_ALIGN_END_V1`
+to follow each paragraph's reading direction. A blank line takes the
 scoped line height. Use `CUI_BRIDGE_LABEL_NO_WRAP_V1` to keep hard breaks
 while skipping automatic wrapping. Use `CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1`
 to fill each row up to the last grapheme or shaped-cluster boundary that fits.

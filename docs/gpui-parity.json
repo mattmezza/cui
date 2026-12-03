@@ -3144,6 +3144,17 @@
           "limitations": [
             "Immediate styled Label and opt-in retained C alignment use this frame's final width. Headless tests cover sibling-dependent width, wrapping and clipping, including a growing or fitting Label sharing a row with a growing TextView. A fitted multiline paragraph contributes its widest hard line, including with gradient paint or supported letter spacing. The high-level language builders retain ordinary Label layout."
           ]
+        },
+        {
+          "name": "logical start and end for paragraphs and Labels",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_alignment_source.c",
+            "tests/unit/test_bridge_input_layout.c",
+            "tests/web/test_gradient_gallery.py",
+            "docs/TEXT_ALIGNMENT.md"
+          ],
+          "scope": "Immediate C paragraphs and typography tokens and retained C Labels align to either reading edge using Unicode 17 first-strong direction outside isolates. Soft wraps and U+2028 retain the paragraph direction. Headless C checks neutral, Arabic, Hebrew and Latin text, embeddings, nested isolates, and current-width reflow. Chromium covers both edges at two widths and densities in the gradient preview. High-level binding options remain open."
         }
       ],
       "upstream_doc": {

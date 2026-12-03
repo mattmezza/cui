@@ -4563,7 +4563,9 @@ enum {
     CUI_BRIDGE_LABEL_LAYOUT_V1 = 1,
     CUI_BRIDGE_LABEL_ALIGN_LEFT_V1 = 0,
     CUI_BRIDGE_LABEL_ALIGN_CENTER_V1 = 1,
-    CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 = 2
+    CUI_BRIDGE_LABEL_ALIGN_RIGHT_V1 = 2,
+    CUI_BRIDGE_LABEL_ALIGN_START_V1 = 3,
+    CUI_BRIDGE_LABEL_ALIGN_END_V1 = 4
 };
 enum {
     CUI_BRIDGE_LABEL_NO_WRAP_V1 = 1u << 0,
@@ -4575,7 +4577,8 @@ typedef struct {
     float width;
     uint32_t reserved;
 } cui_bridge_label_layout_v1;
-/* Opt a retained Label into paragraph layout with physical row alignment.
+/* Opt a retained Label into paragraph layout. Start and End follow the first
+ * strong direction of each paragraph outside isolates and default to LTR.
  * Width is -1 to grow, zero to fit, or a positive logical size up to 4096.
  * Use NO_WRAP for explicit breaks only or WRAP_ANYWHERE to fill every line
  * at grapheme or shaped-cluster boundaries. These two flags are exclusive.

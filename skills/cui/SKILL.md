@@ -928,6 +928,10 @@ For an aligned, wrapping retained C Label use
 widths can use `CUI_BRIDGE_LABEL_CLIP_V1`. The nearest typography scope still
 applies. Pass `NULL` to reset. See `docs/LABEL.md` and
 `bindings/bridge/examples/responsive_workspace.c`.
+Use `CUI_TEXT_ALIGN_START` or `CUI_TEXT_ALIGN_END` for a paragraph or typography
+token. Retained C Label uses `CUI_BRIDGE_LABEL_ALIGN_START_V1` and
+`CUI_BRIDGE_LABEL_ALIGN_END_V1`. Soft wraps share the surrounding paragraph's
+reading direction. Neutral paragraphs default to LTR. See `docs/TEXT_ALIGNMENT.md`.
 With native letter spacing, an intact line keeps its full shaped width for
 alignment and gradients even when a narrow pane clips it. Use
 `CUI_TEXT_WRAP_NONE` for the same behavior in immediate C paragraphs. See

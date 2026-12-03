@@ -538,6 +538,12 @@ boundaries. The gallery compares word and cluster wrapping at the same
 width. Focused fixtures cover line alignment, colored spans, glyph gradients,
 blank rows and a following control moving on the first resized frame.
 [Paragraph wrapping](docs/TEXT.md#choose-how-a-paragraph-wraps)
+Immediate C paragraphs, typography tokens and retained C Labels now support
+reading-edge alignment. Start and End stay on the correct edge across soft
+wraps and change direction at hard paragraph boundaries. Headless Linux checks
+Arabic, Hebrew and Latin text, including isolated spans. Chromium verifies
+both logical edges in the mixed Arabic and English Theme preview.
+[Text alignment](docs/TEXT_ALIGNMENT.md#align-to-the-reading-edge)
 The retained workspace heading uses a copied linear glyph gradient.
 Headless C verifies block and per-line anchoring at the resolved width,
 including clipped text. The software Draw V2 fixture checks both colors within

@@ -198,6 +198,8 @@ def generate(name,sources):
         for prefix in ['', '../core/']:
             code = code.replace(f'#include "{prefix}cui_unicode_grapheme.h"',
                                 (ROOT/'src/core/cui_unicode_grapheme.h').read_text(encoding='utf-8'))
+        code = code.replace('#include "cui_bidi_alignment.inc"',
+                            (ROOT/'src/core/cui_bidi_alignment.inc').read_text(encoding='utf-8'))
         for private_name in ['cui_search_internal.h', 'cui_command_unicode.inc',
                              'cui_edit_history_internal.h', 'cui_edit_key_internal.h']:
             code=code.replace(f'#include "{private_name}"', (ROOT/'src/base'/private_name).read_text(encoding='utf-8'))

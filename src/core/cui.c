@@ -2,6 +2,7 @@
 #include "cui/cui.h"
 #include "cui/cui_draw_v2.h"
 #include "cui_background_valid_internal.h"
+#include "cui_bidi_alignment.inc"
 #include "cui_column_width_internal.h"
 #include "cui_drop_shadow_bounds_internal.h"
 #include "cui_edit_caret_internal.h"
@@ -576,6 +577,35 @@ static bool cui_core_text_scalar(cui_str text, size_t *offset, uint32_t *out) {
     *offset = i;
     *out = c;
     return true;
+}
+static unsigned cui_core_bidi_strong_direction(uint32_t scalar) {
+    const uint32_t key = (scalar << 2) | 3u;
+    size_t begin = 0, end = sizeof cui_core_bidi_transitions / sizeof cui_core_bidi_transitions[0];
+    while (end - begin > 1) {
+        const size_t middle = begin + (end - begin) / 2;
+        if (cui_core_bidi_transitions[middle] <= key)
+            begin = middle;
+        else
+            end = middle;
+    }
+    return cui_core_bidi_transitions[begin] & 3u;
+}
+/* UAX #9 P2/P3, using the validated text of one hard paragraph. */
+static bool cui_core_paragraph_rtl(cui_str paragraph) {
+    size_t offset = 0, isolate_depth = 0;
+    uint32_t cp;
+    while (cui_core_text_scalar(paragraph, &offset, &cp)) {
+        if (cp >= 0x2066 && cp <= 0x2068)
+            ++isolate_depth;
+        else if (cp == 0x2069 && isolate_depth)
+            --isolate_depth;
+        else if (!isolate_depth) {
+            const unsigned direction = cui_core_bidi_strong_direction(cp);
+            if (direction)
+                return direction == 2;
+        }
+    }
+    return false;
 }
 bool cui_text_line_source_valid(cui_text_line_source source) {
     if ((!source.paragraph.data && source.paragraph.length) ||
@@ -4255,7 +4285,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
                                        cui_text_wrap_mode wrap, const cui_text_color_span *colors,
                                        size_t count, cui_text_align alignment, bool align_width,
                                        bool use_parent_width) {
-    if (alignment < CUI_TEXT_ALIGN_LEFT || alignment > CUI_TEXT_ALIGN_RIGHT || !ui ||
+    if (alignment < CUI_TEXT_ALIGN_LEFT || alignment > CUI_TEXT_ALIGN_END || !ui ||
         !cui_frame_active(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
         !isfinite(size) || size <= 0 || !isfinite(line_height) || line_height < 0 ||
         !cui_core_text_style_valid(style) || !cui_core_tracking_supported(ui, style) ||
@@ -4375,6 +4405,8 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
                                                       : 0,
                             .width_percent = use_parent_width});
     uint32_t alignment_box = ui->depth ? ui->nodes[ui->node_stack[ui->depth - 1]].clay_id : 0;
+    size_t aligned_paragraph = SIZE_MAX;
+    cui_text_align physical_alignment = alignment;
     bool ok = true;
     for (size_t i = 0; i < line_count; ++i) {
         cui_core_paragraph_line line = lines[i];
@@ -4393,6 +4425,12 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
                     start - line.paragraph_start, end - line.paragraph_start, colors[j].color};
         }
         const cui_text_line_source source = cui_core_paragraph_source(text, line);
+        if (alignment >= CUI_TEXT_ALIGN_START && aligned_paragraph != line.paragraph_start) {
+            const bool rtl = cui_core_paragraph_rtl(source.paragraph);
+            physical_alignment = rtl == (alignment == CUI_TEXT_ALIGN_START) ? CUI_TEXT_ALIGN_RIGHT
+                                                                            : CUI_TEXT_ALIGN_LEFT;
+            aligned_paragraph = line.paragraph_start;
+        }
         size_t before = ui->text_source_count;
         if (selected_count) {
             size_t padding =
@@ -4412,7 +4450,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
             cui_core_text(ui, (cui_str){0}, size, color, line_height, style, wrap, &source, NULL, 0,
                           &line.preparation);
         if (before != ui->text_source_count && align_width) {
-            ui->text_sources[before].alignment = alignment;
+            ui->text_sources[before].alignment = physical_alignment;
             ui->text_sources[before].alignment_box = alignment_box;
         }
         if (before == ui->text_source_count) {

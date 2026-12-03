@@ -17,7 +17,7 @@ typedef struct {
     bool custom_color;
     cui_color color;
     cui_id semantic_id, control; /* Optional label node and controls/focus_target. */
-    cui_text_align alignment;    /* Physical left (default), center or right. */
+    cui_text_align alignment;    /* Physical left by default; Start and End follow direction. */
 } cui_label_options;
 typedef struct {
     size_t text_length, span_count;
@@ -944,7 +944,7 @@ bool cui_label_prepare(const cui_theme *theme, cui_label_options o, char *text, 
                        cui_text_color_span *spans, size_t span_capacity,
                        cui_label_prepared *result) {
     size_t pn = 0, sn = 0, hn = 0;
-    if (o.alignment < CUI_TEXT_ALIGN_LEFT || o.alignment > CUI_TEXT_ALIGN_RIGHT || !theme ||
+    if (o.alignment < CUI_TEXT_ALIGN_LEFT || o.alignment > CUI_TEXT_ALIGN_END || !theme ||
         !result || o.match > CUI_LABEL_MATCH_PREFIX || o.match < CUI_LABEL_MATCH_FULL ||
         !isfinite(o.font_size) || o.font_size < 0 || !isfinite(o.line_height) ||
         o.line_height < 0 || o.style.weight >= CUI_TEXT_WEIGHT_COUNT ||

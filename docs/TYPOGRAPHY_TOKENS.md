@@ -29,7 +29,8 @@ Roles are ordinary caller-owned values. Resolution copies the selected token;
 change the copy to override one call without changing defaults. Only the selected
 role must be valid. Invalid roles/tokens preserve the output. Valid sizes are
 finite logical pixels in `(0, 65535]`; line height is finite in `[0, 65535]`, with
-zero selecting natural metrics. Alignment is physical left/center/right.
+zero selecting natural metrics. Alignment supports physical left, center or
+right, plus logical Start and End at the paragraph's reading edges.
 Choose from nine named weights, from Thin (100) through Black (900). Roles
 supply explicit values and use the application's registered font mapping.
 

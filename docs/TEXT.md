@@ -119,10 +119,10 @@ cui_end_box(ui);
 Place the paragraph in a width-constrained column. In a row, give the
 paragraph its own column with an allocated width. Line choices and alignment
 use that column's inner width in the current frame. The options also accept
-a font style, physical line alignment, and solid ink with optional
+a font style, physical or logical line alignment, and solid ink with optional
 original-byte color spans or a glyph gradient. CUI copies the submitted text
 and paint data. Check `shown` and the normal end-of-frame error status.
-[Wrapping contract](UNICODE_WRAP.md) · [Gradient text](TEXT_GRADIENT.md)
+[Wrapping contract](UNICODE_WRAP.md) · [Text alignment](TEXT_ALIGNMENT.md) · [Gradient text](TEXT_GRADIENT.md)
 
 ## Keep rendering when a glyph is missing
 

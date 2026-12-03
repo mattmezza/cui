@@ -29,8 +29,8 @@ The local Pages candidate adds a publication check for the exact WASM binary
 referenced by the deployed shell. [Gallery delivery](docs/WEB_GALLERY.md)
 
 The [C event audit](docs/design/COMPONENT_EVENTS_REMAINING.md#exhaustive-disposition-7878)
-has a disposition for all 78 families: 52 additive typed facades, two existing
-typed APIs with distinct timing, and 24 presentational or host/resource
+has a disposition for all 78 families: 53 additive typed facades, two existing
+typed APIs with distinct timing, and 23 presentational or host/resource
 exceptions.
 
 ### C component APIs still open
@@ -39,6 +39,10 @@ The verified workspace composition, nested overlay fixes, Chart axis fitting
 and Plot category axes are signed on the local integration branch. Hosted
 qualification and release delivery still apply to that branch.
 
+- **Clipboard.** Immediate C and the gallery have a reusable copy control
+  with dynamic text, typed completion events and confirmation for synchronous
+  and deferred providers. The retained builder and language wrappers remain
+  open. [Clipboard guide](docs/CLIPBOARD.md)
 - **Compound controls and overlays.** Finish child-slot support and dismissal
   and focus handoff in nested Dialog, Sheet, Popover and Notification content.
   Parent dismissal retires nested retained modals and Sheets, including

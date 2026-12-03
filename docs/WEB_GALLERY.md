@@ -85,9 +85,10 @@ Canvas text uses browser system fonts rather than native FreeType/HarfBuzz. The 
 
 ## Text editing and clipboard
 
-The Clipboard story bridges actual CUI buttons to `navigator.clipboard` and
-reports denied or unavailable access. Secure context and browser permission
-rules apply.
+The [Clipboard](CLIPBOARD.md) story uses the themed CUI copy control with
+`navigator.clipboard`. The checkmark appears after the browser confirms the
+write and expires even when the preview is idle. The read button invokes the
+host service separately. Secure context and browser permission rules apply.
 
 For keyboard editing, Input, Input Group, Form fields, Textarea, Editor document,
 Toolbar Find and Command query use the browser’s trusted copy, cut and paste

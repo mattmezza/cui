@@ -1716,18 +1716,22 @@
       "reference_url": "https://gpui-kit.com/component/clipboard/",
       "category": "fundamentals",
       "base_behavior": [],
-      "public_header": "include/cui/cui_sdl3.h",
-      "sample": null,
+      "public_header": "include/cui/cui_clipboard.h",
+      "sample": "web/gallery.c",
       "tests": [
-        "tests/unit/test_sdl3.c"
+        "tests/unit/test_sdl3.c",
+        "tests/unit/test_clipboard.c",
+        "tests/web/test_touch_more.py"
       ],
       "status": "tested",
       "platforms": {
         "linux_x11": "tested_partial",
-        "headless": "tested_partial"
+        "headless": "tested_partial",
+        "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "SDL clipboard roundtrip and Input mock-host cut/paste/undo, readonly and capability failures are tested. A reusable dynamic-value Clipboard widget with copied callback and timed Copy/Check icon remains absent; browser examples are application composition."
+        "Immediate C supports fixed and dynamic text, typed synchronous or deferred completion, customizable named icons and timed copied feedback. Retained C and dedicated language binding wrappers remain open.",
+        "Clipboard operating-system and permission behavior beyond the named SDL and Chromium checks remains unverified."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -1750,7 +1754,7 @@
           "evidence": [
             "docs/validation/control-family-audit-next21.json",
             "tests/unit/test_input.c:clipboard_and_readonly",
-            "tests/web/test_touch_more.py:clipboard (existing coverage, not rerun)"
+            "tests/web/test_touch_more.py:clipboard_cases"
           ],
           "limitations": [
             "Rejected copy preserves cut source and returns CUI_EDIT_CLIPBOARD_UNAVAILABLE; invalid pasted UTF8 rejected. Not every SDL OS failure is injected."
@@ -1765,7 +1769,20 @@
             "tests/unit/test_sdl3.c:main"
           ],
           "limitations": [
-            "Mock-host cut/paste/undo/readonly and SDL service roundtrip run. No reusable reference Clipboard copy widget/value_fn/on_copied/timed icon state API exists."
+            "Standalone copy tests use a mock synchronous and deferred host. SDL service coverage remains separate."
+          ]
+        },
+        {
+          "name": "Reusable Clipboard copy control",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_clipboard.h",
+            "docs/CLIPBOARD.md",
+            "tests/unit/test_clipboard.c",
+            "tests/web/test_touch_more.py:clipboard_cases"
+          ],
+          "limitations": [
+            "Customized child content is assembled through the Base control. No retained Clipboard builder, cross-language wrapper or full upstream comparison is claimed."
           ]
         }
       ],

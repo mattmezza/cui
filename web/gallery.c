@@ -29,6 +29,7 @@ static unsigned page_touch_cancels;
 #ifdef CUI_GALLERY_REGEX
 #include "cui/cui_regex.h"
 #endif
+#include "cui/cui_clipboard.h"
 #include "cui/cui_content.h"
 #include "cui/cui_date_picker_actions.h"
 #include "cui/cui_date_picker_calendar.h"
@@ -92,6 +93,8 @@ __attribute__((import_module("host"), import_name("clipboard_text"))) extern con
 host_clipboard_text(size_t *);
 __attribute__((import_module("host"), import_name("clipboard_write"))) extern int
 host_clipboard_write(const char *, size_t);
+__attribute__((import_module("host"), import_name("clipboard_start"))) extern int
+host_clipboard_start(uint64_t, const char *, size_t);
 #else
 static float host_measure(const char *s, size_t n, float size) {
     (void)s;
@@ -120,6 +123,12 @@ static const char *host_clipboard_text(size_t *length) {
     return NULL;
 }
 static int host_clipboard_write(const char *text, size_t length) {
+    (void)text;
+    (void)length;
+    return 0;
+}
+static int host_clipboard_start(uint64_t ticket, const char *text, size_t length) {
+    (void)ticket;
     (void)text;
     (void)length;
     return 0;
@@ -2772,8 +2781,22 @@ void gallery_plot_mode(int mode, int horizontal_pan, int large_axis) {
     plot_large_axis = large_axis != 0;
 }
 static cui_overlay trap;
-static int clipboard_request;
+static bool clipboard_read_requested;
+static cui_clipboard_state clipboard_button;
+static cui_hover_state clipboard_tooltip;
 static char clipboard_status[128] = "Clipboard access requires a secure browser context.";
+static cui_clipboard_status gallery_copy_text(void *user, const cui_clipboard_request *request) {
+    (void)user;
+    return host_clipboard_start(request->ticket, request->value.data, request->value.length)
+               ? CUI_CLIPBOARD_PENDING
+               : CUI_CLIPBOARD_DENIED;
+}
+static void gallery_copy_result(void *user, const cui_clipboard_event *event) {
+    (void)user;
+    snprintf(clipboard_status, sizeof(clipboard_status), "%s",
+             event->status == CUI_CLIPBOARD_COPIED ? "Copied to clipboard."
+                                                   : "Clipboard access denied or unavailable.");
+}
 static cui_choice_popup select_popup, menu_popup, combo_popup;
 static cui_menu_tree_state menu_tree, context_menu;
 static bool menu_checked;
@@ -5294,6 +5317,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         if (previous_story == 24)
             gallery_card_reset();
+        if (previous_story == 39) {
+            cui_clipboard_cancel(&clipboard_button);
+            clipboard_tooltip = (cui_hover_state){0};
+        }
         if (previous_story == 78)
             (void)cui_speech_cancel(&speech_state);
         if (story == 59)
@@ -9794,12 +9821,22 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 39: {
-        cui_label(ui, &t, cui_string("Browser host clipboard integration"));
+        cui_label(ui, &t, cui_string("Copy the sample text or read the system clipboard."));
         cui_begin_box(ui, cui_id_from(ui, "clipboard-actions"), (cui_box){.row = true, .gap = 8});
-        if (cui_button(ui, cui_id_from(ui, "copy"), &t, cui_string("Copy text"), disabled))
-            clipboard_request = 1;
-        if (cui_button(ui, cui_id_from(ui, "paste"), &t, cui_string("Read text"), disabled))
-            clipboard_request = 2;
+        cui_clipboard(ui, cui_id_from(ui, "copy"), &t, &clipboard_button,
+                      (cui_clipboard_options){
+                          .copy = {.value = cui_string("Hello from CUI"),
+                                   .accessibility_label = cui_string("Copy text"),
+                                   .write = gallery_copy_text,
+                                   .on_result = gallery_copy_result,
+                                   .disabled = disabled},
+                          .design_size = design_size,
+                          .tooltip = cui_string("Copy the sample text"),
+                          .tooltip_state = &clipboard_tooltip,
+                          .tooltip_options = {.viewport = {0, 0, width, height}, .width = 180}});
+        if (cui_button_ex(ui, cui_id_from(ui, "paste"), &t, cui_string("Read text"),
+                          (cui_button_options){.disabled = disabled, .design_size = design_size}))
+            clipboard_read_requested = true;
         cui_end_box(ui);
         char preview[132];
         size_t length = strlen(clipboard_status);
@@ -10985,8 +11022,8 @@ int gallery_otp_cursor(void) {
 }
 double gallery_next_wake(void) {
     double delay = cui_get_redraw_schedule(ui).delay_seconds;
-    double caret_wake = host_seconds + delay;
-    return delay > 0 && (!next_wake || caret_wake < next_wake) ? caret_wake : next_wake;
+    double redraw_wake = host_seconds + delay;
+    return delay > 0 && (!next_wake || redraw_wake < next_wake) ? redraw_wake : next_wake;
 }
 void gallery_group_mode(int mode) {
     if (mode >= 0 && mode <= 5)
@@ -11125,7 +11162,7 @@ float gallery_hover_state(unsigned field) {
 void gallery_time(double seconds, float dt, int reduced) {
     host_seconds = seconds;
     host_dt = isfinite(dt) && dt > 0 ? fminf(dt, .1f) : 1.0f / 60;
-    /* When waking for a caret timeout, keep the elapsed sleep on Core's clock. */
+    /* Keep elapsed sleep on Core's clock when waking to update a timed visual. */
     host_frame_dt =
         cui_get_redraw_schedule(ui).delay_seconds > 0 && isfinite(dt) && dt >= 0 ? dt : host_dt;
     reduced_motion = reduced != 0;
@@ -11150,9 +11187,12 @@ int gallery_modal(void) {
 }
 
 int gallery_clipboard_request(void) {
-    int request = clipboard_request;
-    clipboard_request = 0;
+    bool request = clipboard_read_requested;
+    clipboard_read_requested = false;
     return request;
+}
+int gallery_clipboard_complete(uint64_t ticket, int copied) {
+    return previous_story == 39 && cui_clipboard_complete(&clipboard_button, ticket, copied != 0);
 }
 void gallery_clipboard_result(int okay, const char *text, size_t length) {
     if (!okay) {

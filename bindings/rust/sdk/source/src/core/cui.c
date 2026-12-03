@@ -9,6 +9,7 @@
 #include "cui_layout_bounds_internal.h"
 #include "cui_ordered_input_internal.h"
 #include "cui_prepaint_bounds_internal.h"
+#include "cui_redraw_internal.h"
 #include "cui_scoped_numeric_internal.h"
 #include "cui_scroll_focus_internal.h"
 #include "cui_scroll_reveal_internal.h"
@@ -321,13 +322,13 @@ struct cui_context {
         cui_id owner, viewport;
         bool active, primary, dragging, blocked;
     } contacts[16];
-    double frame_time;
+    double frame_time, redraw_delay;
     uint64_t frame_sequence;
     struct {
         cui_id owner;
         uint64_t frame, focus;
         cui_edit_caret_activity activity;
-        double started, redraw_delay;
+        double started;
         bool reduced, suspended, visible;
     } edit_caret;
     size_t measuring_depth;
@@ -2673,7 +2674,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     ui->submitted_focus_request = 0;
     ui->subtree_focus_source = ui->subtree_focus_fallback = ui->previous_focus_lookup = 0;
     ui->dirty = false;
-    ui->edit_caret.redraw_delay = 0;
+    ui->redraw_delay = 0;
     return true;
 }
 bool cui_core_begin_ordered_frame(cui_context *ui, float w, float h, float dt,
@@ -6326,7 +6327,7 @@ cui_core_commands_done:
     if (cui_core_edit_caret_current(ui) && !ui->edit_caret.reduced &&
         !ui->edit_caret.activity.composing) {
         double elapsed = ui->frame_time - ui->edit_caret.started;
-        ui->edit_caret.redraw_delay = .5 - fmod(elapsed, .5);
+        cui_core_schedule_redraw(ui, .5 - fmod(elapsed, .5));
     }
     if (ui->ordered_frame && ui->ordered_data)
         memset(ui->ordered_data, 0, ui->ordered_bytes);
@@ -6731,9 +6732,13 @@ void cui_clear_error(cui_context *ui) {
         ui->latest_diagnostic = (cui_diagnostic){0};
     }
 }
+void cui_core_schedule_redraw(cui_context *ui, double delay) {
+    if (ui && ui->in_frame && isfinite(delay) && delay > 0 &&
+        (ui->redraw_delay == 0 || delay < ui->redraw_delay))
+        ui->redraw_delay = delay;
+}
 cui_redraw_schedule cui_get_redraw_schedule(const cui_context *ui) {
-    return ui ? (cui_redraw_schedule){ui->dirty, ui->edit_caret.redraw_delay}
-              : (cui_redraw_schedule){0};
+    return ui ? (cui_redraw_schedule){ui->dirty, ui->redraw_delay} : (cui_redraw_schedule){0};
 }
 bool cui_needs_redraw(cui_context *ui) {
     cui_redraw_schedule schedule = cui_get_redraw_schedule(ui);

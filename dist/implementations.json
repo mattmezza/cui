@@ -10,6 +10,14 @@
       ]
     },
     {
+      "header": "cui_clipboard.h",
+      "macro": "CUI_CLIPBOARD_IMPLEMENTATION",
+      "sources": [
+        "src/base/cui_clipboard.c",
+        "src/components/cui_clipboard.c"
+      ]
+    },
+    {
       "header": "cui_button_group.h",
       "macro": "CUI_BUTTON_GROUP_IMPLEMENTATION",
       "sources": [

@@ -259,15 +259,15 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 ## Clipboard
 
-**Composition:** application model + frame composition. **Scope:** host adapter facility; no standalone styled clipboard widget.
+**Composition:** immediate frame submission. **Scope:** immediate copy control with a portable host interface.
 
-**State:** Host retains backend and application owns clipboard buffers; cui_platform carries portable callbacks.
+**State:** The app owns one zeroed state per control. A deferred provider owns its request bytes and resolves the matching ticket on the UI thread.
 
-**Interaction:** Clipboard reads/writes are host interface calls, not a rendered widget action callback.
+**Interaction:** Accepted pointer, keyboard and accessibility activation read the current value. A typed result reports success or failure and success briefly displays a checkmark. Pending writes suppress duplicate requests.
 
-**Usage:** Obtain the host clipboard interface and supply it to editing/copy controls; compose a Copy button to trigger application copying.
+**Usage:** Register the platform clipboard, then submit cui_clipboard with fixed or dynamic text. Use cui_base_clipboard for custom children. Retained C and dedicated binding wrappers remain open.
 
-API: `cui_sdl3_clipboard_interface`. [Public header](../include/cui/cui_sdl3.h); [guide](INTERFACES.md).
+API: `cui_base_clipboard`, `cui_clipboard`, `cui_clipboard_complete`, `cui_clipboard_cancel`, `cui_set_edit_clipboard`, `cui_sdl3_clipboard_interface`. [Public header](../include/cui/cui_clipboard.h) · [Clipboard guide](CLIPBOARD.md)
 
 ## Collapsible
 

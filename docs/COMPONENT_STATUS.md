@@ -15,7 +15,7 @@ features, evidence, and full limitations. Regenerate with `--write-summary`.
 | Bubble | tested | [cui_content.h](../include/cui/cui_content.h) |
 | Button | tested | [cui_components.h](../include/cui/cui_components.h) |
 | Checkbox | tested | [cui_components.h](../include/cui/cui_components.h) |
-| Clipboard | tested | [cui_sdl3.h](../include/cui/cui_sdl3.h) |
+| Clipboard | tested | [cui_clipboard.h](../include/cui/cui_clipboard.h) |
 | Collapsible | tested | [cui_disclosure.h](../include/cui/cui_disclosure.h) |
 | DropdownButton | tested | [cui_choice.h](../include/cui/cui_choice.h) |
 | Empty | tested | [cui_content.h](../include/cui/cui_content.h) |

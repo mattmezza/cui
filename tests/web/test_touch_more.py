@@ -22,6 +22,86 @@ FAMILIES = ['DropdownButton', 'Combobox', 'Command', 'Calendar', 'DatePicker',
             'ColorPicker', 'Clipboard', 'Toggle', 'Tree', 'Focus Trap']
 
 
+def clipboard_cases(a):
+    button = a.page.locator('[role="button"][aria-label="Copy text"]')
+
+    def icon_mask():
+        return a.page.evaluate('''([x,y,width,height])=>{
+            const e=cuiGallery.exports;
+            for(let i=0;i<e.gallery_count();i++){
+                if(e.gallery_command(i,0)!==5)continue;
+                const [left,top,w,h]=[1,2,3,4].map(field=>e.gallery_command(i,field));
+                if(left<x||top<y||left+w>x+width||top+h>y+height)continue;
+                const bytes=e.gallery_bitmap(i,2)*e.gallery_bitmap(i,1);
+                return Array.from(new Uint8Array(e.memory.buffer,e.gallery_bitmap_pixels(i),bytes));
+            }
+            return [];
+        }''', a.target('Copy text', 1)['f'][1:5])
+
+    def actual_clipboard():
+        a.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+        a.page.evaluate('navigator.clipboard.writeText("touch sentinel")')
+        original = icon_mask()
+        assert any(original)
+        a.tap(a.target('Copy text', 1))
+        button.and_(a.page.locator('[aria-description="Copied"]')).wait_for(state='attached')
+        checkmark = icon_mask()
+        assert any(checkmark) and checkmark != original
+        assert a.page.evaluate('navigator.clipboard.readText()') == 'Hello from CUI'
+        a.assert_shows_text('Copied to clipboard.')
+        button.and_(a.page.locator('[aria-description="Copied"]')).wait_for(state='detached', timeout=4000)
+        assert icon_mask() == original
+        a.tap(a.target('Read text', 1))
+        a.page.wait_for_function('''()=>{
+            const e=cuiGallery.exports,d=new TextDecoder();
+            return Array.from({length:e.gallery_count()},(_,i)=>
+                d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                        e.gallery_command_length(i)))).includes('Read: Hello from CUI');
+        }''')
+        a.configure('disabled', True)
+        try:
+            a.page.evaluate('navigator.clipboard.writeText("disabled sentinel")')
+            a.tap(a.target('Copy text', 1))
+            assert a.page.evaluate('navigator.clipboard.readText()') == 'disabled sentinel'
+        finally:
+            a.configure('disabled', False)
+
+    def pending_clipboard():
+        a.page.evaluate('''()=>{
+            window.clipboardWriteRequests=[];
+            navigator.clipboard.writeText=text=>new Promise((resolve,reject)=>
+                clipboardWriteRequests.push({text,resolve,reject}));
+        }''')
+        pending = button.and_(a.page.locator('[aria-busy="true"]'))
+        try:
+            a.tap(a.target('Copy text', 1))
+            pending.wait_for(state='attached')
+            a.tap(a.target('Copy text', 1))
+            assert a.page.evaluate('clipboardWriteRequests.map(item=>item.text)') == ['Hello from CUI']
+            a.page.evaluate('clipboardWriteRequests[0].reject(new DOMException("Denied","NotAllowedError"))')
+            pending.wait_for(state='detached')
+            a.assert_shows_text('Clipboard access denied or unavailable.')
+            assert button.get_attribute('aria-description') != 'Copied'
+
+            button.evaluate('element=>element.click()')
+            pending.wait_for(state='attached')
+            a.route('Button')
+            a.route('Clipboard')
+            a.page.evaluate('clipboardWriteRequests[1].resolve()')
+            a.tap(a.target('Copy text', 1))
+            pending.wait_for(state='attached')
+            assert a.page.evaluate('clipboardWriteRequests.length') == 3
+            assert button.get_attribute('aria-description') != 'Copied'
+            a.page.evaluate('clipboardWriteRequests[2].resolve()')
+            button.and_(a.page.locator('[aria-description="Copied"]')).wait_for(state='attached')
+        finally:
+            a.page.evaluate('delete navigator.clipboard.writeText')
+
+    a.case('Clipboard', 'trusted copy and read, copied feedback expires at idle, disabled', actual_clipboard)
+    a.case('Clipboard', 'pending write deduplicates, denied can retry and leaving discards stale completion',
+           pending_clipboard)
+
+
 def stat(a, field):
     return a.page.evaluate('(f)=>cuiGallery.exports.gallery_command_palette_stats(f)', field)
 
@@ -165,23 +245,7 @@ def run_cases(a):
         assert a.page.evaluate('cuiGallery.exports.gallery_color_rgba()') != before, 'Touch 2D saturation/value drag did not change color'
     a.case('ColorPicker', 'touch palette selects exact RGBA and 2D saturation/value drag changes color', color_palette)
 
-    def clipboard():
-        a.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
-        a.page.evaluate('navigator.clipboard.writeText("touch sentinel")')
-        a.tap(a.target('Copy text', 1))
-        a.page.wait_for_timeout(150)
-        assert a.page.evaluate('navigator.clipboard.readText()') == 'Hello from CUI', 'Touch copy did not update actual clipboard'
-        a.tap(a.target('Read text', 1))
-        a.page.wait_for_timeout(150)
-        assert 'Read: Hello from CUI' in a.texts(), 'Touch read did not expose actual clipboard contents'
-        a.configure('disabled', True)
-        try:
-            a.page.evaluate('navigator.clipboard.writeText("disabled sentinel")')
-            a.tap(a.target('Copy text', 1))
-            assert a.page.evaluate('navigator.clipboard.readText()') == 'disabled sentinel', 'Disabled copy changed clipboard'
-        finally:
-            a.configure('disabled', False)
-    a.case('Clipboard', 'trusted touch copy/read actual clipboard; disabled copy preserves sentinel', clipboard)
+    clipboard_cases(a)
 
     def toggles():
         a.toggle('Pin this item', 1)

@@ -102,7 +102,9 @@ class ComponentUsageTests(unittest.TestCase):
         for name in ['Dock', 'VirtualList', 'Editor', 'Plot']:
             self.assertTrue(index[name]['scope'].startswith('styled frame adapter'))
             self.assertEqual(index[name]['composition'], 'application model + frame composition')
-        self.assertIn('host adapter', index['Clipboard']['scope'])
+        self.assertEqual(index['Clipboard']['composition'], 'immediate frame submission')
+        self.assertIn('cui_base_clipboard', index['Clipboard']['api_symbols'])
+        self.assertIn('cui_sdl3_clipboard_interface', index['Clipboard']['api_symbols'])
         self.assertIn('not an application widget tree', self.data['lifecycle'])
 
     def test_guide_covers_metadata_and_lifetimes(self):

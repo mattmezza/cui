@@ -3,6 +3,10 @@
     "cui_label": [
       "src/components/cui_label.c"
     ],
+    "cui_clipboard": [
+      "src/base/cui_clipboard.c",
+      "src/components/cui_clipboard.c"
+    ],
     "cui_text_match": [],
     "cui_regex": [],
     "cui_button_group": [

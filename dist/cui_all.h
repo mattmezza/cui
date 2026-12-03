@@ -2,6 +2,7 @@
 #ifndef CUI_ALL_H
 #define CUI_ALL_H
 #include "cui_label.h"
+#include "cui_clipboard.h"
 #include "cui_button_group.h"
 #include "cui_plot_motion.h"
 #include "cui_radio_group.h"
@@ -91,6 +92,10 @@
 #define CUI_LABEL_IMPLEMENTATION
 #endif
 #include "cui_label.h"
+#ifndef CUI_CLIPBOARD_IMPLEMENTATION
+#define CUI_CLIPBOARD_IMPLEMENTATION
+#endif
+#include "cui_clipboard.h"
 #ifndef CUI_BUTTON_GROUP_IMPLEMENTATION
 #define CUI_BUTTON_GROUP_IMPLEMENTATION
 #endif

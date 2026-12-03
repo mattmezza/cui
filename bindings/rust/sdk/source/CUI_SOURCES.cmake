@@ -1,6 +1,8 @@
 # Generated from canonical cmake/sources.json; do not edit.
 set(CUI_SOURCES
  src/components/cui_label.c
+ src/base/cui_clipboard.c
+ src/components/cui_clipboard.c
  src/base/cui_button_group.c
  src/components/cui_plot_motion.c
  src/base/cui_radio_group.c

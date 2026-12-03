@@ -434,20 +434,35 @@
     },
     {
       "api_symbols": [
+        "cui_base_clipboard",
+        "cui_clipboard",
+        "cui_clipboard_complete",
+        "cui_clipboard_cancel",
+        "cui_set_edit_clipboard",
         "cui_sdl3_clipboard_interface"
       ],
-      "state_types": [],
-      "state_ownership": "Host retains backend and application owns clipboard buffers; cui_platform carries portable callbacks.",
-      "interaction": "Clipboard reads/writes are host interface calls, not a rendered widget action callback.",
-      "usage": "Obtain the host clipboard interface and supply it to editing/copy controls; compose a Copy button to trigger application copying.",
+      "state_types": [
+        "cui_clipboard_state"
+      ],
+      "state_ownership": "The app owns one zeroed state per control. A deferred provider owns its request bytes and resolves the matching ticket on the UI thread.",
+      "interaction": "Accepted pointer, keyboard and accessibility activation read the current value. A typed result reports success or failure and success briefly displays a checkmark. Pending writes suppress duplicate requests.",
+      "usage": "Register the platform clipboard, then submit cui_clipboard with fixed or dynamic text. Use cui_base_clipboard for custom children. Retained C and dedicated binding wrappers remain open.",
       "docs": [
+        "docs/CLIPBOARD.md",
         "docs/INTERFACES.md"
       ],
-      "callback_symbols": [],
-      "scope": "host adapter facility; no standalone styled clipboard widget",
+      "callback_symbols": [
+        "cui_clipboard_value_fn",
+        "cui_clipboard_write_fn",
+        "cui_clipboard_event_fn"
+      ],
+      "scope": "immediate copy control with a portable host interface",
       "name": "Clipboard",
-      "public_header": "include/cui/cui_sdl3.h",
-      "composition": "application model + frame composition"
+      "public_header": "include/cui/cui_clipboard.h",
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui_sdl3.h"
+      ]
     },
     {
       "api_symbols": [

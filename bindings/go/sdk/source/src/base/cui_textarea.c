@@ -975,7 +975,17 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         bool command = (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
         bool shift = (event.modifiers & CUI_MOD_SHIFT) != 0;
         bool primary = event.pointer_button == CUI_POINTER_PRIMARY;
-        if (event.type == CUI_EVENT_TEXT_SELECTION) {
+        if (event.type == CUI_EVENT_TEXT_REPLACE) {
+            handled = true;
+            if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
+                (!state->composition || !state->composition->active)) {
+                error = cui_edit_apply_event(edit, event);
+                if (event_before.revision != cui_edit_get_state(edit).revision) {
+                    state->dragging = false;
+                    state->visual_affinity_valid = false;
+                }
+            }
+        } else if (event.type == CUI_EVENT_TEXT_SELECTION) {
             handled = true;
             if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
                 (!state->composition || !state->composition->active) &&

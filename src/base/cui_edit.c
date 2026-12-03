@@ -5793,7 +5793,22 @@ cui_edit_result cui_edit_apply_event(cui_edit *e, cui_event v) {
     if (v.type == CUI_EVENT_KEY_DOWN && (v.ime_composing || v.prefer_character_input))
         return CUI_EDIT_OK;
     cui_edit_result r = CUI_EDIT_OK;
-    if (v.type == CUI_EVENT_TEXT && v.text_data) {
+    if (v.type == CUI_EVENT_TEXT_REPLACE) {
+        size_t expected = v.composition_anchor;
+        if (expected > v.text_length || (v.text_length && !v.text_data))
+            return CUI_EDIT_INVALID_ARGUMENT;
+        if (e->token_count || e->selection_count > 1 || expected != e->length ||
+            (expected && memcmp(e->config.buffer, v.text_data, expected)))
+            return CUI_EDIT_OK;
+        size_t length = v.text_length - expected;
+        cui_str replacement = {length ? v.text_data + expected : NULL, length};
+        if (length == expected && (!length || !memcmp(e->config.buffer, replacement.data, length)))
+            return CUI_EDIT_OK;
+        /* A host replacement has its own history entry. Preserve grouping if rejected. */
+        r = cui_edit_replace_range(e, 0, expected, replacement);
+        if (r == CUI_EDIT_OK)
+            cui_edit_break_coalescing(e);
+    } else if (v.type == CUI_EVENT_TEXT && v.text_data) {
         r = cui_edit_type(e, (cui_str){v.text_data, v.text_length});
     } else if (v.type == CUI_EVENT_TEXT) {
         size_t n = 0;

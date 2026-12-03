@@ -31,8 +31,8 @@ checks that the owner, generation and committed value still match, and translate
 DOM UTF-16 positions to UTF-8 byte offsets. Textarea accounts for CRLF normalization
 and both fields preserve backward selections. The bridge checks the selection
 before a direct edit so an edit can use a selection made in the same browser task.
-Retired proxies and password fields do not submit selection requests. AT-SPI text
-replacement and physical screen-reader checks remain open.
+Retired proxies and password fields do not submit selection requests. Physical
+screen-reader checks remain open.
 [Selection API](https://w3c.github.io/selection-api/#selectionchange-event)
 
 ### Read the focused public text value in a C host
@@ -94,6 +94,16 @@ the event. Preedit, focus loss, a same-frame edit and a disabled or newly protec
 field can invalidate the request. A selection change produces no text Change or
 Submit callback. The gallery uses this API for browser requests on the plain
 public Input and Textarea fields and reads the finalized selection back after the frame.
+
+Use `cui_queue_accessibility_text_replace_v1(ui, editor.generation, editor.owner,
+replacement)` to submit a whole-value accessibility edit from a C host on the
+UI thread. The queue copies both the verified committed snapshot and the
+replacement using `event_text_bytes`. The editors check for intervening changes
+and active composition before applying their usual validation and undo rules.
+An accepted edit follows the existing Change path. Input reports accessibility
+as the event source. Textarea retains its frame-level change aggregation. A
+replacement produces no Submit callback. The optional Linux adapter uses this
+API for [AT-SPI SetTextContents](NATIVE_ACCESSIBILITY.md#focused-public-text).
 
 ## Menu and listbox triggers
 

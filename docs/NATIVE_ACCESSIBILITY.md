@@ -4,8 +4,8 @@ This backend publishes completed CUI semantic snapshots through pinned AccessKit
 and executes targeted Focus/Click through Core's accessibility action queue.
 The opt-in numeric mode also forwards Value requests to typed Slider thumbs.
 The automated Linux X11 test uses a real SDL3 window and independent libAT-SPI
-client over DBus. This is transport and action coverage, **not** full native
-accessibility, editable-text support, or an Orca/physical screen-reader claim.
+client over D-Bus and covers the actions described here. Orca and physical
+screen-reader acceptance remain open.
 Windows/macOS adapters and Wayland screen extents are not implemented here.
 
 ## Build and use
@@ -150,8 +150,9 @@ capacity is exceeded, a grapheme exceeds 255 UTF-8 bytes, or an endpoint falls
 inside a grapheme, the field keeps its semantics and the Text interface is
 withdrawn. Losing field or window focus, entering a password mode, removing the
 field or rejecting a snapshot also withdraws the value. IME preedit, read-only
-fields, formatted values, inline tokens, multiple selections, Combobox and
-Editor are outside this projection.
+fields, formatted values, inline tokens, multiple selections and Combobox are
+outside this projection. The plain single-selection Editor path shares the
+Textarea model.
 
 AT-SPI SetCaretOffset and selection changes route through the UI thread and
 the normal CUI input queue. The adapter translates AccessKit run positions to
@@ -160,9 +161,15 @@ text have expired. The editor applies a selection only if the committed bytes
 still match at that point in the input order. While IME composition is active,
 the existing selection stays with the editor. A transport acknowledgement only
 confirms submission. Read the next snapshot to observe the applied selection.
-The pinned AccessKit backend advertises EditableText alongside Text and can
-acknowledge text replacement requests that CUI ignores. Word boundaries, visual
-wrapped-line navigation and glyph geometry require further work.
+AT-SPI `EditableText.SetTextContents` requests an undoable replacement of the
+entire committed value. The adapter copies the request before returning to
+AccessKit. All pending replacements together can hold 4097 bytes, including
+terminators, within the normal action count limit. The editor processes the
+request in input order and applies its own acceptance and capacity checks.
+A stale request, rejected value or protected editor keeps its current text.
+Read the next snapshot to observe the result. AT-SPI insertion, range deletion,
+clipboard actions, word boundaries, wrapped visual rows and glyph geometry
+remain open.
 
 ## Ownership, generations and actions
 
@@ -281,9 +288,9 @@ eligible menu items use the ordinary activation path. Enabled List, Select and
 styled Combobox options, enabled Tabs and enabled Tree rows opt into Activate.
 Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
-actions. [Focused public text](#focused-public-text) supports text reads and
-changing the caret or selection. Text replacement, document-wide ranges and
-scroll accessibility actions remain open.
+actions. [Focused public text](#focused-public-text) supports reading the value,
+changing the selection and replacing the entire value. Document-wide ranges
+and scroll accessibility actions remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its

@@ -50,6 +50,7 @@ typedef struct {
     cui_accessibility_action action;
     uint64_t text_run;
     size_t anchor, cursor;
+    cui_str replacement; /* Owned when data is present, including an empty replacement. */
 } request;
 static const struct {
     cui_accessibility_action core;
@@ -80,7 +81,7 @@ struct cui_accessibility {
     request *requests;
     double *numeric_values; /* Optional sidecar. The request action identifies SET slots. */
     bool numeric_published;
-    size_t head, count;
+    size_t head, count, replacement_bytes;
     cui_accessibility_stats stats;
     accesskit_unix_adapter *adapter;
 };
@@ -273,6 +274,7 @@ static void add_focused_text(const focused_text *text, accesskit_tree_update *tr
     }
     accesskit_node_set_text_selection(owner, text->selection);
     accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_TEXT_SELECTION);
+    accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_VALUE);
 }
 static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
     cui_accessibility *a = opaque;
@@ -425,11 +427,18 @@ static accesskit_tree_update *make_tree_update(void *opaque) {
     return make_tree_snapshot(opaque, true);
 }
 static void request_text_selection(cui_accessibility *, uint64_t, accesskit_text_selection);
+static void request_text_replacement(cui_accessibility *, uint64_t, const char *);
 static void action(accesskit_action_request *r, void *opaque) {
     cui_accessibility *a = opaque;
     if (r->action == ACCESSKIT_ACTION_SET_TEXT_SELECTION && r->data.has_value &&
         r->data.value.tag == ACCESSKIT_ACTION_DATA_SET_TEXT_SELECTION) {
         request_text_selection(a, r->target_node, r->data.value.set_text_selection);
+        accesskit_action_request_free(r);
+        return;
+    }
+    if (r->action == ACCESSKIT_ACTION_SET_VALUE && r->data.has_value &&
+        r->data.value.tag == ACCESSKIT_ACTION_DATA_VALUE) {
+        request_text_replacement(a, r->target_node, r->data.value.value);
         accesskit_action_request_free(r);
         return;
     }
@@ -688,6 +697,12 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
     }
     return true;
 }
+static void release_replacement(cui_accessibility *a, request q) {
+    if (q.replacement.data) {
+        a->replacement_bytes -= q.replacement.length + 1;
+        free((void *)q.replacement.data);
+    }
+}
 /* Keep Focus/Activate and their order. Once a published numeric capability
  * disappears, restoring it must not revive requests from before the change. */
 static void prune_requests(cui_accessibility *a, snapshot *published) {
@@ -702,6 +717,7 @@ static void prune_requests(cui_accessibility *a, snapshot *published) {
         if (q.text_run) {
             if (!published || published->text.owner != q.token ||
                 published->text.first_run != q.text_run) {
+                release_replacement(a, q);
                 ++a->stats.rejected;
                 continue;
             }
@@ -905,6 +921,37 @@ static void request_text_selection(cui_accessibility *a, uint64_t token,
         (void)enqueue_request(a, q, 0);
     mtx_unlock(&a->mutex);
 }
+static void request_text_replacement(cui_accessibility *a, uint64_t token, const char *value) {
+    mtx_lock(&a->mutex);
+    const focused_text *text = &a->banks[a->live].text;
+    if (a->closed || !text->first_run || text->owner != token || !value) {
+        ++a->stats.rejected;
+    } else {
+        size_t limit = FOCUSED_TEXT_LIMIT + 1 - a->replacement_bytes;
+        size_t length = 0;
+        while (length < limit && value[length])
+            ++length;
+        if (length == limit || a->count == a->config.max_actions) {
+            ++a->stats.overflow;
+            a->stats.status = CUI_A11Y_CAPACITY;
+        } else {
+            char *copy = malloc(length + 1);
+            if (copy) {
+                memcpy(copy, value, length + 1);
+                request q = {
+                    .token = token, .text_run = text->first_run, .replacement = {copy, length}};
+                if (enqueue_request(a, q, 0))
+                    a->replacement_bytes += length + 1;
+                else
+                    free(copy);
+            } else {
+                ++a->stats.overflow;
+                a->stats.status = CUI_A11Y_CAPACITY;
+            }
+        }
+    }
+    mtx_unlock(&a->mutex);
+}
 static bool request_action(cui_accessibility *a, uint64_t token, cui_accessibility_action kind,
                            const cui_accessibility_set_value_v1 *value) {
     if (!a)
@@ -956,8 +1003,16 @@ size_t cui_accessibility_drain(cui_accessibility *a, cui_context *ui) {
                          editor.generation == s->text.generation &&
                          cui_get_text_input_value_v1(ui, &value) &&
                          same_string(value.value, s->text.value);
-            if (valid && cui_queue_text_input_selection_v1(ui, editor.generation, editor.owner,
-                                                           q.anchor, q.cursor)) {
+            bool queued = false;
+            if (valid) {
+                if (q.replacement.data)
+                    queued = cui_queue_accessibility_text_replace_v1(ui, editor.generation,
+                                                                     editor.owner, q.replacement);
+                else
+                    queued = cui_queue_text_input_selection_v1(ui, editor.generation, editor.owner,
+                                                               q.anchor, q.cursor);
+            }
+            if (queued) {
                 ++a->stats.accepted;
                 ++accepted;
             } else if (valid && cui_last_error(ui) == CUI_ERROR_CAPACITY) {
@@ -992,6 +1047,7 @@ size_t cui_accessibility_drain(cui_accessibility *a, cui_context *ui) {
         }
         if (a->numeric_values)
             a->numeric_values[a->head] = 0;
+        release_replacement(a, q);
         a->head = (a->head + 1) % a->config.max_actions;
         --a->count;
     }

@@ -1727,7 +1727,8 @@ bool cui_queue_accessibility_action(cui_context *ui, cui_id id, cui_accessibilit
                                            .accessibility_target = id,
                                            .accessibility_action = action});
 }
-static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *numeric_value) {
+static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *numeric_value,
+                                 cui_str suffix) {
     if (!cui_core_mutation(ui))
         return false;
     if (!ui)
@@ -1753,22 +1754,31 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
         return false;
     }
     char *copy = NULL;
-    if (e.text_data || e.text_length) {
-        if (!e.text_data || e.text_length > ui->config.event_text_bytes - ui->queued_text_bytes) {
-            cui_core_capacity(ui, "event text bytes", 0, ui->queued_text_bytes, e.text_length,
-                              ui->config.event_text_bytes);
+    if (e.text_data || e.text_length || suffix.length) {
+        size_t available = ui->config.event_text_bytes - ui->queued_text_bytes;
+        if ((e.text_length && !e.text_data) || (suffix.length && !suffix.data) ||
+            e.text_length > available || suffix.length > available - e.text_length) {
+            cui_core_capacity(
+                ui, "event text bytes", 0, ui->queued_text_bytes,
+                e.text_length > SIZE_MAX - suffix.length ? SIZE_MAX : e.text_length + suffix.length,
+                ui->config.event_text_bytes);
             return false;
         }
-        if (e.text_length) {
-            copy = malloc(e.text_length);
+        size_t length = e.text_length + suffix.length;
+        if (length) {
+            copy = malloc(length);
             if (!copy) {
-                cui_core_capacity(ui, "event text allocation", 0, 0, e.text_length, 0);
+                cui_core_capacity(ui, "event text allocation", 0, 0, length, 0);
                 return false;
             }
-            memcpy(copy, e.text_data, e.text_length);
+            if (e.text_length)
+                memcpy(copy, e.text_data, e.text_length);
+            if (suffix.length)
+                memcpy(copy + e.text_length, suffix.data, suffix.length);
         }
         e.text_data = copy;
-        ui->queued_text_bytes += e.text_length;
+        e.text_length = length;
+        ui->queued_text_bytes += length;
     }
     if (ui->numeric)
         ui->numeric->queued[ui->queued_count] =
@@ -1779,7 +1789,8 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
     return true;
 }
 bool cui_queue_event(cui_context *ui, cui_event e) {
-    return e.type != CUI_EVENT_TEXT_SELECTION && cui_core_queue_event(ui, e, NULL);
+    return e.type != CUI_EVENT_TEXT_SELECTION && e.type != CUI_EVENT_TEXT_REPLACE &&
+           cui_core_queue_event(ui, e, NULL, (cui_str){0});
 }
 static void cui_core_tag_queued_text(cui_context *ui) {
     size_t i = ui->queued_count - 1;
@@ -1809,7 +1820,7 @@ bool cui_queue_accessibility_set_value_v1(cui_context *ui, cui_id id, uint32_t s
                                 (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
                                             .accessibility_target = id,
                                             .accessibility_action = CUI_ACCESSIBILITY_SET_VALUE},
-                                &value->value);
+                                &value->value, (cui_str){0});
 }
 static const cui_semantic *cui_core_text_input_semantic(const cui_context *ui, cui_id owner) {
     if (!owner || !ui->focus)
@@ -2222,9 +2233,10 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                                 ui->focus != ui->text_input_focus ||
                                 ui->text_input_focus_generation != ui->focus_generation ||
                                 ui->ordered_text_changed);
-        bool selection_blocked =
-            e.type == CUI_EVENT_TEXT_SELECTION && (!tagged || ui->composition_owner == ui->focus);
-        if (stale || selection_blocked ||
+        bool public_edit_blocked =
+            (e.type == CUI_EVENT_TEXT_SELECTION || e.type == CUI_EVENT_TEXT_REPLACE) &&
+            (!tagged || ui->composition_owner == ui->focus);
+        if (stale || public_edit_blocked ||
             (composition && !tagged &&
              ((ordered && ordered->text_owner) ||
               (e.composition_target && e.composition_target != ui->focus)))) {
@@ -7684,7 +7696,32 @@ bool cui_queue_text_input_selection_v1(cui_context *ui, uint64_t generation, cui
                          .composition_target = owner,
                          .composition_anchor = anchor,
                          .composition_cursor = cursor};
-    if (!cui_core_queue_event(ui, request, NULL))
+    if (!cui_core_queue_event(ui, request, NULL, (cui_str){0}))
+        return false;
+    cui_core_tag_queued_text(ui);
+    return true;
+}
+bool cui_queue_accessibility_text_replace_v1(cui_context *ui, uint64_t generation, cui_id owner,
+                                             cui_str replacement) {
+    cui_text_input_value_v1 current;
+    cui_text_input_state input;
+    if (!owner || !cui_get_text_input_config(ui, &input) || owner != input.owner ||
+        generation != input.generation || !cui_get_text_input_value_v1(ui, &current) ||
+        (replacement.length && !replacement.data))
+        return false;
+    const unsigned char *bytes = (const unsigned char *)replacement.data;
+    for (size_t i = 0; i < replacement.length;) {
+        size_t width;
+        if (!bytes[i] || !cui_core_grapheme_decode(bytes + i, replacement.length - i, &width))
+            return false;
+        i += width;
+    }
+    cui_event request = {.type = CUI_EVENT_TEXT_REPLACE,
+                         .text_data = current.value.data,
+                         .text_length = current.value.length,
+                         .composition_target = owner,
+                         .composition_anchor = current.value.length};
+    if (!cui_core_queue_event(ui, request, NULL, replacement))
         return false;
     cui_core_tag_queued_text(ui);
     return true;

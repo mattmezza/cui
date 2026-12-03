@@ -476,10 +476,12 @@ static int provider(int command, int output) {
     assert(SDL_PeepEvents(&select_all, 1, SDL_ADDEVENT, 0, 0) == 1);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     send_byte(output, 'f');
-    for (unsigned pass = 0; pass < 3; ++pass) {
+    for (unsigned pass = 0; pass < 7; ++pass) {
         expect_byte(command, 'f');
         if (pass == 2)
             assert(cui_bridge_set_text(app, input, "Changed") == CUI_BRIDGE_OK);
+        if (pass == 4)
+            assert(cui_bridge_set_text(app, input, "Current") == CUI_BRIDGE_OK);
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'f');
     }
@@ -489,7 +491,7 @@ static int provider(int command, int output) {
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TEXTAREA, notes_label, &notes) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, notes, notes_value) == CUI_BRIDGE_OK);
-    for (unsigned pass = 0; pass < 3; ++pass) {
+    for (unsigned pass = 0; pass < 4; ++pass) {
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'l');
         expect_byte(command, 'l');
@@ -825,6 +827,34 @@ int main(int argc, char **argv) {
     assert(current && strcmp(current, "Changed") == 0);
     g_free(current);
     assert(atspi_text_get_n_selections(input_text, NULL) == 0);
+    AtspiEditableText *input_editable = atspi_accessible_get_editable_text_iface(input);
+    assert(input_editable && atspi_editable_text_set_text_contents(input_editable, "Révisé", NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, "Révisé") == 0);
+    g_free(current);
+    assert(atspi_text_get_caret_offset(input_text, NULL) == 6);
+    assert(atspi_editable_text_set_text_contents(input_editable, "stale", NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, "Current") == 0);
+    g_free(current);
+    char oversized[4098];
+    memset(oversized, 'x', sizeof oversized - 1);
+    oversized[sizeof oversized - 1] = 0;
+    assert(atspi_editable_text_set_text_contents(input_editable, oversized, NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, "Current") == 0);
+    g_free(current);
+    assert(atspi_editable_text_set_text_contents(input_editable, "", NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    assert(atspi_text_get_character_count(input_text, NULL) == 0);
+    g_object_unref(input_editable);
     g_object_unref(input_text);
     g_object_unref(input);
     send_byte(command[1], 'l');
@@ -849,6 +879,16 @@ int main(int argc, char **argv) {
     assert(selection && selection->start_offset == 1 && selection->end_offset == 4);
     g_boxed_free(ATSPI_TYPE_RANGE, selection);
     assert(atspi_text_get_caret_offset(notes_text, NULL) == 4);
+    AtspiEditableText *notes_editable = atspi_accessible_get_editable_text_iface(notes);
+    assert(notes_editable &&
+           atspi_editable_text_set_text_contents(notes_editable, "é\r\nB\n", NULL));
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    current = atspi_text_get_text(notes_text, 0, -1, NULL);
+    assert(current && strcmp(current, "é\r\nB\n") == 0);
+    g_free(current);
+    assert(atspi_text_get_caret_offset(notes_text, NULL) == 5);
+    g_object_unref(notes_editable);
     send_byte(command[1], 'l');
     g_object_unref(notes_text);
     g_object_unref(notes);

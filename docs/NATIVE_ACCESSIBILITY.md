@@ -431,7 +431,8 @@ AccessKit. CUI's pinned Linux build exposes HasPopup and Expandable while the
 trigger is present, plus Expanded and ControllerFor while its popup is open.
 The Linux AT-SPI client queries those states for Menu, the Link-style
 DropdownButton trigger, Select and Combobox. It also receives the Menu's
-Expanded state changes in open-then-close order. Open targets expose their own
+Expanded state changes in open-then-close order, including for the Link
+DropdownButton trigger. Open targets expose their own
 Menu or ListBox role. The immediate Popover fixture opens a dialog from AT-SPI
 and closes it from a child action. It verifies HasPopup and Expandable while
 closed and Expanded with a Dialog ControllerFor target while open. The HasPopup

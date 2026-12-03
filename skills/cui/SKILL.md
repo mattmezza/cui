@@ -1085,6 +1085,8 @@ and Rust, or `OnMenuCommand` in Go, to receive the typed record after a step.
 Restore legacy Change with Python `None`, JS/TS `null`,
 Go `SetMenuCommandHandler(nil)`, or Rust `clear_menu_command_handler`.
 Keep the DropdownButton primary action in its ordinary Click handler.
+A closing command collapses the trigger in that frame's completed accessibility
+snapshot. See `docs/DROPDOWN_BUTTON_METADATA.md`.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
 Retained C Command uses `CUI_BRIDGE_VALUE_COMMAND_V1` for query, selection

@@ -49,6 +49,7 @@ static void menu_command(void *user, const cui_menu_command *event) {
     commands++;
     CHECK(name_is(3, "Autres") && node(3).tab_ordered && node(3).tab_index == 20);
     CHECK(node(3).checked && node(3).value == 0); /* Existing open-menu callback state. */
+    CHECK(node(3).details.expanded && node(3).details.controls == 10);
 }
 static void content(cui_context *context, void *user) {
     CHECK(context == ui && user == &bodies);
@@ -122,6 +123,19 @@ static cui_dropdown_button_metadata metadata(void) {
                                           .toggle_semantics = true,
                                           .toggled = true};
 }
+static void check_popup(bool expanded) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        if (nodes[i].id != 3)
+            continue;
+        CHECK(cui_semantic_popup_v1(ui, i) == CUI_SEMANTIC_POPUP_MENU);
+        CHECK(nodes[i].details.expanded == expanded && nodes[i].details.controls == 10);
+        CHECK((node(10).id != 0) == expanded && (node(12).id != 0) == expanded);
+        return;
+    }
+    CHECK(false);
+}
 static void routed(void) {
     setup();
     cui_dropdown_button_metadata m = metadata();
@@ -169,14 +183,17 @@ static void routed(void) {
     frame(&m, o, false, h, &r);
     click(3, false);
     frame(&m, o, false, h, &r);
-    CHECK(menu.overlay.open && node(3).details.expanded && node(3).details.controls == 10);
+    CHECK(menu.overlay.open);
+    check_popup(true);
     CHECK(cui_queue_accessibility_action(ui, 12, CUI_ACCESSIBILITY_ACTIVATE));
     frame(&m, o, false, h, &r);
     CHECK(commands == 1 && r.command_count == 1 && !menu.overlay.open && cui_focused(ui) == 3);
     CHECK(name_is(3, "Autres") && node(3).tab_index == 20 && !node(3).checked &&
-          node(3).details.expanded && node(3).details.controls == 10);
+          r.legacy.menu_activated);
+    check_popup(false);
     frame(&m, o, false, h, &r);
-    CHECK(!node(3).details.expanded && name_is(3, "Autres"));
+    check_popup(false);
+    CHECK(name_is(3, "Autres"));
     o.action_loading = true;
     frame(&m, o, false, h, &r);
     CHECK(node(2).disabled && node(2).details.busy && node(2).checked);

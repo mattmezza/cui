@@ -198,7 +198,9 @@ menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) and
 
 The optional Linux adapter exposes HasPopup and Expandable on the trigger, plus
 Expanded and ControllerFor while its popup is open. Linux AT-SPI tests also
-listen for Menu expansion events. [Native popup evidence](NATIVE_ACCESSIBILITY.md#popup-triggers)
+listen for ordered Menu and DropdownButton expansion events. On a closing
+command, the same completed snapshot reports the trigger collapsed and
+withdraws the popup relationship. [Native popup evidence](NATIVE_ACCESSIBILITY.md#popup-triggers)
 
 Custom C controls can call `cui_set_semantic_popup_v1` after `cui_interact`.
 Use `CUI_SEMANTIC_POPUP_MENU` for a Button, Link or MenuItem, or

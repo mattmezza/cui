@@ -804,6 +804,15 @@ static void record_popup_expansion(AtspiEvent *event, void *user) {
     g_boxed_free(ATSPI_TYPE_EVENT, event);
 }
 
+static void assert_popup_expansion_cycle(const popup_expansion_log *expansion) {
+    for (unsigned attempt = 0; attempt < 100 && expansion->count < 2; ++attempt) {
+        while (g_main_context_iteration(NULL, FALSE)) {
+        }
+        if (expansion->count < 2)
+            sleep_ms(20);
+    }
+    assert(expansion->count == 2);
+}
 static void test_choice_controls(AtspiAccessible *desktop, int output) {
     AtspiAccessible *select = wait_for_choice(desktop, "Native options");
     assert_popup(select, ATSPI_ROLE_LIST_BOX, false);
@@ -863,15 +872,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(state.focus == MENU && state.commands == 1 && state.menu_command == COMMAND_SECOND);
     assert(state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     assert_popup(menu, ATSPI_ROLE_MENU, false);
-    for (unsigned attempt = 0; attempt < 100 && expansion.count < 2; ++attempt) {
-        while (g_main_context_iteration(NULL, FALSE)) {
-        }
-        if (expansion.count < 2)
-            sleep_ms(20);
-    }
-    assert(expansion.count == 2);
-    assert(atspi_event_listener_deregister(listener, expanded_event, NULL));
-    g_object_unref(listener);
+    assert_popup_expansion_cycle(&expansion);
     g_object_unref(command);
     g_object_unref(menu);
 
@@ -886,6 +887,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     sleep_ms(150);
     state = latest(output);
     assert(state.primary_actions == 1 && state.commands == 1);
+    expansion = (popup_expansion_log){.trigger = trigger};
     click(trigger);
     AtspiAccessible *format = wait_for_choice(desktop, "Export JSON");
     assert_popup(trigger, ATSPI_ROLE_MENU, true);
@@ -899,6 +901,9 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(state.menu_command == DROPDOWN_COMMAND &&
            state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     assert_popup(trigger, ATSPI_ROLE_MENU, false);
+    assert_popup_expansion_cycle(&expansion);
+    assert(atspi_event_listener_deregister(listener, expanded_event, NULL));
+    g_object_unref(listener);
     g_object_unref(format);
     g_object_unref(trigger);
     g_object_unref(action);

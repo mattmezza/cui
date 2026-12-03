@@ -1973,10 +1973,11 @@
           "name": "accessible split trigger and nested popup state",
           "status": "tested",
           "evidence": [
+            "tests/unit/test_dropdown_button_metadata.c",
             "tests/web/test_dropdown_metadata_gallery.py",
             "tests/integration/test_accessibility_native.c"
           ],
-          "scope": "The WASM gallery exposes menu type, collapsed and expanded states, and the mounted menu relation for the split trigger and submenu rows. Primary actions and command rows retain action semantics. The Linux client verifies popup states, the mounted relation and actions for the Link variant."
+          "scope": "Headless C verifies the trigger's pre-close callback state and the same-frame collapsed snapshot, retaining its stable popup ID. The WASM gallery exposes the mounted popup and submenu relations. The Linux client observes ordered expand and collapse events, relation withdrawal and actions for the Link variant."
         },
         {
           "name": "custom pointer cursors on triggers and items",

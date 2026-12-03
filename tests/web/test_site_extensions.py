@@ -112,6 +112,28 @@ def text_view_typography(page):
     page.wait_for_function(matches_type, arg=['cui_text_view(', 0, None, 1])
 
 
+def text_view_unicode_lines(page):
+    format_control = page.locator('#text-view-format')
+    format_control.select_option('2')
+    page.wait_for_function('''() => {
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        const names = ['First task', 'Second task', 'Final task'];
+        const rows = new Map();
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            if (e.gallery_command(i, 0) !== 2) continue;
+            const text = decoder.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_command_text(i), e.gallery_command_length(i)));
+            if (names.includes(text)) rows.set(text, [1, 2].map(n => e.gallery_command(i, n)));
+        }
+        if (rows.size !== names.length) return false;
+        const [first, second, final] = names.map(name => rows.get(name));
+        return first[0] === second[0] && second[0] === final[0] &&
+               first[1] < second[1] && second[1] - first[1] === final[1] - second[1];
+    }''')
+    format_control.select_option('0')
+    page.locator('#accessible [role="link"][aria-label="CUI guide"]').wait_for(state='attached')
+
+
 def text_view_link_events(page):
     page.evaluate('location.hash="TextView"')
     page.wait_for_function('cuiGallery.renderedComponent==="TextView"')
@@ -461,9 +483,10 @@ def main():
                 return
             if args.text_view_only:
                 text_view_typography(page)
+                text_view_unicode_lines(page)
                 text_view_link_events(page)
                 assert not errors, errors
-                print('PASS: TextView typography and link pointer, keyboard, secondary and accessibility routes')
+                print('PASS: TextView typography, Unicode line breaks and link activation')
                 return
             page.locator('#home-page a[href="#docs/native-app-starter"]').first.click()
             page.wait_for_function('document.querySelector("#docs-title").textContent==="Build your first native CUI app"')
@@ -505,6 +528,7 @@ def main():
             sheet_typography(page)
             form_typography(page)
             text_view_typography(page)
+            text_view_unicode_lines(page)
             text_view_link_events(page)
             change('motion-duration',.7)
             change('motion-stagger',.08)

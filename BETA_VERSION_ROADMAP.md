@@ -344,12 +344,13 @@ all 78 gallery routes, navigation, search, clipboard, themes and the starter
 download. The redesign is on `main`. The Pages checks led to a Rating fixture
 that waits for the selected artwork, a Carousel fix for the last fractional
 slide stop, and an Attachment fix that keeps stacked card actions in place
-between frames. Public verification on revision `ac10e55d` checked versioned
+between frames. Public verification on revision `225519a7` checked versioned
 assets, 78 catalog entries, matching API headers and the native starter
 archive. All three Chromium shards passed. A public browser test also
-verified the independent code font and link activation in TextView.
+verified the independent code font and link activation in TextView, including
+clicking an image inside a link.
 [Website verification](docs/validation/website-redesign-2026-12-02.md) ·
-[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46993071739) ·
+[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46998667250) ·
 [Live build metadata](https://matteo.merola.co/cui/build-info.json)
 
 Retained C can allocate a sidebar and content pane from their minimum widths
@@ -596,6 +597,10 @@ frame at a definite width and keeps selection and focus across the
 stacking breakpoint. An immediate growing TextView omits paint, input and
 semantics at a definite zero allocation, keeps its document and local
 selection, and rewraps on the reopening frame.
+Base, immediate and retained TextView also lay out Unicode line separators
+as hard breaks. Headless C checks glyphs, hit testing, logical line selection
+and copy. Chromium verifies the separated task rows in the plain-text gallery.
+[TextView layout](docs/TEXT_VIEW.md#document-format-and-interaction)
 An ordinary definite Row distributes its remaining width equally among growing
 panes, Labels, TextViews, Settings, Charts, Commands, Forms, InputGroups,
 Trees, DescriptionLists, Tables and DataTables beside fixed layout siblings and

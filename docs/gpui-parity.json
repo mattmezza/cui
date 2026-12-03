@@ -14456,6 +14456,16 @@
           "scope": "Base and Styled C keep Unicode 17 graphemes intact within one formatting span. Headless tests cover combining accents, regional-indicator flags and joined emoji at narrow widths, double-click selection and copying a whole emoji, and Shift+Arrow in both directions. Full bidirectional selection geometry remains open."
         },
         {
+          "name": "Unicode separators in rendered TextView lines",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/web/test_site_extensions.py",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Base and Styled C honor the contextual paragraph and line separators, count CRLF once and omit separator glyphs. Headless C checks word wrapping, blank rows, hit testing, logical line selection and preserved copy bytes. Chromium checks Unicode line and paragraph separators in the Plain preview."
+        },
+        {
           "name": "native scoped letter spacing with shaped grapheme geometry",
           "status": "tested",
           "evidence": [

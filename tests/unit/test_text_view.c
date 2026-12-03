@@ -182,6 +182,56 @@ static void test_wrap_across_inline_styles(void) {
     }
 }
 
+static void test_unicode_line_separators(void) {
+    static fixture f;
+    const cui_text_view_layout_options o = {.width = 45, .font_size = 10, .line_height = 14};
+    const char plain[] = "a\r\n"
+                         "b\u2028"
+                         "c\xc2\x85"
+                         "d\u2029\u2028"
+                         "e\x1c"
+                         "f\x1d"
+                         "g\x1e"
+                         "h";
+    const size_t offsets[] = {0, 3, 7, 10, 17, 19, 21, 23};
+    const unsigned lines[] = {0, 1, 2, 3, 5, 6, 7, 8};
+    setup(&f, CUI_TEXT_VIEW_PLAIN);
+    assert(cui_text_view_set_text(&f.state, text(plain)) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_layout(&f.state, o, measure, NULL) == CUI_TEXT_VIEW_OK);
+    assert(f.state.glyph_count == sizeof lines / sizeof *lines);
+    for (size_t i = 0; i < sizeof lines / sizeof *lines; ++i) {
+        const cui_text_view_glyph *glyph = &f.glyphs[i];
+        assert(glyph->text.begin == offsets[i] && glyph->text.end == offsets[i] + 1);
+        assert(glyph->bounds.x == 0 && glyph->line_top == lines[i] * o.line_height);
+        const float y = glyph->line_top + 2;
+        assert(cui_text_view_hit(&f.state, 1, y) == offsets[i]);
+        cui_text_view_range range;
+        assert(cui_text_view_selection_range_at(&f.state, offsets[i], 3, &range));
+        assert(range.begin == offsets[i] && range.end == offsets[i] + 1);
+    }
+    assert(cui_text_view_select(&f.state, 0, sizeof plain - 1));
+    const cui_str selected = cui_text_view_selected_text(&f.state);
+    assert(selected.length == sizeof plain - 1 && !memcmp(selected.data, plain, selected.length));
+    char copied[sizeof plain];
+    size_t length;
+    assert(cui_text_view_copy_selection(&f.state, CUI_TEXT_VIEW_COPY_PLAIN, copied, sizeof copied,
+                                        &length) == CUI_TEXT_VIEW_OK);
+    assert(length == sizeof plain - 1 && !strcmp(copied, plain));
+
+    // Word measurement stops at the separator, including across styled spans.
+    const char *formats[] = {"Start **one\u2028long**er", "<p>Start <b>one</b>&#8232;longer</p>"};
+    const cui_text_view_format kind[] = {CUI_TEXT_VIEW_MARKDOWN, CUI_TEXT_VIEW_HTML};
+    for (size_t i = 0; i < sizeof kind / sizeof *kind; ++i) {
+        setup(&f, kind[i]);
+        assert(cui_text_view_set_text(&f.state, text(formats[i])) == CUI_TEXT_VIEW_OK);
+        assert(cui_text_view_layout(&f.state, o, measure, NULL) == CUI_TEXT_VIEW_OK);
+        assert(f.state.glyph_count == 15);
+        assert(f.glyphs[6].bounds.x == 30 && f.glyphs[8].line_top == 0);
+        assert(f.glyphs[9].text.begin == 12 && f.glyphs[9].bounds.x == 0);
+        assert(f.glyphs[14].line_top == o.line_height);
+    }
+}
+
 static void test_inline_image_objects(void) {
     fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -4300,6 +4350,7 @@ int main(void) {
     test_multi_click_ranges();
     test_grapheme_wrap_and_hit();
     test_wrap_across_inline_styles();
+    test_unicode_line_separators();
     test_document_plain_copy();
     test_shared_disjoint_cells();
     test_shared_selection_model();

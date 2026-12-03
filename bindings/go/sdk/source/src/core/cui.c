@@ -11,6 +11,7 @@
 #include "cui_prepaint_bounds_internal.h"
 #include "cui_scroll_focus_internal.h"
 #include "cui_scroll_x_internal.h"
+#include "cui_text_break_internal.h"
 #include "cui_text_paint_internal.h"
 #include "cui_unicode_grapheme.h"
 #include "cui_virtual_capture_internal.h"
@@ -539,8 +540,8 @@ bool cui_text_line_source_valid(cui_text_line_source source) {
     size_t offset = 0;
     uint32_t cp;
     while (offset < source.paragraph.length) {
-        if (!cui_core_text_scalar(source.paragraph, &offset, &cp) || cp == 10 || cp == 13 ||
-            cp == 0x85 || cp == 0x2029 || cp == 0x1c || cp == 0x1d || cp == 0x1e)
+        if (!cui_core_text_scalar(source.paragraph, &offset, &cp) ||
+            cui_text_paragraph_separator(cp))
             return false;
         start |= offset == source.byte_start;
         end |= offset == source.byte_end;
@@ -3815,12 +3816,6 @@ bool cui_text_context_line_colored(cui_context *ui, cui_text_line_source source,
     }
     return true;
 }
-/* Paragraph boundaries follow the same Unicode separators as contextual geometry.
- * U+2028 is a visual line break inside the existing bidi paragraph. */
-static bool cui_core_hard_separator(uint32_t cp) {
-    return cp == 10 || cp == 13 || cp == 0x85 || cp == 0x2029 || cp == 0x1c || cp == 0x1d ||
-           cp == 0x1e;
-}
 typedef struct {
     size_t paragraph_start, paragraph_end, line_start, line_end;
     cui_core_wrap_cluster *clusters;
@@ -3845,7 +3840,7 @@ static size_t cui_core_paragraph_line_count(cui_str text) {
         uint32_t cp;
         if (!cui_core_text_scalar(text, &offset, &cp))
             return 0;
-        if ((cui_core_hard_separator(cp) || cp == 0x2028) && !(cp == 10 && previous == 13))
+        if (cui_text_line_separator(cp) && !(cp == 10 && previous == 13))
             ++count;
         previous = cp;
     }
@@ -3861,7 +3856,7 @@ static bool cui_core_next_paragraph_line(cui_core_paragraph_iterator *it,
             uint32_t cp;
             if (!cui_core_text_scalar(it->text, &it->next_paragraph, &cp))
                 return false;
-            if (cui_core_hard_separator(cp)) {
+            if (cui_text_paragraph_separator(cp)) {
                 if (cp == 13 && it->next_paragraph < it->text.length &&
                     it->text.data[it->next_paragraph] == '\n')
                     ++it->next_paragraph;
@@ -5439,8 +5434,7 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
                         d.text_source = (cui_text_line_source){0};
                         break;
                     }
-                    if (cp == 10 || cp == 13 || cp == 0x85 || cp == 0x2029 || cp == 0x1c ||
-                        cp == 0x1d || cp == 0x1e) {
+                    if (cui_text_paragraph_separator(cp)) {
                         if (start < d.text_source.byte_start)
                             paragraph_start = scan;
                         else {
@@ -5459,9 +5453,7 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
                         uint32_t separator;
                         if (!cui_core_text_scalar(record->source.paragraph, &trailing,
                                                   &separator) ||
-                            !(separator == 10 || separator == 13 || separator == 0x85 ||
-                              separator == 0x2029 || separator == 0x1c || separator == 0x1d ||
-                              separator == 0x1e)) {
+                            !cui_text_paragraph_separator(separator)) {
                             suffix = false;
                             break;
                         }

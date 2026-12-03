@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../core/cui_text_break_internal.h"
 #include "../core/cui_unicode_grapheme.h"
 #include "cui_text_view_layout_internal.h"
 #include <math.h>
@@ -1689,11 +1690,10 @@ static unsigned cui_text_view_character_kind(unsigned c) {
         (c >= 0xc0 && c <= 0x24f) || (c >= 0x400 && c <= 0x4ff) || (c >= 0x1e00 && c <= 0x1eff) ||
         (c >= 0x300 && c <= 0x36f))
         return 1;
-    if (c == '\n' || c == '\r')
+    if (cui_text_line_separator(c))
         return 3;
-    if ((c >= 9 && c <= 13) || c == 32 || c == 0x85 || c == 0xa0 || c == 0x1680 ||
-        (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f ||
-        c == 0x3000)
+    if ((c >= 9 && c <= 12) || c == 32 || c == 0xa0 || c == 0x1680 ||
+        (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x205f || c == 0x3000)
         return 2;
     return 4;
 }
@@ -1783,9 +1783,16 @@ bool cui_text_view_selection_range_at(const cui_text_view_state *s, size_t offse
         a = begin + word.begin;
         b = begin + word.end;
     } else {
-        while (a > begin && text.data[a - 1] != '\n' && text.data[a - 1] != '\r')
-            --a;
-        b = cui_text_view_line_end((cui_str){text.data, end}, b);
+        while (a > begin) {
+            size_t previous = a - 1;
+            while (!cui_text_view_boundary(text, previous))
+                --previous;
+            if (cui_text_line_separator(cui_text_view_codepoint(text, previous)))
+                break;
+            a = previous;
+        }
+        while (b < end && !cui_text_line_separator(cui_text_view_codepoint(text, b)))
+            b += cui_text_view_scalar(text, b);
     }
     if (a == b)
         return false;
@@ -2031,8 +2038,8 @@ static float cui_text_view_finish_inline_line(cui_text_view_state *s, size_t fir
     }
     return height;
 }
-static bool cui_text_view_word_space(char ch) {
-    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
+static bool cui_text_view_wrap_space(unsigned c) {
+    return c == ' ' || c == '\t';
 }
 
 static float cui_text_view_span_font(const cui_text_view_block *block, float font, unsigned flags) {
@@ -2047,19 +2054,23 @@ static bool cui_text_view_word_fits(const cui_text_view_state *s, size_t span, s
                                     cui_text_view_measure_fn measure, void *user, bool *fits) {
     const size_t block_index = s->workspace.spans[span].block;
     const cui_text_view_block *block = &s->workspace.blocks[block_index];
-    const char *rendered = s->workspace.rendered;
+    const cui_str rendered = cui_text_view_rendered_text(s);
     for (; span < s->span_count; ++span) {
         const cui_text_view_span *run = &s->workspace.spans[span];
         if (run->block != block_index || run->text.begin > start ||
             (run->flags & CUI_TEXT_VIEW_INLINE_IMAGE))
             break;
         size_t end = start;
-        while (end < run->text.end && !cui_text_view_word_space(rendered[end]))
-            ++end;
+        while (end < run->text.end) {
+            const unsigned scalar = cui_text_view_codepoint(rendered, end);
+            if (cui_text_view_wrap_space(scalar) || cui_text_line_separator(scalar))
+                break;
+            end += cui_text_view_scalar(rendered, end);
+        }
         if (end == start)
             break;
         const unsigned flags = run->flags | cui_text_view_block_flags(block);
-        const cui_size size = measure(user, (cui_str){rendered + segment, end - segment},
+        const cui_size size = measure(user, (cui_str){rendered.data + segment, end - segment},
                                       cui_text_view_span_font(block, font, flags), flags);
         if (!isfinite(size.width) || size.width < 0 || size.width > 10000000)
             return false;
@@ -2204,7 +2215,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
             if (next == SIZE_MAX)
                 return false;
             const size_t cluster_end = r->text.begin + next;
-            if (s->workspace.rendered[i] == '\n' || s->workspace.rendered[i] == '\r') {
+            const unsigned scalar = cui_text_view_codepoint(span_text, i - r->text.begin);
+            if (cui_text_line_separator(scalar)) {
                 cursor_x = 0;
                 float height = cui_text_view_finish_inline_line(s, line_first,
                                                                 y + padding + cursor_y, line, o);
@@ -2217,8 +2229,8 @@ static bool cui_text_view_layout_block(cui_text_view_state *s, size_t index, flo
                 measured = 0;
                 continue;
             }
-            if (wrap && cursor_x > 0 && i && !cui_text_view_word_space(s->workspace.rendered[i]) &&
-                cui_text_view_word_space(s->workspace.rendered[i - 1])) {
+            if (wrap && cursor_x > 0 && i && !cui_text_view_wrap_space(scalar) &&
+                cui_text_view_wrap_space((unsigned char)s->workspace.rendered[i - 1])) {
                 bool fits;
                 if (!cui_text_view_word_fits(s, span, i, segment, measured, available - cursor_x,
                                              font, measure, user, &fits))

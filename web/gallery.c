@@ -4330,7 +4330,8 @@ static bool gallery_text_view_load(void) {
         "<p><a href='https://example.com/reference'>Preview the "
         "<img src='lake' alt='lake' width='56' height='32'> reference</a>.</p>"
         "<ul><li>First task</li><li>Second task</li></ul>",
-        "Project notes\nA bold idea with emphasis and inline code.\nFirst task\nSecond task"};
+        ("Project notes\nA bold idea with emphasis and inline code.\n"
+         "First task\u2028Second task\u2029Final task")};
     if (!cui_text_view_init(
             &text_view_state,
             (cui_text_view_workspace){.source = text_view_source,

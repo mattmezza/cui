@@ -172,6 +172,15 @@ the word under the pointer or the whole grapheme for a standalone symbol.
 In Markdown and HTML, inline emphasis and other face changes inside a word
 move with the word when it wraps. A word wider than the pane can still break
 at grapheme boundaries.
+
+Within a rendered block, LF, CR, CRLF, U+0085 NEXT LINE, U+2028 LINE SEPARATOR,
+U+2029 PARAGRAPH SEPARATOR, and the U+001C–U+001E separators start a new line.
+CRLF counts once. These characters remain in copyable text and take no glyph
+space. A triple-click selects the logical line without its separator. Markdown
+source rules still determine which line breaks become spaces when parsing.
+The gallery's **Plain** TextView example shows the Unicode line and paragraph
+separators between tasks.
+
 In a span with matching shaped geometry, a ligature uses one
 hit cell across its full advance. Selecting part of its byte range highlights
 the whole cell. Right-to-left cells place the first byte boundary on the right.

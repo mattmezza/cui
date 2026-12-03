@@ -56,6 +56,12 @@ copied C usage and pointer, keyboard, secondary and accessibility link
 activation.
 [Pages run](https://github.com/mattmezza/cui/actions/runs/46993071739)
 
+The public build at `225519a7a4b6a54246a99ecad26f772cb8558087` passed all
+three browser jobs and the post-deploy revision check. Independent checks on
+the public URL confirmed the native starter and headers, all 78 gallery
+routes, and pointer activation on an image inside a TextView link.
+[Pages run](https://github.com/mattmezza/cui/actions/runs/46998667250)
+
 The browser ran headless. These checks cover website presentation, discoverability
 and gallery routing. Full component, binding and platform acceptance remain separate.
 

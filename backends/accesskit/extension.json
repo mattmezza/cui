@@ -1,10 +1,10 @@
 {
-  "shim_sha256": "7fb245b9db26761cdb355fcab903bbc483de2f4ea470193ceec4ab8412629e71",
+  "shim_sha256": "90dc835a610c9de25ffa2008899e0c566b932c0c27fbe24ca8875e0ebb3d99ed",
   "lib_rs_sha256": "3e7c148f4c431c15e48eb951063c7bf5b5b075418e73481d5a7343b4324387d2",
   "entry_point_append": "mod cui_lifetime;",
   "atspi_common": "accesskit_atspi_common-0.20.0",
   "atspi_state_patch_sha256": "2ca052e6aa5053985d4d482c946cdc18248168d1c284c1e180ec479fc6da2768",
   "accesskit_unix": "accesskit_unix-0.23.0",
-  "atspi_text_ranges_sha256": "837546e2eec79b2fabb05c95903d190cf43485dcd170043da8ede0ab6e5cfbd3",
-  "atspi_editable_text_sha256": "860babdc938cc21650e83a4fe717a0b6079ef4a81e187769df4722a1aefabae1"
+  "atspi_text_ranges_sha256": "99e0d5b6d543c79c08ffc551f072af7ac92795a49b3d8322adda004cff4a2304",
+  "atspi_editable_text_sha256": "6e45a7b90994020d783393472b132b038fea6049bb157798e3a1d9237f146125"
 }

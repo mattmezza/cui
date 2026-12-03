@@ -252,7 +252,72 @@ static void paste_and_single(void) {
     cui_end_frame(f.ui);
     finish(&f);
 }
+typedef struct {
+    cui_str incoming;
+    unsigned reads, writes;
+    bool fail_write;
+} clipboard_probe;
+static cui_str read_clipboard(void *user) {
+    clipboard_probe *probe = user;
+    probe->reads++;
+    return probe->incoming;
+}
+static bool write_clipboard(void *user, cui_str value) {
+    clipboard_probe *probe = user;
+    probe->writes++;
+    assert(value.length == 1 && value.data[0] == 'a');
+    return !probe->fail_write;
+}
+static void accessibility_clipboard(void) {
+    fixture f;
+    init(&f);
+    clipboard_probe probe = {.incoming = cui_string("b"), .fail_write = true};
+    const cui_platform host = {.capabilities = CUI_PLATFORM_CLIPBOARD,
+                               .user = &probe,
+                               .clipboard_set = write_clipboard,
+                               .clipboard_get = read_clipboard};
+    assert(cui_set_edit_clipboard(f.ui, &host));
+    assert(cui_set_text_input_value_capacity_v1(f.ui, sizeof f.buffer));
+    text(&f, "a");
+    frame(&f, false);
+    cui_text_input_state field;
+    assert(cui_get_text_input_config(f.ui, &field));
+    assert(!cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_TEXT_CUT}));
+    assert(!cui_queue_accessibility_text_clipboard_v1(f.ui, field.generation, field.owner,
+                                                      CUI_EVENT_TEXT_PASTE, 0, 1));
+    assert(cui_queue_accessibility_text_clipboard_v1(f.ui, field.generation, field.owner,
+                                                     CUI_EVENT_TEXT_CUT, 0, 1));
+    cui_input_event_result result = frame(&f, true);
+    assert(result.control.error == CUI_EDIT_CLIPBOARD_UNAVAILABLE && !result.change_count);
+    assert(probe.writes == 1 && !strcmp(f.buffer, "a"));
+
+    assert(cui_queue_accessibility_text_clipboard_v1(f.ui, field.generation, field.owner,
+                                                     CUI_EVENT_TEXT_PASTE, 1, 1));
+    result = frame(&f, true);
+    assert(result.change_count == 1 && !strcmp(f.buffer, "ab"));
+    evidence(&f.log.events[0], CUI_COMPONENT_EVENT_CHANGE, 0,
+             CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    probe.incoming = (cui_str){"x\0y", 3};
+    assert(cui_queue_accessibility_text_clipboard_v1(f.ui, field.generation, field.owner,
+                                                     CUI_EVENT_TEXT_PASTE, 1, 1));
+    result = frame(&f, true);
+    assert(result.control.error == CUI_EDIT_INVALID_UTF8 && !result.change_count);
+    assert(!strcmp(f.buffer, "ab") && probe.reads == 2);
+
+    text(&f, "c");
+    assert(cui_queue_accessibility_text_clipboard_v1(f.ui, field.generation, field.owner,
+                                                     CUI_EVENT_TEXT_CUT, 0, 1));
+    result = frame(&f, true);
+    assert(result.change_count == 1 && !strcmp(f.buffer, "abc") && probe.writes == 1);
+    assert(cui_queue_accessibility_text_clipboard_v1(f.ui, field.generation, field.owner,
+                                                     CUI_EVENT_TEXT_PASTE, 0, 0));
+    f.options.readonly = true;
+    assert(!frame(&f, true).change_count && probe.reads == 2);
+    finish(&f);
+}
+
 int main(void) {
+    accessibility_clipboard();
     batches();
     ime_and_secure();
     paste_and_single();

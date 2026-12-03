@@ -109,9 +109,13 @@ typedef enum {
      * invents a position. LEAVE preserves position, capture, focus and contacts. */
     CUI_EVENT_POINTER_ENTER,
     CUI_EVENT_POINTER_LEAVE,
-    CUI_EVENT_TEXT_SELECTION,    /* Routed only by cui_queue_text_input_selection_v1. */
-    CUI_EVENT_TEXT_REPLACE,      /* Routed only by cui_queue_accessibility_text_replace_v1. */
-    CUI_EVENT_TEXT_RANGE_REPLACE /* Routed only by cui_queue_accessibility_text_replace_range_v1. */
+    CUI_EVENT_TEXT_SELECTION,     /* Routed only by cui_queue_text_input_selection_v1. */
+    CUI_EVENT_TEXT_REPLACE,       /* Routed only by cui_queue_accessibility_text_replace_v1. */
+    CUI_EVENT_TEXT_RANGE_REPLACE, /* Routed only by cui_queue_accessibility_text_replace_range_v1.
+                                   */
+    CUI_EVENT_TEXT_COPY,          /* Routed only by cui_queue_accessibility_text_clipboard_v1. */
+    CUI_EVENT_TEXT_CUT,
+    CUI_EVENT_TEXT_PASTE
 } cui_event_type;
 /* Targeted semantic actions, independent of pointer or keyboard input. */
 typedef enum {
@@ -1407,6 +1411,15 @@ bool cui_queue_accessibility_text_replace_v1(cui_context *, uint64_t generation,
  * editor's normal undo and validation rules. */
 bool cui_queue_accessibility_text_replace_range_v1(cui_context *, uint64_t generation, cui_id owner,
                                                    size_t start, size_t end, cui_str replacement);
+/* Request COPY, CUT or PASTE on the focused public editor using
+ * CUI_EVENT_TEXT_COPY, CUI_EVENT_TEXT_CUT or CUI_EVENT_TEXT_PASTE. Offsets are
+ * UTF-8 grapheme boundaries in its published text, with start == end for
+ * paste. Clipboard access happens during editor submission, after the
+ * current text, focus and composition checks. Paste reads at most 4096 bytes.
+ * Success reports enqueue only. A rejected request may leave the clipboard
+ * populated if a cut copied successfully before the editor rejected deletion. */
+bool cui_queue_accessibility_text_clipboard_v1(cui_context *, uint64_t generation, cui_id owner,
+                                               cui_event_type operation, size_t start, size_t end);
 /* Offer TEXT or a COMPOSITION event for the finalized text owner. Set
  * event.composition_target and pass that owner's generation. Returns false
  * for a stale or unavailable owner without queuing input. During dispatch,
@@ -2027,6 +2040,10 @@ static inline bool cui_text_line_separator(uint32_t scalar) {
 
 /* The default is immutable during frame submission. */
 const cui_platform *cui_core_edit_clipboard(const cui_context *);
+enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
+static inline bool cui_core_text_clipboard_event(cui_event_type type) {
+    return type >= CUI_EVENT_TEXT_COPY && type <= CUI_EVENT_TEXT_PASTE;
+}
 
 typedef struct {
     cui_text_line_source source;
@@ -10815,7 +10832,8 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
         return false;
     }
     char *copy = NULL;
-    const size_t separator = e.type == CUI_EVENT_TEXT_RANGE_REPLACE;
+    const size_t separator =
+        e.type == CUI_EVENT_TEXT_RANGE_REPLACE || cui_core_text_clipboard_event(e.type);
     if (e.text_data || e.text_length || suffix.length || separator) {
         size_t available = ui->config.event_text_bytes - ui->queued_text_bytes;
         if ((e.text_length && !e.text_data) || (suffix.length && !suffix.data) ||
@@ -10857,7 +10875,7 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
 }
 bool cui_queue_event(cui_context *ui, cui_event e) {
     return e.type != CUI_EVENT_TEXT_SELECTION && e.type != CUI_EVENT_TEXT_REPLACE &&
-           e.type != CUI_EVENT_TEXT_RANGE_REPLACE &&
+           e.type != CUI_EVENT_TEXT_RANGE_REPLACE && !cui_core_text_clipboard_event(e.type) &&
            cui_core_queue_event(ui, e, NULL, (cui_str){0});
 }
 static void cui_core_tag_queued_text(cui_context *ui) {
@@ -11563,7 +11581,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                                 ui->ordered_text_changed);
         bool public_edit_blocked =
             (e.type == CUI_EVENT_TEXT_SELECTION || e.type == CUI_EVENT_TEXT_REPLACE ||
-             e.type == CUI_EVENT_TEXT_RANGE_REPLACE) &&
+             e.type == CUI_EVENT_TEXT_RANGE_REPLACE || cui_core_text_clipboard_event(e.type)) &&
             (!tagged || ui->composition_owner == ui->focus);
         if (stale || public_edit_blocked ||
             (composition && !tagged &&
@@ -18494,13 +18512,15 @@ bool cui_queue_text_input_selection_v1(cui_context *ui, uint64_t generation, cui
     return true;
 }
 static bool cui_core_queue_text_replace(cui_context *ui, uint64_t generation, cui_id owner,
-                                        size_t start, size_t end, cui_str replacement, bool range) {
+                                        size_t start, size_t end, cui_str replacement,
+                                        cui_event_type type) {
     cui_text_input_value_v1 current;
     cui_text_input_state input;
     if (!owner || !cui_get_text_input_config(ui, &input) || owner != input.owner ||
         generation != input.generation || !ui->text_input_value_replaceable ||
         !cui_get_text_input_value_v1(ui, &current) || (replacement.length && !replacement.data))
         return false;
+    const bool range = type != CUI_EVENT_TEXT_REPLACE;
     if (range && (start > end || end > current.value.length ||
                   !cui_core_selection_boundary(current.value, start) ||
                   !cui_core_selection_boundary(current.value, end)))
@@ -18512,7 +18532,7 @@ static bool cui_core_queue_text_replace(cui_context *ui, uint64_t generation, cu
             return false;
         i += width;
     }
-    cui_event request = {.type = range ? CUI_EVENT_TEXT_RANGE_REPLACE : CUI_EVENT_TEXT_REPLACE,
+    cui_event request = {.type = type,
                          .text_data = current.value.data,
                          .text_length = current.value.length,
                          .composition_target = owner,
@@ -18525,12 +18545,21 @@ static bool cui_core_queue_text_replace(cui_context *ui, uint64_t generation, cu
 }
 bool cui_queue_accessibility_text_replace_v1(cui_context *ui, uint64_t generation, cui_id owner,
                                              cui_str replacement) {
-    return cui_core_queue_text_replace(ui, generation, owner, 0, 0, replacement, false);
+    return cui_core_queue_text_replace(ui, generation, owner, 0, 0, replacement,
+                                       CUI_EVENT_TEXT_REPLACE);
 }
 bool cui_queue_accessibility_text_replace_range_v1(cui_context *ui, uint64_t generation,
                                                    cui_id owner, size_t start, size_t end,
                                                    cui_str replacement) {
-    return cui_core_queue_text_replace(ui, generation, owner, start, end, replacement, true);
+    return cui_core_queue_text_replace(ui, generation, owner, start, end, replacement,
+                                       CUI_EVENT_TEXT_RANGE_REPLACE);
+}
+bool cui_queue_accessibility_text_clipboard_v1(cui_context *ui, uint64_t generation, cui_id owner,
+                                               cui_event_type operation, size_t start, size_t end) {
+    if (!cui_core_text_clipboard_event(operation) ||
+        (operation == CUI_EVENT_TEXT_PASTE && start != end))
+        return false;
+    return cui_core_queue_text_replace(ui, generation, owner, start, end, (cui_str){0}, operation);
 }
 void cui_set_text_input_rect(cui_context *ui, cui_id owner, cui_rect bounds) {
     if (!cui_core_mutation(ui))

@@ -22,9 +22,10 @@ uint64_t cui_accessibility_test_released(void) {
 
 /* Private extension built from cui_lifetime.rs. */
 typedef void (*range_handler)(uint64_t, accesskit_text_selection, const char *, size_t, void *);
-extern accesskit_unix_adapter *cui_accesskit_unix_adapter_new_owned_v2(
+typedef void (*clipboard_handler)(uint64_t, accesskit_text_selection, uint32_t, void *);
+extern accesskit_unix_adapter *cui_accesskit_unix_adapter_new_owned_v3(
     accesskit_activation_handler_callback, accesskit_action_handler_callback, range_handler,
-    accesskit_deactivation_handler_callback, void *, void (*)(void *));
+    clipboard_handler, accesskit_deactivation_handler_callback, void *, void (*)(void *));
 typedef struct {
     cui_semantic semantic;
     cui_str text_value;
@@ -64,6 +65,7 @@ typedef struct {
     uint64_t text_run;
     size_t anchor, cursor;
     cui_str replacement; /* Owned when data is present, including an empty replacement. */
+    cui_event_type clipboard;
     bool replace_range;
 } request;
 static const struct {
@@ -564,9 +566,18 @@ static accesskit_tree_update *make_tree_update(void *opaque) {
 static void request_text_selection(cui_accessibility *, uint64_t, accesskit_text_selection);
 static void request_text_replacement(cui_accessibility *, uint64_t, const char *, size_t,
                                      const accesskit_text_selection *);
+static void request_text_clipboard(cui_accessibility *, uint64_t, accesskit_text_selection,
+                                   cui_event_type);
 static void action_replace_range(uint64_t token, accesskit_text_selection range, const char *value,
                                  size_t length, void *opaque) {
     request_text_replacement(opaque, token, value, length, &range);
+}
+static void action_clipboard_range(uint64_t token, accesskit_text_selection range,
+                                   uint32_t operation, void *opaque) {
+    static const cui_event_type clipboard[] = {CUI_EVENT_TEXT_COPY, CUI_EVENT_TEXT_CUT,
+                                               CUI_EVENT_TEXT_PASTE};
+    if (operation >= 1 && operation <= sizeof clipboard / sizeof *clipboard)
+        request_text_clipboard(opaque, token, range, clipboard[operation - 1]);
 }
 static void action(accesskit_action_request *r, void *opaque) {
     cui_accessibility *a = opaque;
@@ -647,8 +658,8 @@ static cui_accessibility *create(cui_accessibility_config c, bool numeric) {
         return NULL;
     }
     atomic_fetch_add_explicit(&a->references, 1, memory_order_relaxed);
-    a->adapter = cui_accesskit_unix_adapter_new_owned_v2(make_tree, action, action_replace_range,
-                                                         deactivate, a, release);
+    a->adapter = cui_accesskit_unix_adapter_new_owned_v3(
+        make_tree, action, action_replace_range, action_clipboard_range, deactivate, a, release);
     return a;
 }
 cui_accessibility *cui_accessibility_create(cui_accessibility_config c) {
@@ -1374,6 +1385,20 @@ static void request_text_replacement(cui_accessibility *a, uint64_t token, const
     }
     mtx_unlock(&a->mutex);
 }
+static void request_text_clipboard(cui_accessibility *a, uint64_t token,
+                                   accesskit_text_selection selection, cui_event_type operation) {
+    mtx_lock(&a->mutex);
+    const focused_text *text = &a->banks[a->live].text;
+    request q = {.token = token, .text_run = text->first_run, .clipboard = operation};
+    if (a->closed || !text->replaceable || !q.text_run || text->owner != token ||
+        !text_position_offset(text, selection.anchor, &q.anchor) ||
+        !text_position_offset(text, selection.focus, &q.cursor) || q.anchor > q.cursor ||
+        (operation == CUI_EVENT_TEXT_PASTE && q.anchor != q.cursor))
+        ++a->stats.rejected;
+    else
+        (void)enqueue_request(a, q, 0);
+    mtx_unlock(&a->mutex);
+}
 static bool request_action(cui_accessibility *a, uint64_t token, cui_accessibility_action kind,
                            const cui_accessibility_set_value_v1 *value) {
     if (!a)
@@ -1427,7 +1452,10 @@ size_t cui_accessibility_drain(cui_accessibility *a, cui_context *ui) {
                          same_string(value.value, s->text.value);
             bool queued = false;
             if (valid) {
-                if (q.replace_range)
+                if (q.clipboard)
+                    queued = cui_queue_accessibility_text_clipboard_v1(
+                        ui, editor.generation, editor.owner, q.clipboard, q.anchor, q.cursor);
+                else if (q.replace_range)
                     queued = cui_queue_accessibility_text_replace_range_v1(
                         ui, editor.generation, editor.owner, q.anchor, q.cursor, q.replacement);
                 else if (q.replacement.data)

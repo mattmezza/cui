@@ -5,6 +5,7 @@
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
 #include "cui_edit_key_internal.h"
+#include "cui_input_events_internal.h"
 #include "cui_textarea_geometry.h"
 #include <math.h>
 #include <stdlib.h>
@@ -981,14 +982,23 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         bool command = (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
         bool shift = (event.modifiers & CUI_MOD_SHIFT) != 0;
         bool primary = event.pointer_button == CUI_POINTER_PRIMARY;
-        if (event.type == CUI_EVENT_TEXT_REPLACE || event.type == CUI_EVENT_TEXT_RANGE_REPLACE) {
+        const bool clipboard_event = cui_core_text_clipboard_event(event.type);
+        if (event.type == CUI_EVENT_TEXT_REPLACE || event.type == CUI_EVENT_TEXT_RANGE_REPLACE ||
+            clipboard_event) {
             handled = true;
             if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
                 (!state->composition || !state->composition->active)) {
-                error = cui_edit_apply_event(edit, event);
+                char *owned = NULL;
+                if (clipboard_event)
+                    error = cui_base_prepare_accessibility_clipboard(edit, options.clipboard,
+                                                                     &event, &owned);
+                if (!cui_core_text_clipboard_event(event.type))
+                    error = cui_edit_apply_event(edit, event);
+                free(owned);
                 if (event_before.revision != cui_edit_get_state(edit).revision) {
                     state->dragging = false;
                     state->visual_affinity_valid = false;
+                    move = clipboard_event;
                 }
             }
         } else if (event.type == CUI_EVENT_TEXT_SELECTION) {

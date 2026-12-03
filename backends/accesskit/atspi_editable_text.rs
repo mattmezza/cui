@@ -21,12 +21,22 @@ impl EditableTextInterface {
             .map_err(self.map_error())
     }
 
-    fn copy_text(&self, _start_pos: i32, _end_pos: i32) -> fdo::Result<()> {
-        Err(unsupported())
+    fn copy_text(&self, start_pos: i32, end_pos: i32) -> fdo::Result<()> {
+        if self
+            .0
+            .cui_clipboard_text_range(start_pos, end_pos, 1)
+            .map_err(self.map_error())?
+        {
+            Ok(())
+        } else {
+            Err(unsupported())
+        }
     }
 
-    fn cut_text(&self, _start_pos: i32, _end_pos: i32) -> fdo::Result<bool> {
-        Err(unsupported())
+    fn cut_text(&self, start_pos: i32, end_pos: i32) -> fdo::Result<bool> {
+        self.0
+            .cui_clipboard_text_range(start_pos, end_pos, 2)
+            .map_err(self.map_error())
     }
 
     fn delete_text(&self, start_pos: i32, end_pos: i32) -> fdo::Result<bool> {
@@ -35,7 +45,9 @@ impl EditableTextInterface {
             .map_err(self.map_error())
     }
 
-    fn paste_text(&self, _position: i32) -> fdo::Result<bool> {
-        Err(unsupported())
+    fn paste_text(&self, position: i32) -> fdo::Result<bool> {
+        self.0
+            .cui_clipboard_text_range(position, position, 3)
+            .map_err(self.map_error())
     }
 }

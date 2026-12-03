@@ -31,9 +31,10 @@ impl ActivationHandler for Activation {
     }
 }
 type RangeHandler = extern "C" fn(u64, text_selection, *const u8, usize, *mut c_void);
+type ClipboardHandler = extern "C" fn(u64, text_selection, u32, *mut c_void);
 
 fn decode_range(value: &str) -> Option<(TextSelection, &str)> {
-    let mut parts = value.strip_prefix("cui-range-v1:")?.splitn(5, ':');
+    let mut parts = value.splitn(5, ':');
     let anchor = TextPosition {
         node: NodeId(parts.next()?.parse().ok()?),
         character_index: parts.next()?.parse().ok()?,
@@ -49,12 +50,29 @@ struct Action {
     inner: FfiActionHandler,
     owner: Arc<Owner>,
     range: RangeHandler,
+    clipboard: ClipboardHandler,
 }
 impl ActionHandler for Action {
     fn do_action(&mut self, request: ActionRequest) {
         if request.action == accesskit::Action::ReplaceSelectedText {
             if let Some(ActionData::Value(value)) = &request.data {
-                if let Some((selection, replacement)) = decode_range(value) {
+                if let Some((selection, operation)) = value
+                    .strip_prefix("cui-clipboard-v1:")
+                    .and_then(decode_range)
+                {
+                    if let Ok(operation @ 1..=3) = operation.parse::<u32>() {
+                        (self.clipboard)(
+                            request.target_node.0,
+                            selection.into(),
+                            operation,
+                            self.owner.userdata,
+                        );
+                    }
+                    return;
+                }
+                if let Some((selection, replacement)) =
+                    value.strip_prefix("cui-range-v1:").and_then(decode_range)
+                {
                     (self.range)(
                         request.target_node.0,
                         selection.into(),
@@ -79,10 +97,11 @@ impl DeactivationHandler for Deactivation {
     }
 }
 #[no_mangle]
-pub extern "C" fn cui_accesskit_unix_adapter_new_owned_v2(
+pub extern "C" fn cui_accesskit_unix_adapter_new_owned_v3(
     activation: ActivationHandlerCallback,
     action: ActionHandlerCallback,
     range: RangeHandler,
+    clipboard: ClipboardHandler,
     deactivation: DeactivationHandlerCallback,
     userdata: *mut c_void,
     release: extern "C" fn(*mut c_void),
@@ -97,6 +116,7 @@ pub extern "C" fn cui_accesskit_unix_adapter_new_owned_v2(
             inner: FfiActionHandler::new(action, userdata),
             owner: owner.clone(),
             range,
+            clipboard,
         },
         Deactivation {
             inner: FfiDeactivationHandler::new(deactivation, userdata),

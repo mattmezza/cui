@@ -218,9 +218,26 @@ the caret at the edit. Retained Input and Textarea record the mutation as one
 undo step. The transport carries both end points along with the copied
 replacement. Stale run IDs, invalid ranges and fields
 that become read-only or lose focus cannot apply an edit. Acknowledgement
-confirms submission. Clipboard methods and composed query replacements remain
-open.
+confirms submission. Composed query replacements remain open.
 [AT-SPI InsertText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.insert_text.html) · [AT-SPI DeleteText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.delete_text.html)
+
+For those same editable fields, `CopyText` copies a half-open character range
+and `CutText` removes that range after a successful clipboard write.
+`PasteText` inserts plain text at the requested character offset.
+An empty paste preserves the field and its selection. Paste accepts up to 4096
+NUL-free UTF-8 bytes and follows the field's usual validation and capacity
+rules. Copy leaves the selection intact. A cut can leave the range copied if
+subsequent field validation rejects deletion.
+
+Retained SDL applications have a clipboard provider by default. Immediate hosts
+can [register a context clipboard provider](INPUT.md#set-the-default-clipboard-in-immediate-c).
+The clipboard is accessed only on the UI thread after the queued request
+reaches the editor and its focus, text and composition still match. AT-SPI
+acknowledges submission. Read the next text snapshot or system clipboard to
+observe the effect. Read-only fields continue to support their local keyboard
+copy path. Protected text, composed queries and non-Linux accessibility
+adapters are outside this clipboard coverage.
+[AT-SPI CopyText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.copy_text.html) · [AT-SPI CutText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.cut_text.html) · [AT-SPI PasteText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.paste_text.html)
 
 ## Modal navigation
 

@@ -569,7 +569,7 @@ static int provider(int command, int output) {
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'f');
     }
-    for (unsigned pass = 0; pass < 5; ++pass) {
+    for (unsigned pass = 0; pass < 10; ++pass) {
         expect_byte(command, 'k');
         if (pass == 0)
             assert(cui_bridge_set_text(app, input, "Aq́zz") == CUI_BRIDGE_OK);
@@ -581,7 +581,15 @@ static int provider(int command, int output) {
                                       .down = true}};
             assert(SDL_PeepEvents(&undo, 1, SDL_ADDEVENT, 0, 0) == 1);
         }
-        if (pass == 4)
+        if (pass == 4) {
+            assert(cui_bridge_set_text(app, input, "Aq́zz") == CUI_BRIDGE_OK);
+            assert(cui_bridge_clipboard_set(app, "before") == CUI_BRIDGE_OK);
+        }
+        if (pass == 8) {
+            assert(cui_bridge_set_text(app, input, "Current") == CUI_BRIDGE_OK);
+            assert(cui_bridge_clipboard_set(app, "before") == CUI_BRIDGE_OK);
+        }
+        if (pass == 9)
             assert(cui_bridge_set_text(app, input,
                                        hebrew_font ? bidi_input_value : mixed_script_value) ==
                    CUI_BRIDGE_OK);
@@ -590,6 +598,12 @@ static int provider(int command, int output) {
             fprintf(stderr, "AT-SPI Input range pass %u failed with bridge status %d\n", pass,
                     step);
         assert(step == CUI_BRIDGE_OK);
+        if (pass >= 5 && pass <= 8) {
+            char text[16];
+            uint32_t length;
+            assert(cui_bridge_clipboard_get(app, text, sizeof text, &length) == CUI_BRIDGE_OK);
+            assert(!strcmp(text, pass == 8 ? "before" : "q́"));
+        }
         send_byte(output, 'k');
     }
     expect_byte(command, 'v');
@@ -643,9 +657,19 @@ static int provider(int command, int output) {
         send_byte(output, 'l');
         expect_byte(command, 'l');
     }
-    expect_byte(command, 'k');
-    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
-    send_byte(output, 'k');
+    for (unsigned pass = 0; pass < 4; ++pass) {
+        expect_byte(command, 'k');
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        if (pass == 0 || pass == 3) {
+            char text[16];
+            uint32_t length;
+            assert(cui_bridge_clipboard_get(app, text, sizeof text, &length) == CUI_BRIDGE_OK);
+            assert(!strcmp(text, "ne\nT"));
+        }
+        if (pass == 2)
+            assert(cui_bridge_clipboard_set(app, "before") == CUI_BRIDGE_OK);
+        send_byte(output, 'k');
+    }
     expect_byte(command, 'v');
     const cui_bridge_textarea_layout_v1 readonly_notes = {.struct_size = sizeof readonly_notes,
                                                           .schema_version =
@@ -1184,6 +1208,29 @@ int main(int argc, char **argv) {
     assert(atspi_editable_text_delete_text(input_editable, 3, 5, NULL));
     send_byte(command[1], 'k');
     expect_byte(output[0], 'k');
+    assert(!atspi_editable_text_cut_text(input_editable, 2, 3, NULL));
+    assert(!atspi_editable_text_paste_text(input_editable, 6, NULL));
+    const gint caret_before_copy = atspi_text_get_caret_offset(input_text, NULL);
+    assert(atspi_editable_text_copy_text(input_editable, 1, 3, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(input_text, "Aq́zz", caret_before_copy);
+    assert(atspi_editable_text_cut_text(input_editable, 1, 3, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(input_text, "Azz", 1);
+    assert(atspi_editable_text_paste_text(input_editable, 1, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(input_text, "Aq́zz", 3);
+    assert(atspi_editable_text_cut_text(input_editable, 1, 3, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, "Current") == 0);
+    g_free(current);
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
     current = atspi_text_get_text(input_text, 0, -1, NULL);
     assert(current && strcmp(current, getenv("CUI_TEST_HEBREW_FONT") ? bidi_input_value
                                                                      : mixed_script_value) == 0);
@@ -1201,6 +1248,8 @@ int main(int argc, char **argv) {
      * withdrawn. Observe the final value and selection after requesting both. */
     (void)atspi_editable_text_set_text_contents(input_editable, "Replace me again", NULL);
     assert(!atspi_editable_text_insert_text(input_editable, 0, "Blocked", -1, NULL));
+    assert(!atspi_editable_text_cut_text(input_editable, 0, 1, NULL));
+    assert(!atspi_editable_text_paste_text(input_editable, 0, NULL));
     (void)atspi_text_set_caret_offset(input_text, 1, NULL);
     send_byte(command[1], 'v');
     expect_byte(output[0], 'v');
@@ -1344,7 +1393,19 @@ int main(int argc, char **argv) {
                           text_character_bounds(notes_text, unwrapped_end - 1));
     send_byte(command[1], 'l');
     notes_editable = atspi_accessible_get_editable_text_iface(notes);
-    assert(notes_editable && atspi_editable_text_delete_text(notes_editable, 1, 5, NULL));
+    assert(notes_editable && atspi_editable_text_copy_text(notes_editable, 1, 5, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(notes_text, unwrapped_notes_value, unwrapped_end);
+    assert(atspi_editable_text_delete_text(notes_editable, 1, 5, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(notes_text, "Owo\nThree\nFour\nFive\nSix\nSeven\nEight Δέλτα", 1);
+    assert(atspi_editable_text_paste_text(notes_editable, 1, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(notes_text, unwrapped_notes_value, 5);
+    assert(atspi_editable_text_cut_text(notes_editable, 1, 5, NULL));
     send_byte(command[1], 'k');
     expect_byte(output[0], 'k');
     check_text_and_caret(notes_text, "Owo\nThree\nFour\nFive\nSix\nSeven\nEight Δέλτα", 1);

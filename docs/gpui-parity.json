@@ -7152,6 +7152,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "queued Linux accessibility clipboard actions",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_bridge_accessibility.c",
+            "tests/unit/test_text_input_events.c",
+            "docs/NATIVE_ACCESSIBILITY.md"
+          ],
+          "scope": "A private Linux AT-SPI client exercises copy, cut, paste and grapheme offsets on a retained SDL field. Stale cuts cannot write to the system clipboard. Headless C covers failed writes, invalid paste data, source metadata and ordered invalidation."
+        },
+        {
           "name": "retained SDL keyboard clipboard",
           "status": "tested",
           "evidence": [
@@ -8697,6 +8707,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "queued Linux accessibility clipboard actions",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_bridge_accessibility.c",
+            "tests/unit/test_text_input_events.c",
+            "docs/NATIVE_ACCESSIBILITY.md"
+          ],
+          "scope": "A private Linux AT-SPI client verifies copying and cutting across rows and pasting at an explicit scalar offset in a retained SDL field. It verifies clipboard contents, text, caret and read-only state. The clipboard requests use the same bounded Core range mechanism as Input."
+        },
         {
           "name": "retained SDL keyboard clipboard",
           "status": "tested",

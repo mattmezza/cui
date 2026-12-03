@@ -175,6 +175,10 @@ size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, si
 
 /* The default is immutable during frame submission. */
 const cui_platform *cui_core_edit_clipboard(const cui_context *);
+enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
+static inline bool cui_core_text_clipboard_event(cui_event_type type) {
+    return type >= CUI_EVENT_TEXT_COPY && type <= CUI_EVENT_TEXT_PASTE;
+}
 
 typedef struct {
     cui_text_line_source source;
@@ -240,6 +244,31 @@ static inline bool cui_edit_meta_line_edge(cui_event event) {
     return event.type == CUI_EVENT_KEY_DOWN && cui_edit_meta_only(event.modifiers) &&
            (event.key == CUI_KEY_LEFT || event.key == CUI_KEY_RIGHT);
 }
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_INPUT_EVENTS_INTERNAL_H
+#define CUI_INPUT_EVENTS_INTERNAL_H
+
+/* On an accepted cut/paste, replace the queued clipboard request with a
+ * range edit. Paste may allocate storage, freed after applying the event. */
+cui_edit_result cui_base_prepare_accessibility_clipboard(cui_edit *, const cui_platform *,
+                                                         cui_event *, char **storage);
+
+/* Limit text reduction to the queue prefix before a sibling's activation.
+ * The internal text observer may shorten the prefix after a terminal submit.
+ * This does not consume skipped input or change the public Input default. */
+cui_input_event_result cui_base_input_events_until(cui_context *, cui_id, cui_str, cui_edit *,
+                                                   cui_input_behavior_state *,
+                                                   cui_base_input_options,
+                                                   cui_component_text_handler,
+                                                   const size_t *end_index);
+
+/* Styled fields reuse the legacy hit geometry with an effective font. */
+size_t cui_base_input_hit_test_styled(cui_input_hit_geometry *, cui_str, float x, float y,
+                                      cui_text_style);
+size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str, float x,
+                                               cui_text_style);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1255,14 +1284,23 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         bool command = (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
         bool shift = (event.modifiers & CUI_MOD_SHIFT) != 0;
         bool primary = event.pointer_button == CUI_POINTER_PRIMARY;
-        if (event.type == CUI_EVENT_TEXT_REPLACE || event.type == CUI_EVENT_TEXT_RANGE_REPLACE) {
+        const bool clipboard_event = cui_core_text_clipboard_event(event.type);
+        if (event.type == CUI_EVENT_TEXT_REPLACE || event.type == CUI_EVENT_TEXT_RANGE_REPLACE ||
+            clipboard_event) {
             handled = true;
             if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
                 (!state->composition || !state->composition->active)) {
-                error = cui_edit_apply_event(edit, event);
+                char *owned = NULL;
+                if (clipboard_event)
+                    error = cui_base_prepare_accessibility_clipboard(edit, options.clipboard,
+                                                                     &event, &owned);
+                if (!cui_core_text_clipboard_event(event.type))
+                    error = cui_edit_apply_event(edit, event);
+                free(owned);
                 if (event_before.revision != cui_edit_get_state(edit).revision) {
                     state->dragging = false;
                     state->visual_affinity_valid = false;
+                    move = clipboard_event;
                 }
             }
         } else if (event.type == CUI_EVENT_TEXT_SELECTION) {
@@ -1740,6 +1778,10 @@ size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, si
 
 /* The default is immutable during frame submission. */
 const cui_platform *cui_core_edit_clipboard(const cui_context *);
+enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
+static inline bool cui_core_text_clipboard_event(cui_event_type type) {
+    return type >= CUI_EVENT_TEXT_COPY && type <= CUI_EVENT_TEXT_PASTE;
+}
 
 typedef struct {
     cui_text_line_source source;

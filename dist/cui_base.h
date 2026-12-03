@@ -242,6 +242,10 @@ cui_date cui_date_add_days(cui_date, int days);     /* years limited to 1..9999 
 
 /* The default is immutable during frame submission. */
 const cui_platform *cui_core_edit_clipboard(const cui_context *);
+enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
+static inline bool cui_core_text_clipboard_event(cui_event_type type) {
+    return type >= CUI_EVENT_TEXT_COPY && type <= CUI_EVENT_TEXT_PASTE;
+}
 
 typedef struct {
     cui_text_line_source source;
@@ -313,6 +317,11 @@ static inline bool cui_edit_meta_line_edge(cui_event event) {
 #ifndef CUI_INPUT_EVENTS_INTERNAL_H
 #define CUI_INPUT_EVENTS_INTERNAL_H
 
+/* On an accepted cut/paste, replace the queued clipboard request with a
+ * range edit. Paste may allocate storage, freed after applying the event. */
+cui_edit_result cui_base_prepare_accessibility_clipboard(cui_edit *, const cui_platform *,
+                                                         cui_event *, char **storage);
+
 /* Limit text reduction to the queue prefix before a sibling's activation.
  * The internal text observer may shorten the prefix after a terminal submit.
  * This does not consume skipped input or change the public Input default. */
@@ -358,6 +367,7 @@ bool cui_base_scalar_slider(cui_context *, cui_id, cui_id track, cui_str, float 
 #endif
 
 #include <math.h>
+#include <stdlib.h>
 static float cui_progress_fraction(float value) {
     return isfinite(value) ? fmaxf(0, fminf(1, value)) : 0;
 }
@@ -936,6 +946,53 @@ static cui_edit_result cui_input_checked(cui_edit *edit, cui_edit_request reques
     *rejected |= result.rejected;
     return result.error;
 }
+cui_edit_result cui_base_prepare_accessibility_clipboard(cui_edit *edit, const cui_platform *host,
+                                                         cui_event *event, char **storage) {
+    cui_edit_content content = cui_edit_get_content(edit);
+    size_t selection_count;
+    (void)cui_edit_get_selections(edit, &selection_count);
+    cui_str text = content.text;
+    if (content.token_count || selection_count > 1 || !event->text_data ||
+        event->text_length != text.length + 1 || event->text_data[text.length] ||
+        (text.length && memcmp(text.data, event->text_data, text.length)))
+        return CUI_EDIT_OK;
+
+    const size_t start = event->composition_anchor, end = event->composition_cursor;
+    const bool paste = event->type == CUI_EVENT_TEXT_PASTE;
+    if (start > end || end > text.length)
+        return CUI_EDIT_INVALID_ARGUMENT;
+    if (!paste && start == end)
+        return CUI_EDIT_OK;
+    if (!host || !(host->capabilities & CUI_PLATFORM_CLIPBOARD) ||
+        (paste ? !host->clipboard_get : !host->clipboard_set))
+        return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
+    if (paste) {
+        cui_str value = host->clipboard_get(host->user);
+        if (!value.length)
+            return CUI_EDIT_OK;
+        if (value.length > CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES ||
+            value.length > SIZE_MAX - event->text_length)
+            return CUI_EDIT_CAPACITY;
+        if (!value.data || memchr(value.data, 0, value.length) || !cui_edit_valid_utf8(value))
+            return CUI_EDIT_INVALID_UTF8;
+        size_t length = event->text_length + value.length;
+        char *payload = malloc(length);
+        if (!payload)
+            return CUI_EDIT_CAPACITY;
+        memcpy(payload, event->text_data, event->text_length);
+        memcpy(payload + event->text_length, value.data, value.length);
+        event->text_data = *storage = payload;
+        event->text_length = length;
+    } else {
+        if (!host->clipboard_set(host->user, (cui_str){text.data + start, end - start}))
+            return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
+        if (event->type == CUI_EVENT_TEXT_COPY)
+            return CUI_EDIT_OK;
+    }
+    event->type = CUI_EVENT_TEXT_RANGE_REPLACE;
+    return CUI_EDIT_OK;
+}
+
 static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_edit *edit,
                                                cui_input_behavior_state *state,
                                                cui_base_input_options options, size_t i,
@@ -992,15 +1049,24 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
     if (options.disabled || cui_event_consumed(ui, i) || cui_event_target(ui, i) != id ||
         (event.type == CUI_EVENT_KEY_DOWN && (event.ime_composing || event.prefer_character_input)))
         return result;
-    if (event.type == CUI_EVENT_TEXT_REPLACE || event.type == CUI_EVENT_TEXT_RANGE_REPLACE) {
+    const bool clipboard_event = cui_core_text_clipboard_event(event.type);
+    if (event.type == CUI_EVENT_TEXT_REPLACE || event.type == CUI_EVENT_TEXT_RANGE_REPLACE ||
+        clipboard_event) {
         (void)cui_consume_event(ui, i);
         if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
             !options.masked && options.content_type == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED &&
             options.format.kind == CUI_EDIT_FORMAT_NONE && !list_query &&
             (!state->composition || !state->composition->active)) {
-            result.error = cui_input_checked(
-                edit, (cui_edit_request){.kind = CUI_EDIT_REQUEST_EVENT, .event = event}, options,
-                &result.rejected);
+            char *owned = NULL;
+            if (clipboard_event)
+                result.error = cui_base_prepare_accessibility_clipboard(
+                    edit, options.clipboard ? options.clipboard : cui_core_edit_clipboard(ui),
+                    &event, &owned);
+            if (!cui_core_text_clipboard_event(event.type))
+                result.error = cui_input_checked(
+                    edit, (cui_edit_request){.kind = CUI_EDIT_REQUEST_EVENT, .event = event},
+                    options, &result.rejected);
+            free(owned);
             result.changed = before.revision != cui_edit_get_state(edit).revision;
             if (result.changed) {
                 state->dragging = state->pointer_word_active = false;
@@ -1196,7 +1262,8 @@ static void cui_input_notify(cui_context *ui, cui_id id, cui_edit *edit,
     else if (type == CUI_EVENT_POINTER_DOWN || type == CUI_EVENT_POINTER_UP ||
              type == CUI_EVENT_POINTER_MOVE)
         source = CUI_COMPONENT_EVENT_SOURCE_POINTER;
-    else if (type == CUI_EVENT_TEXT_REPLACE || type == CUI_EVENT_TEXT_RANGE_REPLACE)
+    else if (type == CUI_EVENT_TEXT_REPLACE || type == CUI_EVENT_TEXT_RANGE_REPLACE ||
+             cui_core_text_clipboard_event(type))
         source = CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY;
     (void)cui_component_event_init(&event.event, kind, id, source);
     (void)cui_component_event_set_frame_index(&event.event, cui_frame_sequence(ui), index);

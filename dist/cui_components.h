@@ -993,6 +993,11 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
 #ifndef CUI_INPUT_EVENTS_INTERNAL_H
 #define CUI_INPUT_EVENTS_INTERNAL_H
 
+/* On an accepted cut/paste, replace the queued clipboard request with a
+ * range edit. Paste may allocate storage, freed after applying the event. */
+cui_edit_result cui_base_prepare_accessibility_clipboard(cui_edit *, const cui_platform *,
+                                                         cui_event *, char **storage);
+
 /* Limit text reduction to the queue prefix before a sibling's activation.
  * The internal text observer may shorten the prefix after a terminal submit.
  * This does not consume skipped input or change the public Input default. */
@@ -1134,6 +1139,10 @@ static inline float cui_core_scroll_x_alignment(float width, float content, cui_
 
 /* The default is immutable during frame submission. */
 const cui_platform *cui_core_edit_clipboard(const cui_context *);
+enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
+static inline bool cui_core_text_clipboard_event(cui_event_type type) {
+    return type >= CUI_EVENT_TEXT_COPY && type <= CUI_EVENT_TEXT_PASTE;
+}
 
 typedef struct {
     cui_text_line_source source;

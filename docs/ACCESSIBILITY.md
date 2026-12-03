@@ -165,6 +165,25 @@ accessibility Change for each accepted mutation. Textarea uses its existing
 frame result. The Linux adapter uses this API for AT-SPI insert and delete.
 [Native text editing](NATIVE_ACCESSIBILITY.md#focused-public-text)
 
+For host clipboard actions, use the same finalized editor and byte offsets.
+The editor calls its clipboard provider when it handles the queued event.
+This example submits a paste at the current caret.
+
+```c
+cui_text_input_state editor;
+cui_text_input_value_v1 value;
+if (cui_get_text_input_config(ui, &editor) && cui_get_text_input_value_v1(ui, &value)) {
+    bool enqueued = cui_queue_accessibility_text_clipboard_v1(
+        ui, editor.generation, editor.owner, CUI_EVENT_TEXT_PASTE, value.cursor, value.cursor);
+    (void)enqueued;
+}
+```
+
+Use `CUI_EVENT_TEXT_COPY` or `CUI_EVENT_TEXT_CUT` with a half-open range.
+The successful call queues a request against those exact committed bytes.
+The editor can reject it if the value or focus changes before dispatch.
+[Clipboard provider setup](INPUT.md#set-the-default-clipboard-in-immediate-c)
+
 ## Menu and listbox triggers
 
 Menu and DropdownButton expose a menu popup on the trigger and on rows that

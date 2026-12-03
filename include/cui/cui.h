@@ -108,9 +108,13 @@ typedef enum {
      * invents a position. LEAVE preserves position, capture, focus and contacts. */
     CUI_EVENT_POINTER_ENTER,
     CUI_EVENT_POINTER_LEAVE,
-    CUI_EVENT_TEXT_SELECTION,    /* Routed only by cui_queue_text_input_selection_v1. */
-    CUI_EVENT_TEXT_REPLACE,      /* Routed only by cui_queue_accessibility_text_replace_v1. */
-    CUI_EVENT_TEXT_RANGE_REPLACE /* Routed only by cui_queue_accessibility_text_replace_range_v1. */
+    CUI_EVENT_TEXT_SELECTION,     /* Routed only by cui_queue_text_input_selection_v1. */
+    CUI_EVENT_TEXT_REPLACE,       /* Routed only by cui_queue_accessibility_text_replace_v1. */
+    CUI_EVENT_TEXT_RANGE_REPLACE, /* Routed only by cui_queue_accessibility_text_replace_range_v1.
+                                   */
+    CUI_EVENT_TEXT_COPY,          /* Routed only by cui_queue_accessibility_text_clipboard_v1. */
+    CUI_EVENT_TEXT_CUT,
+    CUI_EVENT_TEXT_PASTE
 } cui_event_type;
 /* Targeted semantic actions, independent of pointer or keyboard input. */
 typedef enum {
@@ -1406,6 +1410,15 @@ bool cui_queue_accessibility_text_replace_v1(cui_context *, uint64_t generation,
  * editor's normal undo and validation rules. */
 bool cui_queue_accessibility_text_replace_range_v1(cui_context *, uint64_t generation, cui_id owner,
                                                    size_t start, size_t end, cui_str replacement);
+/* Request COPY, CUT or PASTE on the focused public editor using
+ * CUI_EVENT_TEXT_COPY, CUI_EVENT_TEXT_CUT or CUI_EVENT_TEXT_PASTE. Offsets are
+ * UTF-8 grapheme boundaries in its published text, with start == end for
+ * paste. Clipboard access happens during editor submission, after the
+ * current text, focus and composition checks. Paste reads at most 4096 bytes.
+ * Success reports enqueue only. A rejected request may leave the clipboard
+ * populated if a cut copied successfully before the editor rejected deletion. */
+bool cui_queue_accessibility_text_clipboard_v1(cui_context *, uint64_t generation, cui_id owner,
+                                               cui_event_type operation, size_t start, size_t end);
 /* Offer TEXT or a COMPOSITION event for the finalized text owner. Set
  * event.composition_target and pass that owner's generation. Returns false
  * for a stale or unavailable owner without queuing input. During dispatch,

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TABLE_INTERNAL_H
 #define CUI_TABLE_INTERNAL_H
-#include "cui/cui_table.h"
+#include "cui/cui_table_events.h"
 
 #define CUI_TABLE_BODY_CELL_PADDING 4
 
@@ -25,6 +25,13 @@ cui_border_edges cui_table_fit_padding_internal(cui_border_edges, float width, f
 /* Always writes the applied insets, returning true for an authored override. */
 bool cui_table_body_padding_internal(const cui_table_model *, size_t column, float width,
                                      float height, cui_border_edges *out);
+
+/* Styled submission checks this before consuming a pending reveal. */
+cui_table_set_preflight cui_table_events_preflight_v2_internal(cui_context *, cui_id,
+                                                               const cui_table_model *,
+                                                               const cui_table_state *,
+                                                               cui_table_options,
+                                                               const cui_table_event_handler_v2 *);
 
 /* Sort caller-owned scratch by row and source column key without allocating. */
 void cui_table_selection_sort_internal(cui_table_selection *items, size_t count);

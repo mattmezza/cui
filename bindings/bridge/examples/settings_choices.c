@@ -10,6 +10,7 @@ typedef struct {
     cui_bridge_node field, preview_button, preview_text, preview_input, preview_width, wide;
     cui_bridge_node sample_chooser, json_sample, clear_sample;
     cui_bridge_node publish_when;
+    cui_bridge_node draft, draft_width, draft_preview;
     unsigned changes, previews, edits, width_changes, sample_changes, clears, date_changes;
 } preferences;
 
@@ -39,22 +40,53 @@ static cui_bridge_status resize_sample(preferences *p, float width) {
     return cui_bridge_input_configure_layout_v1(p->app, p->preview_input, &layout);
 }
 
+static cui_bridge_status resize_draft(preferences *p, double width) {
+    const cui_bridge_textarea_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+        .width = width < 160   ? 160
+                 : width > 480 ? 480
+                               : (float)width,
+        .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+        .min_rows = 2,
+        .max_rows = 5,
+    };
+    return cui_bridge_textarea_configure_layout_v1(p->app, p->draft, &layout);
+}
+
 static cui_bridge_status after_step(void *user) {
     preferences *p = user;
     cui_bridge_notification_v1 notice;
     uint32_t required;
-    char event_text[4096];
+    char event_text[4097]; /* A 4096-byte draft plus its trailing NUL. */
     for (;;) {
         cui_bridge_status status = cui_bridge_poll_value_notification_v1(
             p->app, sizeof notice,
             CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
                 CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
-                CUI_BRIDGE_VALUE_DATE_V1,
+                CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SCALAR_V1,
             &notice, event_text, sizeof event_text, &required);
         if (status == CUI_BRIDGE_EMPTY)
             return CUI_BRIDGE_OK;
         if (status != CUI_BRIDGE_OK)
             return status;
+        if (notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+            notice.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
+            notice.node.slot == p->draft_width.slot &&
+            notice.node.generation == p->draft_width.generation) {
+            status = resize_draft(p, notice.payload.scalar_value);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
+        if (notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+            notice.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT && notice.node.slot == p->draft.slot &&
+            notice.node.generation == p->draft.generation) {
+            status = cui_bridge_set_text(p->app, p->draft_preview, event_text);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
         if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATE &&
             notice.node.slot == p->publish_when.slot &&
             notice.node.generation == p->publish_when.generation) {
@@ -255,6 +287,26 @@ int main(int argc, char **argv) {
         add(p.app, publish_description, CUI_BRIDGE_COLOR_PICKER, "Calendar color");
     check(cui_bridge_set_color_rgba(p.app, accent, 0x3274a6ff));
 
+    cui_bridge_node templates = add(p.app, settings, CUI_BRIDGE_ITEM, "Templates");
+    cui_bridge_node announcements = add(p.app, templates, CUI_BRIDGE_ITEM, "Announcements");
+    cui_bridge_node template = add(p.app, announcements, CUI_BRIDGE_CHECKBOX, "Use this template");
+    check(cui_bridge_set_detail_text(p.app, template, "Announcement text and preview width."));
+    cui_bridge_node template_description;
+    check(cui_bridge_settings_live_description_create_v1(
+        p.app, template, CUI_BRIDGE_COLUMN, "Announcement template", &template_description));
+    check(cui_bridge_set_gap(p.app, template_description, 8));
+    p.draft_width = add(p.app, template_description, CUI_BRIDGE_NUMBER_INPUT, "Draft width");
+    check(cui_bridge_set_text(p.app, p.draft_width, "Draft width in pixels"));
+    check(cui_bridge_set_range(p.app, p.draft_width, 160, 480, 20));
+    check(cui_bridge_set_value(p.app, p.draft_width, 260));
+    p.draft = add(p.app, template_description, CUI_BRIDGE_TEXTAREA, "Announcement draft");
+    check(cui_bridge_set_detail_text(p.app, p.draft, "Write an announcement"));
+    const char *initial_draft = "Project update\nThe new workspace is ready to review.";
+    check(cui_bridge_set_text(p.app, p.draft, initial_draft));
+    check(resize_draft(&p, 260));
+    p.draft_preview = add(p.app, template_description, CUI_BRIDGE_LABEL, "Announcement preview");
+    check(cui_bridge_set_text(p.app, p.draft_preview, initial_draft));
+
     if (font) {
         check(cui_bridge_run(p.app, after_step, &p));
     } else {
@@ -365,6 +417,36 @@ int main(int argc, char **argv) {
             check(cui_bridge_get_date(p.app, p.publish_when, &date));
             if (p.date_changes != 1 || date.year != 2026 || date.month != 12 || date.day != 2) {
                 fputs("The publish date did not apply once.\n", stderr);
+                status = CUI_BRIDGE_CORE_ERROR;
+            }
+        }
+        if (status == CUI_BRIDGE_OK) {
+            check(cui_bridge_settings_set_page(p.app, settings, templates));
+            check(cui_bridge_step(p.app, .016f));
+            check(cui_bridge_step(p.app, .016f));
+            check(cui_bridge_numeric_part_bounds(p.app, p.draft_width, 2, &preview));
+            click(&p, preview);
+            check(cui_bridge_step(p.app, .016f));
+            check(cui_bridge_node_bounds(p.app, p.draft, &preview));
+            click(&p, preview);
+            check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A,
+                                       CUI_BRIDGE_MOD_CTRL, 0));
+            check(cui_bridge_queue_text(p.app, "Preview text updated."));
+            check(cui_bridge_step(p.app, .016f));
+            check(after_step(&p));
+            check(cui_bridge_settings_reset_page(p.app, settings, templates));
+            check(after_step(&p));
+            double draft_width;
+            check(cui_bridge_get_value(p.app, p.draft_width, &draft_width));
+            check(cui_bridge_get_text(p.app, p.draft_preview, line, sizeof line, &required));
+            if (preview.width != 280 || draft_width != 280 ||
+                strcmp(line, "Preview text updated.")) {
+                fputs("The template preview did not follow the draft width and text.\n", stderr);
+                status = CUI_BRIDGE_CORE_ERROR;
+            }
+            check(cui_bridge_get_text(p.app, p.draft, line, sizeof line, &required));
+            if (strcmp(line, "Preview text updated.")) {
+                fputs("Reset changed the template draft.\n", stderr);
                 status = CUI_BRIDGE_CORE_ERROR;
             }
         }

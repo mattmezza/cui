@@ -461,7 +461,7 @@ static void live_settings_description(void) {
     assert(cui_bridge_settings_live_description_create_v1(app, group, CUI_BRIDGE_BUTTON,
                                                           "Invalid owner",
                                                           &invalid) == CUI_BRIDGE_INVALID_STATE);
-    assert(cui_bridge_settings_live_description_create_v1(app, field, CUI_BRIDGE_TEXTAREA,
+    assert(cui_bridge_settings_live_description_create_v1(app, field, CUI_BRIDGE_EDITOR,
                                                           "Invalid editor",
                                                           &invalid) == CUI_BRIDGE_INVALID_ARGUMENT);
     assert(same(invalid, root));
@@ -559,6 +559,8 @@ static void description_text_notice(cui_bridge_app *app, cui_bridge_node input, 
                &notice, text, sizeof text, &needed) == CUI_BRIDGE_OK);
     assert(same(notice.node, input) && notice.kind == kind && notice.frame_sequence &&
            needed == strlen(value) + 1 && !strcmp(text, value));
+    if (kind == CUI_BRIDGE_NOTIFY_CHANGE)
+        assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT);
 }
 
 static uint64_t combobox_notice(cui_bridge_app *app, cui_bridge_node control, uint32_t reason,
@@ -1226,6 +1228,168 @@ static void advanced_settings_description(void) {
     cui_bridge_destroy(app);
 }
 
+static void description_number_notice(cui_bridge_app *app, cui_bridge_node number, double value) {
+    cui_bridge_notification_v1 notice;
+    char data[1];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                 &notice, data, sizeof data,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(same(notice.node, number) && notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && notice.frame_sequence &&
+           notice.payload.scalar_value == value);
+    empty(app);
+}
+
+static void editor_settings_description(bool number_root) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .width = 960,
+                                       .height = 640};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Publishing");
+    cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Preview");
+    const cui_bridge_node number_field = add(app, group, CUI_BRIDGE_SWITCH, "Show margin");
+    const cui_bridge_node area_field = add(app, group, CUI_BRIDGE_CHECKBOX, "Show example");
+    cui_bridge_node end = {0}, middle = {0};
+    for (unsigned i = 0; i < 14; ++i) {
+        char name[20];
+        snprintf(name, sizeof name, "Section %u", i);
+        end = add(app, page, CUI_BRIDGE_ITEM, name);
+        if (i == 4)
+            middle = end;
+        snprintf(name, sizeof name, "Details %u", i);
+        (void)add(app, end, CUI_BRIDGE_CHECKBOX, name);
+    }
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 6) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, 880, 560) == CUI_BRIDGE_OK);
+    step(app);
+
+    const cui_bridge_kind number_kind = CUI_BRIDGE_NUMBER_INPUT, area_kind = CUI_BRIDGE_TEXTAREA;
+    cui_bridge_node number_slot, area_slot;
+    assert(cui_bridge_settings_live_description_create_v1(
+               app, number_field, number_root ? number_kind : CUI_BRIDGE_COLUMN, "Preview columns",
+               &number_slot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_live_description_create_v1(
+               app, area_field, number_root ? CUI_BRIDGE_COLUMN : area_kind, "Sample",
+               &area_slot) == CUI_BRIDGE_OK);
+    const cui_bridge_node number =
+        number_root ? number_slot : add(app, number_slot, number_kind, "Columns");
+    const cui_bridge_node area =
+        number_root ? add(app, area_slot, area_kind, "Sample text") : area_slot;
+    const cui_id number_id = bridge_node(app, number)->id, area_id = bridge_node(app, area)->id;
+    const cui_id frame_id = cui_numeric_part_id(number_id, 0);
+    const cui_id plus_id = cui_numeric_part_id(number_id, 2);
+    assert(cui_bridge_set_text(app, number, "Preview columns") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_range(app, number, 1, 20, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, number, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, number, number_root ? 900 : -1, 0) == CUI_BRIDGE_OK);
+    cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                            .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                            .width = -1,
+                                            .rows = 3};
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, area, "First") == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    const cui_rect wide_number = cui_bounds(app->ui, frame_id);
+    const cui_rect wide_area = cui_bounds(app->ui, area_id);
+    assert(wide_number.w > 400 && wide_number.w < 880 && wide_area.w == wide_number.w);
+
+    assert(cui_bridge_set_visual_size(app, settings, 400, 560) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_rect narrow = cui_bounds(app->ui, frame_id);
+    const cui_rect plus = cui_bounds(app->ui, plus_id);
+    assert(narrow.w > 100 && narrow.w < wide_number.w && narrow.w == bounds(app, area).width);
+    assert(plus.w > 0 && plus.x + plus.w <= narrow.x + narrow.w);
+    step(app);
+    assert(cui_queue_accessibility_action(app->ui, plus_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    description_number_notice(app, number, 13);
+
+    click(app, bounds(app, number));
+    assert(cui_focused(app->ui) == number_id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "25") == CUI_BRIDGE_OK);
+    step(app);
+    description_number_notice(app, number, 25);
+    assert(cui_bridge_settings_set_query(app, settings, "unmatched") == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(!description_semantic(app, number_id));
+    empty(app);
+    assert(cui_bridge_settings_set_query(app, settings, "") == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    double value;
+    assert(cui_bridge_get_value(app, number, &value) == CUI_BRIDGE_OK && value == 25);
+    empty(app);
+
+    click(app, bounds(app, area));
+    assert(cui_focused(app->ui) == area_id &&
+           description_semantic(app, area_id)->details.multiline);
+    key(app, CUI_BRIDGE_KEY_END);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    description_text_notice(app, area, CUI_BRIDGE_NOTIFY_CHANGE, "First\n");
+    assert(cui_bridge_queue_text(app, "Second") == CUI_BRIDGE_OK);
+    step(app);
+    description_text_notice(app, area, CUI_BRIDGE_NOTIFY_CHANGE, "First\nSecond");
+    cui_text_input_state session;
+    assert(cui_get_text_input_config(app->ui, &session) && session.owner == area_id);
+    const cui_event commit = {.type = CUI_EVENT_COMPOSITION_COMMIT,
+                              .composition_target = area_id,
+                              .text_data = "stale",
+                              .text_length = 5};
+    assert(cui_queue_text_input_event_v1(
+        app->ui, session.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = area_id}));
+    step(app);
+    assert(bridge_node(app, area)->textarea_state.composition->active);
+    assert(cui_queue_text_input_event_v1(app->ui, session.generation, commit));
+    assert(cui_queue_accessibility_action(app->ui, plus_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, number_root ? end : middle) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(!description_semantic(app, area_id) && cui_focused(app->ui) != area_id);
+    assert(!description_semantic(app, plus_id));
+    if (!number_root)
+        assert(bounds(app, area).height > 0); /* Still mounted for overscan. */
+    assert(!cui_queue_text_input_event_v1(app->ui, session.generation, commit));
+    empty(app);
+
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, group) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    char draft[32];
+    uint32_t required;
+    assert(cui_bridge_get_text(app, area, draft, sizeof draft, &required) == CUI_BRIDGE_OK &&
+           !strcmp(draft, "First\nSecond"));
+    assert(cui_queue_accessibility_action(app->ui, plus_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(app, number_field, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, area_field, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(description_semantic(app, plus_id)->disabled &&
+           description_semantic(app, area_id)->disabled);
+    empty(app);
+
+    assert(cui_bridge_set_disabled(app, number_field, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, number, 1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_bounds(app->ui, frame_id).w && !description_semantic(app, plus_id));
+    assert(cui_bridge_set_visual_size(app, number, 112, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, frame_id).w == 112);
+    assert(cui_bridge_get_value(app, number, &value) == CUI_BRIDGE_OK && value == 25);
+    empty(app);
+    click(app, bounds(app, number));
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    description_number_notice(app, number, 20);
+    cui_bridge_destroy(app);
+}
+
 static void rich_settings_description(void) {
     const cui_bridge_options config = {.struct_size = sizeof config,
                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -1571,6 +1735,8 @@ int main(void) {
     rich_settings_description();
     live_settings_description();
     advanced_settings_description();
+    editor_settings_description(false);
+    editor_settings_description(true);
     searchable_settings_description();
     command_settings_description(false);
     command_settings_description(true);

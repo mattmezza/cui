@@ -657,16 +657,18 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_description_create_v1(
     cui_bridge_app *, cui_bridge_node field, cui_bridge_kind kind, const char *key_utf8,
     cui_bridge_node *out_description);
 /* Create a live description in the same slot. Use a passive display kind,
- * Button, Checkbox, Switch, Toggle, Input, Select, Combobox, Menu or
+ * Button, Checkbox, Switch, Toggle, Input, NumberInput, Textarea, Select, Combobox, Menu or
  * DropdownButton, DatePicker, DateTimePicker or palette ColorPicker as the
  * root or within Rows and Columns. Choice and menu controls own leaf Items.
  * A DropdownButton queues its primary action separately.
  * Children keep their own values and ordinary queue events. Disabling the
  * field disables the live controls. Fully clipped controls leave the focus
  * and accessibility snapshot. Moving the pane retires the old popup
- * and suspends any query editor for that submission. Plain detail supplies
- * search and fallback. Reset applies to the standard field. Lifetime and
- * thread rules match the passive factory. */
+ * and suspends any query editor for that submission. NumberInput and Textarea
+ * fit the current description allocation. Pane scrolling suspends their input
+ * for that submission. Hiding a NumberInput never commits its draft.
+ * Plain detail supplies search and fallback. Reset applies to the standard
+ * field. Lifetime and thread rules match the passive factory. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_live_description_create_v1(
     cui_bridge_app *, cui_bridge_node field, cui_bridge_kind kind, const char *key_utf8,
     cui_bridge_node *out_description);

@@ -3621,6 +3621,7 @@ static bool bridge_settings_description_kind(cui_bridge_kind kind, uint8_t mode)
            (mode == BRIDGE_SETTINGS_DESCRIPTION_LIVE &&
             (kind == CUI_BRIDGE_BUTTON || kind == CUI_BRIDGE_CHECKBOX ||
              kind == CUI_BRIDGE_SWITCH || kind == CUI_BRIDGE_TOGGLE || kind == CUI_BRIDGE_INPUT ||
+             kind == CUI_BRIDGE_NUMBER_INPUT || kind == CUI_BRIDGE_TEXTAREA ||
              bridge_inline_popup_kind(kind)));
 }
 
@@ -21885,7 +21886,8 @@ static bool bridge_render_settings_description(cui_context *ui, cui_id id, const
     }
     /* The scrollable Settings pane already clips the live subtree. A local
        scroll clip would prevent its fitted height from measuring its children. */
-    cui_begin_box(ui, id, (cui_box){.width = -1, .clip = !live});
+    cui_begin_box(ui, id,
+                  (cui_box){.width = live ? place->width : -1, .fixed_width = live, .clip = !live});
     if (live)
         cui_core_clip_semantic_descendants(ui, id, true);
     (void)cui_set_text_defaults(ui, (cui_text_defaults){.font_size = theme->font_size,
@@ -23802,6 +23804,13 @@ static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *nod
     bridge_apply_shadows(app, node);
 }
 
+static float bridge_settings_editor_width(cui_bridge_app *app, float requested, float preferred) {
+    float available;
+    if (!cui_core_query_column_inner_width(app->ui, &available))
+        available = cui_core_inherited_width_limit(app->ui);
+    return requested < 0 ? available : fminf(requested > 0 ? requested : preferred, available);
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float assigned_height) {
     cui_bridge_node_record *node = &app->nodes[slot];
     bool previous_disabled = node->disabled;
@@ -24154,7 +24163,16 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_options options = bridge_textarea_options(node);
         options.clipboard = &app->edit_clipboard;
-        if (bridge_fit_notification_control(app, &options.width, &options.disabled)) {
+        const bool in_settings = app->settings_description_pane != NULL;
+        if (in_settings)
+            options.width =
+                bridge_settings_editor_width(app, options.width, BRIDGE_EDIT_DEFAULT_WIDTH);
+        if ((!in_settings || options.width > 2) &&
+            bridge_fit_notification_control(app, &options.width, &options.disabled)) {
+            if (in_settings) {
+                cui_begin_box(app->ui, 0, (cui_box){.width = options.width, .fixed_width = true});
+                options.width = -1;
+            }
             cui_str label = cui_string(node->text[0] ? node->text : node->key);
             cui_textarea_result result;
             if (options.width < 0)
@@ -24171,6 +24189,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
             bridge_apply_target(app, node->id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+            if (in_settings)
+                cui_end_box(app->ui);
         } else {
             node->textarea_state.dragging = false;
             node->textarea_state.focused = false;
@@ -24213,11 +24233,23 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
                                       .has_minimum = true,
                                       .has_maximum = true};
         const bool in_card = app->notification_slot_width > 0;
+        const bool in_settings = app->settings_description_pane != NULL;
         if (in_card) {
             (void)bridge_fit_notification_control(app, &options.width, &options.disabled);
             options.disabled |= app->notification_slot_ending;
             if (cui_frame_sequence(app->ui) && cui_bounds(app->ui, node->id).w == 0)
                 node->number_state.was_focused = false;
+        } else if (in_settings) {
+            float preferred = 0;
+            if (options.width == 0)
+                (void)cui_number_preferred_width(&app->theme, options.design_size, &preferred);
+            options.width = bridge_settings_editor_width(app, options.width, preferred);
+            /* A previous omission or disabled submission is not an editing blur. */
+            if (node->number_state.was_focused &&
+                (options.disabled || !cui_core_previous_pointer_region(app->ui, node->id)))
+                node->number_state.was_focused = false;
+        }
+        if (in_card || in_settings) {
             /* Keep the same width, including a tiny allocation, for the editor
              * and both step controls. NumberInput handles omission before input. */
             cui_begin_box(app->ui, 0, (cui_box){.width = options.width, .fixed_width = true});
@@ -24232,7 +24264,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
         bridge_apply_target(app, cui_numeric_part_id(node->id, 0),
                             bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
-        if (in_card)
+        if (in_card || in_settings)
             cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
         bridge_render_progress(app, node);
@@ -24323,7 +24355,9 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
 static bool bridge_suspend_description_control(cui_bridge_app *app, cui_bridge_node_record *node) {
     const cui_settings_description_pane_internal *pane = app->settings_description_pane;
     const bool popup = bridge_description_popup(node);
-    if (!pane || (node->kind != CUI_BRIDGE_INPUT && !popup))
+    const bool number = node->kind == CUI_BRIDGE_NUMBER_INPUT;
+    const bool editor = number || node->kind == CUI_BRIDGE_TEXTAREA;
+    if (!pane || (node->kind != CUI_BRIDGE_INPUT && !popup && !editor))
         return false;
     const cui_rect box = cui_bounds(app->ui, node->id);
     if (box.w <= 0 || box.h <= 0)
@@ -24336,11 +24370,15 @@ static bool bridge_suspend_description_control(cui_bridge_app *app, cui_bridge_n
        Extent-only reflow needs suspension only for a published popup. */
     const bool open = popup && bridge_popup_overlay(node)->open;
     const bool moving_popup = popup && pane->moved && (pane->scroll_delta != 0 || open);
-    if (moving_popup)
+    const bool moving_editor = editor && pane->scroll_delta != 0;
+    if (moving_popup || moving_editor)
         cui_invalidate(app->ui); /* Readmit using the completed geometry. */
     if ((clipped || moving_popup) && open)
         bridge_retire_bounded_popup(app, node);
-    return clipped || moving_popup;
+    const bool suspended = clipped || moving_popup || moving_editor;
+    if (number && suspended)
+        node->number_state.was_focused = false;
+    return suspended;
 }
 
 static bool bridge_suspend_dock_toolbar_control(cui_bridge_app *app, cui_bridge_node_record *node) {

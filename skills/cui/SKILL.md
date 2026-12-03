@@ -2288,6 +2288,10 @@ Boolean control, Input, Select, Combobox, Menu or DropdownButton beside a standa
 each child's ordinary event after stepping. Set the field's plain detail before the first
 step for search and fallback. See
 `docs/SETTINGS.md#compose-an-editable-preview-in-a-retained-description`.
+Live descriptions also mount ordinary NumberInput and Textarea nodes in C.
+Poll scalar and text Change records using the child handles. Column layouts
+fit the current description width. Settings reset preserves each draft.
+See `docs/SETTINGS.md#edit-a-template-in-a-live-description`.
 Poll with `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` for a description command. A split
 button's primary Click is separate. Pane movement retires a stale menu.
 See `docs/SETTINGS.md#add-commands-to-a-live-description`.

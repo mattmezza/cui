@@ -303,7 +303,7 @@ description path.
 
 Create a live description when a field needs its own help or preview controls.
 Use a Button directly or compose a Row or Column with visual nodes, Buttons,
-Checkboxes, Switches, Toggles, Inputs, Selects, Comboboxes, Menus,
+Checkboxes, Switches, Toggles, Inputs, NumberInputs, Textareas, Selects, Comboboxes, Menus,
 DropdownButtons and pickers. Both factories use the same description slot.
 
 ```c
@@ -409,6 +409,55 @@ item.dropdown_state = &menu_state;
 All arrays and state remain alive across frames. Capacity must cover `choice_count`; missing arrays, an uninitialized popup or insufficient capacity returns `invalid` before rendering. Choice IDs remain globally unique Menu row IDs. The adapter reconstructs scratch descriptors and checks from the controlled `choice` each frame, reduces events once, then paints the selected label and ChevronDown SVG. The horizontal trigger fits its contents; a vertical trigger grows. The popup opens below the trigger aligned to its right edge, flips/clamps at the Settings viewport, uses source Medium 26-pixel Menu rows, skips disabled options during navigation and closes after activation. Selecting the current value closes without emitting a changed callback. External changes immediately update label and checks. Set `dropdown_scrollable` for the existing bounded wheel/touch-drag Menu window.
 
 `cui_menu_popup_paint` supports this composition for other custom triggers. Call the drawing-free `cui_base_menu_tree` once, paint the trigger independently, then call the popup painter with its anchor. The painter does not process events, submit a trigger or mutate action/check values; it registers visible popup row semantics and retains layout/window metrics. Settings uses the shared paint-only Button renderer to avoid duplicate registration. For old descriptors with only `item.popup`, the initialized Choice popup still renders the legacy Select. This fallback retains its prior list appearance and is not the source checked Menu.
+
+## Edit a template in a live description
+
+Mount an ordinary NumberInput and Textarea in the description of a standard
+Settings field. For example, an announcement template can have an editable
+draft and a numeric width for its preview. A field reset preserves both child
+values. The Templates page of the runnable preferences app uses the numeric
+value to resize the draft editor and shows a copy of the edited announcement.
+
+```c
+/* template_field is a Checkbox already added to a Settings group. */
+cui_bridge_node content, width, draft;
+check(cui_bridge_set_detail_text(app, template_field, "Announcement draft and preview width."));
+check(cui_bridge_settings_live_description_create_v1(
+    app, template_field, CUI_BRIDGE_COLUMN, "Announcement template", &content));
+check(cui_bridge_set_gap(app, content, 8));
+check(cui_bridge_node_create(app, content, CUI_BRIDGE_NUMBER_INPUT, "Draft width", &width));
+check(cui_bridge_set_text(app, width, "Draft width in pixels"));
+check(cui_bridge_set_range(app, width, 160, 480, 20));
+check(cui_bridge_set_value(app, width, 260));
+check(cui_bridge_node_create(app, content, CUI_BRIDGE_TEXTAREA, "Announcement draft", &draft));
+check(cui_bridge_set_text(app, draft, "Project update\nThe workspace is ready to review."));
+const cui_bridge_textarea_layout_v1 layout = {
+    .struct_size = sizeof layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .width = -1,
+    .min_rows = 2,
+    .max_rows = 5,
+    .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+};
+check(cui_bridge_textarea_configure_layout_v1(app, draft, &layout));
+```
+
+Poll `cui_bridge_poll_value_notification_v1` with `CUI_BRIDGE_VALUE_SCALAR_V1`
+and `CUI_BRIDGE_VALUE_TEXT_V1`. Match the child's handle on each `CHANGE`.
+Read the numeric value from `payload.scalar_value` and the Textarea value
+from the copied UTF-8 buffer passed to the poll call. A parseable numeric
+draft can exceed the configured range while editing. Enter or normal focus
+loss applies its range. An application that uses live values for layout can
+clamp those values before applying them.
+
+The controls can also be live description roots. A positive width is capped
+to the available description width. Set width to `-1` to fill a Column.
+Side-by-side controls use their authored widths within the Row, so use a
+Column for automatic fit on narrow screens. Scrolling the Settings pane
+suspends editor input for that submission. Filtering or hiding a field
+retires focus when the editor disappears and preserves its text and value.
+An invisible NumberInput does not commit its pending draft as an editing blur.
+The retained composition API is available in C. [Runnable preferences app](../bindings/bridge/examples/settings_choices.c)
 
 ## Add commands to a live description
 
@@ -518,8 +567,8 @@ available through retained C.
 Build the runnable preferences app with
 `cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON` and
 `cmake --build build --target bridge_settings_choices_example`. Run
-`./build/bridge_settings_choices_example` to exercise selection, reset and the
-preview action headlessly. To open a window manually with an SDL-enabled build, pass
+`./build/bridge_settings_choices_example` to exercise selection, reset, and the
+editor and announcement previews headlessly. To open a window manually with an SDL-enabled build, pass
 `--native /path/to/font.ttf`. [Example source](../bindings/bridge/examples/settings_choices.c)
 
 ## Remaining source gaps
@@ -532,6 +581,7 @@ the selected page. Application and core capacities still bound large pages. Sibl
 grow widths and ordinary group jumps depend on measured geometry and can require
 another frame. Filtering resets page scrolling. Callbacks and explicit strings
 provide custom style, labels and icons. Live retained descriptions support action
-and Boolean controls, single-line Input, Select, Combobox, Menu,
-DropdownButton, DatePicker, DateTimePicker and palette ColorPicker. Broader
-editing support remains open. Named and path icons use the theme provider.
+and Boolean controls, Input, NumberInput, Textarea, Select, Combobox, Menu,
+DropdownButton, DatePicker, DateTimePicker and palette ColorPicker. Rich Editor
+children and language wrappers for live descriptions remain open. Named and
+path icons use the theme provider.

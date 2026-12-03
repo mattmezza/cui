@@ -107,6 +107,11 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   Settings also mounts DatePicker, DateTimePicker and palette ColorPicker.
   Their panels keep typed values and retire during pane movement or
   ancestor dismissal. [Publishing defaults](docs/SETTINGS.md#choose-publishing-defaults-in-a-live-description)
+  NumberInput and Textarea can edit a template inside a retained Settings
+  field. The example consumes scalar and copied text changes to resize the
+  draft and update a live preview. Filtering or scrolling a control away
+  retires old input while preserving the draft and value.
+  [Template editors](docs/SETTINGS.md#edit-a-template-in-a-live-description)
   Expanded Sidebar headers and footers mount DropdownButton. The Harbor
   Workspace opens Account from the primary half and dispatches typed menu
   commands from the caret. Compact mode keeps its single Menu button.

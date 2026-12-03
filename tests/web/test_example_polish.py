@@ -72,12 +72,44 @@ def main():
                         d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),
                             e.gallery_semantic_length(i)))===name);}""", arg=name)
 
+            def wait_chrome_type(label):
+                page.wait_for_function('''name => {
+                    const e = cuiGallery.exports, d = new TextDecoder();
+                    for (let i = 0; i < e.gallery_count(); i++) {
+                        if (e.gallery_command(i,0) !== 2 || e.gallery_command(i,11) !== 20 ||
+                            e.gallery_command_family(i) !== 2 || e.gallery_command(i,22) !== 2)
+                            continue;
+                        const bytes = new Uint8Array(e.memory.buffer, e.gallery_command_text(i),
+                                                     e.gallery_command_length(i));
+                        if (d.decode(bytes) === name) return true;
+                    }
+                    return false;
+                }''', arg=label)
+
             story('HoverCard')
             click('Hover or focus here')
             page.wait_for_function('''()=>{const e=cuiGallery.exports,d=new TextDecoder();
                 for(let i=0;i<e.gallery_semantic_count();i++)if(d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)))==='Profile details')return e.gallery_semantic(i,4)>30&&e.gallery_semantic(i,4)<100;return false;}''')
             assert 'Alex Morgan' in text() and 'A composable floating card.' in text()
             assert 30 < semantic('Profile details')['b'][3] < 100
+
+            story('StatusBar')
+            base_status = semantic('Editor status')['b'][3]
+            page.locator('#chrome-typography').check()
+            status = 'Syncing pending workspace changes'
+            wait_chrome_type(status)
+            assert semantic('Editor status')['b'][3] > base_status
+            center = semantic(status)
+            assert '.line_height = 28' in page.locator('#snippet').text_content()
+            wide = page.viewport_size
+            page.set_viewport_size({'width': 390, 'height': wide['height']})
+            page.wait_for_function('i => cuiGallery.exports.gallery_semantic(i,4) > 28',
+                                   arg=center['i'])
+            center = semantic(status)['b']
+            right = semantic('Ln 42, Col 8')['b']
+            assert center[0] + center[2] <= right[0]
+            page.set_viewport_size(wide)
+            wait_chrome_type(status)
 
             story('TitleBar')
             page.locator('#title-decoration').select_option('3')
@@ -91,6 +123,13 @@ def main():
                     const x=(e.gallery_command(i,1)+6)*c.width/c.clientWidth,y=(e.gallery_command(i,2)+6)*c.height/c.clientHeight;
                     const pixel=ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data;
                     return color.every((v,j)=>Math.abs(pixel[j]-v)<=1);}return false;});}''')
+            controls = [semantic(name)['b'] for name in
+                        ('Simulated close', 'Simulated minimize', 'Simulated maximize')]
+            page.locator('#chrome-typography').check()
+            wait_chrome_type('CUI workspace')
+            assert semantic('Window title bar')['b'][3] == 34
+            assert [semantic(name)['b'] for name in
+                    ('Simulated close', 'Simulated minimize', 'Simulated maximize')] == controls
             before = page.evaluate('cuiGallery.exports.gallery_title_action(1)')
             click('Simulated minimize')
             page.wait_for_function('(n)=>cuiGallery.exports.gallery_title_action(1)===n+1', arg=before)

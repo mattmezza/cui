@@ -142,10 +142,52 @@ static void check_choice(cui_bridge_kind kind) {
     cui_bridge_destroy(app);
 }
 
+static void check_chrome_typography(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 480,
+                                        .height = 200};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node bar = create(app, root, CUI_BRIDGE_STATUS_BAR, "status", "Editor status");
+    cui_bridge_node title = create(app, root, CUI_BRIDGE_TITLE_BAR, "title", "Window title bar");
+    cui_bridge_node message = create(app, bar, CUI_BRIDGE_ITEM, "branch", "Primary");
+    cui_bridge_node document = create(app, title, CUI_BRIDGE_ITEM, "document", "Report");
+    step(app);
+    const cui_bridge_rect old_bar = bounds(app, bar), old_message = bounds(app, message),
+                          old_document = bounds(app, document);
+    const cui_bridge_text_defaults_v2 type = {.struct_size = sizeof type,
+                                              .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                              .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+                                                        CUI_BRIDGE_TEXT_DEFAULT_WEIGHT,
+                                              .font_size = 20,
+                                              .line_height = 28,
+                                              .weight = CUI_BRIDGE_FONT_WEIGHT_SEMIBOLD};
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, bar).height > old_bar.height);
+    assert(bounds(app, message).width > old_message.width);
+    assert(bounds(app, document).width > old_document.width);
+    assert(bounds(app, title).height == 34);
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    check_height(bounds(app, bar), old_bar.height, CUI_BRIDGE_STATUS_BAR, CUI_BRIDGE_SIZE_INHERIT);
+    check_height(bounds(app, document), old_document.height, CUI_BRIDGE_TITLE_BAR,
+                 CUI_BRIDGE_SIZE_INHERIT);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     const cui_bridge_kind kinds[] = {CUI_BRIDGE_TABS,   CUI_BRIDGE_LIST,
                                      CUI_BRIDGE_MENU,   CUI_BRIDGE_DROPDOWN_BUTTON,
                                      CUI_BRIDGE_SELECT, CUI_BRIDGE_COMBOBOX};
     for (size_t i = 0; i < sizeof kinds / sizeof *kinds; ++i)
         check_choice(kinds[i]);
+    check_chrome_typography();
 }

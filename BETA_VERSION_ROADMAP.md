@@ -354,6 +354,10 @@ headless reflow checks for Textarea and drag cancellation at zero width.
 Bounded Tabs position a visible scrollbar against the current viewport on the
 first frame and during resize in either orientation. Input uses the preceding
 frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)
+StatusBar and TitleBar labels inherit box typography in immediate C, retained
+C and the gallery. The status row follows the current bar allocation and wraps
+at narrower widths. Scoped window titles clip to the title lane and keep the
+native control slots in place. [Chrome typography](docs/CHROME.md#share-typography-with-window-and-status-chrome)
 Sheet ends a resize gesture when the current limits collapse. The saved
 thickness returns when space and constraints allow it. Base and Styled C
 cover mouse, touch and keyboard. Styled Sheet also supports direct value

@@ -474,6 +474,16 @@ static bool checked, enabled = true, toggled;
 static int description_columns = 3, description_vertical, description_plain, description_size;
 static cui_scroll_state description_preview_scroll;
 static int status_right = 1, status_custom;
+static bool chrome_typography;
+static void gallery_chrome_text_scope(cui_context *ui) {
+    (void)cui_set_text_defaults_v2(
+        ui,
+        (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                         CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                               .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD},
+                               .font_size = 20,
+                               .line_height = 28});
+}
 static int resizable_vertical, resizable_disabled, resizable_nested;
 static cui_resizable_slot resizable_inner_slots[2];
 static cui_resizable_state resizable_inner_state;
@@ -5556,7 +5566,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_chrome_item left[] = {
             {.id = cui_id_from(ui, "status-branch"), .text = cui_string("main")}};
         cui_chrome_item center[] = {
-            {.id = cui_id_from(ui, "status-file"), .text = cui_string("gallery.c")}};
+            {.id = cui_id_from(ui, "status-file"),
+             .text = cui_string(chrome_typography ? "Syncing pending workspace changes"
+                                                  : "gallery.c")}};
         cui_chrome_item right[] = {
             {.id = cui_id_from(ui, "status-position"), .text = cui_string("Ln 42, Col 8")}};
         cui_box custom = {.width = width - 48,
@@ -5564,12 +5576,18 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                           .border = t.status_bar_border,
                           .border_width = 1,
                           .radius = 8};
+        if (chrome_typography) {
+            cui_begin_box(ui, 0, (cui_box){.width = width - 48});
+            gallery_chrome_text_scope(ui);
+        }
         cui_status_bar(ui, cui_id_from(ui, "status-bar"), &t, (cui_chrome_region){left, 1},
                        (cui_chrome_region){center, 1},
                        (cui_chrome_region){right, status_right ? 1u : 0u},
                        (cui_status_bar_options){.width = width - 48,
                                                 .name = cui_string("Editor status"),
                                                 .style = status_custom ? &custom : NULL});
+        if (chrome_typography)
+            cui_end_box(ui);
         break;
     }
     case 66: {
@@ -5756,6 +5774,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             {.id = cui_id_from(ui, "title-document"), .text = cui_string("Untitled document")}};
         cui_begin_box(ui, cui_id_from(ui, "title-simulation-wrapper"),
                       (cui_box){.width = width - 48, .height = 34});
+        if (chrome_typography)
+            gallery_chrome_text_scope(ui);
         cui_title_bar(ui, cui_id_from(ui, "title-preview"), &t, &title_state, items, 2,
                       (cui_title_bar_options){.width = width - 48,
                                               .name = cui_string("Window title bar"),
@@ -10401,6 +10421,9 @@ void gallery_description_options(int columns, int vertical, int plain, int size)
 void gallery_status_options(int right, int custom) {
     status_right = right != 0;
     status_custom = custom != 0;
+}
+void gallery_chrome_typography(int enabled) {
+    chrome_typography = enabled != 0;
 }
 void gallery_date_locale(int locale) {
     date_locale = locale >= -1 && locale <= CUI_DATE_LOCALE_JA ? locale : -1;

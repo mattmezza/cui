@@ -1610,6 +1610,9 @@ mounted tab in a bounded strip while preserving selection and focus. See
 Use the SDL window interface for TitleBar. Decorated Cocoa windows report
 native traffic lights, and borderless windows use client controls. Read
 `docs/CHROME.md` for available actions.
+StatusBar and TitleBar labels accept box typography in immediate and retained
+C. Scoped status labels reflow within the current bar, and scoped title labels
+fit the clipped title lane. See `docs/CHROME.md#share-typography-with-window-and-status-chrome`.
 DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
 Linux AT-SPI can adjust an enabled Scrollable bar in logical pixels and reveal

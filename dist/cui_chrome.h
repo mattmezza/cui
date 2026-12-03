@@ -144,6 +144,88 @@ bool cui_base_title_bar(cui_context *ui, cui_id id, cui_title_bar_state *state,
 /* src/components/cui_chrome.c */
 /* SPDX-License-Identifier: MIT */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
+#define CUI_TEXT_DEFAULTS_INTERNAL_H
+
+static inline cui_text_style cui_text_style_with_defaults(cui_text_style style,
+                                                          cui_text_style defaults) {
+    if (!style.family)
+        style.family = defaults.family;
+    if (style.weight == CUI_TEXT_WEIGHT_NORMAL)
+        style.weight = defaults.weight;
+    style.italic |= defaults.italic;
+    style.monospace |= defaults.monospace;
+    if (!style.letter_spacing)
+        style.letter_spacing = defaults.letter_spacing;
+    return style;
+}
+
+static inline bool cui_text_style_matches(cui_text_style a, cui_text_style b) {
+    return a.family == b.family && a.weight == b.weight && a.italic == b.italic &&
+           a.monospace == b.monospace && a.letter_spacing == b.letter_spacing;
+}
+
+/* Apply line height after the component chooses its final size and face. */
+static inline float cui_text_default_line_height(cui_context *ui, cui_text_defaults_v2 defaults,
+                                                 float size, cui_text_style style, float preset) {
+    if (!(defaults.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT))
+        return preset;
+    if (defaults.line_height > 0)
+        return defaults.line_height;
+    cui_font_metrics font;
+    float natural = cui_measure_font_metrics(ui, size, style, &font)
+                        ? font.line_height
+                        : cui_measure_text_ex(ui, cui_string("Mg"), size, style).height;
+    return natural > 0 && natural <= 65535 ? natural : preset;
+}
+
+typedef struct {
+    float size, line_height;
+    cui_text_style style;
+} cui_control_label_type;
+
+static inline float cui_control_label_line_extent(cui_context *ui, cui_control_label_type type) {
+    if (type.line_height > 0)
+        return type.line_height;
+    cui_font_metrics metrics;
+    return cui_measure_font_metrics(ui, type.size, type.style, &metrics)
+               ? metrics.line_height
+               : cui_measure_text_ex(ui, cui_string("Mg"), type.size, type.style).height;
+}
+
+static inline cui_control_label_type cui_control_label_typography(cui_context *ui,
+                                                                  cui_text_defaults_v2 defaults,
+                                                                  float size, float line_height,
+                                                                  bool inherit_size) {
+    if (inherit_size && defaults.font_size > 0) {
+        if (size > 0)
+            line_height *= defaults.font_size / size;
+        size = defaults.font_size;
+    }
+    return (cui_control_label_type){.size = size,
+                                    .line_height = cui_text_default_line_height(
+                                        ui, defaults, size, defaults.style, line_height),
+                                    .style = defaults.style};
+}
+
+static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
+                                                                        float size) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, size, 0, true);
+}
+
+static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, float size,
+                                                cui_color tint, cui_control_label_type type) {
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, tint, type.line_height, type.style);
+    else
+        cui_text(ui, text, size, tint);
+}
+#endif
+
 #include <math.h>
 static cui_id cui_chrome_part(cui_id id, unsigned part) {
     return id ^ (UINT64_C(0x1cb2ea6581472f93) * (part + 1));
@@ -164,28 +246,59 @@ static bool cui_chrome_regions_valid(cui_id id, const cui_chrome_region regions[
     }
     return true;
 }
+
+typedef enum {
+    CUI_CHROME_TEXT_LEGACY,
+    CUI_CHROME_TEXT_PARAGRAPH,
+    CUI_CHROME_TEXT_LINE
+} cui_chrome_text_layout;
+
+typedef struct {
+    cui_control_label_type type;
+    cui_color color;
+    cui_chrome_text_layout layout;
+} cui_chrome_text;
+
+static cui_chrome_text cui_chrome_text_style(cui_context *ui, const cui_theme *theme,
+                                             float line_height, cui_chrome_text_layout scoped) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    return (cui_chrome_text){
+        .type = cui_control_label_typography(ui, defaults, theme->font_size, line_height, true),
+        .color = defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color : theme->text,
+        .layout = defaults.fields & ~CUI_TEXT_DEFAULT_COLOR ? scoped : CUI_CHROME_TEXT_LEGACY};
+}
+
+static void cui_chrome_item_draw(cui_context *ui, const cui_theme *theme,
+                                 const cui_chrome_item *item, cui_chrome_text text) {
+    cui_begin_box(ui, item->id, (cui_box){0});
+    if (item->render)
+        item->render(ui, theme, item->id, item->user);
+    else {
+        cui_interact(ui, item->id, CUI_ROLE_LABEL, item->text, false, false, 0);
+        cui_set_tab_stop(ui, item->id, false);
+        const cui_control_label_type type = text.type;
+        if (text.layout == CUI_CHROME_TEXT_PARAGRAPH)
+            (void)cui_text_paragraph_colored(ui, item->text, type.size, text.color,
+                                             type.line_height, type.style, true, NULL, 0);
+        else if (text.layout == CUI_CHROME_TEXT_LINE)
+            cui_text_line(ui, item->text, type.size, text.color, type.line_height, type.style);
+        else
+            cui_text_ex(ui, item->text, type.size, text.color, type.line_height, type.style);
+    }
+    cui_end_box(ui);
+}
+
 static void cui_chrome_region_draw(cui_context *ui, cui_id id, const cui_theme *theme,
                                    cui_chrome_region region, float width, cui_align alignment,
-                                   float gap) {
+                                   float gap, cui_chrome_text text) {
     cui_begin_box(ui, id,
                   (cui_box){.width = width,
                             .row = true,
                             .align_x = alignment,
                             .align_y = CUI_ALIGN_CENTER,
                             .gap = gap});
-    for (size_t i = 0; i < region.count; ++i) {
-        const cui_chrome_item *item = &region.items[i];
-        cui_begin_box(ui, item->id, (cui_box){0});
-        if (item->render)
-            item->render(ui, theme, item->id, item->user);
-        else {
-            cui_interact(ui, item->id, CUI_ROLE_LABEL, item->text, false, false, 0);
-            cui_set_tab_stop(ui, item->id, false);
-            cui_text_with_line_height(ui, item->text, theme->font_size, theme->text,
-                                      theme->font_size * 1.618034f);
-        }
-        cui_end_box(ui);
-    }
+    for (size_t i = 0; i < region.count; ++i)
+        cui_chrome_item_draw(ui, theme, &region.items[i], text);
     cui_end_box(ui);
 }
 bool cui_status_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_chrome_region left,
@@ -208,7 +321,11 @@ bool cui_status_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_chro
     cui_set_tab_stop(ui, id, false);
     cui_begin_box(ui, cui_chrome_part(id, 0), (cui_box){.height = 4 * density + (o.style ? 0 : 1)});
     cui_end_box(ui);
-    cui_begin_box(ui, cui_chrome_part(id, 1), (cui_box){.width = -1, .row = true});
+    /* The outer clip otherwise lets a growing child retain its natural width.
+     * Make the row follow the bar's allocation so it can shrink its regions. */
+    const bool bounded = box.clip && !box.row && (box.width != 0 || box.fixed_width);
+    cui_begin_box(ui, cui_chrome_part(id, 1),
+                  (cui_box){.width = bounded ? 1 : -1, .width_percent = bounded, .row = true});
     cui_begin_box(ui, cui_chrome_part(id, 2), (cui_box){.width = 8 * density});
     cui_end_box(ui);
     cui_begin_box(
@@ -217,15 +334,17 @@ bool cui_status_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_chro
     cui_theme content = *theme;
     content.font_size *= .75f;
     content.text = theme->muted;
+    const cui_chrome_text text = cui_chrome_text_style(ui, &content, content.font_size * 1.618034f,
+                                                       CUI_CHROME_TEXT_PARAGRAPH);
     if (left.count)
         cui_chrome_region_draw(ui, cui_chrome_part(id, 4), &content, left, 0, CUI_ALIGN_START,
-                               8 * density);
+                               8 * density, text);
     cui_chrome_region_draw(ui, cui_chrome_part(id, 5), &content, center, -1,
                            cui_status_bar_center_alignment(left.count != 0, right.count != 0),
-                           8 * density);
+                           8 * density, text);
     if (right.count)
         cui_chrome_region_draw(ui, cui_chrome_part(id, 6), &content, right, 0, CUI_ALIGN_START,
-                               8 * density);
+                               8 * density, text);
     cui_end_box(ui);
     cui_begin_box(ui, cui_chrome_part(id, 7), (cui_box){.width = 8 * density});
     cui_end_box(ui);
@@ -329,23 +448,20 @@ bool cui_title_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_title
     float left = info.decoration == CUI_WINDOW_NATIVE_TRAFFIC_LIGHTS ? 80 : 12;
     cui_begin_box(ui, cui_chrome_part(id, 20), (cui_box){.width = left});
     cui_end_box(ui);
+    const cui_chrome_text text = cui_chrome_text_style(ui, theme, 0, CUI_CHROME_TEXT_LINE);
     cui_begin_box(ui, cui_chrome_part(id, 21),
-                  (cui_box){.width = -1, .height = -1, .row = true, .align_y = CUI_ALIGN_CENTER});
+                  (cui_box){.width = -1,
+                            .height = -1,
+                            .row = true,
+                            .align_y = CUI_ALIGN_CENTER,
+                            .clip = text.layout == CUI_CHROME_TEXT_LINE});
     if (info.fullscreen && info.decoration != CUI_WINDOW_BROWSER) {
         cui_begin_box(ui, cui_chrome_part(id, 22), (cui_box){.width = 12});
         cui_end_box(ui);
     }
     for (size_t i = 0; i < count; ++i) {
         const cui_chrome_item *item = &items[i];
-        cui_begin_box(ui, item->id, (cui_box){0});
-        if (item->render)
-            item->render(ui, theme, item->id, item->user);
-        else {
-            cui_interact(ui, item->id, CUI_ROLE_LABEL, item->text, false, false, 0);
-            cui_set_tab_stop(ui, item->id, false);
-            cui_text(ui, item->text, theme->font_size, theme->text);
-        }
-        cui_end_box(ui);
+        cui_chrome_item_draw(ui, theme, item, text);
         if (i + 1 < count) {
             cui_begin_box(ui, cui_chrome_part(item->id, 24), (cui_box){.width = -1});
             cui_end_box(ui);

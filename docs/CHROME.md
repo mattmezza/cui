@@ -1,7 +1,7 @@
 # Window and pane chrome
 
-`cui_status_bar` implements the frozen GPUI Kit 0.7.1 StatusBar composition:
-left and right regions pin to their respective ends; the center is centered in
+`cui_status_bar` pins the left and right regions to their respective ends.
+The center is centered in
 the remaining space when both ends are present, right-aligned with only a left
 region, and left-aligned otherwise. Regions accept borrowed text or arbitrary
 callbacks with stable unique IDs. Callbacks receive 12px muted text defaults at
@@ -15,10 +15,48 @@ live announcement region; custom interactive children keep their own Tab stops.
 
 Headless tests cover all four end-presence combinations, two same-frame widths,
 all four themes, callback sizing/semantics, and duplicate-ID rejection.
-Remaining source gaps: independent region overflow clips, inherited rich font
-styles, and the full Styled refinement API. The outer bar clips overflow; custom
-content can cross its own region boundary. Browser/native visual audit and
-TitleBar host integration remain pending.
+The outer bar clips overflow. Custom content can cross its own region
+boundary. Independent region clips and incremental style overrides remain
+open.
+
+## Share typography with window and status chrome
+
+Set box text defaults on the surrounding Row or Column. Built-in labels in
+both bars use its family, weight, italic, monospace, size, line height and
+foreground. Letter spacing needs a provider that supports cluster tracking.
+The scoped StatusBar wraps labels at the available width and grows for the
+resulting lines in the current frame. Its default foreground is muted.
+
+```c
+#include "cui/cui_chrome.h"
+
+void render_editor_status(cui_context *ui, const cui_theme *theme, uint32_t family) {
+    const cui_chrome_item branch = { .id = cui_id_from(ui, "status-branch"),
+                                     .text = CUI_STR("main") };
+    const cui_chrome_item sync = { .id = cui_id_from(ui, "status-sync"),
+                                   .text = CUI_STR("Syncing pending workspace changes") };
+    const cui_chrome_item line = { .id = cui_id_from(ui, "status-line"),
+                                   .text = CUI_STR("Ln 42, Col 8") };
+    cui_begin_box(ui, 0, (cui_box){ .width = -1 });
+    cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .style = { .family = family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD },
+        .font_size = 20, .line_height = 28,
+    });
+    cui_status_bar(ui, cui_id_from(ui, "editor-status"), theme,
+                   (cui_chrome_region){ &branch, 1 },
+                   (cui_chrome_region){ &sync, 1 },
+                   (cui_chrome_region){ &line, 1 },
+                   (cui_status_bar_options){ .name = CUI_STR("Editor status") });
+    cui_end_box(ui);
+}
+```
+
+Retained C uses `cui_bridge_set_text_defaults_v2` on the containing Row or
+Column. Custom item callbacks receive the usual theme and can read the text
+scope through `cui_get_text_defaults_v2`. Try **Shared typography** on
+StatusBar or TitleBar in the gallery.
 
 ## Title Bar
 
@@ -29,6 +67,9 @@ SVGs, and vertical background gradient. The gradient starts at 55% title-bar /
 underlays preserve its position beneath children on the first frame. Fullscreen
 native content receives the extra 12px leading inset. Multiple content items
 share free space between them.
+With scoped typography, built-in labels are single-line and the title lane
+clips at its current bounds. The default bar remains 34px tall. Set a taller
+`style` box for type that needs more vertical room.
 
 A portable `cui_window_host` in the core platform interface reports decoration,
 maximized/fullscreen state and supported actions. Browser, server-decorated and

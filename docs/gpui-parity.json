@@ -12118,20 +12118,34 @@
       "category": "layout",
       "base_behavior": [],
       "public_header": "include/cui/cui_chrome.h",
-      "sample": null,
+      "sample": "web/gallery.c",
       "tests": [
-        "tests/unit/test_chrome.c"
+        "tests/unit/test_chrome.c",
+        "tests/unit/test_bridge_choice_sizes.c",
+        "tests/web/test_example_polish.py"
       ],
       "status": "tested",
       "platforms": {
-        "headless": "tested_partial"
+        "headless": "tested_partial",
+        "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Pinned end regions, adaptive center alignment, themed spacing and callback composition tested headlessly. Independent region clipping, inherited rich font styles and full Styled refinement remain partial; browser/native audit pending."
+        "Pinned end regions, adaptive center alignment, themed spacing and callback composition tested headlessly. Independent region clipping and incremental style overrides remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scoped typography and responsive labels",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_chrome.c",
+            "tests/unit/test_bridge_choice_sizes.c",
+            "tests/web/test_example_polish.py",
+            "docs/CHROME.md#share-typography-with-window-and-status-chrome"
+          ],
+          "scope": "Built-in labels inherit box typography. Headless immediate C checks wide, narrow and wide layout. Retained C checks inherited size and reset. Headless Chromium checks the reflow at mobile width."
+        },
         {
           "name": "left/center/right slots",
           "status": "tested",
@@ -12671,6 +12685,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_chrome.c",
+        "tests/unit/test_bridge_choice_sizes.c",
         "tests/unit/test_sdl3.c",
         "tests/integration/test_sdl_titlebar.c",
         "tests/web/test_example_polish.py"
@@ -12687,6 +12702,17 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scoped typography and responsive labels",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_chrome.c",
+            "tests/unit/test_bridge_choice_sizes.c",
+            "tests/web/test_example_polish.py",
+            "docs/CHROME.md#share-typography-with-window-and-status-chrome"
+          ],
+          "scope": "Built-in title labels inherit scoped typography and clip to the title lane. Headless C checks text style, control geometry and retained reset. Chromium verifies the preview and simulated window controls."
+        },
         {
           "name": "window controls and host chrome",
           "status": "tested",

@@ -2,7 +2,10 @@
 #include "cui/cui_chrome.h"
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 static void near(float a, float b) {
+    if (fabsf(a - b) >= .02f)
+        fprintf(stderr, "got %.2f, expected %.2f\n", a, b);
     assert(fabsf(a - b) < .02f);
 }
 static unsigned calls;
@@ -138,8 +141,95 @@ static void title_bar(void) {
            gradient->bitmap.bitmap.pixels[2] == 18 && gradient->bitmap.bitmap.pixels[33 * 4] == 0);
     cui_destroy(ui);
 }
+
+static cui_size measure_chrome(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    return (cui_size){text.length * size * (style.family == 7 ? .75f : .5f), size};
+}
+
+static void scoped_chrome_typography(void) {
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                  CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .font_size = 20,
+        .line_height = 28,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+        .color = {31, 83, 141, 255}};
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_chrome});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_chrome_item left = {10, CUI_STR("L"), NULL, NULL},
+                          center = {20, CUI_STR("Pending sync"), NULL, NULL},
+                          right = {30, CUI_STR("R"), NULL, NULL};
+    const float widths[] = {500, 170, 500};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        float width = widths[i];
+        assert(cui_begin_frame(ui, width, 200, .016f));
+        cui_begin_box(ui, 900, (cui_box){.width = width});
+        assert(cui_set_text_defaults_v2(ui, type));
+        assert(cui_status_bar(ui, 1, &theme, (cui_chrome_region){&left, 1},
+                              (cui_chrome_region){&center, 1}, (cui_chrome_region){&right, 1},
+                              (cui_status_bar_options){0}));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_rect bar = cui_bounds(ui, 1), a = cui_bounds(ui, left.id),
+                       b = cui_bounds(ui, center.id), c = cui_bounds(ui, right.id);
+        near(bar.w, width);
+        near(bar.h, 9 + (i == 1 ? 56 : 28));
+        near(a.x, 8);
+        near(c.x + c.w, width - 8);
+        assert(b.x >= a.x + a.w && b.x + b.w <= c.x);
+        unsigned text_commands = 0;
+        for (size_t j = 0; j < draw.count; ++j) {
+            const cui_draw_command *cmd = &draw.commands[j];
+            if (cmd->type != CUI_DRAW_TEXT)
+                continue;
+            assert(cmd->text_style.family == 7 && cmd->text_style.italic);
+            assert(cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
+            assert(cmd->font_size == 20 && cmd->color.r == 31 && cmd->color.g == 83);
+            text_commands++;
+        }
+        assert(text_commands == (i == 1 ? 4u : 3u));
+    }
+
+    test_window window = {
+        .info = {.decoration = CUI_WINDOW_CLIENT_DECORATED, .actions = 1u << CUI_WINDOW_CLOSE}};
+    const cui_window_host host = {
+        .user = &window, .query = window_query, .perform = window_perform};
+    const cui_chrome_item title = {.id = 101, .text = CUI_STR("Document")};
+    cui_title_bar_state state = {0};
+    assert(cui_begin_frame(ui, 300, 200, .016f));
+    cui_begin_box(ui, 900, (cui_box){.width = 300});
+    assert(cui_set_text_defaults_v2(ui, type));
+    (void)cui_title_bar(ui, 100, &theme, &state, &title, 1, (cui_title_bar_options){.host = &host});
+    cui_end_box(ui);
+    const cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    const cui_rect label = cui_bounds(ui, title.id);
+    const cui_rect close = cui_bounds(ui, cui_title_bar_control_id(100, 2));
+    near(label.x, 12);
+    near(label.h, 28);
+    near(label.y, 3);
+    near(close.x, 266);
+    near(close.w, 34);
+    near(close.h, 34);
+    bool found = false;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT) {
+            assert(cmd->font_size == 20 && cmd->text_style.family == 7 && cmd->text_style.italic &&
+                   cmd->color.g == 83);
+            found = true;
+        }
+    }
+    assert(found);
+    cui_destroy(ui);
+}
+
 int main(void) {
     title_bar();
+    scoped_chrome_typography();
     assert(cui_status_bar_center_alignment(false, false) == CUI_ALIGN_START);
     assert(cui_status_bar_center_alignment(false, true) == CUI_ALIGN_START);
     assert(cui_status_bar_center_alignment(true, false) == CUI_ALIGN_END);

@@ -452,6 +452,59 @@ static void project_workspace(void) {
     cui_destroy(ui);
 }
 
+static void project_focus_during_resize(void) {
+    starter_app a;
+    assert(starter_app_init(&a, NULL, NULL));
+    a.page = STARTER_PROJECTS;
+    a.project_tab = STARTER_PROJECT_ACCESS;
+    width = 960;
+    height = 640;
+    cui_context *ui = cui_create((cui_config){.width = width, .height = height});
+    assert(ui);
+    frame(ui, &a);
+    cui_focus(ui, STARTER_PROJECT_ACCESS);
+    frame(ui, &a);
+    assert(a.wide_layout && cui_focused(ui) == STARTER_PROJECT_ACCESS);
+
+    width = 300;
+    height = 208;
+    frame(ui, &a);
+    assert(!a.wide_layout && cui_focused(ui) == STARTER_PROJECT_ACCESS);
+    cui_rect viewport = cui_bounds(ui, STARTER_PAGE_VIEWPORT);
+    cui_rect tab = cui_bounds(ui, STARTER_PROJECT_ACCESS);
+    assert(tab.h > 0 && tab.y >= viewport.y && tab.y + tab.h <= viewport.y + viewport.h + .01f);
+    assert(a.page_scroll.y > 0);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    bool pane_found = false;
+    for (size_t i = 0; i < count; ++i) {
+        if (semantics[i].id != STARTER_PAGE_VIEWPORT)
+            continue;
+        assert(semantics[i].details.scroll_y == a.page_scroll.y &&
+               semantics[i].details.scroll_max_y >= a.page_scroll.y);
+        pane_found = true;
+    }
+    assert(pane_found);
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                           .x = viewport.x + 2,
+                                           .y = viewport.y + viewport.h / 2,
+                                           .dy = 20}));
+    frame(ui, &a);
+    assert(a.page_scroll.y == 0 && cui_focused(ui) == STARTER_PROJECT_ACCESS);
+    frame(ui, &a);
+    assert(a.page_scroll.y == 0 &&
+           cui_bounds(ui, STARTER_PROJECT_ACCESS).y > viewport.y + viewport.h);
+
+    width = 960;
+    height = 640;
+    frame(ui, &a);
+    assert(a.wide_layout && cui_focused(ui) == STARTER_PROJECT_ACCESS);
+    assert_fits(cui_bounds(ui, STARTER_PROJECT_ACCESS));
+    starter_app_destroy(&a);
+    cui_destroy(ui);
+}
+
 int main(void) {
     starter_app a;
     assert(starter_app_init(&a, changed, calls));
@@ -494,5 +547,6 @@ int main(void) {
     short_settings(true);
     short_settings(false);
     project_workspace();
+    project_focus_during_resize();
     return 0;
 }

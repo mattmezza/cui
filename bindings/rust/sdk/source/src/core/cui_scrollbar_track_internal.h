@@ -131,12 +131,10 @@ bool cui_layout_scrollbar_track_v1(cui_context *ui, const cui_scrollbar_track_la
         return false;
     size_t clamp = SIZE_MAX;
     for (size_t i = 0; i < state->header.clamps; ++i) {
-        if (state->clamps[i].record.viewport == r->viewport)
+        if (state->clamps[i].viewport == r->viewport)
             clamp = i;
-        if (state->clamps[i].record.viewport == r->bar ||
-            state->clamps[i].record.content == r->bar ||
-            state->clamps[i].record.viewport == r->thumb ||
-            state->clamps[i].record.content == r->thumb)
+        if (state->clamps[i].viewport == r->bar || state->clamps[i].content == r->bar ||
+            state->clamps[i].viewport == r->thumb || state->clamps[i].content == r->thumb)
             return cui_core_sl_fail(ui, CUI_ERROR_INVALID_ACTION);
     }
     if (clamp == SIZE_MAX)

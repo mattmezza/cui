@@ -203,8 +203,8 @@ bool cui_core_layout_scroll_body_v2(cui_context *ui, const cui_scroll_body_layou
     }
     for (size_t i = 0; i < state->header.clamps; ++i)
         for (size_t a = 0; a < 8; ++a)
-            if (cui_core_sl_region_alias(ids[a], state->clamps[i].record.viewport) ||
-                cui_core_sl_region_alias(ids[a], state->clamps[i].record.content))
+            if (cui_core_sl_region_alias(ids[a], state->clamps[i].viewport) ||
+                cui_core_sl_region_alias(ids[a], state->clamps[i].content))
                 return cui_core_sl_fail(ui, CUI_ERROR_INVALID_ACTION);
     for (size_t i = 0; i < state->tracks; ++i)
         for (size_t a = 0; a < 8; ++a)

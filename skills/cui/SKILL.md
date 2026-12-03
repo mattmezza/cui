@@ -417,9 +417,10 @@ controls that wrap during submission, such as Textarea. See
 preserving page, account and edit state. Use distinct IDs for controls in
 alternate navigation layouts and transfer focus to a visible counterpart when
 closing an overlay at a breakpoint. The starter also uses auto-measured
-`cui_scrollable_begin` / `cui_scrollable_end_ex` below its pinned Menu and
-reveals focused controls in short windows. Its Projects page keeps separate
-Resizable state per axis, sizes a bounded Tabs strip from the detail pane,
+`cui_scrollable_begin` / `cui_scrollable_end_reveal_y` below its pinned Menu.
+It requests current-frame vertical reveal on focus changes and reflow, so
+manual scrolling persists between changes. See `docs/SCROLL.md`. Projects keeps
+separate Resizable state per axis, sizes a bounded Tabs strip from the detail pane,
 and restores tab focus when the overflow button leaves the layout.
 Use box text defaults for built-in Button labels and text adornments,
 including ButtonGroup segments and Dialog actions. The Button keeps its

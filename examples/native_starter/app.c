@@ -395,19 +395,6 @@ static cui_id page_focus(const starter_app *a, cui_id focused) {
     return 0;
 }
 
-static void reveal_page_focus(cui_context *ui, starter_app *a, float width, float height) {
-    cui_id focused = page_focus(a, cui_focused(ui));
-    cui_rect viewport = cui_bounds(ui, STARTER_PAGE_VIEWPORT);
-    if (focused && (focused != a->page_focus || height < viewport.h || width != viewport.w)) {
-        cui_rect target = cui_bounds(ui, focused);
-        if (target.h <= 0)
-            return; /* Wait for the replacement layout to provide the control's bounds. */
-        float top = target.y - cui_bounds(ui, STARTER_PAGE_CONTENT).y;
-        a->page_scroll.y = fminf(top, fmaxf(a->page_scroll.y, top + target.h - height));
-    }
-    a->page_focus = focused;
-}
-
 static void main_content(cui_context *ui, const cui_theme *t, starter_app *a, cui_rect viewport,
                          cui_responsive window, float width, bool wide,
                          const cui_platform *clipboard) {
@@ -443,12 +430,17 @@ static void main_content(cui_context *ui, const cui_theme *t, starter_app *a, cu
         scroll.width = content_width;
         scroll.hide_scrollbars = true;
     }
-    reveal_page_focus(ui, a, scroll.width, height);
     if (cui_scrollable_begin(ui, STARTER_PAGE_VIEWPORT, &page_theme, &a->page_scroll, scroll)) {
         cui_begin_box(ui, STARTER_PAGE_CONTENT, (cui_box){.width = -1, .gap = gap});
         render_page(ui, t, a, viewport, content_width, wide, clipboard);
         cui_end_box(ui);
-        cui_scrollable_end_ex(ui, STARTER_PAGE_VIEWPORT, &page_theme, &a->page_scroll, scroll);
+        cui_id focused = page_focus(a, cui_focused(ui));
+        cui_rect previous = cui_bounds(ui, STARTER_PAGE_VIEWPORT);
+        bool reveal = focused != a->page_focus || height < previous.h ||
+                      content_width != cui_bounds(ui, STARTER_PAGE_CONTENT).w;
+        cui_scrollable_end_reveal_y(ui, STARTER_PAGE_VIEWPORT, &page_theme, &a->page_scroll, scroll,
+                                    reveal ? focused : 0);
+        a->page_focus = focused;
     }
     cui_end_box(ui);
 }

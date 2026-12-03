@@ -11,6 +11,9 @@ static float cui_scroll_component_positive(float value, float fallback) {
 static cui_id cui_scroll_content_id(cui_id id) {
     return id ^ UINT64_C(0x2ebf107b4533ddf1);
 }
+static cui_id cui_scroll_viewport_id(cui_id id) {
+    return id ^ UINT64_C(0x75b21b4d3cba0f89);
+}
 static bool cui_scroll_auto_axis(cui_scroll_options o, bool vertical) {
     float size = vertical ? o.content_height : o.content_width;
     return o.auto_measure_content && (vertical ? o.vertical : o.horizontal) &&
@@ -46,7 +49,7 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
                             .height = cui_scroll_component_positive(o.height, 240),
                             .background = t->surface});
     cui_begin_box(ui, 0, (cui_box){.width = -1, .height = g.viewport.height, .row = true});
-    cui_begin_box(ui, id ^ UINT64_C(0x75b21b4d3cba0f89),
+    cui_begin_box(ui, cui_scroll_viewport_id(id),
                   (cui_box){.width = grow_width ? -1 : g.viewport.width,
                             .height = g.viewport.height,
                             .clip = true,
@@ -185,8 +188,21 @@ void cui_scrollable_end_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_s
         return;
     o = cui_scroll_measured(ui, id, cui_scroll_resolve(t, o));
     cui_base_scrollable_finish(ui, id, s, o);
-    cui_set_box_scroll_offset(ui, id ^ UINT64_C(0x75b21b4d3cba0f89), -s->x, -s->y);
+    cui_set_box_scroll_offset(ui, cui_scroll_viewport_id(id), -s->x, -s->y);
     cui_scrollable_end(ui, id, t, s, o);
+}
+void cui_scrollable_end_reveal_y(cui_context *ui, cui_id id, const cui_theme *t,
+                                 cui_scroll_state *s, cui_scroll_options o, cui_id target) {
+    cui_scrollable_end_ex(ui, id, t, s, o);
+    if (!ui || !id || !t || !s || !target || o.disabled || o.horizontal ||
+        !cui_scroll_auto_axis(o, true))
+        return;
+    cui_scroll_clamp_v1 clamp = {.struct_size = sizeof clamp,
+                                 .version = CUI_SCROLL_LAYOUT_VERSION_1,
+                                 .axes = CUI_SCROLL_CLAMP_Y,
+                                 .viewport = cui_scroll_viewport_id(id),
+                                 .content = cui_scroll_content_id(id)};
+    (void)cui_core_layout_scroll_clamp_reveal(ui, &clamp, &s->y, target, id);
 }
 void cui_scrollbar_overlay_paint(cui_context *ui, cui_id id, const cui_theme *theme, float x,
                                  float y, cui_rect viewport, cui_size content,

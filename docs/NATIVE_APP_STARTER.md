@@ -234,8 +234,9 @@ to bound `cui_tabs`. The CUI IDs for project links and tabs stay the same across
 layouts. [Starter source](../examples/native_starter/app.c)
 
 The page uses an auto-measured Scrollable below the compact Menu button. Short
-windows can scroll by wheel or touch. The starter uses the previous layout
-bounds to reveal focused Projects and Settings controls vertically. It shows
+windows can scroll by wheel or touch. On focus changes and responsive reflow,
+the starter uses `cui_scrollable_end_reveal_y` to keep the focused Projects or
+Settings control visible in the current frame. It shows
 the scrollbar when the page overflows and holds content width steady as the
 bar comes and goes. A new page starts at the top.
 

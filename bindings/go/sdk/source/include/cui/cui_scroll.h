@@ -84,6 +84,15 @@ void cui_scrollable_end(cui_context *, cui_id, const cui_theme *, const cui_scro
  * viewport translation and scrollbar paint. Pair with successful begin. */
 void cui_scrollable_end_ex(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                            cui_scroll_options);
+/* Like end_ex. In a vertical-only auto-measured pane with no explicit height
+ * for its content, a nonzero target requests minimal Y scrolling to a named
+ * descendant in the current layout. Use on focus changes or responsive
+ * reflow. A missing target leaves the offset clamped to the current range.
+ * State must remain writable through end_frame. The pane must meet the
+ * standalone vertical clamp topology described in docs/SCROLL_LAYOUT.md.
+ * Scrollbar controls and paint still use the preceding content extent. */
+void cui_scrollable_end_reveal_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                 cui_scroll_options, cui_id target);
 #ifdef __cplusplus
 }
 #endif

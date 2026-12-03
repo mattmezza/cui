@@ -6,6 +6,8 @@ sits at the sidebar bottom. Below 768, **Menu** opens a drawer with the same
 pages and account actions. Crossing the breakpoint preserves page and edit
 state. Navigation focus moves to the corresponding visible control. In short
 windows the page scrolls separately while the compact Menu stays pinned.
+When reflow moves a focused Projects or Settings control, the starter reveals
+it in the same frame.
 
 **Projects** combines a resizable list and detail pane with bounded tabs.
 Drag the divider or focus it and use the arrow keys. Below 768, the panes

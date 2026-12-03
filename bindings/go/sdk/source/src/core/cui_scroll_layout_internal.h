@@ -15,10 +15,11 @@ typedef struct {
     uint16_t outer_clamp, body_clamp;
 } cui_core_sl_body;
 typedef struct {
-    cui_scroll_clamp_v1 record;
+    cui_id viewport, content, semantic_owner, reveal;
     float *destination;
     float staged, maximum;
-    uint32_t owner, flags;
+    uint32_t owner;
+    bool inactive;
 } cui_core_sl_clamp;
 typedef struct {
     cui_scrollbar_track_layout_v1 record;
@@ -261,10 +262,10 @@ static bool cui_core_sl_conflicts(cui_context *ui, cui_core_sl_state *state,
         if (old->owner)
             continue;
         for (size_t a = 0; a < count; ++a)
-            if (ids[a] == old->record.viewport || ids[a] == old->record.content)
+            if (ids[a] == old->viewport || ids[a] == old->content)
                 return true;
         if (body && cui_core_sl_descendant(ui, cui_core_sl_node(ui, body->panel),
-                                           cui_core_sl_node(ui, old->record.content)))
+                                           cui_core_sl_node(ui, old->content)))
             return true;
     }
     for (size_t i = 0; i < state->tracks; ++i)
@@ -275,7 +276,9 @@ static bool cui_core_sl_conflicts(cui_context *ui, cui_core_sl_state *state,
 }
 static cui_core_sl_clamp cui_core_sl_make_clamp(cui_id viewport, cui_id content, float *y,
                                                 uint32_t owner) {
-    return (cui_core_sl_clamp){.record = {32, 1, CUI_SCROLL_CLAMP_Y, 0, viewport, content},
+    return (cui_core_sl_clamp){.viewport = viewport,
+                               .content = content,
+                               .semantic_owner = viewport,
                                .destination = y,
                                .owner = owner};
 }
@@ -319,7 +322,8 @@ bool cui_layout_scroll_body_v1(cui_context *ui, const cui_scroll_body_layout_v1 
     ++state->header.bodies;
     return true;
 }
-bool cui_layout_scroll_clamp_v1(cui_context *ui, const cui_scroll_clamp_v1 *r, float *y) {
+bool cui_core_layout_scroll_clamp_reveal(cui_context *ui, const cui_scroll_clamp_v1 *r, float *y,
+                                         cui_id target, cui_id semantic_owner) {
     if (!cui_core_sl_begin(ui))
         return false;
     if (!r || r->struct_size != 32 || r->version != 1 || r->axes != CUI_SCROLL_CLAMP_Y ||
@@ -340,8 +344,21 @@ bool cui_layout_scroll_clamp_v1(cui_context *ui, const cui_scroll_clamp_v1 *r, f
         return cui_core_sl_fail(ui, CUI_ERROR_INVALID_ACTION);
     if (state->header.clamps == CUI_CORE_SL_CLAMP_MAX)
         return cui_core_sl_fail(ui, CUI_ERROR_CAPACITY);
-    state->clamps[state->header.clamps++] = cui_core_sl_make_clamp(r->viewport, r->content, y, 0);
+    cui_core_sl_clamp *clamp = &state->clamps[state->header.clamps++];
+    *clamp = cui_core_sl_make_clamp(r->viewport, r->content, y, 0);
+    if (target) {
+        size_t node = cui_core_sl_node(ui, target);
+        size_t content = cui_core_sl_node(ui, r->content);
+        if (node != content && cui_core_sl_descendant(ui, node, content) &&
+            !ui->nodes[node].inert && !ui->nodes[node].layout_only)
+            clamp->reveal = target;
+    }
+    if (semantic_owner)
+        clamp->semantic_owner = semantic_owner;
     return true;
+}
+bool cui_layout_scroll_clamp_v1(cui_context *ui, const cui_scroll_clamp_v1 *r, float *y) {
+    return cui_core_layout_scroll_clamp_reveal(ui, r, y, 0, 0);
 }
 static Clay_LayoutElement *cui_core_sl_element_node(cui_context *ui, size_t node) {
     if (node >= ui->node_count)
@@ -497,10 +514,41 @@ static uint64_t cui_core_sl_widths(Clay_Context *context) {
 }
 #include "cui_scroll_regions_internal.h"
 #include "cui_scrollbar_track_internal.h"
-/* Only reveal focus that entered this Body after the last completed frame.
- * Use the current trial layout so relative positions reflect content changes.
- * Inside a nested clip, reveal its visible part or its viewport when that
+/* Inside a nested clip, reveal its visible part or the viewport when the
  * descendant is fully clipped. The nested scroller retains its own offset. */
+static float cui_core_sl_reveal_y(cui_context *ui, size_t target, size_t content, float height,
+                                  float offset, float maximum) {
+    if (height <= 0 || maximum <= 0)
+        return offset;
+    Clay_ElementData bounds =
+        Clay_GetElementData((Clay_ElementId){.id = ui->nodes[target].clay_id});
+    Clay_ElementData body = Clay_GetElementData((Clay_ElementId){.id = ui->nodes[content].clay_id});
+    if (!bounds.found || !body.found || bounds.boundingBox.height <= 0)
+        return offset;
+    float top = bounds.boundingBox.y;
+    float bottom = top + bounds.boundingBox.height;
+    for (size_t n = ui->nodes[target].parent; n != content; n = ui->nodes[n].parent) {
+        if (!ui->nodes[n].clip)
+            continue;
+        Clay_ElementData clip = Clay_GetElementData((Clay_ElementId){.id = ui->nodes[n].clay_id});
+        if (!clip.found || clip.boundingBox.height <= 0)
+            return offset;
+        float upper = clip.boundingBox.y;
+        float lower = upper + clip.boundingBox.height;
+        if (bottom <= upper || top >= lower) {
+            top = upper;
+            bottom = lower;
+        } else {
+            top = fmaxf(top, upper);
+            bottom = fminf(bottom, lower);
+        }
+    }
+    top -= body.boundingBox.y;
+    bottom -= body.boundingBox.y;
+    float reveal = fminf(top, fmaxf(offset, bottom - height));
+    return fminf(maximum, fmaxf(0, reveal));
+}
+/* Only reveal focus that entered this Body after the last completed frame. */
 static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p, float offset,
                                      float maximum) {
     cui_rect prior_focus;
@@ -519,35 +567,7 @@ static float cui_core_sl_body_reveal(cui_context *ui, const cui_core_sl_body *p,
             !cui_core_sl_descendant(ui, target, content))
             return offset;
 
-        Clay_ElementData bounds =
-            Clay_GetElementData((Clay_ElementId){.id = ui->nodes[target].clay_id});
-        Clay_ElementData body =
-            Clay_GetElementData((Clay_ElementId){.id = ui->nodes[content].clay_id});
-        if (!bounds.found || !body.found || bounds.boundingBox.height <= 0)
-            return offset;
-        float top = bounds.boundingBox.y;
-        float bottom = top + bounds.boundingBox.height;
-        for (size_t n = ui->nodes[target].parent; n != content; n = ui->nodes[n].parent) {
-            if (!ui->nodes[n].clip)
-                continue;
-            Clay_ElementData clip =
-                Clay_GetElementData((Clay_ElementId){.id = ui->nodes[n].clay_id});
-            if (!clip.found || clip.boundingBox.height <= 0)
-                return offset;
-            float upper = clip.boundingBox.y;
-            float lower = upper + clip.boundingBox.height;
-            if (bottom <= upper || top >= lower) {
-                top = upper;
-                bottom = lower;
-            } else {
-                top = fmaxf(top, upper);
-                bottom = fminf(bottom, lower);
-            }
-        }
-        top -= body.boundingBox.y;
-        bottom -= body.boundingBox.y;
-        float reveal = fminf(top, fmaxf(offset, bottom - p->body_h));
-        return fminf(maximum, fmaxf(0, reveal));
+        return cui_core_sl_reveal_y(ui, target, content, p->body_h, offset, maximum);
     }
     return offset;
 }
@@ -667,12 +687,12 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
     }
     for (size_t i = 0; i < state->header.clamps; ++i) {
         cui_core_sl_clamp *p = &state->clamps[i];
-        size_t node = cui_core_sl_node(ui, p->record.viewport);
-        Clay_LayoutElement *viewport = cui_core_sl_element(ui, p->record.viewport);
-        Clay_LayoutElement *content = cui_core_sl_element(ui, p->record.content);
+        size_t node = cui_core_sl_node(ui, p->viewport);
+        Clay_LayoutElement *viewport = cui_core_sl_element(ui, p->viewport);
+        Clay_LayoutElement *content = cui_core_sl_element(ui, p->content);
         if (node == SIZE_MAX || !viewport || !content || !ui->nodes[node].clip)
             return cui_core_sl_abort(ui);
-        p->flags = ui->nodes[node].inert || ui->nodes[node].layout_only;
+        p->inactive = ui->nodes[node].inert || ui->nodes[node].layout_only;
         if (!p->owner) {
             if (viewport->config.layout.sizing.height.type != CLAY__SIZING_TYPE_FIXED ||
                 viewport->config.floating.attachTo != CLAY_ATTACH_TO_NONE ||
@@ -682,6 +702,10 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
                 return cui_core_sl_abort(ui);
             p->maximum = fmaxf(0, content->dimensions.height - viewport->dimensions.height);
             p->staged = fminf(fmaxf(0, *p->destination), p->maximum);
+            if (p->reveal && !p->inactive)
+                p->staged = cui_core_sl_reveal_y(
+                    ui, cui_core_sl_node(ui, p->reveal), cui_core_sl_node(ui, p->content),
+                    viewport->dimensions.height, p->staged, p->maximum);
             viewport->config.clip.childOffset.y = -p->staged;
         }
     }
@@ -725,8 +749,8 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
     }
     for (size_t i = 0; i < state->header.clamps; ++i) {
         cui_core_sl_clamp *p = &state->clamps[i];
-        Clay_LayoutElement *viewport = cui_core_sl_element(ui, p->record.viewport);
-        Clay_LayoutElement *content = cui_core_sl_element(ui, p->record.content);
+        Clay_LayoutElement *viewport = cui_core_sl_element(ui, p->viewport);
+        Clay_LayoutElement *content = cui_core_sl_element(ui, p->content);
         if (!viewport || !content ||
             !cui_core_sl_near(fmaxf(0, content->dimensions.height - viewport->dimensions.height),
                               p->maximum) ||
@@ -736,12 +760,16 @@ static Clay_RenderCommandArray cui_core_scroll_layout_end(cui_context *ui) {
     /* All plans validated. No application/input/resource callback occurs in this commit. */
     for (size_t i = 0; i < state->header.clamps; ++i) {
         cui_core_sl_clamp *p = &state->clamps[i];
-        if (!p->flags)
+        if (!p->inactive)
             *p->destination = p->staged;
         for (size_t n = 0; n < ui->semantic_count; ++n)
-            if (ui->semantics[n].id == p->record.viewport) {
-                ui->semantics[n].details.scroll_y = p->staged;
-                ui->semantics[n].details.scroll_max_y = p->maximum;
+            if (ui->semantics[n].id == p->semantic_owner) {
+                cui_semantic_details *details = &ui->semantics[n].details;
+                if (p->semantic_owner != p->viewport && !p->inactive &&
+                    (details->scroll_y != p->staged || details->scroll_max_y != p->maximum))
+                    cui_invalidate(ui);
+                details->scroll_y = p->staged;
+                details->scroll_max_y = p->maximum;
             }
     }
     cui_core_sl_tracks_publish(ui, state);

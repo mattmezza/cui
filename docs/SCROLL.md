@@ -45,9 +45,35 @@ width. Out-of-flow absolute boxes and portals do not enlarge the FIT extent.
 The drawing-free base API continues to require explicit content dimensions.
 
 For low-level C compositions that need intrinsic first-frame sizing and current
-clamping, see [Core scroll-layout constraints](SCROLL_LAYOUT.md). Those opt-in
-Core APIs leave this container and its previous-frame auto-measurement behavior
-unchanged; they are not new Dialog/Base/foreign-builder composition facades.
+clamping, see [Core scroll-layout constraints](SCROLL_LAYOUT.md).
+
+## Keep a control visible during reflow
+
+In immediate C, pair `cui_scrollable_begin` with
+`cui_scrollable_end_reveal_y` in a vertical-only, auto-measured Scrollable
+with no explicit content height. Pass the ID of a mounted child you want to
+reveal. This uses its current position and height, and keeps the smallest
+vertical offset that shows it. An oversized target aligns at the top.
+In a nested clip, the outer pane reveals the child's visible portion or its
+inner viewport. It leaves the nested offset to that pane.
+
+```c
+if (cui_scrollable_begin(ui, pane_id, theme, &app->scroll, scroll_options)) {
+    render_page(ui, app);
+    cui_id target = focus_changed || layout_changed ? focused_control : 0;
+    cui_scrollable_end_reveal_y(ui, pane_id, theme, &app->scroll, scroll_options, target);
+}
+```
+
+Pass zero when the app has no reveal request, so manual scrolling persists.
+A nonzero request for an omitted child clamps the offset to the current
+content range. Current-frame reveals require a fixed-height viewport and a
+content tree that meets the [standalone clamp rules](SCROLL_LAYOUT.md).
+Keep the scroll state writable through `cui_end_frame`. The completed pane
+geometry and its scroll semantics reflect the new offset. Scroll inputs,
+scrollbar paint and thumb geometry still use the preceding content extent.
+The host should honor redraw requests so the bar catches up. This C request
+has no callback or retained-builder equivalent.
 
 ## Reveal a child with assistive technology
 

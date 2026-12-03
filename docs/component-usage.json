@@ -2777,6 +2777,7 @@
       "api_symbols": [
         "cui_scrollable_begin",
         "cui_scrollable_end_ex",
+        "cui_scrollable_end_reveal_y",
         "cui_base_scrollable_events",
         "cui_base_scrollable_finish_events",
         "cui_scrollable_begin_events",
@@ -2794,10 +2795,11 @@
       ],
       "state_ownership": "Caller retains cui_scroll_state offsets and supplies content/viewport dimensions.",
       "interaction": "Legacy begin/end reduce scroll input. Optional paired observers report one applied final offset after children and finish; normalization is not evidence of user input.",
-      "usage": "Preserve caller offsets. Base observer begin may return false for a valid no-change pair and must still be finished. Styled observer begin returns admission: end only after true. Handlers are borrowed by finish/end; do not mix pairing layers. In retained C, set horizontal or two-axis scrolling and supply the content extent.",
+      "usage": "Preserve caller offsets. Base observer begin may return false for a valid no-change pair and must still be finished. Styled observer begin returns admission: end only after true. Handlers are borrowed by finish/end; do not mix pairing layers. Pair a vertical-only auto-measured C Scrollable with cui_scrollable_end_reveal_y for a named child after reflow. Keep state writable through end_frame. Use zero when no reveal is needed. In retained C, set horizontal or two-axis scrolling and supply the content extent.",
       "docs": [
         "docs/SCROLL.md",
         "docs/SCROLL_EVENTS.md",
+        "docs/SCROLL_LAYOUT.md",
         "docs/SCROLLBAR_APPEARANCE.md"
       ],
       "callback_symbols": [

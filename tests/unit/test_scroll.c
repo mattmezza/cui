@@ -834,6 +834,38 @@ static void list_overlay_policy(void) {
 }
 #endif
 #ifndef CUI_SCROLL_BASE_ONLY
+static void reveal_current_child(void) {
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 300});
+    cui_theme theme = cui_theme_light();
+    cui_scroll_state state = {0};
+    cui_scroll_options options = {.width = 200,
+                                  .height = 100,
+                                  .vertical = true,
+                                  .hide_scrollbars = true,
+                                  .auto_measure_content = true};
+    assert(ui);
+
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    assert(cui_scrollable_begin(ui, 1, &theme, &state, options));
+    cui_begin_box(ui, 2, (cui_box){.height = 180});
+    cui_end_box(ui);
+    cui_begin_box(ui, 3, (cui_box){.height = 40});
+    cui_end_box(ui);
+    cui_scrollable_end_reveal_y(ui, 1, &theme, &state, options, 3);
+    assert(cui_end_frame(ui).count && cui_last_error(ui) == CUI_OK);
+    assert(state.y == 120 && cui_bounds(ui, 3).y == 60 && cui_needs_redraw(ui));
+
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    assert(cui_scrollable_begin(ui, 1, &theme, &state, options));
+    cui_begin_box(ui, 2, (cui_box){.height = 140});
+    cui_end_box(ui);
+    cui_scrollable_end_reveal_y(ui, 1, &theme, &state, options, 3);
+    /* An omitted target still allows clamping to the shorter current content. */
+    assert(cui_end_frame(ui).count && cui_last_error(ui) == CUI_OK);
+    assert(state.y == 40 && cui_bounds(ui, 3).h == 0);
+    cui_destroy(ui);
+}
+
 static void auto_content(void) {
     cui_context *ui = cui_create((cui_config){.width = 400, .height = 300});
     cui_theme theme = cui_theme_light();
@@ -899,6 +931,7 @@ int main(void) {
     thumb = cui_scrollbar_thumb((cui_rect){0, 0, 100, 10}, -1, 100, 50, false);
     assert(thumb.x == 0 && thumb.w == 100);
 #ifndef CUI_SCROLL_BASE_ONLY
+    reveal_current_child();
     auto_content();
     styled_tracks();
     list_overlay_policy();

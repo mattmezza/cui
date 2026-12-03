@@ -906,6 +906,103 @@ def verify_sidebar_scrolling(browser, url):
             context.close()
 
 
+def verify_sheet_numeric_resize(browser, url):
+    page = browser.new_page(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    try:
+        page.goto(url + '#Sheet')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Sheet"')
+        canvas = page.locator('#preview')
+        canvas.scroll_into_view_if_needed()
+        page.locator('#accessible').get_by_role('button', name='Open settings sheet').evaluate(
+            'element=>element.click()')
+        range_selector = '#accessible input[type=range]'
+        control = page.locator(range_selector)
+        control.wait_for(state='attached')
+        info = control.evaluate("e=>({id:e.id,min:Number(e.min),max:Number(e.max),value:e.valueAsNumber})")
+        assert info['min'] < 280.5 < info['max'] and info['value'] != 280.5
+
+        client = page.context.new_cdp_session(page)
+        root = client.send('DOM.getDocument')['root']['nodeId']
+
+        def accessible_range(name, orientation, value):
+            node = client.send('DOM.querySelector', {'nodeId': root, 'selector': range_selector})['nodeId']
+            tree = client.send('Accessibility.getPartialAXTree', {'nodeId': node, 'fetchRelatives': False})
+            entry = tree['nodes'][0]
+            props = {item['name']: item['value']['value'] for item in entry['properties']}
+            assert not entry['ignored'] and entry['role']['value'] == 'slider'
+            assert entry['name']['value'] == name and entry['value']['value'] == value
+            assert props['orientation'] == orientation
+            assert [props['valuemin'], props['valuemax']] == control.evaluate('e=>[+e.min,+e.max]')
+
+        focused_handle = '''(id) => {
+            const e=cuiGallery.exports;
+            const index=Array.from({length:e.gallery_semantic_count()},(_,i)=>i)
+                .find(i=>`cui-semantic-${e.gallery_semantic_id(i)}`===id);
+            return index!==undefined&&e.gallery_semantic(index,7)&&document.activeElement.id==='preview';
+        }'''
+        control.evaluate('e=>e.focus({preventScroll:true})')
+        page.wait_for_function(focused_handle, arg=info['id'])
+
+        # Exercise the input event boundary used by the native DOM range. The
+        # Chrome accessibility snapshot independently verifies its exposed role.
+        edit = "(e,value)=>{e.value=String(value);e.dispatchEvent(new Event('input',{bubbles:true}));}"
+        width_in_cui = '''(value) => {
+            const e=cuiGallery.exports;
+            const i=Array.from({length:e.gallery_semantic_count()},(_,i)=>i).find(i=>e.gallery_semantic(i,44)===2);
+            return i!==undefined&&e.gallery_semantic(i,8)===value;
+        }'''
+        pointer_counts = '[2,3].map(f=>cuiGallery.exports.gallery_pointer_stats(f))'
+        pointer_before = page.evaluate(pointer_counts)
+        control.evaluate(edit, 280.5)
+        page.wait_for_function(width_in_cui, arg=280.5)
+        accessible_range('Sheet width', 'horizontal', 280.5)
+        assert page.evaluate(focused_handle, info['id'])
+        assert page.evaluate(pointer_counts) == pointer_before
+
+        page.keyboard.press('ArrowRight')
+        page.wait_for_function(width_in_cui, arg=290.5)
+        box = canvas.bounding_box()
+        page.mouse.move(box['x'] + 287, box['y'] + box['height'] / 2)
+        page.mouse.down()
+        page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+        control.evaluate(edit, 220.5)
+        page.wait_for_function(f'document.querySelector({range_selector!r}).valueAsNumber===290.5')
+        assert page.evaluate(width_in_cui, 290.5)
+        page.mouse.up()
+
+        prior = control.element_handle()
+        page.locator('#surface-variant').select_option('2')
+        page.wait_for_function(f'document.querySelector({range_selector!r})?.getAttribute("aria-label")==="Sheet height"')
+        assert prior.evaluate('e=>!e.isConnected')
+        # Old browser node identities must not target the new axis.
+        axis_value = control.evaluate('e=>Math.fround(e.valueAsNumber)')
+        prior.evaluate(edit, 140.5)
+        page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+        assert page.evaluate(width_in_cui, axis_value)
+        control.evaluate(edit, 145.5)
+        page.wait_for_function(width_in_cui, arg=145.5)
+        accessible_range('Sheet height', 'vertical', 145.5)
+
+        page.locator('#surface-variant').select_option('0')
+        page.wait_for_function(f'document.querySelector({range_selector!r})?.getAttribute("aria-label")==="Sheet width"')
+        control.evaluate(edit, 245.5)
+        page.wait_for_function(width_in_cui, arg=245.5)
+        canvas.evaluate("e=>e.style.width='120px'")
+        page.wait_for_function(f'document.querySelector({range_selector!r})?.disabled')
+        assert control.evaluate('e=>e.valueAsNumber===+e.min && +e.min===+e.max')
+        canvas.evaluate("e=>e.style.removeProperty('width')")
+        page.wait_for_function(width_in_cui, arg=245.5)
+        control.evaluate('e=>e.focus({preventScroll:true})')
+        page.wait_for_function(focused_handle, arg=info['id'])
+        page.keyboard.press('Escape')
+        control.wait_for(state='detached')
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 def verify_sheet_appearance(browser, url):
     page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2,
                             reduced_motion='reduce', has_touch=True)
@@ -1271,7 +1368,8 @@ def main():
                 return
             if args.sheet_only:
                 verify_sheet_appearance(browser, f'http://127.0.0.1:{server.server_port}/cui/')
-                print('Sheet appearance, fixed header and footer, and modal input policies passed.')
+                verify_sheet_numeric_resize(browser, f'http://127.0.0.1:{server.server_port}/cui/')
+                print('Sheet appearance, fixed regions, modal input and browser range resize passed.')
                 browser.close()
                 return
             if args.disclosure_only:
@@ -1309,6 +1407,7 @@ def main():
             verify_attachment_metadata(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             verify_sidebar_scrolling(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             verify_sheet_appearance(browser, f'http://127.0.0.1:{server.server_port}/cui/')
+            verify_sheet_numeric_resize(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             verify_settings_virtualization(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2, permissions=['clipboard-read', 'clipboard-write'])
             errors = []

@@ -2334,6 +2334,7 @@ let semanticStory = null;
 const roles=['','button','checkbox','switch','radio','slider','textbox','text','tab','group','tablist','tabpanel','list','listbox','option','menu','menuitem','dialog','alert','status','img','progressbar','tree','treeitem','menuitemcheckbox','menuitemradio','table','row','cell','columnheader','gridcell','grid','scrollbar','rowheader','rowgroup','alertdialog','link','listitem','log','toolbar','separator','region','radiogroup','group','spinbutton'];
 const timeInputRole=43;
 const semanticModalRoot=2,semanticModalBlocked=3;
+const editableRangeMode=2;
 const interactiveRoles=[1,2,3,4,5,6,8,14,16,23,24,25,29,30,32,33,36];
 function semanticTextValue(i){
  return stringAt(wasm.gallery_semantic_text_value(i),wasm.gallery_semantic_text_value_length(i));
@@ -2351,6 +2352,20 @@ function setSemanticIdRef(element,attribute,id){
  if(element.getAttribute(attribute)===id)return;
  if(id)element.setAttribute(attribute,id);else element.removeAttribute(attribute);
 }
+function syncManagedRange(element,index,id,writable){
+ const f=field=>wasm.gallery_semantic(index,field);
+ const minimum=String(f(12)),maximum=String(f(13));
+ if(element.min!==minimum)element.min=minimum;
+ if(element.max!==maximum)element.max=maximum;
+ const confirmed=f(8);
+ if(Math.fround(element.valueAsNumber)!==confirmed)element.value=String(confirmed);
+ element.disabled=!writable;
+ element.oninput=()=>{
+  if(!element.isConnected||semanticStory!==selected?.name||element.disabled)return;
+  if(wasm.gallery_accessibility_set_value(index,id,element.valueAsNumber))requestFrame();
+  else element.value=String(confirmed);
+ };
+}
 function syncSemantics(){
  const root=$('accessible'),seen=new Set(),entries=[];
  const trappedSheet=selected.name==='Sheet'&&sheetInput.value==='2'&&Boolean(wasm.gallery_keyboard_trapped());
@@ -2363,13 +2378,24 @@ function syncSemantics(){
   const popupKind=f(41),expandable=Boolean(f(42));
   const editableCombo=baseRole==='textbox'&&popupKind===2;
   const role=editableCombo?'combobox':baseRole;
-  const id=`cui-semantic-${wasm.gallery_semantic_id(i)}`;seen.add(id);
+  const semanticId=wasm.gallery_semantic_id(i),id=`cui-semantic-${semanticId}`;seen.add(id);
+  const controls=wasm.gallery_semantic_controls(i),rangeMode=f(44);
+  const rangeIdentity=rangeMode?`${controls}:${f(16)}`:undefined;
   if(modalState===semanticModalRoot)modalRoot=id;
   let el=semanticNodes.get(id);
-  if(!el){el=document.createElement(interactiveRoles.includes(f(0))&&!['treeitem','columnheader','combobox','scrollbar'].includes(role)?'button':'div');el.id=id;if(el.tagName==='BUTTON'){el.type='button';el.tabIndex=-1;}semanticNodes.set(id,el);}
-  if(role==='text')el.removeAttribute('role');else el.setAttribute('role',role);
+  if(el&&el.dataset.rangeIdentity!==rangeIdentity){el.remove();el=null;}
+  if(!el){
+   el=document.createElement(rangeMode?'input':interactiveRoles.includes(f(0))&&!['treeitem','columnheader','combobox','scrollbar'].includes(role)?'button':'div');
+   el.id=id;
+   if(rangeMode){
+    el.type='range';el.step='any';el.tabIndex=-1;el.dataset.rangeIdentity=rangeIdentity;
+    el.style.pointerEvents='none';
+    el.style.writingMode=f(16)===2?'vertical-lr':'horizontal-tb';
+   }else if(el.tagName==='BUTTON'){el.type='button';el.tabIndex=-1;}
+   semanticNodes.set(id,el);
+  }
+  if(role==='text'||rangeMode)el.removeAttribute('role');else el.setAttribute('role',role);
   const name=stringAt(wasm.gallery_semantic_name(i),wasm.gallery_semantic_length(i));
-  const controls=wasm.gallery_semantic_controls(i);
   const popup=['','menu','listbox','dialog'][popupKind];
   const commandQuery=selected.name==='Command'&&role==='textbox'&&controls!==0n;
   if(role==='text')el.textContent=name;
@@ -2385,10 +2411,10 @@ function syncSemantics(){
   const scrollbar=role==='scrollbar';
   const tableControl=(selected.name==='DataTable'&&['grid','columnheader','rowheader','gridcell'].includes(role))||
    (selected.name==='Table'&&role==='button');
-  if(((orderedFocus||commandQuery||editableCombo||readonlyTextbox)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||disclosureControl||tableControl||trappedSheet||scrollbar)&&f(38)){
+  if(((orderedFocus||commandQuery||editableCombo||readonlyTextbox)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||disclosureControl||tableControl||trappedSheet||scrollbar||rangeMode)&&f(38)){
    el.tabIndex=-1;
    el.onfocus=()=>{
-    if(el.isConnected&&wasm.gallery_accessibility_focus(i)){
+    if(el.isConnected&&semanticStory===selected?.name&&wasm.gallery_accessibility_focus(i)){
      canvas.focus({preventScroll:true});
      requestFrame();
     }
@@ -2402,7 +2428,7 @@ function syncSemantics(){
     const key=keyIdentity(e.key);
     if(key&&!f(5)){e.preventDefault();wasm.gallery_keyboard_event(3,key,mods(e),Number(e.repeat),Number(e.isComposing),Number(role==='textbox'&&plainCharacterInput(e)));requestFrame();}
    };
-  }else{if(el.tagName!=='BUTTON')el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
+  }else{if(el.tagName!=='BUTTON'&&!rangeMode)el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
   const description=f(0)===timeInputRole?semanticTextValue(i):
    stringAt(wasm.gallery_semantic_description(i),wasm.gallery_semantic_description_length(i));
   if(description)el.setAttribute('aria-description',description);else el.removeAttribute('aria-description');
@@ -2453,7 +2479,8 @@ function syncSemantics(){
   if(role==='textbox'){el.setAttribute('aria-readonly',String(Boolean(f(26))));el.setAttribute('aria-required',String(Boolean(f(27))));el.setAttribute('aria-invalid',String(Boolean(f(28))));el.setAttribute('aria-multiline',String(Boolean(f(29))));}
   if(editableCombo){el.setAttribute('aria-autocomplete','list');el.setAttribute('aria-disabled',String(Boolean(f(5))));el.setAttribute('aria-invalid',String(Boolean(f(28))));}
   if(role==='progressbar'){el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));if(f(14))el.removeAttribute('aria-valuenow');else el.setAttribute('aria-valuenow',String(f(8)));}
-  if(role==='slider'||role==='scrollbar'){el.setAttribute('aria-valuenow',String(f(8)));el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));}
+  if(rangeMode)syncManagedRange(el,i,semanticId,rangeMode===editableRangeMode);
+  else if(role==='slider'||role==='scrollbar'){el.setAttribute('aria-valuenow',String(f(8)));el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));}
   if(scrollbar)el.setAttribute('aria-disabled',String(Boolean(f(5))));
   if(role==='spinbutton'){
    syncSpinbutton(el,i);

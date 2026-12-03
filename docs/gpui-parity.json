@@ -11604,9 +11604,10 @@
             "tests/unit/test_surface.c",
             "tests/unit/test_accessibility.c",
             "tests/integration/test_accessibility_native.c",
+            "tests/web/test_browser.py",
             "docs/SURFACES.md#resize-a-sheet-with-assistive-technology"
           ],
-          "scope": "Styled C applies ordered Set Value in all four placements, including clamping, drag ownership, disabled and blocked handles, scope changes and dismissal boundaries. Private Linux X11 verifies a fractional width through AT-SPI and fixed-range rejection. Custom Base and browser support keyboard resize. Physical screen readers remain open."
+          "scope": "Styled C applies ordered Set Value in all four placements, including clamping, drag ownership, disabled and blocked handles, scope changes and dismissal boundaries. Private Linux X11 verifies a fractional width through AT-SPI and fixed-range rejection. Headless Chromium checks the native range in the accessibility tree and the WASM input path for both axes, with keyboard, drag ownership and stale node coverage. Custom Base supports keyboard resize. Physical screen readers remain open."
         },
         {
           "name": "retained C guarded Sheet dismissal",

@@ -59,9 +59,10 @@ scalar copied by Core and adds no retained application data.
    keyboard path. An additive managed Base entry point can declare and submit
    its own handle if custom Base consumers need direct values. Foreign builders
    may inherit capabilities through the native host. No new foreign builder
-   API or queued resize record is proposed. The browser keyboard path also
-   stays available. Verify browser accessibility control behavior separately
-   before promising direct browser or physical screen reader coverage.
+   API or queued resize record is proposed. The browser now projects a native
+   range control for the managed handle and queues its input with the same
+   CUI Set Value API. Chromium coverage checks the accessibility tree and
+   the input boundary. Physical assistive technology remains a separate check.
 
 Opening the real scope before reduction would let legacy close callbacks
 observe a different modal and focus state. Registering a temporary semantic

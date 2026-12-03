@@ -345,8 +345,10 @@ keyboard resizing. Physical screen-reader acceptance remains open.
 Sheet ends a resize gesture when the current limits collapse. The saved
 thickness returns when space and constraints allow it. Base and Styled C
 cover mouse, touch and keyboard. Styled Sheet also supports direct value
-adjustment through the optional Linux AT-SPI path. Physical screen-reader
-acceptance remains open. [Sheet guide](docs/SURFACES.md#resize-a-sheet-with-assistive-technology)
+adjustment through the optional Linux AT-SPI path. The WASM gallery projects
+an HTML range for the same action. Headless Chromium verifies its accessible
+value and DOM input. Physical screen-reader acceptance remains open.
+[Sheet guide](docs/SURFACES.md#resize-a-sheet-with-assistive-technology)
 Focused C API, layout and typography regressions have dedicated coverage. The
 complete comparison against the frozen component baseline stays deferred.
 

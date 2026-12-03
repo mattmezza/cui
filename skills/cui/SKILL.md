@@ -1918,7 +1918,8 @@ A fixed effective range cancels resizing and preserves the saved thickness for
 when the range opens again.
 The opt-in Linux numeric adapter also delivers Set Value to the resize handle
 of a Styled, Root-managed or retained C Sheet. The value is a width or height
-in logical pixels. Custom Base layouts support the pointer and resize keys.
+in logical pixels. The gallery also routes its accessible HTML range to the
+same CUI action. Custom Base layouts support the pointer and resize keys.
 See `docs/SURFACES.md#resize-a-sheet-with-assistive-technology`.
 Use `cui_root_sheet_replace_composed_v2` from Root's next application-content
 pass to replace a mounted Sheet with a separate closed Sheet. This preserves

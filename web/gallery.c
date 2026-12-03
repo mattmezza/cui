@@ -5067,6 +5067,34 @@ int gallery_accessibility_focus(unsigned index) {
            cui_accessibility_action_supported(ui, semantics[index].id, CUI_ACCESSIBILITY_FOCUS) &&
            cui_queue_accessibility_action(ui, semantics[index].id, CUI_ACCESSIBILITY_FOCUS);
 }
+/* The native range mirror represents a surface's adjustable thickness. Other
+ * roles keep their own browser keyboard and semantic contracts. */
+typedef enum {
+    GALLERY_RANGE_NONE,
+    GALLERY_RANGE_DISABLED,
+    GALLERY_RANGE_EDITABLE
+} gallery_range_mode;
+static gallery_range_mode gallery_accessibility_range(unsigned index) {
+    if (index >= semantic_count)
+        return GALLERY_RANGE_NONE;
+    const cui_semantic *s = &semantics[index];
+    if (s->role != CUI_ROLE_SLIDER || !s->details.controls ||
+        s->details.controls != s->details.parent || !isfinite(s->details.minimum) ||
+        !isfinite(s->details.maximum) || !isfinite(s->value) || s->value < s->details.minimum ||
+        s->value > s->details.maximum)
+        return GALLERY_RANGE_NONE;
+    return cui_accessibility_action_supported(ui, s->id, CUI_ACCESSIBILITY_SET_VALUE)
+               ? GALLERY_RANGE_EDITABLE
+               : GALLERY_RANGE_DISABLED;
+}
+int gallery_accessibility_set_value(unsigned index, cui_id expected, double value) {
+    if (index >= semantic_count || semantics[index].id != expected || !isfinite(value) ||
+        gallery_accessibility_range(index) != GALLERY_RANGE_EDITABLE)
+        return 0;
+    const cui_accessibility_set_value_v1 request = {.version = CUI_ACCESSIBILITY_NUMERIC_INPUT_V1,
+                                                    .value = value};
+    return cui_queue_accessibility_set_value_v1(ui, expected, sizeof(request), &request);
+}
 /* Browser host owns decoding. This fixed staging area is borrowed only during
  * the synchronous Canvas draw-list consumption; JS never writes during render. */
 static unsigned char video_pixels[320 * 180 * 4];
@@ -10745,6 +10773,8 @@ float gallery_semantic(unsigned i, unsigned field) {
         return cui_semantic_expandable_v1(ui, i);
     case 43:
         return cui_semantic_toggle_button_v1(ui, i);
+    case 44:
+        return (float)gallery_accessibility_range(i);
     default:
         return 0;
     }

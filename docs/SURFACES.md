@@ -45,9 +45,13 @@ ends. A fixed range, hidden handle or blocked scope leaves the saved size in
 place. Close decisions see any earlier applied size. The existing close
 result and completion callback keep their behavior.
 
-Custom Base layouts using `cui_base_surface_submit_resize` and the browser
-gallery support keyboard resize. A direct numeric request from a physical
-screen reader still needs acceptance testing.
+The browser gallery exposes the managed handle as an HTML range control in
+its accessibility tree. Its input events queue a Set Value request for the
+same CUI handle and the control reflects the next applied frame. The canvas
+keeps the normal keyboard order and resize keys. Headless Chromium checks
+the accessible ranges for both axes and exercises the DOM input boundary.
+Custom Base layouts using `cui_base_surface_submit_resize` support keyboard
+resize. Physical screen-reader acceptance remains open.
 
 `test_surface` exercises actual styled confirmation buttons, rejected acceptance, pointer cancellation, all four themes, all four sheet edges, header close, Escape, outside dismissal, nested focus isolation/restoration and portal escape from an ancestor clip. The same behavior fixtures also run as `surface_base_only`, linking only core, models, overlay and surface base sources. Those fixtures emit only their own clipping commands, demonstrating no theme or component dependency in surface behavior.
 

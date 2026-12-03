@@ -12,14 +12,14 @@ positive for a fixed extent, zero for the legacy default, or `-1` to fill its
 container. Keep the existing setter, view, model, event queue and layout
 packet. Switching sizing modes invalidates a frame and queues no events.
 
-Under the root Row or Column, resolve fill immediately if all other direct
-children are fixed Docks or retained Sidebars, including the compact Sidebar.
-Reserve sibling extents and layout gaps. The direction of submission must
-not affect allocation. A lone Dock also resolves immediately. Recompute these
-extents from the live logical viewport on every step. This covers the app
-shell and divider layout without a second composition pass.
+Plan Dock width alongside other growing children in a definite Row. A fixed
+Dock can contribute its width to the same plan. A definite Column supplies its
+inner width. The Row supplies its inner height, and the Column supplies the
+remaining height when its other flow children have known fixed extents. This
+applies to ordinary nested containers and to the root viewport. Recompute
+allocations before submitting the Dock on every step.
 
-Other bounded containers use a clipped allocation box. Submit the Dock in a
+Axes with unresolved sizes use the same clipped allocation box. Submit the Dock in a
 zero-flow child so its measured tabs and contents cannot enlarge the box.
 Use the most recently measured allocation for unresolved axes. On the first
 submission use a bounded seed from the host. A paint callback observes the
@@ -29,11 +29,9 @@ and focus snapshot. A measured zero extent suppresses actions and cancels
 drag handling while keeping the Dock's model and zoom state. A fitting
 parent with no other dimensions may allocate zero by design.
 
-Keeping all sizes fixed would preserve layout overflow. Replaying widget
-submission after layout would run ordinary controls and their reducers twice.
-Using only prior geometry would give the Sidebar workspace a wrong first
-frame and make resize lag by a frame in the common known case. Explicit
-arithmetic is limited to declared fixed-sibling cases. The fallback uses the
+The fallback preserves one submission of each widget per frame, including its
+event reducer. Analytic height allocation covers a definite Row's cross axis
+and a definite Column's fixed-sibling cases. Other height allocations use the
 same completed layout as other Core consumers.
 
 Verify first-frame Sidebar and Dock bounds, compact and expanded Sidebar

@@ -190,19 +190,30 @@ if (status == CUI_BRIDGE_OK)
     status = cui_bridge_set_visual_size(app, dock, -1, -1);
 ```
 
-The root Row reserves the sidebar width and gap before rendering the Dock.
-Closing the Sidebar to its compact rail immediately returns the difference
-to the Dock. A lone Dock or a root Row or Column with Sidebars and fixed
-Docks resolves its allocation from the current logical viewport on every
-step. A positive dimension keeps that axis fixed. Zero keeps the legacy
-default of the corresponding window dimension minus 32 logical pixels.
+The Row reserves the Sidebar width and gap before rendering the Dock. Closing
+the Sidebar to its compact rail immediately returns the difference to the
+Dock. In a definite Row, a growing Dock can also share the remaining width
+with a growing TextView. The same rule applies inside a nested Row. For
+example, create the workspace Row inside a root Column, and add the Dock and
+reading pane as direct children of the Row.
 
-Give a nested or intrinsically sized layout a bounded container. If its
-Dock allocation depends on measured children, the first step clips the
-Dock to its allocated box and schedules a follow-up to settle the splits.
-The same rule applies if that measured allocation changes during resize.
-A zero allocation parks the Dock until space returns. Sizing preserves
-panel IDs, selection and split ratios and produces no interaction event.
+```c
+cui_bridge_set_visual_size(app, workspace_row, -1, 330);
+cui_bridge_set_gap(app, workspace_row, 12);
+cui_bridge_set_visual_size(app, dock, -1, -1);
+cui_bridge_set_visual_size(app, reading_pane, -1, 170);
+```
+
+The Dock uses the Row's inner height. In a definite Column, it fills the inner
+width and uses the height remaining after fixed Rows, Columns, Sidebars or
+Docks and its gaps. A positive dimension keeps that axis fixed. Zero uses the
+default of the corresponding window dimension minus the root padding.
+
+An axis that depends on intrinsic measurement settles after layout. The
+allocation clips the Dock and requests a follow-up when that axis changes.
+An axis with a known extent still resizes immediately. At zero width or height,
+the Dock stays parked until space returns. Sizing preserves panel IDs,
+selection and split ratios and produces no interaction event.
 The current foreign wrappers retain their documented sizing contracts.
 
 ## Add actions to a retained panel toolbar

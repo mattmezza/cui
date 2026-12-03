@@ -296,6 +296,10 @@ width and reflow built-in text on the resize frame.
 Resizable accepts width `-1` to share the Row or fill a definite Column, and zero
 uses its 420-pixel default. A growing Textarea inside a pane receives the pane's
 new width during submission. [Fit a split](RESIZABLE.md#fit-a-split-to-the-current-container)
+Dock accepts `-1` on either axis. A growing Dock shares a definite Row with
+other growing panes, including a TextView. A Dock in a definite Column fits
+the available height between fixed Rows or Columns.
+[Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
 VirtualList contributes its fixed width or 300 logical pixels at zero.
 [VirtualList layout](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 A fixed DescriptionList contributes its declared width. A Chart or DataTable

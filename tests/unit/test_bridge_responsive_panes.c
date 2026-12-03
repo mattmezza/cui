@@ -3951,7 +3951,154 @@ static void reading_reflows_beside_group_box(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void dock_shares_width_in_a_nested_row(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 832,
+                                        .height = 640,
+                                        .max_nodes = 32};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Workspace");
+    const cui_bridge_node dock = add(app, row, CUI_BRIDGE_DOCK, "Projects");
+    const cui_bridge_node first = add(app, dock, CUI_BRIDGE_ITEM, "Overview");
+    const cui_bridge_node second = add(app, dock, CUI_BRIDGE_ITEM, "History");
+    const cui_bridge_node report = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node rail = add(app, row, CUI_BRIDGE_COLUMN, "Actions");
+    const cui_bridge_node action = add(app, rail, CUI_BRIDGE_BUTTON, "Publish");
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 10,
+        .padding_right = 14,
+        .padding_top = 10,
+        .padding_bottom = 12,
+    };
+    assert(cui_bridge_set_visual_size(app, row, -1, 330) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_container_layout_v1(app, row, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, rail, 132, 90) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, dock, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, report, -1, 170) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Publish") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, report,
+                               "Once the review closes, publish the revised workspace "
+                               "guide with the updated rollout schedule and activity "
+                               "summary for the next review.") == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    const cui_id owner = bridge_node(app, dock)->id;
+    cui_rect scene = cui_bounds(app->ui, owner);
+    assert(scene.w == 310 && scene.h == 308);
+    assert(cui_bridge_dock_move_split(app, dock, second, first, 0, .4, 0) == CUI_BRIDGE_OK);
+    char layout[1024], resized[1024];
+    uint32_t required;
+    assert(cui_bridge_dock_serialize(app, dock, layout, sizeof layout, &required) == CUI_BRIDGE_OK);
+    const cui_dock *model = bridge_node(app, dock)->dock->model;
+    const cui_id divider = cui_dock_resize_id(owner, model, cui_dock_root(model));
+    const cui_text_view_state *view = &bridge_node(app, report)->text_view->state;
+    float wide_report_height = 0, wide_divider_x = 0;
+    const float widths[] = {832, 632, 212, 832};
+    for (size_t frame = 0; frame < sizeof widths / sizeof *widths; ++frame) {
+        const float share = (widths[frame] - 212) / 2;
+        const float row_height = frame == 1 ? 286 : 330;
+        assert(cui_bridge_set_visual_size(app, row, -1, row_height) == CUI_BRIDGE_OK);
+        step_width(app, widths[frame]);
+        const cui_rect allocation = cui_bounds(app->ui, bridge_dock_allocation_id(owner));
+        assert(allocation.w == share && allocation.h == row_height - 22);
+        assert(bounds(app, rail).x == allocation.x + 2 * share + 24);
+        if (share > 0) {
+            scene = cui_bounds(app->ui, owner);
+            assert(scene.x == allocation.x && scene.y == allocation.y && scene.w == share &&
+                   scene.h == allocation.h);
+            assert(bounds(app, report).width == share && view->viewport.w == share);
+            const cui_rect split = cui_bounds(app->ui, divider);
+            assert(split.w > 0 && split.h == scene.h && split.x > scene.x);
+            if (frame == 0) {
+                wide_report_height = view->height;
+                wide_divider_x = split.x;
+            } else if (frame == 1) {
+                assert(view->height > wide_report_height && split.x < wide_divider_x);
+            } else {
+                assert(view->height == wide_report_height && split.x == wide_divider_x);
+            }
+        } else {
+            cui_bridge_rect tab;
+            assert(cui_bridge_dock_panel_bounds(app, dock, first, &tab) ==
+                   CUI_BRIDGE_INVALID_STATE);
+            assert(view->viewport.w == 0);
+        }
+        assert(cui_bridge_dock_serialize(app, dock, resized, sizeof resized, &required) ==
+               CUI_BRIDGE_OK);
+        assert(!strcmp(layout, resized));
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
+static void dock_fills_a_nested_column(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 700,
+                                        .height = 500,
+                                        .max_nodes = 24};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    const cui_bridge_node column = add(app, root, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node heading = add(app, column, CUI_BRIDGE_ROW, "Header");
+    const cui_bridge_node action = add(app, heading, CUI_BRIDGE_BUTTON, "Open report");
+    const cui_bridge_node dock = add(app, column, CUI_BRIDGE_DOCK, "Dock");
+    (void)add(app, dock, CUI_BRIDGE_ITEM, "Overview");
+    const cui_bridge_node footer = add(app, column, CUI_BRIDGE_ROW, "Footer");
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 9,
+        .padding_right = 11,
+        .padding_top = 8,
+        .padding_bottom = 12,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, column, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, column, 9) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Open report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, heading, -1, 54) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 36) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, dock, -1, -1) == CUI_BRIDGE_OK);
+    const cui_id owner = bridge_node(app, dock)->id;
+
+    for (unsigned frame = 0; frame < 2; ++frame) {
+        const float width = frame ? 360 : 485, height = frame ? 340 : 400;
+        assert(cui_bridge_set_visual_size(app, column, width, height) == CUI_BRIDGE_OK);
+        step_width(app, options.width);
+        const cui_rect scene = cui_bounds(app->ui, owner);
+        const cui_bridge_rect header = bounds(app, heading), bottom = bounds(app, footer);
+        assert(scene.w == width - 20 && scene.h == height - 128);
+        assert(scene.y == header.y + header.height + 9 && bottom.y == scene.y + scene.h + 9);
+        empty(app);
+    }
+    /* Switching the header to fit leaves the width definite, while height
+     * settles from the just-completed allocation. */
+    assert(cui_bridge_set_visual_size(app, heading, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, column, 400, 340) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect measured = bounds(app, dock);
+    assert(measured.width == 380 && cui_bounds(app->ui, owner).w == 380);
+    assert(measured.height == 340 - 20 - 18 - 36 - bounds(app, heading).height);
+    step_width(app, options.width);
+    assert(cui_bounds(app->ui, owner).h == measured.height);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    dock_shares_width_in_a_nested_row();
+    dock_fills_a_nested_column();
     reading_reflows_beside_group_box(false);
     reading_reflows_beside_group_box(true);
     reading_reflows_beside_toolbar(false);

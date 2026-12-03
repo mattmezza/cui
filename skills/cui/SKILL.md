@@ -814,8 +814,10 @@ when the panel moves or becomes inactive. Poll `CUI_BRIDGE_VALUE_COLOR_RGBA_V1`.
 See the [workspace example](docs/DOCK.md#add-actions-to-a-retained-panel-toolbar).
 Use `cui_bridge_dock_set_panel_controls_v1` to [place Maximize and Close](docs/DOCK.md#place-the-built-in-panel-controls).
 Menu Close uses the same copied request as the icon and shortcut.
-Set Dock visual width or height to `-1` to fill that axis. A root Row with a
-fixed Sidebar resolves the workspace immediately. See [Dock fill sizing](docs/DOCK.md#fill-the-available-space-in-a-retained-workspace).
+Set Dock visual width or height to `-1` to fill that axis. Use a definite Row
+to share width with a document or a definite Column between fixed-height
+siblings. Known sizes apply in the current frame, including nested layouts.
+See [Dock fill sizing](docs/DOCK.md#fill-the-available-space-in-a-retained-workspace).
 
 ## Compose and verify
 

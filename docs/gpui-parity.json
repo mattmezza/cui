@@ -6162,7 +6162,17 @@
             "tests/web/test_ime_additional.py",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Focused plain Combobox queries publish committed text and a single selection in both choice modes. Linux AT-SPI verifies Unicode offsets, caret and selection while the suggestion stays active, and withdrawal on blur. The browser sends a backward DOM selection to CUI. Core rejects stale byte snapshots and whole-value replacement on query fields. Character extents and physical screen-reader acceptance remain open."
+          "scope": "Focused plain Combobox queries publish committed text and a single selection in both choice modes. Linux AT-SPI verifies Unicode offsets, caret and selection while the suggestion stays active, and withdrawal on blur. The browser sends a backward DOM selection to CUI. Core rejects stale byte snapshots and whole-value replacement on query fields. Physical screen-reader acceptance remains open."
+        },
+        {
+          "name": "shaped query character geometry",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_native_text_geometry.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "docs/NATIVE_ACCESSIBILITY.md#popup-triggers"
+          ],
+          "scope": "Styled Combobox queries reuse Input geometry. Private Linux AT-SPI checks character extents and hit testing before and after a retained selection. Headless shaped tests cover chip removal and retirement when a callback changes the painted query. Glyph geometry still requires a supported shaping host."
         },
         {
           "name": "custom pointer cursors on triggers and items",

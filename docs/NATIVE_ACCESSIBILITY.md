@@ -427,8 +427,12 @@ storage enabled, AT-SPI Text supplies the committed query, Unicode offsets,
 caret and single selection for plain single- and multi-choice Comboboxes.
 `SetCaretOffset` and selection requests use the same editor queue and stale
 value checks as Input. They leave the popup and committed option selection
-alone. The public query remains available in the semantic snapshot and as an
-description. Query character extents and whole-value replacement remain open.
+alone. The public query remains available in the semantic snapshot and as a
+description. Styled queries use the same shaped character geometry as Input.
+The independent retained fixture checks a non-ASCII character's bounds and
+point-to-offset lookup before and after suggestion selection. Headless tests
+also verify multi-choice chip removal and withdraw the row geometry if a
+callback changes the query after paint. Whole-value replacement remains open.
 The pinned bridge may acknowledge a SetTextContents request before CUI drops
 it. Query text ranges are withdrawn when focus leaves the field.
 

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
+#include "../../src/core/cui_text_input_internal.h"
 #include "cui/cui_base.h"
+#include "cui/cui_choice.h"
 #include "cui/cui_components.h"
 #include "cui/cui_text.h"
 #include "cui/cui_textarea.h"
@@ -330,6 +332,91 @@ static void input_case(cui_context *ui, cui_font *font, const char *sample) {
     cui_edit_destroy(edit);
 }
 
+static void change_query(void *user, const cui_selection_change *change) {
+    (void)change;
+    cui_edit *query = user;
+    assert(cui_edit_replace_range(query, 0, cui_edit_get_state(query).length, cui_string("Dé")) ==
+           CUI_EDIT_OK);
+}
+
+static cui_combobox_result combobox(cui_context *ui, cui_edit *query, cui_choice_popup *popup,
+                                    cui_id *selection, bool *chips, bool rewrite) {
+    const cui_theme theme = cui_theme_light();
+    const cui_choice_item options[] = {{21, cui_string("Résumé"), false}};
+    const cui_choice_popup_options layout = {.viewport = {0, 0, 600, 400}};
+    cui_choice_item filtered[1];
+    bool filtered_selected[1];
+    assert(cui_begin_frame(ui, 600, 400, 0));
+    cui_combobox_result result;
+    if (chips)
+        result = cui_combobox_multi(ui, 20, &theme, cui_string("Search"), query, options, 1,
+                                    filtered, filtered_selected, 1, chips, popup, layout);
+    else
+        result = cui_combobox_events(ui, 20, &theme, cui_string("Search"), query, options, 1,
+                                     filtered, 1, selection, popup, layout,
+                                     (cui_selection_handler){rewrite ? change_query : NULL, query})
+                     .legacy;
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && result.error == CUI_EDIT_OK);
+    return result;
+}
+
+static void assert_query_row(cui_context *ui, const char *query, const char *stage) {
+    size_t count = 0;
+    const cui_core_text_input_row *rows = cui_core_text_input_rows(ui, &count);
+    if (!rows)
+        fprintf(stderr, "Missing shaped Combobox query row %s\n", stage);
+    assert(rows && count == 1 && rows[0].band.w > 0 && rows[0].band.h > 0);
+    assert(rows[0].geometry && rows[0].source.paragraph.length == strlen(query) &&
+           memcmp(rows[0].source.paragraph.data, query, strlen(query)) == 0);
+}
+
+static void combobox_case(cui_context *ui) {
+    assert(cui_set_text_input_value_capacity_v1(ui, 128));
+    char buffer[32] = "Ré";
+    cui_edit *query =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    assert(query);
+    cui_choice_popup popup;
+    cui_choice_popup_init(&popup, 22);
+    cui_id selected = 0;
+    (void)combobox(ui, query, &popup, &selected, NULL, false);
+    cui_focus(ui, 20);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
+    (void)combobox(ui, query, &popup, &selected, NULL, false);
+    assert_query_row(ui, "Ré", "with suggestions open");
+    assert(popup.overlay.open &&
+           cui_queue_accessibility_action(ui, 21, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(combobox(ui, query, &popup, &selected, NULL, false).changed && selected == 21);
+    assert(!popup.overlay.open && cui_focused(ui) == 20);
+    assert_query_row(ui, "Ré", "after selecting a suggestion");
+
+    selected = 0;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
+    (void)combobox(ui, query, &popup, &selected, NULL, false);
+    assert(cui_queue_accessibility_action(ui, 21, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(combobox(ui, query, &popup, &selected, NULL, true).changed);
+    size_t count;
+    assert(!cui_core_text_input_rows(ui, &count)); /* The handler changed the painted bytes. */
+    (void)combobox(ui, query, &popup, &selected, NULL, false);
+    assert_query_row(ui, "Dé", "after painting the rewritten value");
+
+    bool chip = true;
+    (void)combobox(ui, query, &popup, &selected, &chip, false);
+    assert_query_row(ui, "Dé", "with a selected chip");
+    size_t semantics_count;
+    const cui_semantic *semantics = cui_semantics(ui, &semantics_count);
+    cui_id remove = 0;
+    for (size_t i = 0; i < semantics_count; ++i)
+        if (semantics[i].role == CUI_ROLE_BUTTON)
+            remove = semantics[i].id;
+    assert(remove && cui_queue_accessibility_action(ui, remove, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(combobox(ui, query, &popup, &selected, &chip, false).changed && !chip);
+    assert(cui_focused(ui) == 20);
+    assert_query_row(ui, "Dé", "after removing a chip");
+    cui_edit_destroy(query);
+}
+
 int main(int argc, char **argv) {
     bool audit = argc == 2 && !strcmp(argv[1], "--audit");
     if (argc > 1 && !audit) {
@@ -384,6 +471,7 @@ int main(int argc, char **argv) {
     input_case(ui, font, "שָׁלוֹם");
     input_case(ui, font, "abc אבג 123");
     input_case(ui, font, "abc אבג");
+    combobox_case(ui);
     if (arabic) {
         cui_text_layout *arabic_probe = NULL;
         if (cui_font_layout_line(font, cui_string("السَّلَامُ"), 14, (cui_text_style){0},

@@ -272,8 +272,11 @@ publish one accessible listbox per popup. The native C snapshot keeps the
 Textbox role and adds the popup marker and copied committed query value.
 Hosts that reserve focused text storage can also read the query and selection
 and request caret or selection changes through the focused editor. Linux
-AT-SPI uses that path for both selection modes. Whole-value replacement and
-query character extents remain open. [Native Combobox](NATIVE_ACCESSIBILITY.md)
+AT-SPI uses that path for both selection modes. A styled query can also expose
+character bounds and point-to-offset queries through the shared Input geometry
+when the host provides shaping. Selecting an option or removing a chip
+preserves geometry for unchanged query text. Whole-value replacement remains
+open. [Native Combobox](NATIVE_ACCESSIBILITY.md#popup-triggers)
 
 The WASM gallery exposes the focused DOM input as a Combobox with list
 autocomplete. It carries the committed query and selection between native

@@ -399,6 +399,40 @@ static void check_native_scrollbar(cui_bridge_app *app, cui_bridge_node root, in
     assert(cui_bridge_node_remove(app, pane) == CUI_BRIDGE_OK);
 }
 
+static void check_native_combobox(cui_bridge_app *app, cui_bridge_node root, int command,
+                                  int output) {
+    cui_bridge_node combo, option;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COMBOBOX, "reports", &combo) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, combo, "Find a report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, combo, "Ré") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, combo, CUI_BRIDGE_ITEM, "summary", &option) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, option, "Résumé report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'H');
+    expect_byte(command, 'H');
+    for (int attempt = 0; !SDL_HasEvents(SDL_EVENT_USER, SDL_EVENT_LAST) && attempt < 100;
+         ++attempt)
+        SDL_Delay(10);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_DOWN_ARROW, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'I');
+    expect_byte(command, 'I');
+    const cui_bridge_notification_v1 changed =
+        await_notification(app, CUI_BRIDGE_VALUE_COMBOBOX_V1);
+    assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE && changed.node.slot == combo.slot &&
+           changed.node.generation == combo.generation);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, combo, &selected) == CUI_BRIDGE_OK &&
+           selected.slot == option.slot && selected.generation == option.generation);
+    send_byte(output, 'J');
+    expect_byte(command, 'J');
+    assert(cui_bridge_node_remove(app, combo) == CUI_BRIDGE_OK);
+}
+
 static int provider(int command, int output) {
     assert(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"));
     assert(SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software"));
@@ -584,6 +618,7 @@ static int provider(int command, int output) {
     assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
     check_native_disclosures(app, root, command, output);
     check_native_scrollbar(app, root, command, output);
+    check_native_combobox(app, root, command, output);
     check_native_sidebar(app, root, command, output);
     cui_bridge_node input;
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, input_label, &input) ==
@@ -919,6 +954,36 @@ static void check_scrollbar_value(AtspiAccessible *desktop, int command, int out
     g_object_unref(pane);
 }
 
+static void check_combobox_query_geometry(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, 'H');
+    AtspiAccessible *combo = find_named_role(desktop, "Find a report", 0, ATSPI_ROLE_COMBO_BOX);
+    assert(combo);
+    AtspiComponent *component = atspi_accessible_get_component_iface(combo);
+    assert(component && atspi_component_grab_focus(component, NULL));
+    g_object_unref(component);
+    send_byte(command, 'H');
+    expect_byte(output, 'I');
+    assert(has_state(combo, ATSPI_STATE_EXPANDED));
+    AtspiText *query = atspi_accessible_get_text_iface(combo);
+    assert(query && atspi_text_get_character_count(query, NULL) == 2);
+    const AtspiRect before = text_character_bounds(query, 1);
+    check_character_point(query, 1, before);
+    AtspiAccessible *option = find_named(desktop, "Résumé report", 0);
+    assert(option);
+    click(option);
+    g_object_unref(option);
+    send_byte(command, 'I');
+    expect_byte(output, 'J');
+    assert(!has_state(combo, ATSPI_STATE_EXPANDED) && has_state(combo, ATSPI_STATE_FOCUSED));
+    const AtspiRect after = text_character_bounds(query, 1);
+    assert(after.x == before.x && after.y == before.y && after.width == before.width &&
+           after.height == before.height);
+    check_character_point(query, 1, after);
+    g_object_unref(query);
+    g_object_unref(combo);
+    send_byte(command, 'J');
+}
+
 static void check_sidebar_actions(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, 'n');
     AtspiAccessible *sidebar = find_named(desktop, "Sidebar", 0);
@@ -1154,6 +1219,7 @@ int main(int argc, char **argv) {
     g_object_unref(guide);
     check_disclosure_focus(desktop, command[1], output[0]);
     check_scrollbar_value(desktop, command[1], output[0]);
+    check_combobox_query_geometry(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);
     expect_byte(output[0], 'f');
     AtspiAccessible *input = find_named(desktop, input_label, 0);

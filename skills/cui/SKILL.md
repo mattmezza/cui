@@ -345,6 +345,9 @@ Read these with `read PATH --source CUI_SOURCE`:
 | Package/release provenance | `docs/PACKAGING.md`, `docs/RELEASING.md` |
 | Platform prerequisites and evidence | `docs/DEPENDENCIES.md`, `docs/PLATFORM_MATRIX.md`, `docs/V1_READINESS.md` |
 
+Linux AT-SPI reads shaped character bounds in a focused styled Combobox query.
+See `docs/NATIVE_ACCESSIBILITY.md#popup-triggers` for support and limits.
+
 Retained C Sheets can guard an unsaved draft. Configure
 `CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1` while closed and poll
 `CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2`. Use `cui_bridge_sheet_close_v1` for an

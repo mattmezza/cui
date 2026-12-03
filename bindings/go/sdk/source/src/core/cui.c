@@ -7823,7 +7823,19 @@ bool cui_core_publish_focused_text(cui_context *ui, cui_id owner, cui_text_input
 }
 bool cui_core_publish_query_text(cui_context *ui, cui_id owner,
                                  const cui_text_input_value_v1 *snapshot) {
-    return cui_core_publish_text_value(ui, owner, snapshot, false, false);
+    size_t painted_rows = 0;
+    /* Option activation can republish the query after its paint pass. Keep the
+     * current geometry only when it still describes this focused value. */
+    if (ui && snapshot && snapshot->value.data && ui->text_input_row_count &&
+        ui->text_input_value_owner == owner &&
+        ui->text_input_value_focus_generation == ui->focus_generation &&
+        ui->text_input_value.value.length == snapshot->value.length &&
+        !memcmp(ui->text_input_value.value.data, snapshot->value.data, snapshot->value.length))
+        painted_rows = ui->text_input_row_count;
+    if (!cui_core_publish_text_value(ui, owner, snapshot, false, false))
+        return false;
+    ui->text_input_row_count = painted_rows;
+    return true;
 }
 bool cui_core_get_focused_text(const cui_context *ui, cui_text_input_value_v1 *out) {
     if (!ui || !out || ui->in_frame || !ui->semantic_snapshot_ready || ui->error != CUI_OK ||

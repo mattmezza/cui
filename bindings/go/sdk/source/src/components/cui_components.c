@@ -7,6 +7,7 @@
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_edit_caret_internal.h"
 #include "../core/cui_scroll_x_internal.h"
+#include "../core/cui_text_input_internal.h"
 #include "../core/cui_text_paint_internal.h"
 #include "cui/cui_draw_v2.h"
 #include "cui/cui_icon.h"
@@ -3734,6 +3735,9 @@ void cui_input_private_paint(cui_context *ui, cui_id id, const cui_theme *t, cui
     float placeholder_width = 0;
     if (text.length) {
         cui_text_line(ui, text, metrics.font_size, foreground, metrics.line_height, type.style);
+        if (focused && visual && !options.masked &&
+            (!state->behavior.composition || !state->behavior.composition->active))
+            cui_core_track_focused_input_visual(ui, id, text, &cache->geometry);
     } else if (options.placeholder.length) {
         cui_color placeholder = t->muted;
         if (options.disabled)

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_accessibility.h"
+#include "../../src/core/cui_text_input_internal.h"
 #include "../../src/core/cui_unicode_grapheme.h"
 #include "../../src/core/cui_unicode_word.h"
 #include <accesskit.h>
@@ -33,7 +34,12 @@ typedef struct {
 } record;
 enum { FOCUSED_TEXT_LIMIT = 4096 };
 typedef struct {
-    cui_str value, row_starts;
+    float left, right;
+} text_advance;
+typedef struct {
+    cui_str value, row_starts, advances;
+    cui_rect advance_band;
+    bool rtl;
     const uint8_t *lengths;
     accesskit_text_selection selection;
     uint64_t owner, first_run, generation;
@@ -316,6 +322,35 @@ static void set_word_starts(accesskit_node *node, text_run run, const uint8_t *m
         accesskit_node_set_word_starts(node, count, starts);
 }
 
+static text_advance read_text_advance(cui_str advances, size_t i) {
+    text_advance advance;
+    memcpy(&advance, advances.data + i * sizeof(advance), sizeof(advance));
+    return advance;
+}
+
+static void set_character_geometry(accesskit_node *node, const focused_text *text, text_run run) {
+    if (!text->advances.length || !run.count)
+        return;
+    const size_t index = (size_t)(run.lengths - text->lengths);
+    text_advance first = read_text_advance(text->advances, index);
+    text_advance last = read_text_advance(text->advances, index + run.count - 1);
+    float left = text->rtl ? last.left : first.left;
+    float right = text->rtl ? first.right : last.right;
+    float positions[UINT8_MAX], widths[UINT8_MAX];
+    for (size_t i = 0; i < run.count; ++i) {
+        text_advance a = read_text_advance(text->advances, index + i);
+        positions[i] = text->rtl ? right - a.right : a.left - left;
+        widths[i] = a.right - a.left;
+    }
+    const cui_rect band = text->advance_band;
+    accesskit_node_set_bounds(node,
+                              rectangle((cui_rect){band.x + left, band.y, right - left, band.h}));
+    accesskit_node_set_text_direction(node, text->rtl ? ACCESSKIT_TEXT_DIRECTION_RIGHT_TO_LEFT
+                                                      : ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT);
+    accesskit_node_set_character_positions(node, run.count, positions);
+    accesskit_node_set_character_widths(node, run.count, widths);
+}
+
 static void add_focused_text(const focused_text *text, accesskit_tree_update *tree,
                              accesskit_node *owner) {
     uint8_t word_marks[(FOCUSED_TEXT_LIMIT + 7) / 8] = {0};
@@ -332,6 +367,7 @@ static void add_focused_text(const focused_text *text, accesskit_tree_update *tr
             accesskit_node_set_character_lengths(node, run.count, run.lengths);
         if (valid_words)
             set_word_starts(node, run, word_marks);
+        set_character_geometry(node, text, run);
         if (run.previous_on_line)
             accesskit_node_set_previous_on_line(node, token - 1);
         if (run.next_on_line)
@@ -682,6 +718,70 @@ static accesskit_text_selection find_text_selection(const focused_text *text, si
     }
     return selection;
 }
+static int compare_cluster_bytes(const void *a, const void *b) {
+    const cui_text_selection_rect *left = a, *right = b;
+    return (left->byte_start > right->byte_start) - (left->byte_start < right->byte_start);
+}
+
+static void copy_character_geometry(cui_context *ui, focused_text *text, char *storage,
+                                    size_t bytes, size_t count) {
+    cui_rect band;
+    const cui_text_geometry *geometry;
+    if (text->line_count != 1 || !count || count > bytes / sizeof(text_advance) ||
+        !cui_core_focused_input_visual(ui, &band, &geometry))
+        return;
+    size_t cluster_count;
+    if (geometry->ops->selection(geometry->session, 0, text->value.length, NULL, 0,
+                                 &cluster_count) != CUI_TEXT_LAYOUT_OK ||
+        cluster_count != count)
+        return;
+    cui_text_selection_rect *clusters = malloc(count * sizeof(*clusters));
+    if (!clusters)
+        return;
+    if (geometry->ops->selection(geometry->session, 0, text->value.length, clusters, count,
+                                 &cluster_count) != CUI_TEXT_LAYOUT_OK ||
+        cluster_count != count) {
+        free(clusters);
+        return;
+    }
+    qsort(clusters, count, sizeof(*clusters), compare_cluster_bytes);
+    const size_t source_run = clusters[0].run_index;
+    bool rtl = clusters[0].bounds.x > clusters[count - 1].bounds.x;
+    if (count == 1) {
+        cui_text_caret leading;
+        size_t positions;
+        if (geometry->ops->carets(geometry->session, 0, &leading, 1, &positions) !=
+                CUI_TEXT_LAYOUT_OK ||
+            positions != 1 || !isfinite(leading.x)) {
+            free(clusters);
+            return;
+        }
+        rtl = leading.x > clusters[0].bounds.x;
+    }
+    size_t byte = 0;
+    text_advance previous = {0};
+    for (size_t i = 0; i < count; ++i) {
+        const cui_text_selection_rect *cluster = &clusters[i];
+        const float left = cluster->bounds.x, right = left + cluster->bounds.w;
+        const text_advance advance = {left, right};
+        // AccessKit needs one direction per run and a location per grapheme.
+        if (cluster->run_index != source_run || cluster->byte_start != byte ||
+            cluster->byte_end != byte + text->lengths[i] || !isfinite(left) || !isfinite(right) ||
+            right < left || !isfinite(band.x + left) || !isfinite(band.x + right) ||
+            (i && (rtl ? right > previous.left : left < previous.right))) {
+            free(clusters);
+            return;
+        }
+        memcpy(storage + i * sizeof(advance), &advance, sizeof(advance));
+        byte += text->lengths[i];
+        previous = advance;
+    }
+    free(clusters);
+    text->advances = (cui_str){storage, count * sizeof(text_advance)};
+    text->advance_band = band;
+    text->rtl = rtl;
+}
+
 static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snapshot *old,
                               snapshot *next, size_t offset, uint64_t *generation) {
     next->text = (focused_text){0};
@@ -752,6 +852,8 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
     }
     text.selection.anchor.node += text.first_run - 1;
     text.selection.focus.node += text.first_run - 1;
+    copy_character_geometry(ui, &text, (char *)(lengths + count) + text.row_starts.length,
+                            remaining - text.row_starts.length, count);
     text.value = copy_string(next, &offset, input.value);
     next->text = text;
 }
@@ -765,7 +867,9 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
         x.selection.anchor.character_index != y.selection.anchor.character_index ||
         x.selection.focus.node != y.selection.focus.node ||
         x.selection.focus.character_index != y.selection.focus.character_index ||
-        !same_string(x.value, y.value) || !same_string(x.row_starts, y.row_starts))
+        !same_string(x.value, y.value) || !same_string(x.row_starts, y.row_starts) ||
+        !same_string(x.advances, y.advances) || x.rtl != y.rtl ||
+        !same_rect(x.advance_band, y.advance_band))
         return false;
     if (a->count != b->count || !same_rect(a->window.outer, b->window.outer) ||
         !same_rect(a->window.inner, b->window.inner) || a->window.focused != b->window.focused ||

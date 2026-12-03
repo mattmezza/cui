@@ -1921,6 +1921,19 @@ static inline bool cui_text_line_separator(uint32_t scalar) {
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_INPUT_INTERNAL_H
+#define CUI_TEXT_INPUT_INTERNAL_H
+
+/* The open paint box anchors the focused single-line editor. The paint
+ * session is context-owned and stays valid through the finalized frame. */
+void cui_core_track_focused_input_visual(cui_context *, cui_id owner, cui_str visible,
+                                         const cui_text_geometry *);
+/* Read on the context thread after end_frame. The session expires at the
+ * next frame, value capacity change or context destruction. */
+bool cui_core_focused_input_visual(cui_context *, cui_rect *band, const cui_text_geometry **);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_PAINT_INTERNAL_H
 #define CUI_TEXT_PAINT_INTERNAL_H
 
@@ -9226,6 +9239,8 @@ struct cui_context {
     size_t text_input_line_count, text_input_line_capacity;
     cui_id text_input_value_owner;
     uint64_t text_input_value_focus_generation;
+    const cui_text_geometry *text_input_visual;
+    size_t text_input_visual_box;
     bool text_input_exhausted;
     cui_id text_geometry_ime_owner;
     cui_rect text_geometry_ime_bounds;
@@ -11628,6 +11643,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     ui->semantic_count = ui->element_count = ui->scope_count = ui->depth = ui->string_used = 0;
     ui->semantic_snapshot_ready = false;
     ui->text_input_value_owner = 0;
+    ui->text_input_visual = NULL;
     ui->text_input_line_count = 0;
     ui->count = 0;
     cui_core_select_context(ui);
@@ -18037,6 +18053,7 @@ bool cui_set_text_input_value_capacity_v1(cui_context *ui, size_t bytes) {
     ui->text_input_line_count = ui->text_input_line_capacity = 0;
     ui->resource_bytes = used + bytes;
     ui->text_input_value_owner = 0;
+    ui->text_input_visual = NULL;
     return true;
 }
 static bool cui_core_public_text_input(const cui_semantic *s) {
@@ -18050,6 +18067,7 @@ bool cui_publish_text_input_value_v1(cui_context *ui, cui_id owner, cui_text_inp
         !cui_core_mutation(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
         return false;
     ui->text_input_value_owner = 0;
+    ui->text_input_visual = NULL;
     ui->text_input_line_count = 0;
     const cui_str value = input.value;
     if (value.length > ui->text_input_value_capacity || input.anchor > value.length ||
@@ -18081,6 +18099,36 @@ bool cui_get_text_input_value_v1(const cui_context *ui, cui_text_input_value_v1 
         !cui_core_public_text_input(cui_core_text_input_semantic(ui, state.owner)))
         return false;
     *out = ui->text_input_value;
+    return true;
+}
+void cui_core_track_focused_input_visual(cui_context *ui, cui_id owner, cui_str visible,
+                                         const cui_text_geometry *geometry) {
+    if (!ui || !owner || owner != ui->text_input_value_owner || owner != ui->focus ||
+        !cui_frame_paint_enabled(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || cui_core_layout_only(ui) || cui_core_inert(ui) || !geometry ||
+        !geometry->ops || !visible.length || !visible.data ||
+        visible.length != geometry->byte_length ||
+        visible.length != ui->text_input_value.value.length ||
+        memcmp(visible.data, ui->text_input_value.value.data, visible.length))
+        return;
+    ui->text_input_visual = geometry;
+    ui->text_input_visual_box = ui->node_stack[ui->depth - 1];
+}
+bool cui_core_focused_input_visual(cui_context *ui, cui_rect *band,
+                                   const cui_text_geometry **geometry) {
+    cui_text_input_value_v1 value;
+    if (!ui || !band || !geometry || ui->in_frame || ui->ambiguous_box_ids ||
+        !ui->text_input_visual || !cui_get_text_input_value_v1(ui, &value))
+        return false;
+    const cui_core_box_node *node = &ui->nodes[ui->text_input_visual_box];
+    cui_core_select_context(ui);
+    Clay_ElementData element = Clay_GetElementData((Clay_ElementId){.id = node->clay_id});
+    Clay_BoundingBox bounds = element.boundingBox;
+    const cui_rect box = {bounds.x, bounds.y, bounds.width, bounds.height};
+    if (!element.found || !cui_core_prepaint_rect(box) || box.h <= 0)
+        return false;
+    *band = box;
+    *geometry = ui->text_input_visual;
     return true;
 }
 size_t *cui_core_text_input_line_buffer(cui_context *ui, cui_id owner, cui_str text, size_t count) {

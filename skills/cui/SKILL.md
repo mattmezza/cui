@@ -898,7 +898,9 @@ provider reserves the value buffer automatically. AT-SPI SetTextContents uses
 the normal editor rules. `cui_get_text_input_line_starts_v1` returns Textarea's
 resolved visual row starts for native AT-SPI line queries. AT-SPI word queries
 use the editor's Unicode segmentation, including across wrapped and long lines.
-See `docs/NATIVE_ACCESSIBILITY.md#focused-public-text`. The gallery uses
+Styled Input exposes native extents and point queries when the renderer provides
+a single shaping run with one cluster per grapheme. See
+`docs/NATIVE_ACCESSIBILITY.md#focused-public-text`. The gallery uses
 the same API for browser caret and selection requests on focused public Input
 and Textarea. See `docs/ACCESSIBILITY.md#focused-browser-text-controls`.
 In Command and ComboBox,

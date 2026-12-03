@@ -7076,7 +7076,7 @@
             "tests/integration/test_bridge_accessibility.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. The AT-SPI client queries Unicode word ranges. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. The native client replaces Unicode and empty values through SetTextContents and verifies stale and oversized requests leave the text intact. Headless C checks validation, undo and the transition into password mode."
+          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. The AT-SPI client queries Unicode word ranges. Styled Input exposes native character extents, range extents and point queries from the aligned and scrolled shaped text when the renderer provides a single shaping run with one cluster per grapheme. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. The native client replaces Unicode and empty values through SetTextContents and verifies stale and oversized requests leave the text intact. Headless C checks validation, undo and the transition into password mode."
         },
         {
           "name": "focused semantic name and validation state in the browser",

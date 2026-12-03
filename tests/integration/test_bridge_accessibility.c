@@ -25,6 +25,7 @@ static const char sidebar_item_label[] = "Sidebar activity";
 static const char sidebar_disabled_label[] = "Sidebar archived";
 static const char input_label[] = "Retained contact name";
 static const char input_value[] = "Renée Doe";
+static const char mixed_script_value[] = "Name Δέλτα";
 static const char notes_label[] = "Retained contact notes";
 static const char notes_value[] = "A\né\n";
 static const char wrapped_notes_value[] =
@@ -492,12 +493,35 @@ static int provider(int command, int output) {
     assert(SDL_PeepEvents(&select_all, 1, SDL_ADDEVENT, 0, 0) == 1);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     send_byte(output, 'f');
-    for (unsigned pass = 0; pass < 7; ++pass) {
+    for (unsigned pass = 0; pass < 13; ++pass) {
         expect_byte(command, 'f');
+        if (pass == 0) {
+            const cui_bridge_input_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                       .width = 360,
+                                                       .text_align = CUI_BRIDGE_INPUT_ALIGN_END_V1};
+            assert(cui_bridge_input_configure_layout_v1(app, input, &layout) == CUI_BRIDGE_OK);
+        }
         if (pass == 2)
             assert(cui_bridge_set_text(app, input, "Changed") == CUI_BRIDGE_OK);
         if (pass == 4)
             assert(cui_bridge_set_text(app, input, "Current") == CUI_BRIDGE_OK);
+        if (pass == 7) {
+            const cui_bridge_input_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                       .width = 54};
+            assert(cui_bridge_input_configure_layout_v1(app, input, &layout) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, input, input_value) == CUI_BRIDGE_OK);
+        }
+        if (pass == 10 || pass == 11) {
+            SDL_Event ime = {.edit = {.type = SDL_EVENT_TEXT_EDITING,
+                                      .windowID = SDL_GetWindowID(focused),
+                                      .text = pass == 10 ? "preedit" : "",
+                                      .start = pass == 10 ? 7 : 0}};
+            assert(SDL_PeepEvents(&ime, 1, SDL_ADDEVENT, 0, 0) == 1);
+        }
+        if (pass == 12)
+            assert(cui_bridge_set_text(app, input, mixed_script_value) == CUI_BRIDGE_OK);
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'f');
     }
@@ -840,6 +864,19 @@ int main(int argc, char **argv) {
     g_free(current);
     check_word(input_text, 2, 0, 6, "Renée ");
     check_word(input_text, 7, 6, 9, "Doe");
+    AtspiRect *accent =
+        atspi_text_get_character_extents(input_text, 3, ATSPI_COORD_TYPE_WINDOW, NULL);
+    AtspiRect *range =
+        atspi_text_get_range_extents(input_text, 0, 5, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(accent && accent->width > 0 && accent->height > 0);
+    assert(range && range->x < accent->x && range->y == accent->y &&
+           range->height == accent->height && range->x + range->width >= accent->x + accent->width);
+    assert(atspi_text_get_offset_at_point(input_text, accent->x + accent->width / 2,
+                                          accent->y + accent->height / 2, ATSPI_COORD_TYPE_WINDOW,
+                                          NULL) == 3);
+    const gint start_x = accent->x, start_width = accent->width;
+    g_boxed_free(ATSPI_TYPE_RECT, range);
+    g_boxed_free(ATSPI_TYPE_RECT, accent);
     AtspiRange *selection = atspi_text_get_selection(input_text, 0, NULL);
     assert(selection && selection->start_offset == 0 && selection->end_offset == 9);
     g_boxed_free(ATSPI_TYPE_RANGE, selection);
@@ -849,6 +886,12 @@ int main(int argc, char **argv) {
     selection = atspi_text_get_selection(input_text, 0, NULL);
     assert(selection && selection->start_offset == 2 && selection->end_offset == 5);
     g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    accent = atspi_text_get_character_extents(input_text, 3, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(accent && accent->x > start_x + 30 && accent->width == start_width);
+    assert(atspi_text_get_offset_at_point(input_text, accent->x + accent->width / 2,
+                                          accent->y + accent->height / 2, ATSPI_COORD_TYPE_WINDOW,
+                                          NULL) == 3);
+    g_boxed_free(ATSPI_TYPE_RECT, accent);
     assert(atspi_text_set_caret_offset(input_text, 1, NULL));
     send_byte(command[1], 'f');
     expect_byte(output[0], 'f');
@@ -888,6 +931,51 @@ int main(int argc, char **argv) {
     send_byte(command[1], 'f');
     expect_byte(output[0], 'f');
     assert(atspi_text_get_character_count(input_text, NULL) == 0);
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    assert(atspi_text_set_caret_offset(input_text, 0, NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    AtspiRect *leading =
+        atspi_text_get_character_extents(input_text, 0, ATSPI_COORD_TYPE_WINDOW, NULL);
+    AtspiRect *last =
+        atspi_text_get_character_extents(input_text, 8, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(leading && last && last->x - leading->x > 54 && last->width > 0);
+    const gint leading_x = leading->x, unscrolled_last_x = last->x;
+    g_boxed_free(ATSPI_TYPE_RECT, leading);
+    g_boxed_free(ATSPI_TYPE_RECT, last);
+    assert(atspi_text_set_caret_offset(input_text, 9, NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    assert(atspi_text_get_caret_offset(input_text, NULL) == 9);
+    last = atspi_text_get_character_extents(input_text, 8, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(last && last->x < unscrolled_last_x && last->x >= leading_x &&
+           last->x + last->width <= leading_x + 54);
+    assert(atspi_text_get_offset_at_point(input_text, last->x + last->width / 2,
+                                          last->y + last->height / 2, ATSPI_COORD_TYPE_WINDOW,
+                                          NULL) == 8);
+    g_boxed_free(ATSPI_TYPE_RECT, last);
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, input_value) == 0);
+    g_free(current);
+    last = atspi_text_get_character_extents(input_text, 8, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(last && last->width <= 0 && last->height <= 0);
+    g_boxed_free(ATSPI_TYPE_RECT, last);
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    last = atspi_text_get_character_extents(input_text, 8, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(last && last->width > 0 && last->height > 0);
+    g_boxed_free(ATSPI_TYPE_RECT, last);
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, mixed_script_value) == 0);
+    g_free(current);
+    last = atspi_text_get_character_extents(input_text, 8, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(last && last->width <= 0 && last->height <= 0);
+    g_boxed_free(ATSPI_TYPE_RECT, last);
     g_object_unref(input_editable);
     g_object_unref(input_text);
     g_object_unref(input);

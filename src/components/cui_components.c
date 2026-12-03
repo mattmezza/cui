@@ -3737,7 +3737,11 @@ void cui_input_private_paint(cui_context *ui, cui_id id, const cui_theme *t, cui
         cui_text_line(ui, text, metrics.font_size, foreground, metrics.line_height, type.style);
         if (focused && visual && !options.masked &&
             (!state->behavior.composition || !state->behavior.composition->active))
-            cui_core_track_focused_input_visual(ui, id, text, &cache->geometry);
+            cui_core_track_text_input_row(
+                ui, id,
+                (cui_core_text_input_row){.source = {text, 0, text.length},
+                                          .next = text.length,
+                                          .geometry = &cache->geometry});
     } else if (options.placeholder.length) {
         cui_color placeholder = t->muted;
         if (options.disabled)

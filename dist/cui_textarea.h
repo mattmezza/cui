@@ -1689,6 +1689,29 @@ enum { CUI_FOCUSED_TEXT_MAX_LINES = 256 };
 size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, size_t count);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_INPUT_INTERNAL_H
+#define CUI_TEXT_INPUT_INTERNAL_H
+
+typedef struct {
+    cui_text_line_source source;
+    size_t start, next; /* Committed-value offsets for this visual row. */
+    cui_rect band;
+    const cui_text_geometry *geometry;
+    float font_size;
+    cui_text_style style;
+    size_t anchor; /* Core's box index for geometry resolved after submission. */
+} cui_core_text_input_row;
+
+/* Immediate paint uses the open box for the row origin. Prepaint passes a
+ * resolved band. Paragraph bytes are checked against the committed value.
+ * An optional geometry session is context-owned through the end of the frame. */
+void cui_core_track_text_input_row(cui_context *, cui_id owner, cui_core_text_input_row);
+/* Read on the context thread after end_frame. Rows and their sessions expire
+ * at the next frame, value capacity change or context destruction. */
+const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *count);
+#endif
+
 
 
 
@@ -2043,6 +2066,16 @@ static bool cui_textarea_paint_reflow(const cui_prepaint_info *info, const void 
             };
             if (!cui_core_prepaint_frame_text(writer, &command))
                 return false;
+            if (flow->focused && !state->layout_composing && !state->layout_fold_count &&
+                !state->layout_token_count && source.paragraph.data)
+                cui_core_track_text_input_row(
+                    flow->ui, flow->id,
+                    (cui_core_text_input_row){.source = source,
+                                              .start = line.start + flow->byte_offset,
+                                              .next = line.next + flow->byte_offset,
+                                              .band = band,
+                                              .font_size = state->font_size,
+                                              .style = state->text_style});
         }
         cui_rect underline = {x, band.y + line_height - 1, band.w, 1};
         if (!cui_textarea_reflow_range(writer, flow, line, flow->preedit_start, flow->preedit_end,
@@ -2339,6 +2372,8 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
                                              &owned_geometry, &line_geometry);
             if (visual_status != CUI_TEXT_LAYOUT_OK && result.visual_error == CUI_TEXT_LAYOUT_OK)
                 result.visual_error = visual_status;
+            const cui_text_geometry *cached =
+                line_geometry != &owned_geometry ? line_geometry : NULL;
             cui_release_text_geometry(&owned_geometry);
             cui_begin_box(ui, cui_textarea_child(id, row, 10),
                           (cui_box){.width = content_width,
@@ -2364,9 +2399,21 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
             if (!text.length && options.placeholder.length)
                 cui_text_line(ui, options.placeholder, metrics.font_size, theme->muted,
                               metrics.line_height, options.text_style);
-            else if (line.end > line.start)
-                cui_text_context_line(ui, cui_textarea_line_source(text, line), metrics.font_size,
-                                      foreground, metrics.line_height, options.text_style);
+            else if (line.end > line.start) {
+                const cui_text_line_source source = cui_textarea_line_source(text, line);
+                if (cui_text_context_line(ui, source, metrics.font_size, foreground,
+                                          metrics.line_height, options.text_style) &&
+                    focused && !state->layout_composing && !state->layout_fold_count &&
+                    !state->layout_token_count)
+                    cui_core_track_text_input_row(
+                        ui, id,
+                        (cui_core_text_input_row){.source = source,
+                                                  .start = line.start,
+                                                  .next = line.next,
+                                                  .geometry = cached,
+                                                  .font_size = metrics.font_size,
+                                                  .style = options.text_style});
+            }
             if (state->composition && state->composition->active) {
                 cui_edit_composition *c = state->composition;
                 size_t a = c->start > line.start ? c->start : line.start;

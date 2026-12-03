@@ -148,14 +148,17 @@ internal run splits preserve those ranges. A word boundary within a grapheme
 maps to that grapheme's start.
 [AT-SPI text granularity](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Text.get_string_at_offset.html)
 
-Styled Input can also provide character and range extents and map a point to a
-text offset. The adapter projects the renderer's shaped advance boxes at the
-current frame's text origin, including alignment and horizontal scrolling.
-Extents use the line height and may extend outside the viewport for scrolled
-text. This requires a geometry provider and a single shaping run with one
-shaped cluster per grapheme. Multiple shaping runs, shared clusters, active
-composition, Textarea and controls with no matching paint geometry keep their
-text interface without this geometry.
+Styled Input and Textarea can also provide character and range extents and
+map a point to a text offset. The adapter projects the renderer's shaped advance
+boxes at the current frame's text origin. Input follows alignment and horizontal
+scroll. Textarea uses its painted visual rows, including wrapping resolved
+during resize. A painted character's advance box can extend beyond the viewport
+edge. A line separator at the end of a measured row has zero advance.
+
+Geometry requires a renderer with one shaping run and one shaped cluster per
+grapheme in the measured row. Empty or off-screen Textarea rows, rows with
+multiple shaping runs or shared clusters, and active composition keep their text
+without extents. A range that spans a row without geometry has no range extent.
 [AT-SPI character extents](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Text.get_character_extents.html)
 
 Each snapshot copies at most 4096 value bytes. The copy, its terminator and
@@ -164,10 +167,12 @@ room for the worst case of two bytes per value byte plus the terminator. Each
 line uses one node from the existing `max_nodes` budget per run of up to 255
 graphemes. The adapter links runs on the same line and stores two additional
 bytes per visual row in the string bank. Word segmentation uses a bounded
-temporary bitset when building the native tree. Optional Input geometry uses two
-floats per grapheme in the same string bank and temporary space for at most one
-shaped rectangle per grapheme. Geometry allocation failure leaves the text
-available. Invalid row
+temporary bitset when building the native tree. Optional geometry uses two floats
+per grapheme and one placement record per row in the same string bank, plus
+temporary shaping data for one row. With the value snapshot enabled, Core can
+retain descriptions of up to 256 painted rows for a value of at most 4096 bytes.
+These descriptions count against its `resource_bytes` budget. Geometry
+allocation failure leaves the text available. Invalid row
 boundaries or exhausted row storage fall back to logical lines. If those lines
 also exceed capacity, a grapheme exceeds 255 UTF-8 bytes, or a selection endpoint
 falls inside a grapheme, the field keeps its semantics and withdraws Text. Losing field or window focus, entering a password mode, removing the
@@ -190,7 +195,7 @@ terminators, within the normal action count limit. The editor processes the
 request in input order and applies its own acceptance and capacity checks.
 A stale request, rejected value or protected editor keeps its current text.
 Read the next snapshot to observe the result. AT-SPI insertion, range deletion,
-clipboard actions and multiline and mixed-direction geometry remain open.
+clipboard actions and geometry for rows with multiple shaping runs remain open.
 
 ## Ownership, generations and actions
 

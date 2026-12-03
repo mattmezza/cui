@@ -1124,13 +1124,23 @@ static inline float cui_core_scroll_x_alignment(float width, float content, cui_
 #ifndef CUI_TEXT_INPUT_INTERNAL_H
 #define CUI_TEXT_INPUT_INTERNAL_H
 
-/* The open paint box anchors the focused single-line editor. The paint
- * session is context-owned and stays valid through the finalized frame. */
-void cui_core_track_focused_input_visual(cui_context *, cui_id owner, cui_str visible,
-                                         const cui_text_geometry *);
-/* Read on the context thread after end_frame. The session expires at the
- * next frame, value capacity change or context destruction. */
-bool cui_core_focused_input_visual(cui_context *, cui_rect *band, const cui_text_geometry **);
+typedef struct {
+    cui_text_line_source source;
+    size_t start, next; /* Committed-value offsets for this visual row. */
+    cui_rect band;
+    const cui_text_geometry *geometry;
+    float font_size;
+    cui_text_style style;
+    size_t anchor; /* Core's box index for geometry resolved after submission. */
+} cui_core_text_input_row;
+
+/* Immediate paint uses the open box for the row origin. Prepaint passes a
+ * resolved band. Paragraph bytes are checked against the committed value.
+ * An optional geometry session is context-owned through the end of the frame. */
+void cui_core_track_text_input_row(cui_context *, cui_id owner, cui_core_text_input_row);
+/* Read on the context thread after end_frame. Rows and their sessions expire
+ * at the next frame, value capacity change or context destruction. */
+const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *count);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -5556,7 +5566,11 @@ void cui_input_private_paint(cui_context *ui, cui_id id, const cui_theme *t, cui
         cui_text_line(ui, text, metrics.font_size, foreground, metrics.line_height, type.style);
         if (focused && visual && !options.masked &&
             (!state->behavior.composition || !state->behavior.composition->active))
-            cui_core_track_focused_input_visual(ui, id, text, &cache->geometry);
+            cui_core_track_text_input_row(
+                ui, id,
+                (cui_core_text_input_row){.source = {text, 0, text.length},
+                                          .next = text.length,
+                                          .geometry = &cache->geometry});
     } else if (options.placeholder.length) {
         cui_color placeholder = t->muted;
         if (options.disabled)

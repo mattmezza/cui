@@ -30,6 +30,7 @@ static const char notes_label[] = "Retained contact notes";
 static const char notes_value[] = "A\né\n";
 static const char wrapped_notes_value[] =
     "Résumé alpha beta gamma delta epsilon zeta eta theta.\r\nEnd";
+static const char unwrapped_notes_value[] = "One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight";
 /* The second word spans the 255-grapheme AccessKit run boundary. */
 static const char long_word_prefix[] = "01234567890123456789012345678901234567890123456789"
                                        "01234567890123456789012345678901234567890123456789"
@@ -37,6 +38,20 @@ static const char long_word_prefix[] = "0123456789012345678901234567890123456789
                                        "01234567890123456789012345678901234567890123456789"
                                        "01234567890123456789012345678901234567890123456789";
 static const char long_word_suffix[] = " crossboundary tail";
+static AtspiRect text_character_bounds(AtspiText *text, gint index) {
+    AtspiRect *bounds =
+        atspi_text_get_character_extents(text, index, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(bounds);
+    AtspiRect result = *bounds;
+    g_boxed_free(ATSPI_TYPE_RECT, bounds);
+    return result;
+}
+static void check_character_point(AtspiText *text, gint index, AtspiRect bounds) {
+    assert(bounds.width > 0 && bounds.height > 0);
+    assert(atspi_text_get_offset_at_point(text, bounds.x + bounds.width / 2,
+                                          bounds.y + bounds.height / 2, ATSPI_COORD_TYPE_WINDOW,
+                                          NULL) == index);
+}
 static void check_word(AtspiText *text, gint offset, gint start, gint end, const char *expected) {
     AtspiTextRange *word =
         atspi_text_get_string_at_offset(text, offset, ATSPI_TEXT_GRANULARITY_WORD, NULL);
@@ -527,11 +542,15 @@ static int provider(int command, int output) {
     }
     expect_byte(command, 'l');
     assert(cui_bridge_node_remove(app, input) == CUI_BRIDGE_OK);
-    cui_bridge_node notes;
-    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TEXTAREA, notes_label, &notes) ==
+    cui_bridge_node notes, notes_row;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_ROW, "Notes layout", &notes_row) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, notes_row, CUI_BRIDGE_TEXTAREA, notes_label, &notes) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, notes, notes_value) == CUI_BRIDGE_OK);
-    for (unsigned pass = 0; pass < 9; ++pass) {
+    for (unsigned pass = 0; pass < 12; ++pass) {
+        if (pass == 10)
+            assert(cui_bridge_set_text(app, notes, unwrapped_notes_value) == CUI_BRIDGE_OK);
         if (pass == 4)
             assert(cui_bridge_set_text(app, notes, wrapped_notes_value) == CUI_BRIDGE_OK);
         if (pass == 6) {
@@ -539,13 +558,18 @@ static int provider(int command, int output) {
             snprintf(text, sizeof text, "%s%s", long_word_prefix, long_word_suffix);
             assert(cui_bridge_set_text(app, notes, text) == CUI_BRIDGE_OK);
         }
-        if ((pass >= 4 && pass <= 6) || pass == 8) {
+        if (pass == 8)
+            assert(cui_bridge_set_visual_size(app, notes_row, 300, 0) == CUI_BRIDGE_OK);
+        if ((pass >= 4 && pass <= 6) || pass == 8 || pass == 10) {
+            const bool grow = pass >= 8;
             const cui_bridge_textarea_layout_v1 layout = {
                 .struct_size = sizeof layout,
                 .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
-                .width = pass == 4 ? 132 : 440,
-                .height = 100,
-                .flags = pass == 6 ? CUI_BRIDGE_TEXTAREA_NO_WRAP_V1 : 0};
+                .width = grow        ? -1
+                         : pass == 4 ? 132
+                                     : 440,
+                .height = grow ? 58 : 100,
+                .flags = pass == 6 || pass == 10 ? CUI_BRIDGE_TEXTAREA_NO_WRAP_V1 : 0};
             assert(cui_bridge_textarea_configure_layout_v1(app, notes, &layout) == CUI_BRIDGE_OK);
         }
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
@@ -994,6 +1018,16 @@ int main(int argc, char **argv) {
     current = atspi_text_get_text(notes_text, 0, -1, NULL);
     assert(current && strcmp(current, notes_value) == 0);
     g_free(current);
+    const AtspiRect first_row = text_character_bounds(notes_text, 0);
+    const AtspiRect second_row = text_character_bounds(notes_text, 2);
+    assert(second_row.y > first_row.y && first_row.x == second_row.x);
+    check_character_point(notes_text, 0, first_row);
+    check_character_point(notes_text, 2, second_row);
+    AtspiRect *notes_range =
+        atspi_text_get_range_extents(notes_text, 0, 3, ATSPI_COORD_TYPE_WINDOW, NULL);
+    assert(notes_range && notes_range->y == first_row.y &&
+           notes_range->height == second_row.y + second_row.height - first_row.y);
+    g_boxed_free(ATSPI_TYPE_RECT, notes_range);
     assert(atspi_text_set_selection(notes_text, 0, 1, 4, NULL));
     send_byte(command[1], 'l');
     expect_byte(output[0], 'l');
@@ -1009,6 +1043,9 @@ int main(int argc, char **argv) {
     current = atspi_text_get_text(notes_text, 0, -1, NULL);
     assert(current && strcmp(current, "é\r\nB\n") == 0);
     g_free(current);
+    const AtspiRect separator = text_character_bounds(notes_text, 1);
+    assert(separator.width == 0 && separator.height > 0);
+    check_character_point(notes_text, 3, text_character_bounds(notes_text, 3));
     assert(atspi_text_get_caret_offset(notes_text, NULL) == 5);
     g_object_unref(notes_editable);
     send_byte(command[1], 'l');
@@ -1030,6 +1067,9 @@ int main(int argc, char **argv) {
                                            NULL);
     assert(line && line->start_offset == wrap_boundary && line->end_offset > wrap_boundary);
     g_boxed_free(ATSPI_TYPE_TEXT_RANGE, line);
+    const AtspiRect wrapped = text_character_bounds(notes_text, wrap_boundary);
+    assert(wrapped.y > text_character_bounds(notes_text, 0).y);
+    check_character_point(notes_text, wrap_boundary, wrapped);
     assert(atspi_text_set_selection(notes_text, 0, wrap_boundary - 1, wrap_boundary + 1, NULL));
     send_byte(command[1], 'l');
     expect_byte(output[0], 'l');
@@ -1037,6 +1077,9 @@ int main(int argc, char **argv) {
                                            NULL);
     assert(line && line->start_offset == 0 && line->end_offset == paragraph_end);
     g_boxed_free(ATSPI_TYPE_TEXT_RANGE, line);
+    const AtspiRect reflowed = text_character_bounds(notes_text, wrap_boundary);
+    assert(reflowed.y == text_character_bounds(notes_text, 0).y && reflowed.y < wrapped.y);
+    check_character_point(notes_text, wrap_boundary, reflowed);
     selection = atspi_text_get_selection(notes_text, 0, NULL);
     assert(selection && selection->start_offset == wrap_boundary - 1 &&
            selection->end_offset == wrap_boundary + 1);
@@ -1067,6 +1110,24 @@ int main(int argc, char **argv) {
     char prefix_with_space[sizeof long_word_prefix + 1];
     snprintf(prefix_with_space, sizeof prefix_with_space, "%s ", long_word_prefix);
     check_word(notes_text, 125, 0, 251, prefix_with_space);
+    assert(text_character_bounds(notes_text, 0).height <= 0);
+    check_character_point(notes_text, 267, text_character_bounds(notes_text, 267));
+    assert(atspi_text_set_caret_offset(notes_text, 0, NULL));
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    assert(atspi_text_get_caret_offset(notes_text, NULL) == 0);
+    check_character_point(notes_text, 0, text_character_bounds(notes_text, 0));
+    assert(text_character_bounds(notes_text, 267).height <= 0);
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    const gint unwrapped_end = sizeof unwrapped_notes_value - 1;
+    assert(atspi_text_set_caret_offset(notes_text, unwrapped_end, NULL));
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    assert(atspi_text_get_caret_offset(notes_text, NULL) == unwrapped_end);
+    assert(text_character_bounds(notes_text, 0).height <= 0);
+    check_character_point(notes_text, unwrapped_end - 1,
+                          text_character_bounds(notes_text, unwrapped_end - 1));
     send_byte(command[1], 'l');
     g_object_unref(notes_text);
     g_object_unref(notes);

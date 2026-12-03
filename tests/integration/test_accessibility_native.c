@@ -385,7 +385,7 @@ static int provider(int commands, int output) {
     cui_core_ordered_input departure = {
         .root = DEPARTURE, .step = time_step, .user = &segment, .focus_child = time_focus_child};
     bool running = true, disabled = false, present = true, hold = false;
-    bool toggle_button = false, pressed = false;
+    bool toggle_button = false, pressed = false, disclosure = false;
     char text_mode = 'a', dialog_mode = 'C';
     for (unsigned frame = 0; running && frame < 3000; ++frame) {
         char cmd;
@@ -409,6 +409,8 @@ static int provider(int commands, int output) {
                 hold = true;
             if (cmd == 'Y' || cmd == 'Z')
                 toggle_button = cmd == 'Y';
+            if (cmd == 'E' || cmd == 'F')
+                disclosure = cmd == 'E';
             if (strchr("abeijlstvx", cmd))
                 text_mode = cmd;
             if (strchr("CMNPS", cmd))
@@ -436,9 +438,12 @@ static int provider(int commands, int output) {
         assert(cui_core_begin_ordered_frame(ui, WINDOW_WIDTH, WINDOW_HEIGHT, .01f, &departure, 1));
         cui_begin_box(ui, 1, (cui_box){.width = WINDOW_WIDTH, .height = WINDOW_HEIGHT});
         char frame_label[32] = "Native button";
-        if (present)
+        if (present) {
             node(ui, 42, CUI_ROLE_BUTTON, frame_label, (cui_rect){20, 30, 100, 30}, disabled, NULL,
                  &state.clicks);
+            if (disclosure)
+                assert(cui_set_semantic_expandable_v1(ui, 42, true));
+        }
         node(ui, 790, CUI_ROLE_BUTTON, "Pressable action", (cui_rect){170, 30, 130, 30}, false,
              toggle_button ? &pressed : NULL, NULL);
         if (toggle_button)
@@ -799,10 +804,10 @@ static void assert_popup(AtspiAccessible *trigger, AtspiRole role, bool expanded
 typedef struct {
     AtspiAccessible *trigger;
     unsigned count;
-} popup_expansion_log;
+} boolean_state_log;
 
-static void record_popup_expansion(AtspiEvent *event, void *user) {
-    popup_expansion_log *log = user;
+static void record_boolean_state(AtspiEvent *event, void *user) {
+    boolean_state_log *log = user;
     if (event->source == log->trigger) {
         assert(log->count < 2);
         assert((event->detail1 != 0) == (log->count == 0));
@@ -811,14 +816,37 @@ static void record_popup_expansion(AtspiEvent *event, void *user) {
     g_boxed_free(ATSPI_TYPE_EVENT, event);
 }
 
-static void assert_popup_expansion_cycle(const popup_expansion_log *expansion) {
-    for (unsigned attempt = 0; attempt < 100 && expansion->count < 2; ++attempt) {
+static void wait_for_boolean_state_count(const boolean_state_log *log, unsigned count) {
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
         while (g_main_context_iteration(NULL, FALSE)) {
         }
-        if (expansion->count < 2)
-            sleep_ms(20);
+        if (log->count == count)
+            return;
+        sleep_ms(20);
     }
-    assert(expansion->count == 2);
+    assert(log->count == count);
+}
+
+static void test_disclosure_marker(AtspiAccessible *button, int commands) {
+    static const char event[] = "object:state-changed:expandable";
+    boolean_state_log log = {.trigger = button};
+    GError *error = NULL;
+    AtspiEventListener *listener = atspi_event_listener_new(record_boolean_state, &log, NULL);
+    assert(listener && atspi_event_listener_register(listener, event, &error) && !error);
+    assert_popup_states(button, false, false);
+
+    /* Keep the same control and closed panel throughout. Only the marker changes. */
+    assert(write(commands, "E", 1) == 1);
+    wait_for_boolean_state_count(&log, 1);
+    assert(native_has_state(button, ATSPI_STATE_EXPANDABLE));
+    assert(!native_has_state(button, ATSPI_STATE_EXPANDED));
+    assert(!native_has_state(button, ATSPI_STATE_HAS_POPUP));
+    assert(write(commands, "F", 1) == 1);
+    wait_for_boolean_state_count(&log, 2);
+    assert_popup_states(button, false, false);
+
+    assert(atspi_event_listener_deregister(listener, event, &error) && !error);
+    g_object_unref(listener);
 }
 static void test_choice_controls(AtspiAccessible *desktop, int output) {
     AtspiAccessible *select = wait_for_choice(desktop, "Native options");
@@ -852,9 +880,8 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     AtspiAccessible *menu = wait_for_choice(desktop, "Native commands");
     assert_popup(menu, ATSPI_ROLE_MENU, false);
     const char *expanded_event = "object:state-changed:expanded";
-    popup_expansion_log expansion = {.trigger = menu};
-    AtspiEventListener *listener =
-        atspi_event_listener_new(record_popup_expansion, &expansion, NULL);
+    boolean_state_log expansion = {.trigger = menu};
+    AtspiEventListener *listener = atspi_event_listener_new(record_boolean_state, &expansion, NULL);
     assert(listener && atspi_event_listener_register(listener, expanded_event, NULL));
     click(menu);
     AtspiAccessible *command = wait_for_choice(desktop, "Second command");
@@ -879,7 +906,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(state.focus == MENU && state.commands == 1 && state.menu_command == COMMAND_SECOND);
     assert(state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     assert_popup(menu, ATSPI_ROLE_MENU, false);
-    assert_popup_expansion_cycle(&expansion);
+    wait_for_boolean_state_count(&expansion, 2);
     g_object_unref(command);
     g_object_unref(menu);
 
@@ -894,7 +921,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     sleep_ms(150);
     state = latest(output);
     assert(state.primary_actions == 1 && state.commands == 1);
-    expansion = (popup_expansion_log){.trigger = trigger};
+    expansion = (boolean_state_log){.trigger = trigger};
     click(trigger);
     AtspiAccessible *format = wait_for_choice(desktop, "Export JSON");
     assert_popup(trigger, ATSPI_ROLE_MENU, true);
@@ -908,7 +935,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(state.menu_command == DROPDOWN_COMMAND &&
            state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     assert_popup(trigger, ATSPI_ROLE_MENU, false);
-    assert_popup_expansion_cycle(&expansion);
+    wait_for_boolean_state_count(&expansion, 2);
     assert(atspi_event_listener_deregister(listener, expanded_event, NULL));
     g_object_unref(listener);
     g_object_unref(format);
@@ -1374,6 +1401,7 @@ int main(int argc, char **argv) {
     test_toggle_button(desktop, command[1]);
     test_focused_text(desktop, command[1], output[0]);
 #ifdef CUI_A11Y_TEST_CHOICES
+    test_disclosure_marker(button, command[1]);
     test_choice_controls(desktop, output[0]);
     test_combobox(desktop, command[1], output[0]);
     test_hover_card(desktop, command[1]);

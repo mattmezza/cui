@@ -2537,7 +2537,7 @@
             "tests/integration/test_accessibility_native.c",
             "tests/web/test_hover_card_release.py"
           ],
-          "scope": "Tap-to-toggle with the relationship option marks the trigger as a disclosure in both states. Independent AT-SPI and Chromium clients verify open, close and the mounted relationship. Desktop hover keeps the mounted relation without an expansion marker. Physical screen-reader announcements remain open."
+          "scope": "Tap-to-toggle with the relationship option marks the trigger as a disclosure in both states. Independent AT-SPI and Chromium clients verify open, close and the mounted relationship. Chromium verifies that switching a closed trigger between tap and hover updates its expansion marker on the same node. A private Linux AT-SPI fixture verifies the equivalent capability changes on an existing Button. Desktop hover keeps the mounted relation without an expansion marker. Physical screen-reader announcements remain open."
         }
       ],
       "upstream_doc": {

@@ -277,7 +277,9 @@ configured element in `resource_bytes`. If storage is exhausted, the setter
 returns false and the frame remains valid. On a finalized snapshot,
 `cui_semantic_expandable_v1` reports whether `details.expanded` describes a
 disclosure or valid popup trigger. The browser exposes `aria-expanded` and Linux
-AT-SPI exposes Expandable and Expanded. The raw marker is a C API. Built-in
+AT-SPI exposes Expandable and Expanded. Adding or withdrawing the marker on a
+mounted, closed trigger updates its Expandable state and sends an AT-SPI
+state-change event while it stays closed. The raw marker is a C API. Built-in
 retained controls already supply it for Tree, Sidebar, Accordion and
 Collapsible.
 

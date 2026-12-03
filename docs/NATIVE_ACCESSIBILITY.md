@@ -476,8 +476,10 @@ Primary provenance: [accesskit-c pin](https://github.com/AccessKit/accesskit-c/t
 Tree branch rows and their caret buttons, Sidebar disclosures, and Accordion
 and Collapsible triggers publish explicit expansion state. HoverCard publishes
 it on a tap-to-toggle trigger that owns the relationship. AT-SPI exposes
-Expandable in both states and Expanded when the disclosure is open. The
-private X11 retained Tree fixture clicks the caret in both directions, checks
+Expandable in both states and Expanded when the disclosure is open. The same
+mounted trigger can gain or lose Expandable while its panel stays closed. A
+private X11 fixture verifies both state-change events in order and reads back
+the resulting state from AT-SPI. The retained Tree fixture clicks the caret in both directions, checks
 the branch state, and verifies that the child appears and disappears. Leaf
 rows have no Expandable state. A separate immediate C fixture activates the
 HoverCard trigger with AT-SPI and verifies Expandable, Expanded and

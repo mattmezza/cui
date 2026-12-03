@@ -188,7 +188,9 @@ children and may request one follow-up for edge placement. A child height
 change remeasures automatically. Tap dismissal and its host limits are in
 `docs/HOVER_CARD_EXTENDED.md`.
 Combine tap-to-toggle with `relationship` to publish the trigger's collapsed or
-expanded state to the browser and Linux AT-SPI.
+expanded state to the browser and Linux AT-SPI. Switching this policy on a
+closed trigger updates its disclosure state while the trigger stays mounted.
+See `docs/ACCESSIBILITY.md#disclosure-controls`.
 Use `cui_popover_link_trigger` after submitting the trigger and optional panel
 to expose its dialog popup and expansion state. Call it when closed, too.
 The ColorPicker palette publishes the marker automatically. See

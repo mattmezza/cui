@@ -1088,11 +1088,11 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
         cui_semantic_details d = u.details, e = v.details;
         if (x.token != y.token || x.parent != y.parent || x.active_option != y.active_option ||
             x.modal != y.modal || x.popup != y.popup || x.actions != y.actions ||
-            x.toggle_button != y.toggle_button || x.column_span != y.column_span ||
-            u.role != v.role || u.disabled != v.disabled || u.checked != v.checked ||
-            u.focused != v.focused || u.value != v.value || !same_rect(u.bounds, v.bounds) ||
-            !same_string(u.name, v.name) || !same_string(d.description, e.description) ||
-            !same_string(x.text_value, y.text_value))
+            x.expandable != y.expandable || x.toggle_button != y.toggle_button ||
+            x.column_span != y.column_span || u.role != v.role || u.disabled != v.disabled ||
+            u.checked != v.checked || u.focused != v.focused || u.value != v.value ||
+            !same_rect(u.bounds, v.bounds) || !same_string(u.name, v.name) ||
+            !same_string(d.description, e.description) || !same_string(x.text_value, y.text_value))
             return false;
 #define EQ(field)                                                                                  \
     if (d.field != e.field)                                                                        \

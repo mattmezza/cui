@@ -5,11 +5,12 @@
 # ///
 """Actual-WASM HoverCard policies through browser mouse, keyboard and touch input."""
 import argparse
+import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_questionnaire_progress_gallery import compile_usage
 
 
@@ -86,8 +87,10 @@ def main():
 
             def policy(value):
                 page.locator('#hover-policy').select_option(str(value))
-                page.wait_for_function('(v)=>document.querySelector("#snippet").textContent.includes(v)',
-                                       arg='CUI_HOVER_CARD_RELEASE_RAW_PRIMARY' if value == 2 else 'CUI_HOVER_CARD_RELEASE_LEGACY')
+                marker = (r'cui_begin_hover_card\(|CUI_HOVER_CARD_DESKTOP_HOVER',
+                          r'CUI_HOVER_CARD_TAP_TOGGLE[\s\S]*CUI_HOVER_CARD_RELEASE_LEGACY',
+                          'CUI_HOVER_CARD_RELEASE_RAW_PRIMARY')[value]
+                expect(page.locator('#snippet')).to_contain_text(re.compile(marker))
                 wait_open(False)
 
             def touch(kind, points):
@@ -101,6 +104,17 @@ def main():
             page.locator('header .brand').hover()
             page.locator('header .brand').focus()
             page.wait_for_function(f'''()=>!({SEMANTIC_BOUNDS})("Profile details")''')
+
+            # Switching the policy changes the closed trigger's semantic capability.
+            mounted_trigger = trigger.element_handle()
+            policy(1)
+            expect(trigger).to_have_attribute('aria-expanded', 'false')
+            assert trigger.get_attribute('aria-controls') is None
+            policy(0)
+            page.wait_for_function("e=>!e.hasAttribute('aria-expanded')", arg=mounted_trigger)
+            assert trigger.evaluate('(current, before)=>current===before', mounted_trigger)
+            assert trigger.get_attribute('aria-controls') is None and not card.count()
+            mounted_trigger.dispose()
 
             # Strict tap keeps inside-down / far-outside-up; raw policy closes it.
             for mode in (1, 2):

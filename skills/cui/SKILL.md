@@ -392,7 +392,9 @@ splits remaining width equally among growing Rows, Columns, Labels, TextViews,
 Settings, Charts and Commands in the current frame. Retained Scrollable also
 shares the width with `cui_bridge_set_visual_size(app, viewport, -1, height)`.
 Zero content extents follow the viewport interior in fill mode. Set a positive
-scroll extent for taller or wider content. See `docs/SCROLL.md`.
+scroll extent for taller or wider content. In immediate C, call
+`cui_scrollable_fit_width` in a definite Column before either begin variant.
+Pass the resolved options to its paired end. See `docs/SCROLL.md`.
 For a growing Label, set width to
 `-1` in `cui_bridge_label_configure_layout_v1`. A fitting Label, including an
 aligned or gradient paragraph, contributes its natural width. A standard

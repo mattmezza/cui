@@ -82,6 +82,67 @@ static void wheel(cui_context *ui, float dy) {
         ui,
         (cui_event){.type = CUI_EVENT_SCROLL, .x = 25, .y = 25, .dy = dy, .scroll_precise = true}));
 }
+static cui_scroll_event_result fitted_scene(cui_context *ui, cui_scroll_state *state,
+                                           float outer_width, bool row) {
+    cui_theme theme = cui_theme_light();
+    cui_scroll_options form = options();
+    form.content_width = 0;
+    cui_scroll_event_scope scope = {0};
+    cui_scroll_event_result event = {0};
+    content_finished = false;
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    cui_begin_box(ui, 1,
+                  (cui_box){.width = outer_width, .row = row, .padding = 10});
+    if (cui_scrollable_fit_width(ui, state, &form)) {
+        assert(form.width == (row ? 200 : outer_width - 20));
+        assert(cui_scrollable_begin_events(ui, 10, &theme, state, form, &scope));
+        cui_begin_box(ui, 20, (cui_box){.width = -1, .height = 80});
+        cui_end_box(ui);
+        content_finished = true;
+        event = cui_scrollable_end_events(ui, 10, &theme, state, form, &scope,
+                                          (cui_scroll_handler){changed, &calls});
+        assert(event.valid);
+    } else {
+        assert(!row && outer_width == 20 && form.width == 200);
+    }
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return event;
+}
+static void test_fit_width(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128});
+    assert(ui);
+    cui_scroll_state state = {0};
+    cui_scroll_options form = options();
+    assert(!cui_scrollable_fit_width(ui, &state, &form) && form.width == 200);
+    const cui_id bar = cui_scrollbar_id(10, true);
+    calls = 0;
+    assert(!fitted_scene(ui, &state, 320, false).changed);
+    assert(cui_bounds(ui, 10).w == 300 && cui_bounds(ui, 20).w == 290);
+
+    wheel(ui, -7.5f);
+    assert(fitted_scene(ui, &state, 220, false).change_count == 1);
+    assert(calls == 1 && saved.previous.y == 0 && saved.value.y == 7.5f);
+    assert(cui_bounds(ui, 10).w == 200 && cui_bounds(ui, 20).w == 190);
+    assert(cui_bounds(ui, 20).y == 2.5f && cui_event_consumed(ui, 0));
+
+    const cui_rect track = cui_bounds(ui, bar);
+    const cui_rect thumb = cui_scrollbar_thumb(track, state.y, track.h, 600, true);
+    const float x = thumb.x + thumb.w * .5f, y = thumb.y + thumb.h * .5f;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = x, .y = y}));
+    assert(!fitted_scene(ui, &state, 220, false).changed && state.dragging_y);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = x, .y = y + 30}));
+    assert(!fitted_scene(ui, &state, 20, false).valid);
+    assert(!cui_bounds(ui, 10).w && !cui_bounds(ui, bar).w && !state.dragging_y);
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = x, .y = y + 30}));
+    assert(!fitted_scene(ui, &state, 320, false).changed);
+    assert(state.y == 7.5f && calls == 1 && cui_bounds(ui, 10).w == 300);
+    assert(!fitted_scene(ui, &state, 320, true).changed);
+    assert(cui_bounds(ui, 10).w == 200 && cui_bounds(ui, 20).w == 190);
+    cui_destroy(ui);
+}
 static void compare(cui_context *a, cui_context *b, scene_result x, scene_result y) {
     assert(x.draw.count == y.draw.count);
     for (size_t i = 0; i < x.draw.count; i++) {
@@ -225,5 +286,6 @@ int main(void) {
     test_equivalence();
     test_layers();
     test_keyboard_drag();
+    test_fit_width();
     return 0;
 }

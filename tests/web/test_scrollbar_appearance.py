@@ -23,6 +23,26 @@ def bars(a):
     return [s for s in a.snapshot() if s['name'] in ('Vertical scroll', 'Horizontal scroll', 'Tab scrollbar')]
 
 
+def check_fitted_width(a):
+    a.route('Scrollable')
+    wide = a.target('Scrollable content', 9)['f'][3]
+    viewport = a.page.viewport_size
+    a.page.set_viewport_size({'width': 390, 'height': viewport['height']})
+    a.page.wait_for_function('''wide => {
+        const e = cuiGallery.exports, width = document.querySelector('#preview').clientWidth - 48;
+        if (width >= wide) return false;
+        let owner, bar;
+        for (let i = 0; i < e.gallery_semantic_count(); ++i) {
+            const field = n => e.gallery_semantic(i, n);
+            if (field(0) === 9 && field(17)) owner = [field(1), field(3)];
+            if (field(0) === 32 && field(4) > field(3)) bar = [field(1), field(3)];
+        }
+        return owner && bar && Math.abs(owner[1] - width) < .1 &&
+            Math.abs(bar[0] + bar[1] - owner[0] - owner[1]) < .1;
+    }''', arg=wide)
+    a.page.set_viewport_size(viewport)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -40,6 +60,7 @@ def main():
                 options['executable_path'] = args.chromium
             browser = playwright.chromium.launch(**options)
             a = Audit(browser, f'http://127.0.0.1:{server.server_port}')
+            check_fitted_width(a)
             for family in ('Button', 'Checkbox', 'Avatar', 'Alert', 'Pagination', 'Message', 'Toolbar'):
                 a.route(family)
                 check_controls(a)

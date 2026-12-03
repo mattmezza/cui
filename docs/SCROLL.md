@@ -10,7 +10,9 @@ Scrollbars expose their controlled value, range, orientation and related content
 
 `tests/unit/test_scroll.c` exercises both axes, wheel routing, translated row geometry and clipped hits, scrollbar keyboard and captured dragging, semantics, all four themes, invalid offsets and small content. A separate base-only executable links only core and the scroll reducer. Bare layout fixtures emit their own clip commands; a behavior-only frame proves the reducer paints nothing. Core tests independently cover nested boundary routing and higher-portal blocking.
 
-Grow-sized viewports, inertial/touch scrolling, auto-hidden/system-style bars, accessibility platform bridges, fractional DPI pixel snapping and exhaustive upstream integration remain unfinished. Existing virtual tree/table models can provide content dimensions and visible ranges; this container does not imply those models are rendered automatically.
+Inertial scrolling, physical touch and accessibility acceptance, fractional DPI
+pixel snapping and exhaustive upstream integration remain open. Existing virtual
+tree and table models can supply content dimensions and visible ranges.
 
 The browser gallery forwards pixel wheel deltas as precise CUI scroll events for Scrollable, Sidebar and VirtualList. Fractional deltas retain their distance rather than being multiplied by the widget's discrete wheel step. Native hosts can opt into the same contract with `cui_event.scroll_precise = true`; discrete wheel events continue to use the configured step. Sidebar's absolute content position follows its scroll model, while the scrollbar stays anchored in the viewport.
 
@@ -30,6 +32,41 @@ For low-level C compositions that need intrinsic first-frame sizing and current
 clamping, see [Core scroll-layout constraints](SCROLL_LAYOUT.md). Those opt-in
 Core APIs leave this container and its previous-frame auto-measurement behavior
 unchanged; they are not new Dialog/Base/foreign-builder composition facades.
+
+## Fit an immediate C viewport to its column
+
+Call `cui_scrollable_fit_width` inside a definite unclipped Column before starting the
+viewport. The helper uses the current inner width after the column's padding.
+Prepare a fresh options value each frame and pass the resolved options to both
+the begin and end calls.
+
+```c
+#include "cui/cui_components.h"
+#include "cui/cui_scroll.h"
+
+void activity_panel(cui_context *ui, cui_id pane, cui_id viewport,
+                    const cui_theme *theme, cui_scroll_state *scroll, float width) {
+    cui_begin_box(ui, pane, (cui_box){.width = width, .fixed_width = true, .padding = 12});
+    cui_scroll_options options = {
+        .width = 200, .height = 112, .content_height = 360, .vertical = true,
+    };
+    if (cui_scrollable_fit_width(ui, scroll, &options) &&
+        cui_scrollable_begin(ui, viewport, theme, scroll, options)) {
+        for (unsigned i = 0; i < 12; ++i)
+            cui_label(ui, theme, cui_string("Workspace activity"));
+        cui_scrollable_end_ex(ui, viewport, theme, scroll, options);
+    }
+    cui_end_box(ui);
+}
+```
+
+If the Row or Column allocation is unresolved, `options.width` supplies the
+fallback. At a definite zero inner width the helper returns `false` and ends
+scrollbar drags. Scroll offsets stay available for the next visible frame.
+The helper also works before `cui_scrollable_begin_events`. Pair that call
+with `cui_scrollable_end_events` and the same resolved options. Content sizes
+keep the explicit or preceding-frame rules described above. Use the existing
+fixed-width entry point directly when the viewport should have an authored width.
 
 ## Choose scroll axes in retained C
 

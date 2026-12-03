@@ -74,6 +74,11 @@ void cui_scrollbar_overlay_paint(cui_context *, cui_id owner, const cui_theme *,
 /* Pair end only when begin succeeds. Children are clipped and translated. */
 bool cui_scrollable_begin(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                           cui_scroll_options);
+/* Before begin, use the current definite unclipped Column's inner width.
+ * Unresolved layouts keep the supplied fallback width. A definite zero width
+ * returns false, ends scrollbar drags and keeps the scroll offsets. Do not
+ * submit the viewport on false. Use the resolved options at both begin and end. */
+bool cui_scrollable_fit_width(cui_context *, cui_scroll_state *, cui_scroll_options *);
 void cui_scrollable_end(cui_context *, cui_id, const cui_theme *, const cui_scroll_state *,
                         cui_scroll_options);
 /* Preferred mutable end: handles child-deferred scrolls and updates this frame's
@@ -542,6 +547,35 @@ bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
                                            cui_scroll_options, bool vertical, float *opacity);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_COLUMN_WIDTH_INTERNAL_H
+#define CUI_COLUMN_WIDTH_INTERNAL_H
+
+/* Inner width of the open, unclipped column when its width can be resolved
+ * before all children are submitted. Zero when the allocation is unknown. */
+float cui_core_definite_column_inner_width(cui_context *);
+/* Returns true and writes the width for a definite allocation, including zero. */
+bool cui_core_query_column_inner_width(cui_context *, float *width);
+/* Upper bound from the open layout, including padding on intrinsic ancestors.
+ * Sibling allocations in a Row are outside this bound. Zero means unknown. */
+float cui_core_inherited_width_limit(cui_context *);
+/* Internal measurement for the open named in-flow fixed-height box. Copies
+ * the payload into the frame arena. The callback runs during layout and may
+ * query text metrics but must not issue UI mutations. The submitted fixed
+ * height is a positive lower bound for the measured height. */
+typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+/* Copy data for sharing between a private layout hook and a paint hook. */
+void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
+bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
+/* Resolve an already-submitted scrollbar overlay from a width/height measure.
+ * Track and thumb are floating children of the viewport and track respectively.
+ * Rectangles are relative to those parents. A zero-length track is omitted from
+ * the completed hit map and semantics. No input is processed during layout. */
+bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical);
+#endif
+
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_PRIVATE_H
@@ -621,6 +655,19 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
 bool cui_scrollable_begin(cui_context *ui, cui_id id, const cui_theme *t, cui_scroll_state *s,
                           cui_scroll_options o) {
     return cui_scrollable_begin_layout(ui, id, t, s, o, false, false);
+}
+bool cui_scrollable_fit_width(cui_context *ui, cui_scroll_state *state, cui_scroll_options *options) {
+    if (!state || !options || !cui_frame_is_submitting(ui))
+        return false;
+    float width;
+    if (!cui_core_query_column_inner_width(ui, &width))
+        return true;
+    if (width == 0) {
+        state->dragging_x = state->dragging_y = false;
+        return false;
+    }
+    options->width = width;
+    return true;
 }
 bool cui_scroll_private_begin_vertical_grow(cui_context *ui, cui_id id, const cui_theme *t,
                                             cui_scroll_state *s, cui_scroll_options o) {

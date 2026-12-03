@@ -1096,7 +1096,7 @@ bool workspace_draw_notices(cui_context *ui, const cui_theme *theme,
  OtpInput:'cui_otp_result result = cui_otp(ui, id, &theme, &state, options);\n/* Schedule a host frame at result.next_wake_seconds. */',
  'Input Group':'cui_input_group(ui, group_id, input_id, &theme, editor, &state,\n    addons, addon_count, options);',
  Form:'/* Application owns editors, validation and callbacks. */\ncui_form(ui, id, &theme, fields, count,\n    (cui_form_options){.columns = 2,\n        .name = cui_string("Profile"),\n        .render_footer = draw_save_button});',
- Scrollable:'if (cui_scrollable_begin(ui, id, &theme,\n    &state, options)) {\n    draw_content(ui);\n    cui_scrollable_end(ui, id, &theme, &state, options);\n}',
+ Scrollable:'if (cui_scrollable_fit_width(ui, &state, &options) &&\n    cui_scrollable_begin(ui, id, &theme, &state, options)) {\n    draw_content(ui);\n    cui_scrollable_end_ex(ui, id, &theme, &state, options);\n}',
  DataTable:'cui_data_table(ui, id, &theme, model,\n    &state, options, cell_label, draw_cell, user);',
  Table:`const cui_table_grid_column_v1 columns[] = {{.minimum = 96, .grow = 1}, {.minimum = 80}};
 float cell_widths[2], table_width;

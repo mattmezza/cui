@@ -8571,8 +8571,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 44: {
-        cui_scroll_options options = {.width = width - 48,
-                                      .height = 192,
+        cui_scroll_options options = {.height = 192,
                                       .content_width = 500,
                                       .content_height = 640,
                                       .horizontal = true,
@@ -8580,13 +8579,15 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                       .disabled = disabled,
                                       .wheel_step = 32,
                                       .gap = 12};
-        if (cui_scrollable_begin(ui, cui_id_from(ui, "scrollable"), &t, &scroll_state, options)) {
+        const cui_id scroll_id = cui_id_from(ui, "scrollable");
+        if (cui_scrollable_fit_width(ui, &scroll_state, &options) &&
+            cui_scrollable_begin(ui, scroll_id, &t, &scroll_state, options)) {
             for (size_t i = 0; i < 16; i++) {
                 char text[32];
                 snprintf(text, sizeof(text), "Scrollable item %zu", i + 1);
                 cui_label(ui, &t, cui_string(text));
             }
-            cui_scrollable_end(ui, cui_id_from(ui, "scrollable"), &t, &scroll_state, options);
+            cui_scrollable_end_ex(ui, scroll_id, &t, &scroll_state, options);
         }
         break;
     }

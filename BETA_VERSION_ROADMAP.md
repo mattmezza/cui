@@ -671,6 +671,10 @@ Retained Scrollable reserves its fixed width or shares the current width with
 other growers in a definite Row. Headless C verifies immediate document and
 viewport reflow on resize, inner scrollbar gutters, two-axis scroll and drag
 retirement on collapse. [Scrollable layout](docs/SCROLL.md#fit-a-retained-viewport-to-the-current-width)
+Immediate C Scrollable can resolve its definite Column width before mounting
+content. Headless C covers precise scroll and typed event delivery during
+resize, and the WASM gallery checks viewport and scrollbar geometry.
+[Immediate Scrollable](docs/SCROLL.md#fit-an-immediate-c-viewport-to-its-column)
 Rows also reserve the default and explicit widths of ordinary Slider, the
 fixed horizontal SliderModel length, and the vertical SliderModel's width.
 Headless C covers direct and nested layouts and one keyboard Change during

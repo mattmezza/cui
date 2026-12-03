@@ -73,6 +73,11 @@ void cui_scrollbar_overlay_paint(cui_context *, cui_id owner, const cui_theme *,
 /* Pair end only when begin succeeds. Children are clipped and translated. */
 bool cui_scrollable_begin(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                           cui_scroll_options);
+/* Before begin, use the current definite unclipped Column's inner width.
+ * Unresolved layouts keep the supplied fallback width. A definite zero width
+ * returns false, ends scrollbar drags and keeps the scroll offsets. Do not
+ * submit the viewport on false. Use the resolved options at both begin and end. */
+bool cui_scrollable_fit_width(cui_context *, cui_scroll_state *, cui_scroll_options *);
 void cui_scrollable_end(cui_context *, cui_id, const cui_theme *, const cui_scroll_state *,
                         cui_scroll_options);
 /* Preferred mutable end: handles child-deferred scrolls and updates this frame's

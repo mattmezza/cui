@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_scroll_internal.h"
+#include "../core/cui_column_width_internal.h"
 #include "cui/cui_scroll_events.h"
 #include "cui_scroll_private.h"
 #include <math.h>
@@ -63,6 +64,19 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
 bool cui_scrollable_begin(cui_context *ui, cui_id id, const cui_theme *t, cui_scroll_state *s,
                           cui_scroll_options o) {
     return cui_scrollable_begin_layout(ui, id, t, s, o, false, false);
+}
+bool cui_scrollable_fit_width(cui_context *ui, cui_scroll_state *state, cui_scroll_options *options) {
+    if (!state || !options || !cui_frame_is_submitting(ui))
+        return false;
+    float width;
+    if (!cui_core_query_column_inner_width(ui, &width))
+        return true;
+    if (width == 0) {
+        state->dragging_x = state->dragging_y = false;
+        return false;
+    }
+    options->width = width;
+    return true;
 }
 bool cui_scroll_private_begin_vertical_grow(cui_context *ui, cui_id id, const cui_theme *t,
                                             cui_scroll_state *s, cui_scroll_options o) {

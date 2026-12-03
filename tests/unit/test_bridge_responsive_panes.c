@@ -1596,6 +1596,111 @@ static void reading_reflows_beside_clearable_picker(cui_bridge_kind kind, bool n
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_color_picker(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 850,
+                                        .height = 640};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.padding = 9.75f;
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Appearance");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Guide");
+    const cui_bridge_node pane = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Colors") : row;
+    const cui_bridge_node picker = add(app, pane, CUI_BRIDGE_COLOR_PICKER, "Accent");
+    assert(cui_bridge_set_gap(app, row, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 150) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "**Review** the workspace color palette with your team. Use accent "
+                               "colors to identify important controls in workspace settings. "
+                               "Keep the rest of the palette muted so that actionable items "
+                               "remain easy to recognize in both light and dark themes.") ==
+           CUI_BRIDGE_OK);
+    const uint32_t initial_color = UINT32_C(0x158a72ff);
+    const uint32_t changed_color = UINT32_C(0x168a72ff);
+    assert(cui_bridge_set_color_rgba(app, picker, initial_color) == CUI_BRIDGE_OK);
+    if (nested) {
+        const cui_bridge_container_layout_v1 layout = {.struct_size = sizeof layout,
+                                                       .schema_version =
+                                                           CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                       .padding_left = 7,
+                                                       .padding_right = 9};
+        assert(cui_bridge_set_container_layout_v1(app, pane, &layout) == CUI_BRIDGE_OK);
+    }
+
+    const cui_id red = cui_color_part_id(bridge_node(app, picker)->id, 20);
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const float viewports[] = {850, 650, 715, 685, 735};
+    const float expected[] = {258, 205.5f, 187.5f, 187.5f, 258};
+    float initial_height = 0;
+    for (unsigned pass = 0; pass < sizeof viewports / sizeof viewports[0]; ++pass) {
+        if (pass == 1) {
+            cui_focus(app->ui, red);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, picker, 187.5f, 0) == CUI_BRIDGE_OK);
+        } else if (pass == 2) {
+            const cui_bridge_color_picker_popup_config_v1 popup = {
+                .struct_size = sizeof popup, .flags = CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1};
+            assert(cui_bridge_color_picker_set_popup_v1(app, picker, &popup) == CUI_BRIDGE_OK);
+        } else if (pass == 3) {
+            const cui_bridge_rect trigger = bounds(app, picker);
+            const float x = trigger.x + trigger.width / 2, y = trigger.y + trigger.height / 2;
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        } else if (pass == 4) {
+            assert(cui_bridge_color_picker_set_popup_v1(app, picker, NULL) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, picker, 90, 0) == CUI_BRIDGE_OK);
+            app->theme.font_size = 96;
+        }
+        step_width(app, viewports[pass]);
+        const cui_bridge_rect text = bounds(app, document), control = bounds(app, picker);
+        assert(fabsf(control.width - expected[pass]) < .02f);
+        assert(fabsf(text.width + control.width + 10 + (nested ? 16 : 0) -
+                     (viewports[pass] - 32)) < .02f);
+        assert(fabsf(control.x - (text.x + text.width + 10 + (nested ? 7 : 0))) < .02f);
+        assert(fabsf(state->viewport.w - text.width) < .02f);
+        const cui_scroll_options scroll = cui_scroll_resolve(
+            &app->theme,
+            (cui_scroll_options){.width = text.width, .height = 150, .vertical = true});
+        assert(fabsf(state->width - cui_scroll_layout(scroll).viewport.width) < .02f);
+        if (!pass)
+            initial_height = state->height;
+        if (pass == 1 || pass == 3) {
+            cui_bridge_notification_v1 notice;
+            char data[32];
+            uint32_t needed;
+            const uint32_t mask = CUI_BRIDGE_VALUE_COLOR_RGBA_V1 |
+                                  CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
+            assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, mask, &notice,
+                                                         data, sizeof data, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(notice.node.slot == picker.slot);
+            if (pass == 1) {
+                assert(state->height > initial_height && cui_focused(app->ui) == red);
+                assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+                       notice.payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_RGBA &&
+                       notice.payload.color_rgba == changed_color);
+            } else {
+                assert(notice.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+                       notice.payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP);
+                assert(notice.payload.color_picker_popup.open &&
+                       notice.payload.color_picker_popup.reason ==
+                           CUI_BRIDGE_COLOR_PICKER_POPUP_TRIGGER_V1);
+            }
+        }
+        uint32_t value;
+        assert(cui_bridge_get_color_rgba(app, picker, &value) == CUI_BRIDGE_OK);
+        assert(value == (pass ? changed_color : initial_color));
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_otp(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3159,6 +3264,8 @@ int main(void) {
     reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_PICKER, true);
     reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_TIME_PICKER, false);
     reading_reflows_beside_clearable_picker(CUI_BRIDGE_DATE_TIME_PICKER, true);
+    reading_reflows_beside_color_picker(false);
+    reading_reflows_beside_color_picker(true);
     reading_reflows_beside_otp(false);
     reading_reflows_beside_otp(true);
     reading_reflows_beside_rating();

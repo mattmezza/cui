@@ -732,14 +732,16 @@ bool cui_time_field(cui_context *ui, cui_id id, const cui_theme *t, cui_str name
     cui_picker_time_paint(ui, id, t, time, options);
     return changed;
 }
+float cui_picker_color_content_width(float requested) {
+    return isfinite(requested) && requested >= 120 ? fminf(requested, 1000) : 240;
+}
 bool cui_color_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_color_state *state,
                       cui_color *color, cui_color_picker_options options) {
     if (!t || !state || !color || (!options.palette && options.palette_count) ||
         options.palette_count > 64)
         return false;
     bool changed = cui_base_color_picker(ui, id, state, color, options);
-    float width =
-        isfinite(options.width) && options.width >= 120 ? fminf(options.width, 1000) : 240;
+    const float width = cui_picker_color_content_width(options.width);
     cui_begin_box(
         ui, id,
         (cui_box){
@@ -811,7 +813,8 @@ bool cui_color_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_color_
     }
     char hex[10];
     cui_color_format_hex(*color, options.alpha, hex, sizeof(hex));
-    cui_begin_box(ui, cui_picker_style_id(id, 1600), (cui_box){.row = true, .gap = t->gap});
+    cui_begin_box(ui, cui_picker_style_id(id, 1600),
+                  (cui_box){.row = true, .gap = t->gap, .width = width, .clip = true});
     cui_begin_box(ui, cui_picker_style_id(id, 1601),
                   (cui_box){.width = 24,
                             .height = 24,

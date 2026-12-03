@@ -5823,6 +5823,7 @@
         "tests/distribution/color_picker_popup.c",
         "tests/web/test_color_entry_gallery.py",
         "tests/unit/test_bridge_color_picker_popup.c",
+        "tests/unit/test_bridge_responsive_panes.c",
         "bindings/bridge/examples/color_picker_preferences.c",
         "tests/unit/test_bridge_dialog_composition.c"
       ],
@@ -5838,6 +5839,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained widths in responsive Rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/COLOR_PICKER_POPUP.md"
+          ],
+          "scope": "Ordinary retained inline and palette ColorPicker reserve their current width before a growing TextView wraps, including inside a fitting padded Column. Headless C verifies a keyboard channel change and pointer popup open during resize. Table, Dock, Settings and notification slots retain their own sizing."
+        },
         {
           "name": "retained typed change callbacks",
           "status": "tested",

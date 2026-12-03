@@ -404,6 +404,8 @@ Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
 contribute. Proportional Overflow uses the Table's actual grid width.
 Rows reserve Avatar's diameter, Image's explicit, decoded or placeholder
 width, and Icon's resolved width, including inside a fitting Column.
+An ordinary retained ColorPicker reserves its inline width and theme padding,
+or its palette trigger width. Its floating popup preserves that reservation.
 Other content-sized controls can use a
 fixed-width wrapper or an explicit responsive pane policy.
 See `docs/RESPONSIVE_LAYOUT.md`.

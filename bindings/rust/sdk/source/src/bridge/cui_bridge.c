@@ -8185,8 +8185,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_CHART || bridge_table_cell_picker(app, node) ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node) || node->kind == CUI_BRIDGE_AVATAR ||
-         node->kind == CUI_BRIDGE_ICON || node->kind == CUI_BRIDGE_IMAGE || number || pagination ||
-         layout) &&
+         node->kind == CUI_BRIDGE_ICON || node->kind == CUI_BRIDGE_IMAGE ||
+         node->kind == CUI_BRIDGE_COLOR_PICKER || number || pagination || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -22923,12 +22923,17 @@ static void bridge_color_popup_notice(cui_bridge_app *app, uint32_t slot,
                                    .notification.color_picker_popup = notice});
 }
 
+static bool bridge_color_picker_bounded(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *node) {
+    return app->static_table_cell || app->data_table_live_cell ||
+           bridge_dock_toolbar_picker(node) || bridge_description_picker(node);
+}
+
 static void bridge_render_color_picker(cui_bridge_app *app, uint32_t slot,
                                        cui_bridge_node_record *node) {
-    float width = node->visual_width > 0 ? node->visual_width : 240;
+    float width = bridge_authored_width(node, 240);
     const cui_bridge_node_record *card = bridge_notification_popup_owner(app, node);
-    const bool bounded = app->static_table_cell || app->data_table_live_cell ||
-                         bridge_dock_toolbar_picker(node) || bridge_description_picker(node);
+    const bool bounded = bridge_color_picker_bounded(app, node);
     const bool inline_popup = bounded || card;
     const bool disabled = node->disabled || (card && app->notification_slot_ending);
     float slot_width = card ? bridge_notification_content_width(app, 0) : 0;
@@ -24197,6 +24202,19 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     }
     if (bridge_bounded_popup_kind(node->kind))
         return bridge_measure_popup_trigger(app, node, type, width);
+    if (node->kind == CUI_BRIDGE_COLOR_PICKER) {
+        if (bridge_color_picker_bounded(app, node) || bridge_notification_popup_owner(app, node))
+            return false;
+        const float requested = bridge_authored_width(node, 240);
+        if (node->color_popup) {
+            *width = fminf(requested, app->width);
+            return *width > 0;
+        }
+        const float padding = app->theme.padding;
+        const float inset = isfinite(padding) ? truncf(fminf(fmaxf(padding, 0), 65535)) : 0;
+        *width = cui_picker_color_content_width(requested) + 2 * inset;
+        return true;
+    }
     if (node->kind == CUI_BRIDGE_CALENDAR) {
         *width = cui_picker_calendar_month_width(bridge_calendar_options(node)) +
                  2 * truncf(app->theme.padding);

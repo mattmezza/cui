@@ -678,6 +678,10 @@ Retained Rows also reserve Avatar, Icon and Image widths. Headless C checks
 same-frame document reflow on resize, including a fitting Column, a named
 Avatar size, new image pixels and scoped or constrained SVG sizing.
 [Retained row layout](docs/RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+Inline and palette ColorPicker widths also participate in Rows and fitting
+Columns. Headless C checks TextView wrapping and a single color change or
+popup-open notice during resize.
+[ColorPicker layout](docs/COLOR_PICKER_POPUP.md#place-a-colorpicker-beside-a-document)
 The retained Calendar grid, DatePicker and DateTimePicker reserve their
 widths before adjacent text wraps. Cleanable pickers hold room for the
 conditional Clear button in ordinary Rows and fitting Columns. Headless C

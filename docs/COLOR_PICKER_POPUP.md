@@ -125,6 +125,19 @@ Saturation/value, hue and alpha bounds are available via
 `cui_bridge_color_part_bounds` in inline mode.
 [Dock toolbar example](DOCK.md#pick-a-color-from-a-retained-panel-toolbar)
 
+### Place a ColorPicker beside a document
+
+Use `cui_bridge_set_visual_size` with a positive width to set the ColorPicker
+width in logical pixels. Zero restores the default of 240. The inline picker
+uses 240 for widths below 120 and caps its controls at 1000. It adds theme
+padding outside that width and keeps the hex preview within the control area.
+The palette trigger uses the requested width, capped at the host width.
+These widths contribute to ordinary Rows and fitting Columns, so a neighboring
+growing TextView wraps at its updated width during resize. Opening the palette
+leaves the trigger's layout width unchanged.
+
+### Read and replace the retained value
+
 The owner can call `cui_bridge_get_color_rgba` for the live packed value and
 `cui_bridge_set_color_rgba` to replace the value and draft silently. RGB and
 alpha bytes survive a round trip through swatch selection or hex confirmation.

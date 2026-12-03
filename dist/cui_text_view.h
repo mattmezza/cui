@@ -6650,9 +6650,8 @@ static float cui_text_view_list_line_shift(const cui_text_view_state *s, size_t 
             end = middle;
     }
     const float top = s->workspace.blocks[block].bounds.y;
-    for (size_t i = first; i < s->glyph_count && glyphs[i].block == block &&
-                           glyphs[i].line_top == top;
-         ++i) {
+    for (size_t i = first;
+         i < s->glyph_count && glyphs[i].block == block && glyphs[i].line_top == top; ++i) {
         /* An image expands the hit region to the whole row. The text cell
          * preserves the body line's actual vertical shift. */
         if (!(glyphs[i].flags & CUI_TEXT_VIEW_INLINE_IMAGE))
@@ -6900,15 +6899,16 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
                 ui, leaf ^ UINT64_C(0x521e8438), r, text_left, first, last,
                 s->selection_projected ? block->projected_selection : selection, style.selection);
         const bool inline_image = (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE) != 0;
-        const cui_str line = cui_text_view_slice(
-            cui_text_view_rendered_text(s),
-            (cui_text_view_range){first->text.begin, last->text.end});
+        const cui_str line =
+            cui_text_view_slice(cui_text_view_rendered_text(s),
+                                (cui_text_view_range){first->text.begin, last->text.end});
         const cui_text_style face = cui_text_view_text_style(p.face, p.code_family, first->flags);
         const float ink_offset =
             inline_image ? 0 : cui_text_view_ink_offset(ui, line, first, block, p, face);
         cui_rect ink = r;
         ink.y += ink_offset;
-        cui_begin_absolute_box(ui, leaf, (cui_box){.custom_opacity = true, .opacity = opacity}, ink);
+        cui_begin_absolute_box(ui, leaf, (cui_box){.custom_opacity = true, .opacity = opacity},
+                               ink);
         if (inline_image) {
             if (span->image_ready && span->image_bounds.w > 0 && span->image_bounds.h > 0) {
                 cui_rect image = span->image_bounds;

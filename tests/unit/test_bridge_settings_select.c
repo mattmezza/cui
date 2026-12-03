@@ -277,11 +277,11 @@ static void grow_settings(bool fixed_sibling) {
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
     const float gap = 12, row_content = config.width - 32 - gap;
     if (!fixed_sibling) {
-        const cui_bridge_container_layout_v1 insets = {
-            .struct_size = sizeof insets,
-            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
-            .padding_left = 22,
-            .padding_right = 14};
+        const cui_bridge_container_layout_v1 insets = {.struct_size = sizeof insets,
+                                                       .schema_version =
+                                                           CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                       .padding_left = 22,
+                                                       .padding_right = 14};
         assert(cui_bridge_set_container_layout_v1(app, root, &insets) == CUI_BRIDGE_OK);
     }
     cui_bridge_node parent = root;

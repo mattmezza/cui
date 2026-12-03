@@ -185,10 +185,11 @@ static void test_wrap_across_inline_styles(void) {
 static void test_unicode_line_separators(void) {
     static fixture f;
     const cui_text_view_layout_options o = {.width = 45, .font_size = 10, .line_height = 14};
+    /* Keep the UTF-8 byte offsets independent of the compiler's execution encoding. */
     const char plain[] = "a\r\n"
-                         "b\u2028"
+                         "b\xe2\x80\xa8"
                          "c\xc2\x85"
-                         "d\u2029\u2028"
+                         "d\xe2\x80\xa9\xe2\x80\xa8"
                          "e\x1c"
                          "f\x1d"
                          "g\x1e"
@@ -219,7 +220,8 @@ static void test_unicode_line_separators(void) {
     assert(length == sizeof plain - 1 && !strcmp(copied, plain));
 
     // Word measurement stops at the separator, including across styled spans.
-    const char *formats[] = {"Start **one\u2028long**er", "<p>Start <b>one</b>&#8232;longer</p>"};
+    const char *formats[] = {"Start **one\xe2\x80\xa8long**er",
+                             "<p>Start <b>one</b>&#8232;longer</p>"};
     const cui_text_view_format kind[] = {CUI_TEXT_VIEW_MARKDOWN, CUI_TEXT_VIEW_HTML};
     for (size_t i = 0; i < sizeof kind / sizeof *kind; ++i) {
         setup(&f, kind[i]);
@@ -3408,8 +3410,9 @@ static void test_list_marker_inline_image_alignment(void) {
     fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
     assert(cui_text_view_set_text(
-               &f.state, text("1. Lead <img src='asset' alt='diagram' width='48' height='56'> body\n\n"
-                              "- [ ] Task <img src='asset' alt='diagram' width='48' height='56'> body")) ==
+               &f.state,
+               text("1. Lead <img src='asset' alt='diagram' width='48' height='56'> body\n\n"
+                    "- [ ] Task <img src='asset' alt='diagram' width='48' height='56'> body")) ==
            CUI_TEXT_VIEW_OK);
     cui_font_metrics metrics = {8, 2, 10};
     cui_context *ui = cui_create(
@@ -4330,8 +4333,7 @@ static void test_scoped_typography_and_definite_width(void) {
     cui_destroy(ui);
 }
 
-static bool mixed_font_metrics(void *user, float size, cui_text_style face,
-                               cui_font_metrics *out) {
+static bool mixed_font_metrics(void *user, float size, cui_text_style face, cui_font_metrics *out) {
     (void)user;
     *out = (cui_font_metrics){size * (face.monospace ? .5f : .75f), size * .25f, size};
     return true;
@@ -4366,8 +4368,8 @@ static void test_mixed_font_baselines(void) {
         const bool aligned = pass == 1;
         assert(cui_set_text_line_baseline_provider(ui, aligned ? mixed_line_baseline : NULL));
         float ignored = 167;
-        assert(!cui_measure_text_line_baseline(ui, text("a\nb"), 20, 26,
-                                               (cui_text_style){0}, &ignored));
+        assert(!cui_measure_text_line_baseline(ui, text("a\nb"), 20, 26, (cui_text_style){0},
+                                               &ignored));
         assert(ignored == 167);
 
         assert(cui_begin_frame(ui, 300, 180, .016f));
@@ -4378,8 +4380,8 @@ static void test_mixed_font_baselines(void) {
         assert(cui_last_error(ui) == CUI_OK);
         assert(f.glyphs[0].bounds.y == f.glyphs[5].bounds.y);
         assert(f.glyphs[0].bounds.h == 26 && f.glyphs[5].bounds.h == 26);
-        assert(cui_text_view_hit(&f.state, f.glyphs[5].bounds.x + 1,
-                                 f.glyphs[5].bounds.y + 1) == 5);
+        assert(cui_text_view_hit(&f.state, f.glyphs[5].bounds.x + 1, f.glyphs[5].bounds.y + 1) ==
+               5);
 
         float body = NAN, code = NAN;
         for (size_t i = 0; i < draw.count; ++i) {
@@ -4387,8 +4389,8 @@ static void test_mixed_font_baselines(void) {
             if (paint->type != CUI_DRAW_TEXT)
                 continue;
             float baseline;
-            assert(mixed_line_baseline(NULL, paint->text, paint->font_size, 0,
-                                        paint->text_style, &baseline));
+            assert(mixed_line_baseline(NULL, paint->text, paint->font_size, 0, paint->text_style,
+                                       &baseline));
             baseline += paint->bounds.y;
             if (paint->text.length >= 4 && !memcmp(paint->text.data, "Body", 4))
                 body = baseline;

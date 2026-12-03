@@ -83,7 +83,7 @@ static void wheel(cui_context *ui, float dy) {
         (cui_event){.type = CUI_EVENT_SCROLL, .x = 25, .y = 25, .dy = dy, .scroll_precise = true}));
 }
 static cui_scroll_event_result fitted_scene(cui_context *ui, cui_scroll_state *state,
-                                           float outer_width, bool row) {
+                                            float outer_width, bool row) {
     cui_theme theme = cui_theme_light();
     cui_scroll_options form = options();
     form.content_width = 0;
@@ -91,8 +91,7 @@ static cui_scroll_event_result fitted_scene(cui_context *ui, cui_scroll_state *s
     cui_scroll_event_result event = {0};
     content_finished = false;
     assert(cui_begin_frame(ui, 400, 300, .016f));
-    cui_begin_box(ui, 1,
-                  (cui_box){.width = outer_width, .row = row, .padding = 10});
+    cui_begin_box(ui, 1, (cui_box){.width = outer_width, .row = row, .padding = 10});
     if (cui_scrollable_fit_width(ui, state, &form)) {
         assert(form.width == (row ? 200 : outer_width - 20));
         assert(cui_scrollable_begin_events(ui, 10, &theme, state, form, &scope));

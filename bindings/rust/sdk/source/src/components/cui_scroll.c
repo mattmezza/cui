@@ -65,7 +65,8 @@ bool cui_scrollable_begin(cui_context *ui, cui_id id, const cui_theme *t, cui_sc
                           cui_scroll_options o) {
     return cui_scrollable_begin_layout(ui, id, t, s, o, false, false);
 }
-bool cui_scrollable_fit_width(cui_context *ui, cui_scroll_state *state, cui_scroll_options *options) {
+bool cui_scrollable_fit_width(cui_context *ui, cui_scroll_state *state,
+                              cui_scroll_options *options) {
     if (!state || !options || !cui_frame_is_submitting(ui))
         return false;
     float width;

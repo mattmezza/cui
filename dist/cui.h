@@ -617,7 +617,7 @@ typedef bool (*cui_font_metrics_fn)(void *user, float font_size, cui_text_style 
 /* A renderer's alphabetic baseline, relative to the origin of a single line
  * submitted with the same line height, size and style. The line is borrowed. */
 typedef bool (*cui_text_line_baseline_fn)(void *user, cui_str line, float size, float line_height,
-                                         cui_text_style style, float *out);
+                                          cui_text_style style, float *out);
 typedef enum { CUI_TEXT_UPSTREAM, CUI_TEXT_DOWNSTREAM } cui_text_affinity;
 typedef struct {
     size_t byte_offset, run_index;
@@ -684,7 +684,7 @@ bool cui_set_text_line_baseline_provider(cui_context *, cui_text_line_baseline_f
 /* Queries one nonempty UTF-8 line (at most 64 KiB). Zero height means natural spacing.
  * A missing, unsupported or invalid provider result leaves out unchanged. */
 bool cui_measure_text_line_baseline(cui_context *, cui_str, float size, float line_height,
-                                     cui_text_style, float *out);
+                                    cui_text_style, float *out);
 cui_str cui_string(const char *s);
 cui_context *cui_create(cui_config config);
 void cui_destroy(cui_context *ui);
@@ -9490,12 +9490,11 @@ bool cui_set_text_line_baseline_provider(cui_context *ui, cui_text_line_baseline
     return true;
 }
 bool cui_measure_text_line_baseline(cui_context *ui, cui_str text, float size, float line_height,
-                                     cui_text_style style, float *out) {
+                                    cui_text_style style, float *out) {
     if (!ui || !out || !ui->text_line_baseline || !text.data || !text.length ||
-        text.length > 65536 ||
-        !isfinite(size) || size <= 0 || size > 65535 || !isfinite(line_height) ||
-        line_height < 0 || line_height > 65535 || !cui_core_text_style_valid(style) ||
-        !cui_core_tracking_supported(ui, style))
+        text.length > 65536 || !isfinite(size) || size <= 0 || size > 65535 ||
+        !isfinite(line_height) || line_height < 0 || line_height > 65535 ||
+        !cui_core_text_style_valid(style) || !cui_core_tracking_supported(ui, style))
         return false;
     size_t offset = 0;
     while (offset < text.length) {
@@ -9505,8 +9504,8 @@ bool cui_measure_text_line_baseline(cui_context *ui, cui_str text, float size, f
     }
     float baseline = 0;
     ++ui->measuring_depth;
-    bool measured = ui->text_line_baseline(ui->config.measure_user, text, size, line_height,
-                                           style, &baseline);
+    bool measured =
+        ui->text_line_baseline(ui->config.measure_user, text, size, line_height, style, &baseline);
     --ui->measuring_depth;
     if (!measured || !isfinite(baseline) || fabsf(baseline) > 10000000)
         return false;

@@ -457,9 +457,8 @@ cui_size cui_font_measure_styled(void *font, cui_str s, float size, cui_text_sty
 bool cui_font_text_line_baseline(void *user, cui_str line, float size, float line_height,
                                  cui_text_style style, float *out) {
     cui_font *font = user;
-    if (!font || !out || !line.data || !line.length || !isfinite(line_height) ||
-        line_height < 0 || !valid_style(style) ||
-        (style.letter_spacing != 0 && !cui_font_text_capabilities()))
+    if (!font || !out || !line.data || !line.length || !isfinite(line_height) || line_height < 0 ||
+        !valid_style(style) || (style.letter_spacing != 0 && !cui_font_text_capabilities()))
         return false;
     float ascent, natural;
 #ifdef CUI_TEXT_BIDI

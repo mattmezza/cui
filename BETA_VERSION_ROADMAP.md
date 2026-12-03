@@ -335,9 +335,12 @@ separate follow-ups.
 
 ### Active work and acceptance gaps
 
-Current implementation focus is layout and typography. Focused C API
-regressions have dedicated coverage. The complete comparison against the
-frozen component baseline stays deferred.
+Current implementation focus is accessibility and input. Resizable respects
+consumed pointer input. A consumed release ends the gesture at the last
+applied pane size. Keyboard resizing is available, and direct assistive
+value adjustment for dividers remains open. [Resizable guide](docs/RESIZABLE.md)
+Focused C API, layout and typography regressions have dedicated coverage. The
+complete comparison against the frozen component baseline stays deferred.
 
 The website redesign introduces a C-first homepage, browsable guides,
 self-hosted Geist fonts, updated share cards and a direct native starter download.

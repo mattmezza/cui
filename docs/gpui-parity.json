@@ -10738,7 +10738,7 @@
         "browser": "tested_partial"
       },
       "limitations": [
-        "Caller-bounded panels, constraints, nesting, persistence, captured drag and keyboard handles tested. WASM browser audits cover repeated release/regrab, desktop DPR 1/2, 390 px touch at DPR 2, responsive pane geometry and clamps, and nested capture. Private X11 SDL software tests use injected mouse, keyboard and touch events. Physical devices, other window systems, hardware paths and arbitrary consumer compositions remain open. Edge pills follow ancestor clipping, motion duration is explicit, and the source drag-payload adapter remains unimplemented.",
+        "Caller-bounded panels, constraints, nesting, persistence, captured drag and keyboard handles tested. Base and Styled C ignore press and move events already consumed by the host. A consumed matching release ends the gesture without completion. WASM browser audits cover repeated release/regrab, desktop DPR 1/2, 390 px touch at DPR 2, responsive pane geometry and clamps, and nested capture. Private X11 SDL software tests use injected mouse, keyboard and touch events. Physical devices, other window systems, hardware paths and arbitrary consumer compositions remain open. Edge pills follow ancestor clipping, motion duration is explicit, and the source drag-payload adapter remains unimplemented.",
         "Copied typed input observers are available in Base and Styled C. Programmatic changes use the existing legacy model hook. Retained and foreign language builders omit the new observer."
       ],
       "owner": "integrator",

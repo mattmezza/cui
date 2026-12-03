@@ -82,7 +82,9 @@ typedef struct {
     cui_resize_phase phase;
 } cui_resize_result;
 /* Pure geometry/model stays theme-free; this headless behavior submits only
- * handle semantics. Consumers supply its hit-band box at the returned ID. */
+ * handle semantics. Consumers supply its hit-band box at this ID.
+ * Already-consumed input cannot resize. A consumed matching release ends
+ * the drag without completion, preserving sizes already applied. */
 cui_resize_result cui_base_resize_handle(cui_context *, cui_id, cui_resizable_state *,
                                          size_t preceding_index, bool disabled, float key_step);
 /* Applied divider offsets in logical pixels from the first visible pane.
@@ -142,6 +144,25 @@ cui_resizable_error cui_resizable_observe(cui_context *, cui_id, const cui_theme
 #define CUI_RESIZABLE_IMPLEMENTATION_ONCE
 /* src/base/cui_resizable.c */
 /* SPDX-License-Identifier: MIT */
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_VIRTUAL_CAPTURE_INTERNAL_H
+#define CUI_VIRTUAL_CAPTURE_INTERNAL_H
+
+/* Renew the original row capture while its owning viewport remains submitted. */
+bool cui_core_keep_virtual_capture(cui_context *, cui_id row, cui_id viewport,
+                                   const cui_pointer_activation_sample *, cui_cursor);
+bool cui_core_virtual_capture_position(cui_context *, cui_id row, float *x, float *y);
+bool cui_core_has_pointer_capture(const cui_context *, cui_id);
+/* Coordinates of the same contact that owns this live pointer capture. */
+bool cui_core_capture_position(cui_context *, cui_id, float *x, float *y);
+bool cui_core_captured_pointer(cui_context *, cui_id row, const cui_pointer_activation_sample *,
+                               float *x, float *y);
+bool cui_core_pointer_over(cui_context *, cui_id, float x, float y, cui_rect *clip);
+cui_id cui_core_previous_child_at(cui_context *, cui_id owner, cui_role, float x, float y);
+bool cui_core_completed_hit(cui_context *, cui_id, cui_role);
+size_t cui_core_dispatch_capacity(void);
+#endif
 
 #include <float.h>
 #include <math.h>
@@ -600,13 +621,30 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
         cui_event e = events[i];
         if (disabled)
             continue;
-        if (e.type == CUI_EVENT_POINTER_DOWN && e.pointer_button == CUI_POINTER_PRIMARY &&
-            cui_event_target(ui, i) == id) {
+        bool targeted = cui_event_target(ui, i) == id;
+        bool consumed = cui_event_consumed(ui, i);
+        bool released =
+            targeted && e.type == CUI_EVENT_POINTER_UP && e.pointer_button == CUI_POINTER_PRIMARY;
+        if (active && (released || e.type == CUI_EVENT_CANCEL ||
+                       (e.type == CUI_EVENT_KEY_DOWN && e.key == CUI_KEY_ESCAPE))) {
+            s->active_handle = 0;
+            s->dragging = false;
+            active = false;
+            if (released && !consumed) {
+                result.completed = true;
+                cui_resize_complete(ui, id, s, index, i, &e, false, handler);
+            }
+            continue;
+        }
+        if (consumed)
+            continue;
+        if (targeted && e.type == CUI_EVENT_POINTER_DOWN &&
+            e.pointer_button == CUI_POINTER_PRIMARY) {
             s->active_handle = id;
             s->active_index = index;
             s->dragging = false;
             active = true;
-        } else if (active && e.type == CUI_EVENT_POINTER_MOVE && cui_event_target(ui, i) == id) {
+        } else if (active && targeted && e.type == CUI_EVENT_POINTER_MOVE) {
             float at = s->axis == CUI_RESIZABLE_HORIZONTAL ? e.x : e.y;
             s->dragging = true;
             float origin = s->axis == CUI_RESIZABLE_HORIZONTAL ? s->bounds.x : s->bounds.y;
@@ -627,19 +665,7 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
                     handler.fn(handler.user, &event);
                 }
             }
-        } else if (active && e.type == CUI_EVENT_POINTER_UP &&
-                   e.pointer_button == CUI_POINTER_PRIMARY && cui_event_target(ui, i) == id) {
-            s->active_handle = 0;
-            s->dragging = false;
-            active = false;
-            result.completed = true;
-            cui_resize_complete(ui, id, s, index, i, &e, false, handler);
-        } else if (active && (e.type == CUI_EVENT_CANCEL ||
-                              (e.type == CUI_EVENT_KEY_DOWN && e.key == CUI_KEY_ESCAPE))) {
-            s->active_handle = 0;
-            s->dragging = false;
-            active = false;
-        } else if (!active && e.type == CUI_EVENT_KEY_DOWN && cui_event_target(ui, i) == id) {
+        } else if (!active && targeted && e.type == CUI_EVENT_KEY_DOWN) {
             float delta = 0;
             bool resize = false;
             float target = slot->size;
@@ -672,7 +698,7 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
             }
         }
     }
-    if (active && !cui_pressed(ui, id)) {
+    if (active && !cui_core_has_pointer_capture(ui, id)) {
         s->active_handle = 0;
         s->dragging = false;
         active = false;

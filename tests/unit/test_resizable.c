@@ -273,10 +273,9 @@ static void trace_resize(void *user, const cui_resize_event *event) {
     trace->events[trace->count++] = *event;
 }
 
-static cui_resize_result observed_base_frame(cui_context *ui, cui_resizable_state *state,
-                                             size_t index, bool disabled, bool inert, bool omit,
-                                             resize_trace *trace) {
-    assert(cui_begin_frame(ui, 400, 100, .016f));
+static cui_resize_result observed_base_submit(cui_context *ui, cui_resizable_state *state,
+                                              size_t index, bool disabled, bool inert, bool omit,
+                                              resize_trace *trace) {
     cui_begin_box(ui, 100, (cui_box){.width = 400, .height = 100, .inert = inert});
     cui_resize_result result = {0};
     if (!omit) {
@@ -293,6 +292,13 @@ static cui_resize_result observed_base_frame(cui_context *ui, cui_resizable_stat
     (void)cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
     return result;
+}
+
+static cui_resize_result observed_base_frame(cui_context *ui, cui_resizable_state *state,
+                                             size_t index, bool disabled, bool inert, bool omit,
+                                             resize_trace *trace) {
+    assert(cui_begin_frame(ui, 400, 100, .016f));
+    return observed_base_submit(ui, state, index, disabled, inert, omit, trace);
 }
 
 static void observed_key(cui_context *ui, cui_key key, unsigned modifiers) {
@@ -390,6 +396,89 @@ static void test_observed_input(void) {
     cui_destroy(ui);
     assert(trace.events[0].position == 220 && trace.events[8].previous_position == 100 &&
            trace.events[8].position == 140);
+}
+
+static void test_consumed_resize_input(void) {
+    const cui_pointer_type types[] = {CUI_POINTER_MOUSE, CUI_POINTER_TOUCH};
+    for (size_t i = 0; i < sizeof(types) / sizeof(*types); i++) {
+        cui_context *ui = cui_create((cui_config){.width = 400, .height = 100});
+        assert(ui);
+        cui_resizable_state state;
+        cui_resizable_slot slots[2];
+        const cui_resizable_panel panels[] = {{.id = 10}, {.id = 11}};
+        assert(cui_resizable_state_init(&state, slots, 2));
+        assert(cui_resizable_sync(&state, panels, 2, CUI_RESIZABLE_HORIZONTAL, 400) ==
+               CUI_RESIZABLE_OK);
+        resize_trace trace = {0};
+        state.on_resize = trace_legacy;
+        state.resize_user = &trace;
+        observed_base_frame(ui, &state, 0, false, false, false, &trace);
+
+        cui_event pointer = {.type = CUI_EVENT_POINTER_DOWN,
+                             .x = 200,
+                             .y = 50,
+                             .pointer_type = types[i],
+                             .pointer_id = types[i] == CUI_POINTER_TOUCH ? 1 : 0};
+        assert(cui_queue_event(ui, pointer));
+        observed_base_frame(ui, &state, 0, false, false, false, &trace);
+        assert(state.active_handle == 101);
+        pointer.type = CUI_EVENT_POINTER_MOVE;
+        pointer.x = 220;
+        assert(cui_queue_event(ui, pointer));
+        pointer.x = 290;
+        assert(cui_queue_event(ui, pointer));
+        pointer.type = CUI_EVENT_POINTER_UP;
+        assert(cui_queue_event(ui, pointer));
+        observed_key(ui, CUI_KEY_SPACE, 0);
+
+        assert(cui_begin_frame(ui, 400, 100, .016f));
+        assert(cui_event_target(ui, 0) == 101 && cui_event_target(ui, 1) == 101 &&
+               cui_event_target(ui, 2) == 101);
+        assert(cui_consume_event(ui, 1) && cui_consume_event(ui, 2));
+        assert(cui_pressed(ui, 101)); /* Space can still leave the divider visually pressed. */
+        cui_resize_result result = observed_base_submit(ui, &state, 0, false, false, false, &trace);
+        assert(result.changed && !result.completed && !state.active_handle && !state.dragging);
+        assert(trace.count == 1 && trace.length == 1 && slots[0].size == 220);
+        assert(trace.events[0].pointer.type == types[i] && trace.events[0].position == 220);
+
+        pointer.type = CUI_EVENT_POINTER_DOWN;
+        pointer.x = 220;
+        assert(cui_queue_event(ui, pointer));
+        pointer.type = CUI_EVENT_POINTER_MOVE;
+        pointer.x = 240;
+        assert(cui_queue_event(ui, pointer));
+        pointer.type = CUI_EVENT_POINTER_UP;
+        assert(cui_queue_event(ui, pointer));
+        assert(cui_begin_frame(ui, 400, 100, .016f));
+        assert(cui_event_target(ui, 0) == 101 && cui_consume_event(ui, 0));
+        result = observed_base_submit(ui, &state, 0, false, false, false, &trace);
+        assert(!result.changed && !result.completed && !state.active_handle && !state.dragging);
+        assert(trace.count == 1 && trace.length == 1 && slots[0].size == 220);
+
+        pointer.type = CUI_EVENT_POINTER_DOWN;
+        pointer.x = 220;
+        assert(cui_queue_event(ui, pointer));
+        pointer.type = CUI_EVENT_POINTER_MOVE;
+        pointer.x = 175;
+        assert(cui_queue_event(ui, pointer));
+        pointer.type = CUI_EVENT_POINTER_UP;
+        assert(cui_queue_event(ui, pointer));
+        result = observed_base_frame(ui, &state, 0, false, false, false, &trace);
+        assert(result.changed && result.completed && !state.active_handle && !state.dragging);
+        assert(trace.count == 3 && trace.length == 4 && slots[0].size == 175);
+        assert(trace.order[2] == -1 && trace.order[3] == CUI_COMPONENT_EVENT_COMMIT);
+
+        cui_focus(ui, 101);
+        observed_key(ui, CUI_KEY_RIGHT, 0);
+        observed_key(ui, CUI_KEY_RIGHT, 0);
+        assert(cui_begin_frame(ui, 400, 100, .016f));
+        assert(cui_event_target(ui, 0) == 101 && cui_consume_event(ui, 0));
+        result = observed_base_submit(ui, &state, 0, false, false, false, &trace);
+        assert(result.changed && result.completed && slots[0].size == 185);
+        assert(trace.count == 5 && trace.length == 7);
+        assert(trace.events[3].metadata.event_index == 1 && trace.events[3].key == CUI_KEY_RIGHT);
+        cui_destroy(ui);
+    }
 }
 
 static void test_observed_cascade(void) {
@@ -854,6 +943,7 @@ int main(void) {
     test_model();
     test_base_input();
     test_observed_input();
+    test_consumed_resize_input();
     test_observed_cascade();
 #ifndef CUI_RESIZABLE_BASE_ONLY
     test_edge_appearance();

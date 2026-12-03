@@ -81,7 +81,9 @@ typedef struct {
     cui_resize_phase phase;
 } cui_resize_result;
 /* Pure geometry/model stays theme-free; this headless behavior submits only
- * handle semantics. Consumers supply its hit-band box at the returned ID. */
+ * handle semantics. Consumers supply its hit-band box at this ID.
+ * Already-consumed input cannot resize. A consumed matching release ends
+ * the drag without completion, preserving sizes already applied. */
 cui_resize_result cui_base_resize_handle(cui_context *, cui_id, cui_resizable_state *,
                                          size_t preceding_index, bool disabled, float key_step);
 /* Applied divider offsets in logical pixels from the first visible pane.

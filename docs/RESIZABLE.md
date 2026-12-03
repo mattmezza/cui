@@ -66,12 +66,13 @@ Dragging expands the preceding pane by borrowing from subsequent visible panes
 in order. Shrinking can cascade into earlier panes at their minima and distributes
 freed space to subsequent panes subject to maxima. Pointer capture continues when
 the pointer leaves the nine-pixel band; a hard constraint remains fixed until the
-pointer returns past that constraint. A primary drag release emits one completed
-resize via `state.on_resize`; Escape, cancellation, disabling or removing the
-active handle cancels ownership without a completion callback. Completion follows
-the initiating primary button, rather than the source's global any-mouse-up hook. The observer and
-userdata are borrowed, called synchronously, and must not replace state/storage
-or declarations during rendering.
+pointer returns past that constraint. An unconsumed primary release completes
+the drag via `state.on_resize`. If a host consumes a matching release before
+submission, or the handle loses pointer capture, the drag ends at the last
+applied size without completion. Escape, cancellation, disabling and removing
+the handle also end ownership without completion. The observer and userdata
+are borrowed and called synchronously. Keep the state, storage and declarations
+alive while rendering.
 
 `cui_resizable_resize_panel` uses the same redistribution rules and emits a
 completion even when a valid request is constrained to the existing size. The last
@@ -206,8 +207,9 @@ live movement and completed resizing with its input source.
   can carry pointer evidence without that flag. Accessibility focus can
   route keyboard input to a divider. The observer adds no accessibility
   resize action.
-- The observer is passive and leaves event consumption and capture as before.
-  Cancel keeps any already applied move and skips completion. Disabled, inert
+- The observer leaves input consumption to the host. The reducer skips events
+  already consumed before submission. Cancel keeps any already applied move
+  and skips completion. Disabled, inert
   and omitted dividers emit no typed events. Fitting to the container,
   explicit pane resize and restore, and removal use their original APIs.
   The old Base result aggregates frame changes and never replays callbacks.

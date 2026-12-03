@@ -1736,6 +1736,8 @@ See `docs/TEXT_VIEW.md#fill-a-retained-reading-pane`.
 Use `cui_resizable_observe` in immediate C for copied divider changes and commits.
 The handler is borrowed for submission. Save pane sizes on commit with
 `cui_resizable_save`. Retained and foreign builders omit this observer.
+If a host consumes the matching release, the divider keeps its last applied
+size and ends the drag without a commit.
 Repeated drag and keyboard resizing have focused WASM and private X11 SDL
 software coverage, including a padded workspace with focused editing across
 host resize. Physical devices and hardware rendering remain open.

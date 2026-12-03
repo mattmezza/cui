@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_resizable.h"
+#include "../core/cui_virtual_capture_internal.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -457,13 +458,30 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
         cui_event e = events[i];
         if (disabled)
             continue;
-        if (e.type == CUI_EVENT_POINTER_DOWN && e.pointer_button == CUI_POINTER_PRIMARY &&
-            cui_event_target(ui, i) == id) {
+        bool targeted = cui_event_target(ui, i) == id;
+        bool consumed = cui_event_consumed(ui, i);
+        bool released =
+            targeted && e.type == CUI_EVENT_POINTER_UP && e.pointer_button == CUI_POINTER_PRIMARY;
+        if (active && (released || e.type == CUI_EVENT_CANCEL ||
+                       (e.type == CUI_EVENT_KEY_DOWN && e.key == CUI_KEY_ESCAPE))) {
+            s->active_handle = 0;
+            s->dragging = false;
+            active = false;
+            if (released && !consumed) {
+                result.completed = true;
+                cui_resize_complete(ui, id, s, index, i, &e, false, handler);
+            }
+            continue;
+        }
+        if (consumed)
+            continue;
+        if (targeted && e.type == CUI_EVENT_POINTER_DOWN &&
+            e.pointer_button == CUI_POINTER_PRIMARY) {
             s->active_handle = id;
             s->active_index = index;
             s->dragging = false;
             active = true;
-        } else if (active && e.type == CUI_EVENT_POINTER_MOVE && cui_event_target(ui, i) == id) {
+        } else if (active && targeted && e.type == CUI_EVENT_POINTER_MOVE) {
             float at = s->axis == CUI_RESIZABLE_HORIZONTAL ? e.x : e.y;
             s->dragging = true;
             float origin = s->axis == CUI_RESIZABLE_HORIZONTAL ? s->bounds.x : s->bounds.y;
@@ -484,19 +502,7 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
                     handler.fn(handler.user, &event);
                 }
             }
-        } else if (active && e.type == CUI_EVENT_POINTER_UP &&
-                   e.pointer_button == CUI_POINTER_PRIMARY && cui_event_target(ui, i) == id) {
-            s->active_handle = 0;
-            s->dragging = false;
-            active = false;
-            result.completed = true;
-            cui_resize_complete(ui, id, s, index, i, &e, false, handler);
-        } else if (active && (e.type == CUI_EVENT_CANCEL ||
-                              (e.type == CUI_EVENT_KEY_DOWN && e.key == CUI_KEY_ESCAPE))) {
-            s->active_handle = 0;
-            s->dragging = false;
-            active = false;
-        } else if (!active && e.type == CUI_EVENT_KEY_DOWN && cui_event_target(ui, i) == id) {
+        } else if (!active && targeted && e.type == CUI_EVENT_KEY_DOWN) {
             float delta = 0;
             bool resize = false;
             float target = slot->size;
@@ -529,7 +535,7 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui
             }
         }
     }
-    if (active && !cui_pressed(ui, id)) {
+    if (active && !cui_core_has_pointer_capture(ui, id)) {
         s->active_handle = 0;
         s->dragging = false;
         active = false;

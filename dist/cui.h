@@ -11639,10 +11639,8 @@ static void cui_core_ordered_check_text(cui_context *ui, const cui_core_ordered_
             ui->composition_owner = 0;
     }
 }
-static void cui_core_ordered_set_value(cui_context *ui, const cui_core_ordered_input *inputs,
-                                       size_t count, size_t index, const cui_semantic *segment) {
-    const cui_core_ordered_input *input =
-        cui_core_ordered_find(inputs, count, segment->details.focus_target);
+static void cui_core_ordered_set_value(cui_context *ui, const cui_core_ordered_input *input,
+                                       size_t index, const cui_semantic *segment) {
     double value;
     if (!input || !input->set_child_value || !cui_core_numeric_value(ui, index, &value) ||
         !input->set_child_value(input->user, segment, value))
@@ -11939,8 +11937,14 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                     continue;
                 }
                 ui->event_targets[i] = e.accessibility_target;
-                if (ui->previous[p].role == CUI_ROLE_SPINBUTTON)
-                    cui_core_ordered_set_value(ui, active, active_count, i, &ui->previous[p]);
+                const cui_semantic *segment = &ui->previous[p];
+                if (segment->role == CUI_ROLE_SPINBUTTON) {
+                    const cui_core_ordered_input *input =
+                        active_count ? cui_core_ordered_find(active, active_count,
+                                                             segment->details.focus_target)
+                                     : NULL;
+                    cui_core_ordered_set_value(ui, input, i, segment);
+                }
             } else if (e.accessibility_action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW ||
                        cui_core_accessibility_supported(ui, e.accessibility_target,
                                                         e.accessibility_action)) {

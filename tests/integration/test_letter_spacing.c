@@ -446,7 +446,8 @@ static void tracking_preserves_intact_lines(cui_font *font) {
         if (pass == 1) {
             const size_t letters_and_spaces = text.length - 4; /* U+2028 and newline bytes. */
             assert(lines > 2 && probe.contextual_calls > 2);
-            assert(probe.contextual_calls <= 2 + letters_and_spaces + lines);
+            /* A wrap can measure each prefix of a moved word again from its new start. */
+            assert(probe.contextual_calls <= 2 + 2 * letters_and_spaces + lines);
         } else
             assert(lines == 2 && probe.contextual_calls == 2);
     }

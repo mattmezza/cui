@@ -63,6 +63,12 @@ Retired proxies and password fields do not submit selection requests. Physical
 screen-reader checks remain open.
 [Selection API](https://w3c.github.io/selection-api/#selectionchange-event)
 
+Focused NumberInput uses the same value and selection path. On the
+NumberInput demo, Chromium's native text Set Value goes through the
+numeric draft validator. The focused field reflects the accepted draft
+or restores its previous value and selection after rejection.
+[NumberInput draft](NUMERIC.md#read-and-edit-the-focused-draft-with-assistive-technology)
+
 ### Read the focused public text value in a C host
 
 Reserve capacity once after creating the context and read the snapshot after

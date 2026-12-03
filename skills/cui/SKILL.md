@@ -972,6 +972,11 @@ text at each eligible Enter on Input and InputGroup. Probe the builder's
 support and choose callback dispatch or manual polling. Go uses `OnSubmit`
 and `CaptureSubmit`; the other bindings use `on_submit` and `capture_submit`.
 Editable NumberInput shares horizontal word keys and uses Up/Down to step.
+Focused NumberInput also publishes the bounded draft and single selection
+through Core's public text snapshot. Linux AT-SPI text edits and the
+NumberInput gallery's DOM Set Value follow the numeric draft grammar.
+The focused field retains its Textbox role. See
+`docs/NUMERIC.md#read-and-edit-the-focused-draft-with-assistive-technology`.
 Box typography styles the value and immediate C prefix and suffix together.
 Explicit sizes retain their font size. See `docs/NUMERIC.md`. Single-line Input keeps
 its caret in place on Up/Down. Textarea

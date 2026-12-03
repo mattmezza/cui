@@ -2,7 +2,21 @@
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 #include "cui/cui_edit.h"
+#include "cui/cui_platform.h"
 #include <string.h>
+
+typedef struct {
+    size_t start, end;
+    cui_str text;
+    bool matches;
+} cui_edit_host_replacement;
+
+cui_edit_result cui_edit_decode_host_replacement(cui_edit *, cui_event,
+                                                 cui_edit_host_replacement *);
+/* An accepted cut or paste becomes a range edit. Free any returned paste storage
+ * after processing it. */
+cui_edit_result cui_edit_prepare_accessibility_clipboard(cui_edit *, const cui_platform *,
+                                                         cui_event *, char **storage);
 
 static inline bool cui_edit_apply_host_selection(cui_edit *edit, cui_event request) {
     cui_edit_content content = cui_edit_get_content(edit);

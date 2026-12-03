@@ -3041,7 +3041,14 @@ function textboxTargetSemantics(input,anchor,config){
     wasm.gallery_combobox_query_selection(0),wasm.gallery_combobox_query_selection(1),false);
   }
  }
- return {anchor,decorate,publicText};
+ const replaceValue=publicText&&!config.readonly&&selected.name==='NumberInput'?value=>{
+  if(selected.name!=='NumberInput'||value.length>127)return;
+  const [high,low]=config.generation.split(':').map(BigInt);
+  withUtf8(encoder.encode(value),(p,n)=>{
+   if(wasm.gallery_owned_replace(p,n,config.id,(high<<32n)|low))requestFrame();
+  });
+ }:undefined;
+ return {anchor,decorate,publicText,replaceValue};
 }
 function galleryTextTargetConfig(){
  if(!wasm)return null;

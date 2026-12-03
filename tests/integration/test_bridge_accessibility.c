@@ -35,6 +35,7 @@ static const char sidebar_disabled_label[] = "Sidebar archived";
 static const char *const disclosure_titles[] = {"Workspace metadata", "Advanced notes"};
 static const char *const disclosure_actions[] = {"Update metadata", "Edit advanced notes"};
 static const char input_label[] = "Retained contact name";
+static const char number_label[] = "Retained inventory quantity";
 static const char input_value[] = "Renée Doe";
 static const char mixed_script_value[] = "Name Δέλτα";
 static const char bidi_input_value[] = "Name אבג End";
@@ -449,6 +450,49 @@ static void check_native_scalar_controls(cui_bridge_app *app, cui_bridge_node ro
         expect_byte(command, 'S');
         assert(cui_bridge_node_remove(app, control) == CUI_BRIDGE_OK);
     }
+}
+
+static void check_native_number_draft(cui_bridge_app *app, cui_bridge_node root, int command,
+                                      int output) {
+    cui_bridge_node number;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_NUMBER_INPUT, number_label, &number) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, number, number_label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_range(app, number, 0, 100000000, .25) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, number, 16777216.25) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'Y');
+    expect_byte(command, 'Y');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'Y');
+    expect_byte(command, 'Y');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'Y');
+    expect_byte(command, 'Y');
+    const cui_bridge_notification_v1 changed = await_notification(app, CUI_BRIDGE_VALUE_SCALAR_V1);
+    assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           changed.node_kind == CUI_BRIDGE_NUMBER_INPUT && changed.node.slot == number.slot &&
+           changed.node.generation == number.generation &&
+           changed.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
+           changed.payload.scalar_value == 16777216.75);
+    send_byte(output, 'Y');
+    expect_byte(command, 'Y');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    double applied;
+    assert(cui_bridge_get_value(app, number, &applied) == CUI_BRIDGE_OK && applied == 16777216.75);
+    char text[1];
+    uint32_t required;
+    cui_bridge_notification_v1 event;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                 &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_EMPTY);
+    send_byte(output, 'Y');
+    expect_byte(command, 'Y');
+    assert(cui_bridge_set_disabled(app, number, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'Y');
+    expect_byte(command, 'Y');
+    assert(cui_bridge_node_remove(app, number) == CUI_BRIDGE_OK);
 }
 
 static void check_native_scrollbar(cui_bridge_app *app, cui_bridge_node root, int command,
@@ -876,6 +920,7 @@ static int provider(int command, int output) {
     check_native_combobox(app, root, command, output);
     check_native_command(app, root, command, output);
     check_native_sidebar(app, root, command, output);
+    check_native_number_draft(app, root, command, output);
     cui_bridge_node input;
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, input_label, &input) ==
            CUI_BRIDGE_OK);
@@ -1205,6 +1250,44 @@ static void check_scalar_values(AtspiAccessible *desktop, int command, int outpu
         g_object_unref(value);
         g_object_unref(control);
     }
+}
+
+static void check_number_draft(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, 'Y');
+    AtspiAccessible *number = find_named_role(desktop, number_label, 0, ATSPI_ROLE_ENTRY);
+    assert(number && !atspi_accessible_get_text_iface(number));
+    AtspiComponent *component = atspi_accessible_get_component_iface(number);
+    assert(component && atspi_component_grab_focus(component, NULL));
+    g_object_unref(component);
+    send_byte(command, 'Y');
+    expect_byte(output, 'Y');
+    assert(has_state(number, ATSPI_STATE_FOCUSED));
+    AtspiText *text = atspi_accessible_get_text_iface(number);
+    assert(text);
+    check_text_and_caret(text, "16777216.25", 11);
+    check_character_point(text, 8, text_character_bounds(text, 8));
+    assert(atspi_text_add_selection(text, 9, 11, NULL));
+    send_byte(command, 'Y');
+    expect_byte(output, 'Y');
+    AtspiRange *selection = atspi_text_get_selection(text, 0, NULL);
+    assert(selection && selection->start_offset == 9 && selection->end_offset == 11);
+    g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    AtspiEditableText *edit = atspi_accessible_get_editable_text_iface(number);
+    assert(edit && atspi_editable_text_set_text_contents(edit, "１６７７７２１６．７５", NULL));
+    send_byte(command, 'Y');
+    expect_byte(output, 'Y');
+    check_text_and_caret(text, "16777216.75", 11);
+    assert(atspi_editable_text_set_text_contents(edit, "invalid", NULL));
+    send_byte(command, 'Y');
+    expect_byte(output, 'Y');
+    check_text_and_caret(text, "16777216.75", 11);
+    send_byte(command, 'Y');
+    expect_byte(output, 'Y');
+    assert(!has_state(number, ATSPI_STATE_FOCUSED) && !atspi_accessible_get_text_iface(number));
+    send_byte(command, 'Y');
+    g_object_unref(edit);
+    g_object_unref(text);
+    g_object_unref(number);
 }
 
 static void check_scrollbar_value(AtspiAccessible *desktop, int command, int output) {
@@ -1670,6 +1753,7 @@ int main(int argc, char **argv) {
     check_combobox_query_geometry(desktop, command[1], output[0]);
     edit_native_command_query(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);
+    check_number_draft(desktop, command[1], output[0]);
     expect_byte(output[0], 'f');
     AtspiAccessible *input = find_named(desktop, input_label, 0);
     assert(input && !atspi_accessible_get_text_iface(input));

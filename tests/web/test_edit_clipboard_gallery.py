@@ -191,6 +191,42 @@ def check_number(audit):
     assert '12.50' not in audit.texts()
     assert 'Controlled value: 12.50' in audit.texts()
 
+    proxy = page.locator('#cui-ime-input')
+    proxy.evaluate('field=>window.lastQuantityField=field')
+
+    def replace(value):
+        frame = page.evaluate('cuiGallery.frame')
+        proxy.evaluate('(field,value)=>{field.value=value;'
+                       'field.dispatchEvent(new Event("input",{bubbles:true,composed:true}));}',
+                       value)
+        page.wait_for_function('previous=>cuiGallery.frame>previous', arg=frame)
+
+    replace('１５.７５')
+    assert proxy.input_value() == '15.75'
+    assert 'Controlled value: 15.75' in audit.texts()
+    proxy.evaluate("field=>field.setSelectionRange(1, 4, 'backward')")
+    page.wait_for_function('''() => {
+        const e = cuiGallery.exports, address = e.gallery_text_value();
+        if (!address) return false;
+        const value = new Uint32Array(e.memory.buffer, address, 4);
+        return value[1] === 5 && value[2] === 4 && value[3] === 1;
+    }''')
+    replace('1e2')
+    assert proxy.input_value() == '15.75'
+    assert proxy.evaluate('field => [field.selectionStart,field.selectionEnd,field.selectionDirection]') == [1, 4, 'backward']
+    replace('102')
+    assert 'Controlled value: 102.00' in audit.texts()
+    press('Enter')
+    page.wait_for_function("document.activeElement.value === '100'")
+    assert 'Controlled value: 100.00' in audit.texts()
+    audit.configure('disabled', True)
+    page.wait_for_function('!document.querySelector("#cui-ime-input")')
+    page.evaluate('''() => {
+        lastQuantityField.value = '55';
+        lastQuantityField.dispatchEvent(new Event('input',{bubbles:true}));
+    }''')
+    assert 'Controlled value: 100.00' in audit.texts()
+
 
 def check_dom_input(page):
     # A normal HTML field still gets the browser's ordinary clipboard behavior.

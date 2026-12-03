@@ -7800,7 +7800,9 @@
         "bindings/typescript/components.typecheck.ts",
         "tests/unit/test_bridge_input_layout.c",
         "tests/unit/test_bridge_responsive_panes.c",
-        "tests/unit/test_bridge_notification_action.c"
+        "tests/unit/test_bridge_notification_action.c",
+        "tests/integration/test_bridge_accessibility.c",
+        "tests/web/test_edit_clipboard_gallery.py"
       ],
       "status": "tested",
       "platforms": {
@@ -7809,6 +7811,7 @@
       },
       "limitations": [
         "Independent headless and styled finite numeric editing, draft validation, CJK normalization, locale-aware ASCII parsing/formatting, bounds, steps, readonly/disabled and semantics tested. The editable field reuses Input for selection and focused caret paint, and the shared editor for word movement and deletion. Thousands separators, full custom pattern/appearance, precise pointer positioning and IME remain partial.",
+        "The focused text view keeps the Textbox role. A native SpinButton numeric range and physical assistive technology checks remain open.",
         "Source XS/S/M/L/custom size metrics and centered field text are tested; native shaping/IME/menu and remaining detailed editing behavior are still partial. See docs/INPUT.md and docs/NUMERIC.md.",
         "Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
       ],
@@ -7825,6 +7828,17 @@
             "docs/INPUT.md"
           ],
           "scope": "Immediate C uses the optional context clipboard. The bounded numeric draft applies normal input validation to paste and preserves the draft when validation or clipboard writes fail. Retained SDL and WASM connect their clipboard providers."
+        },
+        {
+          "name": "focused public numeric draft and filtered text edits",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_numeric.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "tests/web/test_edit_clipboard_gallery.py",
+            "docs/NUMERIC.md"
+          ],
+          "scope": "Base and Styled C support focus-scoped text snapshots, selection, whole and ranged replacements and clipboard edits. The retained AT-SPI route preserves double precision through a typed scalar Change. The WASM NumberInput demo supports DOM whole-text replacement and caret/selection. The reducer validates syntax and normalizes full-width digits, preserving previous selection and value on rejection."
         },
         {
           "name": "retained numeric editing in notification slots",

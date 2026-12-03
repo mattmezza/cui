@@ -195,6 +195,13 @@ shared or overlapping clusters, and active composition keep their text without
 extents. A range that spans a row without geometry has no range extent.
 [AT-SPI character extents](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Text.get_character_extents.html)
 
+Focused NumberInput also exposes its exact draft and single selection.
+Styled NumberInput uses the same character geometry path. Native text
+editing obeys the numeric draft grammar. A private Linux AT-SPI fixture
+reads and edits a retained value above the precision of a semantic float
+and observes one typed scalar Change. The textbox keeps its separate
+step buttons. [NumberInput draft](NUMERIC.md#read-and-edit-the-focused-draft-with-assistive-technology)
+
 Each snapshot copies at most 4096 value bytes. The copy, its terminator and
 one byte per grapheme use the adapter's existing string bank. Admission reserves
 room for the worst case of two bytes per value byte plus the terminator. Each

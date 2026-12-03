@@ -198,7 +198,6 @@ bool cui_stepper(cui_context *ui, cui_id id, const cui_theme *theme, const cui_s
 
 /* The default is immutable during frame submission. */
 const cui_platform *cui_core_edit_clipboard(const cui_context *);
-enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
 static inline bool cui_core_text_clipboard_event(cui_event_type type) {
     return type >= CUI_EVENT_TEXT_COPY && type <= CUI_EVENT_TEXT_PASTE;
 }
@@ -236,7 +235,21 @@ const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *c
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 
+
 #include <string.h>
+
+typedef struct {
+    size_t start, end;
+    cui_str text;
+    bool matches;
+} cui_edit_host_replacement;
+
+cui_edit_result cui_edit_decode_host_replacement(cui_edit *, cui_event,
+                                                 cui_edit_host_replacement *);
+/* An accepted cut or paste becomes a range edit. Free any returned paste storage
+ * after processing it. */
+cui_edit_result cui_edit_prepare_accessibility_clipboard(cui_edit *, const cui_platform *,
+                                                         cui_event *, char **storage);
 
 static inline bool cui_edit_apply_host_selection(cui_edit *edit, cui_event request) {
     cui_edit_content content = cui_edit_get_content(edit);
@@ -517,11 +530,13 @@ static bool cui_numeric_prefix(const char *s, size_t n, bool exponent) {
     }
     return i == n;
 }
-static cui_edit_result cui_numeric_insert(cui_edit *edit, cui_str text, bool exponent,
-                                          cui_edit_composition *composition) {
+enum { CUI_NUMBER_DRAFT_CAPACITY = 128 };
+static cui_edit_result cui_numeric_prepare_insert(cui_str old, size_t begin, size_t end,
+                                                  cui_str text, bool exponent,
+                                                  char normalized[CUI_NUMBER_DRAFT_CAPACITY],
+                                                  size_t *length_out) {
     if (text.length && !text.data)
         return CUI_EDIT_INVALID_ARGUMENT;
-    char normalized[128];
     size_t n = 0;
     for (size_t i = 0; i < text.length;) {
         unsigned char c = (unsigned char)text.data[i];
@@ -547,29 +562,67 @@ static cui_edit_result cui_numeric_insert(cui_edit *edit, cui_str text, bool exp
             i += 3;
         } else
             return CUI_EDIT_INVALID_ARGUMENT;
-        if (n >= sizeof(normalized))
+        if (n >= CUI_NUMBER_DRAFT_CAPACITY)
             return CUI_EDIT_CAPACITY;
     }
-    cui_edit_state state = cui_edit_get_state(edit);
-    cui_str old = cui_edit_get_text(edit);
-    size_t begin = state.anchor < state.cursor ? state.anchor : state.cursor;
-    size_t end = state.anchor > state.cursor ? state.anchor : state.cursor;
-    if (old.length > 127 || n > 127 - (old.length - (end - begin)))
+    const size_t limit = CUI_NUMBER_DRAFT_CAPACITY - 1;
+    if (old.length > limit || n > limit - (old.length - (end - begin)))
         return CUI_EDIT_CAPACITY;
-    char candidate[128];
+    char candidate[CUI_NUMBER_DRAFT_CAPACITY];
     size_t length = old.length - (end - begin) + n;
     memcpy(candidate, old.data, begin);
     memcpy(candidate + begin, normalized, n);
     memcpy(candidate + begin + n, old.data + end, old.length - end);
     if (!cui_numeric_prefix(candidate, length, exponent))
         return CUI_EDIT_INVALID_ARGUMENT;
+    *length_out = n;
+    return CUI_EDIT_OK;
+}
+static cui_edit_result cui_numeric_insert(cui_edit *edit, cui_str text, bool exponent,
+                                          cui_edit_composition *composition) {
+    const cui_edit_state state = cui_edit_get_state(edit);
+    const size_t begin = state.anchor < state.cursor ? state.anchor : state.cursor;
+    const size_t end = state.anchor > state.cursor ? state.anchor : state.cursor;
+    char normalized[CUI_NUMBER_DRAFT_CAPACITY];
+    size_t length;
+    cui_edit_result result = cui_numeric_prepare_insert(cui_edit_get_text(edit), begin, end, text,
+                                                        exponent, normalized, &length);
+    if (result != CUI_EDIT_OK)
+        return result;
     if (composition)
         return cui_edit_composition_event(edit, composition,
                                           (cui_event){.type = CUI_EVENT_COMPOSITION_COMMIT,
                                                       .text_data = normalized,
-                                                      .text_length = n},
+                                                      .text_length = length},
                                           true);
-    return cui_edit_insert(edit, (cui_str){normalized, n});
+    return cui_edit_insert(edit, (cui_str){normalized, length});
+}
+static void cui_numeric_host_replace(cui_edit *edit, cui_event event, bool exponent) {
+    cui_edit_host_replacement request;
+    if (cui_edit_decode_host_replacement(edit, event, &request) != CUI_EDIT_OK || !request.matches)
+        return;
+    cui_str old = cui_edit_get_text(edit);
+    char normalized[CUI_NUMBER_DRAFT_CAPACITY];
+    size_t length;
+    if (cui_numeric_prepare_insert(old, request.start, request.end, request.text, exponent,
+                                   normalized, &length) != CUI_EDIT_OK)
+        return;
+    if (length == request.end - request.start &&
+        (!length || !memcmp(old.data + request.start, normalized, length)))
+        return;
+    if (cui_edit_replace_range(edit, request.start, request.end, (cui_str){normalized, length}) ==
+        CUI_EDIT_OK)
+        cui_edit_break_coalescing(edit);
+}
+static void cui_numeric_host_edit(cui_edit *edit, cui_event event, bool exponent,
+                                  const cui_platform *clipboard) {
+    char *owned = NULL;
+    cui_edit_result result = CUI_EDIT_OK;
+    if (cui_core_text_clipboard_event(event.type))
+        result = cui_edit_prepare_accessibility_clipboard(edit, clipboard, &event, &owned);
+    if (result == CUI_EDIT_OK && !cui_core_text_clipboard_event(event.type))
+        cui_numeric_host_replace(edit, event, exponent);
+    free(owned);
 }
 static cui_edit_result cui_numeric_clipboard(cui_edit *edit, cui_key key, cui_number_options o,
                                              const cui_platform *host) {
@@ -697,6 +750,26 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
         const cui_event *e = &events[i];
         if (cui_event_target(ui, i) != id || cui_event_consumed(ui, i))
             continue;
+        if (e->type == CUI_EVENT_TEXT_SELECTION || e->type == CUI_EVENT_TEXT_REPLACE ||
+            e->type == CUI_EVENT_TEXT_RANGE_REPLACE || cui_core_text_clipboard_event(e->type)) {
+            if (!cui_frame_sequence(ui))
+                continue;
+            (void)cui_consume_event(ui, i);
+            if (!focused || !editable || !cui_frame_input_snapshot_ready(ui) ||
+                (s->composition && s->composition->active))
+                continue;
+            if (e->type == CUI_EVENT_TEXT_SELECTION) {
+                if (cui_edit_apply_host_selection(s->edit, *e))
+                    cui_invalidate(ui);
+            } else {
+                uint64_t before = cui_edit_get_state(s->edit).revision;
+                /* A rejected host proposal leaves the current draft in place. */
+                cui_numeric_host_edit(s->edit, *e, o.allow_exponent, clipboard);
+                if (cui_edit_get_state(s->edit).revision != before)
+                    cui_invalidate(ui);
+            }
+            continue;
+        }
         if (e->type == CUI_EVENT_KEY_DOWN && (e->ime_composing || e->prefer_character_input))
             continue;
         bool shortcut =
@@ -804,6 +877,16 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
             .invalid = s->invalid,
             .minimum = cui_numeric_semantic_value(o.has_minimum ? o.minimum : -FLT_MAX),
             .maximum = cui_numeric_semantic_value(o.has_maximum ? o.maximum : FLT_MAX)});
+    if (focused && !o.disabled) {
+        const cui_edit_state draft = cui_edit_get_state(s->edit);
+        size_t selections;
+        (void)cui_edit_get_selections(s->edit, &selections);
+        if (draft.length < CUI_NUMBER_DRAFT_CAPACITY && selections <= 1 &&
+            !cui_edit_get_content(s->edit).token_count)
+            (void)cui_core_publish_focused_text(
+                ui, id,
+                (cui_text_input_value_v1){cui_edit_get_text(s->edit), draft.anchor, draft.cursor});
+    }
     cui_interact(ui, cui_numeric_part_id(id, 1), CUI_ROLE_BUTTON, cui_string("Decrement"),
                  !editable, false, 0);
     cui_interact(ui, cui_numeric_part_id(id, 2), CUI_ROLE_BUTTON, cui_string("Increment"),

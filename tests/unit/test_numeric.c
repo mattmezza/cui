@@ -280,6 +280,105 @@ static void test_number_clipboard(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static void test_number_accessible_draft(void) {
+    cui_context *ui = cui_create((cui_config){.width = 800, .height = 600});
+    assert(ui && cui_set_text_input_value_capacity_v1(ui, 128));
+    char buffer[128] = "";
+    cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = buffer,
+                                                       .capacity = sizeof(buffer),
+                                                       .history_bytes = 1024,
+                                                       .max_history_steps = 8});
+    assert(edit);
+    number_clipboard host = {.incoming = "９"};
+    const cui_platform clipboard = {.user = &host,
+                                    .capabilities = CUI_PLATFORM_CLIPBOARD,
+                                    .clipboard_get = number_clipboard_get,
+                                    .clipboard_set = number_clipboard_set};
+    assert(cui_set_edit_clipboard(ui, &clipboard));
+    cui_number_state state = {.edit = edit};
+#ifdef CUI_NUMERIC_BASE_ONLY
+    cui_theme theme = {0};
+#else
+    cui_theme theme = cui_theme_light();
+#endif
+    double value = 25;
+    cui_number_options options = {.has_maximum = true, .maximum = 30};
+    cui_text_input_value_v1 text;
+    number_scene(ui, &theme, &state, &value, options);
+    assert(!cui_get_text_input_value_v1(ui, &text));
+    cui_focus(ui, 2);
+    number_scene(ui, &theme, &state, &value, options);
+    cui_text_input_state input;
+    assert(cui_get_text_input_config(ui, &input) && input.owner == 2);
+    assert(cui_get_text_input_value_v1(ui, &text) && text.value.length == 2);
+    assert(cui_queue_text_input_selection_v1(ui, input.generation, 2, 2, 1));
+    assert(!number_scene(ui, &theme, &state, &value, options).changed);
+    assert(cui_get_text_input_value_v1(ui, &text) && text.anchor == 2 && text.cursor == 1);
+
+    assert(cui_queue_accessibility_text_replace_v1(ui, input.generation, 2, cui_string("1e2")));
+    assert(number_scene(ui, &theme, &state, &value, options).error == CUI_EDIT_OK);
+    assert(cui_get_text_input_value_v1(ui, &text) && text.anchor == 2 && text.cursor == 1);
+    assert(value == 25 && !strcmp(buffer, "25"));
+
+    assert(cui_queue_accessibility_text_replace_range_v1(ui, input.generation, 2, 1, 2,
+                                                         cui_string("７.５")));
+    assert(cui_queue_accessibility_text_replace_v1(ui, input.generation, 2, cui_string("90")));
+    cui_number_result result = number_scene(ui, &theme, &state, &value, options);
+    assert(result.changed && !result.submitted && !result.invalid && value == 27.5);
+    assert(!strcmp(buffer, "27.5"));
+    assert(cui_get_text_input_value_v1(ui, &text) && text.anchor == 4 && text.cursor == 4);
+    key(ui, CUI_KEY_Z, CUI_MOD_CTRL);
+    assert(number_scene(ui, &theme, &state, &value, options).changed && value == 25);
+    assert(cui_get_text_input_value_v1(ui, &text) && text.anchor == 2 && text.cursor == 1);
+
+    assert(cui_queue_accessibility_text_clipboard_v1(ui, input.generation, 2, CUI_EVENT_TEXT_COPY,
+                                                     0, 2));
+    assert(!number_scene(ui, &theme, &state, &value, options).changed);
+    assert(host.writes == 1 && !strcmp(host.outgoing, "25"));
+    assert(cui_queue_accessibility_text_clipboard_v1(ui, input.generation, 2, CUI_EVENT_TEXT_CUT, 1,
+                                                     2));
+    assert(number_scene(ui, &theme, &state, &value, options).changed && value == 2);
+    assert(host.writes == 2 && !strcmp(host.outgoing, "5"));
+    assert(cui_queue_accessibility_text_clipboard_v1(ui, input.generation, 2, CUI_EVENT_TEXT_PASTE,
+                                                     1, 1));
+    assert(number_scene(ui, &theme, &state, &value, options).changed && value == 29);
+    assert(host.reads == 1 && !strcmp(buffer, "29"));
+    assert(cui_queue_accessibility_text_replace_v1(ui, input.generation, 2, cui_string("9")));
+    options.readonly = true;
+    assert(!number_scene(ui, &theme, &state, &value, options).changed && value == 29);
+    assert(!cui_get_text_input_value_v1(ui, &text));
+    options.readonly = false;
+    assert(!number_scene(ui, &theme, &state, &value, options).changed && value == 29);
+    assert(cui_get_text_input_config(ui, &input) && input.owner == 2);
+
+    char oversized[129];
+    memset(oversized, '9', sizeof oversized - 1);
+    oversized[sizeof oversized - 1] = 0;
+    assert(cui_queue_accessibility_text_replace_v1(ui, input.generation, 2, cui_string(oversized)));
+    assert(!number_scene(ui, &theme, &state, &value, options).changed && value == 29);
+    assert(cui_queue_text_input_event_v1(
+        ui, input.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = 2}));
+    assert(cui_queue_accessibility_text_replace_v1(ui, input.generation, 2, cui_string("12")));
+    assert(!number_scene(ui, &theme, &state, &value, options).changed && value == 29);
+    assert(state.composition && state.composition->active);
+    assert(cui_queue_text_input_event_v1(
+        ui, input.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_CANCEL, .composition_target = 2}));
+    assert(cui_queue_accessibility_text_replace_v1(ui, input.generation, 2, cui_string("31")));
+    assert(number_scene(ui, &theme, &state, &value, options).changed && value == 31);
+    key(ui, CUI_KEY_ENTER, 0);
+    assert(number_scene(ui, &theme, &state, &value, options).submitted && value == 30);
+    assert(cui_queue_accessibility_text_replace_v1(ui, input.generation, 2, cui_string("12")));
+    value = 9;
+    assert(!number_scene(ui, &theme, &state, &value, options).changed && !strcmp(buffer, "9"));
+    assert(cui_queue_accessibility_text_replace_v1(ui, input.generation, 2, cui_string("10")));
+    options.disabled = true;
+    assert(!number_scene(ui, &theme, &state, &value, options).changed && value == 9);
+    assert(!cui_get_text_input_value_v1(ui, &text));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void number_events(void) {
     cui_context *ui = cui_create((cui_config){.width = 800, .height = 600});
     assert(ui);
@@ -1291,6 +1390,7 @@ static void pagination_typography_and_reflow(void) {
 #endif
 int main(void) {
     test_number_clipboard();
+    test_number_accessible_draft();
     number_composition();
 #ifndef CUI_NUMERIC_BASE_ONLY
     pagination_counter_center();

@@ -573,7 +573,6 @@ float cui_core_fixed_row_inner_height(cui_context *);
 
 /* The default is immutable during frame submission. */
 const cui_platform *cui_core_edit_clipboard(const cui_context *);
-enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
 static inline bool cui_core_text_clipboard_event(cui_event_type type) {
     return type >= CUI_EVENT_TEXT_COPY && type <= CUI_EVENT_TEXT_PASTE;
 }

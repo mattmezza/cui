@@ -79,6 +79,8 @@ def generate(name,sources):
         lines += ['#ifndef CUI_STEPPER_NAVIGATION_IMPLEMENTATION', '#define CUI_STEPPER_NAVIGATION_IMPLEMENTATION', '#endif', '#include "cui_stepper_navigation.h"']
     if name == "cui_base":
         lines += ['#include "cui_slider_events.h"', '#include "cui_text_input_events.h"']
+    if name == "cui_edit":
+        lines += ['#include "cui_platform.h"']
     if name == "cui_textarea":
         lines += ['#include "cui_multiline_events.h"']
     if name == "cui_editor":

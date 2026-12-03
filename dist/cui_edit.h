@@ -450,6 +450,7 @@ cui_edit_result cui_edit_apply_events(cui_edit *edit, cui_context *ui, cui_id id
 
 #if defined(CUI_EDIT_IMPLEMENTATION) && defined(CUI_EDIT_DECLARATIONS_READY) && !defined(CUI_EDIT_IMPLEMENTATION_ONCE)
 #define CUI_EDIT_IMPLEMENTATION_ONCE
+#include "cui_platform.h"
 /* src/base/cui_edit.c */
 /* SPDX-License-Identifier: MIT */
 
@@ -1978,7 +1979,21 @@ void cui_edit_rebase_history_internal(cui_edit *edit);
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 
+
 #include <string.h>
+
+typedef struct {
+    size_t start, end;
+    cui_str text;
+    bool matches;
+} cui_edit_host_replacement;
+
+cui_edit_result cui_edit_decode_host_replacement(cui_edit *, cui_event,
+                                                 cui_edit_host_replacement *);
+/* An accepted cut or paste becomes a range edit. Free any returned paste storage
+ * after processing it. */
+cui_edit_result cui_edit_prepare_accessibility_clipboard(cui_edit *, const cui_platform *,
+                                                         cui_event *, char **storage);
 
 static inline bool cui_edit_apply_host_selection(cui_edit *edit, cui_event request) {
     cui_edit_content content = cui_edit_get_content(edit);
@@ -6322,7 +6337,57 @@ cui_edit_result cui_edit_redo(cui_edit *e) {
     e->change_valid = true;
     return CUI_EDIT_OK;
 }
-static cui_edit_result cui_edit_apply_host_replacement(cui_edit *e, cui_event event) {
+enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
+cui_edit_result cui_edit_prepare_accessibility_clipboard(cui_edit *edit, const cui_platform *host,
+                                                         cui_event *event, char **storage) {
+    cui_edit_content content = cui_edit_get_content(edit);
+    size_t selection_count;
+    (void)cui_edit_get_selections(edit, &selection_count);
+    cui_str text = content.text;
+    if (content.token_count || selection_count > 1 || !event->text_data ||
+        event->text_length != text.length + 1 || event->text_data[text.length] ||
+        (text.length && memcmp(text.data, event->text_data, text.length)))
+        return CUI_EDIT_OK;
+
+    const size_t start = event->composition_anchor, end = event->composition_cursor;
+    const bool paste = event->type == CUI_EVENT_TEXT_PASTE;
+    if (start > end || end > text.length)
+        return CUI_EDIT_INVALID_ARGUMENT;
+    if (!paste && start == end)
+        return CUI_EDIT_OK;
+    if (!host || !(host->capabilities & CUI_PLATFORM_CLIPBOARD) ||
+        (paste ? !host->clipboard_get : !host->clipboard_set))
+        return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
+    if (paste) {
+        cui_str value = host->clipboard_get(host->user);
+        if (!value.length)
+            return CUI_EDIT_OK;
+        if (value.length > CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES ||
+            value.length > SIZE_MAX - event->text_length)
+            return CUI_EDIT_CAPACITY;
+        if (!value.data || memchr(value.data, 0, value.length) || !cui_edit_valid_utf8(value))
+            return CUI_EDIT_INVALID_UTF8;
+        size_t length = event->text_length + value.length;
+        char *payload = malloc(length);
+        if (!payload)
+            return CUI_EDIT_CAPACITY;
+        memcpy(payload, event->text_data, event->text_length);
+        memcpy(payload + event->text_length, value.data, value.length);
+        event->text_data = *storage = payload;
+        event->text_length = length;
+    } else {
+        if (!host->clipboard_set(host->user, (cui_str){text.data + start, end - start}))
+            return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
+        if (event->type == CUI_EVENT_TEXT_COPY)
+            return CUI_EDIT_OK;
+    }
+    event->type = CUI_EVENT_TEXT_RANGE_REPLACE;
+    return CUI_EDIT_OK;
+}
+
+cui_edit_result cui_edit_decode_host_replacement(cui_edit *e, cui_event event,
+                                                 cui_edit_host_replacement *replacement) {
+    *replacement = (cui_edit_host_replacement){0};
     if (event.text_length && !event.text_data)
         return CUI_EDIT_INVALID_ARGUMENT;
     size_t expected = event.composition_anchor;
@@ -6343,12 +6408,25 @@ static cui_edit_result cui_edit_apply_host_replacement(cui_edit *e, cui_event ev
         (expected && memcmp(e->config.buffer, event.text_data, expected)))
         return CUI_EDIT_OK;
     const size_t length = event.text_length - replacement_offset;
-    const cui_str replacement = {length ? event.text_data + replacement_offset : NULL, length};
-    if (length == end - start &&
-        (!length || !memcmp(e->config.buffer + start, replacement.data, length)))
+    *replacement = (cui_edit_host_replacement){
+        .start = start,
+        .end = end,
+        .text = {length ? event.text_data + replacement_offset : NULL, length},
+        .matches = true,
+    };
+    return CUI_EDIT_OK;
+}
+static cui_edit_result cui_edit_apply_host_replacement(cui_edit *e, cui_event event) {
+    cui_edit_host_replacement edit;
+    cui_edit_result result = cui_edit_decode_host_replacement(e, event, &edit);
+    if (result != CUI_EDIT_OK || !edit.matches)
+        return result;
+    if (edit.text.length == edit.end - edit.start &&
+        (!edit.text.length ||
+         !memcmp(e->config.buffer + edit.start, edit.text.data, edit.text.length)))
         return CUI_EDIT_OK;
     /* A host replacement has its own history entry. Preserve grouping if rejected. */
-    cui_edit_result result = cui_edit_replace_range(e, start, end, replacement);
+    result = cui_edit_replace_range(e, edit.start, edit.end, edit.text);
     if (result == CUI_EDIT_OK) {
         /* A changed range can join graphemes at the caret. Keep it addressable
          * by both the editor and the host's next text snapshot. */

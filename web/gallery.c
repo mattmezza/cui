@@ -5037,6 +5037,9 @@ int gallery_owned_selection(const char *expected, size_t length, unsigned anchor
     uint64_t generation = generation_low | ((uint64_t)generation_high << 32);
     return cui_queue_text_input_selection_v1(ui, generation, owner, anchor, cursor);
 }
+int gallery_owned_replace(const char *text, size_t length, cui_id owner, uint64_t generation) {
+    return cui_queue_accessibility_text_replace_v1(ui, generation, owner, (cui_str){text, length});
+}
 float gallery_ime_rect(unsigned field) {
     cui_rect rect;
     if (!cui_text_input_rect(ui, &rect))

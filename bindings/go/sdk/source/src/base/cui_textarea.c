@@ -5,7 +5,6 @@
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
 #include "cui_edit_key_internal.h"
-#include "cui_input_events_internal.h"
 #include "cui_textarea_geometry.h"
 #include <math.h>
 #include <stdlib.h>
@@ -990,7 +989,7 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
                 (!state->composition || !state->composition->active)) {
                 char *owned = NULL;
                 if (clipboard_event)
-                    error = cui_base_prepare_accessibility_clipboard(edit, options.clipboard,
+                    error = cui_edit_prepare_accessibility_clipboard(edit, options.clipboard,
                                                                      &event, &owned);
                 if (!cui_core_text_clipboard_event(event.type))
                     error = cui_edit_apply_event(edit, event);

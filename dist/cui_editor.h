@@ -220,7 +220,6 @@ cui_textarea_result cui_editor(cui_context *, cui_id, const cui_theme *, cui_str
 
 /* The default is immutable during frame submission. */
 const cui_platform *cui_core_edit_clipboard(const cui_context *);
-enum { CUI_ACCESSIBILITY_CLIPBOARD_MAX_BYTES = 4096 };
 static inline bool cui_core_text_clipboard_event(cui_event_type type) {
     return type >= CUI_EVENT_TEXT_COPY && type <= CUI_EVENT_TEXT_PASTE;
 }
@@ -259,7 +258,21 @@ const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *c
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 
+
 #include <string.h>
+
+typedef struct {
+    size_t start, end;
+    cui_str text;
+    bool matches;
+} cui_edit_host_replacement;
+
+cui_edit_result cui_edit_decode_host_replacement(cui_edit *, cui_event,
+                                                 cui_edit_host_replacement *);
+/* An accepted cut or paste becomes a range edit. Free any returned paste storage
+ * after processing it. */
+cui_edit_result cui_edit_prepare_accessibility_clipboard(cui_edit *, const cui_platform *,
+                                                         cui_event *, char **storage);
 
 static inline bool cui_edit_apply_host_selection(cui_edit *edit, cui_event request) {
     cui_edit_content content = cui_edit_get_content(edit);

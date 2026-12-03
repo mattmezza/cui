@@ -360,6 +360,12 @@ Chromium through Linux AT-SPI. Gallery tests verify DOM routing, retired
 controls and input ordering with IME. Other browser engines and physical
 assistive testing remain open.
 [Ordered TimeField values](docs/TIME_FIELD_LOCALIZED.md#set-an-ordered-segments-value)
+Focused NumberInput now exposes its exact draft and selection. Private Linux
+AT-SPI selects and replaces text in retained C and verifies a full-precision
+scalar Change. Headless Chromium checks the NumberInput demo's DOM replacement,
+selection and validation. Native SpinButton range editing and physical
+screen-reader acceptance remain open.
+[Accessible numeric drafts](docs/NUMERIC.md#read-and-edit-the-focused-draft-with-assistive-technology)
 Focused C API, layout and typography regressions have dedicated coverage. The
 complete comparison against the frozen component baseline stays deferred.
 

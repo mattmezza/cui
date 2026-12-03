@@ -182,11 +182,6 @@ cui_form_private_input_group(cui_context *, cui_id, cui_id, cui_edit *, cui_inpu
 #ifndef CUI_INPUT_EVENTS_INTERNAL_H
 #define CUI_INPUT_EVENTS_INTERNAL_H
 
-/* On an accepted cut/paste, replace the queued clipboard request with a
- * range edit. Paste may allocate storage, freed after applying the event. */
-cui_edit_result cui_base_prepare_accessibility_clipboard(cui_edit *, const cui_platform *,
-                                                         cui_event *, char **storage);
-
 /* Limit text reduction to the queue prefix before a sibling's activation.
  * The internal text observer may shorten the prefix after a terminal submit.
  * This does not consume skipped input or change the public Input default. */

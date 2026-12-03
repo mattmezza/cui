@@ -25,6 +25,27 @@ NumberInput renders the decrement button, centered editable value and increment 
 
 Remaining GPUI options include thousands-separator masks, custom pattern validation and fully composed prefix/suffix elements. NumberInput still has gaps in pointer text positioning and IME. Its semantic field is currently Textbox rather than a native SpinButton role; the outer focus shadow remains open. The editable value follows the shared [insertion caret policy](INPUT.md#insertion-caret). For editing automatically formatted scientific values, enable `allow_exponent`.
 
+### Read and edit the focused draft with assistive technology
+
+Base and Styled NumberInput publish the focused draft and its single selection
+when the host reserves [focused text storage](ACCESSIBILITY.md#read-the-focused-public-text-value-in-a-c-host).
+The draft preserves the user's decimal digits and trailing zeros. This also
+lets a host read precise values that exceed the precision of semantic floats.
+The optional Linux AT-SPI provider reads the draft, moves the caret and
+selection, and supports whole or ranged replacements and clipboard requests.
+The WASM NumberInput demo exposes the focused text and selection in its native
+browser field and accepts Chromium's whole-text Set Value input event.
+
+Replacements use the same numeric syntax, full-width normalization and draft
+limit as typing. Rejected or stale edits preserve the draft and selection.
+Accepted text changes are undoable when the editor has history. A complete
+draft updates the application value and follows the usual aggregate Change
+path. Enter and blur still apply the configured bounds. Read-only fields can
+expose their draft. Active preedit, disabled, unfocused and retired editors
+cannot accept these edit requests. The editable field keeps its Textbox role
+and separate Increment and Decrement buttons. Native numeric range editing
+through a SpinButton remains open.
+
 ### Share typography with a quantity field
 
 The Styled value, prefix and suffix inherit the containing box's font

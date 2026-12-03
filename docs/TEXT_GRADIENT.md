@@ -33,6 +33,10 @@ With a configured Label width and wrap policy, changing the paint preserves
 the submitted geometry. The bridge owns the stop record until it is replaced,
 reset or removed with the Label. [Retained workspace heading](LABEL.md#paint-a-retained-heading-with-a-gradient)
 
+Command also accepts paint for normal, selected and disabled built-in result
+titles. A title and its ellipsis share the same gradient axis.
+[Command result paint](COMMAND.md#set-the-result-title-paint-by-state)
+
 ## Fit a gradient heading beside a status label
 
 Use `cui_text_ellipsis_painted` for a single-line heading in a constrained row.

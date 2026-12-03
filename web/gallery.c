@@ -1240,7 +1240,7 @@ static void gallery_command_results(cui_context *ctx, float width, void *user) {
             (cui_background_stop){
                 cui_background_color_from_srgba8(cui_color_mix_oklab(theme->accent, tint, .4f)), 1},
             &selection);
-        const cui_command_surfaces_v1 style = {
+        const cui_command_surfaces_v1 surfaces = {
             .frame = {.fields = CUI_COMMAND_STYLE_BORDER_V1 | CUI_COMMAND_STYLE_CORNERS_V1,
                       .border = edge,
                       .border_widths = {2, 4, 2, 2},
@@ -1253,7 +1253,15 @@ static void gallery_command_results(cui_context *ctx, float width, void *user) {
             .backgrounds = {.frame = &shell, .result_selected = &selection},
             .search_normal = &search,
             .search_focused = &search};
-        if (cui_command_with_surfaces_v1(ctx, work->id, theme, &command_state, work->entries,
+        const cui_color title_tint =
+            theme->dark ? (cui_color){142, 207, 255, 255} : (cui_color){29, 74, 157, 255};
+        const cui_text_gradient_stop stops[] = {
+            {0, theme->popover_foreground},
+            {1, cui_color_mix_oklab(theme->popover_foreground, title_tint, .85f)}};
+        const cui_text_paint title = {
+            .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2};
+        const cui_command_surfaces_v2 style = {.surfaces = surfaces, .result_text = &title};
+        if (cui_command_with_surfaces_v2(ctx, work->id, theme, &command_state, work->entries,
                                          work->count, work->options, (cui_command_event_handler){0},
                                          work->host, &style, NULL)
                 .control) {

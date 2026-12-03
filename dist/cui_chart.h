@@ -2834,6 +2834,8 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 /* The surrounding component supplies the clip and owns the accessible name. */
 bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
                                float line_height);
+bool cui_text_ellipsis_passive_painted(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                                       float line_height, cui_text_paint);
 
 typedef float (*cui_ellipsis_measure_fn)(void *, cui_str);
 typedef struct {

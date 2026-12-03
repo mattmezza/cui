@@ -183,6 +183,32 @@ cui_command_with_surfaces_v1(cui_context *, cui_id, const cui_theme *, cui_comma
                              const cui_command_entry *, size_t, cui_command_options,
                              cui_command_event_handler, const cui_command_action_host_v2 *,
                              const cui_command_surfaces_v1 *, cui_command_surface_status_v1 *);
+
+typedef enum {
+    CUI_COMMAND_RESULT_TEXT_NORMAL,
+    CUI_COMMAND_RESULT_TEXT_SELECTED,
+    CUI_COMMAND_RESULT_TEXT_DISABLED
+} cui_command_result_text_phase;
+typedef struct {
+    cui_command_surfaces_v1 surfaces;
+    const cui_text_paint *result_text, *result_selected_text, *result_disabled_text;
+} cui_command_surfaces_v2;
+typedef struct {
+    cui_command_surface_status_v1 surfaces;
+    unsigned rejected_text_phases; /* 1u << cui_command_result_text_phase */
+} cui_command_surface_status_v2;
+/* Optional solid or linear paint for single-line built-in result titles.
+ * Disabled takes precedence over selected. NULL keeps each phase's own
+ * fallback foreground. The visible prefix and ellipsis share one gradient.
+ * Text paint and stops are snapshotted before callbacks. Invalid paint
+ * falls back independently and sets its status bit before callbacks.
+ * Result geometry, search input, headings, shortcut hints and custom
+ * content use their existing layout and paint contracts. */
+cui_command_event_result
+cui_command_with_surfaces_v2(cui_context *, cui_id, const cui_theme *, cui_command_state *,
+                             const cui_command_entry *, size_t, cui_command_options,
+                             cui_command_event_handler, const cui_command_action_host_v2 *,
+                             const cui_command_surfaces_v2 *, cui_command_surface_status_v2 *);
 #ifdef __cplusplus
 }
 #endif

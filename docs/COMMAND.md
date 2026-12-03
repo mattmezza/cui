@@ -358,8 +358,8 @@ The result fits at desktop widths and shortens as the palette narrows.
 
 ## Style the frame and results
 
-Pick **Surface style** in the gallery to see a tinted frame, a selected-row
-gradient, borders and a shadow. The frame, Search bar and action rows anchor
+Pick **Surface style** in the gallery to see a tinted frame, gradient result
+titles, a selected-row fill, borders and a shadow. The frame, Search bar and action rows anchor
 their fills to their own bounds. Use the same part style for solid fills,
 physical border widths and individual corners. Fields with a presence bit
 accept explicit zero values. A custom frame border reserves its four edges as
@@ -404,7 +404,7 @@ bool draw_tinted_palette(cui_context *ui, cui_id id, const cui_theme *theme,
                                       cui_color_mix_oklab(theme->accent, tint, .4f)), 1},
             &selected))
         return false;
-    const cui_command_surfaces_v1 style = {
+    const cui_command_surfaces_v1 surfaces = {
         .frame = {.fields = CUI_COMMAND_STYLE_BORDER_V1 | CUI_COMMAND_STYLE_CORNERS_V1,
                   .border = edge,
                   .border_widths = {2, 4, 2, 2},
@@ -417,8 +417,16 @@ bool draw_tinted_palette(cui_context *ui, cui_id id, const cui_theme *theme,
         .backgrounds = {.frame = &frame, .result_selected = &selected},
         .search_normal = &search,
         .search_focused = &search};
+    const cui_color title_tint =
+        theme->dark ? (cui_color){142, 207, 255, 255} : (cui_color){29, 74, 157, 255};
+    const cui_text_gradient_stop stops[] = {
+        {0, theme->popover_foreground},
+        {1, cui_color_mix_oklab(theme->popover_foreground, title_tint, .85f)}};
+    const cui_text_paint title = {
+        .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2};
+    const cui_command_surfaces_v2 style = {.surfaces = surfaces, .result_text = &title};
     cui_command_options options = cui_command_default();
-    cui_command_event_result result = cui_command_with_surfaces_v1(
+    cui_command_event_result result = cui_command_with_surfaces_v2(
         ui, id, theme, state, items, count, options, (cui_command_event_handler){0},
         NULL, &style, NULL);
     if (!result.control)
@@ -427,6 +435,39 @@ bool draw_tinted_palette(cui_context *ui, cui_id id, const cui_theme *theme,
 }
 ```
 <!-- command-surface-example-end -->
+
+### Set the result title paint by state
+
+Set `result_text`, `result_selected_text` or `result_disabled_text` to a
+solid or linear `cui_text_paint`. Disabled takes precedence over selected.
+Leaving a paint unset keeps the foreground for that state. Linear paint
+requires a supporting renderer. The visible prefix and ellipsis share the
+same axis, and assistive technology still receives the full result title.
+Titles with explicit line breaks and custom result content use their existing
+paint paths. The palette copies the paint and stops before running callbacks.
+
+In retained C, pass a `cui_bridge_text_gradient_v1` to
+`cui_bridge_command_set_result_text_gradient_v1` with
+`CUI_BRIDGE_COMMAND_TEXT_NORMAL_V1`, `CUI_BRIDGE_COMMAND_TEXT_SELECTED_V1` or
+`CUI_BRIDGE_COMMAND_TEXT_DISABLED_V1`. Changes apply on the next step.
+
+```c
+const cui_bridge_text_gradient_v1 title = {
+    .struct_size = sizeof title,
+    .schema_version = CUI_BRIDGE_TEXT_GRADIENT_V1,
+    .stop_count = 2,
+    .x1 = 1,
+    .stops = {{0, 0x24385bff}, {1, 0x1d4a9dff}},
+};
+cui_bridge_status status = cui_bridge_command_set_result_text_gradient_v1(
+    app, palette, CUI_BRIDGE_COMMAND_TEXT_NORMAL_V1, &title);
+```
+
+The bridge owns a copy. Pass NULL for that phase to restore its ordinary
+foreground. Dedicated language builder methods remain open.
+[Gradient text](TEXT_GRADIENT.md)
+
+### Style retained frame and row surfaces
 
 In retained C, `cui_bridge_command_set_background_v1` copies one brush
 onto the Command frame or an individual action Item. For example, call

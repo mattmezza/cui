@@ -130,18 +130,32 @@ bool cui_text_ellipsis_passive(cui_context *ui, cui_id id, cui_str text,
                                     sizeof payload);
 }
 
-bool cui_text_ellipsis_painted(cui_context *ui, cui_id id, cui_str text,
-                               cui_text_ellipsis_options o, cui_text_paint paint) {
+static bool cui_text_ellipsis_submit_painted(cui_context *ui, cui_id id, cui_str text,
+                                             cui_text_ellipsis_options o, float line_height,
+                                             cui_text_paint paint, bool semantic) {
     if (!cui_text_paint_valid(paint, false))
         return false;
     if (paint.kind == CUI_TEXT_PAINT_SOLID) {
         o.color = paint.color;
-        return cui_text_ellipsis(ui, id, text, o);
+        const cui_ellipsis_payload payload = {o, text.length, line_height};
+        return cui_text_ellipsis_submit(ui, id, text, payload, semantic, cui_ellipsis_paint,
+                                        &payload, sizeof payload);
     }
-    cui_ellipsis_gradient_payload payload = {.label = {.options = o, .length = text.length},
+    cui_ellipsis_gradient_payload payload = {.label = {o, text.length, line_height},
                                              .paint = paint};
     memcpy(payload.stops, paint.stops, paint.stop_count * sizeof(*paint.stops));
     payload.paint.stops = NULL;
-    return cui_text_ellipsis_submit(ui, id, text, payload.label, true, cui_ellipsis_paint_gradient,
-                                    &payload, sizeof payload);
+    return cui_text_ellipsis_submit(ui, id, text, payload.label, semantic,
+                                    cui_ellipsis_paint_gradient, &payload, sizeof payload);
+}
+
+bool cui_text_ellipsis_painted(cui_context *ui, cui_id id, cui_str text,
+                               cui_text_ellipsis_options o, cui_text_paint paint) {
+    return cui_text_ellipsis_submit_painted(ui, id, text, o, 0, paint, true);
+}
+
+bool cui_text_ellipsis_passive_painted(cui_context *ui, cui_id id, cui_str text,
+                                       cui_text_ellipsis_options o, float line_height,
+                                       cui_text_paint paint) {
+    return cui_text_ellipsis_submit_painted(ui, id, text, o, line_height, paint, false);
 }

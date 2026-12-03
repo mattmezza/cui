@@ -576,16 +576,21 @@ def command_surface_style(audit, touch):
     audit.configure('command-surface-style', True)
     if not touch:
         snippet = page.locator('#snippet').inner_text()
-        assert 'cui_command_with_surfaces_v1' in snippet
+        assert 'cui_command_with_surfaces_v2' in snippet
         compile_usage(snippet)
     paint = page.evaluate('''() => {
         const e=cuiGallery.exports;
         const commands=Array.from({length:e.gallery_count()},(_,i)=>i);
         const f=(i,a,b)=>Array.from({length:b-a},(_,j)=>e.gallery_command(i,a+j));
+        const decoder = new TextDecoder();
+        const title=i=>decoder.decode(new Uint8Array(
+            e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i)));
         return {
             fills:commands.filter(i=>e.gallery_command(i,0)===9).map(i=>f(i,1,5)),
             borders:commands.filter(i=>e.gallery_command(i,0)===1)
-                .map(i=>({box:f(i,1,5),radii:f(i,13,17),edges:f(i,18,22)}))
+                .map(i=>({box:f(i,1,5),radii:f(i,13,17),edges:f(i,18,22)})),
+            text:commands.filter(i=>e.gallery_command(i,0)===2&&e.gallery_command(i,25)===1)
+                .map(i=>({title:title(i),axis:f(i,26,30),stops:f(i,30,41)}))
         };
     }''')
     fills = paint['fills']
@@ -594,6 +599,11 @@ def command_surface_style(audit, touch):
     assert len(fills) == 3 and any(
         all(abs(a - b) < .5 for a, b in zip(box, highlighted)) for box in fills
     ), (fills, highlighted, audit.errors)
+    assert paint['text'] and any(title['title'] for title in paint['text']), paint
+    for title in paint['text']:
+        x0, y0, x1, y1 = title['axis']
+        assert x1 > x0 and y0 == y1 and title['stops'][0] == 2, title
+        assert title['stops'][2:5] != title['stops'][7:10], title
     frame = next(border for border in paint['borders'] if border['edges'] == [2, 4, 2, 2])
     assert frame['radii'] == [14, 14, 10, 10]
     search = next(border['box'] for border in paint['borders']

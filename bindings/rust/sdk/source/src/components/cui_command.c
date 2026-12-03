@@ -3,6 +3,7 @@
 #include "../base/cui_input_list_query_internal.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_prepaint_bounds_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_content.h"
 #include "cui/cui_icon.h"
@@ -181,20 +182,22 @@ typedef struct {
 
 static void cui_command_fit_label(cui_context *ui, cui_id id, cui_str text, float font,
                                   float line_height, float content_height, cui_text_style style,
-                                  cui_color color) {
+                                  cui_color color, const cui_text_paint *paint) {
     cui_begin_box(
         ui, 0,
         (cui_box){
             .width = -1, .height = content_height, .align_y = CUI_ALIGN_CENTER, .clip = true});
     if (!text.length || !text.data || memchr(text.data, '\r', text.length) ||
-        memchr(text.data, '\n', text.length))
+        memchr(text.data, '\n', text.length)) {
         cui_text_ex(ui, text, font, color, line_height, style);
-    else
-        (void)cui_text_ellipsis_passive(
-            ui, id, text,
-            (cui_text_ellipsis_options){
-                .width = -1, .font_size = font, .color = color, .text_style = style},
-            line_height);
+    } else {
+        const cui_text_ellipsis_options options = {
+            .width = -1, .font_size = font, .color = color, .text_style = style};
+        if (paint)
+            (void)cui_text_ellipsis_passive_painted(ui, id, text, options, line_height, *paint);
+        else
+            (void)cui_text_ellipsis_passive(ui, id, text, options, line_height);
+    }
     cui_end_box(ui);
 }
 
@@ -699,16 +702,20 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             if (r->kind == CUI_COMMAND_ROW_HEADING)
                 cui_command_fit_label(ui, cui_command_part_id(id, 16 + i), r->heading,
                                       type.heading_font, type.heading_line_height,
-                                      r->height - 12 * density, type.style, t->muted);
+                                      r->height - 12 * density, type.style, t->muted, NULL);
             else if (r->item->content)
                 r->item->content(ui, t, s, r->item->content_user);
             else {
                 if (r->item->icon.length)
                     cui_command_icon(ui, cui_command_part_id(row, 4), t, r->item->icon,
                                      16 * density, selected ? t->accent_foreground : t->muted);
+                const cui_command_result_text_phase phase =
+                    o.disabled || r->item->disabled ? CUI_COMMAND_RESULT_TEXT_DISABLED
+                    : selected                      ? CUI_COMMAND_RESULT_TEXT_SELECTED
+                                                    : CUI_COMMAND_RESULT_TEXT_NORMAL;
                 cui_command_fit_label(ui, cui_command_part_id(row, 8), r->item->label, type.font,
-                                      type.line_height, r->height - 12 * density, type.style,
-                                      color);
+                                      type.line_height, r->height - 12 * density, type.style, color,
+                                      policy.result_text[phase]);
             }
             if (r->item) {
                 cui_id hint = cui_command_part_id(row, 5);
@@ -918,14 +925,17 @@ cui_command_event_result cui_command_with_backgrounds_v1(
                                      host ? host->owner_is_current : NULL, policy);
 }
 
-cui_command_event_result cui_command_with_surfaces_v1(
+static cui_command_event_result cui_command_render_surfaces(
     cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
     const cui_command_entry *entries, size_t count, cui_command_options options,
     cui_command_event_handler handler, const cui_command_action_host_v2 *host,
-    const cui_command_surfaces_v1 *surfaces, cui_command_surface_status_v1 *status) {
+    const cui_command_surfaces_v1 *surfaces, const cui_text_paint *const *result_text,
+    cui_command_surface_status_v1 *status, unsigned *text_status) {
     const cui_command_surfaces_v1 copy = surfaces ? *surfaces : (cui_command_surfaces_v1){0};
     cui_command_surface_status_v1 rejected = {0};
     cui_state_background_snapshot frame, search, result;
+    cui_text_paint text_paints[CUI_COMMAND_RESULT_TEXT_DISABLED + 1];
+    cui_text_gradient_stop text_stops[CUI_COMMAND_RESULT_TEXT_DISABLED + 1][8];
     cui_command_render_policy policy = {0};
     const cui_command_part_style_v1 *parts[] = {&copy.frame, &copy.search, &copy.result};
     const cui_command_part_style_v1 **targets[] = {&policy.frame_style, &policy.search_style,
@@ -948,7 +958,52 @@ cui_command_event_result cui_command_with_surfaces_v1(
     }
     if (status)
         *status = rejected;
+    unsigned rejected_text = 0;
+    if (result_text) {
+        for (unsigned i = 0; i <= CUI_COMMAND_RESULT_TEXT_DISABLED; ++i) {
+            if (!result_text[i])
+                continue;
+            cui_text_paint paint = *result_text[i];
+            if (!cui_text_paint_valid(paint, false)) {
+                rejected_text |= 1u << i;
+                continue;
+            }
+            if (paint.kind == CUI_TEXT_PAINT_LINEAR) {
+                memcpy(text_stops[i], paint.stops, paint.stop_count * sizeof(*paint.stops));
+                paint.stops = text_stops[i];
+            }
+            text_paints[i] = paint;
+            policy.result_text[i] = &text_paints[i];
+        }
+    }
+    if (text_status)
+        *text_status = rejected_text;
     return cui_command_render_hosted(ui, id, theme, state, entries, count, options, handler,
                                      host ? &host->actions : NULL,
                                      host ? host->owner_is_current : NULL, policy);
+}
+
+cui_command_event_result cui_command_with_surfaces_v1(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
+    const cui_command_entry *entries, size_t count, cui_command_options options,
+    cui_command_event_handler handler, const cui_command_action_host_v2 *host,
+    const cui_command_surfaces_v1 *surfaces, cui_command_surface_status_v1 *status) {
+    return cui_command_render_surfaces(ui, id, theme, state, entries, count, options, handler, host,
+                                       surfaces, NULL, status, NULL);
+}
+
+cui_command_event_result cui_command_with_surfaces_v2(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
+    const cui_command_entry *entries, size_t count, cui_command_options options,
+    cui_command_event_handler handler, const cui_command_action_host_v2 *host,
+    const cui_command_surfaces_v2 *surfaces, cui_command_surface_status_v2 *status) {
+    const cui_text_paint *text[] = {
+        [CUI_COMMAND_RESULT_TEXT_NORMAL] = surfaces ? surfaces->result_text : NULL,
+        [CUI_COMMAND_RESULT_TEXT_SELECTED] = surfaces ? surfaces->result_selected_text : NULL,
+        [CUI_COMMAND_RESULT_TEXT_DISABLED] = surfaces ? surfaces->result_disabled_text : NULL,
+    };
+    return cui_command_render_surfaces(ui, id, theme, state, entries, count, options, handler, host,
+                                       surfaces ? &surfaces->surfaces : NULL, text,
+                                       status ? &status->surfaces : NULL,
+                                       status ? &status->rejected_text_phases : NULL);
 }

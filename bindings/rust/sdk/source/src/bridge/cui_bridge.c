@@ -2388,6 +2388,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->state_backgrounds = NULL;
     free(node->command_part_styles);
     node->command_part_styles = NULL;
+    free(node->command_text_gradients);
+    node->command_text_gradients = NULL;
     free(node->disclosure_config);
     free(node->disclosure_style);
     free(node->disclosure_headings);
@@ -12603,6 +12605,16 @@ static cui_text_paint bridge_text_gradient(const cui_bridge_text_gradient_v1 *gr
                             .stop_count = gradient->stop_count};
 }
 
+static bool bridge_text_gradient_valid(const cui_bridge_text_gradient_v1 *gradient) {
+    if (gradient->struct_size != sizeof *gradient ||
+        gradient->schema_version != CUI_BRIDGE_TEXT_GRADIENT_V1 ||
+        gradient->anchor > CUI_BRIDGE_TEXT_GRADIENT_LINE_V1 || gradient->stop_count < 2 ||
+        gradient->stop_count > 8)
+        return false;
+    cui_text_gradient_stop stops[8];
+    return cui_text_paint_valid(bridge_text_gradient(gradient, stops), false);
+}
+
 cui_bridge_status
 cui_bridge_label_set_text_gradient_v1(cui_bridge_app *app, cui_bridge_node handle,
                                       const cui_bridge_text_gradient_v1 *gradient) {
@@ -12620,13 +12632,7 @@ cui_bridge_label_set_text_gradient_v1(cui_bridge_app *app, cui_bridge_node handl
         }
         return CUI_BRIDGE_OK;
     }
-    if (gradient->struct_size != sizeof *gradient ||
-        gradient->schema_version != CUI_BRIDGE_TEXT_GRADIENT_V1 ||
-        gradient->anchor > CUI_BRIDGE_TEXT_GRADIENT_LINE_V1 || gradient->stop_count < 2 ||
-        gradient->stop_count > 8)
-        return CUI_BRIDGE_INVALID_ARGUMENT;
-    cui_text_gradient_stop stops[8];
-    if (!cui_text_paint_valid(bridge_text_gradient(gradient, stops), false))
+    if (!bridge_text_gradient_valid(gradient))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (!node->label_gradient) {
         node->label_gradient = malloc(sizeof *gradient);
@@ -12634,6 +12640,48 @@ cui_bridge_label_set_text_gradient_v1(cui_bridge_app *app, cui_bridge_node handl
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
     *node->label_gradient = *gradient;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert((int)CUI_BRIDGE_COMMAND_TEXT_NORMAL_V1 == (int)CUI_COMMAND_RESULT_TEXT_NORMAL &&
+                   (int)CUI_BRIDGE_COMMAND_TEXT_SELECTED_V1 ==
+                       (int)CUI_COMMAND_RESULT_TEXT_SELECTED &&
+                   (int)CUI_BRIDGE_COMMAND_TEXT_DISABLED_V1 ==
+                       (int)CUI_COMMAND_RESULT_TEXT_DISABLED,
+               "Command text paint phase mapping");
+
+cui_bridge_status
+cui_bridge_command_set_result_text_gradient_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                               uint32_t phase,
+                                               const cui_bridge_text_gradient_v1 *gradient) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (phase > CUI_BRIDGE_COMMAND_TEXT_DISABLED_V1 ||
+        (gradient && !bridge_text_gradient_valid(gradient)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_text_gradient_v1 *styles = node->command_text_gradients;
+    if (!gradient) {
+        if (!styles || !styles[phase].stop_count)
+            return CUI_BRIDGE_OK;
+        styles[phase] = (cui_bridge_text_gradient_v1){0};
+        if (!styles[0].stop_count && !styles[1].stop_count && !styles[2].stop_count) {
+            free(styles);
+            node->command_text_gradients = NULL;
+        }
+    } else {
+        if (!styles) {
+            styles = calloc(CUI_BRIDGE_COMMAND_TEXT_DISABLED_V1 + 1, sizeof *styles);
+            if (!styles)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+            node->command_text_gradients = styles;
+        }
+        styles[phase] = *gradient;
+    }
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -20926,6 +20974,17 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         .footer_slot = footer ? &app->nodes[footer] : NULL,
         .empty_slot = empty ? &app->nodes[empty] : NULL,
     };
+    cui_text_gradient_stop text_stops[CUI_COMMAND_RESULT_TEXT_DISABLED + 1][8];
+    cui_text_paint text_paints[CUI_COMMAND_RESULT_TEXT_DISABLED + 1];
+    if (node->command_text_gradients) {
+        for (unsigned i = 0; i <= CUI_COMMAND_RESULT_TEXT_DISABLED; ++i) {
+            const cui_bridge_text_gradient_v1 *style = &node->command_text_gradients[i];
+            if (style->stop_count) {
+                text_paints[i] = bridge_text_gradient(style, text_stops[i]);
+                policy.result_text[i] = &text_paints[i];
+            }
+        }
+    }
     policy.suppress_hover_highlight =
         policy.update_highlight || node->command_highlight_wait_for_motion;
     if (active && !options.disabled && !policy.update_highlight &&

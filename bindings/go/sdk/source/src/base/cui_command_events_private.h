@@ -48,6 +48,7 @@ typedef struct {
     const cui_command_part_style_v1 *frame_style, *search_style, *result_style;
     const cui_state_background_snapshot *frame_backgrounds, *search_backgrounds,
         *result_backgrounds;
+    const cui_text_paint *result_text[CUI_COMMAND_RESULT_TEXT_DISABLED + 1];
     cui_command_row_style_fn style_result;
     cui_command_row_paint_fn paint_result;
     cui_command_slot_render_fn render_slot;

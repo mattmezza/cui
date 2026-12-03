@@ -136,6 +136,9 @@ qualification and release delivery still apply to that branch.
   In a definite Row, retained Command shares current width with its siblings.
   Growing content in Header, Footer and Empty reflows on the same step.
   [Slot layout](docs/COMMAND.md#fit-a-document-inside-a-slot)
+  Immediate and retained C support gradient result titles by state. The title
+  and its ellipsis share an axis while geometry and semantic names stay intact.
+  [Title paint](docs/COMMAND.md#set-the-result-title-paint-by-state)
   Broader typography and intrinsic layout remain open. Command
   publishes both selection and the active option to the browser and Linux
   AT-SPI while preserving palette keyboard focus. Physical screen-reader and

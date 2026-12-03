@@ -136,6 +136,7 @@ typedef struct {
     /* One palette per target, or an array for a control with styled parts. */
     cui_state_background_snapshot *state_backgrounds;
     cui_command_part_style_v1 *command_part_styles;
+    cui_bridge_text_gradient_v1 *command_text_gradients;
     cui_bridge_disclosure_config_v1 *disclosure_config;
     cui_disclosure_trigger_style *disclosure_style;
     bridge_disclosure_headings *disclosure_headings;

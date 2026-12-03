@@ -4598,6 +4598,18 @@ typedef struct {
  * steps. Failed calls preserve the old paint. Changes emit no events. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_label_set_text_gradient_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_text_gradient_v1 *);
+enum {
+    CUI_BRIDGE_COMMAND_TEXT_NORMAL_V1 = 0,
+    CUI_BRIDGE_COMMAND_TEXT_SELECTED_V1 = 1,
+    CUI_BRIDGE_COMMAND_TEXT_DISABLED_V1 = 2
+};
+/* Copy a gradient onto single-line built-in result titles for one phase.
+ * Disabled takes precedence over selected. Use NULL to restore the phase's
+ * fallback foreground. Requires linear text paint support from the renderer.
+ * Call between steps. Failed calls preserve the old paint. Changes emit no
+ * events and keep row geometry and full accessible titles. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_result_text_gradient_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t phase, const cui_bridge_text_gradient_v1 *);
 #define CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1 32u
 typedef struct {
     cui_bridge_node pane;

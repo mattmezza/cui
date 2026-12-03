@@ -539,8 +539,9 @@ Pass width `-1` to `cui_bridge_set_visual_size` for a fill-width Command.
 Grouped activation uses the same typed queue. See `docs/COMMAND.md`.
 Use an enclosing box's text defaults for Command query and row sizing or
 ordinary foreground. Retained C uses the same Row or Column setter.
-Selected, muted and disabled parts keep their theme colors. See
-`docs/COMMAND.md#inherit-size-and-foreground-from-the-containing-box`.
+For per-state result title paint, use `cui_command_with_surfaces_v2` or
+`cui_bridge_command_set_result_text_gradient_v1` in retained C. The prefix
+and ellipsis share the gradient. See `docs/COMMAND.md#set-the-result-title-paint-by-state`.
 For matched TextView body and inline code baselines, configure the same
 font and metric providers you render with. In a FreeType host register
 `cui_font_text_line_baseline` with `cui_set_text_line_baseline_provider`

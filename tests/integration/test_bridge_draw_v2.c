@@ -972,6 +972,91 @@ static void test_nested_boolean_backgrounds(cui_bridge_kind kind) {
     cui_software_destroy(renderer);
 }
 
+static const cui_draw_command *find_title(const cui_draw_list_v2 *list, const char *name) {
+    const size_t length = strlen(name);
+    for (size_t i = 0; i < list->count; ++i) {
+        if (list->commands[i].kind != CUI_DRAW_TEXT)
+            continue;
+        const cui_draw_command *command = &list->commands[i].payload.legacy;
+        if (command->text.length == length && !memcmp(command->text.data, name, length))
+            return command;
+    }
+    assert(!"Missing Command title");
+    return NULL;
+}
+
+static void test_command_title_gradients(void) {
+    cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_NONE, NULL);
+    const cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node command = add_node(app, root, CUI_BRIDGE_COMMAND, "actions");
+    const cui_bridge_node review = add_node(app, command, CUI_BRIDGE_ITEM, "review");
+    const cui_bridge_node copy = add_node(app, command, CUI_BRIDGE_ITEM, "copy");
+    const cui_bridge_node archive = add_node(app, command, CUI_BRIDGE_ITEM, "archive");
+    assert(cui_bridge_set_text(app, review, "Review draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, copy, "Copy link") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, archive, "Archive") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, archive, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_highlight_v1(app, command, review) == CUI_BRIDGE_OK);
+    cui_bridge_text_gradient_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = CUI_BRIDGE_TEXT_GRADIENT_V1,
+        .stop_count = 2,
+        .x1 = 1,
+        .stops = {{0, 0xe12659ff}, {1, 0x205cdfff}},
+    };
+    assert(cui_bridge_command_set_result_text_gradient_v1(
+               app, root, CUI_BRIDGE_COMMAND_TEXT_NORMAL_V1, &style) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_set_result_text_gradient_v1(
+               app, command, CUI_BRIDGE_COMMAND_TEXT_NORMAL_V1, &style) == CUI_BRIDGE_OK);
+    style.stops[0].color_rgba = 0x2e799aff;
+    assert(cui_bridge_command_set_result_text_gradient_v1(
+               app, command, CUI_BRIDGE_COMMAND_TEXT_SELECTED_V1, &style) == CUI_BRIDGE_OK);
+    style.stop_count = 1;
+    assert(cui_bridge_command_set_result_text_gradient_v1(app, command,
+                                                          CUI_BRIDGE_COMMAND_TEXT_NORMAL_V1,
+                                                          &style) == CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options options = {.size = sizeof options, .support = support.draw};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    const cui_draw_command *title = find_title(&list, "Review draft");
+    assert(title->text_paint.kind == CUI_TEXT_PAINT_LINEAR &&
+           title->text_paint.stops[0].color.r == 0x2e);
+    title = find_title(&list, "Copy link");
+    assert(title->text_paint.kind == CUI_TEXT_PAINT_LINEAR &&
+           title->text_paint.stops[0].color.r == 0xe1);
+    assert(find_title(&list, "Archive")->text_paint.kind == CUI_TEXT_PAINT_SOLID);
+    expect_empty(app);
+
+    assert(cui_bridge_command_set_result_text_gradient_v1(
+               app, command, CUI_BRIDGE_COMMAND_TEXT_SELECTED_V1, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_highlight_v1(app, command, copy) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    assert(find_title(&list, "Review draft")->text_paint.kind == CUI_TEXT_PAINT_LINEAR);
+    assert(find_title(&list, "Copy link")->text_paint.kind == CUI_TEXT_PAINT_SOLID);
+    expect_empty(app);
+
+    style.stop_count = 2;
+    assert(cui_bridge_command_set_result_text_gradient_v1(
+               app, command, CUI_BRIDGE_COMMAND_TEXT_DISABLED_V1, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, command, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &options, &list) == CUI_BRIDGE_OK);
+    title = find_title(&list, "Review draft");
+    assert(title->text_paint.kind == CUI_TEXT_PAINT_LINEAR &&
+           title->text_paint.stops[0].color.r == 0x2e);
+    title = find_title(&list, "Copy link");
+    assert(title->text_paint.kind == CUI_TEXT_PAINT_LINEAR &&
+           title->text_paint.stops[0].color.r == 0x2e);
+    expect_empty(app);
+    assert(cui_bridge_node_remove(app, command) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_result_text_gradient_v1(
+               app, command, CUI_BRIDGE_COMMAND_TEXT_NORMAL_V1, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    cui_software_destroy(renderer);
+    cui_bridge_destroy(app);
+}
+
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
 static cui_bridge_node mount_gradient_heading(cui_bridge_app *app, cui_bridge_node root,
                                               const char *text) {
@@ -1121,6 +1206,7 @@ int main(int argc, char **argv) {
         test_switch_backgrounds();
         test_nested_boolean_backgrounds(CUI_BRIDGE_SWITCH);
         test_nested_boolean_backgrounds(CUI_BRIDGE_CHECKBOX);
+        test_command_title_gradients();
     }
 #ifdef CUI_TEST_BRIDGE_DRAW_V2_SDL
     else {

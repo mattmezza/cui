@@ -13849,6 +13849,12 @@
           "scope": "Immediate and retained C share scalar fills, physical border widths and independent corners for the frame, Search bar and action rows. The frame reserves its edges during layout. Search and action rows keep their existing hit bounds. Retained Items can override shared row fields. Draw V2 adds copied normal, focused and disabled search brushes. Headless Chromium verifies the gallery treatment with mouse and touch. Broader typography, a retained Search shadow role, language builder authoring and hosted qualification remain open."
         },
         {
+          "name": "Command result title paints",
+          "status": "tested",
+          "evidence": ["tests/unit/test_command.c:test_command_title_paint", "tests/integration/test_bridge_draw_v2.c:test_command_title_gradients", "tests/web/test_choice_panel_width.py:command_surface_style", "docs/COMMAND.md#set-the-result-title-paint-by-state"],
+          "scope": "Immediate C supports solid or linear paint for normal, selected and disabled single-line built-in result titles. The bridge copies gradients independently per phase. The full accessible title and row geometry persist while the displayed prefix and ellipsis share an axis. Custom result content, multiline titles and dedicated language builder methods have separate contracts."
+        },
+        {
           "name": "selected Command result semantics",
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "tests/unit/test_command_events.c", "tests/unit/test_bridge_command_notifications.c", "tests/integration/test_accessibility_native.c", "tests/web/test_choice_panel_width.py", "docs/COMMAND.md#expose-the-highlighted-result"],

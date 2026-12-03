@@ -1783,6 +1783,99 @@ static void test_command_surface_parts(cui_context *ui, const cui_theme *theme,
     assert(cui_bounds(ui, first).w == 0);
 }
 
+static void change_title_stops(cui_context *ui, const cui_theme *theme,
+                               const cui_command_state *state, void *user) {
+    (void)ui;
+    (void)theme;
+    (void)state;
+    cui_text_gradient_stop *stops = user;
+    stops[0].color.r = 0;
+}
+
+static void test_command_title_paint(void) {
+    const cui_command_entry entries[] = {
+        {.item = {.label = cui_string("Open")}},
+        {.item = {.label = cui_string("Publish detailed release notes for the workspace")}},
+        {.item = {.label = cui_string("Offline"), .disabled = true}},
+    };
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    char buffer[64] = {0};
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_state state;
+    cui_command_row rows[8];
+    assert(ui && edit && cui_command_init(&state, rows, 8, edit));
+    const cui_theme theme = cui_theme_light();
+    cui_command_options options = cui_command_default();
+    options.width = 166;
+    options.searchable = false;
+    (void)draw(ui, &state, entries, 3, options);
+    const cui_id second = cui_command_row_id(42, (cui_command_index){0, 1});
+    const cui_rect geometry = cui_bounds(ui, second);
+    const cui_color selected = {34, 53, 83, 255}, disabled = {96, 105, 118, 255};
+    cui_text_gradient_stop stops[] = {{0, {239, 30, 91, 255}}, {1, {26, 92, 244, 255}}};
+    const cui_text_paint paints[] = {
+        {.kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2},
+        {.color = selected},
+        {.color = disabled},
+    };
+    cui_command_surfaces_v2 style = {
+        .result_text = &paints[0],
+        .result_selected_text = &paints[1],
+        .result_disabled_text = &paints[2],
+    };
+    const cui_command_event_handler no_handlers = {0};
+    options.header = change_title_stops;
+    options.header_user = stops;
+    cui_command_surface_status_v2 status;
+    assert(cui_begin_frame(ui, 500, 400, .016f));
+    assert(cui_command_with_surfaces_v2(ui, 42, &theme, &state, entries, 3, options, no_handlers,
+                                        NULL, &style, &status)
+               .control);
+    const cui_draw_list list = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && !status.rejected_text_phases);
+    assert(same_rect(geometry, cui_bounds(ui, second)));
+    const cui_semantic *item = semantic(ui, second);
+    assert(item && item->role == CUI_ROLE_OPTION &&
+           item->name.length == entries[1].item.label.length);
+    assert(!memcmp(item->name.data, entries[1].item.label.data, item->name.length));
+    check_command_text(list, "Open", 14, selected);
+    check_command_text(list, "Offline", 14, disabled);
+    const cui_draw_command *prefix = NULL, *ellipsis = NULL;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command *command = &list.commands[i];
+        if (command->type != CUI_DRAW_TEXT || command->text_paint.kind != CUI_TEXT_PAINT_LINEAR)
+            continue;
+        if (command->text.length == 3 && !memcmp(command->text.data, "\xe2\x80\xa6", 3))
+            ellipsis = command;
+        else
+            prefix = command;
+        assert(command->text_paint.stops[0].color.r == 239);
+    }
+    assert(stops[0].color.r == 0 && prefix && ellipsis);
+    assert(prefix->text_paint.x0 == prefix->bounds.x &&
+           prefix->text_paint.x0 == ellipsis->text_paint.x0 &&
+           prefix->text_paint.x1 == ellipsis->text_paint.x1 &&
+           ellipsis->text_paint.x1 == ellipsis->bounds.x + ellipsis->bounds.w);
+
+    cui_text_paint invalid = paints[0];
+    invalid.x1 = 0;
+    style.result_text = &invalid;
+    options.header = NULL;
+    assert(cui_queue_accessibility_action(ui, second, CUI_ACCESSIBILITY_ACTIVATE));
+    unsigned activations = 0;
+    assert(cui_begin_frame(ui, 500, 400, .016f));
+    const cui_command_event_result result = cui_command_with_surfaces_v2(
+        ui, 42, &theme, &state, entries, 3, options,
+        (cui_command_event_handler){.on_activate = count_painted_activation, .user = &activations},
+        NULL, &style, &status);
+    assert(result.control && result.activation_count == 1 && activations == 1);
+    assert(status.rejected_text_phases == (1u << CUI_COMMAND_RESULT_TEXT_NORMAL));
+    assert(cui_end_frame(ui).count && cui_last_error(ui) == CUI_OK);
+    assert(same_rect(geometry, cui_bounds(ui, second)));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void test_command_backgrounds(void) {
     const cui_command_entry entries[] = {
         {.item = {.label = cui_string("One")}},
@@ -1928,6 +2021,7 @@ int main(void) {
     test_composed_dialog_narrow_row(true);
     test_slots_and_loading();
     test_command_backgrounds();
+    test_command_title_paint();
 #endif
     return 0;
 }

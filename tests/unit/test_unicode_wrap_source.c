@@ -198,8 +198,9 @@ static void bounded(void) {
                                       (cui_color){0}, 20, (cui_text_style){0}, true, &span, 1));
     cui_end_box(ui);
     list = cui_end_frame(ui);
-    /* Measure each grapheme once and each final range at most once. */
-    assert(list.count == 512 && measures <= sizeof long_word + list.count + 8);
+    /* This fixture never contracts. Measure each grapheme, one apparent
+     * overflow per row and the final range. */
+    assert(list.count == 512 && measures <= sizeof long_word + 2 * list.count + 8);
     const char *paragraph = list.commands[0].text_source.paragraph.data;
     assert(!memcmp(paragraph, long_word, sizeof long_word));
     for (size_t i = 0; i < list.count; ++i) {

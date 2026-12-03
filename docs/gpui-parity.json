@@ -12505,6 +12505,17 @@
           "scope": "Headless Chromium compares glyph pixels with RTL and LTR references across soft wrapping, U+2028, hard breaks and a leading isolate. Canvas retains Core's physical alignment and shapes each visible line independently. Full contextual line shaping, cluster tracking and contextual editor geometry remain open."
         },
         {
+          "name": "measurement-only paragraph wrap keeps a kerned word that fits",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_contextual_wrap_source.c",
+            "tests/unit/test_unicode_wrap_source.c",
+            "tests/web/test_unicode_wrap_core.py",
+            "docs/UNICODE_WRAP.md"
+          ],
+          "scope": "Headless C and Chromium Canvas with bundled Geist exercise narrow-wide-narrow reflow. The bounded prefix rechecks preserve byte ranges, centering and span metadata. Break positions remain approximate on measurement-only hosts."
+        },
+        {
           "name": "Selectable bundled variable font families in the Theme gallery",
           "status": "tested",
           "evidence": [

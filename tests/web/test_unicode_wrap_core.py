@@ -82,6 +82,22 @@ def verify(snapshot, *, centered=False):
     assert offset == snapshot['length'], snapshot
 
 
+def verify_kerned_word_wrap(page):
+    # The whole word fits with kerning but not with isolated advances.
+    # It must stay intact even when the full paragraph still wraps.
+    word_width, isolated = page.evaluate('''() => {
+        const word = 'AVAVAV', measure = text => probe.measure(text, 38, 1);
+        return [measure(word), Array.from(word).reduce((sum, c) => sum + measure(c), 0)];
+    }''')
+    assert isolated - word_width > 2, (word_width, isolated)
+    threshold = word_width + 9
+    for width, first_line in ((threshold, 'AVAVAV'), (220, 'AVAVAV '),
+                              (threshold, 'AVAVAV')):
+        value = page.evaluate('(width)=>probe.snapshot(6,width)', width)
+        assert len(value['rows']) > 1 and value['rows'][0]['line'] == first_line, value
+        verify(value, centered=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/unicode-wrap-core-probe')
@@ -134,6 +150,8 @@ def main():
                 value = page.evaluate('(width)=>probe.snapshot(6,width)', width)
                 assert len(value['rows']) == row_count, value
                 verify(value, centered=True)
+            if core == ROOT or not args.benchmark:
+                verify_kerned_word_wrap(page)
             arrows = page.evaluate('probe.snapshot(7, 1200)')
             assert arrows['whole'] - arrows['isolated'] > 4, arrows
             narrow = (arrows['whole'] + arrows['isolated']) / 2 + 8

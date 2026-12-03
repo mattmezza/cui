@@ -884,8 +884,10 @@ Use `cui_text_paragraph` to choose word wrapping, explicit breaks only or
 See `docs/TEXT.md#choose-how-a-paragraph-wraps` for the C example and
 cluster, overflow and paint rules.
 The Canvas gallery uses the enclosing paragraph's base direction when painting
-wrapped lines. Cluster tracking and contextual caret geometry still require a
-native shaping provider. See the Theme example in docs/TYPOGRAPHY.md.
+wrapped lines. It checks apparent wrap overflows with bounded whole-run
+measurements so kerning can keep words on their current row. Cluster tracking
+and contextual caret geometry still require a native shaping provider. See the
+Theme example in `docs/TYPOGRAPHY.md`.
 
 Use `cui_set_text_defaults_v2` on an open box so ordinary and rich Labels
 and plain typed Kbd hints inherit field-specific typography. Set each

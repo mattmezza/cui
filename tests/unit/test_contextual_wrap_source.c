@@ -89,6 +89,49 @@ static void wrapped_ranges(void) {
     assert(list.commands[0].text.data != list.commands[1].text.data);
     cui_destroy(ui);
 }
+
+static cui_size measure_kerned(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    (void)size;
+    (void)style;
+    float width = (float)text.length * 10;
+    for (size_t i = 1; i < text.length; ++i)
+        if (text.data[i - 1] == 'A' && text.data[i] == 'V')
+            width -= 3;
+    return (cui_size){width, 20};
+}
+
+static void kerned_word_survives_a_soft_wrap(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_kerned});
+    assert(ui);
+    const cui_str text = cui_string("AVAVAV next");
+    const cui_text_color_span span = {0, 6, {200, 10, 20, 255}};
+    const float widths[] = {53, 115, 53};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        assert(cui_begin_frame(ui, 160, 160, 0));
+        cui_begin_box(ui, 1, (cui_box){.width = widths[i]});
+        assert(cui_text_paragraph_colored_aligned(ui, text, 16, (cui_color){0}, 20,
+                                                  (cui_text_style){0}, true, &span, 1,
+                                                  CUI_TEXT_ALIGN_CENTER));
+        cui_end_box(ui);
+        const cui_draw_list list = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(list.count == (i == 1 ? 1 : 2));
+        assert(cui_bounds(ui, 1).h == (i == 1 ? 20 : 40));
+        const cui_draw_command *first = &list.commands[0];
+        valid_draw(first);
+        assert(first->text_source.byte_end == (i == 1 ? text.length : 6));
+        assert(first->text_color_count == 1 && first->text_colors[0].byte_end == 6);
+        const float measured = i == 1 ? 101 : 51;
+        assert(first->bounds.w == measured && first->bounds.x == (widths[i] - measured) / 2);
+        if (i != 1) {
+            valid_draw(&list.commands[1]);
+            assert(list.commands[1].text_source.byte_start == 6);
+            assert(list.commands[1].text_source.byte_end == text.length);
+        }
+    }
+    cui_destroy(ui);
+}
 static void paragraphs(void) {
     unsigned families = 0;
     cui_context *ui = cui_create((cui_config){.measure_styled = measure,
@@ -652,6 +695,7 @@ static void renderer_snapshot(const char *path) {
 #endif
 int main(int argc, char **argv) {
     wrapped_ranges();
+    kerned_word_survives_a_soft_wrap();
     paragraphs();
     failures();
 #ifdef CUI_TEST_WRAP_RENDERER

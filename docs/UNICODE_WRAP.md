@@ -48,10 +48,14 @@ callers can use `cui_font_text_geometry_line`.
 Hosts that supply measurements alone, including the Canvas gallery, measure
 the whole explicit line for intrinsic width and for the decision to keep it
 intact. If a soft break is needed, Core estimates break positions from individual
-grapheme advances, then measures each selected row as a single run for draw
-width, alignment and per-line gradients. Core subdivides a row at grapheme
-boundaries if the measured width exceeds the pane. Soft break positions remain
-approximate on these hosts. RTL and mixed text retain their complete original
+grapheme advances. When the sum crosses the pane width, Core can measure the
+candidate as a shaped run before breaking. If it fits, the measured advance
+becomes the basis for estimating the rest of that row. At most two such probes
+per row keep this work bounded. This lets words such as `AVAVAV` stay together
+when kerning makes them fit. Core measures each selected row for draw width,
+alignment and per-line gradients and subdivides it at grapheme boundaries if it
+still exceeds the pane. Soft break positions on measurement-only hosts remain
+approximate. RTL and mixed text retain their complete original
 paragraph for contextual bidi shaping of every row. Row ranges remain contiguous
 logical original-byte ranges in source order. Draw-list conversion reuses the
 validated paragraph and row offsets. [Reflow measurements](PERFORMANCE.md#wrapped-paragraph-draw-lists)

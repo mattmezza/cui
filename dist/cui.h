@@ -13438,6 +13438,13 @@ static float cui_core_wrap_width(cui_context *ui, const cui_core_text_source *re
         width += record->wrap_clusters[i].advance;
     return width;
 }
+static float cui_core_measure_wrap_range(cui_context *ui, const cui_core_text_source *record,
+                                         size_t first, size_t last, float estimate) {
+    const size_t start = record->wrap_clusters[first].start;
+    const size_t end = record->wrap_clusters[last - 1].end;
+    const cui_str slice = {record->source.paragraph.data + start, end - start};
+    return cui_core_measure_wrap_slice(ui, slice, record->size, record->style, estimate);
+}
 static float cui_core_custom_text_min_width(Clay_String *text, Clay_Dimensions *dimensions,
                                             void *user) {
     const cui_context *ui = user;
@@ -13468,8 +13475,7 @@ static bool cui_core_custom_wrap_emit(Clay_Context *context, Clay_LayoutElement 
         const size_t end = clusters[last - 1].end - record->source.byte_start;
         text = (Clay_String){false, (int32_t)(end - start), record->submitted + start};
         if (record->measure_rows && last - first > 1)
-            width = cui_core_measure_wrap_slice(ui, (cui_str){text.chars, end - start},
-                                                record->size, record->style, width);
+            width = cui_core_measure_wrap_range(ui, record, first, last, width);
     }
     if (record->measure_rows && record->wrap != CUI_TEXT_WRAP_NONE && last - first > 1 &&
         width > element->dimensions.width) {
@@ -13490,6 +13496,7 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
     const cui_core_wrap_cluster *clusters = record->wrap_clusters;
     size_t last = 0, candidate = SIZE_MAX;
     float x = 0, last_x = 0, candidate_x = 0;
+    unsigned rechecks = 0;
     bool first_nonspace = false;
     uint32_t previous = 0;
     for (size_t i = 0; i < record->wrap_cluster_count; ++i) {
@@ -13511,12 +13518,26 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
         if (ui->layout_failed)
             return false;
         if (candidate_width > element->dimensions.width && i > last) {
+            if (record->measure_rows && !whole_line && rechecks < 2) {
+                /* Kerning and joining can make an apparent overflow fit. Rebase
+                 * the estimate on the shaped prefix. Bound each row to two
+                 * checks so measuring growing prefixes stays affordable. */
+                ++rechecks;
+                const float measured =
+                    cui_core_measure_wrap_range(ui, record, last, i + 1, candidate_width);
+                if (measured <= element->dimensions.width) {
+                    last_x = next_x - measured;
+                    x = next_x;
+                    continue;
+                }
+            }
             size_t next = candidate != SIZE_MAX && candidate > last ? candidate : i;
             if (!cui_core_custom_wrap_emit(context, element, record, last, next, height, ui))
                 return false;
             last = next;
             last_x = candidate != SIZE_MAX && candidate > 0 && next == candidate ? candidate_x : x;
             candidate = SIZE_MAX;
+            rechecks = 0;
         }
         x = next_x;
     }

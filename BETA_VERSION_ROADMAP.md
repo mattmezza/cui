@@ -479,8 +479,10 @@ paint mode. [Browser font preview](docs/TYPOGRAPHY.md#try-font-families-in-the-b
 Canvas paragraph reflow measures the full line before choosing to wrap, then
 uses each emitted row's measured advance for placement and gradients. Headless
 Chromium verifies centered Geist runs that measure narrower or wider than the
-isolated graphemes. Soft break positions on measurement-only hosts use grapheme
-estimates and split again when a measured row exceeds the pane.
+isolated graphemes. Core rechecks apparent soft-wrap overflows with a shaped
+range. Geist keeps `AVAVAV` intact through a narrow-wide-narrow resize when
+kerning makes it fit. Break positions on measurement-only hosts remain
+approximate.
 [Wrapping and host measurement](docs/UNICODE_WRAP.md)
 Explicit paragraphs now reuse their validated source and row byte ranges during
 draw-list conversion. In the 768-row WASM workload, median `cui_end_frame` time

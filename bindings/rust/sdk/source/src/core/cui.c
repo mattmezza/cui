@@ -2776,8 +2776,9 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
         return width.size.minMax.min;
     if (width.type == CLAY__SIZING_TYPE_PERCENT && width.size.percent == 0)
         return 0;
+    const Clay_FloatingAttachToElement attachment = element->config.floating.attachTo;
     if ((width.type != CLAY__SIZING_TYPE_PERCENT && width.type != CLAY__SIZING_TYPE_GROW) ||
-        index <= 1 || element->config.floating.attachTo != CLAY_ATTACH_TO_NONE)
+        index <= 1 || (attachment != CLAY_ATTACH_TO_NONE && attachment != CLAY_ATTACH_TO_PARENT))
         return -1;
 
     int32_t parent_index = Clay__int32_tArray_GetValue(&clay->openLayoutElementStack, index - 1);
@@ -2785,11 +2786,19 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
         Clay_LayoutElementArray_Get(&clay->layoutElements, parent_index);
     const Clay_LayoutConfig *layout = &parent->config.layout;
     bool row = layout->layoutDirection == CLAY_LEFT_TO_RIGHT;
-    if (row && width.type == CLAY__SIZING_TYPE_GROW)
+    if (row && width.type == CLAY__SIZING_TYPE_GROW && attachment == CLAY_ATTACH_TO_NONE)
         return -1; /* The row's final sibling allocations are unknown. */
     float outer = cui_core_open_element_width(clay, parent, index - 1);
     if (outer < 0)
         return -1;
+    if (attachment == CLAY_ATTACH_TO_PARENT) {
+        /* Clay sizes attached layers from their parent's outer rectangle,
+         * independent of padding, gaps and in-flow siblings. */
+        if (width.type == CLAY__SIZING_TYPE_PERCENT)
+            return outer * width.size.percent;
+        const float cap = width.size.minMax.max;
+        return cap > 0 ? fminf(outer, cap) : outer;
+    }
     float inner = fmaxf(0, outer - cui_core_layout_padding_x(layout));
     if (width.type == CLAY__SIZING_TYPE_PERCENT) {
         /* The gap count is unknown, but it cannot reduce a zero allocation. */

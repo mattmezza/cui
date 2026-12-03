@@ -16,6 +16,7 @@ from test_resizable_drag import drag, panes
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
+    parser.add_argument('--chromium')
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -24,7 +25,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            browser = pw.chromium.launch(headless=True, executable_path=args.chromium)
             for touch, dpr in ((False, 1), (False, 2), (True, 2)):
                 context = browser.new_context(viewport={'width': 390 if touch else 1280, 'height': 1000}, has_touch=touch, device_scale_factor=dpr)
                 a = Audit.__new__(Audit)

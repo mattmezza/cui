@@ -896,6 +896,87 @@ static void test_floating_siblings_reflow(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_resizable_content_reflow(void) {
+    cui_bridge_app *app = new_app();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "workspace");
+    const cui_bridge_node aside = add(app, root, CUI_BRIDGE_COLUMN, "navigation");
+    const cui_bridge_node group = add(app, root, CUI_BRIDGE_RESIZABLE, "project-split");
+    const cui_bridge_node preview = add(app, group, CUI_BRIDGE_ITEM, "preview");
+    const cui_bridge_node details = add(app, group, CUI_BRIDGE_ITEM, "details");
+    const cui_bridge_node notes = add(app, details, CUI_BRIDGE_TEXTAREA, "notes");
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 12};
+    assert(cui_bridge_set_visual_size(app, aside, 140, 24) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, -1, 220) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, notes, &layout) == CUI_BRIDGE_OK);
+    assert(
+        cui_bridge_set_text(app, notes,
+                            "Review the current plan and bring questions to the next meeting. "
+                            "Share a draft and make a short list of the decisions to confirm.") ==
+        CUI_BRIDGE_OK);
+
+    size_t wide_rows = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        app->width = i == 1 ? 480 : 640;
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        const cui_bridge_rect split = bounds(app, group), left = bounds(app, preview);
+        const cui_bridge_rect right = bounds(app, details), field = bounds(app, notes);
+        assert(split.x == 166 && split.width == (i == 1 ? 298 : 458));
+        assert(left.width == split.width / 2 && right.x == left.x + left.width);
+        assert(right.width == left.width && field.width == right.width && field.x == right.x);
+        const cui_textarea_state *text = &app->nodes[notes.slot].textarea_state;
+        assert(text->wrap_width == field.width - 22);
+        if (i == 0)
+            wide_rows = text->count;
+        assert(i == 1 ? text->count > wide_rows : text->count == wide_rows);
+    }
+    const cui_id handle =
+        cui_resizable_handle_id(app->nodes[group.slot].id, app->nodes[preview.slot].id);
+    cui_rect seam = cui_bounds(app->ui, handle);
+    const cui_event press = {
+        .type = CUI_EVENT_POINTER_DOWN, .x = seam.x + 4, .y = seam.y + seam.h / 2};
+    assert(cui_queue_event(app->ui, press));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_resizable_state *state = app->nodes[group.slot].resizable_state;
+    assert(state && state->active_handle == handle);
+    cui_event event = press;
+    event.type = CUI_EVENT_POINTER_MOVE;
+    event.x += 26;
+    assert(cui_queue_event(app->ui, event));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(state->dragging && bounds(app, preview).width == 255);
+    assert(app->nodes[notes.slot].textarea_state.wrap_width == bounds(app, details).width - 22);
+    const float prior_size = state->slots[0].size;
+
+    app->width = 180;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, handle).w == 0 && !state->active_handle && !state->dragging);
+    assert(state->slots[0].size == prior_size);
+    event.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(app->ui, event));
+    app->width = 640;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bounds(app, preview).width == prior_size && !state->active_handle);
+
+    const cui_bridge_node summary = add(app, root, CUI_BRIDGE_TEXTAREA, "summary");
+    assert(cui_bridge_textarea_configure_layout_v1(app, summary, &layout) == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 2; ++i) {
+        const float width = i ? 260 : 420;
+        assert(cui_bridge_set_visual_size(app, group, i ? width : 0, 220) == CUI_BRIDGE_OK);
+        app->width = 800;
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        assert(bounds(app, group).width == width);
+        assert(bounds(app, summary).width == 608 - width);
+        assert(app->nodes[summary.slot].textarea_state.wrap_width == 586 - width);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void test_textarea_sibling_reflow(void) {
     cui_bridge_app *app = new_app();
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "row");
@@ -1183,6 +1264,7 @@ int main(void) {
     test_label_wrap_anywhere();
     test_empty_sibling_reflow();
     test_floating_siblings_reflow();
+    test_resizable_content_reflow();
     test_textarea_sibling_reflow();
     test_textarea_projected_scrollbar();
     test_input();

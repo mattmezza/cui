@@ -1546,6 +1546,7 @@ enum {
     BRIDGE_FORM_DEFAULT_WIDTH = 480,
     BRIDGE_MESSAGE_DEFAULT_WIDTH = 300,
     BRIDGE_MESSAGE_SCROLLER_DEFAULT_WIDTH = 320,
+    BRIDGE_RESIZABLE_DEFAULT_WIDTH = 420,
     BRIDGE_SCROLLABLE_DEFAULT_WIDTH = 200,
     BRIDGE_TABLE_DEFAULT_WIDTH = 480,
     BRIDGE_TEXT_VIEW_DEFAULT_WIDTH = 360,
@@ -8350,16 +8351,17 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         !bridge_dock_toolbar_choice(node) && !pinned_popup && !table_command &&
         !description_command && !bridge_static_table_choice(app, node) && !layout && !pagination)
         return CUI_BRIDGE_INVALID_STATE;
-    bool fill_width = width == -1 &&
-                      (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-                       node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
-                       node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
-                       node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_TREE ||
-                       node->kind == CUI_BRIDGE_CHART || node->kind == CUI_BRIDGE_SLIDER ||
-                       node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
-                       node->kind == CUI_BRIDGE_SCROLLABLE || node->kind == CUI_BRIDGE_MESSAGE ||
-                       node->kind == CUI_BRIDGE_MESSAGE_SCROLLER || virtual_list || number ||
-                       pagination || node->dock || layout);
+    bool fill_width =
+        width == -1 &&
+        (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
+         node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_TABLE ||
+         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_FORM ||
+         node->kind == CUI_BRIDGE_DESCRIPTION_LIST || node->kind == CUI_BRIDGE_TREE ||
+         node->kind == CUI_BRIDGE_CHART || node->kind == CUI_BRIDGE_SLIDER ||
+         node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
+         node->kind == CUI_BRIDGE_RESIZABLE || node->kind == CUI_BRIDGE_SCROLLABLE ||
+         node->kind == CUI_BRIDGE_MESSAGE || node->kind == CUI_BRIDGE_MESSAGE_SCROLLER ||
+         virtual_list || number || pagination || node->dock || layout);
     bool fill_height = height == -1 && (node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -8389,8 +8391,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          bridge_in_message(node) || node->kind == CUI_BRIDGE_AVATAR ||
          node->kind == CUI_BRIDGE_ICON || node->kind == CUI_BRIDGE_IMAGE ||
          node->kind == CUI_BRIDGE_ATTACHMENT || node->kind == CUI_BRIDGE_COLOR_PICKER ||
-         node->kind == CUI_BRIDGE_SCROLLABLE || node->kind == CUI_BRIDGE_EMPTY_VIEW || number ||
-         pagination || layout) &&
+         node->kind == CUI_BRIDGE_RESIZABLE || node->kind == CUI_BRIDGE_SCROLLABLE ||
+         node->kind == CUI_BRIDGE_EMPTY_VIEW || number || pagination || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -16836,6 +16838,14 @@ typedef struct {
     double previous[64];
 } bridge_resizable_scratch;
 static void bridge_render_resizable(cui_bridge_app *app, cui_bridge_node_record *node) {
+    const float width = bridge_fit_column_width(app, node, BRIDGE_RESIZABLE_DEFAULT_WIDTH);
+    if (width == 0) {
+        if (node->resizable_state) {
+            node->resizable_state->active_handle = 0;
+            node->resizable_state->dragging = false;
+        }
+        return;
+    }
     if (!node->resizable_state) {
         cui_resizable_state *state = calloc(1, sizeof *state);
         cui_resizable_slot *slots = calloc(64, sizeof *slots);
@@ -16869,7 +16879,7 @@ static void bridge_render_resizable(cui_bridge_app *app, cui_bridge_node_record 
     }
     cui_resizable_options options = cui_resizable_options_default();
     options.axis = CUI_RESIZABLE_HORIZONTAL;
-    options.extent = node->visual_width > 0 ? node->visual_width : 420;
+    options.extent = width;
     options.cross_size = node->visual_height > 0 ? node->visual_height : 160;
     options.disabled = node->disabled;
     options.now_seconds = app->now_seconds;
@@ -24559,6 +24569,9 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     case CUI_BRIDGE_MESSAGE_SCROLLER:
         *width = bridge_authored_width(node, BRIDGE_MESSAGE_SCROLLER_DEFAULT_WIDTH);
         return true;
+    case CUI_BRIDGE_RESIZABLE:
+        *width = bridge_authored_width(node, BRIDGE_RESIZABLE_DEFAULT_WIDTH);
+        return true;
     case CUI_BRIDGE_SCROLLABLE:
         *width = bridge_authored_width(node, BRIDGE_SCROLLABLE_DEFAULT_WIDTH);
         return true;
@@ -24885,6 +24898,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_NUMBER_INPUT:
     case CUI_BRIDGE_PAGINATION:
     case CUI_BRIDGE_PROGRESS:
+    case CUI_BRIDGE_RESIZABLE:
     case CUI_BRIDGE_SCROLLABLE:
     case CUI_BRIDGE_SLIDER:
     case CUI_BRIDGE_TABLE:

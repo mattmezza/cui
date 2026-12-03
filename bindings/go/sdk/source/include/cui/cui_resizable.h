@@ -118,6 +118,9 @@ cui_resize_result cui_base_resize_handle_observe(cui_context *, cui_id, cui_resi
                                                  float key_step, cui_resize_handler);
 typedef struct {
     cui_resizable_axis axis;
+    /* Leave extent or cross_size at zero for box sizing. A horizontal split
+     * fills a definite Column at its current width. A vertical split can
+     * use that width across its panes. Use extent for a known vertical height. */
     float extent, cross_size;
     bool disabled, reduced_motion;
     double now_seconds, duration_seconds;

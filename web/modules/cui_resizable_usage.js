@@ -49,8 +49,7 @@ static void workspace_main(cui_context *ui, void *user) {
     cui_resizable_options options = cui_resizable_options_default();
     options.axis = CUI_RESIZABLE_VERTICAL;
     options.extent = 300;
-    /* Outer input is reduced before content: this is the current pane width. */
-    options.cross_size = app->outer.slots[1].size;
+    /* Zero cross_size fills the parent pane at its current width. */
     options.now_seconds = app->now;
     options.disabled = app->disabled;
     options.reduced_motion = app->reduced_motion;
@@ -78,12 +77,15 @@ void draw_workspace(cui_context *ui, workspace_example *app, const cui_theme *th
          .content = nested ? workspace_main : workspace_editor, .content_user = app}
     };
     cui_resizable_options options = cui_resizable_options_default();
-    options.extent = width; options.cross_size = nested ? 300 : 160;
+    options.cross_size = nested ? 300 : 160;
     options.now_seconds = now; options.disabled = disabled;
     options.reduced_motion = reduced_motion;
+    /* A definite Column lets the horizontal split measure before drawing. */
+    cui_begin_box(ui, 0, (cui_box){.width = width, .fixed_width = true});
     (void)cui_resizable_observe(ui, cui_id_from(ui, "workspace-outer"), theme,
                                 &app->outer, panels, 2, options,
                                 (cui_resize_handler){workspace_resize_observed, &app->outer_resize});
+    cui_end_box(ui);
 }
 `;
 }

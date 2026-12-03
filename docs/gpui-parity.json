@@ -10980,6 +10980,19 @@
           ]
         },
         {
+          "name": "current-width split sizing and nested pane reflow in definite columns",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_resizable.c",
+            "tests/unit/test_bridge_input_layout.c",
+            "tests/web/test_resizable_nested_gallery.py",
+            "docs/RESIZABLE.md"
+          ],
+          "limitations": [
+            "Retained C supports width fill for horizontal splits, including an allocated Row share. Immediate C requires an explicit extent when sibling allocation or automatic vertical height cannot be resolved during submission."
+          ]
+        },
+        {
           "name": "nested browser composition and independent capture",
           "status": "tested",
           "evidence": [

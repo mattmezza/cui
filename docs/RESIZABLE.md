@@ -46,13 +46,45 @@ IDs are stable and unique across the UI; reserve the IDs returned by
 
 Default ranges are 100 pixels to the largest float. Explicit initial preferences
 are used when a stable panel ID first appears; otherwise remaining space is shared
-by flexible panes. Automatic layout reads its actual first-frame panel bounds
-before settling the retained model, preserving a 240-pixel sidebar beside a
-flexible pane. Later container resizing preserves proportions subject to
-constraints, with no second-frame divider jump. Both axes, nested groups and
-first-frame full-cross-axis handle bands use real layout rather than root portals.
+by flexible panes. When the container's size depends on other layout, automatic
+layout starts from the measured first-frame pane bounds. Later container resizing
+preserves proportions subject to constraints. Both axes support nested groups and
+full-cross-axis handle bands.
 `hidden` removes a pane's body and adjoining handle while retaining its slot for
 later reuse. Visible neighbors receive its available space.
+
+## Fit a split to the current container
+
+For a horizontal split in a Column with a known width, leave `extent` at zero.
+CUI uses that Column's current inner width and honors the split's
+`box.max_width` in grow mode. A percentage-width split uses that fraction of
+the Column's current inner width. Pane sizes and the divider update in the same
+frame. In a Row with width shared among siblings, pass the split's assigned
+width as `extent`. For vertical splits, pass `extent` when the current height
+matters before layout.
+
+```c
+cui_begin_box(ui, workspace_id, (cui_box){.width = workspace_width, .padding = 12});
+cui_resizable_options options = cui_resizable_options_default();
+options.cross_size = 280;
+cui_resizable(ui, split_id, &theme, &state, panels, 2, options);
+cui_end_box(ui);
+```
+
+A panel callback laid out as a Column can use `width = -1` on Textarea or
+TextView to wrap at the current pane width after panel padding. A nested
+vertical split in that callback can leave `cross_size` at zero to use the
+same width. This works on the first frame and when dragging the outer divider.
+Enable **Nested editor / console** in the gallery for copyable C.
+
+In retained C, call `cui_bridge_set_visual_size(app, split, -1, 280)` to fill a
+definite Column or the allocated share of an ordinary Row. A zero-width
+allocation hides the split and ends a drag without changing saved pane sizes.
+Width zero or an unresolved fill uses 420 logical pixels. The retained model
+uses the existing Item change events when pane sizes change, including after a
+window resize.
+
+## Model and divider interaction
 
 `cui_resizable_sync` is the pure model entry point. It validates declarations before
 mutation, preserves state through stable-ID reorder/replacement, and reports

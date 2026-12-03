@@ -9,13 +9,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
-from test_touch_components import Audit
+from test_touch_components import Audit, SNAPSHOT
 from test_questionnaire_progress_gallery import compile_usage
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
+    parser.add_argument('--chromium')
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -24,7 +25,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            browser = pw.chromium.launch(headless=True, executable_path=args.chromium)
             for touch, dpr in ((False, 1), (False, 2), (True, 2)):
                 context = browser.new_context(viewport={'width': 390 if touch else 1280, 'height': 1000}, has_touch=touch, device_scale_factor=dpr)
                 a = Audit.__new__(Audit)
@@ -89,6 +90,20 @@ def main():
                 assert_divider_range(False, 80, outer_maximum)
                 assert_divider_range(True, 100, 240)
                 compile_usage(a.page.locator('#snippet').inner_text())
+                if not touch:
+                    starting_width = geometry()[0][2] + geometry()[1][2]
+                    for viewport in (880, 1280):
+                        a.page.set_viewport_size({'width': viewport, 'height': 1000})
+                        a.page.wait_for_function(
+                            '''([width, narrow]) => {
+                                const panes = (''' + SNAPSHOT + ''')();
+                                const size = name => panes.find(p => p.name === name)?.f[3];
+                                const workspace = size("Workspace panel");
+                                const total = workspace + size("Explorer panel");
+                                return (narrow ? total < width - 20 : Math.abs(total - width) < 1) &&
+                                    Math.abs(size("Code panel") - workspace) < 1 &&
+                                    Math.abs(size("Console panel") - workspace) < 1;
+                            }''', arg=[starting_width, viewport == 880])
                 assert not any('divider committed' in text for text in a.texts())
                 start = begin(True)
                 point = {**start, 'y': start['y'] + 18}

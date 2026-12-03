@@ -1746,6 +1746,11 @@ through frame completion and ensure the container fits the panels' combined
 min/max range. A pane at its constraint cannot move farther in that direction.
 Group padding reduces the available extent; reserve each pane's inner room in
 its minimum size when supplying panel padding. The divider stays on the seam.
+Leave `extent` at zero for a horizontal split in a definite Column. Growing
+content receives the current pane width during submission. In a vertical
+split, leave `cross_size` at zero to use that width. In retained C,
+`cui_bridge_set_visual_size(app, split, -1, height)` fills a definite Column or
+allocated Row share. A zero allocation ends a drag and keeps the pane sizes.
 
 In immediate C use `cui_text_view_with_link_events` for link activation. Copy
 the borrowed URI with `cui_component_event_copy_utf8` before returning. The

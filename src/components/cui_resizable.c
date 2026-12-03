@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_resizable.h"
+#include "../core/cui_column_width_internal.h"
 #include <math.h>
 static double cui_resizable_easing(double t) {
     /* Frozen default motion curve cubic-bezier(.2,0,0,1), invert x by bisection. */
@@ -96,6 +97,34 @@ static float cui_resizable_axis_padding(cui_box box, cui_resizable_axis axis) {
                                                   cui_resizable_layout_padding(edges.bottom);
 }
 
+static float cui_resizable_limit(float size, float maximum) {
+    return isfinite(maximum) && maximum > 0 ? fminf(size, maximum) : size;
+}
+
+static float cui_resizable_declared_size(float size, float maximum, bool fixed) {
+    if (fixed)
+        size = isfinite(size) ? fmaxf(0, size) : 0;
+    return size >= 0 ? cui_resizable_limit(size, maximum) : -1;
+}
+
+static float cui_resizable_current_width(cui_context *ui, cui_box *group) {
+    if (group->width_percent) {
+        const float fraction = isfinite(group->width) ? fminf(1, fmaxf(0, group->width)) : 0;
+        if (fraction == 0)
+            return 0;
+        float available;
+        return cui_core_query_column_inner_width(ui, &available) ? available * fraction : -1;
+    }
+    if (group->width >= 0 || group->fixed_width)
+        return cui_resizable_declared_size(group->width, group->max_width, group->fixed_width);
+    float available;
+    if (!cui_core_query_column_inner_width(ui, &available))
+        return -1;
+    group->width = cui_resizable_limit(available, group->max_width);
+    group->fixed_width = true;
+    return group->width;
+}
+
 cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_theme *theme,
                                           cui_resizable_state *state,
                                           const cui_resizable_panel *panels, size_t count,
@@ -136,11 +165,37 @@ cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_
                 return CUI_RESIZABLE_INVALID;
         }
     }
-    float declared = o.axis == CUI_RESIZABLE_HORIZONTAL ? o.box.width : o.box.height;
-    bool fixed_zero = o.axis == CUI_RESIZABLE_HORIZONTAL ? o.box.fixed_width : o.box.fixed_height;
-    float measured = o.axis == CUI_RESIZABLE_HORIZONTAL ? state->bounds.w : state->bounds.h;
-    float outer_extent = o.extent > 0 ? o.extent : declared > 0 ? declared : measured;
-    bool first_measure = outer_extent <= 0 && !fixed_zero;
+    const bool horizontal = o.axis == CUI_RESIZABLE_HORIZONTAL;
+    cui_box group = o.box;
+    group.row = horizontal;
+    group.gap = 0;
+    const float explicit_width = horizontal ? o.extent : o.cross_size;
+    const float explicit_height = horizontal ? o.cross_size : o.extent;
+    if (explicit_width > 0) {
+        group.width = explicit_width;
+        group.width_percent = false;
+    } else if (!group.width && !group.fixed_width && !group.width_percent) {
+        group.width = -1;
+    }
+    if (explicit_height > 0) {
+        group.height = explicit_height;
+        group.height_percent = false;
+    } else if (!group.height && !group.fixed_height && !group.height_percent) {
+        group.height = -1;
+    }
+    const float outer_width = cui_resizable_current_width(ui, &group);
+    const float inner_width =
+        outer_width < 0
+            ? -1
+            : fmaxf(0, outer_width - cui_resizable_axis_padding(group, CUI_RESIZABLE_HORIZONTAL));
+    const float declared =
+        horizontal ? outer_width
+        : group.height_percent
+            ? (isfinite(group.height) && group.height > 0 ? -1 : 0)
+            : cui_resizable_declared_size(group.height, group.max_height, group.fixed_height);
+    const float measured = horizontal ? state->bounds.w : state->bounds.h;
+    const float outer_extent = declared >= 0 ? declared : measured;
+    const bool first_measure = declared < 0 && outer_extent <= 0;
     float extent = fmaxf(0, outer_extent - cui_resizable_axis_padding(o.box, o.axis));
     if (first_measure) {
         for (size_t i = 0; i < count; i++)
@@ -166,22 +221,6 @@ cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_
         (cui_semantic_details){.orientation = o.axis == CUI_RESIZABLE_HORIZONTAL
                                                   ? CUI_ORIENTATION_HORIZONTAL
                                                   : CUI_ORIENTATION_VERTICAL});
-    cui_box group = o.box;
-    group.row = o.axis == CUI_RESIZABLE_HORIZONTAL;
-    group.gap = 0;
-    if (o.axis == CUI_RESIZABLE_HORIZONTAL) {
-        group.width = o.extent > 0 ? o.extent : group.width || group.fixed_width ? group.width : -1;
-        group.height = o.cross_size > 0                     ? o.cross_size
-                       : group.height || group.fixed_height ? group.height
-                                                            : -1;
-    } else {
-        group.height = o.extent > 0                         ? o.extent
-                       : group.height || group.fixed_height ? group.height
-                                                            : -1;
-        group.width = o.cross_size > 0                   ? o.cross_size
-                      : group.width || group.fixed_width ? group.width
-                                                         : -1;
-    }
     cui_begin_box(ui, id, group);
     cui_track_bounds(ui, id, &state->bounds);
     /* Resolve all input before painting panels so callbacks see/paint current sizes. */
@@ -222,18 +261,24 @@ cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_
         box.padding = 0;
         box.custom_padding = false;
         float size = first_measure && !panels[i].has_initial_size ? -1 : slot->size;
-        if (o.axis == CUI_RESIZABLE_HORIZONTAL) {
+        if (horizontal) {
             box.width = size;
-            box.fixed_width = size == 0;
+            box.fixed_width = size >= 0;
+            box.width_percent = false;
             box.max_width = slot->maximum;
             if (!box.height && !box.fixed_height)
                 box.height = -1;
         } else {
             box.height = size;
-            box.fixed_height = size == 0;
+            box.fixed_height = size >= 0;
+            box.height_percent = false;
             box.max_height = slot->maximum;
-            if (!box.width && !box.fixed_width)
+            if (!box.width && !box.fixed_width && !box.width_percent)
                 box.width = -1;
+            if (box.width < 0 && !box.fixed_width && !box.width_percent && inner_width >= 0) {
+                box.width = inner_width;
+                box.fixed_width = true;
+            }
         }
         cui_interact(ui, slot->id, CUI_ROLE_GROUP, panels[i].accessibility_label, false, false, 0);
         cui_begin_box(ui, slot->id, box);

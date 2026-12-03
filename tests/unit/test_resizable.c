@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../../src/core/cui_column_width_internal.h"
 #include "cui/cui_resizable.h"
 #include <assert.h>
 #include <math.h>
@@ -864,6 +865,79 @@ static void test_padded_panels(void) {
     cui_destroy(ui);
 }
 
+static void measure_pane_content(cui_context *ui, void *user) {
+    assert(cui_core_query_column_inner_width(ui, user));
+}
+
+typedef struct {
+    cui_resizable_state state;
+    const cui_theme *theme;
+    float measured_width;
+} nested_pane;
+
+static void draw_nested_split(cui_context *ui, void *user) {
+    nested_pane *nested = user;
+    cui_resizable_panel panels[] = {cui_resizable_panel_default(21),
+                                    {.id = 22,
+                                     .box = {.padding = 5},
+                                     .content = measure_pane_content,
+                                     .content_user = &nested->measured_width}};
+    cui_resizable_options options = cui_resizable_options_default();
+    options.axis = CUI_RESIZABLE_VERTICAL;
+    options.extent = 240;
+    assert(cui_resizable(ui, 20, nested->theme, &nested->state, panels, 2, options) ==
+           CUI_RESIZABLE_OK);
+}
+
+static void test_current_container_width(void) {
+    cui_context *ui = cui_create((cui_config){.width = 640, .height = 320});
+    assert(ui);
+    cui_theme theme = cui_theme_light();
+    cui_resizable_slot slots[2], nested_slots[2];
+    cui_resizable_state state;
+    nested_pane nested = {.theme = &theme};
+    assert(cui_resizable_state_init(&state, slots, 2));
+    assert(cui_resizable_state_init(&nested.state, nested_slots, 2));
+    float measured = -1;
+    cui_resizable_panel panels[] = {
+        {.id = 11,
+         .has_initial_size = true,
+         .initial_size = 180,
+         .box = {.padding = 6},
+         .content = measure_pane_content,
+         .content_user = &measured},
+        {.id = 12, .box = {.padding = 10}, .content = draw_nested_split, .content_user = &nested}};
+    cui_resizable_options options = cui_resizable_options_default();
+    options.cross_size = 280;
+    options.box = (cui_box){.padding = 10, .max_width = 520};
+    const float parent_widths[] = {640, 424, 620, 620};
+    const float group_widths[] = {520, 408, 520, 302};
+    for (size_t i = 0; i < sizeof parent_widths / sizeof *parent_widths; ++i) {
+        if (i == 3) {
+            options.box.width = .5f;
+            options.box.width_percent = true;
+        }
+        assert(cui_begin_frame(ui, parent_widths[i], 320, .016f));
+        cui_begin_box(ui, 1, (cui_box){.width = parent_widths[i], .padding = 8});
+        assert(cui_resizable(ui, 10, &theme, &state, panels, 2, options) == CUI_RESIZABLE_OK);
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && !state.awaiting_measure);
+        near(state.extent, group_widths[i] - 20);
+        near(cui_bounds(ui, 10).w, group_widths[i]);
+        near(cui_bounds(ui, 11).w, slots[0].size);
+        near(cui_bounds(ui, 12).w, slots[1].size);
+        near(slots[0].size + slots[1].size, state.extent);
+        near(measured, slots[0].size - 12);
+        near(cui_bounds(ui, 20).w, slots[1].size - 20);
+        near(nested.measured_width, slots[1].size - 30);
+        near(cui_bounds(ui, cui_resizable_handle_id(10, 11)).x + 4, cui_bounds(ui, 12).x);
+        if (i == 0)
+            near(slots[0].size, 180);
+    }
+    cui_destroy(ui);
+}
+
 static void test_styled(void) {
     cui_context *ui = cui_create((cui_config){.width = 400, .height = 300});
     assert(ui);
@@ -1069,6 +1143,7 @@ int main(void) {
     test_edge_appearance();
     test_responsive_actual_panels();
     test_padded_panels();
+    test_current_container_width();
     test_styled();
 #endif
     return 0;

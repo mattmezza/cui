@@ -1725,7 +1725,6 @@ static void resizable_workspace(cui_context *context, void *user) {
     cui_resizable_options options = cui_resizable_options_default();
     options.axis = CUI_RESIZABLE_VERTICAL;
     options.extent = 300;
-    options.cross_size = resizable_state.slots[1].size;
     options.disabled = resizable_inner_disabled;
     options.reduced_motion = reduced_motion;
     options.now_seconds = host_seconds;
@@ -5600,15 +5599,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         panels[0].box.border_width = panels[1].box.border_width = 1;
         cui_resizable_options options = cui_resizable_options_default();
         options.axis = resizable_vertical ? CUI_RESIZABLE_VERTICAL : CUI_RESIZABLE_HORIZONTAL;
-        options.extent = resizable_vertical ? 210 : width - 48;
-        options.cross_size = resizable_nested ? 300 : resizable_vertical ? width - 48 : 160;
+        options.extent = resizable_vertical ? 210 : 0;
+        options.cross_size = resizable_vertical ? 0 : resizable_nested ? 300 : 160;
         options.disabled = disabled || resizable_disabled;
         resizable_inner_disabled = options.disabled;
         options.reduced_motion = reduced_motion;
         options.now_seconds = host_seconds;
+        cui_begin_box(ui, 0, (cui_box){.width = width - 48, .fixed_width = true});
         cui_resizable_observe(ui, cui_id_from(ui, "resizable-group"), &t, &resizable_state, panels,
                               2, options,
                               (cui_resize_handler){resizable_observed, &resizable_outer_event});
+        cui_end_box(ui);
         char sizes[96];
         snprintf(sizes, sizeof sizes, "Pane %s: Explorer %.0f px / Editor %.0f px",
                  resizable_vertical ? "heights" : "widths", resizable_state.slots[0].size,

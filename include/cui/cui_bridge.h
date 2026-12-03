@@ -4034,6 +4034,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * or the smaller positive V1 available_width, with overflow clipped to the
  * pager. Width zero or unresolved fill uses the original V1 sizing policy.
  * A definite zero allocation omits the pager. Pass zero for height.
+ * Resizable width -1 fills a definite Column or allocated Row share. Zero
+ * or unresolved fill uses 420. A definite zero allocation hides the split
+ * and ends an active drag while preserving pane sizes. Height zero uses 160.
  * In a Dock toolbar or keyed DataTable body cell, Menu accepts trigger width
  * and height. For DropdownButton in those containers, set the combined width
  * of both halves and pass zero for height. */

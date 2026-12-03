@@ -108,3 +108,46 @@ observations remain idle. The separate application preference revision is checke
 before every transition; if that sequence itself reaches UINT64_MAX, further
 changes reject atomically and the native entry point exits with its update error.
 Repeated equal appearances at saturation cannot reveal distinct OS notifications.
+
+## Retained C apps
+
+Call `cui_bridge_follow_system_theme_v1` on the owner thread after creating an
+SDL app. Pass one light preset index and one dark preset index. The existing
+`cui_bridge_theme_preset_count` and `cui_bridge_theme_preset_name` enumerate
+presets; `cui_theme_preset_is_dark` classifies them in C. For an app that stores
+its palette pair in settings, a single function can wire the three appearance choices.
+
+```c
+#include <cui/cui_bridge.h>
+
+enum appearance_choice { FOLLOW_SYSTEM, ALWAYS_LIGHT, ALWAYS_DARK };
+
+cui_bridge_status apply_appearance(cui_bridge_app *app, enum appearance_choice choice,
+                                   uint32_t light_preset, uint32_t dark_preset) {
+    switch (choice) {
+    case FOLLOW_SYSTEM:
+        return cui_bridge_follow_system_theme_v1(app, light_preset, dark_preset);
+    case ALWAYS_LIGHT:
+        return cui_bridge_set_theme_preset(app, light_preset);
+    case ALWAYS_DARK:
+        return cui_bridge_set_theme_preset(app, dark_preset);
+    }
+    return CUI_BRIDGE_INVALID_ARGUMENT;
+}
+```
+
+Both `cui_bridge_step` and `cui_bridge_run` apply the observed palette before
+building the frame. The app needs no extra timer, callback or poll. The existing
+`cui_bridge_get_theme_preset` returns the applied index, which the app can display
+alongside its own persisted appearance choice. A newly enabled Follow System uses
+the light preset when SDL reports an unknown scheme. Once enabled, an unknown
+observation holds the current direction, including when updating the palette pair.
+A successful explicit palette selection cancels Follow System, including when
+selecting the currently applied index. Invalid pairs and unavailable observations
+leave the app's configuration intact.
+
+Retained apps opt in. A headless bridge returns `CUI_BRIDGE_BACKEND_UNAVAILABLE`.
+Python, JavaScript, TypeScript, Go and Rust builders expose their existing manual
+palette choices. The SDL event-owner and desktop support limits above also apply
+to the bridge. Tests exercise the policy with owned synthetic observations and
+run the actual SDL path with the dummy driver and software renderer.

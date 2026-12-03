@@ -2018,11 +2018,22 @@ add_executable(test_bridge_window_visibility ${CUI_BRIDGE_ROOT}/bindings/bridge/
 target_link_libraries(test_bridge_window_visibility PRIVATE cui_bridge)
 cui_warnings(test_bridge_window_visibility)
 add_test(NAME bridge_window_visibility COMMAND test_bridge_window_visibility)
+add_executable(test_bridge_system_theme ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_system_theme.c)
+target_link_libraries(test_bridge_system_theme PRIVATE cui)
+cui_warnings(test_bridge_system_theme)
+add_test(NAME bridge_system_theme COMMAND test_bridge_system_theme)
 if(TARGET cui_sdl3)
  add_executable(test_bridge_window_visibility_sdl ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_window_visibility_sdl.c)
  target_link_libraries(test_bridge_window_visibility_sdl PRIVATE cui_bridge cui_sdl3_dependency)
  cui_warnings(test_bridge_window_visibility_sdl)
  if(CUI_BRIDGE_NATIVE_TESTS)
+  add_executable(test_bridge_system_theme_sdl
+   ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_system_theme_sdl.c)
+  target_link_libraries(test_bridge_system_theme_sdl PRIVATE cui_bridge cui_sdl3_dependency)
+  cui_warnings(test_bridge_system_theme_sdl)
+  add_test(NAME bridge_system_theme_sdl COMMAND ${CMAKE_COMMAND} -E env
+   CUI_TEST_FONT=${CUI_TEST_FONT} $<TARGET_FILE:test_bridge_system_theme_sdl>)
+  set_tests_properties(bridge_system_theme_sdl PROPERTIES TIMEOUT 15)
   add_executable(test_bridge_window_close_guard_sdl
    ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_window_close_guard_sdl.c)
   target_link_libraries(test_bridge_window_close_guard_sdl PRIVATE cui_bridge cui_sdl3_dependency)

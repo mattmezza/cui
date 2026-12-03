@@ -92,6 +92,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_theme_preset_name(uint32_t index, ch
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_theme_preset(cui_bridge_app *, uint32_t index);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_theme_preset(const cui_bridge_app *,
                                                              uint32_t *out_index);
+/* Owner thread, between steps. Observe the SDL system color scheme and use the
+ * supplied light and dark presets. An unknown scheme starts light and preserves
+ * the previous direction while following. A successful set_theme_preset selects
+ * an explicit override. The getter reports the currently applied preset.
+ * Returns BACKEND_UNAVAILABLE on headless apps. Invalid pairs leave policy and
+ * palette intact. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_follow_system_theme_v1(cui_bridge_app *,
+                                                                  uint32_t light_preset,
+                                                                  uint32_t dark_preset);
 /* Clipboard calls must run on the SDL owner thread, outside a bridge step.
  * Headless apps report BACKEND_UNAVAILABLE. Reads copy before native storage expires. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_clipboard_set(cui_bridge_app *, const char *text_utf8);

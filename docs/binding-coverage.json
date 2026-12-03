@@ -1215,7 +1215,8 @@
       },
       "omissions": [
         "The C bridge exposes opt-in Draw V2 on SDL_Renderer and caller-owned render targets. The five language builders use their existing render path and omit these opt-ins.",
-        "Immediate and retained C expose all nine named weights. The five language builders retain their documented typography options."
+        "Immediate and retained C expose all nine named weights. The five language builders retain their documented typography options.",
+        "Retained C can follow the SDL system color scheme using a named palette pair. The five language builders expose manual presets and omit this opt-in."
       ]
     },
     {

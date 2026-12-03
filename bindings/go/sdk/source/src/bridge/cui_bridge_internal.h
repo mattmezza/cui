@@ -12,6 +12,7 @@
 #include "cui/cui_editor.h"
 #include "cui/cui_media.h"
 #include "cui/cui_message.h"
+#include "cui/cui_platform.h"
 #include "cui/cui_plot_view.h"
 #include "cui/cui_questionnaire.h"
 #include "cui/cui_resizable.h"
@@ -411,6 +412,9 @@ struct cui_bridge_app {
     bool notification_slot_ending, dock_toolbar_input_suspended;
     bool building_tooltip, tooltip_paint_failed;
     cui_bridge_node command_focus_request;
+    bool follow_system_theme;
+    uint32_t system_light_preset, system_dark_preset;
+    bool (*native_appearance)(void *native, cui_platform_appearance *);
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

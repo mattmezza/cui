@@ -11847,6 +11847,8 @@
         "tests/unit/test_theme_registry.c",
         "tests/integration/test_theme_registry_native.c",
         "tests/integration/test_theme_registry_source.c",
+        "tests/unit/test_bridge_system_theme.c",
+        "bindings/bridge/tests/test_bridge_system_theme_sdl.c",
         "tests/distribution/theme_registry.c",
         "tests/web/test_theme_registry.py",
         "tests/unit/test_inset_shadow.c",
@@ -11995,6 +11997,16 @@
             "examples/system_theme/main.c",
             "docs/SDL_SYSTEM_APPEARANCE.md"
           ]
+        },
+        {
+          "name": "Opt-in retained C system palette selection on SDL",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_system_theme.c",
+            "bindings/bridge/tests/test_bridge_system_theme_sdl.c",
+            "docs/SDL_SYSTEM_APPEARANCE.md"
+          ],
+          "scope": "A light and dark preset pair follows the SDL observation through step and run. Unknown starts light and holds the latest direction while following. Explicit presets stop following. Headless tests cover policy transitions; SDL dummy validates the native entry points. Physical desktop delivery, contrast and reduced-motion observation remain open."
         },
         {
           "name": "bounded mixed DROP and INSET shadow phases across all consumers",

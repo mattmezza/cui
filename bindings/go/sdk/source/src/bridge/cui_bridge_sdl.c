@@ -123,6 +123,11 @@ static cui_bridge_status bridge_sdl_register_font_face(void *user, cui_text_styl
     return CUI_BRIDGE_OK;
 }
 
+static bool bridge_sdl_appearance(void *user, cui_platform_appearance *appearance) {
+    bridge_native *native = user;
+    return native && cui_sdl3_appearance(native->host, appearance);
+}
+
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *title,
                                            const char *font_path, cui_config *config,
                                            bool initially_hidden) {
@@ -142,6 +147,7 @@ cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *titl
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
     app->native_draw_v2_options = bridge_sdl_draw_v2_options;
     app->native_draw_v2_render = bridge_sdl_draw_v2_render;
+    app->native_appearance = bridge_sdl_appearance;
     app->edit_clipboard = cui_sdl3_clipboard_interface(native->host);
     app->register_font_face = bridge_sdl_register_font_face;
     if (bridge_set_font_placeholders(native, false))

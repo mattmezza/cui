@@ -2549,6 +2549,9 @@ cui_bridge_status cui_bridge_set_theme_preset(cui_bridge_app *app, uint32_t inde
     cui_theme theme;
     if (!cui_theme_preset_get(index, &theme))
         return CUI_BRIDGE_CORE_ERROR;
+    if (app->follow_system_theme && app->theme_preset_index != index)
+        cui_invalidate(app->ui);
+    app->follow_system_theme = false;
     app->theme = theme;
     app->theme_preset_index = index;
     return CUI_BRIDGE_OK;
@@ -2559,6 +2562,50 @@ cui_bridge_status cui_bridge_get_theme_preset(const cui_bridge_app *app, uint32_
     if (app->theme_preset_index == UINT32_MAX)
         return CUI_BRIDGE_EMPTY;
     *out_index = app->theme_preset_index;
+    return CUI_BRIDGE_OK;
+}
+
+static bool bridge_read_system_theme(cui_bridge_app *app, cui_platform_appearance *appearance) {
+    return app->native_appearance && app->native_appearance(app->native, appearance) &&
+           (appearance->capabilities & CUI_APPEARANCE_SYSTEM_THEME);
+}
+
+static cui_bridge_status bridge_apply_system_theme(cui_bridge_app *app,
+                                                   cui_system_appearance appearance,
+                                                   uint32_t light_preset, uint32_t dark_preset) {
+    bool dark = appearance == CUI_SYSTEM_APPEARANCE_DARK ||
+                (appearance == CUI_SYSTEM_APPEARANCE_UNKNOWN && app->follow_system_theme &&
+                 app->theme.dark);
+    uint32_t index = dark ? dark_preset : light_preset;
+    if (app->theme_preset_index == index)
+        return CUI_BRIDGE_OK;
+    cui_theme theme;
+    if (!cui_theme_preset_get(index, &theme))
+        return CUI_BRIDGE_CORE_ERROR;
+    app->theme = theme;
+    app->theme_preset_index = index;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_follow_system_theme_v1(cui_bridge_app *app, uint32_t light_preset,
+                                                    uint32_t dark_preset) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (light_preset >= cui_bridge_theme_preset_count() ||
+        dark_preset >= cui_bridge_theme_preset_count() || cui_theme_preset_is_dark(light_preset) ||
+        !cui_theme_preset_is_dark(dark_preset))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_platform_appearance appearance;
+    if (!bridge_read_system_theme(app, &appearance))
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    status = bridge_apply_system_theme(app, appearance.appearance, light_preset, dark_preset);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    app->system_light_preset = light_preset;
+    app->system_dark_preset = dark_preset;
+    app->follow_system_theme = true;
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_set_responsive_notifications_v1(cui_bridge_app *app,
@@ -24743,6 +24790,13 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
         app->icons->presentation_frame = 0;
     if (app->backend == CUI_BRIDGE_BACKEND_SDL) {
         status = cui_bridge_native_poll(app);
+        if (status != CUI_BRIDGE_OK)
+            goto done;
+    }
+    cui_platform_appearance appearance;
+    if (app->follow_system_theme && bridge_read_system_theme(app, &appearance)) {
+        status = bridge_apply_system_theme(app, appearance.appearance, app->system_light_preset,
+                                           app->system_dark_preset);
         if (status != CUI_BRIDGE_OK)
             goto done;
     }
